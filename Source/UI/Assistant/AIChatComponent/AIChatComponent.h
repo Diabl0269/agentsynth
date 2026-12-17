@@ -114,6 +114,8 @@ public:
     struct SelectionChips; // the project's selection as chips above the field (AIChatComponentSelection.h)
     SelectionChips& selectionForTesting() { return *selection_; }
     SelectionChips& selectionChips() { return *selection_; } // the app wires Point through it
+    struct EditVersions; // editing a sent message, and its versions (AIChatComponentEditVersions.h)
+    EditVersions& editVersionsForTesting() { return *editVersions_; }
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
@@ -798,6 +800,7 @@ private:
     std::unique_ptr<CardReply> cardReply_;
     std::unique_ptr<WordReplies> wordReplies_;
     std::unique_ptr<SelectionChips> selection_;
+    std::unique_ptr<EditVersions> editVersions_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.

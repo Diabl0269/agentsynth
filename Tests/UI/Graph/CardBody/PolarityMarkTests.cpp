@@ -3,13 +3,27 @@
 // path, the fade on a flip and on its undo, the names a screen reader hears, the signed value, every built-in layout
 // (Row, Grid, Faders, XY), the keyboard path to the item, a card built for a project that was saved bipolar, and the XY
 // pad's strips, chip words and Y key.
+//
+// Also: every card body host (a module card and a folded macro's face) answers a polarity chip click, the U key and
+// undo the same way, on the face with a knob added by "+ New knob of your own"; and a source guard that no host
+// leaves a CardBodyHost call empty without a reason.
 
+#include "../../../TestWait.h"
+#include "../../Layout/NativeWindowTestGuard.h"
+#include "../../Layout/PressProbe.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
+#include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
 #include "CardBodyTestHelpers.h"
 #include "MacroFace.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
+#include "ProjectBundle.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "TestMode/TestModeInput.h"
+#include "TestPaths.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
@@ -17,9 +31,13 @@
 #include "UI/Graph/CardBody/PolarityChip.h"
 #include "UI/Graph/CardBody/PolarityMarks.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutAddPanel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/PolarityJackMark.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -28,6 +46,8 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BipolarMark.h"
 #include "UI/Theme/ThemeManager.h"
+#include <gtest/gtest.h>
+#include <regex>
 
 using namespace cardbody_test;
 
@@ -698,3 +718,229 @@ TEST(MacroXYPad, TheChipsOnAFoldedMacrosFaceFlipTheControllerAndSayWhichWayItIsS
     ASSERT_TRUE(canvas.undo.redo());
     EXPECT_EQ(faceWord(), "Bi");
 }
+
+namespace {
+
+using synth::ui::CardLayoutOnCardEditor;
+
+enum class Host { moduleCard, macroFace };
+
+struct PolarityRig {
+    synth::test::IgnoreWindowOrder ignoreWindowOrder; // the hidden test window is never the top one
+    synth::theme::AppLookAndFeel lnf;
+    std::unique_ptr<juce::Component> popup; // the Add control list the editor launched
+    AudioEngine engine;
+    AppUndoManager undo;
+    std::unique_ptr<GraphEditor> editor;
+    synth::TimelineDoc timeline;
+    synth::MidiRemoteProjectDoc midiRemote;
+    juce::String macroId;
+
+    PolarityRig() {
+        synth::ui::setReducedMotionForTest(true);
+        engine.setAudioDeviceDisabled(true);
+        engine.initialise();
+        engine.getGraph().clear();
+        CardLayoutOnCardEditor::setControlPanelLauncherForTest(
+            [this](std::unique_ptr<juce::Component> launched) { popup = std::move(launched); });
+        editor = std::make_unique<GraphEditor>(engine, &undo);
+        undo.setGraphEditor(editor.get());
+        editor->setLookAndFeel(&lnf);
+        editor->setSize(1600, 1200);
+    }
+    ~PolarityRig() {
+        if (auto* open = onCard())
+            open->cancel();
+        popup.reset();
+        CardLayoutOnCardEditor::setControlPanelLauncherForTest(nullptr);
+        editor->setLookAndFeel(nullptr);
+        editor.reset();
+        engine.shutdown();
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+
+    void show() {
+        if (nativeWindowsAbortHere())
+            return;
+        editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        editor->setVisible(true);
+    }
+
+    CardLayoutOnCardEditor* onCard() {
+        for (auto* child : editor->getChildren())
+            if (auto* found = dynamic_cast<CardLayoutOnCardEditor*>(child); found != nullptr && found->isVisible())
+                return found;
+        return nullptr;
+    }
+
+    MacroControlModule* bank() {
+        for (auto* node : engine.getGraph().getNodes())
+            if (auto* found = dynamic_cast<MacroControlModule*>(node->getProcessor()))
+                return found;
+        return nullptr;
+    }
+
+    MacroCardComponent* face() { return editor->getMacroController().getMacroCard(macroId); }
+
+    // A Macros module card on the canvas.
+    void buildModuleCard() {
+        auto node = engine.getGraph().addNode(synth::AIStateMapper::createModule("Macros"));
+        node->properties.set("x", 40);
+        node->properties.set("y", 40);
+        synth::AIStateMapper::ensureNodeUuid(node.get());
+        editor->updateComponents();
+    }
+
+    // The fixture's faced macro, then "+ New knob of your own" through the Edit Layout editor, then Done.
+    void buildFaceWithNewKnob() {
+        const auto bundle = juce::File(juce::String(UI_VERIFY_FIXTURES_DIR)).getChildFile("faced-macro.agsproj");
+        ASSERT_TRUE(synth::ProjectBundle::load(bundle, engine.getGraph(), timeline, editor->getPatchDocument(),
+                                               editor->getMacros(), midiRemote, nullptr, nullptr, nullptr, nullptr)
+                        .ok);
+        editor->updateComponents();
+        macroId = editor->getMacros().getAll().front().id;
+        const auto menu = editor->buildMacroMenu(macroId);
+        const auto* item = cardbody_test::menuItem(menu, "Edit Layout...");
+        ASSERT_TRUE(item != nullptr && item->action);
+        item->action();
+        auto* open = onCard();
+        ASSERT_NE(open, nullptr);
+        open->getAddButtonForTest().onClick();
+        auto* panel = open->getAddPanelForTest();
+        ASSERT_NE(panel, nullptr);
+        auto* row = panel->getRowForTest("+knob");
+        ASSERT_NE(row, nullptr);
+        row->onPick();
+        open->done();
+        synth::test::flushMessageQueue();
+    }
+
+    void finishMarkFade(Host host) {
+        synth::CardBody* body = nullptr;
+        if (host == Host::macroFace)
+            body = face()->getCardBody();
+        else
+            for (auto* m : editor->getModuleComponents())
+                if (m != nullptr && dynamic_cast<MacroControlModule*>(m->getModule()) != nullptr)
+                    body = m->getCardBody();
+        ASSERT_NE(body, nullptr);
+        body->stepPolarityMarksForTest(synth::PolarityMarks::kMs + 1.0);
+    }
+
+    juce::Slider* knob(Host host) {
+        juce::Component* card = nullptr;
+        if (host == Host::macroFace)
+            card = face();
+        else
+            for (auto* m : editor->getModuleComponents())
+                if (m != nullptr && dynamic_cast<MacroControlModule*>(m->getModule()) != nullptr)
+                    card = m;
+        if (card == nullptr)
+            return nullptr;
+        for (auto* child : card->getChildren())
+            if (auto* slider = dynamic_cast<juce::Slider*>(child);
+                slider != nullptr && synth::PolarityChip::of(*slider, 0) != nullptr)
+                return slider;
+        return nullptr;
+    }
+};
+
+juce::String valueText(juce::Slider& slider) {
+    for (auto* child : slider.getChildren())
+        if (auto* label = dynamic_cast<juce::Label*>(child))
+            return label->getText();
+    return {};
+}
+
+class CardBodyHostPolarity : public ::testing::TestWithParam<Host> {};
+
+// Everything the user sees of the polarity, after the async follow has run.
+void expectPolarity(PolarityRig& rig, Host host, bool bipolar, const char* step) {
+    SCOPED_TRACE(step);
+    synth::test::flushMessageQueue();
+    auto* bank = rig.bank();
+    ASSERT_NE(bank, nullptr);
+    EXPECT_EQ(bank->isBipolar(0), bipolar) << "the member parameter";
+    auto* knob = rig.knob(host);
+    ASSERT_NE(knob, nullptr);
+    auto* chip = synth::PolarityChip::of(*knob, 0);
+    ASSERT_NE(chip, nullptr);
+    EXPECT_EQ(chip->getToggleState(), bipolar) << "the chip is lit";
+    EXPECT_EQ(chip->getButtonText(), juce::String(bipolar ? "Bi" : "Uni"));
+    const float mark = bipolar ? 1.0f : 0.0f;
+    rig.finishMarkFade(host); // by hand: no VBlank reaches a CI window
+    EXPECT_FLOAT_EQ(synth::theme::bipolarMarkOf(*knob), mark) << "the knob's centre mark";
+    EXPECT_EQ(knob->getTitle().contains("bipolar"), bipolar) << knob->getTitle();
+    // The knob sits at the bottom of its travel: 0 unipolar, negative bipolar.
+    EXPECT_EQ(valueText(*knob).startsWith("-"), bipolar) << valueText(*knob);
+}
+
+TEST_P(CardBodyHostPolarity, ChipClickThenKeyThenUndoFlipTheControllerAndTheCardFollows) {
+    const auto host = GetParam();
+    PolarityRig rig;
+    if (host == Host::moduleCard)
+        rig.buildModuleCard();
+    else
+        rig.buildFaceWithNewKnob();
+    rig.show();
+    if (!rig.editor->isOnDesktop())
+        GTEST_SKIP() << "no native window in this environment";
+    ASSERT_NE(rig.knob(host), nullptr);
+    rig.knob(host)->setValue(0.0, juce::sendNotificationSync);
+    expectPolarity(rig, host, false, "start");
+
+    auto* chip = synth::PolarityChip::of(*rig.knob(host), 0);
+    juce::String error;
+    ASSERT_TRUE(
+        synth::testmode::click(*chip, synth::testmode::centreOf(*chip), synth::testmode::Button::left, 1, {}, error))
+        << error;
+    expectPolarity(rig, host, true, "after the chip click");
+
+    ASSERT_TRUE(rig.editor->getCardKeyboard().togglePolarity(rig.knob(host))) << "U with the knob focused";
+    expectPolarity(rig, host, false, "after U");
+
+    ASSERT_TRUE(rig.undo.undo());
+    expectPolarity(rig, host, true, "after undo");
+    ASSERT_TRUE(rig.undo.undo());
+    expectPolarity(rig, host, false, "after the second undo");
+}
+
+INSTANTIATE_TEST_SUITE_P(EveryHost, CardBodyHostPolarity, ::testing::Values(Host::moduleCard, Host::macroFace),
+                         [](const auto& info) { return info.param == Host::moduleCard ? "ModuleCard" : "MacroFace"; });
+
+juce::File sourceDir() {
+    return juce::File(juce::String(UI_VERIFY_FIXTURES_DIR))
+        .getParentDirectory()
+        .getParentDirectory()
+        .getParentDirectory()
+        .getChildFile("Source");
+}
+
+// A CardBodyHost call that does nothing draws a control that does nothing. Every empty one is listed here with its
+// reason beside the definition; a new host joins EveryHost above.
+TEST(CardBodyHostOverrides, EveryEmptyCallIsListedAndEveryHostIsDriven) {
+    juce::StringArray expected{"MacroFaceBodyHost::beginCableEndGlide", "MacroFaceBodyHost::syncPortAccessibility",
+                               "MacroFaceBodyHost::parkedDotChannelAt", "MacroFaceBodyHost::addComboCaption",
+                               "MacroFaceBodyHost::polyPillClicked"};
+    const std::regex hostClass(R"(class\s+([\w:]+)\s+final\s*:\s*public\s+(?:synth::)?CardBodyHost\b)");
+    const std::regex emptyBody(
+        R"((\w+BodyHost)::(\w+)\s*\([^()]*\)\s*(?:const)?\s*\{\s*(?:return\s+std::nullopt;\s*)?\})");
+    const std::regex inlineEmpty(R"(override\s*\{\s*(?:return\s+std::nullopt;\s*)?\})");
+    juce::StringArray hosts, empty;
+    for (const auto& file : sourceDir().findChildFiles(juce::File::findFiles, true, "*.h;*.cpp")) {
+        const auto text = file.loadFileAsString().toStdString();
+        for (std::sregex_iterator it(text.begin(), text.end(), hostClass), end; it != end; ++it)
+            hosts.add(juce::String((*it)[1].str()));
+        for (std::sregex_iterator it(text.begin(), text.end(), emptyBody), end; it != end; ++it)
+            empty.add(juce::String((*it)[1].str()) + "::" + juce::String((*it)[2].str()));
+        if (file.getFileName().endsWith("BodyHost.h")) {
+            EXPECT_FALSE(std::regex_search(text, inlineEmpty)) << file.getFileName() << " defines an empty override";
+        }
+    }
+    EXPECT_EQ(hosts.size(), 2) << "a new CardBodyHost joins CardBodyHostPolarity: " << hosts.joinIntoString(", ");
+    empty.sort(false);
+    expected.sort(false);
+    EXPECT_EQ(empty.joinIntoString(", "), expected.joinIntoString(", "));
+}
+
+} // namespace

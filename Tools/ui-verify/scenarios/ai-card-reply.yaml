@@ -39,7 +39,10 @@ steps:
   - expect: {id: "Apply edit plan", showing: false, within_ms: 3000}
   # Keyboard: the keys step up from the field onto the newest card's Reply (it comes after the card's own
   # controls), Return quotes that card, Escape drops the quote.
+  # (Up in an EMPTY field edits the last message, so a letter goes in first: with text in it Up steps.)
   - click: {id: "Message to the AI assistant"}
+  - type: {text: "x"}
+  - key: {keys: up}
   - key: {keys: up}
   - wait: {settleMs: 400}
   - mark: {check: 5, name: keyboard-reply-focused}
@@ -49,6 +52,9 @@ steps:
   - mark: {check: 5, name: keyboard-reply}
   - key: {keys: escape}
   - expect: {id: aiReplyQuote, contains: {quote: ""}}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: cmd+a}
+  - key: {keys: backspace}
   - wait: {settleMs: 600}
   # The first Reply button in the list belongs to the older card.
   - hover: {id: aiCardReply}

@@ -30,6 +30,8 @@ public:
     static constexpr const char* kAskSelectionAction = "aiAskAboutSelection";
     // Point at something in the project (the + menu and its key); also with no button.
     static constexpr const char* kPointAction = "aiPoint";
+    // Up in an empty message box edits the last message sent; read by the box's keys, not by handleShortcut.
+    static constexpr const char* kEditLastAction = "aiEditLastMessage";
 
     AIChatTitleBar();
     ~AIChatTitleBar() override;
@@ -69,6 +71,8 @@ public:
 
     /** Runs the button's action as its shortcut would (and the ask-about-selection key). False for any other key. */
     bool handleShortcut(const juce::KeyPress& key);
+    /** Whether `key` is the binding of rebindable action `actionId` now. */
+    bool keyMatches(const char* actionId, const juce::KeyPress& key) const;
     /** The ask-about-selection key as a tooltip names it (Mac glyphs on the Mac). */
     juce::String askSelectionKeyText() const { return keyText(kAskSelectionAction); }
     /** The Point key as a tooltip or menu names it. */

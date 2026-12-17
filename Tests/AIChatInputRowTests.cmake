@@ -9,6 +9,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentCardReplyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentEditVersionsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/ChatNameLinksTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatPanelChipFlowTests.cpp

@@ -220,6 +220,9 @@ public:
      *  manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
     [[nodiscard]] std::shared_ptr<void> addUndoSettledHook(std::function<void()> hook);
 
+    /** The undo manager's edit serial (it moves with every edit, undo and redo); 0 without an undo manager. */
+    int undoEditSerial() const;
+
     /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
     AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);
 

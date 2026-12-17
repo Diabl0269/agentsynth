@@ -5,6 +5,7 @@
 // selection takes. Every test opens it through the combo's real showPopup().
 
 #include "../../TestWait.h"
+#include "../Layout/PressProbe.h"
 #include "ModMatrixCanvasHelpers.h"
 #include "ModMatrixPickerFirstRow.h"
 #include "UI/Layout/SearchPillField.h"
@@ -220,6 +221,38 @@ TEST(ModMatrixPicker, TheComboOpensItsPickerEveryTimeNotOnlyTheFirst) {
             EXPECT_FALSE(combo->isPopupActive()) << "the stock flag is lowered while the picker is up";
             open.reset(); // the picker closes, as a pick or Escape would
         }
+    }
+}
+
+// A held press lets the asynchronous open land while the button is still down, so the release asks to open again; the
+// row's picker must stay the single one that is already showing.
+TEST(ModMatrixPicker, AHeldPressOnTheComboShowsOnePickerThatStaysOpen) {
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder; // a test window is never the topmost one
+    PickerFixture f;
+    f.source.reset();
+    f.dest.reset();
+    int launches = 0;
+    std::vector<std::unique_ptr<juce::Component>> open;
+    f.c.matrix().setPickerLauncherForTest([&](std::unique_ptr<juce::Component> p, juce::Rectangle<int>) {
+        ++launches;
+        open.push_back(std::move(p));
+    });
+
+    for (auto* combo : {f.c.matrix().getRowSourceComboForTest(0), f.c.matrix().getRowDestComboForTest(0)}) {
+        const int before = launches;
+        ASSERT_NO_FATAL_FAILURE(synth::test::putOnScreen(*combo));
+        const auto pos = combo->getLocalBounds().getCentre().toFloat();
+        const juce::MouseEvent e(juce::Desktop::getInstance().getMainMouseSource(), pos, juce::ModifierKeys(), 0.0f,
+                                 0.0f, 0.0f, 0.0f, 0.0f, combo, combo, juce::Time::getCurrentTime(), pos,
+                                 juce::Time::getCurrentTime(), 1, false);
+        combo->mouseDown(e);
+        synth::test::waitUntil([&] { return launches > before; });
+        combo->mouseUp(e);
+        synth::test::flushMessageQueue(); // the release's own open request
+        EXPECT_EQ(launches, before + 1);
+        ASSERT_FALSE(open.empty());
+        EXPECT_NE(open.back(), nullptr);
+        open.clear();
     }
 }
 

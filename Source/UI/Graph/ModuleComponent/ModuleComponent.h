@@ -120,7 +120,7 @@ public:
 
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
-    void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body; updateLayout() ends it
+    void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body, not the blocks
     synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
@@ -833,7 +833,11 @@ private:
     // The body's controls: the card body's sections, or (no card body) the widget arrays as runs.
     int layoutBodyControls(int y, int width, bool apply);
     int layoutWavetableChrome(int y, int contentX, int contentW, bool apply);
-    int layoutChromeRows(int y, int contentX, int contentW, bool apply);
+    int layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter);
+    // Every block outside the body that spans the card is placed by one of these two and nowhere else.
+    int layoutBlocksAboveBody(int y, int contentX, int contentW, int narrowX, int narrowW, bool apply);
+    int layoutBlocksBelowBody(int y, int contentX, int contentW, bool apply, bool applyFooter);
+    void layoutHeldBlocks(); // both, at the drawn size, while the layout is held
     int layoutFilterPicture(int y, int contentX, int contentW, bool apply); // the Filter's picture, FilterPicture.cpp
 
     // Builds the Sampler's or Drum Kit's instrument chrome. No-op for other modules.

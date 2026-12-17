@@ -39,7 +39,7 @@ juce::var revert(const juce::var& before, const juce::var& after, const juce::va
 
 /** Where a card stands against the project: `applied` while the plan's values are all in place, `undone` once none
  *  are, `changed` in between (some taken back or moved by hand). */
-enum class PlanState { applied, undone, changed };
+enum class PlanState { applied, undone, changed, elsewhere };
 PlanState stateOf(const juce::var& before, const juce::var& after, const juce::var& current);
 
 /** True when both hold the same JSON (objects and arrays compared by content, numbers by value). */

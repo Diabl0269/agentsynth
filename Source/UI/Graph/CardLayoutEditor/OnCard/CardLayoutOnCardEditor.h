@@ -195,6 +195,11 @@ public:
     juce::Rectangle<int> getLaneDrawnSlotForTest() const noexcept { return drag_.lane.drawnSlot; }
     // ---- The card's width (CardLayoutOnCardEditorWidth.cpp) ----------------------------------------------
     /** The edge handle on the card's right edge. */
+    /** Draws the card `widthChange` wider the way a drag preview does, with nothing written. */
+    void previewWidthForTest(int widthChange) {
+        beginWidthPreview();
+        previewWidth(widthChange);
+    }
     EdgeResizeHandle* getWidthHandleForTest() const;
     /** The step a drag in progress would write on release, or 0 when no width drag is live. */
     double getWidthDragStepForTest() const noexcept { return widthDrag_.active ? widthDrag_.step : 0.0; }
@@ -324,6 +329,7 @@ private:
     void showDropTarget(bool shown);
     void updateDropSlot();
     void placeDropChip();
+    std::vector<juce::Rectangle<int>> readoutRects() const;
     juce::Rectangle<int> dropFrameFor(juce::Rectangle<int> slot) const;
     void applyDropFade();
     bool sectionTakesDims(int section) const;
@@ -470,7 +476,10 @@ private:
     int laidOutContentWidth() const;
     /** A glide key sent towards `want` during a drag, from where it is drawn. */
     void glideKeyTo(const juce::String& key, juce::Rectangle<int> want);
+    void beginWidthPreview();
+    void previewWidth(int widthChange);
     void previewLaneChrome(const cardbody::LaneGridView& now, const cardbody::LanePreview& preview);
+    void previewCardGrowth(int dw, int dh, int gridBottom, const std::map<juce::String, juce::Rectangle<int>>& wanted);
     juce::Rectangle<int> laneContentRect(juce::Rectangle<int> stood, int widthChange, int heightChange,
                                          int gridBottom) const;
     bool hasMoveTarget(const juce::String& key) const;

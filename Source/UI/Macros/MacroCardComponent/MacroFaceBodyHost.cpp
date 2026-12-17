@@ -4,6 +4,7 @@
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
+#include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 
 namespace synth {
@@ -53,6 +54,28 @@ void MacroFaceBodyHost::moduleContentChanged() { card_.faceCableEndsMoved(); }
 void MacroFaceBodyHost::glideCableEnds() { card_.faceCableEndsMoved(); }
 
 bool MacroFaceBodyHost::refusesEdit() const { return card_.faceRefusesEdit(); }
+
+// The modulation gestures (amount drag, mod dot, cable pickup) are not offered on a face; a drag and a scroll still
+// wait out a project reveal, as on the member's own card.
+void MacroFaceBodyHost::wireKnobGestures(juce::Slider&, ui::CardControlGestures& gestures, juce::RangedAudioParameter*,
+                                         NodeID) {
+    gestures.refusesEdit = [this] { return refusesEdit(); };
+}
+
+// Empty: a face has no More controls row (CardBodyPlan::forFace drops it), so nothing unfolds.
+void MacroFaceBodyHost::beginCableEndGlide(bool) {}
+
+// Empty: a face's jacks are the macro's own ports, whose names say no member's polarity.
+void MacroFaceBodyHost::syncPortAccessibility() {}
+
+// Empty: a face's controls take no modulation cable, so no mod dot is ever parked.
+std::optional<int> MacroFaceBodyHost::parkedDotChannelAt(juce::Point<int>) const { return std::nullopt; }
+
+// Empty: the module card keeps captions for its own layout pass; here the body owns and places them.
+void MacroFaceBodyHost::addComboCaption(juce::Label&, NodeID) {}
+
+// Empty: a face leaves member "poly" items out (macro_face::faceResolver); the card has its own pill.
+void MacroFaceBodyHost::polyPillClicked(NodeID, bool) {}
 
 // The same one undo step a member card's chip takes; the face's own chips and readings then follow it.
 void MacroFaceBodyHost::toggleMacroPolarity(NodeID node, int macroIndex) {

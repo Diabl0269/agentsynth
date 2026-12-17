@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
@@ -65,55 +66,10 @@ void AIChatComponent::replayMessagesFrom(const std::vector<std::pair<juce::Strin
     cardReply_->clear();
     wordReplies_->clear();
     selection_->clear();
-    for (const auto& pair : roleContentPairs) {
-        const auto& role = pair.first;
-        juce::String content = pair.second;
-        if (role == "system")
-            continue;
-        // A reply the server (or the saved chat) kept with its context block shows as the quote line over the user's
-        // own words; the anchor is not kept, so an answer to it shows no "On top of" link.
-        juce::String replyTitle;
-        std::vector<wordreply::Item> wordReplies;
-        std::shared_ptr<const selectionctx::Snapshot> selection;
-        if (role == "user") { // the blocks nest card, quotes, selection: peeled in that order
-
-            if (const auto parsed = cardreply::parse(content)) {
-                replyTitle = parsed->title;
-                content = parsed->userText;
-            }
-            if (const auto parsed = wordreply::parse(content)) {
-                wordReplies = parsed->items;
-                content = parsed->field;
-            }
-            if (const auto parsed = selectionctx::parse(content)) {
-                selection = std::make_shared<const selectionctx::Snapshot>(parsed->snapshot);
-                content = parsed->field;
-            }
-        }
-        const int tookMs = takeDurationMarker(content);
-        const auto savedSong = takeSongMarker(content);
-
-        // The same reading a live answer gets: a plan becomes the card (an old patch-only answer is a
-        // plan with no timeline ops), anything else stays the bubble's text. The service's own
-        // history keeps a structured answer as bare JSON, so an assistant turn may be all JSON.
-        const bool applied = content.contains(kPlanAppliedMarker);
-        juce::String cleanText;
-        const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
-                                               /*wholeResponseIsJson=*/role == "assistant", cleanText);
-        const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-        // notice deliberately left empty: a replayed turn never
-        // resurrects the Upgrade button, same as Cancel-button/spinner state being session-only.
-        messages.push_back({role, cleanText.trim(), planJson});
-        messages.back().replyTitle = replyTitle;
-        messages.back().selection = selection;
-        if (!wordReplies.empty())
-            messages.back().wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
-        messages.back().planApplied = applied && !planJson.isEmpty();
-        messages.back().responseMs = role == "assistant" ? tookMs : -1;
-        attachPlanPreview(messages.back(), plan);
-        if (role == "assistant")
-            restoreBuiltSong(messages.back(), savedSong);
-    }
+    editVersions_->clear();
+    for (const auto& pair : roleContentPairs)
+        if (pair.first != "system")
+            messages.push_back(editVersions_->replayed(pair.first, pair.second));
     showOnlyNewestMessages();
 }
 
@@ -191,11 +147,13 @@ void AIChatComponent::saveCurrentConversationLocally() {
     conversation.projectPath = savedProjectPath;
     conversation.cloudId = aiService.getConversationId();
 
-    for (const auto& m : messages) {
+    for (size_t i = 0; i < messages.size(); ++i) {
+        const auto& m = messages[i];
         if ((m.role != "user" && m.role != "assistant") || m.notice)
             continue;
         conversation.hasSong = conversation.hasSong || songMarkerFor(m).isNotEmpty();
-        conversation.messages.push_back({m.role, reconstructMessageContent(m), conversation.updatedAt});
+        conversation.messages.push_back(editVersions_->toLocal(messages, i, conversation.updatedAt));
+        conversation.hasVersions = conversation.hasVersions || !conversation.messages.back().versions.empty();
     }
 
     const int retentionDays =
@@ -415,6 +373,7 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
                 pairs.push_back({m.role, m.content});
             self->resetFollowUps(localId);
             self->replayMessagesFrom(pairs);
+            self->editVersions_->restoreAll(conversation.messages);
             // The model never sees the saved time or the saved song card.
             for (auto& pair : pairs) {
                 takeDurationMarker(pair.second);
@@ -481,7 +440,7 @@ void AIChatComponent::performClearHistory() {
         // This computer's song chats too, or they would stay in the list.
         const auto dir = resolveLocalHistoryDirectory();
         for (const auto& record : LocalHistoryStore::list(dir))
-            if (record.hasSong)
+            if (record.hasSong || record.hasVersions)
                 LocalHistoryStore::deleteOne(dir, record.id);
     }
     source->deleteAll([](bool, int) {});

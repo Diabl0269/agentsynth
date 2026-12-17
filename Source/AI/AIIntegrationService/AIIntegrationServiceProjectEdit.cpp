@@ -553,6 +553,8 @@ std::shared_ptr<void> AIIntegrationService::addUndoSettledHook(std::function<voi
     return undoManager != nullptr ? undoManager->addRestoreSettledHook(std::move(hook)) : nullptr;
 }
 
+int AIIntegrationService::undoEditSerial() const { return undoManager != nullptr ? undoManager->getEditSerial() : 0; }
+
 // One recordBatch (graph + timeline + macros + the transport steps it groups), so a single Cmd+Z undoes the restore
 // and a second Shift+Cmd+Z does it again. The graph goes through the node-preserving restore (nodes the plan did not
 // touch keep their processors, which keeps their UI and audio state), with the always-correct replay as the fallback.

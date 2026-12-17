@@ -1,6 +1,7 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -10,6 +11,7 @@
 #include "BuildStepsCard.h"
 #include "CardReplyViews.h"
 #include "ChatEmptyState.h"
+#include "EditVersionViews.h"
 #include "FollowUpRow.h"
 #include "SelectableChatText.h"
 #include "SelectionSentLine.h"
@@ -38,7 +40,8 @@ class AIChatComponent::MessageBubble
 public:
     MessageBubble(const MessageData& data, std::function<bool()> applyPlan, AIChatNotice::Actions noticeActions,
                   EditPlanCard::RateCallback onRate, std::function<void(bool)> onFoldChanged, SongHooks songHooks = {},
-                  CardUndoHooks cardHooks = {}, CardReplyHooks replyHooks = {}, WordReplyHooks wordHooks = {})
+                  CardUndoHooks cardHooks = {}, CardReplyHooks replyHooks = {}, WordReplyHooks wordHooks = {},
+                  EditBubbleSpec editSpec = {})
         : messageId(data.id)
         , onFoldChangedCallback(std::move(onFoldChanged)) {
         role = data.role;
@@ -86,6 +89,10 @@ public:
         }
         addReplyViews(data, std::move(replyHooks));
         addWordViews(data, std::move(wordHooks));
+        if (editSpec.active) { // a user message can be edited, and carries the versions an edit left
+            edit = std::make_unique<UserEditViews>(*this, std::move(editSpec));
+            edit->onLayoutChanged = [this] { relayoutList(); };
+        }
         if (data.selection != nullptr && role == "user" && !data.notice) { // what was selected when it was sent
             selectionLine = std::make_unique<SelectionSentLine>(*data.selection);
             addAndMakeVisible(*selectionLine);
@@ -187,6 +194,12 @@ public:
             b.removeFromTop(kTopRowGap);
         }
 
+        if (edit) {
+            edit->placeHeader();
+            edit->placeNote(b);
+            edit->placeQuestion(b);
+        }
+
         if (planCard) {
             planCard->setBounds(b.removeFromBottom(planCard->getRequiredHeight(b.getWidth())));
             b.removeFromBottom(kRoleContentGap);
@@ -214,8 +227,10 @@ public:
         textView.setBounds(0, 0, contentWidth, m.fullHeight + (int)std::ceil(textView.getFont().getHeight()));
         if (markOverlay)
             markOverlay->setBounds(textClip.getBounds());
+        if (edit)
+            edit->placeEditor(b);
 
-        foldLink.setVisible(m.foldable);
+        foldLink.setVisible(m.foldable && !textHidden());
         if (m.foldable)
             foldLink.setBounds(b.removeFromTop(kFoldLinkHeight));
     }
@@ -241,6 +256,9 @@ public:
 
         if (songCard)
             height += kRoleContentGap + songCard->getRequiredHeight(contentWidth);
+
+        if (edit)
+            height += edit->extraHeight(contentWidth);
 
         return juce::jmax(40, height);
     }
@@ -279,6 +297,8 @@ public:
     void focusOfChildComponentChanged(FocusChangeType) override {
         if (corner)
             corner->refresh();
+        if (edit)
+            edit->refresh();
     }
     void refreshReply() override {
         if (corner)
@@ -356,7 +376,7 @@ private:
     }
 
     // A message with only replies has no words of its own to show.
-    bool textHidden() const { return text.isEmpty() && sentList != nullptr; }
+    bool textHidden() const { return (text.isEmpty() && sentList != nullptr) || (edit && edit->editing()); }
 
     void createSongCard(const std::shared_ptr<SongSession>& session, SongHooks hooks,
                         EditPlanCard::RateCallback onRate) {
@@ -489,6 +509,7 @@ private:
     bool cardLit = false;
     std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
     std::unique_ptr<CardReplyCorner> corner;
+    std::unique_ptr<UserEditViews> edit;            // a user message's pencil, version switcher, editor and question
     std::unique_ptr<WordMarkOverlay> markOverlay;   // the quoted words' marks, over the text view
     std::unique_ptr<WordReplySentList> sentList;    // a sent message's replies, above its own words
     std::unique_ptr<juce::Component> selectionLine; // the selection a sent message carried, under its quote line
@@ -735,7 +756,8 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
             if (i < messages.size())
                 messages[i].textUnfolded = unfolded;
         },
-        makeSongHooks(i), cardUndoHooks(i), cardReply_->hooksFor(data), wordReplies_->hooksFor(data));
+        makeSongHooks(i), cardUndoHooks(i), cardReply_->hooksFor(data), wordReplies_->hooksFor(data),
+        editVersions_->specFor(data));
 }
 
 void AIChatComponent::updateChatDisplay() {

@@ -134,6 +134,10 @@ void MacroCardComponent::dropFaceBody(bool processorsAlive) {
     if (faceBody_ == nullptr)
         return;
     faceBody_->releaseViews(processorsAlive);
+    if (!processorsAlive) // one member went: the marks still let go of the others
+        faceBody_->releasePolarityMarks([&graph = owner.getAudioEngine().getGraph()](const juce::AudioProcessor* p) {
+            return allAliveIn({p}, graph);
+        });
     faceBody_->releaseBindings(processorsAlive);
     faceBody_.reset(); // the body owns the host and its widgets
     faceHost_ = nullptr;

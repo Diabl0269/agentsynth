@@ -755,6 +755,7 @@ void ShortcutManager::addAIChatDefaultBindings() {
     bindings["aiHistory"] = juce::KeyPress('y', optCmd, 0);
     bindings["aiAskAboutSelection"] = juce::KeyPress('a', optCmd, 0);
     bindings["aiPoint"] = juce::KeyPress('p', optCmd, 0);
+    bindings["aiEditLastMessage"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0);
     bindings["aiExportChat"] = juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 'e' : 'x', optCmd, 0);
 }
 

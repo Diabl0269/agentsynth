@@ -119,3 +119,7 @@ flickers. It also presses, through the box's window, every corner outside the bu
 arrow for every content: the popover closes and the click lands on the window under it, while a press on the bubble or
 the arrow keeps it open. `PopupDismissPathsTests` presses the margins of the mod dot panel and the note-length popup the
 same way. The scenario `Tools/ui-verify/scenarios/main-popover-undo.yaml` shows it in the app. `popup-host-toggle-esc.yaml` and `randomize-toggle.yaml` show the toggle and Esc.
+
+A Key field opens its picker once per press, held or tapped: `juce::ComboBox` asks to open on press, drag and release, so
+`KeyField` keeps the combo's latch raised until the release once the picker is up, and a second request never toggles it
+shut (`KeyFieldTest.EveryKeyFieldOpensItsPickerOnceForAHeldPress`; `sound-key-filter-held-press.yaml`).

@@ -454,6 +454,21 @@ void paintReplyAdd(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(plus, f.stroke());
 }
 
+// A pencil on the diagonal, tip at the lower left: edit the message it sits on.
+void paintEdit(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path path;
+    path.startNewSubPath(f.at(2.6f, 13.4f)); // the tip
+    path.lineTo(f.at(3.2f, 10.2f));
+    path.lineTo(f.at(10.6f, 2.8f));
+    path.lineTo(f.at(13.2f, 5.4f));
+    path.lineTo(f.at(5.8f, 12.8f));
+    path.closeSubPath();
+    path.startNewSubPath(f.at(9.0f, 4.4f)); // the line between the eraser end and the barrel
+    path.lineTo(f.at(11.6f, 7.0f));
+    g.strokePath(path, f.stroke());
+}
+
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
 void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
@@ -665,6 +680,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::ReplyAdd:
         paintReplyAdd(g, area);
+        break;
+    case Glyph::Edit:
+        paintEdit(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

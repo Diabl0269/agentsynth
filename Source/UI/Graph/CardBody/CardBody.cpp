@@ -698,8 +698,8 @@ void CardBody::releaseViews(bool processorAlive) {
 void CardBody::releaseBindings(bool processorAlive) {
     *widgetsAlive_ = false;
     stopWatchingConditions(processorAlive);
-    if (polarity_ != nullptr)
-        polarity_->release(processorAlive);
+    for (auto& entry : polarity_)
+        entry.marks->release(processorAlive);
     if (processorAlive) {
         sliderAttachments_.clear();
         comboAttachments_.clear();
