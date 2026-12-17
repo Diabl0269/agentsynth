@@ -10,6 +10,7 @@ namespace synth {
 
 class AddContextButton;
 class ChatDropOutline;
+class ChatFieldDrop;
 class ChatAtNames;
 
 /** The groups of chips on the line above the request field, in the order they sit and Tab reaches them. */
@@ -127,6 +128,7 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     /** The request field takes audio files, browser sounds and earlier AI cards (ChatFieldDrop); typing @ and a name
      *  adds a chip. */
     std::unique_ptr<ChatDropOutline> outline;
+    std::unique_ptr<ChatFieldDrop> drop; // what the panel's drag-and-drop calls reach
     std::unique_ptr<ChatAtNames> atNames;
 
     AIChatComponent& chat;

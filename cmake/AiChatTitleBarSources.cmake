@@ -63,8 +63,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/SelectionSentLine.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentAddContext.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentFieldContext.cpp
     Source/UI/Assistant/AIChatComponent/ChatFieldDrop.cpp
     Source/UI/Assistant/AIChatComponent/ChatAtNames.cpp
     Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp
@@ -73,7 +71,6 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AskSynthyMenu.cpp
     Source/MainComponent/MainComponentAISelection.h
     Source/MainComponent/MainComponentAISelection.cpp
-    Source/MainComponent/MainComponentAIContextSources.cpp
     Source/MainComponent/MainComponentNameLinks.h
     Source/MainComponent/MainComponentNameLinks.cpp
     Source/AI/PartNames.h

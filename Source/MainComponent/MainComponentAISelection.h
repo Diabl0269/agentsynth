@@ -34,7 +34,7 @@ std::vector<std::pair<juce::uint32, juce::String>> cardNamesOf(GraphEditor& grap
  *  the request as chips in `chat`; the item shows the ask-about-selection key `chat` names. */
 void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shortcuts, std::function<void()> openPanel);
 
-/** Wires what the + menu offers from the app (MainComponentAIContextSources.cpp): the factory presets with the modules
+/** Wires what the + menu offers from the app (MainComponentAISelection.cpp): the factory presets with the modules
  *  each holds, the favourite sounds and a sound search from `sidebar` (null while it is not built), and
  * `openSoundBrowser` for "Browse sounds...". */
 void wireAIContextSources(synth::AIChatComponent& chat, std::function<synth::ui::LibrarySidebarViews*()> sidebar,

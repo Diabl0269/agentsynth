@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Layout/FadeVisibility.h"
-#include "UI/Library/SoundBrowser/SoundDropAdapter.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -11,14 +10,19 @@ namespace synth {
 /**
  * What the request field takes dropped on it (docs/ai/chat-component.md#selection-as-context): audio files from Finder,
  * a sound dragged from the sound browser (offered as a file, as the other sound targets get it) and an earlier AI card
- * dragged by its card (description "aiCard:<message id>"). The chat panel derives from it; it takes a drag only while
- * the pointer is over the field's row (`hooks.fieldArea`, in the panel's coordinates), so a drop anywhere else on the
- * panel goes on to whatever lies beneath.
+ * dragged by its card (description "aiCard:<message id>"). The chat panel is the drop target the window finds and
+ * forwards every call here (its header must not include this one: the panel's header reaches hundreds of files); the
+ * sound drag goes through a SoundDropAdapter held in the .cpp. It takes a drag only while the pointer is over the
+ * field's row (`hooks.fieldArea`, in the panel's coordinates), so a drop anywhere else on the panel goes on to whatever
+ * lies beneath.
  */
 class ChatFieldDrop
     : public juce::FileDragAndDropTarget
-    , public synth::ui::SoundDropAdapter {
+    , public juce::DragAndDropTarget {
 public:
+    explicit ChatFieldDrop(juce::Component& panel);
+    ~ChatFieldDrop() override;
+
     struct Hooks {
         std::function<juce::Rectangle<int>()> fieldArea;  ///< The + button and the field, in the panel.
         std::function<bool(std::int64_t id)> takesCard;   ///< Is message `id` a card a reply can be asked on.
@@ -43,10 +47,13 @@ public:
 
     bool isInterestedInDragSource(const SourceDetails& details) override;
     void itemDragEnter(const SourceDetails& details) override;
+    void itemDragMove(const SourceDetails& details) override;
     void itemDragExit(const SourceDetails& details) override;
     void itemDropped(const SourceDetails& details) override;
 
 private:
+    class SoundDragBridge;
+
     bool pointerOverField(const juce::Point<int>* at) const;
     void setOver(bool over) {
         if (hooks.over)
@@ -55,6 +62,8 @@ private:
 
     const juce::Point<int>* dragAt_ = nullptr; // the drag being asked about, where it is (in the panel)
     juce::String lastDrop_;
+    juce::Component& panel_;
+    std::unique_ptr<SoundDragBridge> bridge_; // a browser sound, offered to this as a file drop
 };
 
 /** The accent outline round the request field while a drag it takes is over it: 2 px, the field's corner radius,

@@ -7,7 +7,7 @@
 namespace synth {
 
 // Concern: the @ list -- when the field's text opens it, how it looks and moves, and the keys and clicks that pick a
-// row. Which names it offers, and what a pick adds, are the chat's (AIChatComponentFieldContext.cpp).
+// row. Which names it offers, and what a pick adds, are the chat's (AIChatComponentSelection.cpp).
 
 namespace {
 constexpr int kPad = 4;
