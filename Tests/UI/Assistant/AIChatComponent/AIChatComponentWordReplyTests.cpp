@@ -20,8 +20,12 @@
 #include "UI/Layout/IconButton.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ReadableText.h"
+
+// Declared here rather than including BuiltInThemes.h, which is at its header reach cap.
+namespace synth::theme {
+std::vector<Theme> builtInThemes();
+}
 
 namespace {
 
