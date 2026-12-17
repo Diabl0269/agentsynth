@@ -541,7 +541,14 @@ void CardLayoutOnCardEditor::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.setOrigin(cardOffset()); // everything painted here is in card pixels
     g.setColour(theme.colors.accent);
-    g.drawRoundedRectangle(cardArea().toFloat().reduced(0.75f), theme.metrics.cornerRadius, 1.5f);
+    // One line over the card's own edge and border, so no second outline shows beside it.
+    if (const auto card = surface())
+        outline_ = card->cardOutline(cardArea().toFloat(), theme.metrics.cornerRadius);
+    juce::Path band;
+    band.addRoundedRectangle(outline_.bounds, outline_.radius);
+    band.addRoundedRectangle(outline_.bounds.reduced(outline_.width), outline_.innerRadius);
+    band.setUsingNonZeroWinding(false);
+    g.fillPath(band);
     paintEmptySlots(g);
     paintDropTarget(g);
     paintWidthGuide(g);

@@ -6,6 +6,8 @@
 // for the faceless rules. docs/macros/custom-module-design.md.
 
 #include "../UI/Graph/CardBody/CardBodyTestHelpers.h"
+#include "../UI/Graph/CardLayoutEditor/OnCard/OnCardOutlineCheck.h"
+#include "../UI/Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -22,11 +24,13 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceEditor.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/MacroFaceSuggestion.h"
+#include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/SearchPillField.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -509,4 +513,23 @@ TEST(MacroFaceEditor, NoTwoOutlinesOnTheSuggestedFaceTouch) {
             EXPECT_FALSE(areas[i].second.expanded(0.99f).intersects(areas[j].second))
                 << areas[i].first << " " << areas[i].second.toString() << " and " << areas[j].first << " "
                 << areas[j].second.toString() << " touch or overlap";
+}
+
+// The outline was stroked at the theme's radius over a card with its own, so a second corner showed.
+TEST(MacroFaceEditor, OneOutlineFollowsTheMacroCardsCornersInEveryTheme) {
+    for (const auto& theme : synth::test::theme_sweep::sweepThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel look;
+        look.applyTheme(theme);
+        FaceRig rig(true);
+        rig.editor.setLookAndFeel(&look);
+        auto* open = rig.open();
+        ASSERT_NE(open, nullptr);
+        const auto card = rig.card()->getLocalBounds();
+        const float radius = synth::ui::kMacroCardCornerRadius;
+        oncard_test::expectOneOutline(*open, oncard_test::roundedPath(card.toFloat().reduced(3.0f), radius - 1.5f),
+                                      oncard_test::roundedPath(card.toFloat().expanded(0.5f), radius + 0.5f),
+                                      card); // half a px of anti-alias
+        rig.editor.setLookAndFeel(nullptr);
+    }
 }

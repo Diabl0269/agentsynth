@@ -606,6 +606,7 @@ private:
     const ShortcutManager* shortcuts_;
     std::unique_ptr<OnCardLayoutSource> source_;
     juce::Component::SafePointer<juce::Component> card_;
+    OnCardSurface::Outline outline_;                ///< The last card's, kept while a rebuild leaves none.
     const juce::Component* cardIdentity_ = nullptr; ///< Which card the listener is on; never dereferenced.
     bool closing_ = false;                          ///< close() is running: no write may glide.
     bool closed_ = false;        ///< The session has ended; the overlay is only fading out or waiting to be destroyed.

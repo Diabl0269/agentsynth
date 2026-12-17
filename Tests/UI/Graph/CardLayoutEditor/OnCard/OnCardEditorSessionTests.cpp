@@ -6,12 +6,16 @@
 // Bug kinds: motion-over-time, click-area-mismatch, layout-overlap.
 
 #include "../../../../TestWait.h"
+#include "../../../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "OnCardEditBarTitleCheck.h"
+#include "OnCardOutlineCheck.h"
 #include "OnCardTestHelpers.h"
 #include "Project/ViewDoc.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h"
+#include "UI/Graph/CardOutline.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
 
 using namespace oncard_test;
@@ -470,4 +474,22 @@ TEST(OnCardEditorOwner, TheSessionBeforePlaysItsCloseAndIsLetGoOnlyOnceItHasClos
     a->onClosed(); // no frames run off screen, so the end of the fade is said by hand
     EXPECT_TRUE(synth::test::waitUntil([&] { return a == nullptr; }));
     synth::ui::closeOnCardLayoutEditor(graph);
+}
+
+TEST(OnCardEditor, OneOutlineFollowsAModuleCardsCornersInEveryTheme) {
+    for (const auto& theme : synth::test::theme_sweep::sweepThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel look;
+        look.applyTheme(theme);
+        OnCardRig rig;
+        rig.canvas.editor.setLookAndFeel(&look);
+        const auto id = rig.add(std::make_unique<FilterModule>(), 200, 200);
+        auto* editor = rig.openOnCard(id);
+        ASSERT_NE(editor, nullptr);
+        const auto card = rig.card(id)->getLocalBounds();
+        const auto body = synth::ui::cardBodyRect(card.toFloat());
+        const float radius = theme.metrics.cornerRadius;
+        expectOneOutline(*editor, roundedPath(body, radius), roundedPath(body.expanded(1.0f), radius + 1.0f), card);
+        rig.canvas.editor.setLookAndFeel(nullptr);
+    }
 }

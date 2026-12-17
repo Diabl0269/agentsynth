@@ -1,14 +1,25 @@
 // OnCardSurface.cpp -- forwards each question to the module card or the macro card under the editor.
 
 #include "OnCardSurface.h"
+#include "UI/Graph/CardOutline.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
+#include "UI/Macros/MacroCardComponent/MacroFaceGeometry.h"
 
 namespace synth::ui {
 
 OnCardSurface::OnCardSurface(juce::Component* card)
     : module_(dynamic_cast<ModuleComponent*>(card))
     , macro_(dynamic_cast<MacroCardComponent*>(card)) {}
+
+OnCardSurface::Outline OnCardSurface::cardOutline(juce::Rectangle<float> cardArea, float themeRadius) const {
+    if (macro_ != nullptr)
+        return {cardArea, kMacroCardCornerRadius, (float)macro_face::kBandInset, macro_face::kPanelRadius};
+    constexpr float kHalo = 1.0f; // a selected module card's halo reaches this far past its body
+    constexpr float kWidth = 2.0f;
+    const float radius = themeRadius + kHalo;
+    return {cardBodyRect(cardArea).expanded(kHalo), radius, kWidth, radius - kWidth};
+}
 
 synth::CardBody* OnCardSurface::getCardBody() const {
     if (module_ != nullptr)

@@ -17,4 +17,7 @@ inline juce::Rectangle<float> cardBodyRect(juce::Rectangle<float> bounds) noexce
     return bounds.reduced(kCardBodyInset);
 }
 
+/** The corner radius of a folded macro's card, whose body fills its component; not themed. */
+inline constexpr float kMacroCardCornerRadius = 8.0f;
+
 } // namespace synth::ui

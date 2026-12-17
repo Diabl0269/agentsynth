@@ -295,7 +295,7 @@ void MacroCardComponent::paintFace(juce::Graphics& g, const synth::Macro&, juce:
     if (panel.isEmpty())
         return;
     g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(panel, 6.0f);
+    g.fillRoundedRectangle(panel, macro_face::kPanelRadius);
     // Rings under the controls, marks on their corners, as a module card orders them.
     if (faceHost_ != nullptr) {
         faceHost_->paintRings(g);
