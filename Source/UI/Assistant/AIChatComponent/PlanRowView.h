@@ -13,7 +13,8 @@ namespace synth {
 // screen reader the row reads "Filter 1, Cutoff, 2.0 kHz to 800 Hz". Not a Tab stop: the card's Tab order is its
 // buttons. The part's name is a link when it is exactly the name of a card, track or clip of the open project
 // (ChatNameLinks.h): underlined, hover lights the part, a click selects it, a double click shows it, Cmd adds it; only
-// that text takes the mouse, the rest of the row stays click-through.
+// that text takes the mouse, the rest of the row stays click-through; the pointer anywhere on the row (its setting, its
+// values) lights the part too, heard through a listener on the row's parent, never by the row taking the mouse.
 class PlanRowView : public juce::Component {
 public:
     static constexpr int kHeight = 20;
@@ -25,9 +26,25 @@ public:
         setTitle(spoken());
     }
 
-    ~PlanRowView() override { setLit(false); }
+    ~PlanRowView() override {
+        if (hoverParent_ != nullptr)
+            hoverParent_->removeMouseListener(&rowHover_);
+        setLit(false);
+    }
+
+    void parentHierarchyChanged() override {
+        if (hoverParent_ == getParentComponent())
+            return;
+        if (hoverParent_ != nullptr)
+            hoverParent_->removeMouseListener(&rowHover_);
+        hoverParent_ = getParentComponent();
+        if (hoverParent_ != nullptr)
+            hoverParent_->addMouseListener(&rowHover_, true);
+    }
 
     bool hitTest(int x, int y) override { return linkArea().contains(x, y); }
+    /** What the row hears from its parent (every pointer move over the parent and its children). */
+    juce::MouseListener& rowHoverListener() noexcept { return rowHover_; }
     void mouseMove(const juce::MouseEvent& e) override { setLit(linkArea().contains(e.getPosition())); }
     void mouseExit(const juce::MouseEvent&) override { setLit(false); }
     void mouseUp(const juce::MouseEvent& e) override {
@@ -138,9 +155,28 @@ private:
         repaint();
     }
 
+    // Hears the pointer over everything in the row's parent and lights the part while it is anywhere on this row.
+    class RowHover final : public juce::MouseListener {
+    public:
+        explicit RowHover(PlanRowView& row)
+            : row_(row) {}
+        void mouseMove(const juce::MouseEvent& e) override { note(e); }
+        void mouseEnter(const juce::MouseEvent& e) override { note(e); }
+        void mouseExit(const juce::MouseEvent& e) override { note(e); }
+
+    private:
+        void note(const juce::MouseEvent& e) {
+            const auto at = row_.getLocalPoint(e.eventComponent, e.getPosition());
+            row_.setLit(row_.getLocalBounds().contains(at) && row_.isVisible());
+        }
+        PlanRowView& row_;
+    };
+
     PlanChangeRow row_;
     synth::theme::Colors colours_;
     bool lit_ = false;
+    RowHover rowHover_{*this};
+    juce::Component* hoverParent_ = nullptr;
 };
 
 } // namespace synth

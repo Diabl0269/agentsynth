@@ -24,7 +24,34 @@ bool wordChar(juce::juce_wchar c) { return juce::CharacterFunctions::isLetterOrD
 int priority(PartKind kind) { return kind == PartKind::card ? 0 : (kind == PartKind::track ? 1 : 2); }
 
 juce::String kindWord(PartKind kind) {
-    return kind == PartKind::card ? "card" : (kind == PartKind::track ? "track" : "clip");
+    switch (kind) {
+    case PartKind::card:
+        return "card";
+    case PartKind::track:
+        return "track";
+    case PartKind::clip:
+        return "clip";
+    case PartKind::point:
+        return "point";
+    }
+    return {};
+}
+
+std::optional<PartRef>& appLitRef() {
+    static std::optional<PartRef> instance;
+    return instance;
+}
+
+std::vector<Listener*>& listeners() {
+    static std::vector<Listener*> instance;
+    return instance;
+}
+
+void broadcast() {
+    const auto all = listeners(); // a listener may leave while it repaints
+    for (auto* listener : all)
+        if (std::find(listeners().begin(), listeners().end(), listener) != listeners().end())
+            listener->linksStateChanged();
 }
 
 bool sameLink(const Link& a, const Link& b) { return a.range == b.range && a.part == b.part; }
@@ -80,10 +107,33 @@ const Hooks& hooks() { return hooksRef(); }
 
 std::vector<Link> linksIn(const juce::String& text) {
     const auto& h = hooks();
-    if (!h.parts || text.isEmpty())
+    if ((!h.parts && !h.points) || text.isEmpty())
         return {};
-    return find(text, h.parts());
+    auto links = h.parts ? find(text, h.parts()) : std::vector<Link>{};
+    if (h.points)
+        for (auto& link : findPoints(text, h.points(), links))
+            links.push_back(std::move(link));
+    std::sort(links.begin(), links.end(),
+              [](const Link& a, const Link& b) { return a.range.getStart() < b.range.getStart(); });
+    return links;
 }
+
+void setAppLit(const std::optional<PartRef>& part) {
+    if (part == appLitRef())
+        return;
+    appLitRef() = part;
+    broadcast();
+}
+
+const std::optional<PartRef>& appLit() { return appLitRef(); }
+
+void addListener(Listener* listener) { listeners().push_back(listener); }
+
+void removeListener(Listener* listener) {
+    listeners().erase(std::remove(listeners().begin(), listeners().end(), listener), listeners().end());
+}
+
+void pointsChanged() { broadcast(); }
 
 Probe& probe() {
     static Probe instance;
@@ -91,6 +141,8 @@ Probe& probe() {
 }
 
 juce::String spokenFor(const PartRef& part) {
+    if (part.kind == PartKind::point)
+        return part.name + ". Return selects what it points at.";
     return part.name + ", " + kindWord(part.kind) + ". Return selects it, Option-Return shows it.";
 }
 
@@ -299,6 +351,7 @@ NameLinkOverlay::NameLinkOverlay(juce::TextEditor& text, State& state)
     , text_(text)
     , state_(state) {
     setInterceptsMouseClicks(false, false);
+    addListener(this);
     setComponentID("chatNameLinks");
     // Beside the clip that holds the text, never inside it: the clip's children are the text view alone.
     if (clip_ != nullptr) {
@@ -311,6 +364,7 @@ NameLinkOverlay::NameLinkOverlay(juce::TextEditor& text, State& state)
 }
 
 NameLinkOverlay::~NameLinkOverlay() {
+    removeListener(this);
     text_.removeComponentListener(this);
     if (clip_ != nullptr)
         clip_->removeComponentListener(this);
@@ -333,7 +387,7 @@ void NameLinkOverlay::paint(juce::Graphics& g) {
     const auto& links = state_.links();
     for (int i = 0; i < (int)links.size(); ++i) {
         const bool focused = keys && i == state_.focused();
-        const bool hot = i == state_.hovered() || focused;
+        const bool hot = i == state_.hovered() || focused || (appLit() && *appLit() == links[(size_t)i].part);
         const auto rects = text_.getTextBounds(links[(size_t)i].range);
         for (const auto& r : rects) {
             const auto box = r.toFloat();

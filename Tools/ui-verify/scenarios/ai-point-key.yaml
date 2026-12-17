@@ -1,0 +1,40 @@
+# Point from the keyboard (FRO2692). Opt+Cmd+P starts Point with the keys in the overlay: Tab steps through the parts on
+# screen (each lit as it is reached), Return points at the lit one and it becomes chip 1 with its numbered outline; Esc
+# leaves the mode; pressing Opt+Cmd+P a second time leaves it too.
+# Check 1: Opt+Cmd+P with the first part lit. Check 2: Return points at it: chip 1 and its outline. Check 3: the key
+# pressed again leaves the mode and the outline stays.
+#
+# `aiServer` is not needed: nothing is sent.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the lit candidate, the chip and the outline"}
+save_project: fro2692 point key
+skip_reopen_check: "points and chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+alt+p"}
+  - expect: {id: aiPoint, contains: {active: "true"}, within_ms: 2000}
+  - key: {keys: tab}
+  - expect: {id: aiPoint, contains: {candidate: "Audio Output"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: candidate-lit}
+  - key: {keys: return}
+  - expect: {id: aiPoint, contains: {points: "1:Audio Output", outlines: "1"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: point-chip}
+  - key: {keys: "cmd+alt+p"}
+  - expect: {id: aiPoint, contains: {active: "false", outlines: "1"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: left-by-key}

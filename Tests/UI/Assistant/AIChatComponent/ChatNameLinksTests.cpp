@@ -6,10 +6,18 @@
 
 #include "../../../TestWait.h"
 #include "../../Graph/GraphEditor/GraphEditorTestHelpers.h"
+#include "../../Layout/FadeVisibilityTestGuard.h"
+#include "../../Layout/NativeWindowTestGuard.h"
+#include "AIChatComponentTestFixture.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponentNameLinks.h"
+#include "MainComponent/MainComponentPoint.h"
+#include "PlanRig.h"
 #include "Project/ViewDoc.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
 #include "UI/Assistant/AIChatComponent/ChatNameLinks.h"
 #include "UI/Assistant/AIChatComponent/PlanRowView.h"
 #include "UI/Assistant/AIChatComponent/SelectableChatText.h"
@@ -395,6 +403,47 @@ TEST(NameLinksPlanRow, ThePartNameIsALinkAndTheRestOfTheRowIsClickThrough) {
     EXPECT_TRUE(hooks.count("light") >= 1);
 }
 
+// Regression test for FRO2692: only the row's part name lit the part, the setting and values of the row did nothing.
+TEST(NameLinksPlanRow, ThePointerAnywhereOnTheRowLightsThePartWhileTheRowStaysClickThrough) {
+    FakeHooks hooks(kParts);
+    synth::PlanChangeRow row;
+    row.part = "Reverb";
+    row.setting = "Mix";
+    row.before = "20%";
+    row.after = "60%";
+    juce::Component parent;
+    parent.setSize(420, 80);
+    parent.setVisible(true);
+    synth::PlanRowView view(row, 0);
+    parent.addAndMakeVisible(view);
+    view.setBounds(0, 10, 420, synth::PlanRowView::kHeight);
+    juce::Component outside;
+    parent.addAndMakeVisible(outside);
+    outside.setBounds(0, 50, 420, 20);
+
+    // The pointer is over whatever the parent finds there; the row's listener on the parent hears every move. Events
+    // go to that listener as the parent's nested-listener dispatch sends them, so no native window is needed.
+    auto move = [&](juce::Point<int> at) {
+        auto* under = parent.getComponentAt(at);
+        ASSERT_NE(under, nullptr);
+        const auto local = under->getLocalPoint(&parent, at);
+        view.rowHoverListener().mouseMove(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
+                                                           local.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, 0.0f,
+                                                           0.0f, 0.0f, under, under, juce::Time::getCurrentTime(),
+                                                           local.toFloat(), juce::Time::getCurrentTime(), 0, false));
+        synth::test::flushMessageQueue();
+    };
+    EXPECT_FALSE(view.hitTest(300, 10)) << "the values stay click-through";
+    EXPECT_NE(parent.getComponentAt(juce::Point<int>(300, 20)), &view)
+        << "the parent, not the row, is under the pointer there";
+    move({300, 20});
+    ASSERT_NE(hooks.last("light"), nullptr);
+    EXPECT_TRUE(hooks.last("light")->flag) << "the pointer on the values lights the Reverb";
+    EXPECT_EQ(hooks.last("light")->part.name, "Reverb");
+    move({300, 60});
+    EXPECT_FALSE(hooks.last("light")->flag) << "below the row it goes out";
+}
+
 TEST(NameLinksPlanRow, APartThatIsNoPartOfTheProjectIsNoLink) {
     FakeHooks hooks(kParts);
     synth::PlanChangeRow row;
@@ -588,4 +637,312 @@ TEST(NameLinksApp, TheHooksGoWithTheWiring) {
         EXPECT_TRUE(nl::hooks().parts != nullptr);
     }
     EXPECT_TRUE(nl::hooks().parts == nullptr) << "no dangling hooks into a canvas that is gone";
+}
+
+namespace {
+
+namespace nl = synth::namelinks;
+using nl::PartKind;
+using nl::PartRef;
+
+juce::MouseEvent eventOn(juce::Component& target, juce::Point<int> local, juce::Point<int> down, bool dragged) {
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), local.toFloat(),
+                            juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            &target, &target, juce::Time::getCurrentTime(), down.toFloat(),
+                            juce::Time::getCurrentTime(), 1, dragged);
+}
+
+struct PointRig {
+    PointRig() {
+        host.setSize(1600, 1000);
+        host.setVisible(true);
+        host.addAndMakeVisible(editor);
+        host.addAndMakeVisible(panel);
+        host.addAndMakeVisible(*chatRig.chat);
+        editor.setBounds(0, 0, 1000, 560);
+        panel.setBounds(0, 560, 1000, 440);
+        chatRig.chat->setBounds(1000, 0, 600, 1000);
+        panel.setTimelineDoc(&doc);
+        keys = doc.addTrack(synth::TrackKind::Midi, "Keys");
+        intro = doc.addClip(keys, 0.0, 4.0, "Intro");
+        links = wireNameLinks(editor, panel, doc, host,
+                              {[] {}, [] {}, [this] { return host.getLocalBounds().withRight(chatRig.chat->getX()); }});
+        links->point().connect(*chatRig.chat);
+    }
+    ~PointRig() {
+        links.reset();
+        nl::setAppLit(std::nullopt);
+    }
+
+    synth::ui::PointOverlay& overlay() { return links->point().overlay(); }
+    synth::AIChatComponent::SelectionChips& chips() { return chatRig.chat->selectionChips(); }
+
+    PartRef cardNamed(const juce::String& name) {
+        for (const auto& part : links->parts())
+            if (part.kind == PartKind::card && part.name == name)
+                return part;
+        ADD_FAILURE() << "no card " << name;
+        return {};
+    }
+    PartRef introClip() { return {PartKind::clip, juce::String(intro.value), "Intro"}; }
+    juce::Rectangle<int> area(const PartRef& part) { return links->areaOf(part); }
+
+    void drag(juce::Point<int> from, juce::Point<int> to) {
+        auto* hit = host.getComponentAt(from);
+        ASSERT_EQ(hit, &overlay()) << "the press reaches the overlay while the mode is on";
+        const auto down = hit->getLocalPoint(&host, from);
+        hit->mouseDown(eventOn(*hit, down, down, false));
+        hit->mouseDrag(eventOn(*hit, hit->getLocalPoint(&host, to), down, true));
+        hit->mouseUp(eventOn(*hit, hit->getLocalPoint(&host, to), down, true));
+    }
+    void click(juce::Point<int> at) {
+        auto* hit = host.getComponentAt(at);
+        ASSERT_EQ(hit, &overlay());
+        const auto local = hit->getLocalPoint(&host, at);
+        hit->mouseDown(eventOn(*hit, local, local, false));
+        hit->mouseUp(eventOn(*hit, local, local, false));
+    }
+    void boxAround(const juce::Rectangle<int>& r) {
+        drag(r.getTopLeft() + juce::Point<int>(2, 2), r.getBottomRight() - juce::Point<int>(2, 2));
+    }
+    void send(const juce::String& text) {
+        chatRig.chat->getInputFieldForTesting().setText(text);
+        chatRig.chat->triggerSend();
+        synth::test::waitUntil([&] { return !chatRig.chat->isWaiting(); });
+    }
+
+    AudioEngine engine;
+    juce::Component host;
+    GraphEditor editor{engine};
+    synth::TimelineDoc doc;
+    synth::ui::TimelinePanelComponent panel;
+    plan_rig::PlanRig chatRig;
+    synth::TrackId keys;
+    synth::ClipId intro;
+    std::unique_ptr<MainComponentNameLinks> links;
+};
+
+} // namespace
+
+TEST_F(AIChatComponentTest, ABoxOverTwoCardsIsChipOneAndLeavesAnOutline) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.editor.addModuleAtCanvasPosition("Reverb", {500, 100}, nullptr);
+    const auto delay = rig.area(rig.cardNamed("Delay"));
+    const auto reverb = rig.area(rig.cardNamed("Reverb"));
+    ASSERT_FALSE(delay.isEmpty());
+    ASSERT_FALSE(reverb.isEmpty());
+
+    rig.overlay().start();
+    rig.boxAround(delay.getUnion(reverb));
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay, Reverb");
+    EXPECT_EQ(rig.chips().chipTexts(), "Delay, Reverb");
+    EXPECT_EQ(rig.overlay().outlineCount(), 1);
+    EXPECT_TRUE(rig.overlay().isActive()) << "the mode stays on for the next box";
+    EXPECT_EQ(rig.links->point().areaOf(1), delay.getUnion(reverb)) << "the outline is around what the box covers";
+    EXPECT_EQ(rig.chips().chipRow->chip(0).getTitle(), "Point 1: Delay, Reverb");
+}
+
+TEST_F(AIChatComponentTest, ACableBetweenTwoCardsInTheBoxIsNamedAndOneCardAloneHasNone) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Oscillator", {100, 100}, nullptr);
+    rig.editor.addModuleAtCanvasPosition("Filter", {500, 100}, nullptr);
+    const auto from = rig.cardNamed("Oscillator");
+    const auto to = rig.cardNamed("Filter");
+    ASSERT_TRUE(rig.engine.getGraph().addConnection(
+        {{juce::AudioProcessorGraph::NodeID((juce::uint32)from.id.getIntValue()), 0},
+         {juce::AudioProcessorGraph::NodeID((juce::uint32)to.id.getIntValue()), 0}}));
+    rig.editor.updateComponents();
+    rig.overlay().start();
+    rig.boxAround(rig.area(from).getUnion(rig.area(to)));
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Oscillator, Filter, cable");
+    rig.boxAround(rig.area(from));
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Oscillator, Filter, cable|2:Oscillator") << "a card alone has no cable";
+}
+
+TEST_F(AIChatComponentTest, AClickPicksTheInnermostPartAndAClickOnNothingSaysSo) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    const auto delay = rig.area(rig.cardNamed("Delay"));
+    rig.overlay().start();
+    rig.click(delay.getCentre());
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay");
+    rig.click({900, 540});
+    EXPECT_EQ(rig.chips().pointCount(), 1) << "nothing there: no point";
+    EXPECT_EQ(rig.overlay().hint(), "Nothing there to point at");
+}
+
+TEST_F(AIChatComponentTest, ABoxOverATimelineClipNamesItWithItsBars) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    const auto clip = rig.area(rig.introClip());
+    ASSERT_FALSE(clip.isEmpty()) << "the clip is on screen";
+    rig.overlay().start();
+    rig.boxAround(clip);
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Intro, bars 1");
+}
+
+TEST_F(AIChatComponentTest, TheFourthBoxIsRefusedAndTheXTakesAPointAndItsOutline) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    const auto delay = rig.area(rig.cardNamed("Delay"));
+    rig.overlay().start();
+    for (int i = 0; i < 3; ++i)
+        rig.click(delay.getCentre());
+    ASSERT_EQ(rig.chips().pointCount(), 3);
+    EXPECT_EQ(rig.chips().nextPointNumber(), 0);
+    rig.click(delay.getCentre());
+    EXPECT_EQ(rig.chips().pointCount(), 3);
+    EXPECT_EQ(rig.overlay().hint(), "Up to three per message");
+
+    rig.chips().chipRow->removeButton(1).onClick(); // the x of point 2
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|3:Delay");
+    EXPECT_EQ(rig.overlay().outlineCount(), 2) << "its outline went with it";
+    rig.click(delay.getCentre());
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay|2:Delay|3:Delay") << "the freed number is the next one";
+}
+
+TEST_F(AIChatComponentTest, SendCarriesThePointsInTheBlockAndTheOutlinesStayUntilTheNextPointlessSend) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.chatRig.provider->answer = "In 1 the Delay is long.";
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.editor.addModuleAtCanvasPosition("Reverb", {500, 100}, nullptr);
+    const auto delay = rig.area(rig.cardNamed("Delay"));
+    const auto reverb = rig.area(rig.cardNamed("Reverb"));
+    rig.overlay().start();
+    rig.boxAround(delay);
+    rig.boxAround(reverb);
+    ASSERT_EQ(rig.chips().pointCount(), 2);
+    rig.overlay().leave();
+    EXPECT_EQ(rig.overlay().outlineCount(), 2) << "outlines stay while their chips are in the field";
+
+    rig.send("why is 1 so long next to 2?");
+    EXPECT_TRUE(rig.chatRig.chat->wordRepliesForTesting().lastModelText().contains(
+        "Point 1: Delay\nPoint 2: Reverb\n[End selection]\nwhy is 1 so long next to 2?"));
+    EXPECT_EQ(rig.chips().pointCount(), 0) << "the chips leave with the message";
+    EXPECT_EQ(rig.overlay().outlineCount(), 2) << "the outlines stay: the answer talks about them";
+    EXPECT_EQ(rig.overlay().sentOutlineCount(), 2);
+    EXPECT_EQ(rig.links->point().liveNumbers(), (std::vector<int>{1, 2}));
+
+    rig.send("thanks, now something else");
+    EXPECT_EQ(rig.overlay().outlineCount(), 0) << "a send with no points ends what the last one pointed at";
+    EXPECT_TRUE(rig.links->point().liveNumbers().empty());
+}
+
+TEST_F(AIChatComponentTest, TheFirstNewPointOfANewMessageClearsTheSentOnesAndNumberingRestarts) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    const auto delay = rig.area(rig.cardNamed("Delay"));
+    rig.overlay().start();
+    rig.click(delay.getCentre());
+    rig.click(delay.getCentre());
+    rig.send("first");
+    ASSERT_EQ(rig.overlay().sentOutlineCount(), 2);
+    rig.click(delay.getCentre());
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay") << "numbering restarts at 1";
+    EXPECT_EQ(rig.overlay().sentOutlineCount(), 0);
+    EXPECT_EQ(rig.overlay().outlineCount(), 1);
+}
+
+TEST_F(AIChatComponentTest, ANewChatClearsEveryPointAndLeavesTheMode) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.overlay().start();
+    rig.click(rig.area(rig.cardNamed("Delay")).getCentre());
+    rig.chatRig.chat->startNewChat();
+    EXPECT_EQ(rig.chips().pointCount(), 0);
+    EXPECT_EQ(rig.overlay().outlineCount(), 0);
+    EXPECT_FALSE(rig.overlay().isActive());
+}
+
+TEST_F(AIChatComponentTest, ANumberInTheReplyIsALinkWhileItsOutlineIsUpAndNamesStillLink) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.overlay().start();
+    rig.click(rig.area(rig.cardNamed("Delay")).getCentre());
+    const auto links = nl::linksIn("In 1 the Delay is long and in 2 it is not.");
+    ASSERT_EQ(links.size(), 2u);
+    EXPECT_EQ(links[0].part.kind, PartKind::point);
+    EXPECT_EQ(links[1].part.kind, PartKind::card);
+    rig.chips().chipRow->removeButton(0).onClick();
+    EXPECT_EQ(nl::linksIn("In 1 the Delay is long").size(), 1u) << "no outline: the number is a plain number";
+}
+
+TEST_F(AIChatComponentTest, ClickingTheNumberSelectsWhatItPointsAtFirstPlainTheRestAdded) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.editor.addModuleAtCanvasPosition("Reverb", {500, 100}, nullptr);
+    rig.overlay().start();
+    rig.boxAround(rig.area(rig.cardNamed("Delay")).getUnion(rig.area(rig.cardNamed("Reverb"))));
+    rig.editor.clearSelection();
+    ASSERT_EQ(rig.editor.getSelectionCount(), 0);
+    rig.links->select(nl::pointRef(1), false);
+    EXPECT_EQ(rig.editor.getSelectionCount(), 2);
+}
+
+TEST_F(AIChatComponentTest, HoveringAChipANumberOrAnOutlineLightsTheOutlineAndTheNumber) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.overlay().start();
+    rig.click(rig.area(rig.cardNamed("Delay")).getCentre());
+    rig.overlay().leave();
+    const auto outline = rig.links->point().areaOf(1);
+
+    rig.chips().chipRow->hoverForTesting(0, true); // the pointer comes onto the chip
+    EXPECT_EQ(rig.links->wash().litName(), "Point 1");
+    EXPECT_EQ(rig.links->wash().getBounds(), outline);
+    ASSERT_TRUE(nl::appLit().has_value());
+    EXPECT_EQ(*nl::appLit(), nl::pointRef(1)) << "the 1 in the reply lights too";
+    rig.chips().chipRow->hoverForTesting(0, false);
+    EXPECT_TRUE(rig.links->wash().litName().isEmpty());
+    EXPECT_FALSE(nl::appLit().has_value());
+
+    rig.links->light(nl::pointRef(1), true); // the pointer comes onto a 1 in the reply
+    EXPECT_EQ(rig.links->wash().litName(), "Point 1");
+    rig.links->light(nl::pointRef(1), false);
+    EXPECT_TRUE(rig.links->wash().litName().isEmpty());
+
+    rig.overlay().hostListener().mouseMove(eventOn(rig.host, outline.getCentre(), outline.getCentre(), false));
+    EXPECT_EQ(rig.links->wash().litName(), "Point 1") << "the pointer in the outline lights it";
+    ASSERT_TRUE(nl::appLit().has_value());
+    rig.overlay().hostListener().mouseMove(eventOn(rig.host, {900, 540}, {900, 540}, false));
+    EXPECT_TRUE(rig.links->wash().litName().isEmpty());
+    EXPECT_FALSE(nl::appLit().has_value());
+}
+
+TEST_F(AIChatComponentTest, TheKeyboardPicksTheCardTheKeysWereOnAndTheProbeSaysWhatHappened) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointRig rig;
+    rig.editor.addModuleAtCanvasPosition("Delay", {100, 100}, nullptr);
+    rig.overlay().start();
+    const auto tab = juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys(), 0);
+    ASSERT_TRUE(rig.overlay().keyPressed(tab));
+    const auto first = rig.overlay().candidateName();
+    EXPECT_FALSE(first.isEmpty()) << "the first on-screen part";
+    EXPECT_EQ(rig.links->wash().litName(), first) << "the candidate is lit";
+    while (rig.overlay().candidateName() != "Delay" && rig.overlay().keyPressed(tab) &&
+           rig.overlay().candidateName() != first)
+        ;
+    ASSERT_EQ(rig.overlay().candidateName(), "Delay");
+    ASSERT_TRUE(rig.overlay().keyPressed(juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys(), 0)));
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Delay");
+    EXPECT_TRUE(rig.links->wash().litName().isEmpty());
+
+    auto* probe = rig.host.findChildWithID("aiPoint");
+    ASSERT_NE(probe, nullptr);
+    juce::DynamicObject state;
+    synth::testmode::addProvidedState(*probe, state);
+    EXPECT_EQ(state.getProperty("points").toString(), "1:Delay");
+    EXPECT_EQ((int)state.getProperty("outlines"), 1);
+    EXPECT_TRUE((bool)state.getProperty("active"));
 }

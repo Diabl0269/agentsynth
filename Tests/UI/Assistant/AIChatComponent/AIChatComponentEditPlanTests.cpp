@@ -285,12 +285,13 @@ TEST_F(AIChatComponentTest, ApplyIsNamedTippedAndReachedByTabAfterTheInputRow) {
     EXPECT_TRUE(apply->getWantsKeyboardFocus());
 
     const auto names = synth::test::walkTabOrder(*rig.chat).names();
-    ASSERT_GE(names.size(), 4) << names.joinIntoString(" | ").toStdString();
-    EXPECT_EQ(names[0], "Message to the AI assistant") << names.joinIntoString(" | ").toStdString();
-    EXPECT_EQ(names[1], "Send");
-    EXPECT_EQ(names[2], "Chat messages");
+    ASSERT_GE(names.size(), 5) << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[0], "Add context") << names.joinIntoString(" | ").toStdString();
+    EXPECT_EQ(names[1], "Message to the AI assistant");
+    EXPECT_EQ(names[2], "Send");
+    EXPECT_EQ(names[3], "Chat messages");
     const int applyIndex = names.indexOf("Apply edit plan");
-    EXPECT_GT(applyIndex, 2) << names.joinIntoString(" | ").toStdString();
+    EXPECT_GT(applyIndex, 3) << names.joinIntoString(" | ").toStdString();
     EXPECT_GT(applyIndex, names.indexOf("Show details")) << "inside the card, in reading order";
 }
 

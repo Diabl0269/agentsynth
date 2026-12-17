@@ -13,5 +13,14 @@ panel first (a global key, `globalOpeningOwner`).
 | Opt+Cmd+E | Ctrl+Alt+X | Export Chat (`aiExportChat`): off the Mac Ctrl+Alt+E is taken by the plug-in window toggle and the mixer EQ toggle |
 | Opt+Cmd+A | Ctrl+Alt+A | Ask About Selection (`aiAskAboutSelection`): opens the panel, shows the [selection chips](../ai/chat-component.md#selection-as-context) again (even ones sent or removed) and puts the caret in the request field |
 
+A fifth, Point at Something, has no button either:
+
+| Shortcut (macOS) | Windows / Linux | Action |
+|------------------|-----------------|--------|
+| Opt+Cmd+P | Ctrl+Alt+P | Point at Something (`aiPoint`): opens the panel and starts [Point](../ai/chat-component.md#point); pressed again it leaves |
+
+Inside Point mode, Tab, Shift+Tab, Left and Right step a candidate part, Return points at it and Esc leaves; the overlay
+holds the keys, so none of them reaches the canvas or the app's shortcuts.
+
 Left and Right move between the three buttons once one has focus (Tab reaches the first), Return or Space presses it (History takes Return and a click only: Space stays play/stop, since it opens a list).
 

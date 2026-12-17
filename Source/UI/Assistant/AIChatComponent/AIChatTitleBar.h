@@ -28,6 +28,8 @@ public:
     static constexpr const char* kExportAction = "aiExportChat";
     // The panel's one key with no button: puts the selection back above the field (AIChatComponentSelection.h).
     static constexpr const char* kAskSelectionAction = "aiAskAboutSelection";
+    // Point at something in the project (the + menu and its key); also with no button.
+    static constexpr const char* kPointAction = "aiPoint";
 
     AIChatTitleBar();
     ~AIChatTitleBar() override;
@@ -40,6 +42,8 @@ public:
     /** The ask-about-selection key fired; and the keys were rebound (the selection chips name that key). */
     std::function<void()> onAskAboutSelection;
     std::function<void()> onKeysChanged;
+    /** The Point key fired (starts Point mode, or leaves it). */
+    std::function<void()> onPoint;
 
     /** The manager whose live bindings the tooltips name; null names the factory keys. Rebinding refreshes them. */
     void setShortcutManager(ShortcutManager* shortcuts);
@@ -67,6 +71,8 @@ public:
     bool handleShortcut(const juce::KeyPress& key);
     /** The ask-about-selection key as a tooltip names it (Mac glyphs on the Mac). */
     juce::String askSelectionKeyText() const { return keyText(kAskSelectionAction); }
+    /** The Point key as a tooltip or menu names it. */
+    juce::String pointKeyText() const { return keyText(kPointAction); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;

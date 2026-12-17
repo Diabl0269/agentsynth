@@ -40,9 +40,11 @@ public:
         juce::String rowId, rowTitle, chipId, removeId, moreId, removeTitle;
         std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
     };
-    /** What a chip shows: its words, its screen-reader name and its tooltip. */
+    /** What a chip shows: its words, its screen-reader name and its tooltip; a `badge` above 0 is a number drawn as a
+     *  round accent token where the row's glyph would be. */
     struct Entry {
         juce::String text, title, tooltip;
+        int badge = 0;
     };
 
     explicit ChatChipRow(Look look);

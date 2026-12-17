@@ -1,0 +1,34 @@
+# Hovering anywhere on an edit plan row lights its part (FRO2692). The answer is an edit plan that changes the Reverb's
+# mix; the pointer on the row's setting and values (not only on the part's name) lights the Reverb card with the soft
+# accent wash, and moving off the row puts it out.
+# Check 1: the pointer on the values of the Reverb row lights the Reverb card.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is the wash on the card"}
+save_project: fro2692 plan row hover
+skip_reopen_check: "the plan is not applied"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2354-effects.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 800}
+  - aiAnswer: {text: '{"nodes": [{"id": 2, "type": "Reverb", "params": {"mix": 0.6}}], "connections": [], "mode": "merge"}'}
+  - wait: {settleMs: 800}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - expect: {id: aiNameLinks, litPart: ""}
+  - hover: {id: window, x: 700, y: 700}
+  - glide:
+      name: row-hover
+      frames: 10
+      do: {hover: {id: window, x: 1475, y: 231}}
+  - expect: {id: aiNameLinks, litPart: "Reverb", within_ms: 2000}
+  - mark: {check: 1, name: row-lights-part}
+  - hover: {id: window, x: 700, y: 700}
+  - expect: {id: aiNameLinks, litPart: "", within_ms: 2000}

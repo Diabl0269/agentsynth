@@ -30,6 +30,13 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
     Source/UI/Assistant/AIChatComponent/ChatNameLinks.h
     Source/UI/Assistant/AIChatComponent/ChatNameLinks.cpp
+    Source/UI/Assistant/AIChatComponent/ChatPointLinks.cpp
+    Source/UI/Assistant/AIChatComponent/AddContextButton.h
+    Source/UI/Assistant/AIChatComponent/AddContextButton.cpp
+    Source/UI/Assistant/PointOverlay.h
+    Source/UI/Assistant/PointOverlay.cpp
+    Source/MainComponent/MainComponentPoint.h
+    Source/MainComponent/MainComponentPoint.cpp
     Source/UI/Assistant/PartLitWash.h
     Source/UI/Assistant/PartLitWash.cpp
     Source/UI/Assistant/AIChatComponent/WordReplyContext.h
