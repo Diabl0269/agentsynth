@@ -25,11 +25,11 @@ int wrappedTextHeight(const juce::Font& font, const juce::String& text, int widt
 // the in-place editor and the question about the work done after the message.
 
 namespace {
-constexpr int kGap = 4;
+constexpr int kVersionGap = 4;
 constexpr int kIndentX = 6;
 constexpr int kIndentY = 4;
-juce::Font titleFont() { return juce::Font(13.0f, juce::Font::bold); }
-juce::Font bodyFont() { return juce::Font(12.0f); }
+juce::Font versionTitleFont() { return juce::Font(13.0f, juce::Font::bold); }
+juce::Font versionBodyFont() { return juce::Font(12.0f); }
 juce::Font noteFont() { return juce::Font(11.0f); }
 juce::Font messageFont() { return juce::Label().getFont(); }
 } // namespace
@@ -72,7 +72,7 @@ void EditQuestionCard::Rows::paint(juce::Graphics& g) {
         g.setFont(bold);
         g.setColour(colours.textPrimary);
         g.drawText(row.who, line.removeFromLeft(whoWidth), juce::Justification::centredLeft, true);
-        g.setFont(bodyFont());
+        g.setFont(versionBodyFont());
         g.setColour(colours.textMuted);
         g.drawText(row.what, line, juce::Justification::centredLeft, true);
     }
@@ -85,9 +85,9 @@ EditQuestionCard::EditQuestionCard() {
         addAndMakeVisible(*text);
         text->setTabStop(false);
     }
-    title_.setMessage("You did more after this message", titleFont(), juce::Colours::white);
+    title_.setMessage("You did more after this message", versionTitleFont(), juce::Colours::white);
     dimText_ = "Ask below keeps it all. Go back saves it as version 1.";
-    dim_.setMessage(dimText_, bodyFont(), juce::Colours::white);
+    dim_.setMessage(dimText_, versionBodyFont(), juce::Colours::white);
     addAndMakeVisible(rows_);
     rows_.setInterceptsMouseClicks(false, false);
 
@@ -146,7 +146,7 @@ void EditQuestionCard::applyColours(const juce::Component& themed) {
 
 int EditQuestionCard::heightFor(int width) const {
     const int textWidth = juce::jmax(40, width - 2);
-    return 18 + rows_.height() + kGap + wrappedTextHeight(bodyFont(), dimText_, textWidth) + kGap +
+    return 18 + rows_.height() + kVersionGap + wrappedTextHeight(versionBodyFont(), dimText_, textWidth) + kVersionGap +
            synth::ui::cardactions::kRowHeight;
 }
 
@@ -171,9 +171,9 @@ void EditQuestionCard::resized() {
     const int textWidth = juce::jmax(40, b.getWidth() - 2);
     title_.setBounds(b.removeFromTop(18));
     rows_.setBounds(b.removeFromTop(rows_.height()));
-    b.removeFromTop(kGap);
-    dim_.setBounds(b.removeFromTop(wrappedTextHeight(bodyFont(), dimText_, textWidth)));
-    b.removeFromTop(kGap);
+    b.removeFromTop(kVersionGap);
+    dim_.setBounds(b.removeFromTop(wrappedTextHeight(versionBodyFont(), dimText_, textWidth)));
+    b.removeFromTop(kVersionGap);
     using synth::ui::cardactions::fitWidth;
     synth::ui::cardactions::Row row;
     row.middle = &goBack_;
@@ -391,14 +391,14 @@ void UserEditViews::placeHeader() {
     pencil_.toFront(false);
     if (switcher_) {
         const int w = switcher_->idealWidth();
-        switcher_->setBounds(pencil_.getX() - kGap - w, kInset + (kPencilSize - VersionSwitcher::kHeight) / 2, w,
+        switcher_->setBounds(pencil_.getX() - kVersionGap - w, kInset + (kPencilSize - VersionSwitcher::kHeight) / 2, w,
                              VersionSwitcher::kHeight);
         switcher_->toFront(false);
     }
 }
 
 int UserEditViews::noteHeight(int width) const {
-    return spec_.projectNote ? wrappedTextHeight(noteFont(), note_.getText(), width) + kGap : 0;
+    return spec_.projectNote ? wrappedTextHeight(noteFont(), note_.getText(), width) + kVersionGap : 0;
 }
 
 int UserEditViews::editorHeight(int width) const {
@@ -411,7 +411,7 @@ int UserEditViews::editorHeight(int width) const {
 int UserEditViews::questionHeight(int width) const {
     if (!spec_.asking)
         return 0;
-    return juce::roundToInt((float)(question_.heightFor(width) + kGap) * question_.shownAmount());
+    return juce::roundToInt((float)(question_.heightFor(width) + kVersionGap) * question_.shownAmount());
 }
 
 int UserEditViews::extraHeight(int width) const {
@@ -422,7 +422,7 @@ void UserEditViews::placeNote(juce::Rectangle<int>& area) {
     const int h = noteHeight(area.getWidth());
     note_.setVisible(spec_.projectNote);
     if (h > 0)
-        note_.setBounds(area.removeFromTop(h).withTrimmedBottom(kGap));
+        note_.setBounds(area.removeFromTop(h).withTrimmedBottom(kVersionGap));
 }
 
 void UserEditViews::placeEditor(juce::Rectangle<int>& area) {
@@ -437,7 +437,7 @@ void UserEditViews::placeQuestion(juce::Rectangle<int>& area) {
     const int slot = questionHeight(area.getWidth());
     const int height = question_.heightFor(area.getWidth());
     auto room = area.removeFromBottom(slot);
-    question_.setBounds(room.getX(), room.getY() + kGap, room.getWidth(), height);
+    question_.setBounds(room.getX(), room.getY() + kVersionGap, room.getWidth(), height);
 }
 
 } // namespace synth

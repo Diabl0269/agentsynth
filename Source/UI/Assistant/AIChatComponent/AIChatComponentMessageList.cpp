@@ -7,6 +7,7 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
+#include "AiCardDragSource.h"
 #include "Branding.h"
 #include "BuildStepsCard.h"
 #include "CardReplyViews.h"
@@ -343,6 +344,8 @@ private:
             if (songCard)
                 songCard->setTitleReserve(CardReplyCorner::kTitleReserve);
             corner = std::make_unique<CardReplyCorner>(*this, *card(), std::move(hooks.onReply));
+            if (CardReply::isTarget(data))
+                cardDrag = std::make_unique<AiCardDragSource>(*card(), data.id, CardReply::titleOf(data));
         }
         if (data.replyTitle.isEmpty() || data.notice)
             return;
@@ -509,6 +512,7 @@ private:
     bool cardLit = false;
     std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
     std::unique_ptr<CardReplyCorner> corner;
+    std::unique_ptr<AiCardDragSource> cardDrag;     // last: it leaves the card before the card goes
     std::unique_ptr<UserEditViews> edit;            // a user message's pencil, version switcher, editor and question
     std::unique_ptr<WordMarkOverlay> markOverlay;   // the quoted words' marks, over the text view
     std::unique_ptr<WordReplySentList> sentList;    // a sent message's replies, above its own words
@@ -599,8 +603,7 @@ void AIChatComponent::resized() {
                               .withSizeKeepingCentre(spinnerSize, spinnerSize));
     inputRow.removeFromRight(4); // gap between spinner and input field
 
-    selection_->placeAddContext(inputRow);
-    inputField.setBounds(inputRow);
+    selection_->placeInputRow(inputRow);
     // The wrap depends on the width just set: a change of line count lands here without an ease.
     updateInputRowHeight(true);
 

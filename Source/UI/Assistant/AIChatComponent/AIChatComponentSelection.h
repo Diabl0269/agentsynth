@@ -9,6 +9,7 @@
 namespace synth {
 
 class AddContextButton;
+class ChatDropOutline;
 
 /** The groups of chips on the line above the request field, in the order they sit and Tab reaches them. */
 enum class ChipGroup { card, words, selection };
@@ -99,6 +100,7 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
         std::function<std::vector<SoundChoice>()> favouriteSounds;
         std::function<std::vector<SoundChoice>(const juce::String& query, int limit)> searchSounds;
         std::function<void()> openSoundBrowser;
+        std::function<std::optional<SoundChoice>(const juce::String& path)> soundAt; ///< what the index knows of a file
     };
     ContextSources sources;
 
@@ -119,6 +121,11 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     /** Takes the + button's room off the left of the input row `row` and places it there; the field gets the rest. */
     void placeAddContext(juce::Rectangle<int>& row);
     std::unique_ptr<AddContextButton> addContext;
+    /** Places the row of the + button and the request field, and the outline a drag over it lights. */
+    void placeInputRow(juce::Rectangle<int> row);
+    /** The request field takes audio files, browser sounds and earlier AI cards (ChatFieldDrop); typing @ and a name
+     *  adds a chip. */
+    std::unique_ptr<ChatDropOutline> outline;
 
     AIChatComponent& chat;
     std::unique_ptr<ChatChipRow> chipRow;
@@ -128,6 +135,7 @@ private:
     void sync();
     void relightPoint(int index);
     void installContextMenu();
+    void installFieldContext();
     bool addPart(const std::optional<selectionctx::Part>& part);
     std::vector<ChatChipRow::Entry> entries() const;
 

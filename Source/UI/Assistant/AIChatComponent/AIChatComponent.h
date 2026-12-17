@@ -7,6 +7,7 @@
 #include "AI/LocalHistoryStore.h"
 #include "AI/PatchDiff.h"
 #include "AI/PatchFeedbackStore.h"
+#include "ChatFieldDrop.h"
 #include "ChatMessageViewport.h"
 #include "SongSession.h"
 #include "UI/Assistant/EntitlementWatcher.h"
@@ -63,6 +64,7 @@ class FollowUpRow;
  */
 class AIChatComponent
     : public juce::Component
+    , public ChatFieldDrop
     , private juce::TextEditor::Listener
     , public juce::Timer
 #ifndef NDEBUG
@@ -128,9 +130,7 @@ public:
     void setProjectLoading(bool loading);
     bool isProjectLoading() const noexcept { return projectLoading_; }
 
-    // Testing hooks: the edit-plan card of the most recent assistant message. The preview is its
-    // body text, one line per phase, or the reason a rejected plan cannot apply ("" with no plan);
-    // the JSON is the plan the card's Apply hands to AIIntegrationService::applyProjectEdit.
+    // Testing hooks: the newest assistant message's plan preview (a line per phase, or why it cannot apply) and JSON.
     juce::String getLastPlanPreviewForTesting() const {
         for (auto it = messages.rbegin(); it != messages.rend(); ++it)
             if (it->role == "assistant")
