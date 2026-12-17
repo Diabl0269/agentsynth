@@ -401,9 +401,12 @@ void ChatChipRow::hoverForTesting(int index, bool over) {
 
 void ChatChipRow::relight() {
     int now = -1;
-    for (size_t i = 0; i < chips_.size() && now < 0; ++i)
-        if (chips_[i]->touched())
+    for (size_t i = 0; i < chips_.size(); ++i) {
+        const bool touched = chips_[i]->touched();
+        setChipRemoveLit(*chips_[i]->close, touched);
+        if (touched && now < 0)
             now = (int)i;
+    }
     if (now == lit_)
         return;
     lit_ = now;
@@ -426,7 +429,7 @@ void ChatChipRow::resized() {
         const int rise = slide + (chip.to.getY() == 0 ? juce::roundToInt(travel * (1.0f - alpha)) : 0);
         chip.button.setAlpha(alpha);
         chip.button.setBounds(chip.at(moved()).translated(0, -rise));
-        chip.close->setBounds(chip.button.getWidth() - kHeight, 0, kHeight, kHeight);
+        chip.close->setBounds(chipRemoveBounds(chip.button.getLocalBounds()));
         chip.button.setButtonText(synth::ui::cardactions::fitText(
             chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
     }

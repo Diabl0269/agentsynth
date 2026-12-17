@@ -289,7 +289,9 @@ copies the quoted words.
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
   px) of words; past that the last ones are counted by one "+n". `slotHeight(width)` eases the second row in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
-  24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end, tooltip with quote and reply, name
+  24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
+  `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a
+  round wash when the pointer or keys are on the x), tooltip with quote and reply, name
   "Reply on <quote>". The chips slide 8 px and fade in over 160 ms (the fade alone under Reduce Motion). Hovering or
   keying onto a chip lights its quoted words; pressing it reopens the box with its reply to edit.
 - **Marks.** Quoted words stay marked until sent: `WordMarkOverlay`, a click-through child above the bubble's text view,

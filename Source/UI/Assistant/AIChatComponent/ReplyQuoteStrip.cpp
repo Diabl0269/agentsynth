@@ -19,6 +19,8 @@ ReplyQuoteStrip::ReplyQuoteStrip()
     chip_.setClickingTogglesState(false);
     chip_.setInterceptsMouseClicks(false, false);
     chip_.setWantsKeyboardFocus(false);
+    // No glyph on the left, so a small inset there leaves the words the same room on both sides.
+    chip_.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, 4);
     chip_.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kHeight - 4);
     chip_.setTooltip("The card your next message builds on");
     addAndMakeVisible(chip_);
@@ -81,11 +83,10 @@ void ReplyQuoteStrip::resized() {
     const int slide = synth::ui::prefersReducedMotion()
                           ? 0
                           : juce::roundToInt(static_cast<float>(kSlide) * (1.0f - fade_.progress()));
-    const int closeWidth = kHeight;
     // One chip: the x sits inside its right end, and the chip's text is centred in what is left of it.
     const int chipWidth = juce::jmin(getWidth(), preferredWidth());
     chip_.setBounds(0, -slide, juce::jmax(0, chipWidth), kHeight);
-    close_->setBounds(chip_.getRight() - closeWidth, -slide, closeWidth, kHeight);
+    close_->setBounds(chipRemoveBounds(chip_.getBounds()));
     chip_.setButtonText(synth::ui::cardactions::fitText(
         chip_, text_, synth::theme::AppLookAndFeel::textButtonLabelArea(chip_).getWidth()));
 }

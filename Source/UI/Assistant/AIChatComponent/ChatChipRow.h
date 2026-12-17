@@ -103,6 +103,8 @@ public:
     void resized() override;
     void lookAndFeelChanged() override { applyColours(); }
     void parentHierarchyChanged() override { applyColours(); }
+    /** The keys leaving an x for somewhere outside the row must unlight its chip too. */
+    void focusOfChildComponentChanged(FocusChangeType) override { relight(); }
 
 private:
     class ChipButton;

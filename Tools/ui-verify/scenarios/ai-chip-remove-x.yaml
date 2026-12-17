@@ -1,0 +1,76 @@
+# The one x of the chips above the request field: quiet at rest, brighter while its chip is pointed at, with a round
+# wash when the pointer or the keys are on the x itself (Down steps from a chip to its x inside the panel).
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+save_project: ai chip x
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "hello there"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "make the slow filter sweep wobble"}
+  - glide: {name: setup-chip-1, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the panel focus outline appears on click"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "fewer strings please"}
+  - glide: {name: setup-chip-2, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the panel focus outline appears on click"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "start with a drum intro"}
+  - glide: {name: setup-chip-3, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: calm-at-rest}
+  - slow_motion: {factor: 2}
+  - glide: {name: chip-lights-x, frames: 40, do: {hover: {id: aiWordReplyChip, x: 30, y: 12}}}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: chip-lights-x}
+  - glide: {name: x-wash, frames: 40, do: {hover: {id: aiWordReplyRemove}}}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: x-wash}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 400}
+  - glide: {name: keys-on-x, frames: 40, instant: "a focus ring moves at once, like every other control", do: {key: {keys: down, target: aiWordReplyChip}}}
+  - expect: {id: aiWordReplyRemove, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: keys-on-x}
+  - click: {id: "Message to the AI assistant"}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 5, name: rest-again}
+  - slow_motion: {factor: 1}
