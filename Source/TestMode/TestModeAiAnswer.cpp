@@ -196,7 +196,7 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     static std::weak_ptr<ScriptedAnswers> installed;
     const auto mode = args.getProperty("mode", "ok").toString();
     if (!juce::StringArray{"ok", "network", "server", "quota", "auth", "stall"}.contains(mode))
-        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, hosted?}");
+        return StepResult::failed("aiServer takes {mode?: ok|network|server|quota|auth|stall, text?, texts?, hosted?}");
     auto script = installed.lock();
     if (script == nullptr) {
         script = std::make_shared<ScriptedAnswers>();
@@ -209,6 +209,12 @@ StepResult cmdAiServer(const juce::var& args, Scratch&, int) {
     const auto text = args.getProperty("text", {}).toString();
     if (text.isNotEmpty())
         script->text = text;
+    if (const auto* texts = args.getProperty("texts", {}).getArray()) {
+        script->texts.clear();
+        for (const auto& t : *texts)
+            script->texts.add(t.toString());
+        script->requestsSeen = 0;
+    }
     auto* o = new juce::DynamicObject();
     o->setProperty("mode", mode);
     return StepResult::done(juce::var(o));

@@ -2,6 +2,7 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -118,6 +119,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // `text` is the user's own words (the replies to quoted words, then the request field): what every routing decision
     // below reads. The quotes join it only in modelText.
     wordReplies_->beginRequest();
+    planRetry_->beginRequest();
     selection_->beginRequest();
     lastRequestText_ = text;
     cardReply_->setAnchor(replyTo);
@@ -213,7 +215,7 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
     };
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
-    const auto modelText = wordReplies_->modelText(text);
+    const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
     const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion))
                                        : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
@@ -246,6 +248,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
 
     // A retried request's notice leaves as its outcome arrives, whatever that is.
     const auto retried = takeRetriedNotice();
+    std::optional<juce::String> retryReason; // set when the answer's plan was refused and the request may go out again
     // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
     // this far: the user's own Cancel stops the waiting first, so the provider dropped this one itself (replaced mid
     // request).
@@ -276,6 +279,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // Backstop: whichever route asked, an answer that builds a whole song is recorded as one.
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
+        retryReason = planRetry_->reasonToRetry(messages.back(), plan);
 
         // Local-first — every session writes here regardless of plan, right after the assistant
         // turn lands and `messages` reflects the full exchange. Not in the service's own callback:
@@ -305,6 +309,8 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
     focusNewestRetry();
+    if (retryReason)
+        planRetry_->retry(turn, *retryReason);
 }
 
 namespace {

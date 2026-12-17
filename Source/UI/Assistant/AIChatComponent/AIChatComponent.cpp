@@ -3,6 +3,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -47,6 +48,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     wordReplies_ = std::make_unique<WordReplies>(*this);
     selection_ = std::make_unique<SelectionChips>(*this);
     editVersions_ = std::make_unique<EditVersions>(*this);
+    planRetry_ = std::make_unique<PlanRetry>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -357,7 +359,8 @@ void AIChatComponent::refreshWaitingStatusLabel() {
         return;
 
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
-    const auto line = "AI is thinking... " + formatResponseTime(elapsed);
+    const auto line = juce::String(planRetry_->isRetry() ? "Trying again with the reason... " : "AI is thinking... ") +
+                      formatResponseTime(elapsed);
     waitingStatusLabel->setText(line, juce::dontSendNotification);
     // A label's own text is not its accessible name: without a title a screen reader (and the test mode's control
     // list) never meets the line. The title follows the text so the elapsed time reads too.
@@ -511,6 +514,21 @@ void AIChatComponent::setWaiting(bool waiting) {
         onWaitingChanged(waiting);
 }
 
+// What a request in flight shows: the busy state, Cancel in Send's place, a read-only field and the status timer (which
+// also enforces the request timeout).
+void AIChatComponent::beginWaiting() {
+    setWaiting(true);
+    requestStartMs = juce::Time::getMillisecondCounter();
+    updateChatDisplay();
+    sendButton.setEnabled(false);
+    inputField.setReadOnly(true);
+    sendButton.setVisible(false);
+    cancelFade_.setShown(true);
+    spinnerFade_->setShown(true);
+    spinnerDot->startPulse(vblankUpdater);
+    startTimer(kWaitingStatusIntervalMs);
+}
+
 void AIChatComponent::applyChatColours() {
     const auto p = synth::ui::chatPaletteFor(*this);
     inputField.setTextToShowWhenEmpty(inputHint(), p.mutedText);
@@ -633,5 +651,37 @@ void AIChatComponent::flushDebugLog() {
 
 void AIChatComponent::logMessage(const juce::String& message) { appendDebugLog(message); }
 #endif
+
+// The one retry of a refused hosted plan (AIChatComponentPlanRetry.h): asking again, with the reason.
+void AIChatComponent::PlanRetry::beginRequest() {
+    eligible_ = false;
+    retrying_ = false;
+    reason_ = {};
+}
+
+juce::String AIChatComponent::PlanRetry::modelText(const juce::String& text, bool projectPlan) {
+    eligible_ = projectPlan && chat.aiService.isCurrentProviderHosted();
+    if (!retrying_)
+        return text;
+    return text + "\n\n[Your previous plan could not be applied: " + reason_ +
+           ". Send a corrected plan that applies to this project.]";
+}
+
+std::optional<juce::String> AIChatComponent::PlanRetry::reasonToRetry(const MessageData& answer,
+                                                                      const juce::var& plan) const {
+    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan))
+        return std::nullopt;
+    return chat.aiService.previewProjectEdit(plan).message;
+}
+
+void AIChatComponent::PlanRetry::retry(size_t turn, const juce::String& reason) {
+    retrying_ = true;
+    reason_ = reason.trim();
+    while (reason_.endsWithChar('.'))
+        reason_ = reason_.dropLastCharacters(1); // the sentence around it supplies the full stop
+    chat.activeTurn_ = turn;
+    chat.beginWaiting();
+    chat.dispatchRequest(chat.lastRequestText_, true, true);
+}
 
 } // namespace synth

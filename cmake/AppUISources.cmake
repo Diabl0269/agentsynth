@@ -420,6 +420,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/StepIcons.h
     Source/UI/Assistant/AIChatComponent/StepIcons.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentPlanRetry.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentProvider.cpp
     Source/UI/Assistant/AIChatComponent/ChatMessageViewport.h
     Source/UI/Assistant/ChatMessageAccessibilityText.h
