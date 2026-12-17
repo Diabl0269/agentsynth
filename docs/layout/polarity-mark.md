@@ -40,7 +40,8 @@ strip or the readout moves nothing. A pad that is not on a Macros knob has no st
 With the control focused, **U** (`cardTogglePolarity`) does the same, on a pad for the X axis; **Shift+U**
 (`cardTogglePolarityY`) flips a focused pad's Y axis. Both are rebindable and listed in the command palette. The chip is
 not a Tab stop, so the bank's Tab walk is unchanged; its tooltip says Unipolar or Bipolar and names its own key. A folded
-macro's face carries the same chips. The LFO's own Bipolar pill in its mode row is a labelled mode toggle and keeps
+macro's face carries the same chips, and its controls follow them as on the module card: the centre mark, the signed
+value and the name. The LFO's own Bipolar pill in its mode row is a labelled mode toggle and keeps
 its name.
 The other ways in are Edit Layout's per-control Uni | Bi switch, or **Bipolar** in the control's right-click menu (ticked while on; on an XY
 pad, in each axis's submenu). Shift+F10 opens the same menu on a focused knob, fader, XY pad or button. All of them write
@@ -49,7 +50,7 @@ mark the same way.
 
 ## Motion
 
-`PolarityMarks` (owned by the card's `CardBody`) listens to the switches and fades each output's mark over 150 ms
+`PolarityMarks` (owned by the card's `CardBody`: one for the card's module, or on a face one per member it draws) listens to the switches and fades each output's mark over 150 ms
 `easeOutCubic`: the knob's arc origin moves from the start to 12 o'clock while the tick, the fader's fill origin and
 notches, the pad's zero line and the jack's `±` fade, all from the same value, so the knob and its jack move as one.
 Reduce Motion: 80 ms linear. Animations Off or a card not on screen: at once. A flip mid-fade continues from what is on
@@ -64,6 +65,7 @@ once.
 - `Source/UI/Graph/CardBody/PolarityMarks.*`, `CardBodyConditions.cpp`, `PolarityMenuItem.*`.
 - `Source/UI/Graph/ModuleComponent/PolarityJackMark.*`; the jack names in `ModuleComponentAccessibility.cpp`.
 - `PolarityChip.*` (the chip), `CardXYPad::showAxisStrips` (the pad's strips), `xyPadHeight` (the measured height).
-- Tests: `Tests/UI/Theme/BipolarMarkPaintTests.cpp`, `Tests/UI/Graph/CardBody/PolarityMarkTests.cpp`.
+- Tests: `Tests/UI/Theme/BipolarMarkPaintTests.cpp`, `Tests/UI/Graph/CardBody/PolarityMarkTests.cpp`
+  (which also runs the chip, U and undo on every card body host).
 - Scenarios: `Tools/ui-verify/scenarios/macros-bipolar-*.yaml` (Row, Grid, Faders and XY flips, undo, the keyboard
   path, the four themes, a load), on the `macros-polarity.agsproj` fixture.

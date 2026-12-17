@@ -470,25 +470,47 @@ void CardBody::refreshConditions() {
 // ---- The bipolar mark (docs/layout/polarity-mark.md): a Macros controller set to Bi shows a centre tick on its knob,
 // a centre fill and notches on its fader, a zero line on its XY pad axis and a signed value, and says "bipolar" in its
 // name. The jack's mark is the card's own paint (PolarityJackMark.cpp).
-// Only a card with a switchable output gets marks. The first push is the module's state as it is, so a card built
-// for a loaded project (or rebuilt for a new layout preset) shows its marks at once.
+// Only a module with a switchable output gets marks: the card's own, or on a face (which has none of its own) every
+// member whose controls it draws. The first push is the module's state as it is, so a card built for a loaded project
+// (or rebuilt for a new layout preset) shows its marks at once.
 void CardBody::startPolarityMarks() {
-    if (module_ == nullptr)
+    std::vector<juce::AudioProcessor*> modules;
+    if (module_ != nullptr)
+        modules.push_back(module_);
+    else
+        for (const auto& item : plan_.items)
+            if (item.module != nullptr && std::find(modules.begin(), modules.end(), item.module) == modules.end())
+                modules.push_back(item.module);
+    for (auto* module : modules) {
+        auto marks = std::make_unique<PolarityMarks>(host_->hostComponent(), *module);
+        if (!marks->any())
+            continue;
+        marks->onMarksChanged = [this] {
+            applyPolarityMarks();
+            host_->hostComponent().repaint(); // the jack's mark
+        };
+        marks->onPolarityChanged = [this] {
+            refreshPolarityText();
+            host_->syncPortAccessibility(); // the jack's name says its range
+        };
+        polarity_.push_back({module, std::move(marks)});
+    }
+    if (polarity_.empty())
         return;
-    auto marks = std::make_unique<PolarityMarks>(host_->hostComponent(), *module_);
-    if (!marks->any())
-        return;
-    polarity_ = std::move(marks);
-    polarity_->onMarksChanged = [this] {
-        applyPolarityMarks();
-        host_->hostComponent().repaint(); // the jack's mark
-    };
-    polarity_->onPolarityChanged = [this] {
-        refreshPolarityText();
-        host_->syncPortAccessibility(); // the jack's name says its range
-    };
     applyPolarityMarks();
     refreshPolarityText();
+}
+
+PolarityMarks* CardBody::marksOf(const juce::AudioProcessor* module) const noexcept {
+    for (const auto& entry : polarity_)
+        if (entry.module == module)
+            return entry.marks.get();
+    return nullptr;
+}
+
+void CardBody::releasePolarityMarks(const std::function<bool(const juce::AudioProcessor*)>& alive) {
+    for (auto& entry : polarity_)
+        entry.marks->release(alive(entry.module));
 }
 
 // One chip per controller on its own control, in every view. Its click is the right-click item's write (one undo step),
@@ -530,17 +552,16 @@ void CardBody::refreshPolarityChips() {
 }
 
 void CardBody::applyPolarityMarks() {
-    if (polarity_ == nullptr)
-        return;
     for (auto& item : plan_.items) {
         const int index = item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
-        if (index < 0 || item.widget == nullptr)
+        const auto* marks = marksOf(item.module);
+        if (index < 0 || item.widget == nullptr || marks == nullptr)
             continue;
         if (auto* pad = dynamic_cast<synth::ui::CardXYPad*>(item.widget)) {
             const int y = item.partner != nullptr ? macroIndexOf(item.partner->paramID) : -1;
-            pad->setBipolarMarks(polarity_->mark(index), y >= 0 ? polarity_->mark(y) : 0.0f);
+            pad->setBipolarMarks(marks->mark(index), y >= 0 ? marks->mark(y) : 0.0f);
         } else if (dynamic_cast<juce::Slider*>(item.widget) != nullptr) {
-            synth::theme::setBipolarMark(*item.widget, polarity_->mark(index));
+            synth::theme::setBipolarMark(*item.widget, marks->mark(index));
         }
     }
 }

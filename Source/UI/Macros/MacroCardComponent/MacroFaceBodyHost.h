@@ -60,20 +60,21 @@ public:
     void moduleResized() override;
     void moduleContentChanged() override;
     void glideCableEnds() override;
-    void beginCableEndGlide(bool) override {}
-    void syncPortAccessibility() override {}
-    std::optional<int> parkedDotChannelAt(juce::Point<int>) const override { return std::nullopt; }
+    void beginCableEndGlide(bool unfolding) override;
+    void syncPortAccessibility() override;
+    std::optional<int> parkedDotChannelAt(juce::Point<int> local) const override;
     bool refusesEdit() const override;
     void bindLearnableControl(juce::Component& control, juce::RangedAudioParameter* param, NodeID node,
                               bool includeChildren) override;
     void registerLearnable(juce::Component& control, juce::RangedAudioParameter* param, NodeID node) override;
     void listenToMouse(juce::Component& control, NodeID node, bool includeChildren) override;
-    void wireKnobGestures(juce::Slider&, ui::CardControlGestures&, juce::RangedAudioParameter*, NodeID) override {}
+    void wireKnobGestures(juce::Slider& control, ui::CardControlGestures& gestures, juce::RangedAudioParameter* param,
+                          NodeID node) override;
     void addSlider(juce::Slider& slider, juce::RangedAudioParameter& param, juce::Label&, NodeID node) override;
     void addCombo(juce::ComboBox& combo, juce::RangedAudioParameter& param, juce::Label&, NodeID node) override;
-    void addComboCaption(juce::Label&, NodeID) override {}
+    void addComboCaption(juce::Label& caption, NodeID node) override;
     void addToggle(juce::ToggleButton& toggle, NodeID node) override;
-    void polyPillClicked(NodeID, bool) override {} // a face leaves member "poly" items out; it has its own pill
+    void polyPillClicked(NodeID node, bool poly) override;
     void toggleMacroPolarity(NodeID node, int macroIndex) override;
 
 private:
