@@ -9,7 +9,7 @@
 #   3. Opens the Macros card's first output panel: its first row is "All cables" with the knob's own curve chip. Picks Exp
 #      there: the Macros output wears the ring although none of its cables is bent.
 #   4. Switches Show shaped outputs off in the command palette: both rings fade away.
-# Checks: 1 ring-fades-in, 2 focus-ring (and panel-open), 3 all-cables-row (and knob-curve-ring), 4 pref-off.
+# Checks: 5 no-ring-when-straight (preference on, every curve straight: nothing drawn), 1 ring-fades-in, 2 focus-ring (and panel-open), 3 all-cables-row (and knob-curve-ring), 4 pref-off.
 # The jack names in the key steps are the accessible names of the stand-ins ("<port> output, <polarity words>").
 record: true
 motion: true
@@ -20,6 +20,7 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: "card:LFO 1", shapedCables: 0, ringAlpha: "0.000"}
   - expect: {id: "card:Macros", shapedKnobs: 0, ringAlpha: "0.000"}
+  - mark: {check: 5, name: no-ring-when-straight}
   # 1. Bend one LFO cable.
   - click: {id: "card:LFO 1 > jack:out:CV"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
@@ -34,7 +35,7 @@ steps:
   - key: {keys: escape}
   - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
   # 2. The keyboard reaches the jack.
-  - key: {keys: tab, target: "card:LFO 1 > CV output, bipolar, -1 to +1"}
+  - key: {keys: tab, target: "card:LFO 1 > Midi input", instant: "the focus ring moves to the next jack"}
   - expect: {id: "card:LFO 1 > CV output, bipolar, -1 to +1", hasFocus: true}
   - mark: {check: 2, name: focus-ring}
   - key: {keys: return, target: "card:LFO 1 > CV output, bipolar, -1 to +1"}
@@ -44,9 +45,10 @@ steps:
   - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
   - expect: {id: "card:LFO 1 > CV output, bipolar, -1 to +1", hasFocus: true, within_ms: 1500}
   # 3. A Macros output: the All cables row, then the knob's own curve.
-  - click: {id: "card:Macros > jack:out:Macro 1"}
+  - click: {id: "card:Macros > jack:out:M1"}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - expect: {id: allCablesRow, showing: true}
+  - wait: {settleMs: 300}
   - mark: {check: 3, name: all-cables-row}
   - click: {id: "portConnectionsPanel > All cables curve"}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
@@ -61,6 +63,8 @@ steps:
   - expect: {id: commandPalette, showing: true, within_ms: 2000}
   - type: {text: "Show shaped outputs"}
   - key: {keys: return}
+  - key: {keys: escape}
+  - expect: {id: commandPalette, exists: false, within_ms: 2000}
   - expect: {id: "card:LFO 1", ringAlpha: "0.000", within_ms: 2000}
   - expect: {id: "card:Macros", ringAlpha: "0.000", within_ms: 2000}
   - mark: {check: 4, name: pref-off}
