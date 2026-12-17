@@ -55,7 +55,7 @@ private:
 
 // Builds a song whose plan names `planKey`, answering with a final envelope that adds one track.
 synth::AIIntegrationService::SongBuildOutcome buildSongWithKey(MainComponent& mc, const juce::String& planKey) {
-    mc.getAiServiceForTest().setProvider(std::make_unique<SongBuildProvider>(
+    mc.getAiService().setProvider(std::make_unique<SongBuildProvider>(
         R"({"type":"done","notes":[],"envelope":{"mode":"merge","nodes":[],"connections":[],"timelineOps":[
             {"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator"}]}})"));
     synth::songsteps::PlanReply reply;
@@ -69,7 +69,7 @@ synth::AIIntegrationService::SongBuildOutcome buildSongWithKey(MainComponent& mc
     synth::AIIntegrationService::SongBuildOutcome outcome;
     synth::AIIntegrationService::SongBuildCallbacks callbacks;
     callbacks.onFinished = [&](const auto& o) { outcome = o; };
-    mc.getAiServiceForTest().buildSong("a song", reply, callbacks);
+    mc.getAiService().buildSong("a song", reply, callbacks);
     return outcome;
 }
 
@@ -142,7 +142,7 @@ TEST_F(ChannelFlowTest, ProjectEditAppliesTrackOpsThenPatchThenLanesAsOneUndoSte
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     std::set<juce::AudioProcessorGraph::NodeID> liveBefore;
     for (auto* node : graph.getNodes()) {
         liveBefore.insert(node->nodeID);
@@ -207,7 +207,7 @@ TEST_F(ChannelFlowTest, ProjectEditEnvelopeParamsLandOnTheBuiltAdsrAndItsIdModul
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     const auto before = snapshotCFT(mc);
 
     const juce::var plan = juce::JSON::parse(kEnvelopePlanJson);
@@ -249,7 +249,7 @@ TEST_F(ChannelFlowTest, ProjectEditTempoAndMarkersAreOneUndoStepWithTheRest) {
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& transport = mc.getAudioEngine().getTransport();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     const auto before = snapshotCFT(mc);
     const double bpmBefore = transport.getDocumentState().bpm;
     ASSERT_NE(bpmBefore, 174.0);
@@ -293,7 +293,7 @@ TEST_F(ChannelFlowTest, ProjectEditTempoAloneIsOneUndoStep) {
     auto& transport = mc.getAudioEngine().getTransport();
     const double bpmBefore = transport.getDocumentState().bpm;
 
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(
+    const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(
         R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [{"op": "setTempo", "bpm": 90}]})"));
     ASSERT_TRUE(applied.ok) << applied.message;
     EXPECT_EQ(transport.getDocumentState().bpm, 90.0);
@@ -310,7 +310,7 @@ TEST_F(ChannelFlowTest, ProjectEditSongKeyIsOneUndoStepWithTheRest) {
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& transport = mc.getAudioEngine().getTransport();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     const auto before = snapshotCFT(mc);
     ASSERT_FALSE(transport.getDocumentState().songKey.has_value());
 
@@ -386,7 +386,7 @@ TEST_F(ChannelFlowTest, ProjectEditSongKeyAloneIsOneUndoStep) {
     mc.getAudioEngine().suspendDeviceCallback();
     auto& transport = mc.getAudioEngine().getTransport();
 
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(
+    const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(
         R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [{"op": "setSongKey", "root": "Bb", "scale": "Major"}]})"));
     ASSERT_TRUE(applied.ok) << applied.message;
     ASSERT_TRUE(transport.getDocumentState().songKey.has_value());
@@ -409,7 +409,7 @@ TEST_F(ChannelFlowTest, ProjectEditFullSongLanesLandOnTheirOwningTracks) {
     ASSERT_FALSE(plan.isVoid()) << fixture.getFullPathName();
 
     const auto tracksBefore = mc.getTimelineDoc().getTracks().size();
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(plan);
+    const auto applied = mc.getAiService().applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
 
     const auto& doc = mc.getTimelineDoc();

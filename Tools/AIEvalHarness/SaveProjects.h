@@ -224,7 +224,7 @@ inline SaveOutcome applyAndSave(const juce::File& scratchDir, const char* seedPa
         return out;
     }
 
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(plan);
+    const auto applied = mc.getAiService().applyProjectEdit(plan);
     if (!applied.ok) {
         out.message = "invalid plan: " + applied.message;
         return out;

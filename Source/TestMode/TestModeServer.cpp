@@ -2,6 +2,7 @@
 // message thread. No component is touched here.
 
 #include "TestMode/TestModeServer.h"
+#include "Net/SocketWrite.h"
 #include "TestMode/TestModeProtocol.h"
 
 namespace synth::testmode {
@@ -61,6 +62,7 @@ void TestModeServer::run() {
 void TestModeServer::serve(juce::StreamingSocket& client) {
     std::string pending;
     char buffer[4096];
+    synth::net::ignoreBrokenPipe(client);
     while (!threadShouldExit()) {
         const int ready = client.waitUntilReady(true, kPollMs);
         if (ready < 0)
@@ -73,7 +75,7 @@ void TestModeServer::serve(juce::StreamingSocket& client) {
         pending.append(buffer, static_cast<size_t>(got));
         if (pending.size() > kMaxLineBytes && pending.find('\n') == std::string::npos) {
             const auto reply = formatError({}, "request line too long") + "\n";
-            client.write(reply.toRawUTF8(), static_cast<int>(reply.getNumBytesAsUTF8()));
+            synth::net::writeAll(client, reply.toRawUTF8(), reply.getNumBytesAsUTF8(), *this);
             return;
         }
         size_t newline = 0;
@@ -83,15 +85,8 @@ void TestModeServer::serve(juce::StreamingSocket& client) {
             if (line.isEmpty())
                 continue;
             const auto reply = handleLine(line) + "\n";
-            const char* data = reply.toRawUTF8();
-            int remaining = static_cast<int>(reply.getNumBytesAsUTF8());
-            while (remaining > 0 && !threadShouldExit()) {
-                const int written = client.write(data, remaining);
-                if (written <= 0)
-                    return;
-                data += written;
-                remaining -= written;
-            }
+            if (!synth::net::writeAll(client, reply.toRawUTF8(), reply.getNumBytesAsUTF8(), *this))
+                return;
         }
     }
 }

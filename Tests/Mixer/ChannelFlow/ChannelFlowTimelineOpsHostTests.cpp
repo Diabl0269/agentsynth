@@ -55,7 +55,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackBuildsTheMenuChainThroughTh
     // Split jacks, so every module's Right leg has a jack and the chain wires it.
     mc.getGraphEditor().setDefaultDualIOForNewModules(true);
     auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     const auto before = snapshotCFT(mc);
 
     const juce::var envelope = juce::JSON::parse(kEnvelopeJson);
@@ -124,7 +124,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackRejectsAnExistingTrackNameW
     addInstrumentTrack(mc, "Sampler"); // "Sampler 1", through the menu
     const auto before = snapshotCFT(mc);
 
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(
+    const auto applied = mc.getAiService().applyTimelineOps(juce::JSON::parse(
         R"({"timelineOps": [{"op": "addInstrumentTrack", "name": "Sampler 1", "instrument": "Oscillator"}]})"));
     EXPECT_FALSE(applied.ok);
     expectSameSnapshotCFT(snapshotCFT(mc), before);
@@ -177,7 +177,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackIdsAreAcceptedAndInert) {
     mc.getAudioEngine().suspendDeviceCallback();
     auto& graph = mc.getAudioEngine().getGraph();
 
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(R"({"timelineOps": [
+    const auto applied = mc.getAiService().applyTimelineOps(juce::JSON::parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Sampler", "instrumentId": 7,
          "inserts": [{"type": "Filter", "id": 3}]}]})"));
     ASSERT_TRUE(applied.ok) << applied.message;

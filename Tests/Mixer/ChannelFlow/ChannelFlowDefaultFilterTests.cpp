@@ -185,7 +185,7 @@ TEST_F(ChannelFlowTest, AnAiCreatedOscillatorTrackGetsTheSameBypassedFilter) {
         const juce::var envelope =
             juce::JSON::parse(juce::String("{\"timelineOps\": [{\"op\": \"addInstrumentTrack\", \"name\": \"Lead\", ") +
                               "\"instrument\": \"Oscillator\", \"poly\": " + (poly ? "true" : "false") + "}]}");
-        const auto applied = mc.getAiServiceForTest().applyTimelineOps(envelope);
+        const auto applied = mc.getAiService().applyTimelineOps(envelope);
         ASSERT_TRUE(applied.ok) << applied.message;
         ASSERT_EQ(mc.getGraphEditor().getMacros().size(), 1);
         expectFilterBetweenVcaAndGate(mc, poly, /*splitJacks=*/true);
@@ -196,7 +196,7 @@ namespace {
 
 // Applies `plan` (AI timeline ops, optionally with a patch) to a fresh app and returns the apply's own result.
 bool applyPlan(MainComponent& mc, const juce::String& plan) {
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(plan));
+    const auto applied = mc.getAiService().applyTimelineOps(juce::JSON::parse(plan));
     EXPECT_TRUE(applied.ok) << applied.message;
     return applied.ok;
 }
@@ -281,7 +281,7 @@ TEST_F(ChannelFlowTest, AFilterEnvelopeLandsOnTheTracksOnlyFilter) {
             "\"instrument\": \"Oscillator\", \"envelope\": {\"id\": 40}, \"inserts\": [" +
             inserts +
             "]}], \"modulations\": [{\"source\": 40, \"dest\": 50, \"destParam\": \"cutoff\", \"amount\": 0.5}]}";
-        const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(plan));
+        const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(plan));
         ASSERT_TRUE(applied.ok) << applied.message;
         auto& graph = mc.getAudioEngine().getGraph();
         const auto& macro = mc.getGraphEditor().getMacros().getAll().front();
@@ -307,7 +307,7 @@ TEST_F(ChannelFlowTest, AnEditThatMovesTheBypassedFilterTurnsItOn) {
         ASSERT_NE(filter, nullptr);
         const auto id = juce::String(static_cast<juce::int64>(filter->nodeID.uid));
         const juce::String params = saysBypassed ? "{\"cutoff\": 600, \"bypassed\": true}" : "{\"cutoff\": 600}";
-        const auto applied = mc.getAiServiceForTest().applyProjectEdit(
+        const auto applied = mc.getAiService().applyProjectEdit(
             juce::JSON::parse("{\"mode\": \"merge\", \"nodes\": [{\"id\": " + id +
                               ", \"type\": \"Filter\", \"params\": " + params + "}]}"));
         ASSERT_TRUE(applied.ok) << applied.message;
@@ -326,7 +326,7 @@ TEST_F(ChannelFlowTest, ALaneOnTheBypassedFilterTurnsItOn) {
     auto* filter =
         findMacroMemberOfTypeCFT(graph, mc.getGraphEditor().getMacros().getAll().front(), ModuleType::Filter);
     ASSERT_NE(filter, nullptr);
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(
+    const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(
         "{\"timelineOps\": [{\"op\": \"writeLane\", \"nodeUuid\": \"" + filter->properties["uuid"].toString() +
         "\", \"paramId\": \"cutoff\", \"points\": [{\"beat\": 0, \"value\": 300}, {\"beat\": 8, \"value\": 4000}]}]}"));
     ASSERT_TRUE(applied.ok) << applied.message;

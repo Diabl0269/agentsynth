@@ -20,8 +20,8 @@ TEST_F(MainComponentTest, AiProviderGetsModelSelectedOnStartup) {
     MainComponent mc(std::move(ownedProvider));
 
     EXPECT_GE(rawProvider->fetchCallCount, 1);
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // Confirms MainComponent's no-injected-provider path goes through AIProviderRegistry
@@ -37,8 +37,8 @@ TEST_F(MainComponentTest, StartupUsesRegistryAndStillSelectsAModel) {
 
     MainComponent mc(nullptr, registry);
 
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // resolveDefaultProviderId() is the pure decision MainComponent::initialiseCommon() bases

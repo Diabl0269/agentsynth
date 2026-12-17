@@ -4,6 +4,7 @@
 #include "AIIntegrationService.h"
 #include "AppUndoManager.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include <utility>
 
 namespace synth {
 
@@ -240,6 +241,18 @@ bool AIIntegrationService::applyPatch(const juce::String& jsonString, bool merge
     }
 
     return applyNow();
+}
+
+// The agent read the whole patch (get_patch), never the chat's collapsed or local-model view, so the chat's last
+// request must not turn its replace into a merge; the chat's own flags are put back for its next Apply. Everything
+// else is applyPatch: the untrusted validation, the structural gate, the undo step and the listeners.
+bool AIIntegrationService::applyAgentPatch(const juce::String& jsonString, bool mergeMode) {
+    const auto collapsed = std::exchange(lastContextCollapsed_, false);
+    const auto mergeOnly = std::exchange(lastRequestMergeOnly_, false);
+    const bool applied = applyPatch(jsonString, mergeMode);
+    lastContextCollapsed_ = collapsed;
+    lastRequestMergeOnly_ = mergeOnly;
+    return applied;
 }
 
 // The specific validation message is fed back to the model ("that patch was rejected because X"),

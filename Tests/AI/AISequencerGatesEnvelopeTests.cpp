@@ -66,7 +66,7 @@ protected:
             juce::File(TESTS_ROOT_DIR).getChildFile("fixtures/ai-plans/acid-bassline-sequencer-answer.json");
         const juce::var plan = juce::JSON::parse(fixture.loadFileAsString());
         ASSERT_TRUE(plan.isObject()) << fixture.getFullPathName();
-        const auto applied = mc->getAiServiceForTest().applyProjectEdit(plan);
+        const auto applied = mc->getAiService().applyProjectEdit(plan);
         ASSERT_TRUE(applied.ok) << applied.message;
     }
     void TearDown() override {

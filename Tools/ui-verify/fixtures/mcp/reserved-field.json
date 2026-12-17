@@ -1,0 +1,5 @@
+{
+  "nodes": [{"id": 1, "type": "Oscillator"}, {"id": 2, "type": "Audio Output"}],
+  "connections": [{"src": 1, "srcPort": 0, "dst": 2, "dstPort": 0}],
+  "midiRemote": {}
+}

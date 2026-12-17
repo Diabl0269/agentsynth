@@ -82,6 +82,16 @@ def copy_bundle(source, destination):
             os.remove(os.path.join(destination, leftover))
 
 
+def copy_fixture(args, settings_dir, fixtures):
+    """A `copyFixture` step: ({"copied": destination}, None), or (None, "no project at <source>") when it is missing."""
+    destination = os.path.join(settings_dir, args.get("to") or args["name"])
+    source = os.path.expanduser(args["from"]) if args.get("from") else os.path.join(fixtures, args["name"])
+    if not os.path.isdir(source):
+        return None, "no project at " + source
+    copy_bundle(source, destination)
+    return {"copied": destination}, None
+
+
 def private_fixture(path, fixtures, scratch):
     """The path `openProject` should open: a fixture bundle under `fixtures` is opened as this run's own copy, so the app
     never autosaves beside the committed fixture and a sidecar left there by a run that died (a froze-app stop, a timeout)

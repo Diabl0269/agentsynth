@@ -69,7 +69,7 @@ std::set<NodeID> liveIdsPL(juce::AudioProcessorGraph& graph) {
 
 // Applies `json` as one edit plan, then runs the card rebuild aiPatchApplied posts asynchronously.
 void applyPlanPL(MainComponent& mc, const juce::String& json) {
-    const auto applied = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(json));
+    const auto applied = mc.getAiService().applyProjectEdit(juce::JSON::parse(json));
     ASSERT_TRUE(applied.ok) << applied.message;
     mc.getGraphEditor().updateComponents();
 }

@@ -310,7 +310,7 @@ TEST(AIUndoWiringTest, MainComponentRoutesAiPatchesThroughUndoManager) {
     ::MainComponent mc(std::make_unique<StubProvider>());
 
     auto& appUndo = mc.getUndoManager();
-    auto& svc = mc.getAiServiceForTest();
+    auto& svc = mc.getAiService();
 
     ASSERT_TRUE(svc.applyPatch(kReplacePatch));
 
@@ -331,7 +331,7 @@ TEST(AIUndoWiringTest, EditorRebuildsAndRepaintsAcrossUndoAndRedo) {
     mc.setSize(1600, 900);
 
     auto& appUndo = mc.getUndoManager();
-    auto& svc = mc.getAiServiceForTest();
+    auto& svc = mc.getAiService();
     auto& editor = mc.getGraphEditor();
 
     // Let MainComponent settle any construction-time async work before the baseline snapshot.

@@ -1,7 +1,8 @@
 #include "PreferencesSettingsTab.h"
 #include "UserSettings.h"
 
-// Concern: the AI group -- the "Show follow-up suggestions" switch (docs/ai/chat-component.md, Follow-ups). The chat
+// Concern: the AI group -- the "Show follow-up suggestions" switch (docs/ai/chat-component.md, Follow-ups), then the
+// agent server rows (...AgentServer.cpp). The chat
 // reads the key when it draws and follows the settings file, so nothing is pushed from here. It is the last category,
 // laid out after the Privacy group.
 
@@ -33,6 +34,7 @@ void PreferencesSettingsTab::setupAiControls() {
     followUpSuggestionsToggle.onClick = [this] {
         persistShowFollowUpSuggestions(followUpSuggestionsToggle.getToggleState());
     };
+    setupAgentServerControls();
 }
 
 void PreferencesSettingsTab::layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches,
@@ -41,13 +43,14 @@ void PreferencesSettingsTab::layoutAiGroup(int& y, int contentWidth, const Group
     const std::initializer_list<juce::Component*> comps = {&followUpSuggestionsToggle};
     const bool visible = groupMatches(comps);
     setGroupVisible(comps, visible);
-    if (!visible)
-        return;
-    if (y > 0) {
-        y += 10;
-        dividerBounds.push_back(juce::Rectangle<int>{0, y, contentWidth, 1});
-        y += 11;
+    if (visible) {
+        if (y > 0) {
+            y += 10;
+            dividerBounds.push_back(juce::Rectangle<int>{0, y, contentWidth, 1});
+            y += 11;
+        }
+        followUpSuggestionsToggle.setBounds(0, y, contentWidth, 24);
+        y += 24;
     }
-    followUpSuggestionsToggle.setBounds(0, y, contentWidth, 24);
-    y += 24;
+    layoutAgentServerGroup(y, contentWidth, groupMatches, setGroupVisible);
 }

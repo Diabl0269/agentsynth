@@ -252,7 +252,7 @@ struct Rig {
         mc.setSize(1600, 900);
         mc.getAudioEngine().suspendDeviceCallback();
         mc.newPatchForTest();
-        const auto built = mc.getAiServiceForTest().applyProjectEdit(juce::JSON::parse(kTb303Plan));
+        const auto built = mc.getAiService().applyProjectEdit(juce::JSON::parse(kTb303Plan));
         EXPECT_TRUE(built.ok) << built.message;
         auto& graph = mc.getAudioEngine().getGraph();
         filter = uidOfType(graph, "Filter");
@@ -262,7 +262,7 @@ struct Rig {
                 synth::ui::TimelinePanelComponent::kAddInstrumentOscillatorMenuId);
     }
     juce::AudioProcessorGraph& graph() { return mc.getAudioEngine().getGraph(); }
-    AIIntegrationService& service() { return mc.getAiServiceForTest(); }
+    AIIntegrationService& service() { return mc.getAiService(); }
 
     MainComponent mc;
     juce::uint32 filter = 0, strip = 0;

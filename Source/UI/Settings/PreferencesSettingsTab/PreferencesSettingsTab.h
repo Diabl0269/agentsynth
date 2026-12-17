@@ -28,6 +28,7 @@ class ToastComponent;
 class SearchPillField;
 class TextLinkButton;
 class UsageStatsCardSlot;
+class AgentServerToggle;
 class UsageStatsPromptComponent;
 } // namespace synth::ui
 
@@ -223,6 +224,11 @@ public:
     // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
     bool isShowFollowUpSuggestionsEnabled() const;
     void setShowFollowUpSuggestionsEnabled(bool enabled);
+    bool isAgentServerEnabled() const;
+    void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
+    juce::ToggleButton& agentServerToggleForTest();
+    juce::TextButton& agentServerCopyButtonForTest() { return agentServerCopyButton; }
+    const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -455,6 +461,12 @@ private:
     void syncFollowUpSuggestionsFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
+    // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
+    void setupAgentServerControls();
+    void layoutAgentServerGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches,
+                                const SetVisibleFn& setGroupVisible);
+    void applyAgentServerSwitch(bool on);
+    void refreshAgentServerStatus(const juce::String& error);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -793,6 +805,9 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
+    juce::Label agentServerPlainLine, agentServerStatusLabel;
+    juce::TextButton agentServerCopyButton{"Copy connect command"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;

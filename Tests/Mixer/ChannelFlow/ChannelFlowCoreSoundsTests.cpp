@@ -72,7 +72,7 @@ struct SoundsRig {
         mc.getAudioEngine().suspendDeviceCallback();
     }
     bool apply(const juce::String& json) {
-        const auto result = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(json));
+        const auto result = mc.getAiService().applyTimelineOps(juce::JSON::parse(json));
         EXPECT_TRUE(result.ok) << result.message;
         return result.ok;
     }
@@ -287,8 +287,8 @@ TEST_F(ChannelFlowTest, TheInstallerFinishingTheAnimalsPackSwapsAnAnimalStandInW
         MainComponent mc(std::make_unique<MockProviderCFT>());
         mc.setSize(1600, 900);
         mc.getAudioEngine().suspendDeviceCallback();
-        const auto applied = mc.getAiServiceForTest().applyTimelineOps(
-            juce::JSON::parse(trackOp("Call", "Oscillator", "animals/whale")));
+        const auto applied =
+            mc.getAiService().applyTimelineOps(juce::JSON::parse(trackOp("Call", "Oscillator", "animals/whale")));
         ASSERT_TRUE(applied.ok) << applied.message;
         auto& graph = mc.getAudioEngine().getGraph();
         ASSERT_NE(pendingOf(graph, "Oscillator", "animals/whale"), nullptr);
@@ -328,8 +328,8 @@ TEST_F(ChannelFlowTest, TheInstallerFinishingTheCorePackSwapsTheStandInsWithoutA
         MainComponent mc(std::make_unique<MockProviderCFT>());
         mc.setSize(1600, 900);
         mc.getAudioEngine().suspendDeviceCallback();
-        const auto applied = mc.getAiServiceForTest().applyTimelineOps(
-            juce::JSON::parse(trackOp("Keys", "Mallet", "core/upright-piano")));
+        const auto applied =
+            mc.getAiService().applyTimelineOps(juce::JSON::parse(trackOp("Keys", "Mallet", "core/upright-piano")));
         ASSERT_TRUE(applied.ok) << applied.message;
         auto& graph = mc.getAudioEngine().getGraph();
         ASSERT_EQ(countNamed(graph, "Mallet"), 1);
@@ -376,7 +376,7 @@ TEST_F(ChannelFlowTest, ARecordedSongWithAnEnvelopeOnACoreSoundBuildsWithThePack
     std::map<juce::String, int> installedTypes, missingTypes;
     {
         SoundsRig rig(true);
-        const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(recordedPlan());
+        const auto applied = rig.mc.getAiService().applyProjectEdit(recordedPlan());
         ASSERT_TRUE(applied.ok) << applied.message;
         installedTypes = moduleTypeCounts(rig.graph());
         auto* sampler = firstOf<SamplerModule>(rig.graph(), "Sampler");
@@ -388,7 +388,7 @@ TEST_F(ChannelFlowTest, ARecordedSongWithAnEnvelopeOnACoreSoundBuildsWithThePack
     }
     {
         SoundsRig rig(false);
-        const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(recordedPlan());
+        const auto applied = rig.mc.getAiService().applyProjectEdit(recordedPlan());
         ASSERT_TRUE(applied.ok) << applied.message;
         missingTypes = moduleTypeCounts(rig.graph());
         EXPECT_EQ(countNamed(rig.graph(), "Wavetable"), 1) << "the pack missing still builds the stand-in";
@@ -477,7 +477,7 @@ TEST_F(ChannelFlowTest, AModulationOnAStandInOnlyParamIsDroppedWhenThePackBuilds
     SoundsRig rig(true);
     const auto plan = planWithModulations(kStandInOnlyAndShared);
     const int before = attenuverterCount(rig.graph());
-    const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(plan);
+    const auto applied = rig.mc.getAiService().applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
     ASSERT_NE(firstOf<SamplerModule>(rig.graph(), "Sampler"), nullptr);
     int dropped = 0;
@@ -490,14 +490,14 @@ TEST_F(ChannelFlowTest, AModulationOnAStandInOnlyParamIsDroppedWhenThePackBuilds
 
 TEST_F(ChannelFlowTest, ThePreviewBuildsTheSamplerTooAndDropsTheSameModulation) {
     SoundsRig rig(true);
-    const auto preview = rig.mc.getAiServiceForTest().previewProjectEdit(planWithModulations(kStandInOnlyAndShared));
+    const auto preview = rig.mc.getAiService().previewProjectEdit(planWithModulations(kStandInOnlyAndShared));
     ASSERT_TRUE(preview.ok) << preview.message;
     EXPECT_EQ(preview.notes.size(), 1);
 }
 
 TEST_F(ChannelFlowTest, WithoutThePackTheStandInKeepsItsDetuneModulation) {
     SoundsRig rig(false);
-    const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(planWithModulations(kStandInOnlyAndShared));
+    const auto applied = rig.mc.getAiService().applyProjectEdit(planWithModulations(kStandInOnlyAndShared));
     ASSERT_TRUE(applied.ok) << applied.message;
     EXPECT_EQ(applied.notes.size(), 0);
 }
@@ -506,20 +506,20 @@ TEST_F(ChannelFlowTest, ABadDestParamOnAnyOtherNodeIsStillRefusedWithThePackInst
     SoundsRig rig(true);
     // Node 103 is the strings' Reverb, a normal insert, not the substituted instrument.
     const auto plan = planWithModulations(R"([[{"source": 110, "dest": 103, "amount": 0.3, "destParam": "nope"}]])");
-    EXPECT_FALSE(rig.mc.getAiServiceForTest().previewProjectEdit(plan).ok);
-    const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(plan);
+    EXPECT_FALSE(rig.mc.getAiService().previewProjectEdit(plan).ok);
+    const auto applied = rig.mc.getAiService().applyProjectEdit(plan);
     EXPECT_FALSE(applied.ok);
     EXPECT_TRUE(applied.message.contains("nope")) << applied.message;
     // An id no node has stays refused too.
     const auto unknown =
         planWithModulations(R"([[{"source": 110, "dest": 999, "amount": 0.3, "destParam": "level"}]])");
-    EXPECT_FALSE(rig.mc.getAiServiceForTest().applyProjectEdit(unknown).ok);
+    EXPECT_FALSE(rig.mc.getAiService().applyProjectEdit(unknown).ok);
 }
 
 TEST_F(ChannelFlowTest, ABadDestParamOnTheStandInIsStillRefusedWhenThePackIsMissing) {
     SoundsRig rig(false);
     const auto plan = planWithModulations(R"([[{"source": 110, "dest": 100, "amount": 0.3, "destParam": "nope"}]])");
-    const auto applied = rig.mc.getAiServiceForTest().applyProjectEdit(plan);
+    const auto applied = rig.mc.getAiService().applyProjectEdit(plan);
     EXPECT_FALSE(applied.ok);
     EXPECT_TRUE(applied.message.contains("nope")) << applied.message;
 }

@@ -54,5 +54,6 @@ if(AGENTSYNTH_AUTOMATION)
 endif()
 
 include(cmake/PluginSleepSources.cmake) # Core and AppUI both exist here
+include(${CMAKE_CURRENT_LIST_DIR}/AgentServerSources.cmake) # the opt-in local agent server (AppUI)
 # The silent device an automation launch renders through (Core units).
 include(${CMAKE_CURRENT_LIST_DIR}/SilentDeviceSources.cmake)

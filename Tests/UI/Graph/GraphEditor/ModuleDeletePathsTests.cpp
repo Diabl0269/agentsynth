@@ -246,8 +246,7 @@ protected:
         const bool addRefused = kSingletonTypes.count(type) != 0;
 
         // A card's Undo of a plan that added the module goes through restorePlanSnapshot, which frees the processor.
-        const auto beforeAdd =
-            path == Path::cardUndoOfAdd ? mc().getAiServiceForTest().capturePlanSnapshot() : std::nullopt;
+        const auto beforeAdd = path == Path::cardUndoOfAdd ? mc().getAiService().capturePlanSnapshot() : std::nullopt;
         mc().getUndoManager().beginNewTransaction();
         const auto id = addModule(type);
         ASSERT_NE(id.uid, 0u) << type << " could not be added";
@@ -310,7 +309,7 @@ protected:
             if (addRefused)
                 GTEST_SKIP() << type << " is a singleton: the canvas add is a no-op, so no plan added it";
             ASSERT_TRUE(beforeAdd.has_value());
-            const auto restored = mc().getAiServiceForTest().restorePlanSnapshot(*beforeAdd);
+            const auto restored = mc().getAiService().restorePlanSnapshot(*beforeAdd);
             ASSERT_TRUE(restored.ok) << restored.message;
             expectRemoved(id, type);
             break;

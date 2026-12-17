@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {"id": 1, "type": "Oscillator", "params": {"waveform": "Saw", "octave": -1}, "position": {"x": 40, "y": 40}},
+    {"id": 2, "type": "Filter", "params": {"cutoff": 800.0, "resonance": 0.4}, "position": {"x": 540, "y": 40}},
+    {"id": 3, "type": "LFO", "position": {"x": 40, "y": 500}},
+    {"id": 4, "type": "Audio Output", "position": {"x": 1040, "y": 40}}
+  ],
+  "connections": [
+    {"src": 1, "srcPort": 0, "dst": 2, "dstPort": 0},
+    {"src": 2, "srcPort": 0, "dst": 4, "dstPort": 0}
+  ],
+  "modulations": [
+    {"source": 3, "dest": 2, "destParam": "cutoff", "amount": 0.5}
+  ]
+}

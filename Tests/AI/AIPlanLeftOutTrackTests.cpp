@@ -38,7 +38,7 @@ TEST(AIPlanLeftOutTrackTest, TheCardPreviewNamesOnlyTheTracksThePlanBuilds) {
     const auto fixture =
         juce::File(TESTS_ROOT_DIR).getChildFile("fixtures/ai-plans/effect-as-instrument-tracks-answer.json");
 
-    const auto preview = mc.getAiServiceForTest().previewProjectEdit(juce::JSON::parse(fixture.loadFileAsString()));
+    const auto preview = mc.getAiService().previewProjectEdit(juce::JSON::parse(fixture.loadFileAsString()));
 
     ASSERT_TRUE(preview.ok) << preview.message;
     std::printf("card preview: %s\n", preview.previewText.toRawUTF8());

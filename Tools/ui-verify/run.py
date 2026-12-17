@@ -76,7 +76,7 @@ import runner_expect, runner_generated, runner_glide, runner_points, runner_real
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
-import runner_stub  # noqa: E402
+import runner_mcp, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
                              _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
@@ -727,13 +727,12 @@ class Runner:
                 app.call("key", keys="space" if char == " " else char, **extra)  # the key parser splits on spaces
             reply = {"typed": len(str(args.get("text", "")))}
         elif command == "copyFixture":
-            destination = os.path.join(self.settings_dir, args.get("to") or args["name"])
-            source = os.path.expanduser(args["from"]) if args.get("from") else os.path.join(FIXTURES, args["name"])
-            if not os.path.isdir(source):
-                self._record(index, command, args, None, False, "no project at " + source)
-                return False, "copyFixture: no project at %s" % source
-            runner_reopen.copy_bundle(source, destination)
-            reply = {"copied": destination}
+            reply, missing = runner_reopen.copy_fixture(args, self.settings_dir, FIXTURES)
+            if missing:
+                self._record(index, command, args, None, False, missing)
+                return False, "copyFixture: " + missing
+        elif command == "mcp":
+            reply = runner_mcp.run(app, args)  # an MCP client over the app's agent server (runner_mcp.py)
         elif command == "restart":
             app.stop()  # the settings directory is the runner's own, so it stays
             self.slowed = False  # the new instance starts at real time

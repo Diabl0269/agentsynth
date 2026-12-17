@@ -1,4 +1,6 @@
 #include "AI/AccountService.h"
+#include "AI/Mcp/McpPatchTools.h"
+#include "AI/Mcp/McpServerController.h"
 #include "AutomationLaunch.h"
 #include "Branding.h"
 #include "MainComponent/MainComponent.h"
@@ -125,6 +127,7 @@ public:
             openProject(std::exchange(pendingProject_, juce::File()));
 
         startTestModeIfRequested();
+        createAgentServer();
         schedulePlayIfRequested();
     }
 
@@ -139,6 +142,7 @@ public:
         if (runSentinel_ != nullptr)
             runSentinel_->markCleanExit(); // reached on every normal quit; a crash never gets here
         testModeServer_ = nullptr;         // stop answering before the window it drives goes away
+        agentServer_ = nullptr;            // and the agent server, before the AI service it drives
         mainWindow = nullptr;
         juce::Desktop::getInstance().setDefaultLookAndFeel(nullptr);
     }
@@ -206,6 +210,19 @@ private:
 #else
         juce::Logger::writeToLog("--automation is not available in this build (AGENTSYNTH_AUTOMATION is off)");
 #endif
+    }
+
+    // The local agent server (docs/ai/mcp-server.md): made for every standalone launch so its Settings switch exists,
+    // but it listens only when that switch was left on. Read from a second, read-only view of the settings file, which
+    // never writes it (the window's own copy is the writer).
+    void createAgentServer() {
+        auto* mc = mainWindow != nullptr ? dynamic_cast<MainComponent*>(mainWindow->getContentComponent()) : nullptr;
+        if (mc == nullptr)
+            return;
+        agentServer_ = std::make_unique<synth::mcp::McpServerController>(
+            std::make_unique<synth::mcp::McpPatchTools>(mc->getAiService()), getApplicationVersion());
+        const juce::PropertiesFile settings(synth::userSettingsOptions());
+        agentServer_->startIfEnabled(settings);
     }
 
     // Routes a bundle to the open window (guarded like any Open, so unsaved changes are asked about first), or
@@ -438,9 +455,10 @@ private:
     std::unique_ptr<synth::MacPeerDroppedKeyRelay> droppedKeyRelay_;
 #endif
     std::unique_ptr<synth::testmode::TestModeServer> testModeServer_;
-    std::unique_ptr<synth::RunSentinel> runSentinel_; // present from launch until a clean quit
-    bool awaitingCrashChoice_ = false;                // the "quit inside a plugin" question is open
-    juce::File pendingProject_;                       // a project the OS handed over before the window existed
+    std::unique_ptr<synth::mcp::McpServerController> agentServer_; // the standalone app only: a plugin never listens
+    std::unique_ptr<synth::RunSentinel> runSentinel_;              // present from launch until a clean quit
+    bool awaitingCrashChoice_ = false;                             // the "quit inside a plugin" question is open
+    juce::File pendingProject_; // a project the OS handed over before the window existed
 };
 
 //==============================================================================
