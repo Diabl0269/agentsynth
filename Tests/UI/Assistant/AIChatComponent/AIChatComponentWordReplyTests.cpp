@@ -14,10 +14,14 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
 #include "UI/Assistant/AIChatComponent/ReplyQuoteStrip.h"
+#include "UI/Assistant/AIChatComponent/WordReplyButtons.h"
 #include "UI/Assistant/AIChatComponent/WordReplyContext.h"
 #include "UI/Layout/FadeOutPicture.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/ReadableText.h"
 
 namespace {
 
@@ -598,4 +602,74 @@ TEST_F(AIChatComponentTest, WithAnimationsOffAnAddedChipLandsAtOnce) {
     words.add({1, {0, 3}, "add", "first"});
     words.add({1, {4, 7}, "the", "second"});
     EXPECT_FLOAT_EQ(words.chipRow->chip(1).getAlpha(), 1.0f);
+}
+
+namespace {
+// The share of the x's pixels that differ between its two pictures.
+bool samePicture(const juce::Image& a, const juce::Image& b) {
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                return false;
+    return true;
+}
+
+juce::Image pictureOf(juce::Component& component) {
+    return component.createComponentSnapshot(component.getLocalBounds(), true, 1.0f, juce::SoftwareImageType());
+}
+
+// The one x of every chip family: its size, its place in `chip`'s rounded end, and its quiet and lit glyph.
+void expectChipX(juce::Button& button, juce::Rectangle<int> x, juce::Rectangle<int> chip,
+                 const synth::theme::Theme& theme, const juce::String& where) {
+    auto& close = dynamic_cast<synth::ui::IconButton&>(button);
+    EXPECT_EQ(close.getStyle(), synth::ui::IconButton::Style::Round) << where;
+    EXPECT_EQ(x, synth::chipRemoveBounds(chip)) << where;
+    EXPECT_EQ(x.getCentre(), juce::Point<int>(chip.getRight() - chip.getHeight() / 2, chip.getCentreY())) << where;
+    EXPECT_EQ(close.glyphColour(false, false), theme.colors.textMuted) << where << " rest";
+    EXPECT_EQ(close.glyphColour(true, false), theme.colors.textPrimary) << where << " hover";
+    EXPECT_GE(synth::theme::contrastBetween(theme.colors.textMuted, theme.colors.surfaceHi), 3.0) << where;
+}
+} // namespace
+
+// Regression test for FRO2962: each chip family's x was a bare 24 px icon that filled the chip's end, gave no round
+// highlight when keyed onto and stayed quiet while its chip was pointed at.
+TEST_F(AIChatComponentTest, EveryChipFamilyShowsTheSameXAtRestHoverAndFocusInEveryTheme) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel lf;
+        lf.applyTheme(theme);
+        juce::LookAndFeel::setDefaultLookAndFeel(&lf);
+        {
+            // Word-reply chips and the selection's chips are both ChatChipRow; a point chip carries a badge.
+            synth::ChatChipRow row({"row", "Row", "chip", "remove", "more", "Remove", synth::paintWordReplyNote});
+            row.setSize(400, synth::ChatChipRow::kHeight);
+            row.setEntries({{"a quoted reply", "a", "a", 0}, {"a pointed at thing", "b", "b", 1}});
+            row.setLayout({{0, 0, 180, 24}, {184, 0, 180, 24}}, {}, 0);
+            row.play({});
+            for (int i = 0; i < 2; ++i) {
+                auto& close = row.removeButton(i);
+                const auto where = juce::String(theme.name) + " chip " + juce::String(i);
+                expectChipX(close, close.getBounds() + row.chip(i).getPosition(), row.chip(i).getBounds(), theme,
+                            where);
+                EXPECT_FALSE(close.getToggleState()) << where;
+                row.hoverForTesting(i, true);
+                EXPECT_TRUE(close.getToggleState()) << where << " brightens with its chip";
+                EXPECT_EQ(close.glyphColour(false, false), theme.colors.textPrimary) << where;
+                EXPECT_FALSE(row.removeButton(1 - i).getToggleState()) << where << " and only its own";
+                EXPECT_FALSE(close.isToggleable()) << where << " is not read as a checkbox";
+                row.hoverForTesting(i, false);
+                EXPECT_FALSE(close.getToggleState()) << where;
+            }
+            synth::ReplyQuoteStrip strip;
+            strip.setSize(400, synth::ReplyQuoteStrip::kHeight);
+            strip.show("Edit plan");
+            synth::ui::FadeVisibility::stepAllForTest(1.0f);
+            auto& close = dynamic_cast<synth::ui::IconButton&>(strip.closeButton());
+            expectChipX(close, close.getBounds(), strip.chip().getBounds(), theme, juce::String(theme.name) + " quote");
+            const auto rest = pictureOf(close);
+            close.forceFocusRingForTest = true;
+            EXPECT_FALSE(samePicture(rest, pictureOf(close))) << theme.name << ": the wash and ring show on focus";
+        }
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    }
 }
