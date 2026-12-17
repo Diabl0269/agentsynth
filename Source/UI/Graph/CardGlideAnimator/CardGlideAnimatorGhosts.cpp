@@ -353,7 +353,7 @@ void CardGlideAnimator::paintGhost(juce::Graphics& g, const Item& item) const {
         // On the card's body with the card's corner radius (CardOutline.h), so the ring hugs the card's corners. A
         // macro card is drawn by MacroCardComponent: its body is the whole component, 8 px round, its border 1 px in.
         if (isMacroKey(item.nodeUid)) {
-            g.drawRoundedRectangle(item.to.toFloat().reduced(1.0f), 8.0f, 1.0f);
+            g.drawRoundedRectangle(item.to.toFloat().reduced(1.0f), synth::ui::kMacroCardCornerRadius, 1.0f);
             return;
         }
         g.drawRoundedRectangle(synth::ui::cardBodyRect(item.to.toFloat()),

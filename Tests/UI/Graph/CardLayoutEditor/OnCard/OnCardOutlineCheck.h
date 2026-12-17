@@ -31,10 +31,37 @@ inline void expectOneOutline(synth::ui::CardLayoutOnCardEditor& editor, const ju
             if (image.getPixelAt(x + offset.x, y + offset.y).getAlpha() > 160 &&
                 !shape.contains((float)x + 0.5f, (float)y + 0.5f) && (x < 20 || x >= card.getWidth() - 20) &&
                 (y < 20 || y >= card.getHeight() - 20))
-                ADD_FAILURE() << "px " << x << "," << y << " of " << card.toString()
-                              << " a=" << (int)image.getPixelAt(x + offset.x, y + offset.y).getAlpha(),
-                    ++outside;
+                ++outside;
     EXPECT_EQ(outside, 0) << "the outline leaves the card's corner";
+}
+
+/** The card with the Edit Layout overlay painted over it, in card pixels: what the eye gets. */
+inline juce::Image cardUnderOverlay(juce::Component& card, synth::ui::CardLayoutOnCardEditor& editor) {
+    juce::Image image(juce::Image::ARGB, card.getWidth(), card.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    card.paintEntireComponent(g, true);
+    g.setOrigin(-synth::ui::CardLayoutOnCardEditor::cardOffset());
+    editor.paint(g);
+    return image;
+}
+
+/** Two renders whose cards differ only in their border colour look the same outside `inner`: nothing of the card's
+ *  own edge shows past the outline, corners included. */
+inline void expectNoRimShows(const juce::Image& a, const juce::Image& b, const juce::Path& inner) {
+    ASSERT_EQ(a.getBounds(), b.getBounds());
+    int differing = 0;
+    for (int y = 0; y < a.getHeight(); ++y)
+        for (int x = 0; x < a.getWidth(); ++x) {
+            if (inner.contains((float)x + 0.5f, (float)y + 0.5f))
+                continue;
+            const auto p = a.getPixelAt(x, y);
+            const auto q = b.getPixelAt(x, y);
+            const int delta = juce::jmax(std::abs(p.getRed() - q.getRed()), std::abs(p.getGreen() - q.getGreen()),
+                                         std::abs(p.getBlue() - q.getBlue()));
+            // Two anti-aliased edges on one arc let a faint quarter of the card through; a rim shows far more.
+            differing += delta * p.getAlpha() / 255 > 64 ? 1 : 0;
+        }
+    EXPECT_EQ(differing, 0) << "the card's own edge shows beside the outline";
 }
 
 inline juce::Path roundedPath(juce::Rectangle<float> area, float radius) {

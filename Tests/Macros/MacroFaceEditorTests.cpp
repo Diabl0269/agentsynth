@@ -530,6 +530,13 @@ TEST(MacroFaceEditor, OneOutlineFollowsTheMacroCardsCornersInEveryTheme) {
         oncard_test::expectOneOutline(*open, oncard_test::roundedPath(card.toFloat().reduced(3.0f), radius - 1.5f),
                                       oncard_test::roundedPath(card.toFloat().expanded(0.5f), radius + 0.5f),
                                       card); // half a px of anti-alias
+        auto& macroCard = *rig.card();
+        rig.editor.getMacros().find(rig.macroId)->colour = juce::Colours::blue;
+        const auto blue = oncard_test::cardUnderOverlay(macroCard, *open);
+        rig.editor.getMacros().find(rig.macroId)->colour = juce::Colours::lime;
+        const auto lime = oncard_test::cardUnderOverlay(macroCard, *open);
+        oncard_test::expectNoRimShows(blue, lime,
+                                      oncard_test::roundedPath(card.toFloat().reduced(3.0f), radius - 2.0f));
         rig.editor.setLookAndFeel(nullptr);
     }
 }

@@ -490,6 +490,11 @@ TEST(OnCardEditor, OneOutlineFollowsAModuleCardsCornersInEveryTheme) {
         const auto body = synth::ui::cardBodyRect(card.toFloat());
         const float radius = theme.metrics.cornerRadius;
         expectOneOutline(*editor, roundedPath(body, radius), roundedPath(body.expanded(1.0f), radius + 1.0f), card);
+        rig.canvas.editor.selectModule(id, false);
+        const auto selected = cardUnderOverlay(*rig.card(id), *editor);
+        rig.canvas.editor.clearSelection();
+        const auto plain = cardUnderOverlay(*rig.card(id), *editor);
+        expectNoRimShows(selected, plain, roundedPath(body.reduced(2.0f), radius - 2.0f));
         rig.canvas.editor.setLookAndFeel(nullptr);
     }
 }
