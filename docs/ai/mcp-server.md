@@ -104,7 +104,7 @@ shown on screen). Where there is no controller (a plugin instance) the rows are 
 | `Source/AI/Mcp/McpPatchTools` | the four tools | `Tests/AI/Mcp/McpPatchToolsTests.cpp` (undo, refusals) |
 | `Source/AI/Mcp/McpToolReplies` | reply size: the short catalog, a large patch | `McpPatchToolsTests.cpp` |
 | `Source/Net/SocketWrite.h` | whole, SIGPIPE-safe replies, shared with the test-mode server | `McpServerTests.cpp`, `Tests/TestMode/TestModeServerTests.cpp` |
-| `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerTests.cpp` (large, abandoned and unread replies), `McpServerControllerTests.cpp` (real loopback requests) |
+| `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerTests.cpp` (large, abandoned and unread replies), `McpPatchToolsTests.cpp` (the controller over real loopback requests) |
 | `Source/AI/Mcp/McpServerController` | on/off, key, connect command | same |
 | `PreferencesSettingsTabAgentServer.cpp` | the Settings rows | `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp` |
 
