@@ -270,6 +270,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
+    {"AiCardDragSource", "a drag starts a drag-and-drop of an AI card; no value moves"},
     {"SelectableChatText", "a drag selects message text; no value moves"},
     {"TimelineClipLaneArea", kPoints},
     {"TakeBody", "sweeps a bar range to play from this take, no value is dragged"},

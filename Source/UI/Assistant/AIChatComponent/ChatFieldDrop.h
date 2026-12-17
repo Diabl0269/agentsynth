@@ -54,13 +54,12 @@ public:
 private:
     class SoundDragBridge;
 
-    bool pointerOverField(const juce::Point<int>* at) const;
+    bool pointerOverField() const;
     void setOver(bool over) {
         if (hooks.over)
             hooks.over(over);
     }
 
-    const juce::Point<int>* dragAt_ = nullptr; // the drag being asked about, where it is (in the panel)
     juce::String lastDrop_;
     juce::Component& panel_;
     std::unique_ptr<SoundDragBridge> bridge_; // a browser sound, offered to this as a file drop

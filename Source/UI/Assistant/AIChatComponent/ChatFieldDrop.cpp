@@ -52,18 +52,18 @@ bool ChatFieldDrop::isAudioFile(const juce::String& path) {
     return ext == "wav" || ext == "aif" || ext == "aiff" || ext == "flac" || ext == "mp3" || ext == "ogg";
 }
 
-// A file drag carries no position when it is first asked about, so the pointer says; a drag of the container's own
-// (a sound, a card) brings its position.
-bool ChatFieldDrop::pointerOverField(const juce::Point<int>* at) const {
+// Where the pointer is says whether a drag is over the field: a file drag carries no position, and the container asks
+// a drag of its own (a sound, a card) with the position the drag started at, not where it is now.
+bool ChatFieldDrop::pointerOverField() const {
     if (!hooks.fieldArea)
         return false;
-    return hooks.fieldArea().contains(at != nullptr ? *at : synth::ui::pointerIn(panel_));
+    return hooks.fieldArea().contains(synth::ui::pointerIn(panel_));
 }
 
 bool ChatFieldDrop::isInterestedInFileDrag(const juce::StringArray& files) {
     if (std::none_of(files.begin(), files.end(), [](const auto& path) { return isAudioFile(path); }))
         return false;
-    return pointerOverField(dragAt_);
+    return pointerOverField();
 }
 
 void ChatFieldDrop::filesDropped(const juce::StringArray& files, int, int) {
@@ -81,10 +81,8 @@ void ChatFieldDrop::filesDropped(const juce::StringArray& files, int, int) {
 
 bool ChatFieldDrop::isInterestedInDragSource(const SourceDetails& details) {
     if (const auto id = cardIdOf(details.description); id != 0)
-        return hooks.takesCard && hooks.takesCard(id) && pointerOverField(&details.localPosition);
-    dragAt_ = &details.localPosition;
+        return hooks.takesCard && hooks.takesCard(id) && pointerOverField();
     const bool takes = bridge_->isInterestedInDragSource(details);
-    dragAt_ = nullptr;
     return takes;
 }
 

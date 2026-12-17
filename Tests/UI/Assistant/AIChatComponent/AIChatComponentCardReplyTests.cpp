@@ -734,8 +734,11 @@ TEST_F(AIChatComponentTest, ASoundDraggedFromTheBrowserIsOfferedAsAFileAndBecome
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     DropRig rig;
     const auto sound = synth::ui::makeSoundPayload("/lib/drums/kick_09.wav");
+    rig.pointerAt(rig.overField());
     EXPECT_TRUE(rig.chat->isInterestedInDragSource(rig.detailsOf(sound, rig.overField())));
+    rig.pointerAt(rig.awayFromField());
     EXPECT_FALSE(rig.chat->isInterestedInDragSource(rig.detailsOf(sound, rig.awayFromField())));
+    rig.pointerAt(rig.overField());
     EXPECT_FALSE(rig.chat->isInterestedInDragSource(rig.detailsOf("module:Filter", rig.overField())))
         << "only a sound, a card or a file";
     rig.chat->itemDragEnter(rig.detailsOf(sound, rig.overField()));
@@ -755,7 +758,9 @@ TEST_F(AIChatComponentTest, AnEarlierAICardDroppedOnTheFieldBecomesTheCardQuote)
     ASSERT_EQ(reply.quoted(), 0);
     const auto card = ChatFieldDrop::cardDescription(id);
     EXPECT_EQ(ChatFieldDrop::cardIdOf(card), id);
+    rig.pointerAt(rig.awayFromField());
     EXPECT_FALSE(rig.chat->isInterestedInDragSource(rig.detailsOf(card, rig.awayFromField()))) << "off the field";
+    rig.pointerAt(rig.overField());
     EXPECT_FALSE(
         rig.chat->isInterestedInDragSource(rig.detailsOf(ChatFieldDrop::cardDescription(987654), rig.overField())))
         << "a message that is no card";

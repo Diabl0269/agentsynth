@@ -1,0 +1,43 @@
+# Add context from anywhere (FRO2694), @ names. In a project with a Reverb card the user types "@rev" in the AI request
+# field: a list of names opens above it ("Reverb · card" and whatever else holds "rev"), the first row lit. Esc closes
+# the list and nothing else. Typing the word again opens it, and Return adds the lit row: the chip "About: Reverb" shows
+# above the field and the "@rev" is gone from it.
+# Check 3: the list open, then the chip after the pick.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the open list and the chip"}
+save_project: fro2694 at names
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2354-effects.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'Fine.'}
+  - expect: {id: aiAtNames, contains: {open: "false"}}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make @rev"}
+  - expect: {id: aiAtNames, contains: {open: "true", query: "rev", rows: "Reverb"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: list-open}
+  - key: {keys: escape}
+  - expect: {id: aiAtNames, contains: {open: "false"}, within_ms: 2000}
+  - expect: {id: "Message to the AI assistant", contains: {text: "@rev"}}
+  - key: {keys: backspace}
+  - type: {text: "v"}
+  - expect: {id: aiAtNames, contains: {open: "true"}, within_ms: 2000}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "About: Reverb"}, within_ms: 2000}
+  - expect: {id: aiAtNames, contains: {open: "false"}}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: chip-added}
+  - expect: {id: "Message to the AI assistant", contains: {text: "make"}}
