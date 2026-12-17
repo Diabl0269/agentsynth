@@ -9,6 +9,7 @@
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
 #include "Branding.h"
+#include "ChatAtNames.h"
 #include "ChatEmptyState.h"
 #include "FollowUpRow.h"
 #include "SpinnerDot.h"
@@ -98,7 +99,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     };
     inputField.addListener(this);
     inputField.setTitle("Message to the AI assistant");
-    inputField.setTooltip("Type a message and press Enter or Send (Shift+Enter for a new line)");
+    inputField.setTooltip("Type a message and press Enter or Send (Shift+Enter for a new line, @ for a name)");
 
     addAndMakeVisible(sendButton);
     sendButton.setButtonText("Send");
@@ -390,6 +391,8 @@ void AIChatComponent::attachPaneKeys() {
 }
 
 bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    if (owner.selection_->atNames->handleKey(key)) // the @ list, when it shows, has the keys first
+        return true;
     // The title bar's keys work from the message box too (a text field would otherwise take the chord).
     if (owner.handleTitleBarShortcut(key))
         return true;
