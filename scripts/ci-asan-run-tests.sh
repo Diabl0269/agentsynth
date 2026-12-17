@@ -8,7 +8,7 @@
 set -uo pipefail
 
 label="${SANITIZER_LABEL:-ASAN}"
-total="${SANITIZER_TEST_SHARDS:-${ASAN_TEST_SHARDS:-6}}"
+total="${SANITIZER_TEST_SHARDS:-${ASAN_TEST_SHARDS:-8}}"
 binary="${TESTS_BINARY:-./build/Tests/Tests}"
 base="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 
