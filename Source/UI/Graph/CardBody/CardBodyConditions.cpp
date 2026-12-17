@@ -508,6 +508,11 @@ PolarityMarks* CardBody::marksOf(const juce::AudioProcessor* module) const noexc
     return nullptr;
 }
 
+void CardBody::stepPolarityMarksForTest(double ms) {
+    for (auto& entry : polarity_)
+        entry.marks->stepForTest(ms);
+}
+
 void CardBody::releasePolarityMarks(const std::function<bool(const juce::AudioProcessor*)>& alive) {
     for (auto& entry : polarity_)
         entry.marks->release(alive(entry.module));

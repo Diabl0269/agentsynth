@@ -815,6 +815,18 @@ struct PolarityRig {
         synth::test::flushMessageQueue();
     }
 
+    void finishMarkFade(Host host) {
+        synth::CardBody* body = nullptr;
+        if (host == Host::macroFace)
+            body = face()->getCardBody();
+        else
+            for (auto* m : editor->getModuleComponents())
+                if (m != nullptr && dynamic_cast<MacroControlModule*>(m->getModule()) != nullptr)
+                    body = m->getCardBody();
+        ASSERT_NE(body, nullptr);
+        body->stepPolarityMarksForTest(synth::PolarityMarks::kMs + 1.0);
+    }
+
     juce::Slider* knob(Host host) {
         juce::Component* card = nullptr;
         if (host == Host::macroFace)
@@ -856,7 +868,7 @@ void expectPolarity(PolarityRig& rig, Host host, bool bipolar, const char* step)
     EXPECT_EQ(chip->getToggleState(), bipolar) << "the chip is lit";
     EXPECT_EQ(chip->getButtonText(), juce::String(bipolar ? "Bi" : "Uni"));
     const float mark = bipolar ? 1.0f : 0.0f;
-    synth::test::waitUntil([&] { return synth::theme::bipolarMarkOf(*knob) == mark; }, 2000); // the mark fades
+    rig.finishMarkFade(host); // by hand: no VBlank reaches a CI window
     EXPECT_FLOAT_EQ(synth::theme::bipolarMarkOf(*knob), mark) << "the knob's centre mark";
     EXPECT_EQ(knob->getTitle().contains("bipolar"), bipolar) << knob->getTitle();
     // The knob sits at the bottom of its travel: 0 unipolar, negative bipolar.

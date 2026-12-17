@@ -91,6 +91,8 @@ public:
     /** The bipolar marks of the outputs whose polarity is a switch (Macros, LFO); null for any other card. */
     const PolarityMarks* polarityMarks() const noexcept { return marksOf(module_); }
     PolarityMarks* polarityMarksForTest() noexcept { return marksOf(module_); }
+    /** Test seam: advances every running mark fade (no VBlank is guaranteed in a test), a face's members included. */
+    void stepPolarityMarksForTest(double ms);
     /** Stops the marks listening to their modules before a face drops; a module `alive` rejects is not touched. */
     void releasePolarityMarks(const std::function<bool(const juce::AudioProcessor*)>& alive);
     /** Adds the dimmed hint to dimmed controls' tooltip and description; call once the card has named
