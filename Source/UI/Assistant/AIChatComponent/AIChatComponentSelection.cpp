@@ -2,7 +2,9 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
+#include "AddContextButton.h"
 #include "TestMode/TestModeStateProvider.h"
+#include <algorithm>
 
 namespace synth {
 
@@ -39,6 +41,19 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     chat.addChildComponent(*chipRow);
     chipRow->onLayoutChanged = [this] { chat.resized(); };
     chipRow->onRemove = [this](int index) { remove(index); };
+    chipRow->onLit = [this](int index) { relightPoint(index); };
+    addContext = std::make_unique<AddContextButton>();
+    chat.addAndMakeVisible(*addContext);
+    addContext->setItems(
+        {{"Selection",
+          [this] { return chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String(); },
+          [this] { askAbout(); }},
+         {"Point at something",
+          [this] { return chat.titleBar != nullptr ? chat.titleBar->pointKeyText() : juce::String(); },
+          [this] {
+              if (points.requested)
+                  points.requested();
+          }}});
     synth::testmode::setStateProvider(*chipRow, [this](juce::DynamicObject& into) {
         into.setProperty("chips", (int)shown_.parts.size());
         into.setProperty("chipTexts", chipTexts());
@@ -49,10 +64,16 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
         into.setProperty("asks", asks_);
         into.setProperty("fieldHasKeys", chat.inputField.hasKeyboardFocus(true));
         into.setProperty("lastRequest", chat.wordReplies_->lastModelText());
+        into.setProperty("points", pointTexts());
     });
 }
 
 AIChatComponent::SelectionChips::~SelectionChips() { stopTimer(); }
+
+void AIChatComponent::SelectionChips::refreshTooltips() {
+    sync();
+    addContext->refreshTooltip();
+}
 
 void AIChatComponent::askAboutSelection(const std::optional<selectionctx::Part>& pinned) {
     selection_->askAbout(pinned);
@@ -105,6 +126,8 @@ void AIChatComponent::SelectionChips::sync() {
     // parts until it is sent or removed.
     if (pinned_.size() > 0)
         shown_.parts.push_back({selectionctx::Kind::pinned, selectionctx::joinNames(pinned_)});
+    for (const auto& point : points_)
+        shown_.parts.push_back(point);
     // Same kinds with other names change the chips' words in place: a chip never blinks empty while the selection
     // moves, and one holding the keys keeps them.
     chipRow->setEntries(entries());
@@ -117,6 +140,13 @@ std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const
     std::vector<ChatChipRow::Entry> out;
     for (const auto& part : shown_.parts) {
         const auto named = part.kind == selectionctx::Kind::cards ? part.full : selectionctx::chipText(part);
+        if (part.kind == selectionctx::Kind::point) {
+            out.push_back({part.full, "Point " + juce::String(part.number) + ": " + part.full,
+                           selectionctx::fullText(part) +
+                               ". Goes with your next message; Backspace removes it. Hover to light it in the project",
+                           part.number});
+            continue;
+        }
         out.push_back({selectionctx::chipText(part), "Selection: " + named,
                        selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back});
     }
@@ -127,6 +157,15 @@ void AIChatComponent::SelectionChips::remove(int index) {
     if (index < 0 || index >= (int)shown_.parts.size())
         return;
     const bool hadKeys = chipRow->hasKeyboardFocus(true);
+    const auto removed = shown_.parts[(size_t)index];
+    if (removed.kind == selectionctx::Kind::point) {
+        removePoint(removed.number);
+        if (points.removed)
+            points.removed(removed.number);
+        if (hadKeys)
+            focusAfterRemoval(ChipGroup::selection, index);
+        return;
+    }
     if (shown_.parts[(size_t)index].kind == selectionctx::Kind::pinned)
         pinned_.clear();
     else
@@ -152,6 +191,10 @@ void AIChatComponent::SelectionChips::askAbout(const std::optional<selectionctx:
 void AIChatComponent::SelectionChips::clear() {
     hidden_.clear();
     pinned_.clear();
+    points_.clear();
+    litPoint_ = 0;
+    if (points.cleared)
+        points.cleared();
     armed_ = {};
     current_ = {};
     sync();
@@ -161,10 +204,14 @@ void AIChatComponent::SelectionChips::armChips() {
     poll();
     armed_ = shown_;
     for (const auto& part : shown_.parts)
-        if (part.kind != selectionctx::Kind::pinned)
+        if (part.kind != selectionctx::Kind::pinned && part.kind != selectionctx::Kind::point)
             replaceKind(hidden_, part);
     pinned_.clear(); // a sent pin travels in armed_
+    const bool carriesPoints = !points_.empty();
+    points_.clear(); // and so do the points: their outlines stay in the project, their chips leave
     sync();
+    if (points.sent)
+        points.sent(carriesPoints);
 }
 
 void AIChatComponent::SelectionChips::arm(const std::shared_ptr<const selectionctx::Snapshot>& sent) {
@@ -181,6 +228,65 @@ std::shared_ptr<const selectionctx::Snapshot> AIChatComponent::SelectionChips::s
 }
 
 void AIChatComponent::SelectionChips::stamp(AIChatComponent::MessageData& m) const { m.selection = snapshot(); }
+
+int AIChatComponent::SelectionChips::nextPointNumber() const {
+    for (int number = 1; number <= selectionctx::kMaxPoints; ++number)
+        if (std::none_of(points_.begin(), points_.end(), [number](const auto& p) { return p.number == number; }))
+            return number;
+    return 0;
+}
+
+bool AIChatComponent::SelectionChips::addPoint(int number, const juce::String& full) {
+    const auto part = selectionctx::pointPart(number, full);
+    if (!part || std::any_of(points_.begin(), points_.end(), [number](const auto& p) { return p.number == number; }))
+        return false;
+    points_.push_back(*part);
+    std::sort(points_.begin(), points_.end(), [](const auto& a, const auto& b) { return a.number < b.number; });
+    sync();
+    return true;
+}
+
+void AIChatComponent::SelectionChips::removePoint(int number) {
+    points_.erase(
+        std::remove_if(points_.begin(), points_.end(), [number](const auto& p) { return p.number == number; }),
+        points_.end());
+    if (litPoint_ == number)
+        litPoint_ = 0;
+    sync();
+}
+
+juce::String AIChatComponent::SelectionChips::pointTexts() const {
+    juce::StringArray all;
+    for (const auto& point : points_)
+        all.add(juce::String(point.number) + ":" + point.full);
+    return all.joinIntoString("|");
+}
+
+void AIChatComponent::SelectionChips::relightPoint(int index) {
+    const int number =
+        index >= 0 && index < (int)shown_.parts.size() && shown_.parts[(size_t)index].kind == selectionctx::Kind::point
+            ? shown_.parts[(size_t)index].number
+            : 0;
+    if (number == litPoint_)
+        return;
+    const int before = litPoint_;
+    litPoint_ = number;
+    if (points.lit) {
+        if (before > 0)
+            points.lit(before, false);
+        if (number > 0)
+            points.lit(number, true);
+    }
+}
+
+void AIChatComponent::SelectionChips::placeAddContext(juce::Rectangle<int>& row) {
+    constexpr int kSendRowHeight = 40; // the row's resting height: the button sits centred on its bottom line
+    constexpr int kGap = 4;
+    auto slot = row.removeFromLeft(AddContextButton::kSize);
+    row.removeFromLeft(kGap);
+    addContext->setBounds(
+        slot.removeFromBottom(kSendRowHeight).withSizeKeepingCentre(AddContextButton::kSize, AddContextButton::kSize));
+}
 
 void AIChatComponent::SelectionChips::focusAfterRemoval(ChipGroup group, int index) {
     // The line reads card quote, reply chips, selection chips; the keys go to the chip that took the removed one's

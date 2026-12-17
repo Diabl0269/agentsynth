@@ -1,0 +1,56 @@
+# AI chat notices (docs/ai/chat-component.md, Notices): a request that gets no answer says so, from the hosted service
+# and from a local model alike, with Try again holding the keyboard.
+#
+# `aiServer {mode: stall}` never answers; the request timeout is set to 6 s for the run.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the notice and its button"}
+save_project: ai no answer
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiRequestTimeoutMs: 6000
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: stall}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the bass darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: chatThinkingLabel, showing: true, within_ms: 2000}
+  - wait: {settleMs: 2000}
+  - mark: {check: 1, name: waiting-thinking, before_s: 2}
+  - expect: {id: chatNotice, showing: true, within_ms: 9000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: no-answer-hosted}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  # Try again has the keyboard: Return sends the kept request, and the answer takes the notice's place.
+  - aiServer: {mode: ok, text: "I turned the filter cutoff down, so the bass is darker now."}
+  - glide: {name: retry-with-return, do: {key: {keys: return}}}
+  - wait: {settleMs: 2000}
+  - expect: {id: chatNotice, exists: false, within_ms: 4000}
+  - mark: {check: 1, name: reply-replaced-notice}
+  # A local model: the same notice, not an error line.
+  - aiServer: {mode: stall, hosted: false}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make it brighter"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - expect: {id: chatNotice, showing: true, within_ms: 9000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: no-answer-local}

@@ -199,7 +199,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Sign in to continue | the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
-| That request did not go through | hosted `Network`, `Timeout`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
+| No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
 - Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
@@ -208,8 +209,8 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 - Try again keeps its notice up, button off, until the answer replaces it; a reply cross-fades from it
   (`ChatCrossFade.h`, through `FadeVisibility`).
 - Notices are session-only: never saved to History, exported or replayed, and a new chat drops what was waiting.
-- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` is a notice for
-  every provider.
+- A local provider's errors stay plain "Error: ..." bubbles, which carry the server's own text; `Quota` and "No answer"
+  are notices for every provider.
 
 ## Follow-ups
 
@@ -381,14 +382,22 @@ two rows (see [Chips](#reply-on-words)):
   with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
   focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
   also opens from the keyboard (Shift+F10 on the focused note).
+- **Add context (+).** The + at the left end of the request field (`AddContextButton`, id `aiAddContext`, "Add context", a
+  Tab stop before the field) opens a menu built from a list of items: "Selection" (the Ask About Selection key) and "Point
+  at something" ([Point](#point), its key). Each shows its live key, so a rebound key shows at once; the tooltip names the
+  Point key.
+- **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 3) in the selection group, after
+  the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
+  `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
 - **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
   Reduce Motion), like the word chips.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios `ai-selection-chips.yaml`
-(and `-light`, `-neon`).
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
+`SelectionContextPointTests.cpp`, `AddContextButtonTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios
+`ai-selection-chips.yaml` (and `-light`, `-neon`).
 
 ## Names in replies
 
@@ -418,12 +427,67 @@ in the accent; the user's own messages and notices have none. Matching is on thi
   the words, and a message with no links keeps its arrow keys as they were.
 - **Plan rows.** The part in an edit plan card's row (`PlanRowView`) is a link the same way when it is exactly one part of
   the project: only that text takes the mouse and the rest of the row stays click-through; it is mouse only (the card's
-  Tab order is its buttons).
+  Tab order is its buttons). The pointer anywhere on the row (the setting, the values) lights the part too, heard through
+  a mouse listener on the row's parent, so the row never takes the mouse for it.
+- **Numbers of points.** While the outlines of [Point](#point) are up, a lone digit 1 to 3 that names one of them is a link
+  of `PartKind::point` (`ChatPointLinks.cpp`, not `find`, which drops names under two characters), as are "Point 2" and
+  "box 3" whole. The digit must have no letter, digit, hyphen, slash, colon or percent sign right next to it and no dot
+  with a digit beyond it ("bars 1-48", "1/4", "1.5", "1%" never link; "1." at a sentence end and "(1)" do), and one right
+  after a part's name ("Filter 1") belongs to that name. Hover lights the point's outline with the wash, a click selects
+  what it covers (the first part plain, the rest added), the keys work as for names, and the names in the same text keep
+  linking. An outline the pointer is in lights its numbers in every visible reply (`namelinks::setAppLit`, a listener the
+  overlays repaint on).
 - **Wiring.** `MainComponent` installs the one set of hooks (`namelinks::setHooks`, `MainComponentNameLinks.cpp`); with none
   (the plugin, a test with no app) nothing links. The test-mode probe `aiNameLinks` reports `links`, `litPart`,
   `selectedCards`, `viewZoom` and `focusedLink` (`scenarios/ai-name-links.yaml`).
 
-Tests: `Tests/UI/Assistant/AIChatComponent/ChatNameLinksTests.cpp`; scenarios `ai-name-links.yaml` (and `-light`).
+Tests: `Tests/UI/Assistant/AIChatComponent/ChatNameLinksTests.cpp`, `ChatPointLinksTests.cpp`; scenarios `ai-name-links.yaml`
+(and `-light`), `ai-plan-row-hover.yaml`.
+
+## Point
+
+Point is how the user shows the assistant a place in the project instead of selecting it: Opt+Cmd+P (`aiPoint`, rebindable,
+a global AI panel key like Ask About Selection: [shortcuts](../control/shortcuts-ai-panel.md)) or "Point at something" in
+the [+ menu](#selection-as-context) starts it, and the key again or Esc leaves. Everything is on this side: the point
+travels as a `Point N:` line of the selection block, no request field, route or backend change.
+
+- **The mode.** A 2 px accent frame around the work area (the window without the AI panel) and a hint tab at the top
+  centre ("Point: drag a box over anything, Esc leaves") fade in and out with the shared `FadeVisibility`; the project keeps
+  playing and the AI panel stays usable (the overlay never covers it). `PointOverlay` (`UI/Assistant/PointOverlay.h`) is
+  the surface; it decides nothing about the project, the app answers through callbacks. A drag in the work area draws a
+  dashed 1.5 px accent box (6 px corners, 8% fill); a click (under 4 px) picks the innermost thing under the pointer.
+  The wheel still scrolls and zooms the view beneath.
+- **What a box means** (`MainComponentPoint::resolveBox`). Every card, track and clip of `MainComponentNameLinks::parts()`
+  whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
+  chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
+  ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
+  point at" for 1.5 s (no beep, no dialog). A fourth point is refused ("Up to three per message"), replacing nothing.
+- **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
+  follows scroll and zoom on a 10 Hz timer that runs only while an outline exists and repaints only when an area changed;
+  a control keeps the box it was pointed at) and a 20 px accent badge with its number on the top-right corner. An outline
+  fades in with the shared fade while its badge grows from 80% to 100% over 160 ms (the fade alone under Reduce Motion or
+  Off), and fades out when removed. Outlines take no clicks outside the mode.
+- **Lifecycle.** The chip is the point: its x or Backspace removes the point and its outline. Send moves the points to
+  "sent": the chips leave, the outlines stay for the answer. The next message that carries no points, or the first new point
+  of a new message, clears the sent ones (numbering restarts at 1); a new or restored chat clears everything.
+- **Lighting.** Hovering a point's chip, a number in a reply, or its outline lights the outline with `PartLitWash`; the
+  outline also lights its numbers in the replies. The outline hover is heard by a mouse listener on the host, not by a
+  component taking clicks.
+- **Keys.** While the mode is on the overlay holds the keys: Tab, Shift+Tab, Right and Left step a candidate through the
+  on-screen parts (the control that had the keys first, then cards, tracks and clips in `parts()` order), lit with the
+  wash; Return points at it, Esc leaves, and all four are used up there (they never reach the app's shortcuts or the
+  canvas). Leaving gives the keys back to where they were. A screen reader hears "Point mode. Drag a box over anything, or
+  Tab to a part and press Return. Escape leaves." and each candidate as "<name>, <kind>".
+- **Wiring.** `MainComponentNameLinks` owns `MainComponentPoint` (created in `wireNameLinks`, wired to the chat by
+  `connect`); the chat exposes the chips' events as `SelectionChips::points`.
+- **Test mode.** Probe `aiPoint`: `active`, `points` ("1:Filter, Reverb, cable|2:Bass, bars 33-48"), `outlines`,
+  `sentOutlines`, `candidate`, `litNumber`, `hint`, `badgeScale`; the overlay is `aiPointOverlay`, its frame `aiPointFrame`,
+  an outline `aiPointOutline:<n>`, the + button `aiAddContext` (`menuItems`, `menuOpen`). `aiNameLinks` `links` lists a
+  reply's point links ("1", "Point 2").
+
+Tests: `Tests/UI/Assistant/PointOverlayTests.cpp`, `MainComponentPointTests.cpp`, `AIChatComponent/AddContextButtonTests.cpp`,
+`AIChatComponentPointChipTests.cpp`, `SelectionContextPointTests.cpp`, `ChatPointLinksTests.cpp`; scenarios `ai-point.yaml`,
+`ai-point-key.yaml`, `ai-point-light.yaml`.
 
 ## Response timing marker
 
@@ -473,6 +537,9 @@ provider's own hardcoded default.
 **Why one value.** Two independent constants drift: a UI watchdog shorter than the provider timeout
 cancels every request before a local model on modest hardware can legitimately finish, and always
 reports it as a timeout, which is misleading about where the limit came from.
+
+When it runs out, the thinking row is replaced by the "No answer, try again" [notice](#notices), whose small line says
+how long was waited. A song build is the exception: its card waits on the build stream and reports for itself.
 
 ## Bubble sizing and wrapped-height measurement
 
@@ -590,6 +657,9 @@ The title bar carries a **Knowledge** icon button right after History (the Pin g
 
 The message list is a `ChatMessageViewport` (a `juce::Viewport`): a Tab stop with the accent focus
 ring that scrolls with the arrow, Page and Home/End keys, exposed as a **list** titled "Chat messages".
+With focus on something inside the list, Up and Down step between its controls instead (a `juce::Viewport` would take
+them to scroll, stranding a keyboard user on a card button): they scroll only while the focused item is cut off in that
+direction, such as a long message, and a control stepped onto out of view is scrolled into view.
 Each `MessageBubble` is a **list item** whose title is the whole message, "You: ..." or "Assistant: ..."
 with a note when it carries an edit plan that can be applied (`ChatMessageAccessibilityText.h`);
 the text view inside it is a read-only text field titled "Message text" (so a screen-reader user can select and

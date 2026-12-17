@@ -11,6 +11,7 @@
 #include "MainComponentAISelection.h"
 #include "MainComponentGivenMelody.h"
 #include "MainComponentNameLinks.h"
+#include "MainComponentPoint.h"
 #include "MainComponentSnippetShareSeams.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
@@ -287,7 +288,13 @@ void MainComponent::wireAiChatAndAccount() {
     // A name in Synthy's reply that is a card, track or clip links to it (hover lights it, click selects it).
     nameLinks_ = wireNameLinks(graphEditor, timelinePanel, timelineDoc, *this,
                                {[this] { ensureCanvasShowing(); },
-                                [this] { showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline); }});
+                                [this] { showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline); },
+                                [this] {
+                                    return aiChatComponent.isVisible()
+                                               ? getLocalBounds().withRight(aiChatComponent.getX())
+                                               : getLocalBounds();
+                                }});
+    nameLinks_->point().connect(aiChatComponent); // Point: boxes over the project become chips above the field
     // The AI button's cable pulses while a request is out.
     aiChatComponent.onWaitingChanged = [this](bool waiting) { toggleAiPanelButton.setBusy(waiting); };
     accountService.attemptSilentSignIn();

@@ -63,7 +63,8 @@ const std::vector<Row>& rows() {
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane", "pianoRollNextLane"},
             global(KeyOwner::pianoRoll));
         add({"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq"}, global(KeyOwner::mixer));
-        add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection"}, globalOpeningOwner(KeyOwner::aiPanel));
+        add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection", "aiPoint"},
+            globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));
 
         // ---- Panel: the timeline's focused rows, clips and lanes.

@@ -8,6 +8,8 @@
 
 namespace synth {
 
+class AddContextButton;
+
 /** The groups of chips on the line above the request field, in the order they sit and Tab reaches them. */
 enum class ChipGroup { card, words, selection };
 
@@ -15,7 +17,9 @@ enum class ChipGroup { card, words, selection };
  * What is selected in the project, as chips above the request field (docs/ai/chat-component.md#selection-as-context):
  * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
  * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
- * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model.
+ * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
+ * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 3;
+ * the app owns what each box covers and its outline, and hears of a chip's x, its hover and the send through `points`.
  */
 struct AIChatComponent::SelectionChips : private juce::Timer {
     explicit SelectionChips(AIChatComponent& owner);
@@ -40,7 +44,7 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     void askAbout(const std::optional<selectionctx::Part>& pinned = {});
     int askCount() const noexcept { return asks_; }
     /** The keys were rebound: the chips' tooltips name the new key. */
-    void refreshTooltips() { sync(); }
+    void refreshTooltips();
     /** A new or restored chat: nothing hidden, nothing armed or in flight. */
     void clear();
 
@@ -62,18 +66,45 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     /** The chip texts, for test mode. */
     juce::String chipTexts() const { return chipRow->texts(); }
 
+    /** What the app hears about the point chips; each is empty when nothing listens. */
+    struct PointHooks {
+        std::function<void()> requested;    ///< "Point at something" was picked in the + menu: start Point.
+        std::function<void()> toggle;       ///< The Point key: start Point, or leave it.
+        std::function<void(int)> removed;   ///< A point chip's x (or Backspace): the point's number.
+        std::function<void(int, bool)> lit; ///< The pointer or keys came onto (or left) the point's chip.
+        std::function<void(bool)> sent;     ///< A message went out; true when it carries points.
+        std::function<void()> cleared;      ///< A new or restored chat: every point is gone.
+    };
+    PointHooks points;
+    /** The lowest number (1 to 3) no chip holds, or 0 when all three are taken. */
+    int nextPointNumber() const;
+    /** How many point chips the field holds. */
+    int pointCount() const noexcept { return (int)points_.size(); }
+    /** Puts a point chip (`number` 1 to 3, `full` its words) with the selection chips; false when it cannot be one. */
+    bool addPoint(int number, const juce::String& full);
+    /** Takes the chip of point `number` away (the app removed it); the keys move on as for an x. */
+    void removePoint(int number);
+    /** The point chips as "1:Filter, Reverb|2:Bass", for test mode. */
+    juce::String pointTexts() const;
+    /** Takes the + button's room off the left of the input row `row` and places it there; the field gets the rest. */
+    void placeAddContext(juce::Rectangle<int>& row);
+    std::unique_ptr<AddContextButton> addContext;
+
     AIChatComponent& chat;
     std::unique_ptr<ChatChipRow> chipRow;
 
 private:
     void timerCallback() override { poll(); }
     void sync();
+    void relightPoint(int index);
     std::vector<ChatChipRow::Entry> entries() const;
 
     std::function<selectionctx::Snapshot()> provider_;
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
     juce::StringArray pinned_;               // names asked about, shown as one chip
+    std::vector<selectionctx::Part> points_; // the boxes drawn, by number
+    int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none
     std::vector<selectionctx::Part> hidden_; // a kind sent or removed, at the value it had then
     selectionctx::Snapshot armed_;
     selectionctx::Snapshot current_;

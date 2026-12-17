@@ -17,6 +17,7 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
 #include "UI/Assistant/AIChatComponent/AIChatNotice.h"
+#include "UI/Assistant/AIChatComponent/AddContextButton.h"
 #include "UI/Assistant/AIChatComponent/SelectionContext.h"
 #include "UI/Assistant/AIChatComponent/SelectionSentLine.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -475,4 +476,261 @@ TEST_F(AIChatComponentTest, TheXOnAPinnedChipRemovesItForGood) {
     EXPECT_TRUE(rig.chips().shown().empty());
     rig.chips().poll();
     EXPECT_TRUE(rig.chips().shown().empty()) << "the poll does not bring it back";
+}
+
+namespace {
+juce::StringArray labelsOf(const juce::PopupMenu& menu) {
+    juce::StringArray out;
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        out.add(it.getItem().text);
+    return out;
+}
+} // namespace
+
+TEST(AddContextButton, TheMenuListsEachItemWithItsKeyAndPickingRunsIt) {
+    synth::AddContextButton button;
+    int picked = 0;
+    juce::String key = "Opt+Cmd+P";
+    button.setItems({{"Selection", [] { return juce::String("Opt+Cmd+A"); }, [&] { picked = 1; }},
+                     {"Point at something", [&] { return key; }, [&] { picked = 2; }}});
+    auto menu = button.buildMenu();
+    EXPECT_EQ(labelsOf(menu), juce::StringArray({"Selection", "Point at something"}));
+    int index = 0;
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next(); ++index) {
+        EXPECT_EQ(it.getItem().shortcutKeyDescription, index == 0 ? "Opt+Cmd+A" : "Opt+Cmd+P");
+        it.getItem().action();
+        EXPECT_EQ(picked, index + 1);
+    }
+    key = "Ctrl+Alt+P";
+    juce::PopupMenu rebuilt = button.buildMenu();
+    juce::PopupMenu::MenuItemIterator again(rebuilt);
+    again.next();
+    again.next();
+    EXPECT_EQ(again.getItem().shortcutKeyDescription, "Ctrl+Alt+P") << "read when the menu opens: a rebound key shows";
+    button.refreshTooltip();
+    EXPECT_EQ(button.getTooltip(), "Add context: the selection or Point (Ctrl+Alt+P)");
+}
+
+TEST(AddContextButton, ItIsATabStopWithItsNameAndIdAndAClickOpensTheMenu) {
+    synth::AddContextButton button;
+    EXPECT_EQ(button.getTitle(), "Add context");
+    EXPECT_EQ(button.getComponentID(), "aiAddContext");
+    EXPECT_TRUE(button.getWantsKeyboardFocus());
+    EXPECT_TRUE(button.onClick != nullptr) << "a press (Space or Return with the keys on it) opens the menu";
+}
+
+TEST_F(AIChatComponentTest, ThePlusSitsLeftOfTheFieldBeforeItInTheTabOrderAndItsMenuAsksOrPoints) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    plan_rig::PlanRig rig;
+    auto& chips = rig.chat->selectionChips();
+    ASSERT_NE(chips.addContext, nullptr);
+    auto& button = *chips.addContext;
+    rig.chat->resized();
+    auto& field = rig.chat->getInputFieldForTesting();
+    EXPECT_LT(button.getRight(), field.getX()) << "left of the field";
+    EXPECT_TRUE(button.getBounds().getVerticalRange().intersects(field.getBounds().getVerticalRange()));
+    EXPECT_EQ(button.getWidth(), synth::AddContextButton::kSize);
+    EXPECT_LT(button.getExplicitFocusOrder(), field.getExplicitFocusOrder()) << "Tab reaches it before the field";
+
+    const auto askKey = rig.chat->getTitleBar().askSelectionKeyText();
+    const auto pointKey = rig.chat->getTitleBar().pointKeyText();
+    EXPECT_FALSE(pointKey.isEmpty()) << "the Point action has a default key";
+    EXPECT_TRUE(button.getTooltip().contains(pointKey)) << button.getTooltip();
+    auto menu = button.buildMenu();
+    ASSERT_EQ(labelsOf(menu), juce::StringArray({"Selection", "Point at something"}));
+    juce::PopupMenu::MenuItemIterator it(menu);
+    it.next();
+    EXPECT_EQ(it.getItem().shortcutKeyDescription, askKey);
+    const int asks = chips.askCount();
+    it.getItem().action();
+    EXPECT_EQ(chips.askCount(), asks + 1) << "Selection is what the ask-about-selection key does";
+    it.next();
+    EXPECT_EQ(it.getItem().shortcutKeyDescription, pointKey);
+    int points = 0;
+    chips.points.requested = [&] { ++points; };
+    it.getItem().action();
+    EXPECT_EQ(points, 1) << "Point at something starts Point mode";
+}
+
+TEST_F(AIChatComponentTest, TheFieldKeepsItsWidthWhenThePanelGrowsAndNeverOverlapsThePlus) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    plan_rig::PlanRig rig;
+    for (const int width : {260, 400, 700}) {
+        rig.chat->setSize(width, 700);
+        rig.chat->resized();
+        EXPECT_FALSE(rig.chat->selectionChips().addContext->getBounds().intersects(
+            rig.chat->getInputFieldForTesting().getBounds()))
+            << width;
+    }
+}
+
+namespace {
+
+namespace sc = synth::selectionctx;
+
+struct PointChipRig : plan_rig::PlanRig {
+    PointChipRig()
+        : PlanRig(true) {
+        chat->setSelectionProvider([this] { return selected; });
+        auto& hooks = chips().points;
+        hooks.removed = [this](int n) { removed.push_back(n); };
+        hooks.lit = [this](int n, bool on) { lit.push_back({n, on}); };
+        hooks.sent = [this](bool carried) { sent.push_back(carried); };
+        hooks.cleared = [this] { ++cleared; };
+    }
+    synth::AIChatComponent::SelectionChips& chips() { return chat->selectionChips(); }
+    void typeAndSend(const juce::String& text) {
+        chat->getInputFieldForTesting().setText(text);
+        chat->triggerSend();
+        synth::test::waitUntil([&] { return !chat->isWaiting(); });
+    }
+    sc::Snapshot selected;
+    std::vector<int> removed;
+    std::vector<std::pair<int, bool>> lit;
+    std::vector<bool> sent;
+    int cleared = 0;
+};
+
+} // namespace
+
+TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensAfterTheSelectionChipsInOneRow) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.selected = {};
+    sc::add(rig.selected, sc::cardsPart({"Filter"}));
+    rig.chips().poll();
+    ASSERT_TRUE(rig.chips().addPoint(2, "Bass, bars 33-48"));
+    ASSERT_TRUE(rig.chips().addPoint(1, "Filter, Reverb, cable"));
+    EXPECT_FALSE(rig.chips().addPoint(1, "twice")) << "a number is held by one chip";
+    EXPECT_FALSE(rig.chips().addPoint(4, "too many"));
+
+    auto& row = *rig.chips().chipRow;
+    ASSERT_EQ(row.count(), 3) << "the selection's chip, then the points by number, all in the one row";
+    EXPECT_EQ(row.texts(), "Selected: Filter | Filter, Reverb, cable | Bass, bars 33-48");
+    EXPECT_EQ(row.chip(1).getTitle(), "Point 1: Filter, Reverb, cable");
+    EXPECT_TRUE(row.chip(1).getTooltip().contains("Point 1: Filter, Reverb, cable"));
+    EXPECT_TRUE(row.chip(1).getTooltip().contains("Hover to light it in the project"));
+    EXPECT_TRUE(row.chip(1).getWantsKeyboardFocus());
+    EXPECT_TRUE(row.removeButton(1).getWantsKeyboardFocus());
+    EXPECT_EQ(rig.chips().pointTexts(), "1:Filter, Reverb, cable|2:Bass, bars 33-48");
+    EXPECT_EQ(row.chip(0).getHeight(), row.chip(1).getHeight()) << "the same chip, the same height";
+}
+
+TEST_F(AIChatComponentTest, TheNextPointNumberIsTheLowestFreeOneAndThreeFillTheField) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    EXPECT_EQ(rig.chips().nextPointNumber(), 1);
+    rig.chips().addPoint(1, "A");
+    rig.chips().addPoint(2, "B");
+    rig.chips().addPoint(3, "C");
+    EXPECT_EQ(rig.chips().nextPointNumber(), 0);
+    rig.chips().removePoint(2);
+    EXPECT_EQ(rig.chips().nextPointNumber(), 2);
+    EXPECT_EQ(rig.chips().pointCount(), 2);
+}
+
+TEST_F(AIChatComponentTest, TheXRemovesAPointAndTellsTheApp) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.chips().addPoint(1, "A");
+    rig.chips().addPoint(2, "B");
+    rig.chips().chipRow->removeButton(0).onClick();
+    EXPECT_EQ(rig.removed, std::vector<int>({1}));
+    EXPECT_EQ(rig.chips().pointTexts(), "2:B");
+    rig.chips().chipRow->removeButton(0).onClick();
+    EXPECT_EQ(rig.removed, std::vector<int>({1, 2}));
+    EXPECT_FALSE(rig.chips().chipRow->isShown());
+}
+
+TEST_F(AIChatComponentTest, BackspaceOnAFocusedPointChipRemovesIt) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    juce::Component host;
+    host.setSize(400, 700);
+    host.addAndMakeVisible(*rig.chat);
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere())
+        GTEST_SKIP() << "needs a display and a native window for real key delivery";
+    host.addToDesktop(0);
+    host.setVisible(true);
+    struct Off {
+        juce::Component& h;
+        ~Off() {
+            if (h.isOnDesktop())
+                h.removeFromDesktop();
+        }
+    } offDesktop{host};
+    rig.chips().addPoint(1, "A");
+    rig.chat->resized();
+    namespace keys = synth::test::real_keys;
+    ASSERT_TRUE(keys::takeFocus(rig.chips().chipRow->chip(0)));
+    const juce::KeyPress backspace(juce::KeyPress::backspaceKey, juce::ModifierKeys(), 0);
+    EXPECT_TRUE(keys::deliver(rig.chips().chipRow->chip(0), backspace).handled) << "used up at the chip";
+    EXPECT_EQ(rig.removed, std::vector<int>({1}));
+    EXPECT_EQ(rig.chips().pointCount(), 0);
+}
+
+TEST_F(AIChatComponentTest, HoveringAPointChipLightsItAndMovingOffOrToAnotherSwitchesTheLight) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.chips().addPoint(1, "A");
+    rig.chips().addPoint(2, "B");
+    rig.chips().chipRow->hoverForTesting(0, true);
+    ASSERT_EQ(rig.lit.size(), 1u);
+    EXPECT_EQ(rig.lit[0], std::make_pair(1, true));
+    rig.chips().chipRow->hoverForTesting(0, false);
+    rig.chips().chipRow->hoverForTesting(1, true);
+    ASSERT_EQ(rig.lit.size(), 3u);
+    EXPECT_EQ(rig.lit[1], std::make_pair(1, false));
+    EXPECT_EQ(rig.lit[2], std::make_pair(2, true));
+}
+
+TEST_F(AIChatComponentTest, SendCarriesThePointsOnTheirOwnLinesAndTheBubbleNamesThem) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.provider->answer = "Sure.";
+    rig.selected = {};
+    sc::add(rig.selected, sc::cardsPart({"Filter"}));
+    rig.chips().poll();
+    rig.chips().addPoint(1, "Filter, Reverb, cable");
+    rig.chips().addPoint(2, "Bass, bars 33-48");
+    rig.typeAndSend("Why does 1 get muddy in 2?");
+    EXPECT_TRUE(rig.chat->wordRepliesForTesting().lastModelText().endsWith(
+        "[Selected in the project]\nCards: Filter\nPoint 1: Filter, Reverb, cable\nPoint 2: Bass, bars 33-48\n"
+        "[End selection]\nWhy does 1 get muddy in 2?"));
+    EXPECT_EQ(rig.sent, std::vector<bool>({true}));
+    EXPECT_EQ(rig.chips().pointCount(), 0) << "the chips leave";
+
+    const auto& message = rig.chat->wordRepliesForTesting().messagesForTesting()[0];
+    EXPECT_EQ(message.text, "Why does 1 get muddy in 2?") << "the bubble holds the typed words";
+    ASSERT_NE(message.selection, nullptr);
+    ASSERT_EQ(message.selection->parts.size(), 3u);
+    EXPECT_EQ(sc::sentLine(*message.selection),
+              juce::String("Filter") + juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + "1 Filter, Reverb, cable" +
+                  juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")) + "2 Bass, bars 33-48");
+}
+
+TEST_F(AIChatComponentTest, AMessageWithNoPointsTellsTheAppSoAndANewChatClearsThePoints) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.provider->answer = "Sure.";
+    rig.typeAndSend("hello");
+    EXPECT_EQ(rig.sent, std::vector<bool>({false}));
+    rig.chips().addPoint(1, "A");
+    rig.chat->startNewChat();
+    EXPECT_GE(rig.cleared, 1);
+    EXPECT_EQ(rig.chips().pointCount(), 0);
+}
+
+// Regression test for FRO2692: Try again after a sign-in put a sent point back in the request with no number.
+TEST_F(AIChatComponentTest, ARetriedRequestKeepsThePointsItCarried) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    rig.provider->answer = "Sure.";
+    rig.chips().addPoint(1, "Filter");
+    rig.typeAndSend("first");
+    const auto snapshot = rig.chat->wordRepliesForTesting().messagesForTesting()[0].selection;
+    ASSERT_NE(snapshot, nullptr);
+    rig.chips().arm(snapshot);
+    rig.chips().beginRequest();
+    EXPECT_TRUE(rig.chips().wrap("again").contains("Point 1: Filter"));
 }

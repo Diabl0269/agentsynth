@@ -32,7 +32,7 @@ juce::String ChatNotice::headline() const {
     case Kind::quotaPro:
         return "You have used all " + juce::String(UsageSummary::kProMonthlyUses) + " Pro uses this month";
     case Kind::failed:
-        return "That request did not go through";
+        return noAnswer ? "No answer, try again" : "That request did not go through";
     case Kind::signedInLine:
         return "Signed in. Picking up where you left off.";
     }
@@ -50,7 +50,9 @@ juce::String ChatNotice::body() const {
                " yet. Tell us you need more and we will open bigger plans sooner. Your uses refill " +
                (refillDate.isEmpty() ? juce::String("next month.") : "on " + refillDate + ".");
     case Kind::failed:
-        return "Synthy could not reach the server. Nothing was spent, so try again when you are ready.";
+        return noAnswer
+                   ? "Synthy did not get an answer to this one. Your message is kept, so try again when you are ready."
+                   : "Synthy could not reach the server. Nothing was spent, so try again when you are ready.";
     default:
         return {};
     }

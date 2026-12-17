@@ -6,6 +6,7 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "AIChatTitleBar.h"
+#include "AddContextButton.h"
 #include "Branding.h"
 #include "ChatEmptyState.h"
 #include "FollowUpRow.h"
@@ -112,10 +113,11 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     // Tab order: the input, Send (or Cancel, in the same slot), then the message list and the
     // cards inside it in message order; the rest of the chrome follows by position. Explicit
     // orders sort ahead of position, so the input row comes first although it sits at the bottom.
-    inputField.setExplicitFocusOrder(1);
-    sendButton.setExplicitFocusOrder(2);
-    cancelButton.setExplicitFocusOrder(3);
-    viewport.setExplicitFocusOrder(4);
+    selection_->addContext->setExplicitFocusOrder(1);
+    inputField.setExplicitFocusOrder(2);
+    sendButton.setExplicitFocusOrder(3);
+    cancelButton.setExplicitFocusOrder(4);
+    viewport.setExplicitFocusOrder(5);
 
     // Spinner dot — 8×8 ellipse, hidden (a new component is not visible) until waiting.
     spinnerDot = std::make_unique<SpinnerDot>();
@@ -328,19 +330,13 @@ void AIChatComponent::timerCallback() {
     takeRetriedNotice();
     AIProvider::AIError error;
     error.kind = AIProvider::AIErrorKind::Timeout;
-    if (auto notice = noticeFor(error)) {
-        notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-        notice->resendText = lastRequestText_;
-        notice->resendReplyId = cardReply_->anchorId();
-        notice->resendWords = wordReplies_->snapshot();
-        notice->resendSelection = selection_->snapshot();
-        pushNotice(std::move(notice), elapsed);
-    } else {
-        messages.push_back({"assistant",
-                            "Error: Request timed out after " + juce::String(requestTimeoutMs / 60000) + " minutes.",
-                            ""});
-        messages.back().responseMs = elapsed;
-    }
+    auto notice = noticeFor(error); // never null for a timeout, whatever the provider
+    notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
+    notice->resendText = lastRequestText_;
+    notice->resendReplyId = cardReply_->anchorId();
+    notice->resendWords = wordReplies_->snapshot();
+    notice->resendSelection = selection_->snapshot();
+    pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();
     focusNewestRetry();
@@ -377,7 +373,7 @@ void AIChatComponent::attachPaneKeys() {
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
              &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
-             &inputField, emptyState.get(), &sendButton})
+             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to

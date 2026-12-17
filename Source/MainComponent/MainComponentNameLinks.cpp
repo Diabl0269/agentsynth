@@ -1,6 +1,7 @@
 #include "MainComponentNameLinks.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponentAISelection.h"
+#include "MainComponentPoint.h"
 #include "Project/ViewDoc.h"
 #include "TestMode/TestModeStateProvider.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -81,6 +82,8 @@ MainComponentNameLinks::MainComponentNameLinks(GraphEditor& graphEditor,
 }
 
 MainComponentNameLinks::~MainComponentNameLinks() {
+    point_.reset(); // before the hooks and the wash it lights with go
+    synth::namelinks::setAppLit(std::nullopt);
     synth::namelinks::setHooks({});
     synth::namelinks::probe() = {};
 }
@@ -100,6 +103,8 @@ std::vector<PartRef> MainComponentNameLinks::parts() {
 }
 
 juce::Rectangle<int> MainComponentNameLinks::areaOf(const PartRef& part) {
+    if (part.kind == PartKind::point)
+        return point_->areaOf((int)numberOf(part));
     if (part.kind == PartKind::card) {
         auto* module = cardOf(graph, (juce::uint32)numberOf(part));
         if (module == nullptr)
@@ -119,6 +124,10 @@ juce::Rectangle<int> MainComponentNameLinks::areaOf(const PartRef& part) {
 }
 
 void MainComponentNameLinks::light(const PartRef& part, bool on) {
+    if (part.kind == PartKind::point) {
+        point_->light((int)numberOf(part), on);
+        return;
+    }
     if (on)
         wash_->lightUp(areaOf(part), part.name);
     else
@@ -126,6 +135,10 @@ void MainComponentNameLinks::light(const PartRef& part, bool on) {
 }
 
 void MainComponentNameLinks::select(const PartRef& part, bool additive) {
+    if (part.kind == PartKind::point) {
+        point_->select((int)numberOf(part), additive);
+        return;
+    }
     // The selection now marks the part, and the view may move under the wash: it goes, so it never stays where the
     // part was before the view moved.
     wash_->lightOff(part.name);
@@ -178,6 +191,10 @@ void MainComponentNameLinks::revealClipView(synth::ClipId id) {
 }
 
 void MainComponentNameLinks::reveal(const PartRef& part) {
+    if (part.kind == PartKind::point) {
+        point_->select((int)numberOf(part), false);
+        return;
+    }
     if (part.kind == PartKind::card) {
         select(part, false);
         auto* module = cardOf(graph, (juce::uint32)numberOf(part));
@@ -211,6 +228,8 @@ std::unique_ptr<MainComponentNameLinks> wireNameLinks(GraphEditor& graph, synth:
     hooks.light = [self](const PartRef& part, bool on) { self->light(part, on); };
     hooks.select = [self](const PartRef& part, bool additive) { self->select(part, additive); };
     hooks.reveal = [self](const PartRef& part) { self->reveal(part); };
+    hooks.points = [self] { return self->point_->liveNumbers(); };
+    links->point_ = std::make_unique<MainComponentPoint>(*links, links->views.workArea);
     synth::namelinks::setHooks(std::move(hooks));
     return links;
 }

@@ -715,8 +715,8 @@ TEST_F(AIChatComponentTest, RequestTimeoutDefaultsToFourMinutes) {
 
 // Exercises the actual timeout path (mirrors ThinkingStatusShowsLiveElapsedTime's use of a
 // DeferredPromptProvider + runDispatchLoopUntil to drive the real timerCallback()) with a short
-// configured duration, and checks the cancellation message derives its minute count from
-// requestTimeoutMs rather than a hardcoded "2 minutes" string.
+// configured duration, and checks the notice derives its wait from
+// requestTimeoutMs rather than a hardcoded one.
 TEST_F(AIChatComponentTest, SetRequestTimeoutMsFiresAtConfiguredDurationWithDynamicMessage) {
     AudioEngine engine;
     synth::AIIntegrationService service(engine.getGraph());
@@ -734,8 +734,7 @@ TEST_F(AIChatComponentTest, SetRequestTimeoutMsFiresAtConfiguredDurationWithDyna
     chatComponent.setSize(400, 600);
 
     // Short enough to keep the test fast, while still going through the same
-    // "elapsed >= requestTimeoutMs" / "minutes = requestTimeoutMs / 60000" code path the real
-    // 2/4/6/10-minute presets use.
+    // "elapsed >= requestTimeoutMs" code path the real 2/4/6/10-minute presets use.
     constexpr int kShortTimeoutMs = 700;
     chatComponent.setRequestTimeoutMs(kShortTimeoutMs);
     EXPECT_EQ(chatComponent.getRequestTimeoutMsForTesting(), kShortTimeoutMs);
@@ -761,12 +760,11 @@ TEST_F(AIChatComponentTest, SetRequestTimeoutMsFiresAtConfiguredDurationWithDyna
 
     EXPECT_FALSE(chatComponent.isWaiting());
 
-    auto* messageList = findMessageList(chatComponent);
-    ASSERT_NE(messageList, nullptr);
-    const juce::String expectedMessage =
-        "Error: Request timed out after " + juce::String(kShortTimeoutMs / 60000) + " minutes.";
-    EXPECT_NE(findDescendantWithText<synth::SelectableChatText>(messageList, expectedMessage), nullptr)
-        << "expected: " << expectedMessage.toStdString();
+    // Every provider gets the notice (AIChatComponentNoAnswerTests.cpp has its words and buttons).
+    auto* notice = chatComponent.noticeViewForTesting(chatComponent.getMessageCountForTesting() - 1);
+    ASSERT_NE(notice, nullptr);
+    const juce::String reason = "No answer after " + juce::String(kShortTimeoutMs / 1000) + " s";
+    EXPECT_TRUE(notice->allTextForTesting().contains(reason)) << notice->allTextForTesting();
 }
 
 namespace {

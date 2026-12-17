@@ -1,0 +1,28 @@
+# Point in Daylight (FRO2692): the frame, the hint tab, a numbered dashed outline and its chip read on a light theme.
+# A box over the Sequencer card becomes chip 1 and an outline with its number; the mode is still on.
+# Check 1: the mode is on with outline 1 and chip 1 in Daylight.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is one still of the mode in the light theme"}
+save_project: fro2692 point light
+skip_reopen_check: "points and chips are chat state, not project state"
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+alt+p"}
+  - expect: {id: aiPoint, contains: {active: "true"}, within_ms: 2000}
+  - drag: {from: aiPointOverlay, to: aiPointOverlay, fromX: 316, fromY: 150, toX: 870, toY: 770}
+  - expect: {id: aiPoint, contains: {points: "1:Sequencer"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: point-daylight}

@@ -10,7 +10,8 @@ namespace synth::testmode {
 
 // Read each time an answer is given, so a later `aiServer` changes what a retry gets.
 struct ScriptedAnswers {
-    juce::String mode = "ok"; // ok, network, server, quota, auth
+    juce::String mode = "ok"; // ok, network, server, quota, auth, stall (never answers)
+    bool hosted = true;       // false stands in for a local model
     juce::String text = "I added a Distortion after the bass oscillator and set Drive to 40%.";
 };
 

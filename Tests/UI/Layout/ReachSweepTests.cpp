@@ -2,9 +2,10 @@
 // that it has focus. A real MainComponent is put on the desktop and keys are delivered the way the operating system
 // does (RealKeyDelivery.h: the window's peer, never a component's keyPressed). Each scene below (every main view with
 // the dock open, the canvas with it closed, the library showing Sounds with a sound selected, the timeline's side pane,
-// a piano roll, a drum machine, the mixer's side pane, the AI panel with the Mod Matrix) is walked region by region
-// (ReachSweepWalk.h: Down, Up, Left, Right, Tab, Shift+Tab and Escape from every place focus lands, the toolbars' and
-// panels' key rings walked to their end, then the global keys Cmd+1..4 and Cmd+Shift+Up each followed by the arrows).
+// a piano roll, a drum machine, the mixer's side pane, the AI panel with the Mod Matrix, the AI panel holding an edit
+// plan card) is walked region by region (ReachSweepWalk.h: Down, Up, Left, Right, Tab, Shift+Tab and Escape from every
+// place focus lands, the toolbars' and panels' key rings walked to their end, then the global keys Cmd+1..4 and
+// Cmd+Shift+Up each followed by the arrows).
 //
 // After every key it asserts that focus is in some region, that the stop it landed on draws a ring (or a ring source of
 // its region shows), that no ring stays on after focus left its owner, and that Tab leaves a region for the next open
@@ -211,6 +212,20 @@ protected:
                            }
                            mc_->resized();
                        }});
+        // Last: the answer stays in the chat for whatever scene follows.
+        all.push_back({"AI panel with a plan card", [this] {
+                           arrange({Tab::Canvas});
+                           if (const auto* region = mc_->getFocusRegionsForTest().findById("aiPanel");
+                               region != nullptr && !region->isCurrentlyOpen())
+                               region->open();
+                           if (!planCardShown_) {
+                               mc_->getAiChatComponent().showAssistantAnswerForTesting(
+                                   R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],)"
+                                   R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})");
+                               planCardShown_ = true;
+                           }
+                           mc_->resized();
+                       }});
         return all;
     }
 
@@ -265,6 +280,7 @@ protected:
 
     FocusHelper helper_;
     std::optional<synth::ClipId> clip_;
+    bool planCardShown_ = false;
 };
 
 class ReachSweepFindings : public SweepFindings {

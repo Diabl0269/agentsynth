@@ -113,6 +113,7 @@ public:
     WordReplies& wordRepliesForTesting() { return *wordReplies_; }
     struct SelectionChips; // the project's selection as chips above the field (AIChatComponentSelection.h)
     SelectionChips& selectionForTesting() { return *selection_; }
+    SelectionChips& selectionChips() { return *selection_; } // the app wires Point through it
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
@@ -449,6 +450,7 @@ private:
     // Wall-clock start of the in-flight wait (juce::Time::getMillisecondCounter).
     // Meaningful only while isWaitingForResponse is true.
     uint32_t requestStartMs = 0;
+    uint32_t requestSerial_ = 0;
 
     // Non-owning pointer to the "AI is thinking..." label in messageList (owned by messageList).
     // Null whenever not waiting. Cleared before messageList.deleteAllChildren().

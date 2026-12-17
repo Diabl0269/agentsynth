@@ -24,7 +24,7 @@ public:
         : script_(std::move(script)) {}
 
     juce::String getProviderName() const override { return "Scripted server"; }
-    bool isHosted() const override { return true; }
+    bool isHosted() const override { return script_->hosted; }
     void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
         callback({}, true);
     }
@@ -61,6 +61,8 @@ private:
         const RequestId id{++lastId_};
         auto script = script_;
         auto cancelled = cancelled_;
+        if (script->mode == "stall")
+            return id; // the request stays open until the chat gives up on it
         juce::Timer::callAfterDelay(kAnswerDelayMs, [script, cancelled, callback, content, id] {
             if (cancelled->count(id.value) != 0)
                 return;

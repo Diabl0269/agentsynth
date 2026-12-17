@@ -14,7 +14,8 @@
 
 namespace synth::namelinks {
 
-enum class PartKind { card, track, clip };
+/** What a link names: a part of the project, or a point the user drew a box for (`id` "1" to "3", `name` "Point 1"). */
+enum class PartKind { card, track, clip, point };
 
 /** One part of the open project by the name a reply may use for it. `id` is the app's own handle for it. */
 struct PartRef {
@@ -24,6 +25,9 @@ struct PartRef {
 
     bool operator==(const PartRef& other) const { return kind == other.kind && id == other.id && name == other.name; }
 };
+
+/** The part a link to point `number` (1 to 3) names. */
+inline PartRef pointRef(int number) { return {PartKind::point, juce::String(number), "Point " + juce::String(number)}; }
 
 /** One run of a text that names a part, in characters of that text. */
 struct Link {
@@ -42,13 +46,34 @@ struct Hooks {
     std::function<void(const PartRef&, bool on)> light;        ///< The part lights in the app (hover, keyboard focus).
     std::function<void(const PartRef&, bool additive)> select; ///< Selects it; the view moves only if it is off screen.
     std::function<void(const PartRef&)> reveal;                ///< Selects it alone, centres and zooms to it.
+    std::function<std::vector<int>()> points;                  ///< The numbers of the points whose outlines are up.
 };
+
+/** The links to points in `text` (a digit 1 to 3 in `live`, or "Point 2", "box 3"), outside every run in `others`. A
+ * digit with a letter, digit, hyphen, slash, colon or percent sign next to it, or a dot with a digit beyond it, links
+ * nothing. */
+std::vector<Link> findPoints(const juce::String& text, const std::vector<int>& live, const std::vector<Link>& others);
 
 /** Installs the one set of hooks (empty functions remove them). Message thread only. */
 void setHooks(Hooks hooks);
 const Hooks& hooks();
-/** The links of `text` against the hooked parts; none with no hooks. */
+/** The links of `text` against the hooked parts and points; none with no hooks. */
 std::vector<Link> linksIn(const juce::String& text);
+
+/** The part that is lit for a reason other than a name under the pointer (the pointer is in a point's outline); the
+ *  overlays draw its links as hovered. */
+void setAppLit(const std::optional<PartRef>& part);
+const std::optional<PartRef>& appLit();
+/** What listens for the app-lit part and the live points changing, to repaint the links. */
+class Listener {
+public:
+    virtual ~Listener() = default;
+    virtual void linksStateChanged() = 0;
+};
+void addListener(Listener* listener);
+void removeListener(Listener* listener);
+/** The points that can be linked changed: every overlay repaints (and so finds its links again). */
+void pointsChanged();
 
 /** What the test-mode probe `aiNameLinks` reads: the link texts of the last assistant message built and the link the
  *  keys are on now. */
@@ -127,7 +152,8 @@ private:
  */
 class NameLinkOverlay
     : public juce::Component
-    , private juce::ComponentListener {
+    , private juce::ComponentListener
+    , private Listener {
 public:
     NameLinkOverlay(juce::TextEditor& text, State& state);
     ~NameLinkOverlay() override;
@@ -135,6 +161,7 @@ public:
 
 private:
     void componentMovedOrResized(juce::Component&, bool, bool) override;
+    void linksStateChanged() override { repaint(); }
     void place();
     juce::Component::SafePointer<juce::Component> clip_;
     juce::TextEditor& text_;

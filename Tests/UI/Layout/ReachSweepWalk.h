@@ -20,6 +20,7 @@
 #include "MainComponent/MainComponent.h"
 #include "ReachSweepRings.h"
 #include "RealKeyDelivery.h"
+#include "UI/Assistant/AIChatComponent/SelectableChatText.h"
 #include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
 #include "UI/Chrome/ToolbarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -372,9 +373,14 @@ private:
         // The whole window is drawn: a proxy root's ring is painted by its parent. A child's area leaves out the
         // region outline, a band along the root's edges.
         const auto rootArea = mc_.getLocalArea(&root, root.getLocalBounds());
+        // A chat message's ring is painted by its bubble (the parent of the clip its text sits in), around the whole
+        // message, not around the text that holds focus.
+        auto& ringed =
+            dynamic_cast<synth::SelectableChatText*>(&f) != nullptr ? *f.getParentComponent()->getParentComponent() : f;
         const auto area =
-            isRoot ? rootArea.expanded(4)
-                   : mc_.getLocalArea(&f, f.getLocalBounds()).expanded(4).getIntersection(rootArea.reduced(3));
+            isRoot
+                ? rootArea.expanded(4)
+                : mc_.getLocalArea(&ringed, ringed.getLocalBounds()).expanded(4).getIntersection(rootArea.reduced(3));
         if (area.isEmpty() || root.getWidth() <= 0 || !f.hasKeyboardFocus(false)) {
             ++unjudgedBounds_;
             return true;
