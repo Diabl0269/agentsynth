@@ -152,6 +152,8 @@ void AIChatComponent::refreshCardPhases() {
         if (held == nullptr || !held->usable())
             continue;
         const auto state = planrevert::stateOf(held->before->asVar(), held->after->asVar(), current->asVar());
+        if (state == planrevert::PlanState::elsewhere)
+            continue; // overwritten since: the card keeps the phase its own last press left
         const auto phase = state == planrevert::PlanState::undone ? CardPhase::undone : CardPhase::applied;
         if (messages[i].song != nullptr) {
             const bool undone = phase == CardPhase::undone;
