@@ -8,6 +8,9 @@ estimate, so the estimate equals the real card.
 
 - **Shown by default**, `kFilterPictureHeight` (120 px) tall and the content width, with **exactly 13 px** (`kBlockGap`)
   between its bottom and the mode row (Type menu on the left, Poly and Show Scope at the right end).
+- **It widens with the card while Edit Layout previews a width** (a control held over another lane, Esc, the drop,
+  undo and redo), like every block outside the body that spans the card
+  ([full-width blocks](card-width-steps.md#full-width-blocks-follow-the-drawn-width)).
 - **Two icon toggles on its top-right corner**, Show Response in the corner (3 px in) and Show Spectrum to its left
   (`CardIconToggle`: an 18 px chip drawn by the `ActionGlyphs` painters `paintResponseGlyph` and `paintSpectrumGlyph`,
   lit in the accent while on). Each has a title for the screen reader, a tooltip that names the action first

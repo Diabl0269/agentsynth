@@ -866,8 +866,9 @@ void ModuleComponent::resized() {
         getWidth(), {deleteButton.get(), bypassButton.get(), muteButton.get(), scopeToggle.get(), dualIOButton.get()});
 
     // Edit Layout is drawing the card at another size on its way to the laid-out one: the body stays where its glide
-    // puts it (setLayoutHeld).
+    // puts it (setLayoutHeld), and the full-width blocks follow the drawn size.
     if (layoutHeld_) {
+        layoutHeldBlocks();
         syncModDotButtons();
         return;
     }

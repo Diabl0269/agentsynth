@@ -1,0 +1,45 @@
+# In Edit Layout the Filter card's picture and its two icons widen with the card while a knob is still held over the
+# Motion lane, and shrink with it on Esc. Slowed so the 160 ms glide has in-between frames. Check 1.
+#
+# What a user does: opens a project with a Filter, right-clicks its title, picks Edit Layout..., drags Mix into the
+# Motion lane and lets go, drags Pan there too and holds, then presses Esc and clicks Cancel.
+record: true
+motion: true
+save_project: FRO2846 filter lanes
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "FRO1761 Filter card.agsproj"}
+  - openProject: {path: "${SCRATCH}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: rest, instant: "the card at its opening width"}
+  - expect: {id: "layoutOutline:mix", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:mix"}
+  - mouseMoveHeld: {id: "layoutOutline:keyTrack"}
+  - wait: {settleMs: 700}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "Mix lands in the Motion lane"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: one-in-lane, instant: "Mix in the Motion lane, the card at rest"}
+  - slow_motion: {factor: 6}
+  - expect: {id: "layoutOutline:pan", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:pan"}
+  - glide: {name: hold-pan, frames: 24, do: {mouseMoveHeld: {id: "layoutOutline:keyTrack"}}, instant: "the drop preview runs on wall-clock time; the strip and mark are the proof"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: held, instant: "the card held at its previewed width"}
+  - mark: {check: 1, name: picture-follows-held-drag, before_s: 5}
+  - key: {keys: escape, instant: "Esc sends the control home"}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "the release after Esc does nothing"}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: escaped, instant: "the card back at its opening width"}
+  - click: {id: "Cancel", instant: "Cancel leaves the project as it opened"}
+  - wait: {settleMs: 900}

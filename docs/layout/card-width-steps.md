@@ -52,6 +52,19 @@ Motion or Animations Off it lands at once. The neighbours and cables follow thro
 (`GraphEditor::handleModuleResized`), so collisions behave as for any card that grows. The drag itself shows the guide
 only; the card moves when the step is written, never to a width between steps.
 
+## Full-width blocks follow the drawn width
+
+While Edit Layout draws a card at a width it is not laid out at (a control held over another lane, the glide after a
+drop, Esc, undo or redo), the card's layout is held: the editor glides the body's controls (a part as wide as its cell
+stretches with it, a narrow centred one stays centred). Everything outside the body that spans the card (hosted plugin,
+sampler and drum chrome, the wavetable view, the Filter picture and its icons, the drum pads, the LFO curve editor, the
+morph card, the scope panel, the envelope graph row) is placed by `ModuleComponent::layoutBlocksAboveBody` and
+`layoutBlocksBelowBody` only, and the held card runs both at its drawn size (`layoutHeldBlocks`), so they widen on the
+same frames as the card's edge and end where the write puts them. A new block goes in one of those two functions;
+nothing else is needed. A live edge drag can reuse the whole-width preview: `beginWidthPreview` once at the
+press, then `previewWidth` with the change from the press width on each step. Guard: `OnCardFullWidthBlocksTests.cpp` sweeps every module type; scenario
+`fro2846-filter-picture-follows-drag`.
+
 ## Where it lives
 
 `CardLayout::widthStep` (`Source/Modules/CardLayout.h`, `CardLayoutJson.cpp`) · `CardWidthSteps.h` · `CardBody::widthStep()` ·
