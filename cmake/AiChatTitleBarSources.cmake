@@ -64,6 +64,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentSelection.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentAddContext.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentFieldContext.cpp
+    Source/UI/Assistant/AIChatComponent/ChatFieldDrop.cpp
+    Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp
     Source/UI/Assistant/AskSynthyControl.h
     Source/UI/Assistant/AskSynthyMenu.h
     Source/UI/Assistant/AskSynthyMenu.cpp

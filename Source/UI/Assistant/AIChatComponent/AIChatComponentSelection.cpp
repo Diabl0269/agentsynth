@@ -3,6 +3,7 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
+#include "ChatFieldDrop.h"
 #include "TestMode/TestModeStateProvider.h"
 #include <algorithm>
 
@@ -45,6 +46,7 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     addContext = std::make_unique<AddContextButton>();
     chat.addAndMakeVisible(*addContext);
     installContextMenu();
+    installFieldContext();
     synth::testmode::setStateProvider(*chipRow, [this](juce::DynamicObject& into) {
         into.setProperty("chips", (int)shown_.parts.size());
         into.setProperty("chipTexts", chipTexts());

@@ -73,6 +73,13 @@ void wireAIContextSources(AIChatComponent& chat, Sidebar sidebar, std::function<
             }
         return out;
     };
+    sources.soundAt =
+        [sidebar](const juce::String& path) -> std::optional<AIChatComponent::SelectionChips::SoundChoice> {
+        if (auto* views = sidebar())
+            if (const auto entry = views->getIndex().find(path))
+                return choiceOf(*entry);
+        return std::nullopt;
+    };
     sources.openSoundBrowser = std::move(openSoundBrowser);
     chat.selectionChips().sources = std::move(sources);
 }
