@@ -530,7 +530,7 @@ no group move reaches them. `OnCardSeparateLooks` in `OnCardTimeTempoTests.cpp` 
   card draws now (the automatic layout written out as explicit items when the node has none), and Show
   as fader picks `faderV` ([module-card.md](module-card.md#hide-or-show-from-the-right-click-menu)).
 - **Edit Layout... (built): the card is the editor, and the only editor of a built-in card.** From a control's menu or the module menu (in the
-  block after Bypass Module), the card gets an accent outline and an edit bar (**Preset**,
+  block after Bypass Module), the card gets one accent outline over its own edge and corners (`OnCardSurface::cardOutline`) and an edit bar (**Preset**,
   **Apply to**, **Cancel**, **Done**) floating as its own chip 4 px above the card's top edge (`CardLayoutEditBar` in
   `CardLayoutEditTab`): 30 px tall, all four corners round, its own closed accent outline, filled with the colour the
   card's header band paints, and an accent glow that fades to nothing before the card and the overlay's sides. It never

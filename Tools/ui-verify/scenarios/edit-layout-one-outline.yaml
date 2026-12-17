@@ -1,0 +1,19 @@
+# Edit Layout draws one outline that follows the card's own corners (Warm theme, whose module radius is twice the
+# folded macro card's). Checks: 1 the folded "Wobble Bass" card has one outline after the pencil.
+record: true
+motion: true
+save_project: "FRO2955 one outline"
+settings:
+  themeId: warm
+  themeMode: Dark
+steps:
+  - copyFixture: {name: faced-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true}
+  - screenshot: {name: before, instant: "the folded card"}
+  - glide: {name: pencil, frames: 12, do: {click: {id: editFace}}, instant: "the editor opens"}
+  - wait: {settleMs: 900}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 1, name: one-outline}

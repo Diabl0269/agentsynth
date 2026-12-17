@@ -3,6 +3,7 @@
 #include "MacroFaceGeometry.h"
 #include "MacroPreviewLayout.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
@@ -82,10 +83,11 @@ void MacroCardComponent::paint(juce::Graphics& g) {
     const auto ink = macro_card::inkOn(macroColour);
     const auto themeColors = macro_card::inkedColours(synth::theme::themeOf(*this).colors, ink);
     g.setColour(macro_card::bodyFill(macroColour));
-    g.fillRoundedRectangle(bounds, 8.0f);
+    g.fillRoundedRectangle(bounds, synth::ui::kMacroCardCornerRadius);
     g.setColour(selected ? ink : macroColour);
-    g.drawRoundedRectangle(bounds.reduced(1.0f), 8.0f, selected ? 2.0f : 1.5f);
-    synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), 8.0f, synth::theme::themeOf(*this)); // Rich only
+    g.drawRoundedRectangle(bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius, selected ? 2.0f : 1.5f);
+    synth::theme::paintCardInnerShade(g, bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius,
+                                      synth::theme::themeOf(*this)); // Rich only
 
     if (isShowingFace())
         paintFace(g, *macro, ink, macroColour, themeColors);

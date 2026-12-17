@@ -27,6 +27,16 @@ public:
     const OnCardSurface* operator->() const noexcept { return this; }
     const OnCardSurface& operator*() const noexcept { return *this; }
 
+    /** The band an outline of the card fills: from the card's outer edge inside `cardArea` in over its border (a
+     *  folded macro's whole coloured rim, so no second line shows inside the outline). */
+    struct Outline {
+        juce::Rectangle<float> bounds;
+        float radius = 0.0f;
+        float width = 0.0f;
+        float innerRadius = 0.0f;
+    };
+    Outline cardOutline(juce::Rectangle<float> cardArea, float themeRadius) const;
+
     /** The body the card draws now; null while it draws none. */
     synth::CardBody* getCardBody() const;
     synth::cardbody::BodyGeometry bodyGeometry() const;

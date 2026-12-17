@@ -14,10 +14,11 @@
 
 namespace macro_face {
 
-inline constexpr int kHeaderY = 38;   // ModuleComponent::kPortGutterHeaderHeight
-inline constexpr int kRowStep = 20;   // one jack row
-inline constexpr int kBandInset = 4;  // the body panel's inset from the card edge
-inline constexpr int kMinHeight = 90; // never shorter than a plain folded card
+inline constexpr int kHeaderY = 38;         // ModuleComponent::kPortGutterHeaderHeight
+inline constexpr int kRowStep = 20;         // one jack row
+inline constexpr int kBandInset = 4;        // the body panel's inset from the card edge
+inline constexpr float kPanelRadius = 6.0f; // the body panel's corner radius
+inline constexpr int kMinHeight = 90;       // never shorter than a plain folded card
 
 /** True when `macro` draws its face: folded and carrying one (or previewing one). */
 inline bool drawsFace(const synth::Macro& macro) { return macro.collapsed && macro.shownFace() != nullptr; }
