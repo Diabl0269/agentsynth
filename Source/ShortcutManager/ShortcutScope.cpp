@@ -66,6 +66,7 @@ const std::vector<Row>& rows() {
         add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection", "aiPoint"},
             globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));
+        add({"aiEditLastMessage"}, panel(kNavigation));
 
         // ---- Panel: the timeline's focused rows, clips and lanes.
         add({"timelineShapeMenu"}, panel(kKeyboardMenu));

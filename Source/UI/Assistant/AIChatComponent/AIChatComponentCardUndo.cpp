@@ -2,6 +2,7 @@
 #include "AI/PlanRevert/PlanTrackRename.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
+#include "AIChatComponentEditVersions.h"
 #include "CardActionRow.h"
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -166,6 +167,7 @@ void AIChatComponent::refreshCardPhases() {
 }
 
 void AIChatComponent::dropCardSnapshots() {
+    editVersions_->dropSnapshots();
     for (size_t i = 0; i < messages.size(); ++i) {
         if (messages[i].cardUndo == nullptr)
             continue;

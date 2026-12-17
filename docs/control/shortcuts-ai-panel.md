@@ -19,6 +19,12 @@ A fifth, Point at Something, has no button either:
 |------------------|-----------------|--------|
 | Opt+Cmd+P | Ctrl+Alt+P | Point at Something (`aiPoint`): opens the panel and starts [Point](../ai/chat-component.md#point); pressed again it leaves |
 
+A sixth, Edit Last Message, also has no button, and it is not global:
+
+| Shortcut | Windows / Linux | Action |
+|----------|-----------------|--------|
+| Up | Up | Edit Last Message (`aiEditLastMessage`): in the AI panel's request field when it is empty and a message was sent, opens that message to [edit](../ai/chat-component.md#edit-a-sent-message-with-versions); with text in the field Up steps focus as before. Panel scope, rebindable |
+
 Inside Point mode, Tab, Shift+Tab, Left and Right step a candidate part, Return points at it and Esc leaves; the overlay
 holds the keys, so none of them reaches the canvas or the app's shortcuts.
 

@@ -1,0 +1,42 @@
+# Edit the last message from the keyboard. The user sends "Make the bass darker" and applies the plan, then presses Up in the
+# empty message field: the message opens for editing. Return sends the new wording; the question appears with Ask below
+# focused, and Return on it sends the wording as a new message at the bottom, with a quote line over the old one.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is the question and the new message with its quote"}
+save_project: fro2693 edit versions
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":300}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Make the bass darker"}
+  - key: {keys: return}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: up}
+  - expect: {id: aiEditField, showing: true, within_ms: 3000}
+  - key: {keys: cmd+a, target: aiEditField}
+  - type: {text: "Make the bass warmer", target: aiEditField}
+  - key: {keys: return, target: aiEditField}
+  - expect: {id: aiEditQuestion, showing: true, within_ms: 3000}
+  - expect: {id: aiEditAskBelow, hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - aiServer: {mode: ok, text: 'Warmer it is.'}
+  - key: {keys: return}
+  - expect: {id: aiEditVersions, contains: {asking: "false"}, within_ms: 5000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: ask-below}
