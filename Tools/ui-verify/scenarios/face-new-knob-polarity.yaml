@@ -1,0 +1,44 @@
+# A knob added with "+ New knob of your own" to a folded macro's face flips with its Bi chip and with U, and Cmd+Z
+# takes the flip back: the chip lights, the knob gets its centre mark and its value reads both ways. Checks: 1 the chip
+# click, 2 U with the knob focused, 3 Cmd+Z.
+record: true
+motion: true
+save_project: fro2940 face knob polarity
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: fro985-macro.agsproj}
+  - openProject: {path: "${SCRATCH}/fro985-macro.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass > M3", exists: false}
+  - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 900}
+  - click: {id: "Add control", instant: "the list opens"}
+  - wait: {settleMs: 700}
+  - click: {id: "+ New knob of your own", instant: "the knob joins the face"}
+  - wait: {settleMs: 700}
+  - key: {keys: escape, instant: "the list closes"}
+  - wait: {settleMs: 700}
+  - click: {id: "Done", instant: "the editor closes and the face is written"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "macroCard:Wobble Bass > polarityChip2", toggleState: false, text: "Uni"}
+  - slow_motion: {factor: 3}
+  - glide: {name: chip-on, frames: 32, do: {click: {id: "macroCard:Wobble Bass > polarityChip2", instant: "the keyboard focus frame around the canvas shows at once on the first press"}}}
+  - expect: {id: "macroCard:Wobble Bass > polarityChip2", toggleState: true, text: "Bi", within_ms: 3000}
+  - expect: {id: "macroCard:Wobble Bass > M3", bipolarMark: 1.0, contains: {text: "-"}, within_ms: 3000}
+  - mark: {check: 1, name: chip-on}
+  - click: {id: "macroCard:Wobble Bass > M3", x: 8, y: 30, instant: "the knob takes the keyboard"}
+  - expect: {id: "macroCard:Wobble Bass > M3", hasFocus: true, within_ms: 2000}
+  - glide: {name: u-key, frames: 32, do: {key: {keys: u}}}
+  - expect: {id: "macroCard:Wobble Bass > polarityChip2", toggleState: false, text: "Uni", within_ms: 3000}
+  - expect: {id: "macroCard:Wobble Bass > M3", bipolarMark: 0.0, within_ms: 3000}
+  - mark: {check: 2, name: u-key}
+  - glide: {name: undo, frames: 32, do: {key: {keys: cmd+z}}}
+  - expect: {id: "macroCard:Wobble Bass > polarityChip2", toggleState: true, text: "Bi", within_ms: 3000}
+  - expect: {id: "macroCard:Wobble Bass > M3", bipolarMark: 1.0, contains: {text: "-"}, within_ms: 3000}
+  - mark: {check: 3, name: undo}

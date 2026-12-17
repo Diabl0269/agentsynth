@@ -329,6 +329,7 @@ private:
     void showDropTarget(bool shown);
     void updateDropSlot();
     void placeDropChip();
+    std::vector<juce::Rectangle<int>> readoutRects() const;
     juce::Rectangle<int> dropFrameFor(juce::Rectangle<int> slot) const;
     void applyDropFade();
     bool sectionTakesDims(int section) const;

@@ -89,8 +89,12 @@ public:
     /** The Macros card, each poll: refreshes names and glyphs when the module's revisions moved. True if it did. */
     bool pollMacros();
     /** The bipolar marks of the outputs whose polarity is a switch (Macros, LFO); null for any other card. */
-    const PolarityMarks* polarityMarks() const noexcept { return polarity_.get(); }
-    PolarityMarks* polarityMarksForTest() noexcept { return polarity_.get(); }
+    const PolarityMarks* polarityMarks() const noexcept { return marksOf(module_); }
+    PolarityMarks* polarityMarksForTest() noexcept { return marksOf(module_); }
+    /** Test seam: advances every running mark fade (no VBlank is guaranteed in a test), a face's members included. */
+    void stepPolarityMarksForTest(double ms);
+    /** Stops the marks listening to their modules before a face drops; a module `alive` rejects is not touched. */
+    void releasePolarityMarks(const std::function<bool(const juce::AudioProcessor*)>& alive);
     /** Adds the dimmed hint to dimmed controls' tooltip and description; call once the card has named
      *  its controls (their tooltips are set after the body is built). */
     void applyDimHints();
@@ -337,7 +341,12 @@ private:
     juce::OwnedArray<juce::ButtonParameterAttachment> buttonAttachments_;
     juce::OwnedArray<juce::ParameterAttachment> paramAttachments_;      ///< Segmented switches and steppers.
     std::shared_ptr<bool> widgetsAlive_ = std::make_shared<bool>(true); ///< False once the widgets go.
-    std::unique_ptr<PolarityMarks> polarity_; ///< Last, so it goes first: its fade pushes to the widgets above.
+    PolarityMarks* marksOf(const juce::AudioProcessor* module) const noexcept;
+    struct ModuleMarks {
+        const juce::AudioProcessor* module = nullptr;
+        std::unique_ptr<PolarityMarks> marks;
+    };
+    std::vector<ModuleMarks> polarity_; ///< Last, so it goes first: its fade pushes to the widgets above.
 
     JUCE_DECLARE_NON_COPYABLE(CardBody)
 };
