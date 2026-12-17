@@ -257,6 +257,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "AI Panel: Ask About Selection";
     if (actionId == "aiPoint")
         return "AI Panel: Point at Something";
+    if (actionId == "aiEditLastMessage")
+        return "AI Panel: Edit Last Message";
     if (actionId == "trackHeaderTogglePoly")
         return "Poly On or Off for Focused Track";
     // Deliberately NOT "Mute"/"Solo"/"Arm" — the Settings tab's search matches this text,

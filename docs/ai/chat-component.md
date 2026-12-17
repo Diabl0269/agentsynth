@@ -489,6 +489,61 @@ Tests: `Tests/UI/Assistant/PointOverlayTests.cpp`, `MainComponentPointTests.cpp`
 `AIChatComponentPointChipTests.cpp`, `SelectionContextPointTests.cpp`, `ChatPointLinksTests.cpp`; scenarios `ai-point.yaml`,
 `ai-point-key.yaml`, `ai-point-light.yaml`.
 
+## Edit a sent message, with versions
+
+Any message you sent can be edited and sent again. Everything is on this side: the answer is an ordinary request, the
+server only logs it. The code is `AIChatComponentEditVersions.{h,cpp}` (the model, `AIChatComponent::EditVersions`) and
+`EditVersionViews.{h,cpp}` (the views); the bubble only hosts them.
+
+- **The pencil.** A pencil icon button sits in the top-right corner of a user bubble, in the role band (so it never
+  covers text). Like the card Reply button it is always laid out and a Tab stop, clear and click-through at rest, and
+  fades in (160 ms, out 110 ms; 80 ms under Reduce Motion) while the bubble is hovered or has the keys. Title "Edit
+  message", tooltip "Edit this message (Up in an empty field edits your last one)". It is off (with the reason in its
+  tooltip) while an answer is awaited, a song builds or a project loads.
+- **The editor.** The pencil, or Up in an empty request field (`aiEditLastMessage`, rebindable, panel scope; with text
+  in the field Up steps focus as before), turns the bubble's text into an editor holding the old words, caret at the
+  end. Return sends again, Shift+Return is a new line, Esc cancels. Esc closes the editor first, before the word-reply
+  box, the quote and a request in flight. The draft is kept in the model, so a redraw of the list does not lose it.
+- **Work after.** At send each user message keeps, for this session only, the project (`capturePlanSnapshot`), the undo
+  edit serial and a copy of the model's history from before it. "Work came after" means the project now differs from
+  that copy (the serial stands in when the host has no timeline). With none, Return resends at once: the old wording and
+  everything after it become version 1, the new wording goes in the same bubble as version 2, one request, the project
+  untouched.
+- **The question.** With work after, an inline card under the message asks "You did more after this message", one row per
+  applied edit-plan card or built song ("Synthy · 2 changes · Filter Cutoff"; a card the user already took back is not
+  listed) and "You · changes by hand" when the project differs from what the last card left (or, with no cards, from
+  before the message). **Ask below** (primary, first focus; Return) changes nothing: the original keeps its wording and the
+  new wording goes out as a new message at the bottom with a quote line (the reply quote line, carrying the old wording in
+  curly quotes). **Go back and redo** captures the project as version 1's end state, restores the message's copy with
+  `restorePlanSnapshot` (one undo step), moves the old wording and every message after it into version 1, sets the model's
+  history to the turns before the message and sends the new wording as version 2. Esc goes back to editing. It fades in
+  and out like the card Undo question.
+- **Versions.** A message with versions shows "‹ 2 / 3 ›" at the top right of its bubble (arrow buttons are Tab stops,
+  Left and Right step too; titles "Previous version" / "Next version"). Stepping stores the shown version (words, the
+  messages after it, the project as it stands, the history), swaps in the other one, restores that version's project as one
+  undo step, sets the model's history to the shown transcript and cross-fades the swapped part of the list (a plain
+  fade under Reduce Motion). No request is sent. Anything done in a version stays with it; sending a message while on a
+  version appends to it. Versions are held per message id (`EditVersions` is a map id -> versions), so an earlier message
+  can be edited again and nests its own.
+- **Undo follows.** After Cmd+Z or Shift+Cmd+Z settles, when the project equals exactly where another version ended (and
+  not where the shown one began) that version is shown, with no new step: undoing the "go back" restore flips the switcher
+  back to version 1, redo flips it forward.
+- **After a reopen.** The project copies are session-only (`dropCardSnapshots`, a project opening, and a chat opened from
+  History have none). The question then offers Ask below only (Go back is off, tooltip "The project copy from before this
+  message is gone after reopening"), and the arrows switch the words only, with a dim line "Project unchanged: this
+  version's project copy is from an earlier session" under the switcher.
+- **Saved.** The local chat record (`LocalConversationMessage::versions`, each `{text, messages}` as saved messages, nested
+  versions too, plus `versionShown`) and the header flag `hasVersions` next to `hasSong` (before `messages`, so the list's
+  fast head read finds it). `mergeSongChats` treats it like `hasSong`, so a Pro chat with versions opens from this
+  computer's record, and Clear history removes those records too. The cloud copy is untouched. Restoring a chat rebuilds the
+  versions (text only).
+- **Test mode.** The probe `aiEditVersions` reports `editing`, `asking`, `draft`, `rows` ("Synthy 2 changes ...|You changes
+  by hand") and `versions` ("2 / 2"); ids `aiEditPencil`, `aiEditField`, `aiEditQuestion`, `aiEditGoBack`,
+  `aiEditAskBelow`, `aiVersionPrev`, `aiVersionNext`, `aiVersionLabel`, `aiVersionNote`
+  (`scenarios/ai-edit-versions.yaml`, `ai-edit-versions-keyboard.yaml`).
+
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditVersionsTests.cpp`, `Tests/UI/Layout/PanelStepKeysTests.cpp`.
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or

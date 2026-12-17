@@ -1,6 +1,7 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -45,6 +46,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     cardReply_ = std::make_unique<CardReply>(*this);
     wordReplies_ = std::make_unique<WordReplies>(*this);
     selection_ = std::make_unique<SelectionChips>(*this);
+    editVersions_ = std::make_unique<EditVersions>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -391,6 +393,10 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     // The title bar's keys work from the message box too (a text field would otherwise take the chord).
     if (owner.handleTitleBarShortcut(key))
         return true;
+    // Up in an empty box edits the last message sent (a rebindable key); with text in it Up steps as below.
+    if (owner.inputField.isEmpty() && !owner.inputField.isReadOnly() &&
+        owner.titleBar->keyMatches(AIChatTitleBar::kEditLastAction, key) && owner.editVersions_->beginEditLast())
+        return true;
     // Shift+Enter is a new line; plain Enter stays "send" (the editor's onReturnKey).
     if (key.isKeyCode(juce::KeyPress::returnKey) && key.getModifiers().isShiftDown() &&
         !key.getModifiers().isCommandDown() && !key.getModifiers().isAltDown()) {
@@ -415,6 +421,8 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
 
 bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
     if (handleTitleBarShortcut(key))
+        return true;
+    if (key == juce::KeyPress::escapeKey && editVersions_->cancel()) // an open editor or question closes first
         return true;
     // With a reply quote showing, Escape drops it first: it neither cancels the request nor leaves the panel.
     if (key == juce::KeyPress::escapeKey && (wordReplies_->closeBox() || cardReply_->drop()))

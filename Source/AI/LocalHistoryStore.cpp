@@ -65,6 +65,67 @@ juce::String LocalHistoryStore::newConversationId() { return juce::Uuid().toStri
 // Pure JSON transforms
 // ---------------------------------------------------------------------------------------
 
+namespace {
+
+juce::var messageToVar(const LocalConversationMessage& m);
+bool messageFromVar(const juce::var& mv, LocalConversationMessage& out);
+
+juce::var messagesToVar(const std::vector<LocalConversationMessage>& messages) {
+    juce::Array<juce::var> list;
+    for (const auto& m : messages)
+        list.add(messageToVar(m));
+    return list;
+}
+
+juce::var messageToVar(const LocalConversationMessage& m) {
+    juce::DynamicObject::Ptr mo = new juce::DynamicObject();
+    mo->setProperty("role", m.role);
+    mo->setProperty("content", m.content);
+    mo->setProperty("createdAt", m.createdAt);
+    if (!m.versions.empty()) {
+        juce::Array<juce::var> versions;
+        for (const auto& version : m.versions) {
+            juce::DynamicObject::Ptr vo = new juce::DynamicObject();
+            vo->setProperty("text", version.text);
+            vo->setProperty("messages", messagesToVar(version.messages));
+            versions.add(juce::var(vo.get()));
+        }
+        mo->setProperty("versions", versions);
+        mo->setProperty("versionShown", m.versionShown);
+    }
+    return juce::var(mo.get());
+}
+
+void messagesFromVar(const juce::var& list, std::vector<LocalConversationMessage>& out) {
+    if (auto* arr = list.getArray())
+        for (const auto& mv : *arr) {
+            LocalConversationMessage msg;
+            if (messageFromVar(mv, msg))
+                out.push_back(std::move(msg));
+        }
+}
+
+bool messageFromVar(const juce::var& mv, LocalConversationMessage& out) {
+    auto* mo = mv.getDynamicObject();
+    if (mo == nullptr)
+        return false;
+    out.role = mo->hasProperty("role") ? mo->getProperty("role").toString() : juce::String();
+    out.content = mo->hasProperty("content") ? mo->getProperty("content").toString() : juce::String();
+    out.createdAt = mo->hasProperty("createdAt") ? mo->getProperty("createdAt").toString() : juce::String();
+    if (auto* versions = mo->getProperty("versions").getArray())
+        for (const auto& vv : *versions) {
+            LocalVersion version;
+            version.text = vv.getProperty("text", {}).toString();
+            messagesFromVar(vv.getProperty("messages", {}), version.messages);
+            out.versions.push_back(std::move(version));
+        }
+    out.versionShown =
+        out.versions.empty() ? 0 : juce::jlimit(0, (int)out.versions.size() - 1, (int)mo->getProperty("versionShown"));
+    return true;
+}
+
+} // namespace
+
 juce::var LocalHistoryStore::conversationToVar(const LocalConversation& conversation) {
     juce::DynamicObject::Ptr root = new juce::DynamicObject();
     root->setProperty("id", conversation.id);
@@ -78,16 +139,8 @@ juce::var LocalHistoryStore::conversationToVar(const LocalConversation& conversa
     root->setProperty("projectPath", conversation.projectPath);
     root->setProperty("cloudId", conversation.cloudId);
     root->setProperty("hasSong", conversation.hasSong);
-
-    juce::Array<juce::var> messages;
-    for (const auto& m : conversation.messages) {
-        juce::DynamicObject::Ptr mo = new juce::DynamicObject();
-        mo->setProperty("role", m.role);
-        mo->setProperty("content", m.content);
-        mo->setProperty("createdAt", m.createdAt);
-        messages.add(juce::var(mo.get()));
-    }
-    root->setProperty("messages", messages);
+    root->setProperty("hasVersions", conversation.hasVersions);
+    root->setProperty("messages", messagesToVar(conversation.messages));
 
     return juce::var(root.get());
 }
@@ -109,21 +162,10 @@ bool LocalHistoryStore::conversationFromVar(const juce::var& v, LocalConversatio
     readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
     result.cloudId = obj->getProperty("cloudId").toString();
     result.hasSong = (bool)obj->getProperty("hasSong");
+    result.hasVersions = (bool)obj->getProperty("hasVersions");
 
-    if (obj->hasProperty("messages")) {
-        if (auto* arr = obj->getProperty("messages").getArray()) {
-            for (const auto& mv : *arr) {
-                auto* mo = mv.getDynamicObject();
-                if (mo == nullptr)
-                    continue;
-                LocalConversationMessage msg;
-                msg.role = mo->hasProperty("role") ? mo->getProperty("role").toString() : juce::String();
-                msg.content = mo->hasProperty("content") ? mo->getProperty("content").toString() : juce::String();
-                msg.createdAt = mo->hasProperty("createdAt") ? mo->getProperty("createdAt").toString() : juce::String();
-                result.messages.push_back(std::move(msg));
-            }
-        }
-    }
+    if (obj->hasProperty("messages"))
+        messagesFromVar(obj->getProperty("messages"), result.messages);
 
     out = std::move(result);
     return true;
@@ -146,6 +188,7 @@ bool LocalHistoryStore::summaryFromVar(const juce::var& v, LocalConversationSumm
     readMetadata(*obj, result.titleSource, result.pinned, result.projectName, result.projectPath);
     result.cloudId = obj->getProperty("cloudId").toString();
     result.hasSong = (bool)obj->getProperty("hasSong");
+    result.hasVersions = (bool)obj->getProperty("hasVersions");
 
     out = std::move(result);
     return true;
@@ -233,11 +276,11 @@ bool LocalHistoryStore::summaryFromHead(const juce::String& head, LocalConversat
             return true;
         }
         juce::String value;
-        if (key == "pinned" || key == "hasSong") { // the bools before "messages"
+        if (key == "pinned" || key == "hasSong" || key == "hasVersions") { // the bools before "messages"
             bool isTrue = false;
             if (!readBool(isTrue))
                 return false;
-            (key == "pinned" ? result.pinned : result.hasSong) = isTrue;
+            (key == "pinned" ? result.pinned : key == "hasSong" ? result.hasSong : result.hasVersions) = isTrue;
         } else if (!readString(value)) {
             return false;
         } else if (key == "titleSource") {
@@ -451,8 +494,8 @@ LocalHistoryStore::mergeSongChats(std::vector<LocalConversationSummary> cloud,
                                   const std::vector<LocalConversationSummary>& local) {
     std::vector<LocalConversationSummary> onlyHere;
     for (const auto& record : local) { // newest first, so the newest record of a thread wins
-        if (!record.hasSong)
-            continue;
+        if (!record.hasSong && !record.hasVersions)
+            continue; // what only this record keeps: a built song, an edited message's other versions
         const auto row = std::find_if(cloud.begin(), cloud.end(), [&record](const LocalConversationSummary& c) {
             return c.id == record.id || (record.cloudId.isNotEmpty() && c.id == record.cloudId);
         });

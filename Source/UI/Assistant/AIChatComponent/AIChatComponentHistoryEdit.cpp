@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 
@@ -17,6 +18,7 @@ void AIChatComponent::startNewChat() {
     cardReply_->clear();
     wordReplies_->clear();
     selection_->clear();
+    editVersions_->clear();
     firstBuiltMessage_ = 0;
     transcript.clear();
     currentLocalConversationId.clear();

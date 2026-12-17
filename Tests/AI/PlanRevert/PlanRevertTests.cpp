@@ -113,7 +113,7 @@ TEST(PlanRevertTests, StateFollowsWhereThePlansValuesAre) {
     EXPECT_EQ(stateOf(before, after, after), PlanState::applied);
     EXPECT_EQ(stateOf(before, after, before), PlanState::undone);
     EXPECT_EQ(stateOf(before, after, parse(graph("800", "0.2"))), PlanState::changed);
-    // Undo, keep mine: the user's value stays, the plan's is nowhere, so the card reads undone.
+    // Undo, keep mine: the user's value stays, the plan's is nowhere and the rest is back, so the card reads undone.
     EXPECT_EQ(stateOf(before, after, parse(graph("1234", "0.2"))), PlanState::undone);
 }
 
@@ -133,6 +133,14 @@ TEST(PlanRevertTests, TheSnapshotRoundTripsThroughOneVar) {
     EXPECT_EQ(back.tempo, 93.5);
     EXPECT_TRUE(sameVar(back.songKey, juce::var(7)));
     EXPECT_TRUE(back.macros.isVoid());
+}
+
+TEST(PlanRevertTests, ACardALaterCardOverwroteIsNotReadAsUndone) {
+    // Card 1 set the cutoff 2000 -> 800; card 2 then set it 800 -> 300. Card 1 was never undone.
+    const auto before = parse(graph("2000", "0.2")), after = parse(graph("800", "0.2"));
+    EXPECT_EQ(stateOf(before, after, parse(graph("300", "0.2"))), PlanState::elsewhere);
+    EXPECT_EQ(stateOf(before, after, parse(graph("2000", "0.2"))), PlanState::undone);
+    EXPECT_EQ(stateOf(before, after, after), PlanState::applied);
 }
 
 } // namespace synth::planrevert

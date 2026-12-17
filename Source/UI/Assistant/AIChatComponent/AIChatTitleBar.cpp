@@ -146,6 +146,12 @@ void AIChatTitleBar::setHistoryNote(const juce::String& note) {
     refreshTooltips();
 }
 
+bool AIChatTitleBar::keyMatches(const char* actionId, const juce::KeyPress& key) const {
+    const auto* live = shortcuts();
+    const auto& manager = live != nullptr ? *live : factoryShortcuts();
+    return ShortcutManager::keyPressMatches(manager.getBinding(actionId), key);
+}
+
 bool AIChatTitleBar::handleShortcut(const juce::KeyPress& key) {
     const auto* live = shortcuts();
     const auto& manager = live != nullptr ? *live : factoryShortcuts();

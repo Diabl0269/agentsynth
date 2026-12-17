@@ -1,6 +1,7 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -143,6 +144,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
         cardReply_->stamp(messages.back());
         wordReplies_->stamp(messages.back());
         selection_->stamp(messages.back());
+        editVersions_->noteSent(messages.back());
     }
     setWaiting(true);
     requestStartMs = juce::Time::getMillisecondCounter();

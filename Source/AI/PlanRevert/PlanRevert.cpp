@@ -281,6 +281,10 @@ juce::var revert(const juce::var& before, const juce::var& after, const juce::va
 PlanState stateOf(const juce::var& before, const juce::var& after, const juce::var& current) {
     Tally tally;
     tallyAt(before, after, current, tally);
+    // None of its values where it put them and none back where it found them: a later card, a hand edit or an
+    // "Undo, keep mine" set them all. Only the card's own last action can say which, so the caller keeps its phase.
+    if (tally.atAfter == 0 && tally.atBefore == 0 && tally.other > 0)
+        return PlanState::elsewhere;
     if (tally.atAfter == 0)
         return tally.atBefore + tally.other == 0 ? PlanState::applied : PlanState::undone;
     return tally.atBefore == 0 && tally.other == 0 ? PlanState::applied : PlanState::changed;
