@@ -122,8 +122,25 @@ juce::Rectangle<int> CardLayoutOnCardEditor::dropFrameFor(juce::Rectangle<int> s
     return slot.expanded(kSlotGrow);
 }
 
-// The chip sits on the slot's top edge, right-aligned, or under it when the card's top is too near; never past either
-// side of the card, where it would be clipped.
+// The value box and caption words of every control but the held one, where the preview is taking them.
+std::vector<juce::Rectangle<int>> CardLayoutOnCardEditor::readoutRects() const {
+    std::vector<juce::Rectangle<int>> out;
+    for (int i = 0; i < (int)cells_.size(); ++i) {
+        if (i == drag_.cell)
+            continue;
+        const auto& cell = cells_[(size_t)i];
+        const auto at = (i < (int)drag_.shown.size() ? drag_.shown[(size_t)i] : cell.rect).getPosition();
+        // A knob or fader draws in less than its bounds; a pill or a box is its own value from edge to edge.
+        const bool slider = dynamic_cast<juce::Slider*>(cell.widget.getComponent()) != nullptr;
+        for (const auto& part : {slider ? cell.widgetInk : cell.widgetRel.toFloat(), cell.captionText})
+            if (!part.isEmpty())
+                out.push_back(part.translated((float)at.x, (float)at.y).getSmallestIntegerContainer());
+    }
+    return out;
+}
+
+// The chip wants the slot's top edge, right-aligned, or under it when the card's top is too near; it moves to the
+// nearest place from there that hides no other control's value or caption, and never past either side of the card.
 void CardLayoutOnCardEditor::placeDropChip() {
     if (slot_.isEmpty())
         return;
@@ -134,7 +151,14 @@ void CardLayoutOnCardEditor::placeDropChip() {
     if (y < cardArea().getY())
         y = frame.getBottom() + kChipGap;
     const int x = std::max(cardArea().getX() + 2, std::min(frame.getRight(), cardArea().getRight() - 2) - width);
-    dropChip_.setBounds(toOverlay({x, y, width, CardLayoutDropChip::kHeight}));
+    auto taken = readoutRects();
+    const auto readouts = taken;
+    taken.push_back(frame);
+    const auto area = cardArea().reduced(2, 0);
+    const auto spot = CardLayoutDropChip::clearSpot({x, y, width, CardLayoutDropChip::kHeight}, area, taken);
+    dropChip_.setCoversControl(
+        std::any_of(readouts.begin(), readouts.end(), [&spot](const auto& box) { return box.intersects(spot); }));
+    dropChip_.setBounds(toOverlay(spot));
 }
 
 // The chip, the frame and the lifted control's own outline follow one fade: the frame and chip come in as the outline
