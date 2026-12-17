@@ -280,6 +280,8 @@ void MainComponent::wireAiChatAndAccount() {
         return readAISelection(graphEditor, timelinePanel, timelineDoc,
                                synth::ui::beatsPerBarFor(&audioEngine.getTransport()));
     });
+    wireAIContextSources(
+        aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
     wireAskSynthyMenu(aiChatComponent, shortcutManager, [this] {
         if (!isAiPanelVisible && toggleAiPanelButton.onClick)

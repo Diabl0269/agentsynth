@@ -9,21 +9,27 @@
 namespace synth::selectionctx {
 
 /** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip;
- * `point`: a numbered box the user drew over the project, up to three, in number order), in the order their chips and
- * block lines appear. */
-enum class Kind { cards, clips, bars, tracks, notes, pinned, point };
+ * `point`: a numbered box the user drew over the project, up to three, in number order; `preset`, `sample`: one the
+ * user added from the + menu, in the order added; `project`: the whole project), in the order their chips and block
+ * lines appear. */
+enum class Kind { cards, clips, bars, tracks, notes, pinned, point, preset, sample, project };
+
+/** True for what the user adds from the + menu (a preset, a sample, the whole project): outside the live selection. */
+constexpr bool isAdded(Kind kind) { return kind == Kind::preset || kind == Kind::sample || kind == Kind::project; }
 
 /** How many points one message carries. */
 constexpr int kMaxPoints = 3;
 
 /** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead");
- *  `number` is a point's 1..3 and 0 for every other kind. */
+ *  `number` is a point's 1..3 and 0 for every other kind; `detail` is the extra words only the block carries (a
+ *  preset's modules, a sample's length), empty for most kinds. */
 struct Part {
     Kind kind = Kind::cards;
     juce::String full;
     int number = 0;
+    juce::String detail;
     bool operator==(const Part& other) const {
-        return kind == other.kind && full == other.full && number == other.number;
+        return kind == other.kind && full == other.full && number == other.number && detail == other.detail;
     }
     bool operator!=(const Part& other) const { return !(*this == other); }
 };
@@ -64,6 +70,12 @@ inline juce::String headOf(Kind kind) {
         return "About: ";
     case Kind::point:
         return "Point ";
+    case Kind::preset:
+        return "Preset: ";
+    case Kind::sample:
+        return "Sample: ";
+    case Kind::project:
+        return "Project: ";
     }
     return {};
 }
@@ -165,6 +177,24 @@ inline std::optional<Part> pointPart(int number, const juce::String& name) {
     return Part{Kind::point, full, number};
 }
 
+/** A name that cannot hold the " -- " the block splits a line at. */
+inline juce::String nameOnly(const juce::String& name) { return oneLine(name).replace(" -- ", " - "); }
+
+/** A preset the user added by name, with `detail` ("modules: Saw, Filter") for the block only. None for no name. */
+inline std::optional<Part> presetPart(const juce::String& name, const juce::String& detail = {}) {
+    const auto full = nameOnly(name);
+    return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::preset, full, 0, oneLine(detail)});
+}
+
+/** A sample the user added by file name, with `detail` ("one-shot, 0.4 s, Drums") for the block only. */
+inline std::optional<Part> samplePart(const juce::String& name, const juce::String& detail = {}) {
+    const auto full = nameOnly(name);
+    return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::sample, full, 0, oneLine(detail)});
+}
+
+/** The whole project, as one part. */
+inline std::optional<Part> projectPart() { return Part{Kind::project, "the whole project"}; }
+
 /** Adds `part` when there is one; parts are kept in Kind order (points by number). */
 inline void add(Snapshot& snapshot, const std::optional<Part>& part) {
     if (!part)
@@ -197,6 +227,12 @@ inline juce::String chipText(const Part& part) {
         return "About: " + part.full;
     case Kind::point:
         return part.full;
+    case Kind::preset:
+        return "Preset: " + part.full;
+    case Kind::sample:
+        return "Sample: " + part.full;
+    case Kind::project:
+        return "Whole project";
     }
     return part.full;
 }
@@ -218,6 +254,12 @@ inline juce::String fullText(const Part& part) {
         return "Asked about: " + part.full;
     case Kind::point:
         return "Point " + juce::String(part.number) + ": " + part.full;
+    case Kind::preset:
+        return "Added preset: " + part.full + (part.detail.isEmpty() ? juce::String() : " (" + part.detail + ")");
+    case Kind::sample:
+        return "Added sample: " + part.full + (part.detail.isEmpty() ? juce::String() : " (" + part.detail + ")");
+    case Kind::project:
+        return "Added the whole project";
     }
     return part.full;
 }
@@ -226,7 +268,7 @@ inline juce::String fullText(const Part& part) {
 inline juce::String sentLine(const Snapshot& snapshot) {
     juce::StringArray pieces;
     for (const auto& part : snapshot.parts)
-        pieces.add(part.kind == Kind::cards   ? part.full
+        pieces.add(part.kind == Kind::cards || part.kind == Kind::preset || part.kind == Kind::sample ? part.full
                    : part.kind == Kind::point ? juce::String(part.number) + " " + part.full
                                               : chipText(part));
     return pieces.joinIntoString(juce::String(juce::CharPointer_UTF8(" \xc2\xb7 ")));
@@ -241,7 +283,8 @@ inline juce::String build(const Snapshot& snapshot, const juce::String& field) {
         return field;
     juce::String block = header() + "\n";
     for (const auto& part : snapshot.parts)
-        block << headFor(part) << oneLine(part.full) << "\n";
+        block << headFor(part) << oneLine(part.full)
+              << (part.detail.isEmpty() ? juce::String() : " -- " + oneLine(part.detail)) << "\n";
     block << endMarker() << "\n";
     return block + field;
 }
@@ -289,9 +332,18 @@ inline std::optional<Parsed> parse(const juce::String& text) {
             parsed.snapshot.parts.push_back(*point);
             continue;
         }
-        for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::pinned})
+        for (const auto kind : {Kind::cards, Kind::clips, Kind::bars, Kind::tracks, Kind::notes, Kind::pinned,
+                                Kind::preset, Kind::sample, Kind::project})
             if (line.startsWith(headOf(kind))) {
-                parsed.snapshot.parts.push_back({kind, line.substring(headOf(kind).length())});
+                auto rest = line.substring(headOf(kind).length());
+                juce::String detail;
+                if (kind == Kind::preset || kind == Kind::sample) {
+                    if (const int at = rest.indexOf(" -- "); at >= 0) {
+                        detail = rest.substring(at + 4);
+                        rest = rest.substring(0, at);
+                    }
+                }
+                parsed.snapshot.parts.push_back({kind, rest, 0, detail});
                 known = true;
                 break;
             }

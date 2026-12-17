@@ -126,7 +126,8 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // edit plan through sendProjectMessage: hosted project.generate, or the local model with the
     // combined schema. A local conversational question still gets a free-text answer. With no
     // timeline (tests, a host without one) the request is the patch request it has always been.
-    const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames());
+    const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
+                             selection_->carriesProject(); // the whole project goes with the message: a local model too
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
     // A song asked for while signed out is not sent: the chat asks to sign in and keeps the request.
