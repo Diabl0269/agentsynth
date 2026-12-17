@@ -3,4 +3,4 @@ type Track In size 280x100
   child 1 toggle id="scopeToggle" at 197,0 28x28 visible=1 title="Show Scope" tip="Show Scope: Show this module's output as a waveform under its controls" focusOrder=0 wantsFocus=1
   child 2 drawableButton id="" at 221,0 28x28 visible=1 title="Bypass" tip="Bypass" focusOrder=0 wantsFocus=1
   child 3 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
-  child 4 component id="" at 264,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=0
+  child 4 component id="" at 260,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=1

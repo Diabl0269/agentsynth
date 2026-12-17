@@ -24,6 +24,8 @@ public:
     /** The attenuverter's id; a macro knob's target answers its bank's id. */
     juce::AudioProcessorGraph::NodeID attenuverterId() const noexcept { return atten_; }
     bool isMacroKnob() const noexcept { return knob_ >= 0; }
+    /** The knob this edits (0-based), or -1 for an attenuverter. */
+    int knobIndex() const noexcept { return knob_; }
     /** The key every glyph of this curve shares in the morph store (ModCurveGlyphMorph.h). */
     juce::uint64 identity() const noexcept { return identityOf(atten_, knob_); }
     /** The same key for an attenuverter (`knobIndex` -1) or knob `knobIndex` of a Macros bank. */

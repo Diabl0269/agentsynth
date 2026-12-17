@@ -791,6 +791,8 @@ std::optional<ModuleComponent::Port> ModuleComponent::getPortForPoint(juce::Poin
 // jack/module, so a control's own setTooltip() (juce::SettableTooltipClient) is unaffected;
 // juce::TooltipWindow only calls this while the mouse is actually over this component.
 juce::String ModuleComponent::getTooltip() {
+    if (const auto shaped = shapedTooltipAtPointer(); shaped.isNotEmpty())
+        return shaped;
     // A docked port widget's name fades in with zoom; while it is faded, or when it is ellipsised, the tooltip
     // carries the full name.
     if (module != nullptr && isMacroPortType(getType(module))) {

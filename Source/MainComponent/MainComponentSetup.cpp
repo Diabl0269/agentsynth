@@ -84,6 +84,7 @@ void MainComponent::restorePanelPreferences() {
         appProperties.getUserSettings()->getValue("smartConnectionSideBySide", "Always")));
     graphEditor.cablesOnTop = appProperties.getUserSettings()->getBoolValue("cablesOnTop", false);
     graphEditor.showCurvesOnCables = appProperties.getUserSettings()->getBoolValue("showCurvesOnCables", false);
+    graphEditor.showShapedOutputs = appProperties.getUserSettings()->getBoolValue("showShapedOutputs", true);
     graphEditor.setDoubleClickPortDisconnectEnabled(
         appProperties.getUserSettings()->getBoolValue("doubleClickPortDisconnect", true));
     // Default ON -- see PreferencesSettingsTab's own toggle comment for why this is a plain on/off

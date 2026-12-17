@@ -482,6 +482,7 @@ void PreferencesSettingsTab::setGraphEditor(GraphEditor* ge) {
     graphEditor->setAlignmentGuidesEnabled(alignmentGuideToggle.getToggleState());
     graphEditor->cablesOnTop = cablesOnTopToggle.getToggleState();
     graphEditor->showCurvesOnCables = showCurvesOnCablesToggle.getToggleState();
+    graphEditor->showShapedOutputs = showShapedOutputsToggle.getToggleState();
     graphEditor->setDefaultDualIOForNewModules(defaultDualIOToggle.getToggleState());
     graphEditor->setDualIOPerModuleOverrides(dualIOPerModuleOverrides);
     graphEditor->setMacroAutoPortPreference(macroAutoPortPreferenceFromComboId(macroAutoPortCombo_.getSelectedId()));

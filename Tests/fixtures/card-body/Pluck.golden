@@ -41,8 +41,8 @@ type Pluck size 568x298
   child 39 component id="" at 497,93 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 40 component id="" at 504,109 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 41 label id="cardSectionHeader" at 504,93 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 42 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 43 component id="" at 552,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 552,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  out 0 558, 58
-  out 1 558, 78
+  child 42 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 43 component id="" at 548,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 44 component id="" at 548,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  out 0 554, 58
+  out 1 554, 78

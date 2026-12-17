@@ -10,6 +10,7 @@
 #include "GraphEditorCableCurveChips.h"
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
+#include "GraphEditorShapedOutputs.h"
 #include "ModRingPump.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -906,7 +907,8 @@ void GraphEditor::timerCallback() {
         content.connectionAnimPhase -= 1.0f;
     canvasMemo_->tick(); // keeps the cable memo, refreshes cable activity, repaints, refits the frame if cards moved
     synth::ui::cable_curve_chips::repaintMorphing(*this, content); // only while a chip's curve morphs
-    portPanel_->tick(); // after the memo, so the open panel lists the cables as they are now
+    synth::ui::shaped_outputs::tick(*this); // rings round outputs with a bent curve; a card repaints on its own change
+    portPanel_->tick();                     // after the memo, so the open panel lists the cables as they are now
 
     // Pressing or RELEASING Ctrl is not a mouse move, and suggestions were only recomputed from
     // updateDragPreview — so a drag that stopped moving kept showing a stale insert preview after

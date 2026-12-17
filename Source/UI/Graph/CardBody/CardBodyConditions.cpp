@@ -7,7 +7,6 @@
 #include "CardBodyPlan.h"
 #include "CardBodySwapMotion.h"
 #include "CardHeightGlide.h"
-#include "MacroCurveGlyph.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/ParameterText.h"
@@ -383,18 +382,6 @@ void CardBody::refreshMacroNames() {
     refreshPolarityChips();
 }
 
-void CardBody::refreshMacroCurves() {
-    for (auto& item : plan_.items) {
-        const auto* macros = dynamic_cast<const MacroControlModule*>(item.module);
-        const int index = macros != nullptr && item.param != nullptr ? macroIndexOf(item.param->paramID) : -1;
-        if (index < 0 || item.widget == nullptr)
-            continue;
-        if (auto* glyph = MacroCurveGlyph::of(*item.widget))
-            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(nodeOf(item), index),
-                            macros->getMacroCurve(index));
-    }
-}
-
 bool CardBody::pollMacros() {
     const auto* macros = dynamic_cast<const MacroControlModule*>(module_);
     if (macros == nullptr)
@@ -406,11 +393,6 @@ bool CardBody::pollMacros() {
     if (macros->getNamesRevision() != macroNamesSeen_) {
         macroNamesSeen_ = macros->getNamesRevision();
         refreshMacroNames();
-        changed = true;
-    }
-    if (macros->getCurvesRevision() != macroCurvesSeen_) {
-        macroCurvesSeen_ = macros->getCurvesRevision();
-        refreshMacroCurves();
         changed = true;
     }
     return changed;

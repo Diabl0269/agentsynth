@@ -23,11 +23,11 @@ type Distortion size 336x395
   child 21 component id="" at 178,131 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 component id="" at 185,147 139x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 23 label id="cardSectionHeader" at 185,131 139x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 320,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 24 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 25 component id="" at 316,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 69, 291
   in 2 239, 205
   in 3 239, 367
   in 4 239, 286
-  out 0 326, 58
+  out 0 322, 58

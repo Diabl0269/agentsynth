@@ -18,10 +18,10 @@ type Envelope Follower size 280x336
   child 16 component id="" at 146,131 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 17 component id="" at 153,147 115x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 label id="cardSectionHeader" at 153,131 115x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 19 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 20 component id="" at 264,52 12x12 visible=1 title="Env output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 19 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 20 component id="" at 260,52 12x12 visible=1 title="Env output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 193, 210
   in 2 193, 302
   in 3 52, 262
-  out 0 270, 58
+  out 0 266, 58

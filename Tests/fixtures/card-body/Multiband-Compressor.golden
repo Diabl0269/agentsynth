@@ -43,9 +43,9 @@ type Multiband Compressor size 660x359
   child 41 component id="" at 589,154 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 42 component id="" at 596,170 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 43 label id="cardSectionHeader" at 596,154 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 45 component id="" at 644,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 44 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 45 component id="" at 640,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 25, 285
   in 2 286, 279
   in 3 116, 234
@@ -58,4 +58,4 @@ type Multiband Compressor size 660x359
   in 10 530, 280
   in 11 607, 320
   in 12 607, 239
-  out 0 650, 58
+  out 0 646, 58

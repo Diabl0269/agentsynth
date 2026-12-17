@@ -1,6 +1,7 @@
 // The places that open a curve (dot-row chip, matrix chip, cable) all reach the one attenuverter curve, and the cable
 // menu and cable chips behave by cable kind and by the preference. Every glyph of a curve (the chip, a Macros knob's
-// glyph, the chip on a cable) morphs through a preset, an add, a delete, undo and redo, and follows a drag.
+// chip in its output's panel, the chip on a cable) morphs through a preset, an add, a delete, undo and redo, and
+// follows a drag.
 
 #include "../../Graph/ModuleComponent/ModuleComponentTestFixture.h"
 #include "../ShapeEditor/ShapeEditorTestHelpers.h"
@@ -12,7 +13,6 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
-#include "UI/Graph/CardBody/MacroCurveGlyph.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableCurveChips.h"
 #include "UI/Graph/GraphEditor/GraphEditorCableMenu.h"
@@ -437,27 +437,19 @@ struct ChipOwner {
     }
 };
 
-struct MacroGlyphOwner {
+// The "All cables" row of a Macros output's jack panel: the same chip, on the knob's own curve.
+struct MacroChipOwner {
     OwnerRig r{true};
-    juce::Component knob;
-    std::unique_ptr<synth::MacroCurveGlyph> glyph;
-    MacroGlyphOwner() {
-        knob.setSize(80, 80);
-        glyph = std::make_unique<synth::MacroCurveGlyph>(knob);
-        poll()();
+    synth::ui::ModCurveChip chip;
+    MacroChipOwner() {
+        chip.setTarget(r.target, "Macro 1");
+        chip.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
     }
-    // What the Macros card's poll runs (CardBody::refreshMacroCurves).
     std::function<void()> poll() {
-        return [this] { glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(r.bank, 0), r.curve()); };
+        return [] {}; // the chip hears every change and restore itself
     }
     std::function<GlyphLevels()> paint() {
-        return [this] {
-            juce::Image image(juce::Image::ARGB, glyph->getWidth(), glyph->getHeight(), true,
-                              juce::SoftwareImageType());
-            juce::Graphics g(image);
-            glyph->paintEntireComponent(g, false);
-            return glyph->paintedLevelsForTest();
-        };
+        return [this] { return paintChip(chip); };
     }
 };
 
@@ -534,34 +526,33 @@ TEST(ModCurveGlyphMorph, AChipBuiltMidMorphContinuesItsPredecessorsMorph) {
     EXPECT_TRUE(strictlyBetween(mid, before, glyphLevels(preset("Exp"))));
 }
 
-TEST(ModCurveGlyphMorph, TheMacroKnobGlyphMorphsThroughEveryEdit) {
-    MacroGlyphOwner o;
+TEST(ModCurveGlyphMorph, TheMacroKnobChipMorphsThroughEveryEdit) {
+    MacroChipOwner o;
     o.r.checkEveryEdit(o.poll(), o.paint());
 }
 
-TEST(ModCurveGlyphMorph, TheMacroKnobGlyphFollowsADragAndLandsUnderAnimationsOff) {
+TEST(ModCurveGlyphMorph, TheMacroKnobChipFollowsADragAndLandsUnderAnimationsOff) {
     {
-        MacroGlyphOwner o;
+        MacroChipOwner o;
         o.r.checkDragFollows(o.poll(), o.paint());
     }
-    MacroGlyphOwner o;
+    MacroChipOwner o;
     o.r.checkOffLands(o.poll(), o.paint());
 }
 
-TEST(ModCurveGlyphMorph, AMacroGlyphARebuiltCardMakesCarriesOnTheMorph) {
-    MacroGlyphOwner o;
+TEST(ModCurveGlyphMorph, AMacroChipARebuiltPanelMakesCarriesOnTheMorph) {
+    MacroChipOwner o;
     (void)o.paint()();
     o.r.clock.t += 1000.0;
     o.r.target->setOnce(preset("Exp"));
-    o.poll()();
     (void)o.paint()();
     o.r.clock.t += 60.0;
     const auto mid = o.paint()();
-    o.glyph.reset(); // the card rebuilt its body
-    o.glyph = std::make_unique<synth::MacroCurveGlyph>(o.knob);
-    o.poll()();
-    EXPECT_TRUE(sameLevels(o.paint()(), mid, 1e-4f));
-    EXPECT_TRUE(o.glyph->isBent()) << "bent follows the real curve, not the drawn one";
+    synth::ui::ModCurveChip rebuilt; // the panel was rebuilt
+    rebuilt.setTarget(o.r.target, "Macro 1");
+    rebuilt.setSize(synth::ui::ModCurveChip::kWidth, synth::ui::ModCurveChip::kHeight);
+    EXPECT_TRUE(sameLevels(paintChip(rebuilt), mid, 1e-4f));
+    EXPECT_TRUE(rebuilt.showsBentCurve()) << "bent follows the real curve, not the drawn one";
 }
 
 TEST(ModCurveGlyphMorph, TheCableChipMorphsThroughEveryEdit) {

@@ -30,6 +30,7 @@
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModDot/ModDotButton.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
@@ -105,8 +106,9 @@ TEST(CableEndGlide, FoldingTheRowGlidesTheCableEndFromTheKnobToTheMoreButton) {
     EXPECT_GT(distance(onKnob, onButton), 5.0f) << "the knob and the More button are different places";
     EXPECT_LT(distance(mid, onKnob + (onButton - onKnob) * 0.5f), 0.5f) << "halfway through, halfway there";
     EXPECT_FALSE(rig.cable()->landsOnKnob);
-    const auto button = rig.osc->getPosition().toFloat() +
-                        juce::Point<float>(10.0f, (float)rig.body->getMoreButton()->getBounds().getCentreY());
+    const auto button =
+        rig.osc->getPosition().toFloat() +
+        juce::Point<float>((float)synth::ui::kJackInset, (float)rig.body->getMoreButton()->getBounds().getCentreY());
     EXPECT_LT(distance(onButton, button), 0.5f) << "it ends at the left edge of the More button";
     EXPECT_FALSE(rig.glide().isLive());
     EXPECT_FALSE(rig.glide().isDriverRunningForTest());
@@ -148,8 +150,9 @@ TEST(CableEndGlide, WithAnimationsOffTheEndLandsAtOnce) {
     EXPECT_FALSE(rig.glide().isLive());
     EXPECT_FALSE(rig.glide().isDriverRunningForTest());
     EXPECT_FALSE(rig.cable()->landsOnKnob);
-    const auto button = rig.osc->getPosition().toFloat() +
-                        juce::Point<float>(10.0f, (float)rig.body->getMoreButton()->getBounds().getCentreY());
+    const auto button =
+        rig.osc->getPosition().toFloat() +
+        juce::Point<float>((float)synth::ui::kJackInset, (float)rig.body->getMoreButton()->getBounds().getCentreY());
     EXPECT_LT(distance(rig.end(), button), 0.5f);
 }
 

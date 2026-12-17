@@ -168,6 +168,13 @@ void PreferencesSettingsTab::setSmartConnectionMode(GraphEditor::SmartConnection
 
 bool PreferencesSettingsTab::isShowCurvesOnCablesEnabled() const { return showCurvesOnCablesToggle.getToggleState(); }
 
+bool PreferencesSettingsTab::isShowShapedOutputsEnabled() const { return showShapedOutputsToggle.getToggleState(); }
+
+void PreferencesSettingsTab::setShowShapedOutputsEnabled(bool enabled) {
+    showShapedOutputsToggle.setToggleState(enabled, juce::dontSendNotification);
+    persistShowShapedOutputs(enabled);
+}
+
 void PreferencesSettingsTab::setShowCurvesOnCablesEnabled(bool enabled) {
     showCurvesOnCablesToggle.setToggleState(enabled, juce::dontSendNotification);
     persistShowCurvesOnCables(enabled);
@@ -369,6 +376,14 @@ void PreferencesSettingsTab::setupCanvasDisplayToggles() {
         "modulation's response curve.");
     showCurvesOnCablesToggle.onClick = [this] { persistShowCurvesOnCables(showCurvesOnCablesToggle.getToggleState()); };
 
+    contentHost.addAndMakeVisible(showShapedOutputsToggle);
+    showShapedOutputsToggle.setToggleState(appProperties.getUserSettings()->getBoolValue("showShapedOutputs", true),
+                                           juce::dontSendNotification);
+    showShapedOutputsToggle.setTooltip(
+        "When on, an output jack gets a thin ring when any of its modulation cables has a bent response curve. With it "
+        "on, a Macros knob's own curve is set and shown in its output's jack panel.");
+    showShapedOutputsToggle.onClick = [this] { persistShowShapedOutputs(showShapedOutputsToggle.getToggleState()); };
+
     contentHost.addAndMakeVisible(alignmentGuideToggle);
     alignmentGuideToggle.setToggleState(appProperties.getUserSettings()->getBoolValue("alignmentGuidesEnabled", true),
                                         juce::dontSendNotification);
@@ -389,6 +404,15 @@ void PreferencesSettingsTab::persistShowCurvesOnCables(bool enabled) {
     if (graphEditor) {
         graphEditor->showCurvesOnCables = enabled;
         graphEditor->notifyModuleContentChanged(); // the chips appear or vanish on the next paint
+    }
+}
+
+void PreferencesSettingsTab::persistShowShapedOutputs(bool enabled) {
+    appProperties.getUserSettings()->setValue("showShapedOutputs", enabled ? "1" : "0");
+    appProperties.getUserSettings()->saveIfNeeded();
+    if (graphEditor) {
+        graphEditor->showShapedOutputs = enabled;
+        graphEditor->notifyModuleContentChanged(); // the next tick fades the rings in or out
     }
 }
 
@@ -743,6 +767,18 @@ void PreferencesSettingsTab::layoutGraphGroups(int& y, int contentWidth, bool& p
         beginGroup(visible);
         if (visible) {
             showCurvesOnCablesToggle.setBounds({0, y, contentWidth, 24});
+            y += 24;
+        }
+        pendingDivider = pendingDivider || visible;
+    }
+
+    // Group 2c: rings round outputs with a bent curve
+    {
+        const bool visible = groupMatches({&showShapedOutputsToggle});
+        setGroupVisible({&showShapedOutputsToggle}, visible);
+        beginGroup(visible);
+        if (visible) {
+            showShapedOutputsToggle.setBounds({0, y, contentWidth, 24});
             y += 24;
         }
         pendingDivider = pendingDivider || visible;

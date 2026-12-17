@@ -53,14 +53,14 @@ type Oscillator size 448x415
   child 51 component id="" at 384,187 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 52 label id="cardSectionHeader" at 384,171 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 53 textButton id="cardMoreRow" at 12,377 424x24 visible=1 title="More controls (6)" tip="Show the controls this card's layout keeps out of view (Return or Space)" focusOrder=0 wantsFocus=1
-  child 54 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 55 component id="" at 4,52 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=0
-  child 56 component id="" at 4,72 12x12 visible=1 title="Waveform input" tip="" focusOrder=0 wantsFocus=0
-  child 57 component id="" at 4,92 12x12 visible=1 title="Restart input" tip="" focusOrder=0 wantsFocus=0
-  child 58 component id="" at 432,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 59 component id="" at 432,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
-  in 1 10, 78
+  child 54 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 55 component id="" at 8,52 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=1
+  child 56 component id="" at 8,72 12x12 visible=1 title="Waveform input" tip="" focusOrder=0 wantsFocus=1
+  child 57 component id="" at 8,92 12x12 visible=1 title="Restart input" tip="" focusOrder=0 wantsFocus=1
+  child 58 component id="" at 428,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 59 component id="" at 428,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
+  in 1 14, 78
   in 2 25, 250
   in 3 25, 342
   in 4 100, 250
@@ -72,7 +72,7 @@ type Oscillator size 448x415
   in 10 99, 343
   in 11 249, 342
   in 12 324, 296
-  in 13 10, 98
+  in 13 14, 98
   in 14 99, 343
-  out 0 438, 58
-  out 1 438, 78
+  out 0 434, 58
+  out 1 434, 78

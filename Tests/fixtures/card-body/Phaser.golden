@@ -26,9 +26,9 @@ type Phaser size 320x337
   child 24 component id="" at 249,73 1x252 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 25 component id="" at 256,89 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 26 label id="cardSectionHeader" at 256,73 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 304,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 27 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 28 component id="" at 300,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 25, 233
   in 2 111, 273
   in 3 111, 181
@@ -36,4 +36,4 @@ type Phaser size 320x337
   in 5 267, 147
   in 6 267, 309
   in 7 267, 228
-  out 0 310, 58
+  out 0 306, 58

@@ -27,9 +27,9 @@ type Parametric EQ size 560x512
   child 25 label id="" at 493,270 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 26 knob id="Pan" at 493,369 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
   child 27 label id="" at 493,351 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 29 component id="" at 544,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 28 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 29 component id="" at 540,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 12, 229
   in 2 12, 229
   in 3 12, 229
@@ -45,4 +45,4 @@ type Parametric EQ size 560x512
   in 13 504, 484
   in 14 504, 322
   in 15 504, 403
-  out 0 550, 58
+  out 0 546, 58

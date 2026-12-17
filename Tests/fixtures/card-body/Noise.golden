@@ -17,7 +17,7 @@ type Noise size 280x244
   child 15 component id="" at 144,131 1x101 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 16 component id="" at 151,147 117x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 17 label id="cardSectionHeader" at 151,131 117x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 18 component id="" at 264,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
+  child 18 component id="" at 260,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
   in 0 58, 210
   in 1 194, 210
-  out 0 270, 58
+  out 0 266, 58

@@ -79,6 +79,8 @@ public:
     bool isDoubleClickPortDisconnectEnabled() const;
     void setDoubleClickPortDisconnectEnabled(bool enabled);
     bool isShowCurvesOnCablesEnabled() const;
+    bool isShowShapedOutputsEnabled() const;
+    void setShowShapedOutputsEnabled(bool enabled);
     void setShowCurvesOnCablesEnabled(bool enabled);
     bool isCablesOnTopEnabled() const;
     void setCablesOnTopEnabled(bool enabled);
@@ -410,6 +412,7 @@ private:
     void persistSideBySideMode(SmartConnectionEngine::SideBySideMode mode);
     void persistDoubleClickPortDisconnect(bool enabled);
     void persistShowCurvesOnCables(bool enabled);
+    void persistShowShapedOutputs(bool enabled);
     void persistCablesOnTop(bool enabled);
     void setupCanvasDisplayToggles();
     void persistReconnectChainOnDelete(bool enabled);
@@ -675,6 +678,7 @@ private:
     // shows snap guides while dragging), the same family as the two toggles above it, not an
     // appearance/theme setting. Persistence key ("alignmentGuidesEnabled") is unchanged.
     juce::ToggleButton showCurvesOnCablesToggle{"Show curves on cables"};
+    juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
