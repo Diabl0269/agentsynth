@@ -1,7 +1,6 @@
 # Files under Source/UI that start a timer with no stopTimer, isShowing() or isScrolledOutOfView check in the
 # same file (scripts/check-timer-gates.sh). One per line: <path> | <reason>. STRICT ratchet: a file here that now
 # passes the check must be removed; never add one without a reason that the timer is bounded or not a display poll.
-Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp | a 1 s waiting-status tick that runs only while a request is in flight; the stop is in the completion path in another unit
 Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp | the same waiting-status tick for a song request; stopped by the completion path in another unit
 Source/UI/Chrome/RenderProgressDialog.cpp | a poll of a modal dialog that lives only for the render and stops with it
 Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneNudge.cpp | a one-shot settle timer for a lane nudge (fires once, not a per-tick display poll)

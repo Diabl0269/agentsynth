@@ -671,7 +671,9 @@ std::optional<juce::String> AIChatComponent::PlanRetry::reasonToRetry(const Mess
                                                                       const juce::var& plan) const {
     if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan))
         return std::nullopt;
-    return chat.aiService.previewProjectEdit(plan).message;
+    // attachPlanPreview already ran the preview: its first line carries the engine's reason after a fixed lead-in.
+    const auto line = answer.planPreviewLines.isEmpty() ? juce::String() : answer.planPreviewLines[0];
+    return line.fromFirstOccurrenceOf(": ", false, false);
 }
 
 void AIChatComponent::PlanRetry::retry(size_t turn, const juce::String& reason) {

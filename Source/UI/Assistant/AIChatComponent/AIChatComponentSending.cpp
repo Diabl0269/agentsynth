@@ -148,23 +148,9 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
         selection_->stamp(messages.back());
         editVersions_->noteSent(messages.back());
     }
-    setWaiting(true);
-    requestStartMs = juce::Time::getMillisecondCounter();
-    updateChatDisplay();
-
-    sendButton.setEnabled(false);
-    inputField.setReadOnly(true);
-
-    // Show cancel affordance and start the pulse spinner.
-    // Cancel takes Send's place; a Send left underneath showed its label through the fading Cancel.
-    sendButton.setVisible(false);
-    cancelFade_.setShown(true);
-    spinnerFade_->setShown(true);
-    spinnerDot->startPulse(vblankUpdater);
-
-    // Live thinking-status timer (also enforces the request timeout). It covers every route below:
-    // a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.
-    startTimer(kWaitingStatusIntervalMs);
+    // Cancel takes Send's place and the thinking-status timer (which also enforces the request timeout) covers every
+    // route below: a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.
+    beginWaiting();
 
     // Conversation-id persistence is Pro-only (server-enforced; see RemoteProvider's
     // x-conversation-id header). AIIntegrationService::sendMessage() auto-captures/re-pushes a
