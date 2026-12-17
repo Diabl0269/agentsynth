@@ -508,7 +508,9 @@ TEST(AddContextButton, TheMenuListsEachItemWithItsKeyAndPickingRunsIt) {
     again.next();
     EXPECT_EQ(again.getItem().shortcutKeyDescription, "Ctrl+Alt+P") << "read when the menu opens: a rebound key shows";
     button.refreshTooltip();
-    EXPECT_EQ(button.getTooltip(), "Add context: the selection or Point (Ctrl+Alt+P)");
+    EXPECT_EQ(button.getTooltip(),
+              "Add context: the selection, Point (Ctrl+Alt+P), a track or clip, a preset, a sound, "
+              "an earlier AI card or the whole project");
 }
 
 TEST(AddContextButton, ItIsATabStopWithItsNameAndIdAndAClickOpensTheMenu) {
@@ -537,7 +539,8 @@ TEST_F(AIChatComponentTest, ThePlusSitsLeftOfTheFieldBeforeItInTheTabOrderAndIts
     EXPECT_FALSE(pointKey.isEmpty()) << "the Point action has a default key";
     EXPECT_TRUE(button.getTooltip().contains(pointKey)) << button.getTooltip();
     auto menu = button.buildMenu();
-    ASSERT_EQ(labelsOf(menu), juce::StringArray({"Selection", "Point at something"}));
+    ASSERT_EQ(labelsOf(menu), juce::StringArray({"Selection", "Point at something", "Track or clip", "Preset",
+                                                 "Sound or sample", "Earlier AI card", "Whole project"}));
     juce::PopupMenu::MenuItemIterator it(menu);
     it.next();
     EXPECT_EQ(it.getItem().shortcutKeyDescription, askKey);
