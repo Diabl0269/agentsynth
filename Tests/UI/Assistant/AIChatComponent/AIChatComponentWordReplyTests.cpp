@@ -654,7 +654,9 @@ TEST_F(AIChatComponentTest, EveryChipFamilyShowsTheSameXAtRestHoverAndFocusInEve
                 EXPECT_FALSE(close.getToggleState()) << where;
                 row.hoverForTesting(i, true);
                 EXPECT_TRUE(close.getToggleState()) << where << " brightens with its chip";
-                EXPECT_EQ(close.glyphColour(false, false), theme.colors.textPrimary) << where;
+                EXPECT_EQ(dynamic_cast<synth::ui::IconButton&>(close).glyphColour(false, false),
+                          theme.colors.textPrimary)
+                    << where;
                 EXPECT_FALSE(row.removeButton(1 - i).getToggleState()) << where << " and only its own";
                 EXPECT_FALSE(close.isToggleable()) << where << " is not read as a checkbox";
                 row.hoverForTesting(i, false);
