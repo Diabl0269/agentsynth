@@ -12,6 +12,7 @@ struct OpenBox {
     juce::Component::SafePointer<ModDotPanelFrame> frame;
     juce::Component::SafePointer<ModCurveBox> box;
     juce::uint32 attenuverter = 0;
+    int knob = -1;               ///< >= 0: `attenuverter` is a Macros bank and this is the knob
     bool launchedByTest = false; ///< a test launcher owns the box; there is no frame
 };
 
@@ -70,6 +71,13 @@ void tickModCurvePopover() {
 ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter,
                                       juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds,
                                       bool anchorIsRegion) {
+    return openModCurvePopover(editor, std::make_shared<ModCurveEditTarget>(editor, attenuverter), anchor,
+                               anchorScreenBounds, anchorIsRegion);
+}
+
+ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, std::shared_ptr<ModCurveEditTarget> target,
+                                      juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds,
+                                      bool anchorIsRegion) {
     // Opening again while the first fades out cuts that fade short; opening while it is open replaces it.
     if (auto* old = openBox().frame.getComponent(); old != nullptr) {
         if (!old->isClosing())
@@ -78,9 +86,9 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorG
     }
     openBox() = {};
 
-    auto target = std::make_shared<ModCurveEditTarget>(editor, attenuverter);
-    if (!target->exists())
+    if (target == nullptr || !target->exists())
         return nullptr;
+    const auto attenuverter = target->attenuverterId();
     auto box = std::make_unique<ModCurveBox>(target, ModCurvePresetStore::app());
     const juce::Component::SafePointer<juce::Component> anchorSafe(&anchor);
     const juce::Component::SafePointer<GraphEditor> editorSafe(&editor);
@@ -94,7 +102,7 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorG
     if (auto& launcher = test_hooks::modCurvePopoverLauncherForTest()) {
         const juce::Component::SafePointer<ModCurveBox> launched(box.get());
         launcher(std::move(box), anchor);
-        openBox() = {nullptr, launched, attenuverter.uid, true};
+        openBox() = {nullptr, launched, attenuverter.uid, target->knobIndex(), true};
         return nullptr;
     }
 
@@ -107,7 +115,7 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorG
         return juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0;
     };
     auto* frame = launchInFrame(std::move(box), anchor, anchorScreenBounds, options);
-    openBox() = {frame, boxPtr, attenuverter.uid};
+    openBox() = {frame, boxPtr, attenuverter.uid, target->knobIndex()};
 
     auto closed = frame->onClosed;
     frame->onClosed = [closed, anchorSafe] {
@@ -128,12 +136,33 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, juce::AudioProcessorG
 bool toggleModCurvePopover(GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter, juce::Component& anchor,
                            juce::Rectangle<int> anchorScreenBounds, bool anchorIsRegion) {
     // The frame leaves a press on its own anchor alone, so the owner's click lands here with the box still open.
-    if (isModCurvePopoverOpen() && openModCurvePopoverFor() == attenuverter) {
+    if (isModCurvePopoverOpen() && openModCurvePopoverFor() == attenuverter && openBox().knob < 0) {
         closeModCurvePopover();
         return false;
     }
     openModCurvePopover(editor, attenuverter, anchor, anchorScreenBounds, anchorIsRegion);
     return true;
+}
+
+bool toggleModCurvePopover(GraphEditor& editor, const std::shared_ptr<ModCurveEditTarget>& target,
+                           juce::Component& anchor, juce::Rectangle<int> anchorScreenBounds, bool anchorIsRegion) {
+    if (target == nullptr)
+        return false;
+    if (isModCurvePopoverOpen() && openModCurvePopoverFor() == target->attenuverterId() &&
+        openBox().knob == target->knobIndex()) {
+        closeModCurvePopover();
+        return false;
+    }
+    openModCurvePopover(editor, target, anchor, anchorScreenBounds, anchorIsRegion);
+    return true;
+}
+
+void wireModCurveChip(ModCurveChip& chip, GraphEditor& editor, std::shared_ptr<ModCurveEditTarget> target,
+                      const juce::String& sourceName) {
+    chip.setTarget(target, sourceName);
+    chip.onClick = [&chip, &editor, target] {
+        toggleModCurvePopover(editor, target, chip, chip.getScreenBounds(), false);
+    };
 }
 
 void wireModCurveChip(ModCurveChip& chip, GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter,

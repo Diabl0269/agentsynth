@@ -70,11 +70,11 @@ type Sampler size 468x507
   child 68 component id="" at 404,279 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 69 label id="cardSectionHeader" at 404,263 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 70 textButton id="cardMoreRow" at 12,469 444x24 visible=1 title="More controls (2)" tip="Show the controls this card's layout keeps out of view (Return or Space)" focusOrder=0 wantsFocus=1
-  child 71 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 72 component id="" at 4,52 12x12 visible=1 title="Trig input" tip="" focusOrder=0 wantsFocus=0
-  child 73 component id="" at 452,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 74 component id="" at 452,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 71 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 72 component id="" at 8,52 12x12 visible=1 title="Trig input" tip="" focusOrder=0 wantsFocus=1
+  child 73 component id="" at 448,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 74 component id="" at 448,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 30, 342
   in 2 343, 343
   in 3 189, 343
@@ -91,7 +91,7 @@ type Sampler size 468x507
   in 14 270, 343
   in 15 30, 435
   in 16 111, 434
-  in 17 10, 481
+  in 17 14, 481
   in 18 271, 434
-  out 0 458, 58
-  out 1 458, 78
+  out 0 454, 58
+  out 1 454, 78

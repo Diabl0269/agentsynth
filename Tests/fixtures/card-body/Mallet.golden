@@ -41,8 +41,8 @@ type Mallet size 484x356
   child 39 component id="" at 413,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 40 component id="" at 420,167 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 41 label id="cardSectionHeader" at 420,151 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 42 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 43 component id="" at 468,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 44 component id="" at 468,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  out 0 474, 58
-  out 1 474, 78
+  child 42 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 43 component id="" at 464,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 44 component id="" at 464,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  out 0 470, 58
+  out 1 470, 78

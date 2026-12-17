@@ -19,8 +19,8 @@ type Drum Kit size 280x631
   child 17 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 18 component id="" at 12,545 256x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 19 label id="cardSectionHeader" at 12,529 256x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 20 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 21 component id="" at 264,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 22 component id="" at 264,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  out 0 270, 58
-  out 1 270, 78
+  child 20 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 21 component id="" at 260,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 22 component id="" at 260,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  out 0 266, 58
+  out 1 266, 78

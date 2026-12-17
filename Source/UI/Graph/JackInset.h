@@ -11,13 +11,14 @@
 namespace synth::ui {
 
 /** A jack dot's centre, in from the card edge it sits on (left edge for an input, right edge for an output). */
-inline constexpr int kJackInset = 10;
+inline constexpr int kJackInset = 14;
 
 /** The dot centre's x for an input (left edge) or an output (right edge) jack of a card `width` wide. */
 constexpr int jackCentreX(int width, bool isInput) noexcept { return isInput ? kJackInset : width - kJackInset; }
 
-/** The gap between a jack dot's edge (radius 5) and its label, the same on both sides. */
-inline constexpr int kJackLabelGap = 5;
+/** The gap between a jack dot's edge (radius 5) and its label, the same on both sides. It leaves room for the keyboard
+ *  focus ring (radius 10, stroke 1.6: 10.8 from the dot's centre) round the jack between the dot and the name. */
+inline constexpr int kJackLabelGap = 7;
 
 /** A label's width and height beside a jack (audio jacks; text is vertically centred on the dot's row). The width
  *  holds the longest port name whole and stops short of a second input column's dot. */

@@ -78,13 +78,13 @@ type Wavetable size 692x550
   child 76 component id="" at 628,322 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 77 label id="cardSectionHeader" at 628,306 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 78 textButton id="cardMoreRow" at 12,512 668x24 visible=1 title="More controls (4)" tip="Show the controls this card's layout keeps out of view (Return or Space)" focusOrder=0 wantsFocus=1
-  child 79 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 80 component id="" at 4,52 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=0
-  child 81 component id="" at 4,72 12x12 visible=1 title="Sync input" tip="" focusOrder=0 wantsFocus=0
-  child 82 component id="" at 4,92 12x12 visible=1 title="Restart input" tip="" focusOrder=0 wantsFocus=0
-  child 83 component id="" at 676,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=0
-  child 84 component id="" at 676,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 79 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 80 component id="" at 8,52 12x12 visible=1 title="Pitch input" tip="" focusOrder=0 wantsFocus=1
+  child 81 component id="" at 8,72 12x12 visible=1 title="Sync input" tip="" focusOrder=0 wantsFocus=1
+  child 82 component id="" at 8,92 12x12 visible=1 title="Restart input" tip="" focusOrder=0 wantsFocus=1
+  child 83 component id="" at 672,52 12x12 visible=1 title="Audio L output" tip="" focusOrder=0 wantsFocus=1
+  child 84 component id="" at 672,72 12x12 visible=1 title="Audio R output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 25, 437
   in 2 111, 385
   in 3 111, 477
@@ -99,7 +99,7 @@ type Wavetable size 692x550
   in 12 493, 477
   in 13 568, 477
   in 14 639, 391
-  in 15 10, 78
-  in 16 10, 98
-  out 0 682, 58
-  out 1 682, 78
+  in 15 14, 78
+  in 16 14, 98
+  out 0 678, 58
+  out 1 678, 78

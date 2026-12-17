@@ -124,7 +124,6 @@ TEST(ModCurveGlyphMorph, EveryModCurveGlyphIsPaintedThroughTheMorphStore) {
         {"Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h", 1},
         {"Source/UI/ModuleViews/ModCurve/ModCurveGlyphMorph.cpp", 1},
         {"Source/UI/ModuleViews/ModCurve/ModCurveChip.cpp", 1},
-        {"Source/UI/Graph/CardBody/MacroCurveGlyph.cpp", 1},
         {"Source/UI/Graph/GraphEditor/GraphEditorCableCurveChips.cpp", 1},
     };
     expectCountsMatch("paintGlyphLevels", countCallSites(std::regex(R"(\bpaintGlyphLevels\s*\()"), ""), owners,

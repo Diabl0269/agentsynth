@@ -122,6 +122,9 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
                 paintKnobOverRing(g, *this, *knob);
     }};
 
+    // The output rings and the jacks' focus rings share the rings' live layer.
+    paintJackMarks(g);
+
     // A cable over a plugin card's body: a drop there searches all its parameters, so the whole card is the target.
     if (modDropTargetChannel == kHostedCardBodyDropChannel) {
         g.setColour(jackAccentColour);

@@ -19,6 +19,7 @@
 #include "Modules/ModuleBase.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "ShapedOutputRing.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -70,6 +71,7 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
         chipRows.add(row.text);
     into.setProperty("modHoverChipRows", chipRows);
     into.setProperty("modHoverChipAlpha", ringFades_.chip().alpha());
+    getShapedRing().addState(into);
     // Where each row is painted ("x,y,w,h", card coordinates), so a scenario can see the stack stays inside the card.
     juce::Array<juce::var> chipRects;
     for (const auto& r : synth::ui::modHoverChipRects(
@@ -318,11 +320,12 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
         // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
-        cache->setLivePainter([this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing(); },
-                              [this](juce::Graphics& g) {
-                                  paintModulationRings(g, dynamic_cast<ModuleBase*>(module),
-                                                       synth::theme::themeOf(*this).colors.accent, true);
-                              });
+        cache->setLivePainter(
+            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this](juce::Graphics& g) {
+                paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
+                                     true);
+            });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
     }

@@ -29,4 +29,4 @@ type Poly Sequencer size 560x585
   child 27 component id="" at 364,380 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 28 component id="" at 371,396 177x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 29 label id="cardSectionHeader" at 371,380 177x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 component id="" at 544,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=0
+  child 30 component id="" at 540,32 12x12 visible=1 title="Midi output" tip="" focusOrder=0 wantsFocus=1

@@ -26,12 +26,12 @@ type Limiter size 320x325
   child 24 component id="" at 248,120 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 25 component id="" at 255,136 53x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 26 label id="cardSectionHeader" at 255,120 53x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 4,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=0
-  child 28 component id="" at 304,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
+  child 27 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
+  child 28 component id="" at 300,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
   in 1 58, 286
   in 2 195, 245
   in 3 115, 246
   in 4 266, 286
   in 5 266, 205
-  out 0 310, 58
+  out 0 306, 58

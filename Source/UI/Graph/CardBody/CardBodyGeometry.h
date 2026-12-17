@@ -84,7 +84,7 @@ inline bool isOutputControlId(const juce::String& paramId) {
 }
 
 // The Macros card's output jacks sit in the right-edge gutter, labels to their left; its body keeps clear of it.
-inline constexpr int kMacroJackGutter = 60;
+inline constexpr int kMacroJackGutter = 68;
 
 /** Where body content may go on a card of `width`. */
 struct BodyGeometry {

@@ -18,7 +18,8 @@
 #include "Modules/LFOModule.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
-#include "UI/Graph/CardBody/MacroCurveGlyph.h"
+#include "UI/Graph/GraphEditor/GraphEditorShapedOutputs.h"
+#include "UI/Graph/ModuleComponent/ShapedOutputRing.h"
 #include <functional>
 #include <gtest/gtest.h>
 
@@ -284,18 +285,16 @@ TEST(MacroProjectLoad, KnobCurvesSaveAndReloadAndTheReopenedCardShowsThem) {
     EXPECT_EQ(copy->getMacroCurve(2), synth::ModCurve::preset(synth::ModCurve::Preset::Exp));
     EXPECT_TRUE(copy->getMacroCurve(0).isLinear());
 
-    int bent = 0, straight = 0;
-    // The glyphs are children of the knobs; walk the card's tree rather than reach for its body.
-    std::function<void(juce::Component&)> visit = [&](juce::Component& parent) {
-        for (auto* child : parent.getChildren()) {
-            if (child->getComponentID() == "macroCurveGlyph")
-                (static_cast<synth::MacroCurveGlyph*>(child)->isBent() ? bent : straight)++;
-            visit(*child);
-        }
-    };
-    for (auto* card : reopened.editor.getModuleComponents())
-        if (card != nullptr && card->getModule() == copy)
-            visit(*card);
-    EXPECT_EQ(bent, 1);
-    EXPECT_GE(straight, 1);
+    // The reopened card rings the output of the bent knob and no other: the editor's tick reads the loaded curves.
+    ModuleComponent* card = nullptr;
+    for (auto* candidate : reopened.editor.getModuleComponents())
+        if (candidate != nullptr && candidate->getModule() == copy)
+            card = candidate;
+    ASSERT_NE(card, nullptr);
+    synth::ui::shaped_outputs::tick(reopened.editor);
+    EXPECT_TRUE(card->getShapedRing().stateFor(2).knobBent);
+    int ringed = 0;
+    for (int i = 0; i < copy->getMacroCount(); ++i)
+        ringed += card->getShapedRing().stateFor(i).knobBent ? 1 : 0;
+    EXPECT_EQ(ringed, 1);
 }

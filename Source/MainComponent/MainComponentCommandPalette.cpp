@@ -660,6 +660,11 @@ static const std::vector<SwitchSpec>& switchSpecs() {
              m.getGraphEditor().showCurvesOnCables = on;
              m.getGraphEditor().notifyModuleContentChanged();
          }},
+        {"showShapedOutputs", "Show shaped outputs", "ring output jack bent curve macro knob", true,
+         [](MainComponent& m, bool on) {
+             m.getGraphEditor().showShapedOutputs = on;
+             m.getGraphEditor().notifyModuleContentChanged();
+         }},
         {"cablesOnTop", "Draw cables on top of modules", "cables front behind cards", false,
          [](MainComponent& m, bool on) {
              m.getGraphEditor().cablesOnTop = on;

@@ -22,6 +22,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -46,6 +47,8 @@ struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/Curve
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
+class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
+struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
 class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
@@ -263,6 +266,10 @@ public:
     std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
+    /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
+    synth::ui::ShapedOutputRing& getShapedRing() const;
+    /** The editor's tick: output jack -> its bent cables and knob curve; repaints only what changed. */
+    void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
@@ -614,6 +621,11 @@ private:
     bool fileDragHighlight = false;
     int modDropTargetChannel = -1; // channel of the knob highlighted as the modulation drop target, or -1
     synth::ui::ModRingFades ringFades_{*this};
+    mutable std::unique_ptr<synth::ui::ShapedOutputRing> shapedRing_; // made on first use
+    bool hasJackMarks() const;
+    void paintJackMarks(juce::Graphics& g);
+    juce::String shapedTooltipAtPointer();
+    bool paintsOutputRings() const;
 
     std::unique_ptr<juce::DrawableButton> bypassButton;
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAttachment;

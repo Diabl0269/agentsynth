@@ -30,14 +30,14 @@ type Sample & Hold size 372x356
   child 28 component id="" at 255,151 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 29 component id="" at 262,167 98x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 30 label id="cardSectionHeader" at 262,151 98x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 component id="" at 4,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=0
-  child 32 component id="" at 4,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=0
-  child 33 component id="" at 356,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
-  in 1 10, 78
+  child 31 component id="" at 8,52 12x12 visible=1 title="Signal input" tip="" focusOrder=0 wantsFocus=1
+  child 32 component id="" at 8,72 12x12 visible=1 title="Trigger input" tip="" focusOrder=0 wantsFocus=1
+  child 33 component id="" at 352,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
+  in 1 14, 78
   in 2 48, 282
   in 3 179, 230
   in 4 296, 276
   in 5 179, 322
   in 6 48, 282
-  out 0 362, 58
+  out 0 358, 58

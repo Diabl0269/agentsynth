@@ -213,7 +213,8 @@ TEST(LevelRingMoves, ACableOnAFoldedPanEndsAtTheMoreButton) {
     ASSERT_TRUE(more->isVisible()) << "the More row is folded";
     const auto end = f.card->getPortCenter(gate->mapInputChannel(pan).visibleJackIndex, true);
     EXPECT_EQ(end.y, more->getBounds().getCentreY());
-    EXPECT_LE(end.x, more->getX());
+    EXPECT_GE(end.x, more->getX()); // the jack is inset past the button's left edge
+    EXPECT_LE(end.x, more->getRight());
 }
 
 // Regression test for FRO1142: a moving modulation used to repaint the whole card on every 15 Hz tick (the cache

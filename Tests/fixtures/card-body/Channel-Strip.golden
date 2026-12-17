@@ -23,11 +23,11 @@ type Channel Strip size 280x460
   child 21 label id="" at 182,277 85x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 22 knob id="Send 4 Pan" at 12,390 85x58 visible=1 title="Send 4 Pan" tip="Send 4 Pan" focusOrder=0 wantsFocus=1
   child 23 label id="" at 12,369 85x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 24 component id="" at 4,52 12x12 visible=1 title="Left input" tip="" focusOrder=0 wantsFocus=0
-  child 25 component id="" at 4,72 12x12 visible=1 title="Right input" tip="" focusOrder=0 wantsFocus=0
-  child 26 component id="" at 264,52 12x12 visible=1 title="Left output" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 264,72 12x12 visible=1 title="Right output" tip="" focusOrder=0 wantsFocus=0
-  in 0 10, 58
-  in 1 10, 78
-  out 0 270, 58
-  out 1 270, 78
+  child 24 component id="" at 8,52 12x12 visible=1 title="Left input" tip="" focusOrder=0 wantsFocus=1
+  child 25 component id="" at 8,72 12x12 visible=1 title="Right input" tip="" focusOrder=0 wantsFocus=1
+  child 26 component id="" at 260,52 12x12 visible=1 title="Left output" tip="" focusOrder=0 wantsFocus=1
+  child 27 component id="" at 260,72 12x12 visible=1 title="Right output" tip="" focusOrder=0 wantsFocus=1
+  in 0 14, 58
+  in 1 14, 78
+  out 0 266, 58
+  out 1 266, 78

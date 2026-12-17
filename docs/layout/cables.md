@@ -266,6 +266,30 @@ checks. Only the cable under the pointer is drawn hovered: of several cables int
 cable and the knob's ring, not its siblings (the knob's own hover lights every cable into it). See [modulation rings on knobs](../modules/modulation.md#modulation-rings-on-knobs) for the
 ring-side treatment and the hover chip.
 
+## Shaped outputs
+
+An output jack whose modulation cables have a bent response curve wears a thin ring round its dot (radius 7.5 px,
+stroke 1.6 px, the theme's text colour): the ring says "something leaving here is shaped" without a cable chip. It
+shows on every card type with modulation outputs, in every theme.
+
+- **What bends it.** Any `AttenuverterChain` cable from that output whose curve is not straight (read with
+  `ModCurveEditTarget`), or, on a Macros card, that knob's own curve (`getMacroCurve(index)`). Direct CV and poly-bus
+  cables have no curve and never count. A folded macro and a custom card face have no ring.
+- **Counting is the editor's, not the card's.** `shaped_outputs::tick` (`GraphEditorShapedOutputs.cpp`) runs on the
+  editor's 30 Hz tick, counts the bent cables per card and output jack from the memoised cable list, and hands each
+  card its counts (`ModuleComponent::setShapedOutputs`); a card repaints only when its own count changed. A card's
+  paint never calls `buildVisibleCables()`.
+- **Motion.** Each ring is a `FadeAmount` (160 ms in, 110 ms out, 80 ms under Reduce Motion, none under Animations
+  Off) painted in the card's live layer over its picture, so a frame re-rasters nothing (`ShapedOutputRing`,
+  `ModuleComponentShapedRing.cpp`).
+- **Hover.** The jack's tip reads "1 shaped cable" or "<n> shaped cables" (cables, not channels); with only the Macros
+  knob's own curve bent it reads "Curve on all cables".
+- **Preference.** "Show shaped outputs" (Preferences > Canvas, key `showShapedOutputs`, default on; also in the command
+  palette). Off shows no ring. With it on, a Macros knob's own curve is also set and shown as the first row, "All
+  cables", of that output's jack panel ([below](#port-connections-panel)).
+- **Test mode.** Each card's `getState` has `shapedCables`, `shapedKnobs`, `ringAlpha` (the strongest ring, 3 decimals)
+  and `rings` (`channel:alpha`). Guards: `ShapedOutputRingTests`, scenario `shaped-output-ring.yaml`.
+
 ## Port connections panel
 
 A plain click on any jack (audio, CV or MIDI; a regular module, a macro boundary port node, Track In, Audio Output) opens a
@@ -275,6 +299,12 @@ It is built from the [mod dot menu](../modules/modulation.md#the-mod-dot-menu)'s
 through the shared `launchInFrame`, which grows out of the jack and shrinks back, closes on a click outside or Esc), width
 (`ModDotPage::kWidth`), palette, row look and remove button.
 
+- **All cables row (Macros outputs only).** On the output jack of a Macros card the first row is "All cables" with the
+  knob's own curve chip (`PortAllCablesRow`, the same `ModCurveChip` the cable rows use): it opens the curve box on
+  that knob's curve, one undo step per gesture, and the curve bends every cable from the jack ahead of each cable's own.
+  No other jack has it.
+- **Keyboard.** A jack is a Tab stop; Return opens its panel, which takes the keys, and Esc closes it and returns the
+  keys to the jack ([accessibility](../development/accessibility.md)).
 - **One row per connection.** A collapsed stereo pair keeps a raw edge per leg (or a mono source feeds both legs), which
   the canvas draws as separate cables landing on one jack. `listPortConnections` merges cables with the same far module,
   far jack, signal and kind into one row (`PortConnection::group` keeps every cable), so the list shows the Filter once;

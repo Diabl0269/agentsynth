@@ -12,7 +12,6 @@
 #include "CardBodyViews.h"
 #include "CardLayoutOverride.h"
 #include "LaneHairline.h"
-#include "MacroCurveGlyph.h"
 #include "ModuleCardBodyHost.h"
 #include "ModuleCardLayoutResolver.h"
 #include "Modules/MacroControlModule.h"
@@ -473,12 +472,9 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     host_->hostComponent().addAndMakeVisible(label);
     item.widget = knob;
     item.label = label;
-    // A Macros knob carries its response curve as a tiny glyph beside its value.
+    // A Macros knob's own response curve shows as the ring round its output jack, not on the knob.
     if (const auto* macros = dynamic_cast<const MacroControlModule*>(item.module); macros != nullptr) {
         if (const int index = macroIndexOf(param.paramID); index >= 0) {
-            auto* glyph = new MacroCurveGlyph(*knob);
-            glyph->setCurve(synth::ui::ModCurveEditTarget::identityOf(nodeOf(item), index),
-                            macros->getMacroCurve(index));
             showBipolarValues(*knob, item, index);
             addPolarityChip(*knob, index, item.node);
         }

@@ -6,6 +6,6 @@ type MIDI CC size 280x143
   child 4 drawableButton id="" at 245,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 5 combo id="Controller" at 40,94 200x24 visible=1 title="Controller" tip="Controller" focusOrder=0 wantsFocus=1
   child 6 label id="" at 40,73 200x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 7 component id="" at 4,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=0
-  child 8 component id="" at 264,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=0
-  out 0 270, 58
+  child 7 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 8 component id="" at 260,52 12x12 visible=1 title="CV output" tip="" focusOrder=0 wantsFocus=1
+  out 0 266, 58

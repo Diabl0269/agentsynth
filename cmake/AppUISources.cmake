@@ -570,6 +570,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/PortPanel/PortConnectorFilterPitch.cpp
     Source/UI/Graph/PortPanel/PortConnectionList.h
     Source/UI/Graph/PortPanel/PortConnectionList.cpp
+    Source/UI/Graph/PortPanel/PortAllCablesRow.h
+    Source/UI/Graph/PortPanel/PortAllCablesRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionRow.h
     Source/UI/Graph/PortPanel/PortConnectionRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionsPanel.h
@@ -903,6 +905,11 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp
     Source/UI/Graph/ModuleComponent/ModRingFades.h
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
+    Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.h
     Source/UI/Graph/CardLayoutEditor/CardLayoutEditorSource.h
