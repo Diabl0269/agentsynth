@@ -28,5 +28,7 @@ A sixth, Edit Last Message, also has no button, and it is not global:
 Inside Point mode, Tab, Shift+Tab, Left and Right step a candidate part, Return points at it and Esc leaves; the overlay
 holds the keys, so none of them reaches the canvas or the app's shortcuts.
 
+In the request field, typing `@` and a letter opens the [names list](../ai/chat-component.md#context-from-anywhere): Up and Down move the lit row, Return or Tab add it, Esc closes the list (and only the list). The + beside the field is a Tab stop before the field; Return or Space opens its menu, whose submenus open with Right and close with Left.
+
 Left and Right move between the three buttons once one has focus (Tab reaches the first), Return or Space presses it (History takes Return and a click only: Space stays play/stop, since it opens a list).
 
