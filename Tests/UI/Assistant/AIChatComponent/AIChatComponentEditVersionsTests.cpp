@@ -424,9 +424,12 @@ TEST_F(AIChatComponentTest, ThePencilAndSwitcherSitInsideTheBubbleAtTheNarrowWid
 
         ASSERT_TRUE(r.ev().beginEdit(r.idAt(0)));
         settle();
+        // Editing grows (and may rebuild) the bubble, so read the bubble that holds the field now.
+        auto* editing = r.bubble(0);
         auto* field = dynamic_cast<juce::TextEditor*>(r.in(0, "aiEditField"));
-        ASSERT_NE(field, nullptr);
-        EXPECT_TRUE(inside.contains(field->getBounds()) || bubble->getLocalBounds().contains(field->getBounds()));
+        ASSERT_TRUE(editing != nullptr && field != nullptr) << width;
+        EXPECT_TRUE(editing->getLocalBounds().contains(editing->getLocalArea(field, field->getLocalBounds())))
+            << "the editor sits inside its bubble, at " << width;
         EXPECT_LE(field->getTextHeight(), field->getHeight()) << "the text fits at the drawn font, at " << width;
         r.ev().cancel();
     }
