@@ -9,6 +9,9 @@
 namespace synth {
 
 class AddContextButton;
+class ChatDropOutline;
+class ChatFieldDrop;
+class ChatAtNames;
 
 /** The groups of chips on the line above the request field, in the order they sit and Tab reaches them. */
 enum class ChipGroup { card, words, selection };
@@ -86,9 +89,47 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     void removePoint(int number);
     /** The point chips as "1:Filter, Reverb|2:Bass", for test mode. */
     juce::String pointTexts() const;
+    /** What the + menu can offer from the app; each is empty when nothing is wired (the menu then shows a disabled
+     *  line). */
+    struct PresetChoice {
+        juce::String name, category, detail; ///< `detail`: "modules: Saw, Filter", for the block only
+    };
+    struct SoundChoice {
+        juce::String name, detail; ///< the file name ("kick_09.wav") and "one-shot, 0.4 s, Drums"
+    };
+    struct ContextSources {
+        std::function<std::vector<PresetChoice>()> presets;
+        std::function<std::vector<SoundChoice>()> favouriteSounds;
+        std::function<std::vector<SoundChoice>(const juce::String& query, int limit)> searchSounds;
+        std::function<void()> openSoundBrowser;
+        std::function<std::optional<SoundChoice>(const juce::String& path)> soundAt; ///< what the index knows of a file
+    };
+    ContextSources sources;
+
+    /** The most parts the + menu adds to one message. */
+    static constexpr int kMaxAdded = 8;
+    /** Adds a preset or a sample chip (several allowed, in the order added; none twice); false when it was there, has
+     *  no name or the cap is reached. The keys go to the request field. */
+    bool addPreset(const juce::String& name, const juce::String& detail = {});
+    bool addSample(const juce::String& name, const juce::String& detail = {});
+    /** Adds the whole-project chip (at most once). */
+    bool addWholeProject();
+    /** Adds a track, clip or other named part to the "About:" chip, as the right-click menu does. */
+    void addPin(const juce::String& name);
+    /** The added chips as "Preset: Night Bass|Sample: kick_09.wav", for test mode. */
+    juce::String addedTexts() const;
+    /** True when the message about to go (or in flight) carries the whole project: it routes as an edit request. */
+    bool carriesProject() const;
     /** Takes the + button's room off the left of the input row `row` and places it there; the field gets the rest. */
     void placeAddContext(juce::Rectangle<int>& row);
     std::unique_ptr<AddContextButton> addContext;
+    /** Places the row of the + button and the request field, and the outline a drag over it lights. */
+    void placeInputRow(juce::Rectangle<int> row);
+    /** The request field takes audio files, browser sounds and earlier AI cards (ChatFieldDrop); typing @ and a name
+     *  adds a chip. */
+    std::unique_ptr<ChatDropOutline> outline;
+    std::unique_ptr<ChatFieldDrop> drop; // what the panel's drag-and-drop calls reach
+    std::unique_ptr<ChatAtNames> atNames;
 
     AIChatComponent& chat;
     std::unique_ptr<ChatChipRow> chipRow;
@@ -97,6 +138,9 @@ private:
     void timerCallback() override { poll(); }
     void sync();
     void relightPoint(int index);
+    void installContextMenu();
+    void installFieldContext();
+    bool addPart(const std::optional<selectionctx::Part>& part);
     std::vector<ChatChipRow::Entry> entries() const;
 
     std::function<selectionctx::Snapshot()> provider_;
@@ -104,6 +148,7 @@ private:
     selectionctx::Snapshot shown_;
     juce::StringArray pinned_;               // names asked about, shown as one chip
     std::vector<selectionctx::Part> points_; // the boxes drawn, by number
+    std::vector<selectionctx::Part> added_;  // presets, samples, the whole project: added from the + menu
     int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none
     std::vector<selectionctx::Part> hidden_; // a kind sent or removed, at the value it had then
     selectionctx::Snapshot armed_;

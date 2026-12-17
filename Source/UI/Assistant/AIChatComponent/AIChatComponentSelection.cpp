@@ -3,6 +3,9 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
+#include "ChatAtNames.h"
+#include "ChatFieldDrop.h"
+#include "ChatNameLinks.h"
 #include "TestMode/TestModeStateProvider.h"
 #include <algorithm>
 
@@ -44,16 +47,8 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
     chipRow->onLit = [this](int index) { relightPoint(index); };
     addContext = std::make_unique<AddContextButton>();
     chat.addAndMakeVisible(*addContext);
-    addContext->setItems(
-        {{"Selection",
-          [this] { return chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String(); },
-          [this] { askAbout(); }},
-         {"Point at something",
-          [this] { return chat.titleBar != nullptr ? chat.titleBar->pointKeyText() : juce::String(); },
-          [this] {
-              if (points.requested)
-                  points.requested();
-          }}});
+    installContextMenu();
+    installFieldContext();
     synth::testmode::setStateProvider(*chipRow, [this](juce::DynamicObject& into) {
         into.setProperty("chips", (int)shown_.parts.size());
         into.setProperty("chipTexts", chipTexts());
@@ -65,6 +60,7 @@ AIChatComponent::SelectionChips::SelectionChips(AIChatComponent& owner)
         into.setProperty("fieldHasKeys", chat.inputField.hasKeyboardFocus(true));
         into.setProperty("lastRequest", chat.wordReplies_->lastModelText());
         into.setProperty("points", pointTexts());
+        into.setProperty("added", addedTexts());
     });
 }
 
@@ -128,6 +124,8 @@ void AIChatComponent::SelectionChips::sync() {
         shown_.parts.push_back({selectionctx::Kind::pinned, selectionctx::joinNames(pinned_)});
     for (const auto& point : points_)
         shown_.parts.push_back(point);
+    for (const auto& part : added_)
+        shown_.parts.push_back(part);
     // Same kinds with other names change the chips' words in place: a chip never blinks empty while the selection
     // moves, and one holding the keys keeps them.
     chipRow->setEntries(entries());
@@ -145,6 +143,11 @@ std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const
                            selectionctx::fullText(part) +
                                ". Goes with your next message; Backspace removes it. Hover to light it in the project",
                            part.number});
+            continue;
+        }
+        if (selectionctx::isAdded(part.kind)) {
+            out.push_back({selectionctx::chipText(part), "Added: " + named,
+                           selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it"});
             continue;
         }
         out.push_back({selectionctx::chipText(part), "Selection: " + named,
@@ -166,7 +169,9 @@ void AIChatComponent::SelectionChips::remove(int index) {
             focusAfterRemoval(ChipGroup::selection, index);
         return;
     }
-    if (shown_.parts[(size_t)index].kind == selectionctx::Kind::pinned)
+    if (selectionctx::isAdded(removed.kind))
+        added_.erase(std::remove(added_.begin(), added_.end(), removed), added_.end());
+    else if (removed.kind == selectionctx::Kind::pinned)
         pinned_.clear();
     else
         replaceKind(hidden_, shown_.parts[(size_t)index]);
@@ -192,6 +197,7 @@ void AIChatComponent::SelectionChips::clear() {
     hidden_.clear();
     pinned_.clear();
     points_.clear();
+    added_.clear();
     litPoint_ = 0;
     if (points.cleared)
         points.cleared();
@@ -204,9 +210,11 @@ void AIChatComponent::SelectionChips::armChips() {
     poll();
     armed_ = shown_;
     for (const auto& part : shown_.parts)
-        if (part.kind != selectionctx::Kind::pinned && part.kind != selectionctx::Kind::point)
+        if (part.kind != selectionctx::Kind::pinned && part.kind != selectionctx::Kind::point &&
+            !selectionctx::isAdded(part.kind))
             replaceKind(hidden_, part);
     pinned_.clear(); // a sent pin travels in armed_
+    added_.clear();  // and so do the added presets, samples and project
     const bool carriesPoints = !points_.empty();
     points_.clear(); // and so do the points: their outlines stay in the project, their chips leave
     sync();
@@ -303,6 +311,252 @@ void AIChatComponent::SelectionChips::focusAfterRemoval(ChipGroup group, int ind
         ++chat.inputFocusRequests_;
         chat.inputField.grabKeyboardFocus();
     }
+}
+
+} // namespace synth
+
+namespace synth {
+
+// Concern: what the + menu puts with the next message -- its items and submenus, the presets, samples and the whole
+// project that join the chips from it (docs/ai/chat-component.md#selection-as-context), and the earlier AI card a pick
+// turns into the card quote.
+
+namespace {
+using Item = AddContextButton::Item;
+
+constexpr size_t kMaxTrackAndClipItems = 30; // of each
+constexpr size_t kMaxSoundItems = 12;
+constexpr size_t kMaxCardItems = 12;
+
+Item line(const juce::String& label, std::function<void()> run) { return {label, nullptr, std::move(run)}; }
+
+Item emptyLine(const juce::String& why) { return {why, nullptr, nullptr, nullptr, false}; }
+
+Item submenu(const juce::String& label, std::function<std::vector<Item>()> children) {
+    return {label, nullptr, nullptr, std::move(children)};
+}
+} // namespace
+
+bool AIChatComponent::SelectionChips::addPart(const std::optional<selectionctx::Part>& part) {
+    if (!part || (int)added_.size() >= kMaxAdded || std::any_of(added_.begin(), added_.end(), [&](const auto& held) {
+            return held.kind == part->kind && held.full == part->full;
+        }))
+        return false;
+    // Presets, then samples, then the project; each in the order added.
+    auto at = added_.begin();
+    while (at != added_.end() && (int)at->kind <= (int)part->kind)
+        ++at;
+    added_.insert(at, *part);
+    sync();
+    ++chat.inputFocusRequests_;
+    chat.inputField.grabKeyboardFocus();
+    return true;
+}
+
+bool AIChatComponent::SelectionChips::addPreset(const juce::String& name, const juce::String& detail) {
+    return addPart(selectionctx::presetPart(name, detail));
+}
+
+bool AIChatComponent::SelectionChips::addSample(const juce::String& name, const juce::String& detail) {
+    return addPart(selectionctx::samplePart(name, detail));
+}
+
+bool AIChatComponent::SelectionChips::addWholeProject() { return addPart(selectionctx::projectPart()); }
+
+void AIChatComponent::SelectionChips::addPin(const juce::String& name) {
+    if (const auto pin = selectionctx::pinnedPart(name))
+        askAbout(pin);
+}
+
+juce::String AIChatComponent::SelectionChips::addedTexts() const {
+    juce::StringArray all;
+    for (const auto& part : added_)
+        all.add(selectionctx::chipText(part));
+    return all.joinIntoString("|");
+}
+
+bool AIChatComponent::SelectionChips::carriesProject() const {
+    return std::any_of(current_.parts.begin(), current_.parts.end(),
+                       [](const auto& part) { return part.kind == selectionctx::Kind::project; });
+}
+
+void AIChatComponent::SelectionChips::installContextMenu() {
+    const auto trackAndClipItems = [this] {
+        std::vector<Item> tracks, clips;
+        const auto parts = namelinks::hooks().parts ? namelinks::hooks().parts() : std::vector<namelinks::PartRef>();
+        for (const auto& part : parts) {
+            if (part.kind != namelinks::PartKind::track && part.kind != namelinks::PartKind::clip)
+                continue;
+            auto& into = part.kind == namelinks::PartKind::track ? tracks : clips;
+            if (into.size() < kMaxTrackAndClipItems)
+                into.push_back(line(part.name, [this, name = part.name] { addPin(name); }));
+        }
+        if (tracks.empty() && clips.empty())
+            return std::vector<Item>{emptyLine("No tracks or clips yet")};
+        if (!tracks.empty() && !clips.empty())
+            tracks.push_back({{}, nullptr, nullptr, nullptr, true, true});
+        tracks.insert(tracks.end(), clips.begin(), clips.end());
+        return tracks;
+    };
+    const auto presetItems = [this] {
+        const auto all = sources.presets ? sources.presets() : std::vector<PresetChoice>();
+        if (all.empty())
+            return std::vector<Item>{emptyLine("No presets")};
+        std::vector<Item> out;
+        juce::StringArray categories;
+        for (const auto& preset : all)
+            categories.addIfNotAlreadyThere(preset.category);
+        for (const auto& category : categories)
+            out.push_back(submenu(category.isEmpty() ? "Other" : category, [this, all, category] {
+                std::vector<Item> inside;
+                for (const auto& preset : all)
+                    if (preset.category == category)
+                        inside.push_back(line(preset.name, [this, preset] { addPreset(preset.name, preset.detail); }));
+                return inside;
+            }));
+        return out;
+    };
+    const auto soundItems = [this] {
+        const auto all = sources.favouriteSounds ? sources.favouriteSounds() : std::vector<SoundChoice>();
+        std::vector<Item> out;
+        for (const auto& sound : all) {
+            if (out.size() >= kMaxSoundItems)
+                break;
+            out.push_back(line(sound.name, [this, sound] { addSample(sound.name, sound.detail); }));
+        }
+        if (out.empty())
+            out.push_back(emptyLine("No favourite sounds yet"));
+        out.push_back({{}, nullptr, nullptr, nullptr, true, true});
+        auto browse = line("Browse sounds...", [this] {
+            if (sources.openSoundBrowser)
+                sources.openSoundBrowser();
+        });
+        browse.enabled = sources.openSoundBrowser != nullptr;
+        out.push_back(std::move(browse));
+        return out;
+    };
+    const auto cardItems = [this] {
+        std::vector<Item> out;
+        for (auto i = (int)chat.messages.size() - 1; i >= 0 && out.size() < kMaxCardItems; --i) {
+            const auto& m = chat.messages[(size_t)i];
+            if (CardReply::isTarget(m))
+                out.push_back(line(CardReply::titleOf(m), [this, id = m.id] { chat.cardReply_->begin(id); }));
+        }
+        if (out.empty())
+            out.push_back(emptyLine("No AI cards in this chat yet"));
+        return out;
+    };
+    addContext->setItems(
+        {{"Selection",
+          [this] { return chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String(); },
+          [this] { askAbout(); }},
+         {"Point at something",
+          [this] { return chat.titleBar != nullptr ? chat.titleBar->pointKeyText() : juce::String(); },
+          [this] {
+              if (points.requested)
+                  points.requested();
+          }},
+         submenu("Track or clip", trackAndClipItems),
+         submenu("Preset", presetItems),
+         submenu("Sound or sample", soundItems),
+         submenu("Earlier AI card", cardItems),
+         line("Whole project", [this] { addWholeProject(); })});
+}
+
+} // namespace synth
+
+namespace synth {
+
+// Concern: what the request field itself takes -- the frame that holds it and the + button (drops of audio files,
+// browser sounds and earlier AI cards) and the @ list (docs/ai/chat-component.md#selection-as-context).
+
+namespace {
+constexpr int kMaxSoundMatches = 5;
+
+// Prefix matches first, each group in the order the sources gave (cards, tracks, clips, presets, sounds).
+std::vector<ChatAtNames::Choice> ranked(const juce::String& query, std::vector<ChatAtNames::Choice> all) {
+    all.erase(std::remove_if(all.begin(), all.end(), [&](const auto& c) { return !c.name.containsIgnoreCase(query); }),
+              all.end());
+    std::stable_partition(all.begin(), all.end(), [&](const auto& c) { return c.name.startsWithIgnoreCase(query); });
+    return all;
+}
+} // namespace
+
+void AIChatComponent::SelectionChips::installFieldContext() {
+    outline = std::make_unique<ChatDropOutline>();
+    chat.addChildComponent(*outline);
+    drop = std::make_unique<ChatFieldDrop>(chat);
+    drop->hooks.fieldArea = [this] { return addContext->getBounds().getUnion(chat.inputField.getBounds()); };
+    drop->hooks.over = [this](bool over) { outline->setOver(over); };
+    drop->hooks.takesCard = [this](std::int64_t id) {
+        const int index = chat.cardReply_->indexOf(id);
+        return index >= 0 && CardReply::isTarget(chat.messages[(size_t)index]);
+    };
+    drop->hooks.cardDropped = [this](std::int64_t id) { chat.cardReply_->begin(id); };
+    drop->hooks.filesDropped = [this](const juce::StringArray& paths) {
+        for (const auto& path : paths) {
+            const auto known = sources.soundAt ? sources.soundAt(path) : std::nullopt;
+            addSample(juce::File(path).getFileName(), known ? known->detail : juce::String());
+        }
+    };
+    synth::testmode::setStateProvider(*outline, [this](juce::DynamicObject& into) {
+        into.setProperty("dropHighlight", outline->isOver());
+        into.setProperty("lastDrop", drop->lastDrop());
+    });
+
+    atNames = std::make_unique<ChatAtNames>(chat.inputField);
+    chat.addChildComponent(*atNames);
+    atNames->find = [this](const juce::String& query) {
+        std::vector<ChatAtNames::Choice> all;
+        const auto parts = namelinks::hooks().parts ? namelinks::hooks().parts() : std::vector<namelinks::PartRef>();
+        for (const auto kind : {namelinks::PartKind::card, namelinks::PartKind::track, namelinks::PartKind::clip})
+            for (const auto& part : parts)
+                if (part.kind == kind)
+                    all.push_back({part.name,
+                                   kind == namelinks::PartKind::card    ? "card"
+                                   : kind == namelinks::PartKind::track ? "track"
+                                                                        : "clip",
+                                   {}});
+        for (const auto& preset : sources.presets ? sources.presets() : std::vector<PresetChoice>())
+            all.push_back({preset.name, "preset", preset.detail});
+        if (sources.searchSounds)
+            for (const auto& sound : sources.searchSounds(query, kMaxSoundMatches))
+                all.push_back({sound.name, "sample", sound.detail});
+        return ranked(query, std::move(all));
+    };
+    atNames->picked = [this](const ChatAtNames::Choice& choice) {
+        if (choice.kind == "preset")
+            addPreset(choice.name, choice.detail);
+        else if (choice.kind == "sample")
+            addSample(choice.name, choice.detail);
+        else
+            addPin(choice.name);
+    };
+}
+
+// The panel is the drop target the window finds; everything is the helper's.
+bool AIChatComponent::isInterestedInFileDrag(const juce::StringArray& f) {
+    return selection_->drop->isInterestedInFileDrag(f);
+}
+void AIChatComponent::fileDragEnter(const juce::StringArray& f, int x, int y) {
+    selection_->drop->fileDragEnter(f, x, y);
+}
+void AIChatComponent::fileDragExit(const juce::StringArray& f) { selection_->drop->fileDragExit(f); }
+void AIChatComponent::filesDropped(const juce::StringArray& f, int x, int y) {
+    selection_->drop->filesDropped(f, x, y);
+}
+bool AIChatComponent::isInterestedInDragSource(const SourceDetails& d) {
+    return selection_->drop->isInterestedInDragSource(d);
+}
+void AIChatComponent::itemDragEnter(const SourceDetails& d) { selection_->drop->itemDragEnter(d); }
+void AIChatComponent::itemDragMove(const SourceDetails& d) { selection_->drop->itemDragMove(d); }
+void AIChatComponent::itemDragExit(const SourceDetails& d) { selection_->drop->itemDragExit(d); }
+void AIChatComponent::itemDropped(const SourceDetails& d) { selection_->drop->itemDropped(d); }
+
+void AIChatComponent::SelectionChips::placeInputRow(juce::Rectangle<int> row) {
+    placeAddContext(row);
+    chat.inputField.setBounds(row);
+    outline->setBounds(chat.inputField.getBounds());
 }
 
 } // namespace synth

@@ -10,7 +10,7 @@ namespace synth {
 namespace {
 constexpr int kPad = 8;
 constexpr int kQuoteHeight = 18;
-constexpr int kRowHeight = 28;
+constexpr int kBoxRowHeight = 28;
 constexpr int kButton = 28;
 } // namespace
 
@@ -99,7 +99,7 @@ void WordReplyBox::resized() {
     auto b = getLocalBounds().reduced(kPad);
     quoteLabel_.setBounds(b.removeFromTop(kQuoteHeight));
     b.removeFromTop(4);
-    auto row = b.removeFromTop(kRowHeight);
+    auto row = b.removeFromTop(kBoxRowHeight);
     send_->setBounds(row.removeFromRight(kButton));
     row.removeFromRight(4);
     add_->setBounds(row.removeFromRight(kButton));

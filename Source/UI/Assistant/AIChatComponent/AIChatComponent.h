@@ -63,6 +63,8 @@ class FollowUpRow;
  */
 class AIChatComponent
     : public juce::Component
+    , public juce::FileDragAndDropTarget
+    , public juce::DragAndDropTarget
     , private juce::TextEditor::Listener
     , public juce::Timer
 #ifndef NDEBUG
@@ -88,23 +90,31 @@ public:
     void lookAndFeelChanged() override;
     void visibilityChanged() override;
     void parentHierarchyChanged() override { applyChatColours(); }
-    // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children -- the message view
-    // and input field tile wall-to-wall against this panel's own edge, so an outline painted at the
-    // end of paint() would sit UNDER them and never show.
+    // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children (they tile wall to wall).
     void paintOverChildren(juce::Graphics& g) override;
 
     // Escape cancels an in-flight request. Reached by bubbling: while waiting, the read-only
     // inputField holds focus and does not consume Escape, so the press walks up to us.
     bool keyPressed(const juce::KeyPress& key) override;
 
-    // The title bar and its three keys (New chat, History, Export chat: ShortcutCategory::AIChat). The keys act while
-    // keyboard focus is anywhere in this panel; MainComponent hands over its manager so rebinding reaches the tooltips.
+    // The title bar and its three keys (New chat, History, Export chat), acting while focus is anywhere in this panel;
+    // MainComponent hands over its manager so rebinding reaches the tooltips.
     void setShortcutManager(ShortcutManager* shortcuts);
     AIChatTitleBar& getTitleBar() { return *titleBar; }
-    // Starts a new conversation (the New chat button and its key): clears the chat and starts a fresh saved record.
     void startNewChat();
     // Runs the title-bar action `key` is bound to. False when it is none of them.
     bool handleTitleBarShortcut(const juce::KeyPress& key);
+
+    // The request field's drops (audio files, browser sounds, earlier AI cards): all forwarded to ChatFieldDrop.
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void fileDragEnter(const juce::StringArray& files, int x, int y) override;
+    void fileDragExit(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
+    bool isInterestedInDragSource(const SourceDetails& details) override;
+    void itemDragEnter(const SourceDetails& details) override;
+    void itemDragMove(const SourceDetails& details) override;
+    void itemDragExit(const SourceDetails& details) override;
+    void itemDropped(const SourceDetails& details) override;
 
     /** Reply on a card (AIChatComponentCardReply.h): the quote strip, the anchor and what routes a reply. */
     struct CardReply;
@@ -128,9 +138,7 @@ public:
     void setProjectLoading(bool loading);
     bool isProjectLoading() const noexcept { return projectLoading_; }
 
-    // Testing hooks: the edit-plan card of the most recent assistant message. The preview is its
-    // body text, one line per phase, or the reason a rejected plan cannot apply ("" with no plan);
-    // the JSON is the plan the card's Apply hands to AIIntegrationService::applyProjectEdit.
+    // Testing hooks: the newest assistant message's plan preview (a line per phase, or why it cannot apply) and JSON.
     juce::String getLastPlanPreviewForTesting() const {
         for (auto it = messages.rbegin(); it != messages.rend(); ++it)
             if (it->role == "assistant")
@@ -144,12 +152,9 @@ public:
         return {};
     }
 
-    // Decides whether an outgoing message asks for an edit plan (structured output: the live patch,
-    // and with a timeline the arrangement, plus the schema) rather than a free-text answer. Pure and
-    // free-standing (no UI state) so it can be unit-tested directly: any message naming a real
-    // module/effect type, or using a generic edit or arrangement word, is treated as an edit request. `moduleTypeNames`
-    // is normally AIStateMapper::moduleFactoryTypeNames() — passed in explicitly so a test can supply a synthetic
-    // registry without touching the real module factory.
+    // Whether an outgoing message asks for an edit plan (a real module/effect type or a generic edit or arrangement
+    // word) rather than a free-text answer. Pure. `moduleTypeNames` is normally
+    // AIStateMapper::moduleFactoryTypeNames(), passed in so a test can supply a synthetic registry.
     static bool shouldUseStructuredOutput(const juce::String& text, const juce::StringArray& moduleTypeNames);
 
     // Whether a message asks for a whole new song (the hosted song plan and steps, docs/ai/song-steps.md) rather than
@@ -213,9 +218,7 @@ public:
      */
     void setAccountService(AccountService* service);
 
-    // Public so a composing owner (MainComponent) can pass it as the fallback default when
-    // re-reading the persisted "aiRequestTimeoutMs" setting itself — see the ORDERING CONTRACT
-    // comment on kDefaultRequestTimeoutMs's declaration below for why that re-read exists.
+    // Public so MainComponent can pass it as the fallback when re-reading the persisted "aiRequestTimeoutMs".
     static constexpr int kDefaultRequestTimeoutMs = 240000;
 
     /**
@@ -231,8 +234,7 @@ public:
         aiService.setRequestTimeoutMs(timeoutMs);
     }
 
-    // Testing hook: directly invokes the cancel action synchronously (mirrors triggerSend).
-    // Use in headless tests instead of cancelButton->triggerClick(), which posts async.
+    // Testing hook: the cancel action, synchronously (cancelButton->triggerClick() posts async).
     void simulateCancelClick() { handleUserCancel(); }
 
     synth::ui::PaneKeys& getPaneKeysForTest() noexcept;
@@ -264,10 +266,8 @@ public:
     // around, and selects it. Only asked while the clip is in the open project.
     std::function<void(synth::ClipId)> onShowMelodyClip;
 
-    // Save as preset on the edit-plan card (docs/ai/plan-preset.md). `presetFolder` is the folder the preset goes to
-    // (the host passes its patch folder; unset, the shared Patches folder), `onPresetSaved` hears the saved file's
-    // name, and `presetNamePrompt` asks for the name and calls back with it (unset, the app's Save preset window;
-    // a test supplies the name without a window).
+    // Save as preset on the edit-plan card (docs/ai/plan-preset.md): the folder it goes to (unset, the shared Patches
+    // folder), who hears the saved name, and the name prompt (unset, the app's Save preset window).
     std::function<juce::File()> presetFolder;
     std::function<void(const juce::String& name)> onPresetSaved;
     std::function<void(std::function<void(const juce::String&)>)> presetNamePrompt;

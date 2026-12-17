@@ -24,6 +24,9 @@ The class is split by concern across that directory:
 | `ChatChipRow.h/.cpp`, `ChatChipFlow.h/.cpp`, `ChipRemoveKeys.h` | The chips above the request field (word replies and the selection), how they wrap, and the Backspace/Delete key they all share |
 | `AskSynthyMenu.h/.cpp`, `AskSynthyControl.h` | The shared "Ask Synthy about this" menu item and the lookups that name a focused control |
 | `AIChatComponentSelection.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the block and the sent line |
+| `AIChatComponentSelection.cpp`, `AddContextButton.h/.cpp` | [Context from anywhere](#context-from-anywhere): the + menu's seven items, its submenus and what each pick adds |
+| `ChatFieldDrop.h/.cpp`, `AiCardDragSource.h/.cpp`, `Source/UI/Layout/DragChipImage.h` | Drops on the request field (audio files, browser sounds, an earlier AI card) and the accent outline; the panel is the drop target and forwards to a `ChatFieldDrop` (its header stays out of `AIChatComponent.h`: header-reach guard), wired with the @ list in `AIChatComponentSelection.cpp` |
+| `ChatAtNames.h/.cpp` | The @ list above the request field |
 | `AIChatComponentExport.cpp` | Export chat: the per-turn record and the JSON file it writes |
 
 ## The request field
@@ -385,9 +388,9 @@ two rows (see [Chips](#reply-on-words)):
   focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
   also opens from the keyboard (Shift+F10 on the focused note).
 - **Add context (+).** The + at the left end of the request field (`AddContextButton`, id `aiAddContext`, "Add context", a
-  Tab stop before the field) opens a menu built from a list of items: "Selection" (the Ask About Selection key) and "Point
-  at something" ([Point](#point), its key). Each shows its live key, so a rebound key shows at once; the tooltip names the
-  Point key.
+  Tab stop before the field) opens a menu of seven items: Selection, Point at something, Track or clip, Preset, Sound or
+  sample, Earlier AI card and Whole project; see [Context from anywhere](#context-from-anywhere). Selection and Point show
+  their live keys, so a rebound key shows at once; the tooltip names the Point key.
 - **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 3) in the selection group, after
   the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
@@ -490,6 +493,72 @@ travels as a `Point N:` line of the selection block, no request field, route or 
 Tests: `Tests/UI/Assistant/PointOverlayTests.cpp`, `MainComponentPointTests.cpp`, `AIChatComponent/AddContextButtonTests.cpp`,
 `AIChatComponentPointChipTests.cpp`, `SelectionContextPointTests.cpp`, `ChatPointLinksTests.cpp`; scenarios `ai-point.yaml`,
 `ai-point-key.yaml`, `ai-point-light.yaml`.
+
+## Context from anywhere
+
+Anything the assistant can be asked about can be added from where it is, not only from the selection. Three ways in, one
+result: a chip above the request field and a line in the block that goes with the next message.
+
+**The + menu** (`AIChatComponentSelection.cpp`, items built in `installContextMenu`, shown by `AddContextButton`):
+
+| Item | Does |
+|------|------|
+| Selection | Ask About Selection (shows its key) |
+| Point at something | starts [Point](#point) (shows its key) |
+| Track or clip | submenu of the project's tracks, then clips (a separator between), at most 30 of each; a pick pins it ("About: Bass"); "No tracks or clips yet" when empty |
+| Preset | submenu of categories, each a submenu of its presets (a preset's category, "Other" when none); a pick adds a preset chip; "No presets" when empty |
+| Sound or sample | the favourite sounds (at most 12), a separator, then "Browse sounds..." (opens the sound browser; greyed where the app gives no browser); "No favourite sounds yet" when none |
+| Earlier AI card | the chat's cards, newest first, at most 12; a pick starts the [card quote](#reply-on-a-card); "No AI cards in this chat yet" when none |
+| Whole project | adds the whole-project chip |
+
+An empty submenu shows one greyed line saying why, never a missing item. Where a source is not wired (no preset list), the
+submenu reads as empty.
+
+**New kinds** (`SelectionContext.h`, `Kind::preset`, `sample`, `project`; shown after the points, in that order, each in the
+order added). Block lines, split at the first " -- " (so a name never holds one: `nameOnly` turns it into " - "):
+
+```
+Preset: Night Bass -- modules: Oscillator, Filter, Reverb
+Sample: kick_09.wav -- one-shot, 0.4 s, kick, punchy
+Project: the whole project
+```
+
+`parse` reads them back for a reopened chat's sent line. Chips read "Preset: Night Bass", "Sample: kick_09.wav", "Whole
+project". A message that carries the whole project routes as an edit request (`carriesProject`), not a question.
+
+**Chip lifecycle.** Added chips (`SelectionChips::addPart`) join the selection group after the points. The same kind and
+name is never added twice; at most 8 are held (`kMaxAdded`), the ninth is refused. An x or Backspace/Delete removes one
+(`ChipRemoveKeys`, as for the other chips). Send takes them and clears them; Try again resends them
+(`resendSelection`). Adding one puts the keys back in the field.
+
+**Drop on the field** (`ChatFieldDrop`, which `AIChatComponent` derives from; wired in `AIChatComponentSelection.cpp`).
+It takes a drag only while the pointer is over the + and the field (`hooks.fieldArea`); elsewhere the drop goes on to
+what lies beneath.
+- Audio files from Finder (wav, aif, aiff, flac, mp3, ogg; others are ignored) become sample chips named by the file;
+  a file the sound browser knows carries its kind, length and tags.
+- A sound dragged from the sound browser arrives through `SoundDropAdapter`, as at the other sound targets.
+- An earlier AI card dragged by its card (`AiCardDragSource`, description `aiCard:<message id>`) is the same as its Reply
+  button: the card quote shows. Dropped anywhere else the drag does nothing (`DragChipImage.h` is the drag's picture,
+  shared with the sound rows).
+- While a drag it takes is over the field, `ChatDropOutline` (`aiContextDropOutline`) draws a 2 px accent outline in the
+  field's corner radius, fading in and out over 160 ms; it takes no mouse.
+
+**@ names** (`ChatAtNames`, id `aiAtNames`). Typing `@` at the start of a word (field start or after a space) and a
+letter opens a list above the field, its left edge under the `@`; the word may hold spaces ("Reverb Hall") for as long as
+something matches, up to 40 characters. It closes on a newline, a caret before the `@`, no match, lost focus or a field
+that is read-only. Rows: every card, track, clip and preset whose name contains the word, plus up to 5 matching sounds,
+prefix matches first, each group in that order; at most 8 rows, each "Reverb · card" (kinds card, track, clip, preset,
+sample). The field keeps the keys: Up and Down move the lit row (wrapping, spoken), Return or Tab pick, a click picks.
+A pick takes the `@word` out and adds the chip (a card, track or clip becomes an "About:" pin). Esc closes the list
+first; with it closed Esc goes on as before (word box, then card quote). The list fades and slides in 160 ms, 8 px.
+
+**Test mode.** `aiSelectionChips` adds `added` (the added chips' texts joined by `|`); `aiAddContext` reports `menuOpen`
+and `menuItems`; `aiContextDropOutline` reports `dropHighlight` and `lastDrop` ("files: a.wav|b.wav", "card: 12");
+`aiAtNames` reports `open`, `query`, `rows` and `lit`.
+
+Tests: `AIChatComponentWordReplyTests.cpp` (the + menu), `AIChatComponentCardReplyTests.cpp` (field drops, @ names) and
+`SelectionContextAddedTests.cpp` in `Tests/UI/Assistant/AIChatComponent/`. Scenarios: `ai-add-context-menu.yaml`,
+`ai-add-context-drop.yaml`, `ai-add-context-at-names.yaml`.
 
 ## Edit a sent message, with versions
 

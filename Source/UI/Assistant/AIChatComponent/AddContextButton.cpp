@@ -31,21 +31,35 @@ void AddContextButton::refreshTooltip() {
     for (const auto& item : items_)
         if (const auto key = item.keyText ? item.keyText() : juce::String(); key.isNotEmpty())
             keys.add(key);
-    setTooltip("Add context: the selection or Point" +
-               (keys.isEmpty() ? juce::String() : " (" + keys[keys.size() - 1] + ")"));
+    setTooltip("Add context: the selection, Point" +
+               (keys.isEmpty() ? juce::String() : " (" + keys[keys.size() - 1] + ")") +
+               ", a track or clip, a preset, a sound, an earlier AI card or the whole project");
 }
 
-juce::PopupMenu AddContextButton::buildMenu() const {
+namespace {
+juce::PopupMenu menuOf(const std::vector<AddContextButton::Item>& items) {
     juce::PopupMenu menu;
-    for (const auto& item : items_) {
+    for (const auto& item : items) {
+        if (item.separator) {
+            menu.addSeparator();
+            continue;
+        }
+        if (item.children) {
+            menu.addSubMenu(item.label, menuOf(item.children()), item.enabled);
+            continue;
+        }
         juce::PopupMenu::Item entry(item.label);
         if (item.keyText)
             entry.shortcutKeyDescription = item.keyText();
         entry.action = item.run;
+        entry.isEnabled = item.enabled;
         menu.addItem(std::move(entry));
     }
     return menu;
 }
+} // namespace
+
+juce::PopupMenu AddContextButton::buildMenu() const { return menuOf(items_); }
 
 void AddContextButton::showMenu() {
     if (items_.empty() || menuOpen_)
