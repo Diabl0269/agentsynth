@@ -3,6 +3,7 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatTitleBar.h"
 #include "AddContextButton.h"
+#include "ChatAtNames.h"
 #include "ChatFieldDrop.h"
 #include "TestMode/TestModeStateProvider.h"
 #include <algorithm>
