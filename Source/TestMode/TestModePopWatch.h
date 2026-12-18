@@ -25,6 +25,38 @@ struct PopVerdict {
 PopVerdict classifyPop(const juce::Image& before, const std::vector<juce::Image>& frames, const juce::Image& final,
                        const juce::RectangleList<int>& ignore, int tolerance = kStaleTolerance);
 
+/** Decides which presented frames a watch keeps. The window opens at the first frame that differs from the picture
+ *  before the action, not when the watch was armed, so an action the machine answers late still has its whole motion
+ *  kept; a change that lands in one frame is still one frame, so a real pop fails on a slow machine and a fast one. */
+class CaptureWindow {
+public:
+    CaptureWindow(double captureMs, int maxFrames)
+        : lengthMs(captureMs)
+        , limit(maxFrames) {}
+
+    /** Call for each frame that differs from the one before it, with the time it was presented. True when it is kept.
+     */
+    bool admit(double nowMs) {
+        if (kept >= limit)
+            return false;
+        if (!opened) {
+            opened = true;
+            openedMs = nowMs;
+        }
+        if (nowMs - openedMs > lengthMs)
+            return false;
+        ++kept;
+        return true;
+    }
+
+private:
+    double lengthMs;
+    int limit;
+    bool opened = false;
+    double openedMs = 0.0;
+    int kept = 0;
+};
+
 /** Adds popWatchStart and popWatchCheck. */
 void registerPopWatchCommands(CommandTable& table);
 
