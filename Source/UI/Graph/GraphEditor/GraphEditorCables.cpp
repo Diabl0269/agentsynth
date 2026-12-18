@@ -699,7 +699,12 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
     auto& reveal = editor.getLoadReveal();
     // The cable a port connections panel row points at is drawn as hovered and every other one dims.
     const auto& focusedCable = editor.getPortPanel().highlightedCable();
-    for (const auto& cable : editor.buildVisibleCables()) {
+    const auto& cables = editor.buildVisibleCables();
+    // Every chip's place is decided across all the chain cables at once, so a chip never lands under a neighbour's
+    // knob.
+    const auto chips = editor.showCurvesOnCables ? synth::ui::cable_curve_chips::layoutFor(editor)
+                                                 : synth::ui::cable_curve_chips::ChipLayout{};
+    for (const auto& cable : cables) {
         if (!clip.intersects(synth::ui::cablePaintBounds(cable.p1, cable.p2)))
             continue;
         if (cable.drawnLive && callPass == Pass::WiresOnly)
@@ -769,7 +774,7 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
             float dx = std::sin(angle) * 8.0f;
             float dy = -std::cos(angle) * 8.0f;
             g.drawLine(mid.x, mid.y, mid.x + dx, mid.y + dy, 2.0f);
-            synth::ui::cable_curve_chips::paint(g, editor, cable);
+            synth::ui::cable_curve_chips::paint(g, editor, cable, chips);
         }
 
         // Poly buses label the midpoint with "xN" so the bundle size is visible. This layer paints behind the cards, so

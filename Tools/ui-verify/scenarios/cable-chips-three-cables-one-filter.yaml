@@ -1,0 +1,50 @@
+# With "Show curves on cables" on, three LFO cables into one Filter each show their own curve chip: none hides under a
+# neighbouring cable's amount knob or chip.
+#
+# What a user does:
+#   1. With "Show curves on cables" on, opens a project whose LFO already modulates the Filter's Cutoff.
+#   2. Adds the same LFO as a source of Resonance and of Drive: three cables from one output into one Filter.
+#   3. Sees three curve chips, each beside its own cable's knob, and clicks one: its curve box opens.
+motion: true
+pop_check: {undo: false}
+record: true
+save_project: fro2968-three-cables
+settings:
+  showCurvesOnCables: true
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: Resonance}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - expect: {id: "Resonance modulation, 1 source", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  - click: {id: Drive}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - key: {keys: return}
+  - expect: {id: "Drive modulation, 1 source", exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: three-chips-visible}
+  - screenshot: {id: window, name: three-chips}
+  - click: {id: window, x: 757, y: 502}
+  - wait: {}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - mark: {check: 2, name: upper-chip-opens-its-curve}
