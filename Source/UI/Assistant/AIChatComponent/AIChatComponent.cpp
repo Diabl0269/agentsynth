@@ -18,7 +18,7 @@
 #include "ThinkingDots.h"
 #include "UI/Assistant/AccountSignIn.h"
 #include "UI/Assistant/ChatPalette.h"
-#include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -38,6 +38,7 @@ double AIChatComponent::waitingDotHalfCycleMs() { return SpinnerDot::halfCycleMs
 AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::ApplicationProperties& props)
     : aiService(service)
     , appProperties(props) {
+    outline_ = std::make_unique<synth::ui::FocusRegionOutlineFade>(*this);
     // Made before anything that lays the panel out.
     upsellButton = std::make_unique<synth::ui::TextLinkButton>("Upgrade to Pro", juce::Justification::centredLeft,
                                                                synth::ui::TextLinkRole::Link);
@@ -567,7 +568,7 @@ juce::Rectangle<int> AIChatComponent::titleLineBounds() const {
 
 // Focus-region outline (Source/UI/Layout/FocusRegion.h) -- see the paintOverChildren declaration's
 // comment in the header for why this can't just be tacked onto the end of paint() above.
-void AIChatComponent::paintOverChildren(juce::Graphics& g) { synth::ui::paintFocusRegionOutline(*this, g); }
+void AIChatComponent::paintOverChildren(juce::Graphics& g) { outline_->paint(g); }
 
 juce::String AIChatComponent::formatResponseTime(int ms) {
     if (ms < 0)

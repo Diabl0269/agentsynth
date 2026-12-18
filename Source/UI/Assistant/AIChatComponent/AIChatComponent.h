@@ -26,6 +26,7 @@ class PaneKeys;
 class TextLinkButton;
 class IconButton;
 class PopoverSlot;
+class FocusRegionOutlineFade;
 class KnowledgeCard;
 class KnowledgeSwitch;
 } // namespace synth::ui
@@ -90,8 +91,7 @@ public:
     void lookAndFeelChanged() override;
     void visibilityChanged() override;
     void parentHierarchyChanged() override { applyChatColours(); }
-    // Focus-region outline (Source/UI/Layout/FocusRegion.h), drawn OVER children (they tile wall to wall).
-    void paintOverChildren(juce::Graphics& g) override;
+    void paintOverChildren(juce::Graphics& g) override; // the focus outline, over children
 
     // Escape cancels an in-flight request. Reached by bubbling: while waiting, the read-only
     // inputField holds focus and does not consume Escape, so the press walks up to us.
@@ -456,8 +456,7 @@ private:
 
     // Non-owning pointer to the "AI is thinking..." label in messageList; null when not waiting.
     juce::Label* waitingStatusLabel = nullptr;
-    // The pulsing dot beside that label, inside the message list (the one in the input row stays). Same lifetime and
-    // null rules as the label; waitingFade_ eases both in the first time a wait starts, and is dropped before they go.
+    // The pulsing dot beside it (the one in the input row stays); same null rules; waitingFade_ eases both in.
     ThinkingDots* waitingSpinner = nullptr;
     std::unique_ptr<synth::ui::FadeVisibility> waitingFade_;
     bool waitingRowShown_ = false;
@@ -521,6 +520,7 @@ private:
     // The greeting a new chat shows while it has no message (ChatEmptyState.h); built with the panel.
     std::unique_ptr<ChatEmptyState> emptyState;
     std::unique_ptr<synth::ui::FadeVisibility> emptyFade_;
+    std::unique_ptr<synth::ui::FocusRegionOutlineFade> outline_;
     // The history list while it is open; the History button stays lit for as long as it is.
     std::unique_ptr<synth::ui::PopoverSlot> historySlot_;
     // The usage card while it is open, opened from the title bar's usage widget (AIChatComponentUsage.cpp).

@@ -28,7 +28,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "make the slow filter sweep wobble"}
   # The adds and the removal are slowed: at real speed the recorder samples a chip fade too coarsely to judge.
@@ -41,7 +41,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "fewer strings please"}
   - glide: {name: second-row, frames: 40, do: {click: {id: aiWordReplyAdd}}}
@@ -52,7 +52,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "start with a drum intro"}
   - glide: {name: third-chip, frames: 40, do: {click: {id: aiWordReplyAdd}}}
@@ -66,7 +66,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "keep the bass dry and short"}
   - click: {id: aiWordReplyAdd}
@@ -76,7 +76,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "add a second chorus"}
   - click: {id: aiWordReplyAdd}
@@ -86,7 +86,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "end on a long pad"}
   - click: {id: aiWordReplyAdd, instant: "the +n count changes its digit"}
