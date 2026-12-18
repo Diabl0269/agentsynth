@@ -10,13 +10,13 @@ struct Theme;
 namespace synth::ui {
 
 // The one chip a module card's header icons share (Dual I/O, Show Scope, Mute, Bypass, Delete): an 18 px rounded square
-// that eases from a surface fill with a border to a solid accent fill while on. Its component is bigger than the chip,
-// so the focus ring has permanent room around it (ring outer edge = chip + kFocusFillGap + the ring's stroke): the lit
-// fill never steps in when a click gives the chip focus, and the glyph stays centred.
+// that eases from a surface fill with a border to a solid accent fill while on. The focus ring is the chip's own edge
+// (no gap while unlit) and a lit fill steps in from it, the app's rule for filled controls; the glyph stays centred.
+// The component is bigger than the chip only so the hit area and the tooltip have room.
 inline constexpr float kCardChipCorner = 4.0f;
 inline constexpr float kCardChipGlyphInset = 3.0f; ///< The glyph area is the chip reduced by this on every side.
 inline constexpr int kCardChipSide = 18;           ///< The chip's side, in card pixels.
-inline constexpr int kCardChipRoom = 5;            ///< Clear band around the chip inside its component, for the ring.
+inline constexpr int kCardChipRoom = 5; ///< Band around the chip inside its component: hit area and tooltip anchor.
 inline constexpr int kCardChipComponentSide = kCardChipSide + 2 * kCardChipRoom;
 inline constexpr int kCardChipHitSide = 22; ///< The clickable square around the chip's centre (one header slot).
 
@@ -26,11 +26,13 @@ juce::Rectangle<float> cardChipIn(juce::Rectangle<int> bounds);
 /** The ink on a chip at `amounts`: muted at rest, primary on hover, the page colour on the accent fill. */
 juce::Colour cardChipInk(const synth::theme::Theme& theme, const ButtonStateEase::Amounts& amounts);
 
-/** Paints the chip's fill and border in `chip`, eased by `amounts`. */
-void paintCardChipSurface(juce::Graphics& g, const synth::theme::Theme& theme, const ButtonStateEase::Amounts& amounts,
+/** Paints the chip's fill and border in `chip`, eased by `amounts`; while `comp` shows its focus ring the accent fill
+ *  steps in from the ring (focusSteppedFill) and the surface shows as a band between them. */
+void paintCardChipSurface(juce::Graphics& g, const juce::Component& comp, const ButtonStateEase::Amounts& amounts,
                           juce::Rectangle<float> chip, float alpha = 1.0f);
 
-/** The focus ring standing off `chip` (only while `comp` shows its ring), clear of the lit fill. */
+/** The focus ring on `chip`'s own edge, inside its box (only while `comp` shows its ring): no gap while unlit, the lit
+ *  fill steps in from it. The ring never reaches past the chip, so it stays clear of the card's border. */
 void paintCardChipRing(juce::Graphics& g, const juce::Component& comp, juce::Rectangle<float> chip);
 
 /** What a DrawableButton marked with kCardChipProperty paints: the chip surface and ring; its glyph is the button's
@@ -55,7 +57,7 @@ void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon,
  * centred on the slot and on the header's 24 px band. */
 juce::Rectangle<int> cardHeaderChipBounds(int cardWidth, int slot);
 
-/** A chip component: clicks land only in its slot (kCardChipHitSide square), not in the ring room. Sets
+/** A chip component: clicks land only in its slot (kCardChipHitSide square), not in the band around the chip. Sets
  *  kCardChipProperty so a DrawableButton paints as the chip. */
 template <typename ButtonBase>
 class CardChipButton : public ButtonBase {
