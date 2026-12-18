@@ -581,7 +581,7 @@ keeps its own order, which is not saved and adds no undo step. The cursor is alw
 These keys belong to the focused control, so they are documented here and not rebindable actions
 ([accessibility](../development/accessibility.md#the-rule)). Thin sliders hug the bottom edge (Morph X) and the left edge
 (Morph Y), 10 px thick with the thumb at the cursor; a press, drag or arrow key sets that one coordinate, through the
-cursor's callbacks. The right edge is left empty (the plot is symmetric left and right) for a future third axis. Beside each slider a thin bar shows the Morph knob's modulation, read-only; a cable never
+cursor's callbacks. The plot runs to the right edge, less a 6 px margin (`kPlotMargin`, room for the focus ring); the left and bottom keep the sliders' room (`stripReach`). A dot and the cursor travel only the `getTravelArea()` (the plot less `kDotInset`, 12 px), so a dot with its selected ring and its keyboard stop's ring stays inside the plot's border at 0 and 1; `toPixels`/`toMap`, the sliders, the grid and the keys all use that area. A map as tall as it is wide has an exactly square plot (`MorphMap::squareHeightFor`). Beside each slider a thin bar shows the Morph knob's modulation, read-only; a cable never
 lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
 `stripAnchor`). Tab order: the map, each
 dot, the cursor, the X slider, the Y slider.

@@ -119,8 +119,8 @@ TEST_F(ModuleComponentTest, MorphMapIsShownByDefaultWithSeveralShapesBesideTheMo
     EXPECT_TRUE(rig.knobShown("Morph X")) << "the knobs show with the map: its sliders never stand in for them";
     EXPECT_TRUE(rig.knobShown("Morph Y"));
     EXPECT_TRUE(rig.card->getLocalBounds().contains(rig.map().getBounds()));
-    EXPECT_EQ(rig.map().getWidth(), 252);
-    EXPECT_EQ(rig.map().getHeight(), 159);
+    EXPECT_GT(rig.map().getWidth(), 252) << "the map takes the card's whole content width, not a fixed 252";
+    EXPECT_EQ(rig.map().getHeight(), MorphShapesCard::defaultMapHeight());
 }
 
 TEST_F(ModuleComponentTest, MorphMapIsHiddenByDefaultWithOneShapeAndTheKnobsShow) {

@@ -15,14 +15,16 @@
 
 namespace synth::ui {
 
+static_assert(MorphMap::kDotInset >= 11.0f &&
+                  MorphMap::kDotInset >= MorphMap::kDotRadius + MorphMap::kDotRingGap + 1.0f,
+              "a dot's selected ring and its keyboard stop's ring must fit inside the plot's border");
+
 namespace {
 constexpr float kHitRadius = 10.0f;
 constexpr float kStripGap = 6.0f;
 constexpr float kBarGap = 2.0f;
 constexpr float kDotGap = 2.0f;
 constexpr float kEdgeMargin = 1.0f;
-// A margin above the plot; the sides and the bottom take stripReach().
-constexpr float kTopInset = 10.0f;
 constexpr float kMapMin = 0.0f;
 constexpr float kMapMax = 1.0f;
 } // namespace
@@ -62,22 +64,28 @@ float MorphMap::stripReach() const {
     return kStripGap + (float)kStripThickness + kBarGap + kModBarThickness + kDotGap + kStripMenuRoom + kEdgeMargin;
 }
 
-/** The plot is inset so a dot or the cursor at 0 or 1 is not clipped and the sliders sit outside it. The left and
-    right insets are equal (the right edge is kept free for a third axis, so a right-hand slider can join without
-    moving the plot) and the bottom one holds the bottom slider. */
+/** The plot is the bordered square the focus ring frames. The left and the bottom keep room for the sliders, their
+    modulation bars and menu points (`stripReach`); the top and the right take only `kPlotMargin`, enough for the ring.
+    Because the two margins are equal, a map as tall as it is wide has an exactly square plot. */
 juce::Rectangle<float> MorphMap::getPlotArea() const {
-    const float reach = stripReach();
     return getLocalBounds()
         .toFloat()
-        .withTrimmedLeft(reach)
-        .withTrimmedRight(reach)
-        .withTrimmedTop(kTopInset)
-        .withTrimmedBottom(reach);
+        .withTrimmedLeft(stripReach())
+        .withTrimmedRight(kPlotMargin)
+        .withTrimmedTop(kPlotMargin)
+        .withTrimmedBottom(stripReach());
 }
 
-juce::Point<float> MorphMap::toPixels(float x, float y) const { return morphplot::toPixels(getPlotArea(), {x, y}); }
+/** Where a dot or the cursor can go: the plot less `kDotInset`, so a dot, its selected ring and the cursor at 0 or 1
+    lie wholly inside the border. The sliders and the grid span the same rectangle, so a thumb sits level with its dot.
+ */
+juce::Rectangle<float> MorphMap::getTravelArea() const { return getPlotArea().reduced(kDotInset); }
 
-juce::Point<float> MorphMap::toMap(juce::Point<float> pixels) const { return morphplot::toUnit(getPlotArea(), pixels); }
+juce::Point<float> MorphMap::toPixels(float x, float y) const { return morphplot::toPixels(getTravelArea(), {x, y}); }
+
+juce::Point<float> MorphMap::toMap(juce::Point<float> pixels) const {
+    return morphplot::toUnit(getTravelArea(), pixels);
+}
 
 juce::Point<float> MorphMap::getDotCentre(int index) const {
     if (index < 0 || index >= (int)dots_.size())
@@ -243,11 +251,12 @@ void MorphMap::resized() {
 
 juce::Rectangle<float> MorphMap::getStripBounds(Axis axis) const {
     const auto plot = getPlotArea();
+    const auto travel = getTravelArea();
     constexpr float kT = (float)kStripThickness;
     if (axis == Axis::X)
-        return {plot.getX(), plot.getBottom() + kStripGap, plot.getWidth(), kT};
+        return {travel.getX(), plot.getBottom() + kStripGap, travel.getWidth(), kT};
     if (axis == Axis::Y)
-        return {plot.getX() - kStripGap - kT, plot.getY(), kT, plot.getHeight()};
+        return {plot.getX() - kStripGap - kT, travel.getY(), kT, travel.getHeight()};
     return {};
 }
 
@@ -358,6 +367,8 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
             showDotMenu(dot);
         } else if (const Axis strip = stripAt(e.position); strip != Axis::None && cursorVisible_) {
             showStripMenu(strip);
+        } else if (!onCursor && extendMenu) {
+            showBackgroundMenu();
         }
         return;
     }
