@@ -17,31 +17,41 @@ juce::Colour cardChipInk(const synth::theme::Theme& theme, const ButtonStateEase
     });
 }
 
-void paintCardChipSurface(juce::Graphics& g, const synth::theme::Theme& theme, const ButtonStateEase::Amounts& amounts,
+void paintCardChipSurface(juce::Graphics& g, const juce::Component& comp, const ButtonStateEase::Amounts& amounts,
                           juce::Rectangle<float> chip, float alpha) {
+    const auto& theme = synth::theme::themeOf(comp);
     const auto& colors = theme.colors;
-    const auto blend = [&](auto colourFor) { return ButtonStateEase::blend(amounts, colourFor); };
+    // While the ring shows, the lit fill steps in from it (focusSteppedFill) and the unlit surface shows as a band
+    // between them: the ring is the chip's own edge, so a fill to the edge would hide it.
+    const bool stepped = showsFocusFillStep(comp);
+    auto surfaceAmounts = amounts;
+    if (stepped)
+        surfaceAmounts.on = 0.0f;
     // A chip with its own surface, so the icon reads over a picture's curve and grid behind it.
-    g.setColour(blend([&](bool on, bool hot, bool pressed) {
+    g.setColour(ButtonStateEase::blend(surfaceAmounts, [&](bool on, bool hot, bool pressed) {
                     return on ? colors.accent : colors.surface.withAlpha(0.92f).brighter(hot || pressed ? 0.12f : 0.0f);
                 }).withMultipliedAlpha(alpha));
     g.fillRoundedRectangle(chip, kCardChipCorner);
-    g.setColour(
-        blend([&](bool on, bool, bool) { return on ? colors.accent : colors.border; }).withMultipliedAlpha(alpha));
+    g.setColour(ButtonStateEase::blend(surfaceAmounts, [&](bool on, bool, bool) {
+                    return on ? colors.accent : colors.border;
+                }).withMultipliedAlpha(alpha));
     g.drawRoundedRectangle(chip, kCardChipCorner, 1.0f);
+    if (stepped && amounts.on > 0.0f) {
+        const auto fill = focusSteppedFill(comp, theme, chip, chip, amounts.on);
+        const float corner = juce::jmax(1.5f, kCardChipCorner - (chip.getWidth() - fill.getWidth()) * 0.5f);
+        g.setColour(colors.accent.withMultipliedAlpha(alpha * amounts.on));
+        g.fillRoundedRectangle(fill, corner);
+    }
 }
 
 void paintCardChipRing(juce::Graphics& g, const juce::Component& comp, juce::Rectangle<float> chip) {
-    const auto& theme = synth::theme::themeOf(comp);
-    const float reach = kFocusFillGap + focusRingThickness(theme);
-    paintFocusRing(g, chip.expanded(reach), comp, kCardChipCorner + reach);
+    paintFocusRing(g, chip, comp, kCardChipCorner);
 }
 
 void paintCardChipButton(juce::Graphics& g, juce::DrawableButton& button, bool highlighted, bool down) {
-    const auto& theme = synth::theme::themeOf(button);
     const bool enabled = button.isEnabled();
     const auto amounts = ButtonStateEase::update(button, enabled && (highlighted || down), enabled && down);
-    paintCardChipSurface(g, theme, amounts, cardChipIn(button.getLocalBounds()), enabled ? 1.0f : 0.5f);
+    paintCardChipSurface(g, button, amounts, cardChipIn(button.getLocalBounds()), enabled ? 1.0f : 0.5f);
     paintCardChipRing(g, button, cardChipIn(button.getLocalBounds()));
 }
 

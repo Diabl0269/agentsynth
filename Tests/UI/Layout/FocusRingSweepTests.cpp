@@ -44,6 +44,7 @@
 #include "KeyboardSweepShell.h"
 #include "TogglePillInk.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRegion.h"
@@ -402,7 +403,11 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
         standOffOutside =
             standOffOutside && std::abs((float)inset + want + synth::ui::kFocusFillGap) <= kStandOffTolerance;
     }
-    if (!flush && !standOff && !standOffOutside)
+    // A card chip's ring is the chip's own edge, inside the larger component by its room (CardChipPaint.h).
+    bool onChipEdge = stop.getProperties()[synth::ui::kCardChipProperty];
+    for (const int inset : insets)
+        onChipEdge = onChipEdge && std::abs(inset - synth::ui::kCardChipRoom) <= 1;
+    if (!flush && !standOff && !standOffOutside && !onChipEdge)
         f.add(surface, name, "its ring is not flush with the control or at the shared gap", numbers);
 
     if (std::abs(insets[0] - insets[2]) > 1 || std::abs(insets[1] - insets[3]) > 1)

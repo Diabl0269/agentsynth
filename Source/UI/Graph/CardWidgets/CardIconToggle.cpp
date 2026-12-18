@@ -33,9 +33,15 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
     // the chip, so the ring stands off the chip in its own room and a lit fill never changes size with focus.
     const auto amounts = ButtonStateEase::update(*this, highlighted, down);
     const auto chip = cardChipIn(getLocalBounds());
-    paintCardChipSurface(g, theme, amounts, chip);
+    paintCardChipSurface(g, *this, amounts, chip);
     const auto ink = cardChipInk(theme, amounts);
-    const auto glyphArea = chip.reduced(kCardChipGlyphInset);
+    auto glyphArea = chip.reduced(kCardChipGlyphInset);
+    if (showsFocusFillStep(*this)) {
+        // The ring and a lit fill's step-in take room from the chip: the glyph keeps clear of both, centred.
+        const float ring = focusRingThickness(theme);
+        const float clear = juce::jmax(ring + 1.0f, (ring + kFocusFillGap) * amounts.on + 1.0f);
+        glyphArea = glyphArea.getIntersection(chip.reduced(clear));
+    }
     if (glyph_ == Glyph::response)
         paintResponseGlyph(g, glyphArea, ink);
     else if (glyph_ == Glyph::spectrum)

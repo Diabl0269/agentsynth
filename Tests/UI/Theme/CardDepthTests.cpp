@@ -438,6 +438,43 @@ std::vector<ChipRef> headerChips(ModuleComponent& card) {
 
 using namespace chipsweep;
 
+namespace {
+// A lit chip's accent fill in `image`, inside `chip`: it reaches the chip's edge while unfocused, and while focused the
+// ring is the edge and the fill steps in from it by the ring's stroke plus kFocusFillGap, the same on every side.
+void expectLitFillSteps(const juce::Image& image, juce::Rectangle<int> chip, const synth::theme::Theme& theme,
+                        bool focused) {
+    const float ring = synth::ui::focusRingThickness(theme);
+    const auto accent = theme.colors.accent;
+    // The ring's own band is left out of the measure, so only the fill (the accent again) is found.
+    const int edge = (int)std::ceil(ring); // where the search starts: the fill reaches at least that far in
+    const auto inside = chip.reduced(edge);
+    const auto fill =
+        boxOf(image, inside, [&](int x, int y) { return channelDiff(image.getPixelAt(x, y), accent) <= 6; });
+    ASSERT_FALSE(fill.isEmpty()) << "a lit chip shows its fill";
+    const int left = fill.getX() - chip.getX();
+    const int top = fill.getY() - chip.getY();
+    const int right = chip.getRight() - fill.getRight();
+    const int bottom = chip.getBottom() - fill.getBottom();
+    if (focused) {
+        const int step = (int)(ring + synth::ui::kFocusFillGap);
+        for (const int side : {left, top, right, bottom})
+            EXPECT_GE(side, step) << "the lit fill steps in from the ring";
+        EXPECT_LE(std::abs(left - right), 1) << "the stepped fill stays centred";
+        EXPECT_LE(std::abs(top - bottom), 1);
+        // The ring itself is the chip's edge, in the accent.
+        EXPECT_LE(channelDiff(image.getPixelAt(chip.getX(), chip.getCentreY()), accent), 6)
+            << "the ring on the left edge";
+        EXPECT_LE(channelDiff(image.getPixelAt(chip.getCentreX(), chip.getY()), accent), 6)
+            << "the ring on the top edge";
+    } else {
+        EXPECT_LE(left, edge) << "an unfocused lit fill reaches the edge";
+        EXPECT_LE(top, edge);
+        EXPECT_LE(right, edge);
+        EXPECT_LE(bottom, edge);
+    }
+}
+} // namespace
+
 // Rich adds no light row along the top of a card (the stray white line), in any theme, as the card itself paints it.
 TEST(CardHeaderChipSweepTest, RichAddsNoLightRowAlongACardsTop) {
     const AnimationsOff animationsOff;
@@ -466,8 +503,8 @@ TEST(CardHeaderChipSweepTest, RichAddsNoLightRowAlongACardsTop) {
     }
 }
 
-// Every header chip is the same painted square centred on the header, its glyph centred and clear of its border, and a
-// lit fill is one box with or without focus.
+// Every header chip is the same painted square centred on the header (focused or not: the ring is its own edge), its
+// glyph centred and clear of its border, and a lit fill that reaches the edge, stepping in from the ring while focused.
 TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTheme) {
     const AnimationsOff animationsOff;
     int checked = 0;
@@ -498,8 +535,6 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                     const auto baseline = render(*card);
                     chip.button->setVisible(true);
                     const auto area = chip.button->getBounds();
-                    juce::Rectangle<int> litBox;
-                    juce::Rectangle<int> unfocusedFill;
                     for (const auto state :
                          {State::Unlit, State::Lit, State::Hover, State::ClickFocused, State::KeyFocused}) {
                         SCOPED_TRACE(name(state));
@@ -512,13 +547,15 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                         const auto changed = [&](int x, int y) {
                             return channelDiff(image.getPixelAt(x, y), baseline.getPixelAt(x, y)) > 3;
                         };
-                        // The painted chip: everything it changes, less the ring (which stands outside the box
-                        // reach of the chip by at least the focus gap).
+                        // The painted chip: everything it changes. The ring is the chip's own edge, so a focused chip
+                        // is the same 18 px square as an unfocused one.
+                        // (a click that runs the chip's action, Bypass, repaints the card around it, so only the chip's
+                        // own square and its edge are read)
                         const auto reach =
                             area.withSizeKeepingCentre(synth::ui::kCardChipSide + 2, synth::ui::kCardChipSide + 2);
-                        const auto box = boxOf(image, focused ? reach : area, changed);
+                        const auto box = boxOf(image, reach, changed);
                         ASSERT_FALSE(box.isEmpty());
-                        if (!focused) {
+                        {
                             EXPECT_GE(box.getWidth(), synth::ui::kCardChipSide - 1);
                             EXPECT_LE(box.getWidth(), synth::ui::kCardChipSide + 2) << "the chip is one 18 px square";
                             EXPECT_GE(box.getHeight(), synth::ui::kCardChipSide - 1);
@@ -547,22 +584,13 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                             EXPECT_LE(glyph.getBottom(), box.getBottom() - 2);
                             EXPECT_GT(glyph.getY(), kBodyTop + 1) << "glyph clear of the card's top edge";
                         }
-                        // The lit fill is one box, focused or not.
+                        // A lit fill reaches the chip's edge; with the ring it steps in from it (the ring is the edge).
                         if (chip.button->getClickingTogglesState() &&
                             (state == State::Lit || state == State::ClickFocused || state == State::KeyFocused)) {
-                            const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
-                            const auto fillColour = dominantColour(image, chipBox.reduced(2));
-                            const auto fillBox = boxOf(image, chipBox, [&](int x, int y) {
-                                return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
-                            });
-                            if (state == State::Lit)
-                                unfocusedFill = fillBox;
-                            else {
-                                EXPECT_EQ(fillBox, unfocusedFill) << "the lit fill does not change size with focus";
-                                // The ring is there and stands clear of the fill.
+                            expectLitFillSteps(image, synth::ui::cardChipIn(area).toNearestInt(), theme, focused);
+                            if (focused)
                                 EXPECT_TRUE(chip.button->hasKeyboardFocus(false) ||
                                             synth::ui::showsFocusRing(*chip.button));
-                            }
                         }
                         ++checked;
                     }
@@ -589,10 +617,10 @@ TEST(CardHeaderChipSweepTest, TheDualIOGlyphReportsItsViewBox) {
     EXPECT_NEAR(bounds.getHeight(), 24.0f, 0.01f);
 }
 
-// The chips laid over a picture (the Filter's Show Response and Show Spectrum, the Parametric EQ's Show Spectrum and
-// Open EQ Window) keep the painted 18 px square, and a lit fill is one box with or without focus: the ring has room of
-// its own instead of the fill stepping in from it.
-TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
+// The chips laid over a picture's row (the Filter's Show Response and Show Spectrum, the Parametric EQ's Show Spectrum
+// and Open EQ Window) are the same chip: the painted 18 px square, and a lit fill that steps in from the ring while
+// focused, in every theme.
+TEST(CardHeaderChipSweepTest, APictureChipsLitFillStepsInFromItsRingWhileFocused) {
     const AnimationsOff animationsOff;
     int checked = 0;
     for (const auto& base : synth::theme::builtInThemes())
@@ -617,7 +645,7 @@ TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
                         nullptr; // a click would fold the picture or open a window; only painting is measured
                     SCOPED_TRACE(toggle->getTitle());
                     const auto area = toggle->getBounds();
-                    EXPECT_EQ(area.getWidth(), synth::ui::kCardChipComponentSide) << "ring room around the chip";
+                    EXPECT_EQ(area.getWidth(), synth::ui::kCardChipComponentSide);
                     for (const auto state : {State::Lit, State::ClickFocused, State::KeyFocused}) {
                         SCOPED_TRACE(name(state));
                         rest(*toggle);
@@ -625,28 +653,8 @@ TEST(CardHeaderChipSweepTest, APictureChipsLitFillIsTheSameBoxFocusedOrNot) {
                         toggle->setToggleState(true, juce::dontSendNotification);
                         render(*card); // the first paint registers the easers; the next reads them settled
                         synth::ui::ButtonStateEase::stepAllForTest(1.0f);
-                        const auto image = render(*card);
-                        const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
-                        const auto fillColour = dominantColour(image, chipBox.reduced(2));
-                        const auto isFill = [&](int x, int y) {
-                            return channelDiff(image.getPixelAt(x, y), fillColour) <= 6;
-                        };
-                        // The fill reaches the middle of every side of the chip, with or without focus (a fill stepping
-                        // in from the ring would leave them).
-                        EXPECT_TRUE(isFill(chipBox.getX() + 1, chipBox.getCentreY())) << "left edge";
-                        EXPECT_TRUE(isFill(chipBox.getRight() - 2, chipBox.getCentreY())) << "right edge";
-                        EXPECT_TRUE(isFill(chipBox.getCentreX(), chipBox.getY() + 1)) << "top edge";
-                        EXPECT_TRUE(isFill(chipBox.getCentreX(), chipBox.getBottom() - 2)) << "bottom edge";
-                        // The band along the chip's edge, clear of the glyph, so the count is the fill's reach alone.
-                        const auto edgeBand = [&](int x, int y) {
-                            return std::max(std::abs(x - chipBox.getCentreX()), std::abs(y - chipBox.getCentreY())) >=
-                                   7;
-                        };
-                        int covered = 0;
-                        for (int y = chipBox.getY() - 1; y <= chipBox.getBottom(); ++y)
-                            for (int x = chipBox.getX() - 1; x <= chipBox.getRight(); ++x)
-                                covered += (isFill(x, y) && edgeBand(x, y)) ? 1 : 0;
-                        EXPECT_GE(covered, 70) << "a lit chip is a filled square";
+                        expectLitFillSteps(render(*card), synth::ui::cardChipIn(area).toNearestInt(), theme,
+                                           state != State::Lit);
                         ++checked;
                     }
                     rest(*toggle);
@@ -721,6 +729,74 @@ TEST(CardHeaderChipSweepTest, ChipsTrashAndJacksStandClearOfTheCardOutline) {
             card->setLookAndFeel(nullptr);
         }
     EXPECT_GE(checked, 40);
+}
+
+// The focused chip's painted ring (measured in the rendered card, not computed) stands at least 1 px clear of the
+// card's border on all four sides and is the chip's own edge: no gap outside the chip, in every built-in theme, Soft
+// and Rich, selected and not, unlit and lit, focused by click and by key. Regression test for FRO2856: the ring
+// stood 3.5 px outside the chip and ran into the selected card's border.
+TEST(CardHeaderChipSweepTest, AFocusedChipsRingIsItsOwnEdgeAndClearOfTheCardBorderInEveryThemeAndSelection) {
+    const AnimationsOff animationsOff;
+    int checked = 0;
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto level : {DepthLevel::Soft, DepthLevel::Rich})
+            for (const bool selected : {false, true}) {
+                const auto theme = themeAt(base, level);
+                SCOPED_TRACE(base.id.toStdString() + (level == DepthLevel::Rich ? " Rich" : " Soft") +
+                             (selected ? " selected" : " unselected"));
+                synth::theme::AppLookAndFeel lf;
+                lf.applyTheme(theme);
+                ChipCard chipCard("Oscillator");
+                auto* card = &chipCard.card;
+                card->setLookAndFeel(&lf);
+                if (selected)
+                    chipCard.editor.setSelectedNodes({juce::AudioProcessorGraph::NodeID(1)});
+                Window window(*card);
+                const auto body = synth::ui::cardBodyRect(card->getLocalBounds().toFloat());
+                const auto chips = headerChips(*card);
+                for (const auto& chip : chips)
+                    chip.button->onClick = nullptr;
+                for (const auto& chip : chips) {
+                    SCOPED_TRACE(chip.label);
+                    rest(*chip.button);
+                    chip.button->setVisible(false);
+                    const auto baseline = render(*card);
+                    chip.button->setVisible(true);
+                    const auto area = chip.button->getBounds();
+                    for (const auto state : {State::ClickFocused, State::KeyFocused}) {
+                        SCOPED_TRACE(name(state));
+                        rest(*chip.button);
+                        drive(*chip.button, state, window, chip.clickable);
+                        const auto image = render(*card);
+                        const auto reach =
+                            area.withSizeKeepingCentre(synth::ui::kCardChipSide + 2, synth::ui::kCardChipSide + 2);
+                        const auto box = boxOf(image, reach, [&](int x, int y) {
+                            return channelDiff(image.getPixelAt(x, y), baseline.getPixelAt(x, y)) > 3;
+                        });
+                        ASSERT_FALSE(box.isEmpty());
+                        const auto chipBox = synth::ui::cardChipIn(area).toNearestInt();
+                        // The ring is the chip's edge: nothing is painted outside the chip's square.
+                        EXPECT_GE(box.getX(), chipBox.getX() - 1);
+                        EXPECT_GE(box.getY(), chipBox.getY() - 1);
+                        EXPECT_LE(box.getRight(), chipBox.getRight() + 1);
+                        EXPECT_LE(box.getBottom(), chipBox.getBottom() + 1);
+                        EXPECT_LE(
+                            channelDiff(image.getPixelAt(chipBox.getX(), chipBox.getCentreY()), theme.colors.accent), 6)
+                            << "the ring stands on the chip's own edge";
+                        // The painted ring is within the chip's square (above), which stands at least 1 px clear of the
+                        // card's 1.5 px border on every side, the Delete corner included.
+                        EXPECT_GE(shallowestDepth(chipBox.toFloat(), synth::ui::kCardChipCorner, body,
+                                                  theme.metrics.cornerRadius) -
+                                      0.75f,
+                                  1.0f)
+                            << "the ring runs into the card's border";
+                        ++checked;
+                    }
+                    rest(*chip.button);
+                }
+                card->setLookAndFeel(nullptr);
+            }
+    EXPECT_GE(checked, 150);
 }
 
 // A selected card draws one outline: just inside it (where an inner ring once ran) the pixels are the unselected
