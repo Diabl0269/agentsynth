@@ -28,7 +28,7 @@ steps:
   - slow_motion: {factor: 1}
   - expect: {id: keyPicker, showing: true, within_ms: 3000}
   - wait: {settleMs: 600}
-  - mouseUp: {id: soundKeyFilter}
+  - mouseUp: {id: soundKeyFilter, instant: "the field's pressed look ends on release, as any button's does"}
   - wait: {settleMs: 800}
   - expect: {id: keyPicker, showing: true}
   - mark: {check: 1, name: picker-stays-open-after-release}

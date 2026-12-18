@@ -3,7 +3,7 @@
 #
 # What a keyboard user does:
 #   1. Shows the AI panel and Tabs to it. Down walks the usage widget, New Chat, History, Knowledge, Upgrade to Pro, the Use Knowledge switch,
-#      the message box, the new chat's three starters and Send in reading order, each with the focus ring; Escape goes back to the panel itself. One clip (before_s) shows
+#      the + beside the request field, the message box, the new chat's three starters and Send in reading order, each with the focus ring; Escape goes back to the panel itself. One clip (before_s) shows
 #      the whole walk and the Escape; the expects between the stops check each one.
 #   2. Shows the Mod Matrix and Tabs to it (canvas first). Down enters at Add modulation, Right steps to Flat sources.
 #   3. Opens the Controllers tab with Cmd+3 and Tabs to the MIDI Remote panel. Down walks Add controller and More;
@@ -42,6 +42,9 @@ steps:
   - expect: {id: aiKnowledgeSongSwitch, hasFocus: true}
   - key: {keys: down}
   - wait: {}
+  - expect: {id: aiAddContext, hasFocus: true}
+  - key: {keys: down}
+  - wait: {}
   - expect: {id: "Message to the AI assistant", hasFocus: true}
   - key: {keys: down}
   - wait: {}
@@ -58,7 +61,7 @@ steps:
   - key: {keys: escape}
   - wait: {}
   - expect: {id: AI assistant, hasFocus: true}
-  - mark: {check: 1, name: ai-down-walk, before_s: 22}  # about 26 frames of 0.8 s (12 Downs, Escape) plus the panel-focused frame before the first Down; the panel is opened earlier
+  - mark: {check: 1, name: ai-down-walk, before_s: 24}  # about 28 frames of 0.8 s (13 Downs, Escape) plus the panel-focused frame before the first Down; the panel is opened earlier
   - click: {id: toggleAiPanel}
   - wait: {}
   - click: {id: toggleModMatrix}

@@ -34,7 +34,8 @@ steps:
   - wait: {settleMs: 500}
   - expect: {id: aiAddContext, contains: {menuOpen: "true"}}
   - mark: {check: 3, name: plus-menu}
-  - key: {keys: up}
+  - key: {keys: down}
+  - key: {keys: down}
   - key: {keys: return}
   - expect: {id: aiPoint, contains: {active: "true"}, within_ms: 2000}
   - wait: {settleMs: 600}
