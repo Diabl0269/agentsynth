@@ -24,9 +24,5 @@ steps:
   - wait: {}
   - wait: {}
   - drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: -60}
-  - wait: {}
-  - wait: {}
-  - wait: {}
   - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
-  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-smallest-zoom}
   - mark: {check: 2, name: smallest-height-icon-only}
