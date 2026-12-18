@@ -454,7 +454,7 @@ shadow, so `PopoverBox::paint` applies the content's transform to the box's pain
 content is transformed; it also ignores the child-bounds change a transform raises, which would otherwise re-place the window
 around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A popover
 whose content does not grow keeps the 8 px rise. Tests: `PopupDismissPaths` (`APickerGrowsOutOfWhatOpenedItAndItsBoxBackgroundGrowsWithIt`,
-`APickerShrinksBackIntoItsOpenerOnEscapeAndLeavesOnce`).
+`APickerShrinksBackIntoItsOpenerOnEscapeAndLeavesOnce`). The Edit Layout bar and its glow take the same grow out of the card's top edge (230 ms in, 170 ms out, every close; `CardLayoutOnCardEditor::fadeTo`, `OnCardEditTab.*`).
 
 "Anchor" is the pointer: the window slides away from `Desktop::getMousePosition()` along the axis
 it sits furthest off it (`popup_motion::slideDirection`). A menu opened with its corner at the
