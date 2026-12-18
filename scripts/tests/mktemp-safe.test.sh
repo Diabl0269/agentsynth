@@ -37,7 +37,7 @@ mkdir -p "$WORK/Source"
 cp -R scripts "$WORK/scripts"
 
 for name in check-comment-provenance check-docs check-file-sizes check-fixed-waits check-function-sizes \
-    check-header-comments check-header-reach check-ui-caps; do
+    check-header-comments check-header-reach check-ui-caps check-block-loops; do
     args=()
     [ "$name" = check-ui-caps ] && args=("$WORK/Source")
     out="$(cd "$WORK" && bash "scripts/$name.sh" ${args[@]+"${args[@]}"} 2>&1)"

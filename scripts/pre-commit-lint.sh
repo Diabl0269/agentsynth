@@ -121,6 +121,15 @@ if ! bash "$repo_root/scripts/check-fixed-waits.sh"; then
     exit 1
 fi
 
+# --- Block-loop guard: whole tree. Any Tests/ edit can add a block loop that overruns a shorter signal.
+if ! bash "$repo_root/scripts/check-block-loops.sh"; then
+    echo "" >&2
+    echo "pre-commit: block-loop guard failed (see above)." >&2
+    echo "  Clamp the last block with min(kBlock, size - start) (docs/development/testing.md, \"Block loops\")." >&2
+    echo "  Bypass:   git commit --no-verify" >&2
+    exit 1
+fi
+
 # --- Docs guard: whole tree, same deal as the file-size guard above (FRO169). Only the docs/
 # filename convention is baselined -- a broken link, a stale docs/... mention, a stale §-section
 # reference or a docs/README.md map gap are all zero-tolerance and fail here unconditionally.
