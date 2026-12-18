@@ -344,7 +344,7 @@ void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
 void MixerColumnComponent::rebindControls() {
     panAttachment_.reset();
     fader_.unbind();
-    midiLearnableEntries_.clear();
+    clearMidiLearnableEntries();
 
     if (graph_ == nullptr)
         return;
@@ -401,7 +401,7 @@ void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, Chan
                          (muted      ? juce::String("on")
                           : byFolder ? "on, muted by folder " + mutedByFolder_
                                      : juce::String("off")));
-    muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(mutedByFolder_) : juce::String("Mute this channel"));
+    setControlTooltip(muteButton_, byFolder ? mutedByFolderTooltip(mutedByFolder_) : juce::String("Mute this channel"));
     if (byFolder)
         muteButton_.setColour(juce::TextButton::buttonOnColourId,
                               mutedByFolderColour(synth::theme::themeOf(*this).colors.trackMuteOn));
@@ -411,7 +411,7 @@ void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, Chan
         const bool soloed = strip->isSoloed();
         soloButton_.setToggleState(soloed, juce::dontSendNotification);
         soloButton_.setTitle(name + " solo, " + (soloed ? "on" : "off"));
-        soloButton_.setTooltip("Solo this channel");
+        setControlTooltip(soloButton_, "Solo this channel");
     }
 }
 
@@ -471,7 +471,7 @@ void MixerColumnComponent::unbindFromGraph() {
     // Every entry's `param` is a raw pointer into a graph node's parameter -- same
     // use-after-free-on-undo hazard as panAttachment_/fader_/sendList_ above
     // (Source/UI/CLAUDE.md's mixer-unbind invariant). Rebuilt by the next rebindControls().
-    midiLearnableEntries_.clear();
+    clearMidiLearnableEntries();
     muteButton_.onClick = nullptr;
     soloButton_.onClick = nullptr;
     meter_.peakProvider = nullptr;
