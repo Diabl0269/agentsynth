@@ -565,3 +565,31 @@ TEST(ShapedOutputRingTests, ALongBipolarMacrosKnobNameStillFitsItsCaptionBesideT
         EXPECT_LE((float)synth::ui::outputJackLabelBounds(centre, 1.0f).getRight(), (float)centre.x - 10.8f);
     }
 }
+
+// The ring is the only cue for a bent curve, on every modulator kind and on a Macros knob's own curve: no card grows or
+// moves a part to make room for it, and nothing is drawn beside a Macros knob's value.
+TEST(ShapedOutputRingTests, BendingACurveNeverChangesAnyModulatorCardsSizeOrItsKnobBounds) {
+    for (const char* type : kModulatorKinds) {
+        SCOPED_TRACE(type);
+        SourceRig rig(type);
+        ASSERT_NE(rig.card, nullptr);
+        const auto sizeBefore = rig.card->getBounds();
+        const auto jackBefore = rig.card->getPortCenter(0, false);
+        std::vector<juce::Rectangle<int>> partsBefore;
+        for (auto* child : rig.card->getChildren())
+            partsBefore.push_back(child->getBounds());
+
+        bendCable(rig, rig.atten);
+        if (auto* macros = dynamic_cast<MacroControlModule*>(rig.card->getModule()))
+            for (int i = 0; i < macros->getVisibleOutputPortCount(); ++i)
+                macros->setMacroCurve(i, synth::ModCurve::preset(synth::ModCurve::Preset::Exp));
+        settle(rig);
+        sizeModuleComponents(*rig.editor);
+
+        EXPECT_EQ(rig.card->getBounds(), sizeBefore) << "a bent curve resized the card";
+        EXPECT_EQ(rig.card->getPortCenter(0, false), jackBefore);
+        ASSERT_EQ(rig.card->getChildren().size(), (int)partsBefore.size()) << "a bent curve added a part to the card";
+        for (int i = 0; i < (int)partsBefore.size(); ++i)
+            EXPECT_EQ(rig.card->getChildren()[i]->getBounds(), partsBefore[(size_t)i]) << "part " << i << " moved";
+    }
+}
