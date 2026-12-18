@@ -196,6 +196,21 @@ line number: a new site fails, an entry whose site was converted is stale and fa
 site ignoring the baseline. The baseline entries are the remaining sites to convert; convert one by
 replacing the pump with a `waitUntil` on the state the next assertion reads.
 
+## Block loops
+
+A test that walks a signal with `start += kBlock` and copies or processes `kBlock` samples each step reads
+and writes past the end of the signal when its length is not a whole number of blocks. macOS shrugs it off;
+a Linux shard dies at exit with `double free or corruption` and a wall of "Leaked objects" lines that look
+like a leak. Clamp each step to `std::min(kBlock, size - start)` and process a view of that length, or use a
+length that is a whole number of blocks.
+
+`scripts/check-block-loops.sh` flags a `for` loop in `Tests/` whose step is `+= <name containing "block">`,
+whose condition does not stop a whole block short (`start + kBlock <= n`) and whose body uses the block size
+again without `min` / `jmin`. The baseline `scripts/block-loops-baseline.txt` is shrink-only: a new site
+fails, a clamped one is stale until `--update` drops it, and `--update` never adds an entry. The checker's
+tests are `scripts/tests/check-block-loops.test.sh`; it runs in the Lint job, the pre-commit hook and
+`ci-local.sh`.
+
 ## Known flaky patterns
 
 - **A test Rig whose `RemoteEngine` outlives its `AudioEngine`/graph segfaults at teardown if a MIDI
