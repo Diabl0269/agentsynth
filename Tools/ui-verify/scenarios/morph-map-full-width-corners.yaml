@@ -12,6 +12,9 @@ save_project: morph-map-full-width-corners
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}   # a Filter card at a known place
   - wait: {settleMs: 600}
+  - key: {keys: "cmd+-"}   # zoom out so the whole Filter card, map included, is in the window for the marked clips
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
   - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
@@ -226,6 +229,9 @@ steps:
   - wait: {settleMs: 900}
   - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
   - wait: {}
+  - key: {keys: "cmd+-"}   # one more zoom step so the taller square map fits in the window
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
   - mark: {check: 2, name: square-map}
   - screenshot: {id: "card:Filter", name: square-map-card}
   - screenshot: {id: morphMap, name: square-map-border}
