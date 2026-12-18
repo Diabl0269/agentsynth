@@ -56,6 +56,6 @@ steps:
   - click: {id: "macroCard:Oscillator 2", x: 262, y: 18}      # the card's open chevron
   - wait: {}
   - expect: {id: "macroCard:Oscillator 2", collapsed: false}
-  - expect: {id: "card:Channel Strip 2", bounds: {x: 1156, y: 347, w: 96, h: 156}}
-  - expect: {id: "macroCard:Macro", bounds: {x: 1294, y: 350, w: 95, h: 31}}   # slid right, same y (was 585, 350)
+  - expect: {id: "card:Channel Strip 2", bounds: {x: 1084, y: 347, w: 95, h: 156}}
+  - expect: {id: "macroCard:Macro", bounds: {x: 1221, y: 350, w: 95, h: 31}}   # slid right, same y (was 585, 350)
   - screenshot: {name: 2-opened-macro-slid-right-and-stayed-level}

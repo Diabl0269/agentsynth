@@ -18,7 +18,7 @@ steps:
   - slow_motion: {factor: 8}
   - hover: {id: stepGrid, x: 10, y: 140}
   - wait: {settleMs: 300}
-  - glide: {name: tip-appears, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 24}
+  - glide: {name: tip-appears, do: {hover: {id: stepGrid, x: 59, y: 80}}, frames: 24}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
   - expect: {id: tooltipWindow, contains: {tipText: "Bm7b5 (vii"}, within_ms: 4000}
   - expect: {id: tooltipWindow, contains: {tipText: "7). Click to choose a chord (Enter on the keyboard)"}}

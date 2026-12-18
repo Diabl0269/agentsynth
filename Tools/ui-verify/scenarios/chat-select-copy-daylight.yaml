@@ -31,6 +31,10 @@ steps:
   - wait: {settleMs: 600}
   - hover: {id: chatMessageText, x: 120, y: 12}
   - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the reply-to-words popover the drag opened closes"}
+  - wait: {settleMs: 300}
+  - click: {id: chatMessageText, x: 120, y: 12, instant: "the drag's selection is dropped and the keys go back to the message text (a drag now offers to reply to its words and moves the keys on)"}
+  - wait: {settleMs: 300}
   - key: {keys: cmd+a, instant: "selection highlight appears"}
   - expect: {id: chatMessageText, selectedText: "make a warm pad with a slow filter sweep"}
   - hover: {id: chatMessageText, x: 160, y: 24}

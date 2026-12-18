@@ -15,7 +15,7 @@ steps:
   - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
   - wait: {}
   - screenshot: {name: 1-bank-at-eight}
-  - click: {id: Controllers}
+  - click: {id: Controllers, instant: "the clicked card comes to the front where another card overlaps it"}
   # Eight to five keeps two rows of knobs (the card keeps its height); the step to four drops the second row.
   - key: {keys: down, target: Controllers}
   - key: {keys: down, target: Controllers}

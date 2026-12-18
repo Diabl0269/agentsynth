@@ -17,7 +17,7 @@ steps:
   - click: {id: "modMatrixPicker > Oscillator, Track"}
   - wait: {}
   - screenshot: {id: window, name: 1-before}
-  - click: {id: window, x: 175, y: 800}                         # empty space in the track header: it takes the keyboard
+  - click: {id: window, x: 226, y: 798}                         # empty space in the track header: it takes the keyboard
   - key: {keys: alt+c}
   - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
   - click: {id: "Favourite colour 7FD962"}               # the green favourite

@@ -2,7 +2,7 @@
 # play/stop).
 #
 # What a user does: with the timeline open, raises the top bar's key ring with Up, steps to the song Key field with Home
-# and nine Rights, and presses Space twice: no key picker opens either time (the key goes on to the transport). Return
+# and ten Rights, and presses Space twice: no key picker opens either time (the key goes on to the transport). Return
 # opens the key picker. The test-mode app has no audio device, so the transport never runs here: that half is pinned by
 # MenuFieldSpaceTest, which reads the engine's playing state.
 record: true
@@ -17,6 +17,7 @@ steps:
   - expect: {id: timelineTransportSongKey, showing: true, within_ms: 2000}
   - key: {keys: up, target: timelinePanel}
   - key: {keys: home, target: timelinePanel}
+  - key: {keys: right, target: timelinePanel}
   - key: {keys: right, target: timelinePanel}
   - key: {keys: right, target: timelinePanel}
   - key: {keys: right, target: timelinePanel}
