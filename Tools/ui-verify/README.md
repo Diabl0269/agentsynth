@@ -16,6 +16,13 @@ python3 Tools/ui-verify/examples/edge_scroll_drags.py  # each canvas drag held a
 Both take `--app <path to Agent Synth.app>`, `--out <dir>` and `--visible`. Each run starts its own app with `--automation 0`
 (a free port) and a fresh temporary settings directory, so it runs next to your own Agent Synth and next to other runs.
 
+## Loaded machines
+
+Many scenarios at once (`run-all.sh --jobs 8`, a nightly beside builds) answer slowly and show the pop watch too few frames.
+`runner_load.py` reads how contended the machine is (1 when idle) only when a check is about to fail: stall limits and
+`expect` waits grow by it, and a scenario that failed while the machine was loaded is run again, up to three runs. Nothing
+changes on an idle machine. Details: [`docs/development/test-mode.md`](../../docs/development/test-mode.md#a-loaded-machine).
+
 ## Idle CPU
 
 `idle_cpu.py` measures the % CPU Activity Monitor shows for an idle app (CPU seconds over a fixed window, repeated).
