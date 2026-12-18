@@ -349,7 +349,7 @@ The shared styles are in `Source/UI/Theme/ButtonStyles.h` (`synth::theme`); appl
 
 **The 3:1 border rule.** A chip's border reaches 3:1 (WCAG 1.4.11) against `bg0` **and** against whatever it sits on.
 On anything but the window background, pass that colour: `applyChipStyle(button, colours, {colours.surface})`.
-A translucent colour is taken as drawn over `bg0`.
+A translucent colour is taken as drawn over `bg0`. A footer toggle pill's off outline shares the floor: it is nudged to 3:1 against `surface` and `bg0` at paint time (a lit pill's rim mixes to the tick colour and is unchanged).
 
 ## Colour-code kinds
 

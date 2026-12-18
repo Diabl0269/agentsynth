@@ -8,9 +8,13 @@
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "UI/Graph/CardWidgets/CardTogglePill.h"
+#include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MinimapComponent.h"
 #include "UI/Graph/ModMatrixComponent.h"
+#include "UI/Layout/FocusRing.h"
+#include "UI/ModuleViews/MorphMap/MorphPlot.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ButtonStyles.h"
@@ -96,6 +100,49 @@ TEST(PanelEdgeContrast, MinimapFrameStandsOut) {
     });
 }
 
+// ---- the XY pad cursor stays clear of its focus ring ----
+
+constexpr float kMinClear = 1.0f;
+
+// The cursor at an edge or corner reached into the focus ring's band and hid under it.
+TEST(XYPadFocusRingClear, TheCursorStaysClearOfTheRingAtEveryEdgeAndCornerInEveryTheme) {
+    const float kPi = 3.14159265f;
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        synth::ui::CardXYPad pad;
+        pad.setLookAndFeel(&lnf);
+        // The ring's band is the plate less the rounded rectangle its inner edge draws.
+        const float thickness = synth::ui::focusRingThickness(theme);
+        const auto plate = pad.plateArea();
+        const auto inner = plate.reduced(thickness);
+        const float innerRadius = std::max(0.0f, synth::ui::morphplot::kCornerRadius - thickness);
+        juce::Path clear;
+        clear.addRoundedRectangle(inner.getX() + kMinClear, inner.getY() + kMinClear, inner.getWidth() - 2 * kMinClear,
+                                  inner.getHeight() - 2 * kMinClear, innerRadius);
+        for (const float x : {0.0f, 0.5f, 1.0f})
+            for (const float y : {0.0f, 0.5f, 1.0f}) {
+                const auto centre = pad.pixelsFor(x, y);
+                const float reach = synth::ui::morphplot::kCursorReach - 0.01f; // the clear band's own edge is exact
+                for (int i = 0; i < 64; ++i) {
+                    const float angle = 2.0f * kPi * (float)i / 64.0f;
+                    const juce::Point<float> edge(centre.x + std::cos(angle) * reach,
+                                                  centre.y + std::sin(angle) * reach);
+                    ASSERT_TRUE(clear.contains(edge.x, edge.y))
+                        << theme.name << " at " << x << "," << y << " angle " << i << " of 64";
+                }
+            }
+        pad.setLookAndFeel(nullptr);
+    }
+}
+
+// Without a look and feel of its own the pad falls back to the default theme and still has a plot to move in.
+TEST(XYPadFocusRingClear, ThePlotKeepsAPositiveSizeWithoutAnAppLookAndFeel) {
+    synth::ui::CardXYPad pad;
+    EXPECT_GT(pad.plotArea().getWidth(), 40.0f);
+    EXPECT_EQ(pad.plotArea().getWidth(), pad.plotArea().getHeight());
+}
+
 } // namespace
 
 // The chip style's border: 3:1 against bg0 by default, and against the button's own backdrop when it is named.
@@ -117,5 +164,24 @@ TEST(ButtonStylesTests, ChipBorderReachesContrastOnASurfaceTile) {
         const auto border = button.findColour(juce::ComboBox::outlineColourId);
         EXPECT_GE(synth::theme::contrastBetween(border, c.bg0), 3.0) << theme.name;
         EXPECT_GE(synth::theme::contrastBetween(border, c.bg0.overlaidWith(c.surface)), 3.0) << theme.name;
+    }
+}
+
+// Regression test for FRO2960: an off toggle pill's outline was the raw hairline `border`, below the 3:1 floor a chip
+// border reaches. A 2 px stroke makes the top-edge pixel the pure outline colour (no antialiased blend).
+TEST(ButtonStylesTests, OffTogglePillBorderReachesContrastOnTheSurfaceAndTheWindowBackground) {
+    for (auto theme : synth::theme::builtInThemes()) {
+        theme.metrics.borderWidth = 2.0f;
+        synth::theme::AppLookAndFeel lnf;
+        lnf.applyTheme(theme);
+        juce::ToggleButton pill("Pill");
+        synth::ui::setTogglePillStyle(pill, true);
+        pill.setLookAndFeel(&lnf);
+        pill.setBounds(0, 0, 80, 22);
+        const auto image = paint(pill);
+        const auto edge = image.getPixelAt(40, 1);
+        EXPECT_GE(contrast(edge, theme.colors.surface), 3.0f) << theme.name;
+        EXPECT_GE(contrast(edge, theme.colors.bg0), 3.0f) << theme.name;
+        pill.setLookAndFeel(nullptr);
     }
 }
