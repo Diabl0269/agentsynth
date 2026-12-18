@@ -1,4 +1,4 @@
-// Concern: macOS process settings for a hidden automation run -- no Dock icon, no activation, no App Nap.
+// Concern: macOS process settings for a hidden automation run -- no Dock icon, no activation, no App Nap, no window animation.
 
 #include "TestMode/AutomationHiding.h"
 #include <juce_core/juce_core.h>
@@ -21,6 +21,12 @@ void applyHiddenProcessSettingsMac() {
         beginActivityWithOptions:(NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical)
                           reason:@"Hidden automation run"];
     (void)activity;
+
+    // AppKit animates a window in and out by itself (a fade and a shrink on a worker thread, ~200 ms) -- pointless for a
+    // window nobody can see, and a crash at process exit: an animation still running when the process ends touches a
+    // window that has already been freed (SIGSEGV in -[_NSWindowTransformAnimation _stopAnimation:withDisplayLink:]).
+    // Turning the app's automatic window animations off means no window leaves one running.
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSAutomaticWindowAnimationsEnabled" : @NO}];
 }
 
 } // namespace synth::testmode
