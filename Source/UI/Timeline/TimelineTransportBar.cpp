@@ -161,6 +161,11 @@ TimelineTransportBar::TimelineTransportBar()
         transport_->setLoop(snap.loopStartPpq, snap.loopEndPpq, !snap.looping);
     };
 
+    // The bar's own mouseDown() is the right-click MIDI Learn menu (TimelineTransportBarMidiLearn.cpp): it only hears
+    // a glyph button's click when it is registered on the button, or no menu opens.
+    for (auto* button : {&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
+        button->addMouseListener(this, false);
+
     addAndMakeVisible(metronomeButton_);
     metronomeButton_.setTitle("Metronome");
     metronomeButton_.setComponentID("timelineTransportMetronome");

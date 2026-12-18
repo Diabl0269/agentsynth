@@ -499,16 +499,21 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     // (no manager: no hint); Loop answers to the global transport command, bare L by default.
     const auto loopKey =
         shortcutHintFor(shortcuts_, "transportToggleLoop", juce::KeyPress('l', juce::ModifierKeys(), 0));
-    transportBar_.getLoopButton().setTooltip(synth::ui::formatShortcutHint("Loop", loopKey));
-    transportBar_.getPlayStopButton().setTooltip(synth::ui::formatShortcutHint(
-        "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
+    transportBar_.setGlyphTooltip(transportBar_.getLoopButton(), synth::ui::formatShortcutHint("Loop", loopKey));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getPlayStopButton(),
+        synth::ui::formatShortcutHint(
+            "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
     const bool recordRollsTransport = appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr ||
                                       appProperties_->getUserSettings()->getBoolValue(kRecordStartsPlaybackKey, true);
-    transportBar_.getRecordButton().setTooltip(synth::ui::formatShortcutHint(
-        recordRollsTransport ? "Record (arms the first armed track; implies Play)"
-                             : "Record (arms the first armed track; the take starts when you press Play)",
-        shortcutHintFor(shortcuts_, "transportRecord", {})));
-    transportBar_.getMetronomeButton().setTooltip(
+    transportBar_.setGlyphTooltip(
+        transportBar_.getRecordButton(),
+        synth::ui::formatShortcutHint(recordRollsTransport
+                                          ? "Record (arms the first armed track; implies Play)"
+                                          : "Record (arms the first armed track; the take starts when you press Play)",
+                                      shortcutHintFor(shortcuts_, "transportRecord", {})));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getMetronomeButton(),
         synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
                                       shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
     transportBar_.getMetronomeOptionsButton().setTooltip(

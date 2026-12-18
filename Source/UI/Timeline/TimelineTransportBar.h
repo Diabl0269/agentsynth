@@ -195,6 +195,9 @@ public:
     juce::String findMidiLearnableActionForTest(const juce::Component* component) const;
     /** The four glyph buttons, each with its action id, for the pick-target overlay. */
     void collectPickCandidates(std::vector<PickCandidate>& out) const;
+    /** Sets a glyph button's own tooltip text. A MIDI-mapped button keeps its "MIDI: <label>" line under it, so the
+     *  owner that rewrites these (a shortcut change) never drops the line. */
+    void setGlyphTooltip(juce::Button& button, const juce::String& baseTooltip);
     /** Test/inspection: `component`'s MIDI-mapped badge cache, as of the last refreshMidiLearnBadges(). */
     bool isMidiLearnBadgeMappedForTest(const juce::Component* component) const;
     /** Mirrors MixerColumnComponent::getMidiLearnArmedRepaintCountForTest -- see that
@@ -241,7 +244,13 @@ private:
     /** The glyph button for `actionId`, or null — the inverse of actionIdForGlyph(). */
     GlyphButton* glyphButtonForAction(const juce::String& actionId);
 
-    std::map<GlyphButton::Glyph, bool> midiLearnMappedBadges_;
+    /** Per glyph: whether it is mapped, the assignment label (kept for the tooltip) and the button's own tooltip. */
+    struct MidiBadgeState {
+        bool mapped = false;
+        juce::String label;
+        juce::String baseTooltip;
+    };
+    std::map<GlyphButton::Glyph, MidiBadgeState> midiLearnMappedBadges_;
     juce::String midiLearnArmedActionId_;
     double midiLearnArmedSinceMs_ = 0.0;
     // Backs getMidiLearnArmedRepaintCountForTest() -- test-only, never read in production.
