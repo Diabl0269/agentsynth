@@ -102,4 +102,5 @@ steps:
   - key: {keys: shift+down}
   - key: {keys: "x", target: "Morph map"}
   - wait: {}
+  - mark: {check: 1, name: lfo-corners-in-border}
   - screenshot: {id: morphMap, name: lfo-four-corners-border}

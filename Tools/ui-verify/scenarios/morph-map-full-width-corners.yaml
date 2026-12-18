@@ -115,6 +115,7 @@ steps:
   - key: {keys: shift+down}
   - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
   - wait: {}
+  - mark: {check: 1, name: corners-in-border}
   - screenshot: {id: morphMap, name: four-corners-border}
   - key: {keys: shift+left, target: morphCursor}
   - key: {keys: shift+left}
@@ -225,5 +226,6 @@ steps:
   - wait: {settleMs: 900}
   - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
   - wait: {}
+  - mark: {check: 2, name: square-map}
   - screenshot: {id: "card:Filter", name: square-map-card}
   - screenshot: {id: morphMap, name: square-map-border}
