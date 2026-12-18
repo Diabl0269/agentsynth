@@ -13,6 +13,7 @@
 #include "ThemeSweepSurfaces.h"
 #include "UI/DrumMachine/DrumCellBorder.h"
 #include "UI/DrumMachine/DrumHitLane.h"
+#include "UI/DrumMachine/DrumLanes.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
@@ -24,6 +25,8 @@ namespace {
 
 constexpr double kMinOutlineContrast = 3.0;    // a graphic mark, not text
 constexpr double kMinContrastWithAccent = 1.2; // a visibly different tone from the focus ring and playhead
+constexpr double kMinLaneBarContrast =
+    1.5; // the lowest row colour (Snare yellow) reads 1.67 on Daylight, as its hits do on the grid
 
 // A grid with one full kick on the first step, whose cell is marked as just changed and held at full strength (or, with
 // `outlined` false, a plain full kick that nothing changed).
@@ -340,6 +343,38 @@ TEST_F(ThemeSweepChangeOutline, TheAccentTickSpansTheCellsFullWidthFromItsTopEdg
                 if (scale > 1) // at 1x a 2 px tick holds no pixel whose whole footprint is inside it
                     EXPECT_GT(band.counted, 10) << theme.id << ": the tick band holds too few pixels to prove it";
             }
+        }
+    }
+}
+
+//==============================================================================
+// A lane bar is painted in its drum row's colour, so every row colour must read on the lane's own background
+// in every theme (Daylight included). Bug kinds theme-sweep and lane-ignores-row-colour.
+
+TEST_F(ThemeSweepChangeOutline, ALaneBarInEveryRowColourReadsOnTheLaneInEveryTheme) {
+    std::vector<synth::ui::DrumLane> rows = synth::ui::defaultDrumLanes();
+    rows.insert(rows.end(), synth::ui::extraDrumLanes().begin(), synth::ui::extraDrumLanes().end());
+    rows.push_back(synth::ui::drumLaneForPitch(70)); // a pitch the table lacks: the grey "unknown" colour
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        for (const auto& row : rows) {
+            synth::ui::DrumHitLane lane(synth::ui::DrumLaneKind::Loudness);
+            lane.setLookAndFeel(&env.lookAndFeel());
+            synth::ui::DrumHitLane::Mapping mapping;
+            mapping.gutterWidth = 40;
+            mapping.stepRange = [](int step) { return juce::Range<int>(40 + step * 24, 40 + step * 24 + 24); };
+            mapping.stepAt = [](int x) { return x < 40 ? -1 : (x - 40) / 24; };
+            lane.setMapping(mapping);
+            lane.setSize(400, 80);
+            lane.setHits({{0, 127}}, row.name, row.colour);
+            const auto image = renderScaled(lane, 1);
+            const auto bar = lane.drawnBarBounds(0);
+            const auto painted = image.getPixelAt(bar.getCentreX(), bar.getBottom() - 6);
+            const auto background = image.getPixelAt(bar.getCentreX(), bar.getY() - 1 < 1 ? 1 : bar.getY() - 1);
+            EXPECT_LT(channelGap(painted, row.colour), 4) << theme.id << ": " << row.name << " bar is not its colour";
+            EXPECT_GE(contrastRatio(painted, background), kMinLaneBarContrast)
+                << theme.id << ": the " << row.name << " bar blends into the lane";
+            lane.setLookAndFeel(nullptr);
         }
     }
 }

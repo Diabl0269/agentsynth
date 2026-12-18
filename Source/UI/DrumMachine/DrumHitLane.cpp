@@ -17,6 +17,8 @@ constexpr float kValueTextPad = 2.0f;
 constexpr float kValueTextHeight = 12.0f;
 constexpr int kLabelledBarMinWidth = 16;
 constexpr float kCentreLineAlpha = 0.35f;
+constexpr std::int64_t kColourKey = -1;           // the row-colour cross-fade rides the bars' tween: x runs 1 to 0
+constexpr std::int64_t kLeavingKeyBase = 1 << 20; // a bar that goes shrinks under this key plus its step
 } // namespace
 
 DrumHitLane::DrumHitLane(DrumLaneKind kind)
@@ -27,21 +29,56 @@ DrumHitLane::DrumHitLane(DrumLaneKind kind)
     setWantsKeyboardFocus(true);
 }
 
+int DrumHitLane::baselineValue() const { return spec_.valueAtFraction(spec_.bipolar ? 0.5 : 0.0); }
+
+juce::Colour DrumHitLane::resolved(juce::Colour rowColour) const {
+    return rowColour.isTransparent() ? synth::theme::themeOf(*this).colors.accent : rowColour;
+}
+
+juce::Colour DrumHitLane::drawnBarColour() const {
+    const float remaining = juce::jlimit(0.0f, 1.0f, valueTween_.drawnAt(kColourKey, {0.0f, 0.0f}).x);
+    return resolved(colour_).interpolatedWith(resolved(prevColour_), remaining);
+}
+
 void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide) {
     const int focusStep =
         focusedHit_ >= 0 && focusedHit_ < static_cast<int>(hits_.size()) ? hits_[(size_t)focusedHit_].step : 0;
-    // A bar that kept its step and changed its value eases there after an undo or redo; any other change (another row,
-    // a live drag, a hit that came or went) lands at once.
+    for (const auto& gone : leaving_)
+        valueTween_.erase(kLeavingKeyBase + gone.step);
+    leaving_.clear();
+    // Another row hands the lane other hits: bars that kept their step ease to the new value, a new bar grows from the
+    // baseline, a bar that went shrinks to it, and the colour cross-fades. Within the same row only an undo, a redo
+    // or an accent toggle eases a changed bar; any other change (a live drag, a hit that came or went) lands at once.
+    const bool rowSwitch = !rowName_.isEmpty() && rowName_ != rowName;
+    const auto drawnValue = [&](const Hit& hit) {
+        return valueTween_.drawnAt(hit.step, {static_cast<float>(hit.value), 0.0f});
+    };
+    const auto base = juce::Point<float>{static_cast<float>(baselineValue()), 0.0f};
     for (const auto& hit : hits_) {
         const auto now = std::find_if(hits.begin(), hits.end(), [&](const Hit& h) { return h.step == hit.step; });
-        if (now == hits.end() || (rowName_ != rowName)) {
-            valueTween_.erase(hit.step);
-        } else if (now->value != hit.value) {
-            if (glide)
-                valueTween_.retarget(hit.step, valueTween_.drawnAt(hit.step, {static_cast<float>(hit.value), 0.0f}),
-                                     {static_cast<float>(now->value), 0.0f}, true);
+        if (now == hits.end()) {
+            if (rowSwitch) {
+                const auto from = drawnValue(hit);
+                valueTween_.erase(hit.step);
+                valueTween_.retarget(kLeavingKeyBase + hit.step, from, base);
+                leaving_.push_back(hit);
+            } else {
+                valueTween_.erase(hit.step);
+            }
+        } else if (now->value != hit.value || rowSwitch) {
+            if (glide || rowSwitch)
+                valueTween_.retarget(hit.step, drawnValue(hit), {static_cast<float>(now->value), 0.0f}, true);
             else
                 valueTween_.erase(hit.step);
+        }
+    }
+    if (rowSwitch) {
+        for (const auto& hit : hits)
+            if (std::none_of(hits_.begin(), hits_.end(), [&](const Hit& h) { return h.step == hit.step; }))
+                valueTween_.retarget(hit.step, base, {static_cast<float>(hit.value), 0.0f}, true);
+        if (resolved(colour) != resolved(colour_)) {
+            prevColour_ = drawnBarColour();
+            valueTween_.retarget(kColourKey, {1.0f, 0.0f}, {0.0f, 0.0f});
         }
     }
     hits_ = std::move(hits);
@@ -95,10 +132,16 @@ float DrumHitLane::barAlpha(int index) const {
 }
 
 juce::Rectangle<int> DrumHitLane::barFor(int index, double value) const {
-    if (index < 0 || index >= static_cast<int>(hits_.size()) || !mapping_.stepRange)
+    if (index < 0 || index >= static_cast<int>(hits_.size()))
+        return {};
+    return barForStep(hits_[(size_t)index].step, value);
+}
+
+juce::Rectangle<int> DrumHitLane::barForStep(int step, double value) const {
+    if (!mapping_.stepRange)
         return {};
     const auto area = barsArea();
-    const auto range = mapping_.stepRange(hits_[(size_t)index].step);
+    const auto range = mapping_.stepRange(step);
     const double fraction = spec_.fractionOf(value);
     const double span = static_cast<double>(area.getHeight());
     int top = 0, height = 1;
@@ -135,7 +178,7 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     const auto bar = drawnBarBounds(index);
     if (bar.isEmpty())
         return;
-    g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
+    g.setColour(drawnBarColour().withMultipliedAlpha(barAlpha(index)));
     g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
@@ -150,6 +193,24 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
                juce::Justification::centred, false);
 }
 
+// A bar of the row just left shrinks to the baseline and fades with its height; once the glide ends (or never ran) it
+// is gone.
+void DrumHitLane::paintLeavingBars(juce::Graphics& g) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const int base = baselineValue();
+    for (const auto& hit : leaving_) {
+        const double drawn =
+            static_cast<double>(valueTween_.drawnAt(kLeavingKeyBase + hit.step, {static_cast<float>(base), 0.0f}).x);
+        const double span = static_cast<double>(hit.value - base);
+        const double left = span == 0.0 ? 0.0 : juce::jlimit(0.0, 1.0, (drawn - base) / span);
+        if (left <= 0.0 || !mapping_.stepRange)
+            continue;
+        const auto bar = barForStep(hit.step, drawn);
+        g.setColour(resolved(prevColour_).withMultipliedAlpha(static_cast<float>(left)));
+        g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
+    }
+}
+
 void DrumHitLane::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     paintGutter(g);
@@ -162,6 +223,7 @@ void DrumHitLane::paint(juce::Graphics& g) {
                                  static_cast<float>(getWidth()));
         }
         g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value - 1.0f, juce::Font::plain));
+        paintLeavingBars(g);
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
     }

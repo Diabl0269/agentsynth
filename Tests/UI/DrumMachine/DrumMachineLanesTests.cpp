@@ -591,8 +591,9 @@ TEST(DrumMachineLanesTest, ANarrowHeaderKeepsTheFieldsAndTheIdeasButton) {
 
 // ---- Undo and redo glide a hit's velocity ----
 // The grid's hit fill and accent tick and the lanes' bars ease to the restored value on the shared 160 ms glide; a live
-// edit never glides, and a pick of another row lands at once. The registry entries (UndoGlideSurfaces) walk the same
-// surfaces for Reduce Motion, Animations Off and a second step mid-glide.
+// edit (a drag, a loudness step) never glides, an accent toggle does, and a pick of another row eases the lane's bars.
+// The registry entries (UndoGlideSurfaces) walk the same surfaces for Reduce Motion, Animations Off and a second step
+// mid-glide.
 
 namespace {
 
@@ -632,19 +633,30 @@ struct GlideFixture {
     int row() const { return grid.rowOfPitch(38); }
     float drawn() const { return grid.drawnVelocityForTest(row(), 3); }
     float tick() const { return grid.accentTickForTest(row(), 3); }
-    void accent() {
+    void accentUnsettled() {
         grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0));
+    }
+    void accent() {
+        accentUnsettled();
         grid.finishMotionsForTest();
     }
 };
 
 } // namespace
 
-TEST(DrumMachineVelocityGlide, AnEditLandsAtOnceAndAnUndoGlidesTheFillAndFadesTheAccentTick) {
+TEST(DrumMachineVelocityGlide, AnAccentToggleAndAnUndoGlideTheFillAndFadeTheAccentTick) {
     GlideFixture f;
     ASSERT_FLOAT_EQ(f.drawn(), 100.0f);
-    f.accent();
-    EXPECT_FLOAT_EQ(f.drawn(), 127.0f) << "a live edit lands at once";
+    f.accentUnsettled();
+    EXPECT_TRUE(f.grid.isVelocityGlideActive()) << "the accent toggle eases like an undo";
+    EXPECT_NEAR(f.drawn(), 100.0f, 0.5f) << "the first frame is still the plain height";
+    f.grid.stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.drawn(), 100.0f);
+    EXPECT_LT(f.drawn(), 127.0f);
+    EXPECT_GT(f.tick(), 0.0f);
+    EXPECT_LT(f.tick(), 1.0f);
+    f.grid.finishMotionsForTest();
+    EXPECT_FLOAT_EQ(f.drawn(), 127.0f);
     EXPECT_FLOAT_EQ(f.tick(), 1.0f);
     EXPECT_FALSE(f.grid.isVelocityGlideActive());
 
@@ -711,7 +723,7 @@ TEST(DrumMachineVelocityGlide, TheGlidingFillPaintsBetweenTheTwoRestingFramesNot
     EXPECT_GT(differs(accented, plain), 0);
 }
 
-TEST(DrumMachineVelocityGlide, ALaneBarGlidesOnUndoAndAnotherRowsPickLandsAtOnce) {
+TEST(DrumMachineVelocityGlide, ALaneBarGlidesOnUndoAndAnAccentToggleButAPlainCommitLandsAtOnce) {
     GlideFixture f;
     auto& lane = f.grid.getLane(DrumLaneKind::Loudness);
     lane.forceGlideForTest(true);
@@ -730,11 +742,159 @@ TEST(DrumMachineVelocityGlide, ALaneBarGlidesOnUndoAndAnotherRowsPickLandsAtOnce
     lane.stepGlideForTest(1000.0);
     EXPECT_EQ(lane.drawnBarBounds(0).getHeight(), lane.barBounds(0).getHeight());
 
-    // A pick of another row hands the lane another row's hits: nothing glides.
-    ASSERT_TRUE(f.undo.redo());
-    f.grid.setSelectedPitch(36);
+    // The Loudness bar rides the accent toggle's glide in step with the grid cell.
+    f.accentUnsettled();
+    EXPECT_TRUE(lane.isGliding());
+    lane.stepGlideForTest(1000.0);
+    EXPECT_EQ(lane.drawnBarBounds(0).getHeight(), lane.barBounds(0).getHeight());
+}
+
+namespace {
+
+// Kick: hits at steps 0 (127) and 2 (60). Snare: steps 2 (100) and 5 (90). The first row is picked and settled.
+struct RowSwitchFixture {
+    TimelineDoc doc;
+    AppUndoManager undo;
+    DrumMachineComponent grid;
+    drum_test::DocFollower follower;
+    synth::ClipId clip;
+    synth::ui::DrumHitLane& lane;
+
+    static synth::ClipId build(TimelineDoc& d) {
+        const auto track = d.addTrack(TrackKind::Midi, "Drums");
+        const auto id = d.addClip(track, 0.0, 8.0, "Beat 1");
+        for (const auto& [pitch, step, velocity] : {std::tuple{36, 0, 127}, {36, 2, 60}, {38, 2, 100}, {38, 5, 90}}) {
+            auto note = makeNote(step * 0.25, pitch, 0.25);
+            note.velocity = velocity;
+            d.addNote(id, note);
+        }
+        return id;
+    }
+    RowSwitchFixture()
+        : clip(build(doc))
+        , follower(doc, grid)
+        , lane(grid.getLane(DrumLaneKind::Loudness)) {
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(false);
+        grid.setTimelineDoc(&doc);
+        grid.setUndoManager(&undo);
+        grid.setSize(1000, 480);
+        grid.openClip(clip);
+        grid.setLaneShown(DrumLaneKind::Loudness, true);
+        grid.finishMotionsForTest();
+        grid.resized();
+        grid.setSelectedPitch(36);
+        lane.forceGlideForTest(true);
+        lane.stepGlideForTest(1000.0);
+    }
+    ~RowSwitchFixture() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+    int indexOfStep(int step) const {
+        for (int i = 0; i < static_cast<int>(lane.getHits().size()); ++i)
+            if (lane.getHits()[(size_t)i].step == step)
+                return i;
+        return -1;
+    }
+    int drawnHeight(int step) const { return lane.drawnBarBounds(indexOfStep(step)).getHeight(); }
+    int restingHeight(int step) const { return lane.barBounds(indexOfStep(step)).getHeight(); }
+    juce::Image picture() {
+        return lane.createComponentSnapshot(lane.getLocalBounds(), true, 1.0f, juce::SoftwareImageType());
+    }
+};
+
+int channelGapOf(juce::Colour a, juce::Colour b) {
+    return std::max({std::abs(a.getRed() - b.getRed()), std::abs(a.getGreen() - b.getGreen()),
+                     std::abs(a.getBlue() - b.getBlue())});
+}
+
+} // namespace
+
+// Regression test for FRO2984: another drum's pick landed the lane's bars at once.
+TEST(DrumMachineVelocityGlide, APickOfAnotherRowEasesTheLaneBarsGrowsNewOnesAndShrinksOnesThatWent) {
+    RowSwitchFixture f;
+    const int kickStep2 = f.restingHeight(2);
     f.grid.setSelectedPitch(38);
-    EXPECT_FALSE(lane.isGliding());
+    ASSERT_TRUE(f.lane.isGliding());
+    EXPECT_NEAR(f.drawnHeight(2), kickStep2, 1) << "the first frame still shows the kick's bar";
+    EXPECT_LE(f.drawnHeight(5), 2) << "a bar the new row adds starts at the baseline";
+    f.lane.stepGlideForTest(40.0);
+    EXPECT_GT(f.drawnHeight(2), kickStep2) << "60 to 100: rising";
+    EXPECT_LT(f.drawnHeight(2), f.restingHeight(2));
+    EXPECT_GT(f.drawnHeight(5), 2) << "the new bar is growing";
+    EXPECT_LT(f.drawnHeight(5), f.restingHeight(5));
+    f.lane.stepGlideForTest(1000.0);
+    EXPECT_EQ(f.drawnHeight(2), f.restingHeight(2));
+    EXPECT_EQ(f.drawnHeight(5), f.restingHeight(5));
+    EXPECT_FALSE(f.lane.isGliding());
+}
+
+TEST(DrumMachineVelocityGlide, ABarOfTheRowLeftBehindShrinksAwayInsteadOfVanishing) {
+    RowSwitchFixture f;
+    const auto bar = f.lane.barBounds(f.indexOfStep(0)); // the kick's step-0 bar, absent from the snare row
+    const auto background = f.picture().getPixelAt(bar.getCentreX(), bar.getY() - 3);
+    const auto kickBar = f.picture().getPixelAt(bar.getCentreX(), bar.getBottom() - 3);
+    ASSERT_GT(channelGapOf(kickBar, background), 30) << "the bar is drawn before the switch";
+    f.grid.setSelectedPitch(38);
+    const auto first = f.picture().getPixelAt(bar.getCentreX(), bar.getBottom() - 3);
+    EXPECT_LT(channelGapOf(first, kickBar), 10) << "the first frame still draws it";
+    f.lane.stepGlideForTest(60.0);
+    const auto mid = f.picture().getPixelAt(bar.getCentreX(), bar.getBottom() - 3);
+    EXPECT_GT(channelGapOf(mid, background), 0) << "mid-glide something is still there";
+    f.lane.stepGlideForTest(1000.0);
+    const auto end = f.picture().getPixelAt(bar.getCentreX(), bar.getBottom() - 3);
+    EXPECT_LT(channelGapOf(end, background), 4) << "and at the end it is gone";
+}
+
+TEST(DrumMachineVelocityGlide, TheBarsArePaintedInTheRowsColourAndCrossFadeOnAPick) {
+    RowSwitchFixture f;
+    const auto kick = synth::ui::drumLaneForPitch(36).colour;
+    const auto snare = synth::ui::drumLaneForPitch(38).colour;
+    EXPECT_EQ(f.lane.drawnBarColour(), kick);
+    const auto bar36 = f.lane.barBounds(f.indexOfStep(0));
+    EXPECT_LT(channelGapOf(f.picture().getPixelAt(bar36.getCentreX(), bar36.getBottom() - 3), kick), 3);
+    f.grid.setSelectedPitch(38);
+    EXPECT_LT(channelGapOf(f.lane.drawnBarColour(), kick), 3) << "the first frame is the kick's colour";
+    f.lane.stepGlideForTest(60.0);
+    const auto mid = f.lane.drawnBarColour();
+    EXPECT_GT(channelGapOf(mid, kick), 3) << "mid-glide it has left the kick's";
+    EXPECT_GT(channelGapOf(mid, snare), 3) << "and not reached the snare's";
+    f.lane.stepGlideForTest(1000.0);
+    EXPECT_EQ(f.lane.drawnBarColour(), snare);
+    const auto bar = f.lane.barBounds(f.indexOfStep(5));
+    EXPECT_LT(channelGapOf(f.picture().getPixelAt(bar.getCentreX(), bar.getBottom() - 3), snare), 3)
+        << "the painted bar is the row's colour, not the theme's accent";
+}
+
+TEST(DrumMachineVelocityGlide, ARowWithNoColourPaintsTheThemesAccent) {
+    synth::ui::DrumHitLane lane(DrumLaneKind::Loudness);
+    lane.setHits({{0, 100}}, "Mystery", juce::Colour());
+    EXPECT_EQ(lane.drawnBarColour(), synth::theme::themeOf(lane).colors.accent);
+}
+
+TEST(DrumMachineVelocityGlide, APickUnderReduceMotionFadesTheBarsAndWithAnimationsOffLandsThem) {
+    {
+        RowSwitchFixture f;
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::reduced);
+        synth::ui::setReducedMotionForTest(true);
+        f.grid.setSelectedPitch(38);
+        EXPECT_EQ(f.drawnHeight(2), f.restingHeight(2)) << "Reduce Motion does not slide a bar";
+        EXPECT_LT(f.lane.barAlpha(f.indexOfStep(2)), 1.0f) << "it fades in instead";
+        EXPECT_LT(f.lane.barAlpha(f.indexOfStep(5)), 1.0f);
+        f.lane.stepGlideForTest(1000.0);
+        EXPECT_FLOAT_EQ(f.lane.barAlpha(f.indexOfStep(5)), 1.0f);
+        EXPECT_EQ(f.lane.drawnBarColour(), synth::ui::drumLaneForPitch(38).colour);
+    }
+    {
+        RowSwitchFixture f;
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::off);
+        f.grid.setSelectedPitch(38);
+        EXPECT_FALSE(f.lane.isGliding());
+        EXPECT_EQ(f.drawnHeight(2), f.restingHeight(2));
+        EXPECT_FLOAT_EQ(f.lane.barAlpha(f.indexOfStep(5)), 1.0f);
+    }
 }
 
 // The registry's drum surfaces: the hit fill (an accent from the keyboard, a loudness step) and the lane's bar.

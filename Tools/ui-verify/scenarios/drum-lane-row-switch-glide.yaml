@@ -1,0 +1,38 @@
+# FRO2984: picking another drum row eases the lane bars under the grid to the new row's values (a bar only one row has grows
+# from, or shrinks to, the baseline) and cross-fades them to that row's colour, the same colour as its hits.
+#
+# What a user does: opens the drum machine on a clip with two kick hits and two snare hits (one accented), shows the
+# Loudness lane, picks the Kick row (orange bars), then the Snare row (the bars glide to the snare's values and turn
+# yellow), then Kick again.
+# Proof marks: 1 snare-row-landed, 2 kick-row-landed.
+settings:
+  timelinePanelHeight: 540   # a taller bottom panel: the snare row and the lane both show
+motion: true
+pop_check: {off: "the row switches are filmed by their own strips"}
+record: true
+save_project: drum-lane-row-switch-glide
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - click: {id: timelineDrumMachine, x: 251, y: 86, mods: shift}
+  - click: {id: timelineDrumMachine, x: 329, y: 86}
+  - expect: {id: drumMachineState, hitCount: 4, within_ms: 1500}
+  - click: {id: drumLaneChips, x: 20, y: 10}
+  - wait: {settleMs: 800}
+  - click: {id: drumRowName36}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, selectedPitch: 36, laneGliding: false, within_ms: 2000}
+  - screenshot: {name: 1-kick-row}
+  - glide: {name: snare-row, frames: 14, crop: {x: 372, y: 700, w: 330, h: 175}, do: {click: {id: drumRowName38}}}
+  - expect: {id: drumMachineState, selectedPitch: 38, laneGliding: false, within_ms: 2000}
+  - mark: {check: 1, name: snare-row-landed}
+  - glide: {name: kick-row, frames: 14, crop: {x: 372, y: 700, w: 330, h: 175}, do: {click: {id: drumRowName36}}}
+  - expect: {id: drumMachineState, selectedPitch: 36, laneGliding: false, within_ms: 2000}
+  - mark: {check: 2, name: kick-row-landed}
