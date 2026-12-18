@@ -524,7 +524,7 @@ hands (the harness-mode-divergence bug kind). Each rule has an opt-out that stat
 | Rule | What fails | Opt-out |
 | --- | --- | --- |
 | A recorded `drag` is a hand's path | none: the moves tremble up to 1.5 px across the line, run 6% (3 to 14 px) past the target and come back, and go outside the window when the target is near its edge, as `captured` moves; the last move and the release are exactly the target. Only the `drag` command does this: explicit `mouseDown`/`mouseMoveHeld`/`mouseUp` steps are sent as written (a section strip drag follows the timeline Snap, so write the release point on the grid). The seed is the scenario name and step number, so a run repeats | `straight_drags: "<reason>"` (the plain line) |
-| A step may not freeze the app | an input command (`click`, `key`, `wheel`, `hover`, `mouseDown`/`mouseMoveHeld`/`mouseUp`, `keyDown`/`keyUp`, `drag`) whose answer takes over 400 ms, measured from sending it to the app's answer, before any `waitForIdle`; the failure names the step and the command. A `drag` command gets 40 ms more for each move, and the limit grows with the machine's load (the 1-minute load average per core, when above 1), so a run beside builds does not fail for a busy machine | `max_step_ms: {ms: N, reason: "<why>"}` |
+| A step may not freeze the app | an input command (`click`, `key`, `wheel`, `hover`, `mouseDown`/`mouseMoveHeld`/`mouseUp`, `keyDown`/`keyUp`, `drag`) whose answer takes over 400 ms, measured from sending it to the app's answer, before any `waitForIdle`; the failure names the step and the command. A `drag` command gets 40 ms more for each move, and the limit grows with the machine's load when it is about to fail (the larger of the 1-minute load average per core and a live reading of how long a short spin of the runner waits for a CPU; 1 on an idle machine), so a run beside builds does not fail for a busy machine | `max_step_ms: {ms: N, reason: "<why>"}` |
 | `feedVisual` fills no chain | a scenario that feeds a visual (also inside a `glide`) and checks an id or field naming `mute`, `bypass`, `note` or `voice` does not parse | none: check Mute, Bypass and notes in a scenario with a played note and no `feedVisual` |
 | The audio is back at the end | none: when a `feedVisual` detached the audio callback, the runner sends `audioPump {run: true}` after the last step (before `save_project`), so the end state is the app's | none |
 | A click reaches its component | a `click` or `mouseDown` whose point is under another window of the app (a pop-up, a picker): the screen frame's `windows` list, main window first and later ones on top, says which window a click at that point reaches; a window that holds the whole target is the target's own, and `tooltipWindow` lets the pointer through | `click_through_windows: "<reason>"` |
@@ -535,6 +535,22 @@ hands (the harness-mode-divergence bug kind). Each rule has an opt-out that stat
 Scenarios that broke a rule before it existed are listed in `Tools/ui-verify/known-realism-fails.txt` (`<scenario> <rule>
 <ticket> <reason>`, rule `stall`, `covered` or `reopen`): the run prints a note instead of failing. The file only
 shrinks. Guards: `Tools/ui-verify/tests/test_runner_realism.py`, `test_runner_reopen.py` and `test_real_window.py`.
+
+### A loaded machine
+
+A run beside builds and other runs answers late, shows the pop watch too few presented frames and leaves a glide's frames
+after its motion. None of that is the app's, so the runner reads the machine (`runner_load.py`: the larger of the 1-minute
+load average per core and `contention()`, the wall time of a short CPU spin over its CPU time, 1 when idle, at most 8) only
+when a check is about to fail, and then:
+
+- the stall limit and the redo-against-undo allowance grow by it;
+- an `expect` that ran out of `within_ms` waits `within_ms` times the reading in all;
+- a scenario that failed while the reading is 1.5 or more is run again on a fresh app, up to three runs (`runner_retry.py`),
+  and the output says so. A real pop, stall, missing fade or wrong state fails every run, so it still fails; a watch that was
+  blind on a busy machine sees the animation on the next run.
+
+An idle machine reads 1: every limit is as written, there is no retry, and a failure is final. Guard:
+`Tools/ui-verify/tests/test_runner_load.py`.
 
 ### Real window
 
