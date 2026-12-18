@@ -29,6 +29,7 @@
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Layout/PopupMotion.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -397,33 +398,53 @@ private:
             ++unjudgedBounds_;
             return true;
         }
-        // A ring that fades in settles first, so the two renders with focus agree.
-        auto with = snapshot(mc_);
-        auto withAgain = snapshot(mc_);
-        synth::test::waitUntil(
-            [&] {
-                std::swap(with, withAgain);
-                withAgain = snapshot(mc_);
-                return !differ(with, withAgain, juce::Image(), area, true);
-            },
-            600, 50);
+        // Both renders are taken with animations off, so a ring's fade-in and fade-out land on their final frame at
+        // once. With them on, the fade's first frame depends on the machine's timers: a starved timer left the
+        // picture without the ring (or with it still up) for two renders in a row, which read as settled, and the
+        // stop was reported as drawing no ring.
+        const SettledMotion settled;
         if (!takeFocus(helper_) || !helper_.hasKeyboardFocus(false)) {
             ++unjudgedBounds_;
             refocus(f);
             return true;
         }
-        // A ring that eases out (the AI panel's outline) settles first too.
-        auto without = snapshot(mc_);
-        auto withoutAgain = snapshot(mc_);
+        auto without = snapshotSettled(area);
+        const bool back = refocus(f) && f.hasKeyboardFocus(false);
+        auto with = snapshotSettled(area);
+        if (!back) {
+            ++unjudgedBounds_;
+            return true;
+        }
+        return differ(with.first, with.second, without.first, area);
+    }
+
+    // Motion mode Off for the scope: animations started inside it land on their final frame at once.
+    struct SettledMotion {
+        SettledMotion()
+            : previous_(synth::ui::animationMode()) {
+            synth::ui::setAnimationMode(synth::ui::AnimationMode::off);
+        }
+        ~SettledMotion() { synth::ui::setAnimationMode(previous_); }
+        SettledMotion(const SettledMotion&) = delete;
+        SettledMotion& operator=(const SettledMotion&) = delete;
+
+    private:
+        synth::ui::AnimationMode previous_;
+    };
+
+    // Two renders of the window once nothing in `area` moves between them (an animation another component began
+    // earlier may still be running); the pair is returned so the caller compares settled pictures.
+    std::pair<juce::Image, juce::Image> snapshotSettled(juce::Rectangle<int> area) {
+        auto first = snapshot(mc_);
+        auto second = snapshot(mc_);
         synth::test::waitUntil(
             [&] {
-                std::swap(without, withoutAgain);
-                withoutAgain = snapshot(mc_);
-                return !differ(without, withoutAgain, juce::Image(), area, true);
+                std::swap(first, second);
+                second = snapshot(mc_);
+                return !differ(first, second, juce::Image(), area, true);
             },
             600, 50);
-        refocus(f);
-        return differ(with, withAgain, withoutAgain, area);
+        return {std::move(first), std::move(second)};
     }
 
     void enqueueLanding(Walk& w) {
