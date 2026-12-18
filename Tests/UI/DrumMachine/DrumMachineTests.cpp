@@ -8,6 +8,8 @@
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 
@@ -115,6 +117,83 @@ TEST(DrumMachineGridTest, DraggingAHitSetsItsLoudnessAndCommitsOnce) {
     f.undo.undo();
     EXPECT_EQ(f.c().notes[0].velocity, 100);
     EXPECT_FALSE(f.undo.canUndo()) << "one undo step for the whole drag";
+}
+
+namespace {
+
+// A grid with one snare hit at step 2 (velocity 100) whose velocity glide runs as if on screen.
+struct AccentGlideFixture : DrumFixture {
+    AccentGlideFixture() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(false);
+        doc.addNote(clip, makeNote(0.5, 38, 0.25));
+        grid.refreshFromDoc();
+        grid.finishMotionsForTest();
+        grid.forceVelocityGlideForTest(true);
+        grid.setSelectedPitch(38);
+    }
+    ~AccentGlideFixture() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+    int row() { return grid.rowOfPitch(38); }
+    float fill() { return grid.drawnVelocityForTest(row(), 2); }
+    float tick() { return grid.accentTickForTest(row(), 2); }
+    void expectEasesTo(float fillEnd, float tickEnd) {
+        const float fillStart = fillEnd > 100.0f ? 100.0f : 127.0f;
+        EXPECT_NEAR(fill(), fillStart, 0.5f) << "the click's first frame is still the old height";
+        grid.stepVelocityGlideForTest(40.0);
+        EXPECT_GT(tick(), 0.0f) << "one tick in, the accent tick is part-way";
+        EXPECT_LT(tick(), 1.0f);
+        EXPECT_GT(std::abs(fill() - fillStart), 0.5f);
+        EXPECT_LT(std::abs(fill() - fillEnd), std::abs(fillStart - fillEnd));
+        grid.stepVelocityGlideForTest(1000.0);
+        EXPECT_FLOAT_EQ(fill(), fillEnd);
+        EXPECT_FLOAT_EQ(tick(), tickEnd);
+        EXPECT_FALSE(grid.isVelocityGlideActive());
+    }
+};
+
+} // namespace
+
+// Regression test for FRO2983: a Shift+click on a hit popped its fill and accent tick to full in one frame.
+TEST(DrumMachineGridTest, ShiftClickOnAHitEasesItsFillAndAccentTickBothWays) {
+    AccentGlideFixture f;
+    ASSERT_FLOAT_EQ(f.fill(), 100.0f);
+    f.click(38, 2, juce::ModifierKeys::shiftModifier);
+    ASSERT_EQ(f.c().notes[0].velocity, 127);
+    f.expectEasesTo(127.0f, 1.0f);
+    f.click(38, 2, juce::ModifierKeys::shiftModifier);
+    ASSERT_EQ(f.c().notes[0].velocity, 100);
+    f.expectEasesTo(100.0f, 0.0f);
+}
+
+TEST(DrumMachineGridTest, TheKeyboardAccentToggleEasesLikeTheShiftClick) {
+    AccentGlideFixture f;
+    f.grid.setFocusCell({f.row(), 2});
+    const juce::KeyPress accent(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0);
+    ASSERT_TRUE(f.grid.keyPressed(accent));
+    f.expectEasesTo(127.0f, 1.0f);
+    ASSERT_TRUE(f.grid.keyPressed(accent));
+    f.expectEasesTo(100.0f, 0.0f);
+}
+
+TEST(DrumMachineGridTest, ADragOfAHitAndALoudnessStepNeverEaseTheFill) {
+    AccentGlideFixture f;
+    const auto start = f.centre(38, 2);
+    f.grid.mouseDown(leftClick(f.grid, start));
+    f.grid.mouseDrag(leftDrag(f.grid, start + juce::Point<float>(0.0f, -10.0f), start));
+    EXPECT_GT(f.grid.getCellVelocity(f.row(), 2), 100) << "the cell previews the pointer at once";
+    EXPECT_FALSE(f.grid.isVelocityGlideActive());
+    f.grid.mouseUp(leftDrag(f.grid, start + juce::Point<float>(0.0f, -10.0f), start));
+    EXPECT_FALSE(f.grid.isVelocityGlideActive()) << "a drag's commit lands with no easing";
+    const float landed = f.fill();
+    EXPECT_FLOAT_EQ(landed, (float)f.c().notes[0].velocity);
+
+    f.grid.setFocusCell({f.row(), 2});
+    ASSERT_TRUE(f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_FALSE(f.grid.isVelocityGlideActive()) << "a loudness step lands at once";
+    EXPECT_FLOAT_EQ(f.fill(), (float)f.c().notes[0].velocity);
 }
 
 TEST(DrumMachineGridTest, RowsWithHitsAreAlwaysShownIncludingOffTablePitches) {

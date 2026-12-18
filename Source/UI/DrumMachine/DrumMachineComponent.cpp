@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
 namespace synth::ui {
 
@@ -244,6 +245,7 @@ void DrumMachineComponent::fitViewToClip() {
 }
 
 void DrumMachineComponent::refreshFromDoc() {
+    const bool glideEdit = std::exchange(glideNextEdit_, false);
     if (!clipId_.isValid())
         return;
     const auto* c = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
@@ -258,7 +260,8 @@ void DrumMachineComponent::refreshFromDoc() {
     const auto returned =
         restored ? firstReturnedHit(*c) : std::nullopt; // before outlinePatternChange moves seenNotes_
     const bool sameGrid = std::abs(cellsStepBeats_ - getStepBeats()) < 1.0e-12;
-    glideRestore_ = restored; // a velocity an undo or redo changed glides (cells and lanes), a live edit does not
+    // A velocity an undo, a redo or an accent toggle changed glides (cells and lanes); a drag or a loudness step lands.
+    glideRestore_ = restored || glideEdit;
     rebuildCells();
     outlinePatternChange(c->notes);
     syncRowLengths(sameGrid);

@@ -129,7 +129,9 @@ void DrumMachineComponent::toggleAccent(int pitch, int step) {
     const auto it = cells_.find(drumgrid::cellKey(pitch, step));
     if (it == cells_.end())
         return;
+    glideNextEdit_ = true; // the fill and the tick ease to the new level (a drag or a loudness step lands at once)
     setCellVelocity(pitch, step, it->second.accent() ? drumgrid::kNewHitVelocity : drumgrid::kAccentVelocity);
+    glideNextEdit_ = false; // a toggle that wrote nothing (past the row's end) leaves no glide behind
 }
 
 void DrumMachineComponent::toggleHit(int pitch, int step, bool accent) {

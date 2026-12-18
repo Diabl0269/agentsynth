@@ -625,7 +625,8 @@ private:
     bool holdChangedForTest_ = false;
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
     RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
-    bool glideRestore_ = false;              ///< true while refreshFromDoc handles an undo or redo: values glide
+    bool glideRestore_ = false;              ///< true while refreshFromDoc handles an undo or redo or an accent toggle
+    bool glideNextEdit_ = false;             ///< one-shot: the next refreshFromDoc glides values (an accent toggle)
     /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by cell: an undo or redo that changes a
      *  hit's velocity eases the fill and the tick to the restored value (DrumMachineMotion.cpp). */
     KeyedPointTween velocityTween_{*this};
