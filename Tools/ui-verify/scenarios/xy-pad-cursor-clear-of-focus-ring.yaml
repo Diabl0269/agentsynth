@@ -32,3 +32,8 @@ steps:
   - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, instant: "the cursor follows the pointer at once, nothing animates in between"}
   - expect: {id: cardXYPadState, drawnReadout: "X 0.50  Y 0.50"}
   - screenshot: {id: "card:Macros XY", name: cursor-middle}
+  # The Uni chips on the pad's two strips read as buttons in the Warm theme: their off border is the 3:1 one.
+  - look: {theme: warm, instant: "the theme is swapped at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: uni-chips-warm}
+  - mark: {check: 5, name: uni-chip-border-warm}
