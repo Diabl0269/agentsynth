@@ -202,6 +202,8 @@ TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
     rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
         "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
     rig.send("add a bass track");
+    // The retry is a second request: a slow runner needs more than the send's one pump to get it back.
+    synth::test::waitUntil([&] { return rig.findTitled("Edit plan").size() >= 2 && !rig.chat->isWaiting(); });
 
     EXPECT_EQ(rig.findTitled("Edit plan").size(), 2u) << "the refused answer and its one retry";
     EXPECT_EQ(rig.applyButton(), nullptr);
