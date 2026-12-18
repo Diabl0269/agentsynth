@@ -39,7 +39,8 @@ hazard never reopens; see [`docs/mixer/track-presets.md#a-third-kind-bus`](track
 
 `ChannelStripModule` declares `kMaxSends = 4` fixed slots, each a stereo pair of real output channels,
 and **a send is a plain `AudioProcessorGraph` connection** from those channels into the target strip's
-`ch0`/`kRightBase`.
+`ch0`/`kRightBase` — or, for a bus, into the first module of the bus's own insert chain (`busChainHead`,
+`MixerBusHead.h`), so the bus's inserts process the send; an empty chain's head is the strip itself.
 
 **Why a real graph edge and not a module.** Only a real edge is visible to the three things that must
 see it: JUCE's parallel-path delay compensation, stem export, and the canvas cable renderer. On the
@@ -363,7 +364,10 @@ same holds for every other refusal (a non-strip target, self, out of slots).
 
 **"Add bus"** — `Add Bus` on the mixer panel's toolbar, and "New bus..." in every send menu — builds a
 bypassed Gate, bypassed EQ, bypassed Compressor, Stereo Strip, Master(Mix) chain via the shared chain
-builder, boxed in a macro named "Bus N". A boxed bus takes its macro's name.
+builder, boxed in a macro named "Bus N". A boxed bus takes its macro's name. Nothing feeds the bus's Gate;
+`wireSlot` lands every send into a bus on `busChainHead` (the bypassed Gate here, the strip once the chain is
+emptied) with `busHeadInputChannels`, so the inserts process the sends. `routeAllBusFeedsThroughChains` moves the
+sends of a project saved with them on the strip, once, at bundle load, autosave load and plugin state restore.
 
 ## Sending to a Key input
 
