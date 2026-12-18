@@ -2,8 +2,7 @@
 # rings, clear of the map's focus border at every corner.
 #
 # What a user does: opens a Custom LFO of three shapes, drives the dots and the cursor into the corners with the arrow
-# keys and gives the map the keyboard (the screenshots show the border with all four corners clear of it); then opens
-# Edit shapes and does the same in its window.
+# keys and gives the map the keyboard (the screenshot shows the border with all four corners clear of it).
 record: true
 save_project: lfo-map-corners
 steps:
