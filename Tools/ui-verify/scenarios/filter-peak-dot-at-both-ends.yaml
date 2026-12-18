@@ -24,11 +24,11 @@ steps:
   - key: {keys: end}
   - wait: {settleMs: 400}
   - click: {id: "card:Filter > Cutoff"}
-  - key: {keys: end}
+  - glide: {name: cutoff-to-the-right, frames: 14, do: {key: {keys: end}}}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: peak-dot-at-the-far-right}
   - screenshot: {id: "card:Filter", name: cutoff-far-right}
-  - key: {keys: home}
+  - glide: {name: cutoff-to-the-left, frames: 14, do: {key: {keys: home}}}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: peak-dot-at-the-far-left}
   - screenshot: {id: "card:Filter", name: cutoff-far-left}
