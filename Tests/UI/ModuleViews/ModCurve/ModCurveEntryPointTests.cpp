@@ -461,15 +461,17 @@ struct CableChipOwner {
         return [] {};
     }
     juce::Image paintImage() {
-        for (const auto& cable : r.rig.f.editor->buildVisibleCables())
+        const auto& cables = r.rig.f.editor->buildVisibleCables();
+        const auto chips = synth::ui::cable_curve_chips::layout(cables);
+        for (const auto& cable : cables)
             if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
                 cable.id.attenUid == r.rig.f.attenId.uid) {
-                const auto rect = synth::ui::cable_curve_chips::chipRect(cable);
+                const auto rect = synth::ui::cable_curve_chips::rectOf(chips, cable.id.attenUid);
                 juce::Image image(juce::Image::ARGB, (int)rect.getWidth() + 4, (int)rect.getHeight() + 4, true,
                                   juce::SoftwareImageType());
                 juce::Graphics g(image);
                 g.addTransform(juce::AffineTransform::translation(2.0f - rect.getX(), 2.0f - rect.getY()));
-                synth::ui::cable_curve_chips::paint(g, *r.rig.f.editor, cable);
+                synth::ui::cable_curve_chips::paint(g, *r.rig.f.editor, cable, chips);
                 return image;
             }
         ADD_FAILURE() << "no curve chip on the modulation cable";
