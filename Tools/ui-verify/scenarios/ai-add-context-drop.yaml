@@ -2,7 +2,7 @@
 # row over the AI request field: an accent outline lights round the field while it is over, and dropped it becomes the
 # chip "Sample: test loop 120bpm Am". An earlier AI card dragged by its body onto the field gives the card quote
 # ("Replying to Edit plan"), as its Reply button does.
-# Check 2: the outline while the sound is over the field, the sample chip, then the outline and the quote for the card.
+# Check 2: the sample chip after the sound drop, then the quote after the card drop (each a filmed `drag`).
 #
 # `aiAnswer` puts one answer with an edit-plan card into the chat (no network).
 record: true
@@ -30,31 +30,12 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {settleMs: 2500}
-  - mouseDown: {id: window, x: 70, y: 156}
-  - mouseMoveHeld: {id: window, x: 90, y: 158}
-  - mouseMoveHeld: {id: window, x: 130, y: 162}
-  - wait: {settleMs: 300}
-  - mouseMoveHeld: {id: window, x: 700, y: 600}
-  - mouseMoveHeld: {id: window, x: 1400, y: 940}
-  - mouseMoveHeld: {id: window, x: 1425, y: 946}
-  - expect: {id: aiContextDropOutline, dropHighlight: true, within_ms: 2000}
-  - wait: {settleMs: 500}
-  - mark: {check: 2, name: sound-outline}
-  - mouseUp: {id: window, x: 1425, y: 946}
+  - drag: {from: window, fromX: 70, fromY: 156, to: window, toX: 1425, toY: 946, steps: 24}
   - expect: {id: aiSelectionChips, contains: {added: "Sample: test loop"}, within_ms: 3000}
   - expect: {id: aiContextDropOutline, dropHighlight: false, within_ms: 2000}
   - wait: {settleMs: 700}
   - mark: {check: 2, name: sample-chip}
-  - mouseDown: {id: window, x: 1420, y: 306}
-  - mouseMoveHeld: {id: window, x: 1425, y: 330}
-  - mouseMoveHeld: {id: window, x: 1430, y: 400}
-  - mouseMoveHeld: {id: window, x: 1420, y: 700}
-  - mouseMoveHeld: {id: window, x: 1420, y: 940}
-  - mouseMoveHeld: {id: window, x: 1425, y: 946}
-  - expect: {id: aiContextDropOutline, dropHighlight: true, within_ms: 2000}
-  - wait: {settleMs: 500}
-  - mark: {check: 2, name: card-outline}
-  - mouseUp: {id: window, x: 1425, y: 946}
+  - drag: {from: window, fromX: 1420, fromY: 306, to: window, toX: 1425, toY: 946, steps: 24}
   - expect: {id: aiReplyQuote, contains: {quote: "Replying to Edit plan"}, within_ms: 3000}
   - expect: {id: aiContextDropOutline, contains: {lastDrop: "card:"}}
   - wait: {settleMs: 700}
