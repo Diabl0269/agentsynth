@@ -702,7 +702,7 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
     const auto& cables = editor.buildVisibleCables();
     // Every chip's place is decided across all the chain cables at once, so a chip never lands under a neighbour's
     // knob.
-    const auto chips = editor.showCurvesOnCables ? synth::ui::cable_curve_chips::layout(cables)
+    const auto chips = editor.showCurvesOnCables ? synth::ui::cable_curve_chips::layoutFor(editor)
                                                  : synth::ui::cable_curve_chips::ChipLayout{};
     for (const auto& cable : cables) {
         if (!clip.intersects(synth::ui::cablePaintBounds(cable.p1, cable.p2)))

@@ -21,10 +21,16 @@ juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable);
 /** Every attenuverter-chain cable's chip, by the cable's attenuverter uid, in canvas coordinates. Each chip sits at its
  *  starting spot (`chipRect`) or, when that spot is on another cable's knob grab area or another chip, at the nearest
  *  free one beside its own knob (left, above, below, then stepped away), so all of them are visible and pressable.
- *  Chips never overlap each other or any chain cable's knob. Pure geometry of `cables`: the paint, the hit test, the
- *  tooltip and the morph repaint all read this one answer. */
+ *  Chips never overlap each other, any chain cable's knob or a card (`cards`: the visible cards' canvas bounds), as far
+ * as a free spot exists. Pure geometry of `cables`: the paint, the hit test, the tooltip and the morph repaint all read
+ * this one answer. */
 using ChipLayout = std::vector<std::pair<uint32_t, juce::Rectangle<float>>>;
-ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables);
+ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables,
+                  const std::vector<juce::Rectangle<int>>& cards = {});
+
+/** `layout` for what `editor` shows now: its visible cables and, as `cards`, its visible cards (the cable layer paints
+ *  behind them, so a chip under a card is not seen). */
+ChipLayout layoutFor(GraphEditor& editor);
 
 /** The chip of attenuverter `attenUid` in `chips`, or an empty rectangle when it has none. */
 juce::Rectangle<float> rectOf(const ChipLayout& chips, uint32_t attenUid);

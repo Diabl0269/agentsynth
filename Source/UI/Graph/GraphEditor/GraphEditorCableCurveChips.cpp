@@ -53,7 +53,8 @@ juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable) {
             (float)ModCurveChip::kHeight};
 }
 
-ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables) {
+ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables,
+                  const std::vector<juce::Rectangle<int>>& cards) {
     using Kind = graph_editor_types::VisibleCable::Kind;
     std::vector<const graph_editor_types::VisibleCable*> chains;
     for (const auto& cable : cables)
@@ -79,6 +80,9 @@ ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables) {
             for (const auto& [uid, rect] : placed)
                 if (r.expanded(kChipGap * 0.5f).intersects(rect.expanded(kChipGap * 0.5f)))
                     return false;
+            for (const auto& card : cards)
+                if (r.intersects(card.toFloat()))
+                    return false;
             return !touchesKnob(r, mid);
         };
         const auto spots = candidatesAround(mid);
@@ -91,6 +95,14 @@ ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables) {
         placed.emplace_back(cable->id.attenUid, chosen);
     }
     return placed;
+}
+
+ChipLayout layoutFor(GraphEditor& editor) {
+    std::vector<juce::Rectangle<int>> cards;
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->isVisible())
+            cards.push_back(comp->getBounds());
+    return layout(editor.buildVisibleCables(), cards);
 }
 
 juce::Rectangle<float> rectOf(const ChipLayout& chips, uint32_t attenUid) {
@@ -126,7 +138,7 @@ void repaintMorphing(GraphEditor& editor, juce::Component& canvas) {
     if (!editor.showCurvesOnCables || !glyph_morph::anyNeedsFrame())
         return;
     const auto& cables = editor.buildVisibleCables();
-    const auto chips = layout(cables);
+    const auto chips = layoutFor(editor);
     for (const auto& cable : cables)
         if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
             glyph_morph::needsFrame(
@@ -137,7 +149,7 @@ void repaintMorphing(GraphEditor& editor, juce::Component& canvas) {
 juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
     if (!editor.showCurvesOnCables)
         return {};
-    for (const auto& [uid, rect] : layout(editor.buildVisibleCables()))
+    for (const auto& [uid, rect] : layoutFor(editor))
         if (rect.contains(canvasPos))
             return juce::AudioProcessorGraph::NodeID{uid};
     return {};
@@ -147,7 +159,7 @@ bool press(GraphEditor& editor, juce::Component& canvas, juce::Point<float> canv
     const auto atten = chipAt(editor, canvasPos);
     if (atten.uid == 0)
         return false;
-    const auto rect = rectOf(layout(editor.buildVisibleCables()), atten.uid);
+    const auto rect = rectOf(layoutFor(editor), atten.uid);
     toggleModCurvePopover(editor, atten, editor, canvas.localAreaToGlobal(rect.toNearestInt()), true);
     return true;
 }

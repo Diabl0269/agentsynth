@@ -108,7 +108,12 @@ TEST(CableChipLayout, ThreeLfoCablesIntoOneFilterShowThreeChipsEachOnItsOwnCable
     ASSERT_EQ(cables.size(), 3u);
 
     expectClear(cables, "LFO into Cutoff, Resonance and Drive");
-    const auto placed = chips::layout(cables);
+    const auto placed = chips::layoutFor(rig.editor);
+    ASSERT_EQ(placed.size(), 3u);
+    for (const auto& [uid, rect] : placed)
+        for (auto* card : rig.editor.getModuleComponents())
+            EXPECT_FALSE(rect.intersects(card->getBounds().toFloat()))
+                << "chip " << uid << " is under a card, which paints over the cable layer";
     for (const auto& [uid, rect] : placed) {
         EXPECT_EQ(chips::chipAt(rig.editor, rect.getCentre()).uid, uid)
             << "each chip's own centre presses its own cable";
@@ -170,4 +175,18 @@ TEST(CableChipLayout, ChipsFollowTheirCablesWithoutLeapsWhileACardIsDragged) {
         before = now;
     }
     EXPECT_LE(leaps, 4) << "a chip changes side only a few times on the whole drag";
+}
+
+// The cable layer paints behind the cards: a chip whose starting spot is under a card moves out from under it.
+TEST(CableChipLayout, AChipNeverSitsUnderACard) {
+    const std::vector<Cable> cables{chain(1, {0, 0}, {100, 0}), chain(2, {0, 0}, {100, 28}),
+                                    chain(3, {0, 0}, {100, 56})};
+    const std::vector<juce::Rectangle<int>> cards{{66, -200, 400, 600}}; // a card right of the knobs, as a Filter is
+    for (const auto& [uid, rect] : chips::layout(cables, cards))
+        EXPECT_FALSE(rect.intersects(cards[0].toFloat())) << "chip " << uid << " is under the card";
+    const auto bare = chips::layout(cables, {});
+    bool anyUnder = false;
+    for (const auto& [uid, rect] : bare)
+        anyUnder = anyUnder || rect.intersects(cards[0].toFloat());
+    EXPECT_TRUE(anyUnder) << "the fixture must put a starting spot under the card, or it proves nothing";
 }
