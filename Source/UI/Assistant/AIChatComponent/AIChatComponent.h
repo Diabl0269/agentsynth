@@ -448,14 +448,13 @@ private:
     juce::ApplicationProperties& appProperties;
     bool isWaitingForResponse = false;
     void setWaiting(bool waiting);
+    void beginWaiting(); // the waiting state of a request in flight: spinner, Cancel, read-only field, status timer
 
-    // Wall-clock start of the in-flight wait (juce::Time::getMillisecondCounter).
-    // Meaningful only while isWaitingForResponse is true.
+    // Wall-clock start of the in-flight wait (juce::Time::getMillisecondCounter); meaningful only while waiting.
     uint32_t requestStartMs = 0;
     uint32_t requestSerial_ = 0;
 
-    // Non-owning pointer to the "AI is thinking..." label in messageList (owned by messageList).
-    // Null whenever not waiting. Cleared before messageList.deleteAllChildren().
+    // Non-owning pointer to the "AI is thinking..." label in messageList; null when not waiting.
     juce::Label* waitingStatusLabel = nullptr;
     // The pulsing dot beside that label, inside the message list (the one in the input row stays). Same lifetime and
     // null rules as the label; waitingFade_ eases both in the first time a wait starts, and is dropped before they go.
@@ -471,8 +470,7 @@ private:
     // AIIntegrationService's own copy so the UI watchdog and the active provider's connection
     // timeout can never drift apart.
     int requestTimeoutMs = kDefaultRequestTimeoutMs;
-    // Tick rate for the live thinking timer — updates the status label only (not a full-panel
-    // repaint). Matches the AI-thinking spinner exception in the UI perf contract.
+    // Tick rate for the live thinking timer: updates the status label only.
     static constexpr int kWaitingStatusIntervalMs = 500;
     static constexpr int kWaitingDotGutter = 36; // the dot's column left of the thinking line
 
@@ -801,6 +799,8 @@ private:
     std::unique_ptr<WordReplies> wordReplies_;
     std::unique_ptr<SelectionChips> selection_;
     std::unique_ptr<EditVersions> editVersions_;
+    struct PlanRetry; // a refused hosted plan asked for once more with the reason (AIChatComponentPlanRetry.h)
+    std::unique_ptr<PlanRetry> planRetry_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.

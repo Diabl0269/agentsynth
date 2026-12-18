@@ -203,7 +203,7 @@ TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
         "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
     rig.send("add a bass track");
 
-    EXPECT_EQ(rig.findTitled("Edit plan").size(), 1u);
+    EXPECT_EQ(rig.findTitled("Edit plan").size(), 2u) << "the refused answer and its one retry";
     EXPECT_EQ(rig.applyButton(), nullptr);
     EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "))
         << rig.chat->getLastPlanPreviewForTesting();
@@ -841,4 +841,143 @@ TEST_F(AIChatComponentTest, EnterOnSaveAsPresetFiresExactlyOnce) {
     synth::test::flushMessageQueue();
     EXPECT_EQ(sink.prompts, 1) << "one Enter, one name window";
     EXPECT_FALSE(save->isEnabled()) << "saved, so a second press has nothing to do";
+}
+
+// ---- A refused hosted plan is asked for once more, with the reason ----
+
+namespace plan_retry {
+
+constexpr const char* kRefusedPlan = R"({"mode": "merge", "nodes": [], "connections": [],
+    "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
+
+// Answers its requests from a list (the last repeats) and keeps what each one carried; a request from `holdFrom` on
+// is never answered.
+class RetryProvider : public synth::AIProvider {
+public:
+    juce::String getProviderName() const override { return "RetryProvider"; }
+    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
+        callback({}, true);
+    }
+    RequestId sendPrompt(const std::vector<Message>& conversation, CompletionCallback callback, const juce::var&,
+                         std::function<void(const juce::String&)> = {}) override {
+        return take(conversation.empty() ? juce::String() : conversation.back().content, callback);
+    }
+    RequestId sendCapabilityRequest(const juce::String&, const juce::var& body, CompletionCallback callback) override {
+        return take(juce::JSON::toString(body), callback);
+    }
+    void cancel(RequestId) override { ++cancels; }
+    void setModel(const juce::String&) override {}
+    juce::String getCurrentModel() const override { return {}; }
+    void setRequestTimeoutMs(int) override {}
+    int getRequestTimeoutMs() const override { return 240000; }
+    bool isHosted() const override { return hosted; }
+
+    bool hosted = true;
+    int holdFrom = 1000;
+    int cancels = 0;
+    std::vector<juce::String> answers;
+    std::vector<juce::String> requests;
+
+private:
+    RequestId take(const juce::String& carried, const CompletionCallback& callback) {
+        const auto index = (int)requests.size();
+        requests.push_back(carried);
+        if (index >= holdFrom)
+            return {(uint64_t)index + 1};
+        AIResponse response;
+        response.success = true;
+        response.content = answers[(size_t)std::min(index, (int)answers.size() - 1)];
+        callback(response);
+        return {(uint64_t)index + 1};
+    }
+};
+
+struct RetryRig {
+    explicit RetryRig(std::vector<juce::String> answers, bool hosted = true) {
+        auto owned = std::make_unique<RetryProvider>();
+        provider = owned.get();
+        provider->hosted = hosted;
+        provider->answers = std::move(answers);
+        rig.service.setProvider(std::move(owned));
+        rig.chat->onMessageSent = [this] { ++sent; };
+    }
+    size_t turns() const { return rig.chat->buildChatExportForTesting()["turns"].getArray()->size(); }
+    PlanRig rig;
+    RetryProvider* provider = nullptr;
+    int sent = 0;
+};
+
+} // namespace plan_retry
+
+using namespace plan_retry;
+
+// Regression test for FRO2931: a refused hosted plan ended the turn at once; the model was never told why.
+TEST_F(AIChatComponentTest, ARefusedHostedPlanIsAskedForOnceMoreWithTheReason) {
+    RetryRig t({kRefusedPlan, kPatchOnly});
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.rig.applyButton() != nullptr; }));
+
+    ASSERT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_TRUE(t.provider->requests[1].contains("Your previous plan could not be applied")) << t.provider->requests[1];
+    EXPECT_TRUE(t.provider->requests[1].contains("Theremin")) << t.provider->requests[1];
+    EXPECT_FALSE(t.provider->requests[0].contains("could not be applied"));
+    EXPECT_EQ(t.sent, 1) << "usage statistics count one request";
+    // One request bubble, the refused answer and the retried answer's card.
+    EXPECT_EQ(t.rig.chat->getMessageCountForTesting(), 3u);
+    EXPECT_EQ(t.rig.chat->getMessageTextForTesting(0), "add a bass track");
+    EXPECT_TRUE(t.rig.chat->getMessageTextForTesting(1).startsWith("I couldn't produce changes that apply"));
+    EXPECT_EQ(t.turns(), 1u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, ASecondRefusalEndsTheTurnWithoutAThirdRequest) {
+    RetryRig t({kRefusedPlan});
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.provider->requests.size() >= 2 && !t.rig.chat->isWaiting(); }));
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_EQ(t.rig.applyButton(), nullptr);
+    const auto last = t.rig.chat->getMessageTextForTesting(t.rig.chat->getMessageCountForTesting() - 1);
+    EXPECT_TRUE(last.startsWith("I couldn't produce changes that apply to this project: ")) << last;
+    EXPECT_EQ(t.sent, 1);
+}
+
+TEST_F(AIChatComponentTest, ARefusedPlanFromALocalModelIsNotRetried) {
+    RetryRig t({kRefusedPlan}, /*hosted=*/false);
+    t.rig.send("add a bass track");
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 1u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, ReplayingARefusedPlanSendsNothing) {
+    RetryRig t({kPatchOnly});
+    t.rig.chat->showAssistantAnswerForTesting(kRefusedPlan, 5);
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_EQ(t.provider->requests.size(), 0u);
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+}
+
+TEST_F(AIChatComponentTest, CancellingDuringTheRetryEndsTheWaitWithNoFurtherRequest) {
+    RetryRig t({kRefusedPlan, kPatchOnly});
+    t.provider->holdFrom = 1; // the retry never answers
+    t.rig.send("add a bass track");
+    ASSERT_TRUE(synth::test::waitUntil([&] { return t.provider->requests.size() == 2; }));
+    EXPECT_TRUE(t.rig.chat->isWaiting());
+    // The status line follows the timer's tick.
+    EXPECT_TRUE(synth::test::waitUntil([&] {
+        auto* label = t.rig.chat->getWaitingLabelForTesting();
+        return label != nullptr && label->getTitle().startsWith("Trying again with the reason");
+    }));
+
+    t.rig.chat->simulateCancelClick();
+    synth::test::flushMessageQueue(300);
+
+    EXPECT_FALSE(t.rig.chat->isWaiting());
+    EXPECT_EQ(t.provider->requests.size(), 2u);
+    EXPECT_EQ(t.provider->cancels, 1);
+    EXPECT_EQ(t.rig.chat->getMessageTextForTesting(t.rig.chat->getMessageCountForTesting() - 1), "Cancelled.");
 }

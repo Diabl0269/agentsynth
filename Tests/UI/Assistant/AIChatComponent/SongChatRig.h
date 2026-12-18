@@ -102,7 +102,9 @@ public:
 
     bool hosted = true;
     AIError failure; // set a kind and every request fails with it
-    juce::String capabilityContent = R"({"nodes":[],"connections":[]})";
+    // A plan the preview accepts: a refused plan is asked for a second time, which these tests do not count on.
+    juce::String capabilityContent = R"({"nodes":[{"id":1,"type":"Oscillator"},{"id":2,"type":"Audio Output"}],)"
+                                     R"("connections":[{"src":1,"srcPort":0,"dst":2,"dstPort":0}]})";
     bool holdCapability = false;
     CompletionCallback heldCapability;
     bool holdPlans = false;
