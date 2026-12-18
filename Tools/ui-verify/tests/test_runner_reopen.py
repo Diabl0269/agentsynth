@@ -63,6 +63,7 @@ class ProjectPartTests(unittest.TestCase):
     def test_view_components_and_view_counts_are_not_compared(self):
         part = runner_reopen.project_part
         self.assertIsNone(part({"id": "drumMachineState", "hitCount": 9}))
+        self.assertIsNone(part({"id": "automationLaneState", "points": 3}))  # the lane editor lives in the closed bottom panel
         self.assertIsNone(part({"id": "ADSR mod lane on Resonance > modulatorRowState", "swapsStarted": 1}))
         self.assertIsNone(part({"id": "Filter shapes: Filter > Show Response", "toggleState": False}))
         self.assertIsNone(part({"id": "card:Drum Kit > drumPads", "pickedPad": 2}))

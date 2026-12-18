@@ -19,7 +19,7 @@ steps:
   - expect: {id: modDotPopover, exists: true, within_ms: 2000}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: return-opens-panel, before_s: 5}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas and the knob's focus ring return at once as focus moves from the closing panel back to the knob"}
   - expect: {id: modDotPopover, exists: false, within_ms: 2000}
   - expect: {id: "hostedKnob:0", hasFocus: true, within_ms: 2000}
   - glide: {name: shift-f10-menu, frames: 14, do: {key: {keys: shift+f10}}}
