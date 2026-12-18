@@ -1,6 +1,6 @@
-// TimelineTakeLanesTests.cpp: take lanes under an audio track (docs/timeline/take-comping.md) -- the strip and the
-// lanes pushing the rows below them down, the swipe by the real mouse path and by keys, one undo step per swipe, the
-// rebindable keys, the accessible names and a saved project that comes back with its takes. A real panel inside a
+// TimelineTakeLanesTests.cpp: take lanes under an audio track (docs/timeline/take-comping.md) -- the Takes button and
+// the lanes pushing the rows below them down, the swipe by the real mouse path and by keys, one undo step per swipe,
+// the rebindable keys, the accessible names and a saved project that comes back with its takes. A real panel inside a
 // MainComponent; an off-screen owner lands every fold at once, so positions are exact.
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../MidiRemote/MidiRemoteMockProvider.h"
@@ -11,6 +11,8 @@
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include "UI/Timeline/TrackTakesButton.h"
+#include <cmath>
 #include <gtest/gtest.h>
 
 using synth::TrackId;
@@ -69,22 +71,27 @@ struct TakeRig {
 
 } // namespace
 
-TEST(TimelineTakeLanesTests, TheStripAndTheLanesPushTheRowsBelowDownAndFoldOpenAndShut) {
+// Regression test for FRO2914: the take lanes used to sit under a 20 px "N takes" strip; now they start at the track's
+// bottom edge and nothing is reserved while they are closed.
+TEST(TimelineTakeLanesTests, TheLanesStartAtTheTrackEdgeAndPushTheRowsBelowDownAndFoldOpenAndShut) {
     TakeRig r(false);
-    const int rowHeight = r.panel->getTrackHeaderAt(0)->getHeight();
     const int belowBefore = r.panel->getTrackHeaderAt(1)->getY();
     r.addTakes();
     using L = synth::ui::TimelineTakeLanes;
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight) << "the strip alone";
-    ASSERT_NE(r.lanes().summaryFor(r.track), nullptr);
-    EXPECT_EQ(r.lanes().summaryFor(r.track)->getY(), r.panel->getTrackHeaderAt(0)->getY() + rowHeight);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore) << "closed lanes take no room: no summary row";
+    EXPECT_EQ(r.lanes().blockHeight(r.track), 0);
 
     r.lanes().setExpanded(r.track, true);
     r.lanes().landFoldForTest();
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight + 4 * L::kRowHeight);
+    const auto* first = r.lanes().headerFor(r.track, r.setId, 0);
+    ASSERT_NE(first, nullptr);
+    EXPECT_EQ(first->getY(), r.panel->getTrackHeaderAt(0)->getBottom()) << "the first lane sits right under the row";
+    EXPECT_EQ(r.lanes().bodyFor(r.track, r.setId, 0)->getY(),
+              r.panel->getTrackHeaderAt(0)->getBottom() - (int)std::lround(r.panel->getViewState().trackScrollY));
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + 4 * L::kRowHeight);
     r.lanes().setExpanded(r.track, false);
     r.lanes().landFoldForTest();
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore);
     EXPECT_FALSE(r.lanes().toggle(r.doc().getTracks()[1].id)) << "a track with no takes has nothing to show";
 }
 
@@ -138,12 +145,10 @@ TEST(TimelineTakeLanesTests, TheKeysMoveABarRangeAndSwipeIt) {
 TEST(TimelineTakeLanesTests, TheRebindableKeysShowTheLanesStepThroughThemAndSwipeTheBarAtThePlayhead) {
     TakeRig r;
     r.panel->focusTrackRow(r.track);
-    const auto altT = juce::KeyPress(
-        't', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier,
-        0);
-    ASSERT_TRUE(r.panel->keyPressed(altT));
+    const auto ctrlL = juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0);
+    ASSERT_TRUE(r.panel->keyPressed(ctrlL));
     EXPECT_TRUE(r.lanes().isExpanded(r.track));
-    EXPECT_TRUE(r.panel->keyPressed(altT));
+    EXPECT_TRUE(r.panel->keyPressed(ctrlL));
     EXPECT_FALSE(r.lanes().isExpanded(r.track));
 
     r.open();
@@ -163,7 +168,7 @@ TEST(TimelineTakeLanesTests, KeepingTheCompositeDropsTheLanesAndLeavesTheClips) 
     ASSERT_TRUE(r.lanes().keepComposite(r.track));
     EXPECT_TRUE(r.doc().getTrack(r.track)->takeSets.empty());
     EXPECT_EQ((int)r.doc().getTrack(r.track)->clips.size(), clips);
-    EXPECT_EQ(r.lanes().summaryFor(r.track), nullptr);
+    EXPECT_EQ(r.lanes().laneCount(r.track), 0);
     ASSERT_TRUE(r.mc.getUndoManager().undo());
     EXPECT_EQ(r.doc().getTrack(r.track)->takeSets.size(), 1u);
 }
@@ -171,10 +176,12 @@ TEST(TimelineTakeLanesTests, KeepingTheCompositeDropsTheLanesAndLeavesTheClips) 
 TEST(TimelineTakeLanesTests, EveryCellHasAnAccessibleNameAndATooltip) {
     TakeRig r;
     r.open();
-    auto* summary = r.lanes().summaryFor(r.track);
-    ASSERT_NE(summary, nullptr);
-    EXPECT_TRUE(summary->getTitle().contains("4 takes"));
-    EXPECT_TRUE(summary->getTooltip().isNotEmpty());
+    auto* button =
+        dynamic_cast<synth::ui::TrackTakesButton*>(r.panel->getTrackHeaderAt(0)->findChildWithID("trackTakesButton"));
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->getTitle().contains("4 takes")) << button->getTitle();
+    EXPECT_TRUE(button->getTitle().startsWith("Hide takes")) << "open: the next press hides them";
+    EXPECT_TRUE(button->getTooltip().isNotEmpty());
     for (int i = 0; i < 4; ++i) {
         auto* body = r.lanes().bodyFor(r.track, r.setId, i);
         auto* header = r.lanes().headerFor(r.track, r.setId, i);
@@ -196,8 +203,10 @@ TEST(TimelineTakeLanesTests, AProjectLoadedWithTakesComesBackWithItsStripAndComp
     ASSERT_TRUE(fresh.doc().fromVar(saved));
     ASSERT_EQ(fresh.doc().getTrack(r.track)->takeSets.size(), 1u);
     EXPECT_EQ(fresh.doc().getTrack(r.track)->takeSets[0].comp, r.doc().getTrack(r.track)->takeSets[0].comp);
-    EXPECT_NE(fresh.lanes().summaryFor(r.track), nullptr) << "the strip shows on load";
-    EXPECT_EQ(fresh.panel->getTrackHeaderAt(1)->getY(), fresh.panel->getTrackHeaderAt(0)->getY() +
-                                                            fresh.panel->getTrackHeaderAt(0)->getHeight() +
-                                                            synth::ui::TimelineTakeLanes::kSummaryHeight);
+    auto* button = fresh.panel->getTrackHeaderAt(0)->findChildWithID("trackTakesButton");
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->isVisible()) << "the Takes button shows on load";
+    EXPECT_EQ(fresh.panel->getTrackHeaderAt(1)->getY(),
+              fresh.panel->getTrackHeaderAt(0)->getY() + fresh.panel->getTrackHeaderAt(0)->getHeight())
+        << "closed lanes reserve nothing";
 }
