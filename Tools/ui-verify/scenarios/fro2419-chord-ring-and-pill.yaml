@@ -23,21 +23,21 @@ steps:
   - slow_motion: {factor: 8}
   - hover: {id: stepGrid, x: 10, y: 140}
   - wait: {settleMs: 1500}
-  - glide: {name: ring-pill-obsidian, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - glide: {name: ring-pill-obsidian, do: {hover: {id: stepGrid, x: 59, y: 80}}, frames: 14}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
   - mark: {check: 2, name: ring-and-pill-obsidian}
   - hover: {id: stepGrid, x: 10, y: 140}
   - expect: {id: stepGrid, hoveredChordStep: 0, within_ms: 1000}
   - look: {theme: neon}
   - wait: {settleMs: 1500}
-  - glide: {name: ring-pill-neon, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - glide: {name: ring-pill-neon, do: {hover: {id: stepGrid, x: 59, y: 80}}, frames: 14}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
   - mark: {check: 2, name: ring-and-pill-neon}
   - hover: {id: stepGrid, x: 10, y: 140}
   - expect: {id: stepGrid, hoveredChordStep: 0, within_ms: 1000}
   - look: {theme: warm}
   - wait: {settleMs: 1500}
-  - glide: {name: ring-pill-warm, do: {hover: {id: stepGrid, x: 59, y: 62}}, frames: 14}
+  - glide: {name: ring-pill-warm, do: {hover: {id: stepGrid, x: 59, y: 80}}, frames: 14}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
   - mark: {check: 2, name: ring-and-pill-warm}
   - hover: {id: stepGrid, x: 10, y: 140}
