@@ -101,6 +101,7 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
     clipId_ = id;
     tabWalk_->reset();
     fitViewToClip();
+    handles_->syncGlide(); // an undo or redo of the fades or gain glides to the restored values
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();

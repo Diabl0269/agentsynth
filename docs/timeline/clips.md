@@ -160,11 +160,9 @@ new length / old length (`synth::applyWarpedClipStretch`, fades scaled, one undo
 the new span; the status bar names the new tempo. A tempo that would leave 10 to 1000 BPM refuses the stretch and the
 clip resizes instead.
 
-## Fade and gain handles
+## Fade handles and the clip volume line
 
-A selected **audio** clip (a MIDI clip has none) shows three 10 px handles on its top edge: fade in (top left), clip gain and fade out (top right). The gain handle sits in the middle of the flat, full-level part between the
-fade-in end and the fade-out start, so it moves aside as a fade grows; where that part is too narrow to clear a fade handle it drops
-one row below the top edge, and where handles still overlap the one whose centre is nearest the pointer takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+A selected **audio** clip (a MIDI clip has none) shows two 10 px fade handles on its top edge (fade in top left, fade out top right) and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
 not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
 asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
@@ -173,13 +171,19 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, on the snap grid, clamped to the clip's
   length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
   the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
-- **Gain.** Dragging the gain handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
-  (the model accepts any value; the handle keeps to a usable range). The waveform is drawn as tall as the gain makes it. The value
-  shows in a pill under the handle while it is held ("Fade in 2 beats", "+3.5 dB"), and the handle's tooltip names the value and keys.
+- **Volume.** Dragging the line up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -96 to +36 dB
+  (the model accepts any value and the engine plays silence from -100; the line keeps to a usable range, so older projects load
+  unchanged). Holding Shift drags finely, a tenth of the movement (`kFineDragFactor`); pressing or releasing Shift mid-drag never makes
+  the value jump. The cursor is the up/down resize one over the line. The waveform is drawn as tall as the gain makes it. The value
+  shows in a pill beside the pointer while the line is held ("-4.5 dB"; a fade's reads "Fade in 2 beats" under its handle), and the line's tooltip names the value and the keys.
+- **Undo and redo glide.** A Cmd+Z or Cmd+Shift+Z that changes a clip's fades or gain eases the drawn fade shading, handles, volume line and
+  waveform height from the old values to the restored ones over the shared 160 ms (`KeyedLevelsTween`, synced from the lane's refresh by
+  `ClipFadeGainHandles::syncGlide`; the editor syncs in its own refresh). The document is final at once; Reduce Motion and Animations Off
+  land it at once, and a drag's own commit never glides.
 - **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
   release commits exactly them (`setClipFades` and `setClipGainDb`) in one `recordTimelineChange`, so one Cmd+Z undoes the drag. Esc
-  abandons it; a press on a handle with no movement adds no undo step. A handle takes the press before the clip's edge-resize zone and
-  body drag, and only with no modifier held.
+  abandons it; a press on a handle with no movement adds no undo step. A handle or the line takes the press before the clip's edge-resize zone and
+  body drag, and only with no modifier held (Shift counts only on the line, as the fine drag).
 - **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
   (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
   (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
@@ -189,7 +193,7 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
   at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
 - **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
-  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
+  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's fade handles and the centre of its volume line
   (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
 
 ## The audio clip editor

@@ -1,14 +1,17 @@
 // ClipFadeGainHandles.h
 //
-// The three drag handles an audio clip shows while it is selected: fade in (top left), fade out (top right) and clip
-// gain (in the flat part between the fades). A drag keeps its values here, apart from the document: the lane paints the
-// clip from them (the fade shading, the waveform height) and the release commits exactly them through the doc's own
+// What an audio clip shows while it is selected: two square handles for the fades (fade in top left, fade out top
+// right) and the clip volume line, a thin horizontal line across the whole clip that is dragged up or down from any
+// point along it, its height showing the clip gain. A drag keeps its values here, apart from the document: the lane
+// paints the clip from them (the fade shading, the volume line, the waveform height) and the release commits exactly
+// them through the doc's own
 // setClipFades and setClipGainDb as ONE undo step, so what the drag shows is what plays. Esc abandons it. The fade is
 // the linear one the audio engine plays; there is no curve field.
 //
 // Two surfaces show them: the clip lane (every selected audio clip; its adapter, LaneHost, is a friend of the lane so
 // the lane's header stays small) and the audio clip editor (the open clip, larger). Each answers the Host questions
-// below.
+// below. An undo or redo that changes a clip's fades or gain glides the drawn values from the old to the new ones
+// (syncGlide) instead of jumping.
 #pragma once
 
 #include "Timeline/AudioClipCrossfade.h"
@@ -38,17 +41,24 @@ public:
         }
     };
 
-    // The clip gain range a handle can reach, and its resolution. Playback accepts any dB; the handle keeps to a
-    // range a person can use (-60 is silent to the ear, +12 is four times the level).
-    static constexpr double kMinGainDb = -60.0;
-    static constexpr double kMaxGainDb = 12.0;
+    // The clip gain range the line can reach, and its resolution. Playback accepts any dB (it is silent at -100 and
+    // below); the line keeps to a range a person can use: -96 is far below hearing, +36 is sixty-three times the level.
+    static constexpr double kMinGainDb = -96.0;
+    static constexpr double kMaxGainDb = 36.0;
     static constexpr double kGainStepDb = 0.1;
     static constexpr double kGainDbPerPixel = 0.25; // a drag of 4 px is 1 dB
+    static constexpr double kFineDragFactor = 0.1;  // Shift: a tenth of the normal movement
     static constexpr double kKeyGainStepDb = 0.5;
-    static constexpr int kHandleSize = 10; // on the lane; the editor draws them larger
+    static constexpr int kHandleSize = 10;     // on the lane; the editor draws them larger
+    static constexpr int kGainHitHeight = 16;  // the volume line's grab band, centred on the line
+    static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
+    static constexpr int kGainLineThickness = 2;
 
     struct Rects {
+        // `gain` is the volume line's grab band: the clip's width, kGainHitHeight tall, centred on the line at
+        // `gainLineY`.
         juce::Rectangle<int> fadeIn, fadeOut, gain;
+        int gainLineY = 0;
         bool shown = false;
     };
 
@@ -81,7 +91,13 @@ public:
     // Where the three handles sit on a clip drawn in `clipRect`; `shown` false when the clip is too small for them.
     static Rects rectsFor(juce::Rectangle<int> clipRect, double pixelsPerBeat, const Values& values,
                           int handleSize = kHandleSize);
+    // The fade handles are squares on top of the line's band, so a press where they meet takes the fade.
     static Handle handleAt(const Rects& rects, juce::Point<int> pos);
+    // The line's height in a clip drawn in `clipRect`: -96 dB at the bottom, +36 at the top, kGainHitHeight / 2 in from
+    // each edge so the grab band stays inside the clip.
+    static int gainLineY(juce::Rectangle<int> clipRect, double gainDb);
+    // The pointer movement a gain drag counts: `dyPx` scaled by kFineDragFactor when `fine` (Shift is held).
+    static double gainDragStepPx(double dyPx, bool fine) noexcept;
     // The values a drag of `handle` reaches: `snappedBeat` is the pointer's beat (already snapped), `dy` the pointer's
     // pixels moved down since the press. Fades are clamped to the clip and cannot cross each other.
     static Values dragged(Handle handle, const Values& start, double clipStart, double clipLength, double snappedBeat,
@@ -116,9 +132,19 @@ public:
     int nameInset(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
 
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
-    // handles of the first selected audio clip so a test-mode scenario can press them by id. They take no clicks.
+    // fade handles and the centre of the volume line of the first selected audio clip so a test-mode scenario can press
+    // them by id. They take no clicks.
     void addAnchors();
     void syncAnchors();
+
+    // ---- Undo and redo glide ----
+    // Reads every audio clip's stored fades and gain from the document: a change that an undo or redo made glides
+    // (160 ms, the shared KeyedTween), any other change lands at once. The lane calls it at the end of each refresh
+    // from the document, the editor at the start of its paint.
+    void syncGlide();
+    bool isGliding() const noexcept;
+    void forceGlideForTest(bool on);
+    void stepGlideForTest(double ms);
 
     // ---- Test hooks ----
     Rects rectsForClipForTest(synth::ClipId id) const;
@@ -129,8 +155,12 @@ public:
 
 private:
     class LaneHost;
+    struct GlideState;
     bool commit(synth::ClipId id, const Values& values);
     const synth::Clip* clipWithHandles(synth::ClipId id) const;
+    void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects,
+                         juce::Colour accent) const;
+    void paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const;
     const std::vector<synth::CrossfadeFades>& crossfadeOf(const synth::Track& track);
 
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
@@ -142,6 +172,10 @@ private:
     synth::ClipId clip_;
     Values start_, preview_;
     int pressY_ = 0;
+    int lastY_ = 0;
+    double effectivePx_ = 0.0; // the gain drag's counted movement (Shift makes some of it count less)
+    juce::Point<int> pointer_; // the last drag position, where the gain readout sits
+    std::unique_ptr<GlideState> glide_;
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
 };
 
