@@ -28,7 +28,7 @@ using Connection = juce::AudioProcessorGraph::Connection;
 using IOProcessor = juce::AudioProcessorGraph::AudioGraphIOProcessor;
 constexpr double kSampleRate = 48000.0;
 constexpr int kBlockSize = 64;
-constexpr int kRight = ChannelStripModule::kRightBase;
+constexpr int kBusStripRight = ChannelStripModule::kRightBase;
 
 void setParam(juce::AudioProcessor& processor, const juce::String& id, float value) {
     for (auto* p : processor.getParameters())
@@ -50,7 +50,7 @@ struct BusRig {
         output = graph.addNode(std::make_unique<IOProcessor>(IOProcessor::audioOutputNode))->nodeID;
         track = graph.addNode(synth::AIStateMapper::createModule("Channel Strip"))->nodeID;
         graph.addConnection({{input, 0}, {track, 0}});
-        graph.addConnection({{input, 0}, {track, kRight}});
+        graph.addConnection({{input, 0}, {track, kBusStripRight}});
 
         const auto channel = synth::buildBusChannel(graph, {{-100, 0}, {0, 0}, {100, 0}, {200, 0}, {300, 0}});
         bus = channel.strip->nodeID;
@@ -72,7 +72,7 @@ struct BusRig {
         for (const auto& c : graph.getConnections())
             if (c.source.nodeID == track && c.source.channelIndex >= ChannelStripModule::sendLeftChannel(0)) {
                 graph.removeConnection(c);
-                graph.addConnection({c.source, {bus, c.destination.channelIndex == 0 ? 0 : kRight}});
+                graph.addConnection({c.source, {bus, c.destination.channelIndex == 0 ? 0 : kBusStripRight}});
             }
     }
 
@@ -115,9 +115,8 @@ struct BusRig {
     }
 };
 
-} // namespace bus_inserts_process_test
-
-using namespace bus_inserts_process_test;
+// The tests stay inside the namespace: in a unity build a using-directive makes these helpers ambiguous with
+// same-named helpers of the neighbouring send tests.
 
 // Regression test for FRO2859: the send landed on the bus strip, past every insert, so a bus insert never touched
 // what was sent to it.
@@ -176,7 +175,7 @@ TEST(BusInsertsProcessSendsTest, TheChainHeadIsTheStripWhenTheChainIsEmptyOrBran
 
     const auto empty = rig.graph.addNode(synth::AIStateMapper::createModule("Channel Strip"))->nodeID;
     EXPECT_EQ(synth::busChainHead(rig.graph, empty), empty);
-    EXPECT_EQ(synth::busHeadInputChannels(rig.graph, empty, empty), (std::pair<int, int>{0, kRight}));
+    EXPECT_EQ(synth::busHeadInputChannels(rig.graph, empty, empty), (std::pair<int, int>{0, kBusStripRight}));
 
     // A second module feeding the compressor makes the chain branch: the strip stays the landing place.
     const auto extra = rig.graph.addNode(synth::AIStateMapper::createModule("Delay"))->nodeID;
@@ -193,7 +192,8 @@ TEST(BusInsertsProcessSendsTest, RemovingTheLastInsertLeavesTheSendOnBothStripIn
     }
     EXPECT_EQ(synth::busChainHead(rig.graph, rig.bus), rig.bus);
     EXPECT_TRUE(rig.graph.isConnected({{rig.track, ChannelStripModule::sendLeftChannel(0)}, {rig.bus, 0}}));
-    EXPECT_TRUE(rig.graph.isConnected({{rig.track, ChannelStripModule::sendRightChannel(0)}, {rig.bus, kRight}}));
+    EXPECT_TRUE(
+        rig.graph.isConnected({{rig.track, ChannelStripModule::sendRightChannel(0)}, {rig.bus, kBusStripRight}}));
 }
 
 TEST(BusInsertsProcessSendsTest, AddingTheFirstInsertToAnEmptyBusTakesOverTheSend) {
@@ -240,3 +240,5 @@ TEST(BusInsertsProcessSendsTest, AMacroPortBetweenTheSendAndTheGateIsNeitherTheH
             EXPECT_TRUE(column.insertChainIsLinear);
         }
 }
+
+} // namespace bus_inserts_process_test
