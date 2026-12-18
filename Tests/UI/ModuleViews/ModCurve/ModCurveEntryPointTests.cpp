@@ -120,7 +120,9 @@ TEST_F(ModuleComponentTest, CableChipHasNoHitAreaWhilePreferenceIsOffAndOpensBox
         if (c.kind == Cable::Kind::AttenuverterChain)
             chain = &c;
     ASSERT_NE(chain, nullptr);
-    const auto centre = synth::ui::cable_curve_chips::chipRect(*chain).getCentre();
+    const auto centre =
+        synth::ui::cable_curve_chips::rectOf(synth::ui::cable_curve_chips::layoutFor(*f.editor), chain->id.attenUid)
+            .getCentre();
 
     f.editor->showCurvesOnCables = false;
     EXPECT_EQ(synth::ui::cable_curve_chips::chipAt(*f.editor, centre).uid, 0u);
