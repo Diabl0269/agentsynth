@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+using synth::testmode::CaptureWindow;
 using synth::testmode::classifyPop;
 
 namespace {
@@ -85,4 +86,34 @@ TEST(TestModePopWatch, AFrameOfAnotherSizeIsSkipped) {
     const auto v = classifyPop(blank(), {small}, withBar(80), {});
     EXPECT_TRUE(v.pop);
     EXPECT_EQ(v.firstFrame, -1);
+}
+
+TEST(TestModePopWatch, AStepWhoseFramesArriveLateStillKeepsThem) {
+    // Armed at 0 ms, the machine answers the input at 2000 ms: the motion is presented at 2000..2300 ms.
+    CaptureWindow window(600.0, 40);
+    int kept = 0;
+    for (const double t : {2000.0, 2100.0, 2200.0, 2300.0})
+        kept += window.admit(t) ? 1 : 0;
+    EXPECT_EQ(kept, 4);
+}
+
+TEST(TestModePopWatch, FramesAfterTheWindowOrTheLimitAreDropped) {
+    CaptureWindow window(600.0, 3);
+    EXPECT_TRUE(window.admit(2000.0));
+    EXPECT_TRUE(window.admit(2500.0));
+    EXPECT_FALSE(window.admit(2700.0)); // past 600 ms from the first changed frame
+    CaptureWindow few(600.0, 2);
+    EXPECT_TRUE(few.admit(0.0));
+    EXPECT_TRUE(few.admit(10.0));
+    EXPECT_FALSE(few.admit(20.0));
+}
+
+TEST(TestModePopWatch, ALateRealPopStillFailsBecauseItsOneFrameIsTheFinalPicture) {
+    CaptureWindow window(600.0, 40);
+    std::vector<juce::Image> kept;
+    if (window.admit(2000.0))
+        kept.push_back(withBar(80));
+    const auto v = classifyPop(blank(), kept, withBar(80), {});
+    EXPECT_EQ(kept.size(), 1u);
+    EXPECT_TRUE(v.pop);
 }
