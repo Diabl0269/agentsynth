@@ -733,3 +733,34 @@ TEST(MuteSpectrumFallEQ, MuteIsOneFallAndUnmuteOneRiseFrameByFrame) {
     }
     EXPECT_GT(last, -30.0f);
 }
+
+// Regression test for FRO2858: a band dot at 20 Hz or 20 kHz sat on the plot's edge, so half of it (ring and halo)
+// was cut by the card.
+TEST(EQCurveDotsTest, ADotAtEitherEndOfTheAxisIsWholeInsideTheComponent) {
+    for (const int width : {400, 220, 150}) {
+        ParametricEQModule eq;
+        EQCurveComponent curve(eq);
+        curve.setBounds(0, 0, width, 160);
+        const juce::Rectangle<float> bounds(0.0f, 0.0f, (float)width, 160.0f);
+        for (const float hz : {20.0f, 25.0f, 19000.0f, 20000.0f}) {
+            for (const float gain : {-ParametricEQModule::kMaxGainDb, 0.0f, ParametricEQModule::kMaxGainDb}) {
+                eq.setBandFreq(0, hz);
+                eq.setBandGain(0, gain);
+                eq.setBandEnabled(0, true);
+                const auto p = curve.bandPosition(eq.getBandSnapshots()[0]);
+                const float r = EQCurveComponent::kDotEdgeClear * curve.dotScale();
+                EXPECT_TRUE(bounds.contains(juce::Rectangle<float>(p.x - r, p.y, 2.0f * r, 0.0f)))
+                    << "width " << width << " " << hz << " Hz " << gain << " dB: dot x " << p.x << " cut by an edge";
+            }
+        }
+    }
+}
+
+TEST(EQCurveDotsTest, AMidAxisDotStaysWhereItsFrequencyIs) {
+    ParametricEQModule eq;
+    EQCurveComponent curve(eq);
+    curve.setBounds(0, 0, 400, 160);
+    eq.setBandFreq(0, 1000.0f);
+    eq.setBandEnabled(0, true);
+    EXPECT_FLOAT_EQ(curve.bandPosition(eq.getBandSnapshots()[0]).x, curve.xForFreq(1000.0f));
+}
