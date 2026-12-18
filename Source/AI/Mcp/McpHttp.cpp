@@ -117,7 +117,8 @@ HttpParse parseHttpRequest(const std::string& buffer) {
 
 // Order matters: the cheap structural refusals first, then the browser refusal (a page must never learn whether its
 // guess at the token was right), then the token. Nothing here reads the body.
-std::optional<HttpResponse> gateRequest(const HttpRequest& request, const juce::String& token) {
+std::optional<HttpResponse> gateRequest(const HttpRequest& request, const juce::String& token, juce::int64 expiresAtMs,
+                                        juce::int64 nowMs) {
     jassert(token.isNotEmpty());
     if (request.path != kMcpPath)
         return refusalOf(404, "not found");
@@ -134,6 +135,9 @@ std::optional<HttpResponse> gateRequest(const HttpRequest& request, const juce::
     const bool bearer = authorization.startsWithIgnoreCase("Bearer ");
     if (token.isEmpty() || !bearer || !constantTimeEquals(authorization.substring(7).trim(), token))
         return refusalOf(401, "missing or wrong token");
+    // After the token, so a wrong key never learns that a right one exists but has run out.
+    if (expiresAtMs > 0 && nowMs >= expiresAtMs)
+        return refusalOf(401, "key expired: press New key in Settings and copy the setup again");
     return std::nullopt;
 }
 

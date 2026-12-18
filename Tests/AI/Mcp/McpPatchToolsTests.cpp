@@ -7,6 +7,9 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/Mcp/McpPatchTools.h"
 #include "AI/Mcp/McpServerController.h"
+#if JUCE_MAC || JUCE_LINUX
+#include <sys/stat.h>
+#endif
 #include "AI/Mcp/McpToolReplies.h"
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
@@ -273,11 +276,25 @@ protected:
     juce::AudioProcessorGraph graph;
     AppUndoManager undoManager;
     AIIntegrationService ai{graph, &undoManager};
-    mcp::McpServerController controller{std::make_unique<mcp::McpPatchTools>(ai), "9.9.9"};
+    juce::File keyFile{juce::File::createTempFile(".agentkey")};
+    mcp::McpServerController controller{std::make_unique<mcp::McpPatchTools>(ai), "9.9.9", keyFile};
 
     juce::PropertiesFile settings{juce::File::createTempFile(".settings"), juce::PropertiesFile::Options()};
 
-    void TearDown() override { settings.getFile().deleteFile(); }
+    void TearDown() override {
+        settings.getFile().deleteFile();
+        keyFile.deleteFile();
+    }
+
+    // The next launch: the server stops and starts again from what was saved. The controller object stays (there is
+    // one per process), so what survives is only what the key file and the settings hold.
+    mcp::McpServerController& relaunch(const juce::PropertiesFile* saved = nullptr) {
+        juce::String error;
+        controller.setRunning(false, error);
+        if (saved != nullptr)
+            controller.startIfEnabled(*saved);
+        return controller;
+    }
 };
 
 TEST_F(McpServerControllerTest, IsOffUntilTheSwitchIsOn) {
@@ -307,16 +324,108 @@ TEST_F(McpServerControllerTest, StoppingClosesThePort) {
     EXPECT_FALSE(client.connect("127.0.0.1", port, 500));
 }
 
-TEST_F(McpServerControllerTest, EachStartHasAFreshLongToken) {
+TEST_F(McpServerControllerTest, TheKeyIsLongRandomAndKeptInAUserOnlyFile) {
     juce::String error;
     ASSERT_TRUE(controller.setRunning(true, error));
     const auto first = tokenOf(controller);
     EXPECT_EQ(first.length(), 64);
     EXPECT_TRUE(first.containsOnly("0123456789abcdef"));
-    controller.setRunning(false, error);
-    controller.setRunning(true, error);
-    EXPECT_NE(tokenOf(controller), first);
     EXPECT_NE(mcp::makeAccessToken(), mcp::makeAccessToken());
+    ASSERT_TRUE(keyFile.existsAsFile());
+#if JUCE_MAC || JUCE_LINUX
+    struct stat info{};
+    ASSERT_EQ(::stat(keyFile.getFullPathName().toRawUTF8(), &info), 0);
+    EXPECT_EQ(info.st_mode & 0777, static_cast<mode_t>(0600));
+#endif
+    EXPECT_TRUE(keyFile.loadFileAsString().contains(first));
+}
+
+TEST_F(McpServerControllerTest, ARestartKeepsTheKeyAndThePort) {
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    const auto key = tokenOf(controller);
+    const int port = controller.getPort();
+    auto& next = relaunch();
+    ASSERT_TRUE(next.setRunning(true, error)) << error;
+    EXPECT_EQ(tokenOf(next), key);
+    EXPECT_EQ(next.getPort(), port);
+    EXPECT_TRUE(next.getPortNote().isEmpty());
+    // The old setup still works against the restarted server.
+    const auto body = R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})";
+    EXPECT_EQ(send(next.getPort(), post(body, key)).status, 200);
+}
+
+TEST_F(McpServerControllerTest, EveryStartGivesANewKeyButKeepsThePort) {
+    settings.setValue(mcp::kAgentKeyDaysSettingKey, mcp::kAgentKeyEveryStart);
+    controller.startIfEnabled(settings);
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    const auto first = tokenOf(controller);
+    const int port = controller.getPort();
+    auto& next = relaunch(&settings);
+    ASSERT_TRUE(next.setRunning(true, error)) << error;
+    EXPECT_NE(tokenOf(next), first);
+    EXPECT_EQ(next.getPort(), port);
+}
+
+TEST_F(McpServerControllerTest, AKeyThatRanOutIsReplacedAtStart) {
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    auto key = *mcp::loadAgentKey(keyFile);
+    const auto old = key.token;
+    key.issuedMs = juce::Time::currentTimeMillis() - 8LL * 24 * 60 * 60 * 1000;
+    ASSERT_TRUE(mcp::saveAgentKey(keyFile, key));
+    settings.setValue(mcp::kAgentKeyDaysSettingKey, 7);
+    auto& next = relaunch(&settings);
+    ASSERT_TRUE(next.setRunning(true, error)) << error;
+    EXPECT_NE(tokenOf(next), old);
+    EXPECT_EQ(next.getPort(), key.port);
+}
+
+TEST_F(McpServerControllerTest, ARunningKeyIsRefusedOnceItsLifetimeEnds) {
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    const auto key = tokenOf(controller);
+    const auto body = R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})";
+    EXPECT_EQ(send(controller.getPort(), post(body, key)).status, 200);
+    // Re-dating: a key made 8 days ago does not survive a 7 day lifetime, and the running server follows at once.
+    auto stored = *mcp::loadAgentKey(keyFile);
+    stored.issuedMs = juce::Time::currentTimeMillis() - 8LL * 24 * 60 * 60 * 1000;
+    ASSERT_TRUE(mcp::saveAgentKey(keyFile, stored));
+    auto& next = relaunch();
+    next.setLifetimeDays(0); // never: the stored old key starts
+    ASSERT_TRUE(next.setRunning(true, error)) << error;
+    EXPECT_EQ(send(next.getPort(), post(body, key)).status, 200);
+    next.setLifetimeDays(7);
+    EXPECT_EQ(send(next.getPort(), post(body, key)).status, 401);
+    EXPECT_TRUE(next.getKeyStatus().contains("ran out"));
+}
+
+TEST_F(McpServerControllerTest, NewKeyLocksOutTheOldKeyOnTheSamePort) {
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    const auto old = tokenOf(controller);
+    const int port = controller.getPort();
+    ASSERT_TRUE(controller.newKey(error)) << error;
+    EXPECT_EQ(controller.getPort(), port);
+    EXPECT_NE(tokenOf(controller), old);
+    const auto body = R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})";
+    EXPECT_EQ(send(port, post(body, old)).status, 401);
+    EXPECT_EQ(send(port, post(body, tokenOf(controller))).status, 200);
+    EXPECT_TRUE(mcp::loadAgentKey(keyFile)->token == tokenOf(controller));
+}
+
+TEST_F(McpServerControllerTest, ABusyPortFallsBackAndSaysSo) {
+    juce::String error;
+    ASSERT_TRUE(controller.setRunning(true, error));
+    const int port = controller.getPort();
+    controller.setRunning(false, error);
+    juce::StreamingSocket squatter;
+    ASSERT_TRUE(squatter.createListener(port, "127.0.0.1"));
+    ASSERT_TRUE(controller.setRunning(true, error)) << error;
+    EXPECT_NE(controller.getPort(), port);
+    EXPECT_TRUE(controller.getPortNote().contains("Port " + juce::String(port) + " was busy"));
+    EXPECT_EQ(mcp::loadAgentKey(keyFile)->port, controller.getPort());
 }
 
 TEST_F(McpServerControllerTest, TheConnectCommandNamesTheLoopbackUrlAndTheToken) {

@@ -99,7 +99,7 @@ void McpServer::serveConnection(juce::StreamingSocket& client) {
         writeAll(client, formatHttpResponse(parse.refusal), *this);
         return;
     }
-    if (const auto refusal = gateRequest(parse.request, token_)) {
+    if (const auto refusal = gateRequest(parse.request, token_, expiresAtMs_.load())) {
         writeAll(client, formatHttpResponse(*refusal), *this);
         return;
     }

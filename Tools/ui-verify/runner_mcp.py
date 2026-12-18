@@ -7,6 +7,8 @@ while Settings is open (later ones reuse that address after Settings closes).
     - mcp: {tool: get_patch, expect_contains: "Filter"}
     - mcp: {tool: get_module_catalog, arguments: {types: [Filter]}, max_chars: 60000}
     - mcp: {tool: apply_patch, patch: bad.json, expect_error: true}         # the refusal is the check
+    - mcp: {tool: get_patch, remember: first}      # keep this address and key under a name ...
+    - mcp: {tool: get_patch, use_remembered: first}  # ... and talk with them later, after a restart or New key
 
 Each step initializes, lists the tools (all four must be there) and makes the one call. The reply text is recorded."""
 
@@ -19,7 +21,8 @@ from mcp_client import McpClient, McpError, parse_connect_command
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATCHES = os.path.join(HERE, "fixtures", "mcp")
 TOOLS = ["get_patch", "get_module_catalog", "get_patch_schema", "apply_patch"]
-KEYS = {"tool", "patch", "mode", "arguments", "expect_error", "expect_contains", "max_chars"}
+KEYS = {"tool", "patch", "mode", "arguments", "expect_error", "expect_contains", "max_chars", "remember", "use_remembered"}
+_SAVED = {}  # (id(app), name) -> (url, token) kept by `remember`, so a later step can talk with an older setup
 
 
 _KNOWN = {}  # id(app) -> (url, token) read while the switch was on screen: Settings may be closed by a later step
@@ -43,7 +46,14 @@ def run(app, args):
     unknown = set(args) - KEYS
     if unknown or "tool" not in args:
         raise TestModeError("mcp takes `tool` and optionally %s, got %r" % (", ".join(sorted(KEYS - {"tool"})), sorted(args)))
-    url, token = _connection(app)
+    if "use_remembered" in args:
+        if (id(app), args["use_remembered"]) not in _SAVED:
+            raise TestModeError("mcp: nothing was remembered as %r" % args["use_remembered"])
+        url, token = _SAVED[(id(app), args["use_remembered"])]
+    else:
+        url, token = _connection(app)
+    if "remember" in args:
+        _SAVED[(id(app), args["remember"])] = (url, token)
     client = McpClient(url, token)
     try:
         info = client.initialize()

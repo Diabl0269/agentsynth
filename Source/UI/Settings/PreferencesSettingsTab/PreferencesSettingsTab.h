@@ -230,6 +230,10 @@ public:
     void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
     juce::ToggleButton& agentServerToggleForTest();
     juce::TextButton& agentServerCopyButtonForTest() { return agentServerCopyButton; }
+    juce::ComboBox& agentKeyLifetimeComboForTest() { return agentKeyLifetimeCombo; }
+    juce::TextEditor& agentKeyDaysEditorForTest() { return agentKeyDaysEditor; }
+    juce::TextButton& agentKeyNewButtonForTest() { return agentKeyNewButton; }
+    juce::ComboBox& agentSetupComboForTest() { return agentSetupCombo; }
     const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
@@ -469,6 +473,18 @@ private:
     void layoutAgentServerGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches,
                                 const SetVisibleFn& setGroupVisible);
     void applyAgentServerSwitch(bool on);
+    // The key rows (...AgentServerKey.cpp): how long the key lasts, New key, and the agent menu with Copy setup.
+    void setupAgentKeyControls();
+    struct AgentKeyRowFades {
+        bool lifetime = false, custom = false, buttons = false;
+    };
+    AgentKeyRowFades fadeAgentKeyRows(bool on);
+    void layoutAgentKeyRows(int& y, int contentWidth, int left, const AgentKeyRowFades& rows);
+    void syncAgentKeyControls();
+    void applyAgentKeyLifetime(int days);
+    void commitAgentKeyDays();
+    void pressAgentNewKey();
+    void pressAgentCopySetup();
     void refreshAgentServerStatus(const juce::String& error);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
@@ -811,7 +827,11 @@ private:
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
-    juce::TextButton agentServerCopyButton{"Copy connect command"};
+    juce::TextButton agentServerCopyButton{"Copy setup"};
+    juce::Label agentKeyLabel{{}, "Key lasts"}, agentKeyDaysUnit{{}, "days"};
+    juce::ComboBox agentKeyLifetimeCombo, agentSetupCombo;
+    juce::TextEditor agentKeyDaysEditor;
+    juce::TextButton agentKeyNewButton{"New key"};
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;
