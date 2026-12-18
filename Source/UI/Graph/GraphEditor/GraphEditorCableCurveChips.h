@@ -13,12 +13,26 @@ class GraphEditor;
 
 namespace synth::ui::cable_curve_chips {
 
-/** Where the chip of an attenuverter-chain cable is drawn, in canvas coordinates: just right of the knob, clear of its
- *  grab radius. */
+/** Where the chip of an attenuverter-chain cable starts out, in canvas coordinates: just right of its own knob, clear
+ * of the knob's grab radius. Where it is really drawn is `layout`'s answer: that spot, unless a neighbour's knob or
+ * chip is there. */
 juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable);
 
-/** Draws the chip for `cable` (an attenuverter chain). Draws nothing when the preference is off. */
-void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::VisibleCable& cable);
+/** Every attenuverter-chain cable's chip, by the cable's attenuverter uid, in canvas coordinates. Each chip sits at its
+ *  starting spot (`chipRect`) or, when that spot is on another cable's knob grab area or another chip, at the nearest
+ *  free one beside its own knob (left, above, below, then stepped away), so all of them are visible and pressable.
+ *  Chips never overlap each other or any chain cable's knob. Pure geometry of `cables`: the paint, the hit test, the
+ *  tooltip and the morph repaint all read this one answer. */
+using ChipLayout = std::vector<std::pair<uint32_t, juce::Rectangle<float>>>;
+ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables);
+
+/** The chip of attenuverter `attenUid` in `chips`, or an empty rectangle when it has none. */
+juce::Rectangle<float> rectOf(const ChipLayout& chips, uint32_t attenUid);
+
+/** Draws the chip for `cable` (an attenuverter chain) where `chips` puts it. Draws nothing when the preference is off.
+ */
+void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::VisibleCable& cable,
+           const ChipLayout& chips);
 
 /** The editor's tick: repaints, on `canvas`, the chips whose curve is morphing (ModCurveGlyphMorph.h). */
 void repaintMorphing(GraphEditor& editor, juce::Component& canvas);

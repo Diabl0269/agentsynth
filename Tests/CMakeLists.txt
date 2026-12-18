@@ -313,6 +313,7 @@ add_executable(Tests
     UI/Graph/GraphEditor/GraphEditorPolyLinkTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyOutputTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyChainTests.cpp
+    UI/Graph/GraphEditor/GraphEditorCableChipLayoutTests.cpp
     UI/Graph/GraphEditor/GraphEditorPolyBadgeTooltipTests.cpp
     UI/Graph/GraphEditor/GraphEditorDualIOTests.cpp
     UI/Graph/GraphEditor/GraphEditorStripOutputDualIOTests.cpp
