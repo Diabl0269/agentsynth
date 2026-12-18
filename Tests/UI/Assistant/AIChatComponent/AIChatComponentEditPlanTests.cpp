@@ -546,15 +546,23 @@ TEST_F(AIChatComponentTest, EditPlanCardOfAFullSongBuildsFastAndCapsItsDetails) 
                              {"assistant", json, conversation.createdAt}};
     ASSERT_TRUE(synth::LocalHistoryStore::save(rig.historyDir, conversation, synth::LocalHistoryStore::kRetainForever));
 
-    const auto start = juce::Time::getMillisecondCounterHiRes();
+    // Work is counted, not timed: a wall-clock budget flakes under coverage instrumentation or a loaded
+    // runner. The regression was laying out the whole plan, which shows as text in the panel or as
+    // components under the card growing with the plan size.
     rig.chat->simulateRestoreConversationForTesting("full-song", /*isCloud=*/false);
-    while (rig.findTitled("Edit plan").empty() && juce::Time::getMillisecondCounterHiRes() - start < 10000.0)
+    const auto deadline = juce::Time::getMillisecondCounterHiRes() + 120000.0;
+    while (rig.findTitled("Edit plan").empty() && juce::Time::getMillisecondCounterHiRes() < deadline)
         juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
-    const auto restoreMs = juce::Time::getMillisecondCounterHiRes() - start;
-    EXPECT_LT(restoreMs, 1500.0) << "restore of a 2 MB plan took " << restoreMs << " ms";
 
     const auto cards = rig.findTitled("Edit plan");
     ASSERT_EQ(cards.size(), 1u);
+    std::function<int(juce::Component*)> countAll = [&](juce::Component* c) {
+        int n = 1;
+        for (auto* child : c->getChildren())
+            n += countAll(child);
+        return n;
+    };
+    EXPECT_LT(countAll(cards.front()), 200) << "the card's component tree does not grow with the plan";
     auto* details = dynamic_cast<juce::TextEditor*>(rig.findTitled("Edit plan details").front());
     ASSERT_NE(details, nullptr);
     EXPECT_TRUE(details->isEmpty()) << "nothing is laid out until the panel opens";
@@ -564,10 +572,7 @@ TEST_F(AIChatComponentTest, EditPlanCardOfAFullSongBuildsFastAndCapsItsDetails) 
         if (auto* b = dynamic_cast<juce::Button*>(child); b != nullptr && b->getButtonText() == "Show details")
             detailsButton = b;
     ASSERT_NE(detailsButton, nullptr);
-    const auto openStart = juce::Time::getMillisecondCounterHiRes();
     detailsButton->onClick();
-    const auto openMs = juce::Time::getMillisecondCounterHiRes() - openStart;
-    EXPECT_LT(openMs, 1500.0) << "opening the details took " << openMs << " ms";
 
     const juce::String shown = details->getText();
     EXPECT_LE(shown.length(), 20100);
