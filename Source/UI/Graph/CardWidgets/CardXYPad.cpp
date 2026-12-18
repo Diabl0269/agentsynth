@@ -9,7 +9,7 @@
 namespace synth::ui {
 
 namespace {
-constexpr float kPlotInset = 8.0f; // keeps the ring at 0 or 1 inside the plate
+constexpr float kCursorRingClear = 1.0f; // the clear band between the cursor's edge and the focus ring's inner edge
 constexpr float kStripFontHeight = 9.5f;
 } // namespace
 
@@ -116,7 +116,12 @@ juce::Rectangle<float> CardXYPad::plateArea() const {
     return juce::Rectangle<float>(((float)getWidth() - side) * 0.5f, (float)strip, side, side);
 }
 
-juce::Rectangle<float> CardXYPad::plotArea() const { return plateArea().reduced(kPlotInset); }
+// The ring's stroke runs inward from the plate's edge, so the plot stands in from it by the cursor's reach, the ring's
+// thickness in this theme and a clear band: the cursor at 0 or 1 stays inside the focus ring in every theme.
+juce::Rectangle<float> CardXYPad::plotArea() const {
+    const float inset = morphplot::kCursorReach + focusRingThickness(synth::theme::themeOf(*this)) + kCursorRingClear;
+    return plateArea().reduced(inset);
+}
 
 // Y runs upwards: a full Y is the top of the plot.
 juce::Point<float> CardXYPad::pixelsFor(float x, float y) const {
