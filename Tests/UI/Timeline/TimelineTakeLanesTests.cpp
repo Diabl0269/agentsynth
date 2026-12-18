@@ -6,6 +6,7 @@
 #include "../MidiRemote/MidiRemoteMockProvider.h"
 #include "AppUndoManager.h"
 #include "MainComponent/MainComponent.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TakeComp.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
@@ -18,6 +19,13 @@
 using synth::TrackId;
 
 namespace {
+// The default toggle chord differs per platform (Ctrl+L on Mac, Ctrl+Alt+L elsewhere).
+juce::KeyPress takeToggleKey() {
+    const auto mods = ShortcutManager::hostDefaultsPlatform() == ShortcutManager::DefaultsPlatform::Mac
+                          ? juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)
+                          : juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier);
+    return juce::KeyPress('l', mods, 0);
+}
 
 struct TakeRig {
     BottomDockActiveTabResetGuardMDT resetGuard;
@@ -145,7 +153,7 @@ TEST(TimelineTakeLanesTests, TheKeysMoveABarRangeAndSwipeIt) {
 TEST(TimelineTakeLanesTests, TheRebindableKeysShowTheLanesStepThroughThemAndSwipeTheBarAtThePlayhead) {
     TakeRig r;
     r.panel->focusTrackRow(r.track);
-    const auto ctrlL = juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0);
+    const auto ctrlL = takeToggleKey();
     ASSERT_TRUE(r.panel->keyPressed(ctrlL));
     EXPECT_TRUE(r.lanes().isExpanded(r.track));
     EXPECT_TRUE(r.panel->keyPressed(ctrlL));

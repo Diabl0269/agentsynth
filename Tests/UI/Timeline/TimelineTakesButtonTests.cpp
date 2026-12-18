@@ -17,6 +17,13 @@
 using synth::ui::TrackTakesButton;
 
 namespace {
+// The default toggle chord differs per platform (Ctrl+L on Mac, Ctrl+Alt+L elsewhere).
+juce::KeyPress takeToggleKey() {
+    const auto mods = ShortcutManager::hostDefaultsPlatform() == ShortcutManager::DefaultsPlatform::Mac
+                          ? juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)
+                          : juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier);
+    return juce::KeyPress('l', mods, 0);
+}
 
 struct TakesRig {
     BottomDockActiveTabResetGuardMDT resetGuard;
@@ -147,13 +154,13 @@ TEST(TimelineTakesButtonTests, TheButtonAndTheKeyDoTheSameAndNoSummaryRowSitsUnd
     EXPECT_TRUE(r.button().getToggleState());
 
     r.panel->focusTrackRow(r.track);
-    ASSERT_TRUE(r.panel->keyPressed(juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0)));
+    ASSERT_TRUE(r.panel->keyPressed(takeToggleKey()));
     lanes.landFoldForTest();
     EXPECT_FALSE(lanes.isExpanded(r.track)) << "the key closes what the button opened";
     EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below);
     EXPECT_FLOAT_EQ(r.button().getLit(), 0.0f);
 
-    ASSERT_TRUE(r.panel->keyPressed(juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0)));
+    ASSERT_TRUE(r.panel->keyPressed(takeToggleKey()));
     lanes.landFoldForTest();
     EXPECT_TRUE(lanes.isExpanded(r.track)) << "and opens it again, as the button does";
     EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), below + 3 * synth::ui::TimelineTakeLanes::kRowHeight);
