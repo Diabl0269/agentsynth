@@ -22,7 +22,8 @@ void paintCursor(juce::Graphics& g, juce::Point<float> centre, float alpha, cons
     g.setColour(colors.bg0.withMultipliedAlpha(alpha));
     g.fillEllipse(centre.x - kCursorRadius, centre.y - kCursorRadius, kCursorRadius * 2.0f, kCursorRadius * 2.0f);
     g.setColour(colors.textPrimary.withMultipliedAlpha(alpha));
-    g.drawEllipse(centre.x - kCursorRadius, centre.y - kCursorRadius, kCursorRadius * 2.0f, kCursorRadius * 2.0f, 2.0f);
+    g.drawEllipse(centre.x - kCursorRadius, centre.y - kCursorRadius, kCursorRadius * 2.0f, kCursorRadius * 2.0f,
+                  kCursorStroke);
 }
 
 juce::Point<float> toUnit(juce::Rectangle<float> plot, juce::Point<float> pixels) {

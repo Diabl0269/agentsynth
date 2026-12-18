@@ -10,6 +10,9 @@ namespace synth::ui::morphplot {
 
 inline constexpr float kCornerRadius = 6.0f;
 inline constexpr float kCursorRadius = 6.5f;
+inline constexpr float kCursorStroke = 2.0f;
+/** How far the cursor's painted edge reaches from its centre: the radius plus half the ring's stroke. */
+inline constexpr float kCursorReach = kCursorRadius + kCursorStroke * 0.5f;
 
 /** The dark rounded plate with its border, and the plot's 4x4 grid (three lines each way) inside `plot`. */
 void paintPlot(juce::Graphics& g, juce::Rectangle<float> plate, juce::Rectangle<float> plot,
