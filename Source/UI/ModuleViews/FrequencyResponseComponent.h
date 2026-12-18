@@ -88,6 +88,58 @@ public:
     // dot and the label above it.
     static constexpr float kPeakCapDb = 56.0f;
 
+    // Side margin so the peak dot (3.5 px radius plus its 1 px outline) is whole at 20 Hz and 20 kHz; the whole plot
+    // (grid, curve, spectrum, cutoff line, dot) shares it, so they stay aligned.
+    static constexpr float kSideInset = 6.0f;
+    static constexpr float kPeakDotRadius = 3.5f;
+    static constexpr float kPeakLabelW = 44.0f;
+    static constexpr float kPeakLabelH = 10.0f;
+
+    /** Component x of `freq` on the plot: the shared log axis over the width less kSideInset on each side. */
+    static float plotX(float freq, float width) noexcept {
+        return kSideInset + synth::ui::FrequencyGrid::freqToX(freq, width - 2.0f * kSideInset);
+    }
+
+    /** The rectangles the axis labels occupy at this size (dB labels down the left edge, Hz labels along the bottom).
+     */
+    static std::vector<juce::Rectangle<float>> axisLabelRects(float width, float height) {
+        std::vector<juce::Rectangle<float>> rects;
+        for (float db : {20.0f, 0.0f, -20.0f})
+            rects.emplace_back(3.0f, std::floor(dbToYStatic(db, height)) - 6.0f, 22.0f, 12.0f);
+        const float labelY = std::floor(height) - 14.0f;
+        rects.emplace_back(plotX(100.0f, width) + 3.0f, labelY, 30.0f, 12.0f);
+        rects.emplace_back(plotX(1000.0f, width) + 3.0f, labelY, 24.0f, 12.0f);
+        rects.emplace_back(plotX(10000.0f, width) - 25.0f, labelY, 28.0f, 12.0f);
+        return rects;
+    }
+
+    /** Where the peak's frequency label goes: centred above the dot, inside the view, and clear of the axis labels;
+     * when the dot sits at a far end under one of them, to the right (or left) of the dot instead. */
+    static juce::Rectangle<float> peakLabelRect(float peakX, float peakY, float width, float height) {
+        const auto avoid = axisLabelRects(width, height);
+        const auto clear = [&](juce::Rectangle<float> r) {
+            for (const auto& a : avoid)
+                if (r.intersects(a))
+                    return false;
+            return true;
+        };
+        const auto inside = [&](juce::Rectangle<float> r) {
+            return r.withX(juce::jlimit(0.0f, juce::jmax(0.0f, width - r.getWidth()), r.getX()))
+                .withY(juce::jlimit(0.0f, juce::jmax(0.0f, height - r.getHeight()), r.getY()));
+        };
+        const float gap = kPeakDotRadius + 4.0f;
+        const juce::Rectangle<float> above(peakX - kPeakLabelW * 0.5f, peakY - 14.0f, kPeakLabelW, kPeakLabelH);
+        const juce::Rectangle<float> right(peakX + gap, peakY - kPeakLabelH * 0.5f, kPeakLabelW, kPeakLabelH);
+        const juce::Rectangle<float> left(peakX - gap - kPeakLabelW, peakY - kPeakLabelH * 0.5f, kPeakLabelW,
+                                          kPeakLabelH);
+        for (const auto& candidate : {above, right, left}) {
+            const auto r = inside(candidate);
+            if (clear(r))
+                return r;
+        }
+        return inside(above);
+    }
+
     void timerCallback() override {
         if (synth::ui::isScrolledOutOfView(*this))
             return;
@@ -237,7 +289,7 @@ public:
         }
 
         // Close fill path
-        fillPath.lineTo(w, h);
+        fillPath.lineTo(freqToX(maxFreq, w), h);
         fillPath.closeSubPath();
 
         // Gradient fill under curve
@@ -259,23 +311,20 @@ public:
                 float peakFreq = indexToFreq(peakBin);
                 float peakX = freqToX(peakFreq, w);
                 float peakY = juce::jlimit(0.0f, h, dbToY(magnitudes[peakBin], h));
-                constexpr float dotRadius = 3.5f;
+                constexpr float dotRadius = kPeakDotRadius;
                 // Filled dot in accent cyan with a dark outline for contrast
                 g.setColour(bgColor);
                 g.fillEllipse(peakX - dotRadius - 1.0f, peakY - dotRadius - 1.0f, (dotRadius + 1.0f) * 2.0f,
                               (dotRadius + 1.0f) * 2.0f);
                 g.setColour(accent); // same accent as curve
                 g.fillEllipse(peakX - dotRadius, peakY - dotRadius, dotRadius * 2.0f, dotRadius * 2.0f);
-                // Small text callout (peak frequency label), placed above the dot.
-                // Skip the label entirely when the component is too narrow for the 44 px rect
-                // (jlimit upper bound would invert if w < 44).
-                if (w >= 44.0f) {
-                    juce::String callout = formatHzLabel(peakFreq);
+                // Peak frequency label beside the dot, clear of the axis labels and inside the view; skipped when the
+                // component is narrower than the label.
+                if (w >= kPeakLabelW) {
                     g.setFont(juce::Font(8.5f));
                     g.setColour(accent.withAlpha(0.8f)); // 0xcc == 204/255 ≈ 0.8
-                    int labelX = juce::jlimit(0, (int)w - 44, (int)peakX - 20);
-                    int labelY = juce::jlimit(0, (int)h - 12, (int)peakY - 14);
-                    g.drawText(callout, labelX, labelY, 44, 10, juce::Justification::centred, false);
+                    g.drawText(formatHzLabel(peakFreq), peakLabelRect(peakX, peakY, w, h).toNearestInt(),
+                               juce::Justification::centred, false);
                 }
             }
         }
@@ -305,7 +354,7 @@ public:
                     specFill.lineTo(x, y);
                 }
             }
-            specFill.lineTo(w, h);
+            specFill.lineTo(freqToX(maxFreq, w), h);
             specFill.closeSubPath();
 
             juce::Colour accent2 = synth::theme::themeOf(*this).colors.accent2;
@@ -351,7 +400,7 @@ private:
 
     float indexToFreq(int i) const { return synth::ui::FrequencyGrid::indexToFreq(i, numPoints); }
 
-    float freqToX(float freq, float width) const { return synth::ui::FrequencyGrid::freqToX(freq, width); }
+    float freqToX(float freq, float width) const { return plotX(freq, width); }
 
     // 0 at top (maxDb), height at bottom (minDb)
     float dbToY(float db, float height) const { return synth::ui::FrequencyGrid::dbToY(db, height, minDb, maxDb); }

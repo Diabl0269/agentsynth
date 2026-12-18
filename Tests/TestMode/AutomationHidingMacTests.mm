@@ -1,6 +1,7 @@
 // Hidden automation runs on macOS: a window made while the flag is set is invisible and click-through, the app
 // cannot be made to show it again, and bringing it to the front does not activate the app.
 
+#include "TestMode/AutomationHiding.h"
 #include "TestModeRig.h"
 
 #if JUCE_MAC
@@ -67,6 +68,15 @@ TEST(AutomationHidingMac, WithTheFlagOffAWindowIsOrdinary) {
     EXPECT_EQ([window alphaValue], 1.0);
     rig.setAlpha(0.5f);
     EXPECT_NEAR([window alphaValue], 0.5, 0.01);
+}
+
+TEST(AutomationHidingMac, HidingTurnsOffAppKitsOwnWindowAnimations) {
+    // A window animation still running at process exit crashes the process (AppKit touches the freed window).
+    RestoreHideFlag keep(juce::ComponentPeer::hideWindowsForAutomation);
+    synth::testmode::hideAutomationWindows();
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:@"NSAutomaticWindowAnimationsEnabled"];
+    ASSERT_NE(value, nil);
+    EXPECT_FALSE([value boolValue]);
 }
 
 #endif

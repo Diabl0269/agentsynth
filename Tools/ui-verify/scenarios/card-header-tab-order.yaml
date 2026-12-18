@@ -25,6 +25,10 @@ steps:
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
+  # three jack stops (Audio input, Audio output, Pitch input; FRO2939) sit between the Level knob and the header buttons
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
   - wait: {settleMs: 300}
   - glide: {name: to-dual-io, do: {key: {keys: tab}}}
   - expect: {id: "card:Filter > Dual I/O", hasFocus: true}

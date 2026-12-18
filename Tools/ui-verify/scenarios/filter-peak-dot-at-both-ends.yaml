@@ -1,0 +1,34 @@
+# Bug: with the Filter's cutoff at the far right or far left of the graph, the peak dot was half cut by the edge and
+# its frequency label ran under the dB axis labels. Now the plot keeps a side margin and the label moves beside the dot.
+#
+# What a user does: adds a Filter, sets Resonance to max, drags Cutoff fully right, then fully left.
+record: true
+save_project: filter-peak-dot-ends
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 600, toX: 300, toY: 250}
+  - wait: {}
+  - expect: {id: Filter response, showing: true, within_ms: 3000}
+  - click: {id: "card:Filter > Resonance"}
+  - key: {keys: end}
+  - wait: {settleMs: 400}
+  - click: {id: "card:Filter > Cutoff"}
+  - glide: {name: cutoff-to-the-right, frames: 14, do: {key: {keys: end}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: peak-dot-at-the-far-right}
+  - screenshot: {id: "card:Filter", name: cutoff-far-right}
+  - glide: {name: cutoff-to-the-left, frames: 14, do: {key: {keys: home}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: peak-dot-at-the-far-left}
+  - screenshot: {id: "card:Filter", name: cutoff-far-left}

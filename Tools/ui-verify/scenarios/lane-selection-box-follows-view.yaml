@@ -13,13 +13,15 @@ steps:
   - wait: {}
   - click: {id: toggleBottomPanel}
   - wait: {}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}   # a taller dock shows the lane whole: the panel's other rows leave it no room to drag a box in the default height
+  - wait: {}
   - expect: {id: automationLaneState, points: 11}
   - screenshot: {name: before}
   - expect: {id: automationLaneState, selectedPoints: 0}
   - mouseDown: {id: automationLaneState, x: 1010, y: 76, mods: shift}
   - mouseMoveHeld: {id: automationLaneState, x: 1200, y: 20, mods: shift}
   - mouseMoveHeld: {id: automationLaneState, x: 1300, y: 20, mods: shift}
-  - glide: {name: box-held-at-edge, frames: 16, crop: {x: 200, y: 730, w: 1400, h: 170}, do: {mouseMoveHeld: {id: automationLaneState, x: 1396, y: 20, mods: shift}}}
+  - glide: {name: box-held-at-edge, frames: 16, crop: {x: 200, y: 330, w: 1400, h: 300}, do: {mouseMoveHeld: {id: automationLaneState, x: 1396, y: 20, mods: shift}}}
   - mark: {check: 1, name: lane-box-scrolls-the-view}
   - mouseUp: {id: automationLaneState, x: 1396, y: 20, mods: shift, instant: "the selection box marquee ends on release, as every box select does"}
   - wait: {}

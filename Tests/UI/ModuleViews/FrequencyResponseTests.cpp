@@ -220,3 +220,54 @@ TEST(FrequencyResponseTest, PeakIsInsideThePlotAtMaxResonanceInEveryFilterType) 
         EXPECT_GE(peakY - 1.0f, 0.0f) << "type " << type << ": the peak stroke must be inside the plot";
     }
 }
+
+// Regression test for FRO2858: with the cutoff at either end of the axis the peak dot was half cut by the edge and its
+// label ran under the dB axis labels.
+TEST(FrequencyResponseTest, PeakDotAndLabelStayWholeAndClearAtEveryCutoffAndFilterType) {
+    FilterModule filter;
+    FrequencyResponseComponent comp(filter);
+    constexpr int W = 400;
+    constexpr int H = 150;
+    comp.setBounds(0, 0, W, H);
+    auto* typeParam = findParameterByID(&filter, "filterType");
+    auto* cutoffParam = findParameterByID(&filter, "cutoff");
+    auto* resonanceParam = findParameterByID(&filter, "resonance");
+    ASSERT_NE(typeParam, nullptr);
+    ASSERT_NE(cutoffParam, nullptr);
+    ASSERT_NE(resonanceParam, nullptr);
+    const juce::Rectangle<float> view(0.0f, 0.0f, (float)W, (float)H);
+    const auto axis = FrequencyResponseComponent::axisLabelRects((float)W, (float)H);
+    constexpr float r = FrequencyResponseComponent::kPeakDotRadius + 1.0f;
+    for (int type = 0; type <= FilterModule::kCustomTypeIndex; ++type) {
+        for (float cutoff : {20.0f, 21.0f, 200.0f, 2000.0f, 19000.0f, 20000.0f}) {
+            typeParam->setValueNotifyingHost(typeParam->convertTo0to1((float)type));
+            cutoffParam->setValueNotifyingHost(cutoffParam->convertTo0to1(cutoff));
+            resonanceParam->setValueNotifyingHost(1.0f);
+            comp.timerCallback();
+            std::vector<float> mags(1024);
+            for (int i = 0; i < 1024; ++i)
+                mags[(size_t)i] = comp.getMagnitudeDbForTest(i);
+            const int bin = FrequencyResponseComponent::findPeakBin(mags.data(), 1024);
+            const float peakFreq = synth::ui::FrequencyGrid::indexToFreq(bin, 1024);
+            const float x = FrequencyResponseComponent::plotX(peakFreq, (float)W);
+            const float y =
+                juce::jlimit(0.0f, (float)H, FrequencyResponseComponent::dbToYStatic(mags[(size_t)bin], (float)H));
+            const auto where = "type " + std::to_string(type) + " cutoff " + std::to_string(cutoff);
+            EXPECT_TRUE(view.contains(juce::Rectangle<float>(x - r, y - r, 2 * r, 2 * r)))
+                << where << ": dot cut by the edge";
+            const auto label = FrequencyResponseComponent::peakLabelRect(x, y, (float)W, (float)H);
+            EXPECT_TRUE(view.contains(label)) << where << ": label outside the view";
+            for (const auto& a : axis)
+                EXPECT_FALSE(label.intersects(a)) << where << ": label over an axis label";
+            constexpr float d = FrequencyResponseComponent::kPeakDotRadius;
+            EXPECT_FALSE(label.intersects(juce::Rectangle<float>(x - d, y - d, 2 * d, 2 * d)))
+                << where << ": label over the dot";
+        }
+    }
+}
+
+TEST(FrequencyResponseTest, PlotXKeepsTheLogAxisBetweenTheSideInsets) {
+    constexpr float w = 300.0f;
+    EXPECT_NEAR(FrequencyResponseComponent::plotX(20.0f, w), FrequencyResponseComponent::kSideInset, 1e-3f);
+    EXPECT_NEAR(FrequencyResponseComponent::plotX(20000.0f, w), w - FrequencyResponseComponent::kSideInset, 1e-3f);
+}

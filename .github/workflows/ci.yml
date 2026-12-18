@@ -226,14 +226,14 @@ jobs:
       # A hole in the scanner that decides what counts as comment text (a string literal counted,
       # a block-comment line missed, an exemption leaking into Source/) or in the ratchet makes the
       # provenance rule decorative. ~2s, no compiler, no network.
-      run: bash scripts/tests/check-comment-provenance.test.sh && bash scripts/tests/check-fixed-waits.test.sh
+      run: bash scripts/tests/check-comment-provenance.test.sh && bash scripts/tests/check-fixed-waits.test.sh && bash scripts/tests/check-block-loops.test.sh
     - name: Check comment provenance and fixed-time waits
       # Comments in Source/ and Tests/ state behaviour and reasons, never provenance (ticket ids,
       # dates) -- that history lives in git. Per-file count of matching comment lines + strict
       # ratchet baseline (scripts/comment-provenance-baseline.txt) for files not yet rewritten. See
       # scripts/check-comment-provenance.sh's own doc comment and
       # docs/development/comment-provenance-guard.md for the full mechanism.
-      run: bash scripts/check-comment-provenance.sh && bash scripts/check-fixed-waits.sh
+      run: bash scripts/check-comment-provenance.sh && bash scripts/check-fixed-waits.sh && bash scripts/check-block-loops.sh
     - name: Check header reach
       # Caps how many .cpp files include each header (strict ratchet, scripts/header-reach-baseline.txt); the self-test runs first.
       run: bash scripts/tests/check-header-reach.test.sh && bash scripts/check-header-reach.sh

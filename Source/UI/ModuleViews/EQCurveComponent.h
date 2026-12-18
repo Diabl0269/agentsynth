@@ -61,6 +61,9 @@ public:
     static constexpr float kDotHaloAlpha = 0.45f;
     /** The accent ring of a selected or hovered dot: its stroke, standing just outside the dot's ring. */
     static constexpr float kDotAccentRingPx = 1.5f;
+    /** The nearest a dot's centre sits to the component's left or right edge: the grown dot, its accent ring and the
+     *  solo ring (unscaled; multiplied by dotScale()). */
+    static constexpr float kDotEdgeClear = kHandleRadius + kDotActiveGrow + 5.0f;
     /** The size of the band number inside a dot, in points. */
     static constexpr float kDotNumberPt = 10.0f;
     /** Click/hover radius around a band handle, in pixels. */
@@ -170,9 +173,13 @@ public:
         return juce::jlimit(-ParametricEQModule::kMaxGainDb, ParametricEQModule::kMaxGainDb,
                             synth::ui::FrequencyGrid::yToDb(y - plot.getY(), plot.getHeight(), minDb, maxDb));
     }
+    /** Where a band's dot sits. Its x is the band's frequency on the plot, held at least kDotEdgeClear (scaled) from
+     *  the component's left and right edges so a dot at 20 Hz or 20 kHz is whole, its ring and halo included. */
     juce::Point<float> bandPosition(const ParametricEQModule::BandSnapshot& band) const {
         const auto plot = plotArea();
-        return {plot.getX() + freqToXStatic(band.freqHz, plot.getWidth()),
+        const float edge = kDotEdgeClear * dotScale();
+        const float x = plot.getX() + freqToXStatic(band.freqHz, plot.getWidth());
+        return {juce::jlimit(edge, juce::jmax(edge, (float)getWidth() - edge), x),
                 plot.getY() + dbToYStatic(band.gainDb, plot.getHeight())};
     }
 

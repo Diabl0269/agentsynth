@@ -432,7 +432,9 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     // Toggled-on and hover ease (ButtonStateEase).
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, false);
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
-    const auto outline = button.findColour(juce::ToggleButton::tickDisabledColourId);
+    // The off outline reaches the 3:1 border floor on the surface and the window background, like a chip's border.
+    const auto outline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
+                                                       {c.surface, c.bg0}, 3.0);
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
     // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
     // step in from it (focusSteppedFill), so the surface shows as a band between them.

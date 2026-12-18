@@ -35,6 +35,8 @@
 #   5c. scripts/check-fixed-waits.sh against the real tree -- the Lint job's "Check fixed-time
 #      waits" step: tests that pump the message loop for a fixed time and then assert, plus a
 #      strict ratchet baseline, run directly (not just its unit test).
+#   5c2. scripts/check-block-loops.sh against the real tree -- the Lint job's "Check block loops" step: DSP
+#      tests that step a signal in whole blocks without clamping the last one, plus a shrink-only baseline.
 #   5d. scripts/check-header-reach.sh against the real tree -- the Lint job's "Check header reach"
 #      step: how many .cpp files reach each header, capped per header + strict ratchet baseline,
 #      run directly (not just its unit test).
@@ -368,6 +370,7 @@ fast_skip "the guards" || run_parallel "$CORES" \
     "check-header-comments::bash scripts/check-header-comments.sh" \
     "check-comment-provenance::bash scripts/check-comment-provenance.sh" \
     "check-fixed-waits::bash scripts/check-fixed-waits.sh" \
+    "check-block-loops::bash scripts/check-block-loops.sh" \
     "check-header-reach::bash scripts/check-header-reach.sh" \
     "check-incomplete-unique-ptr::bash scripts/check-incomplete-unique-ptr.sh" \
     "check-wording::bash scripts/check-wording.sh" \

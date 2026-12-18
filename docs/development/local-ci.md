@@ -39,6 +39,8 @@ Fast checks first, so a lint failure does not wait on a full build.
    [`comment-provenance-guard.md`](comment-provenance-guard.md).
 5c. `bash scripts/check-fixed-waits.sh` against the real tree — tests that pump the message loop for a
    fixed time and then assert; see [`testing.md`](testing.md#waiting-for-async-work).
+5c2. `bash scripts/check-block-loops.sh` against the real tree: DSP tests that step a signal in whole
+   blocks without clamping the last one; see [`testing.md`](testing.md#block-loops).
 5d. `bash scripts/check-header-reach.sh` against the real tree — how many `.cpp` files reach each
    header; see [Header reach guard](#header-reach-guard) below.
 5e. The four whole-tree ratchets (file sizes, function sizes, header comments, header reach) again on a

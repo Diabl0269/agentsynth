@@ -37,7 +37,11 @@ Paint elements: Hz axis labels at 100 Hz, 1 kHz and 10 kHz, drawn 3 px right of 
 frequency gridline, with the 10 kHz label right-justified to stay within bounds at narrow widths; dB
 axis labels at -20, 0 and +20 dB at the left edge of each horizontal gridline; and a resonance peak
 marker — a filled accent-cyan dot (`0xff00b4d8`) with a dark outline ring, plus a small text callout
-using `formatHzLabel` at the magnitude peak, skipped when the component is narrower than 44 px.
+using `formatHzLabel` at the magnitude peak, skipped when the component is narrower than 44 px. The whole plot keeps a
+`kSideInset` (6 px) margin on each side (`plotX`), so the dot is whole with the cutoff at 20 Hz or 20 kHz; the callout sits above
+the dot and moves beside it (right, then left) when that would land on an axis label (`peakLabelRect`, `axisLabelRects`).
+The Parametric EQ's band dots keep their centre `kDotEdgeClear` from the component's left and right edges
+(`EQCurveComponent::bandPosition`), so a band at either end of the axis is whole.
 
 **Public static helpers** (headless-testable, no component state needed):
 
