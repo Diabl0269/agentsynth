@@ -57,6 +57,8 @@ void MixerColumnComponent::registerMidiLearnable(juce::Component& control, juce:
     MidiLearnableEntry e;
     e.component = &control;
     e.param = param;
+    if (auto* client = dynamic_cast<juce::SettableTooltipClient*>(&control))
+        e.baseTooltip = client->getTooltip();
     midiLearnableEntries_.push_back(e);
 }
 
@@ -73,6 +75,7 @@ void MixerColumnComponent::registerSoloMidiLearnable() {
     e.component = &soloButton_;
     e.isSolo = true;
     e.targetName = "Solo";
+    e.baseTooltip = soloButton_.getTooltip();
     midiLearnableEntries_.push_back(e);
 }
 
@@ -297,15 +300,18 @@ void MixerColumnComponent::refreshMidiLearnBadges() {
     // Solo's mapped flag comes from onQuerySoloMidiMapping (no GraphEditor callback to key on --
     // it has no paramId), so this runs regardless of whether the parameter callback below is wired.
     bool changed = false;
-    for (auto& e : midiLearnableEntries_) {
-        if (!e.isSolo)
-            continue;
-        const bool mapped = onQuerySoloMidiMapping && onQuerySoloMidiMapping().isNotEmpty();
-        if (mapped != e.mapped) {
-            e.mapped = mapped;
-            changed = true;
-        }
-    }
+    const auto update = [&](MidiLearnableEntry& e, const juce::String& label) {
+        const bool mapped = label.isNotEmpty();
+        if (mapped == e.mapped && label == e.label)
+            return;
+        e.mapped = mapped;
+        e.label = label;
+        applyEntryTooltip(e);
+        changed = true;
+    };
+    for (auto& e : midiLearnableEntries_)
+        if (e.isSolo)
+            update(e, onQuerySoloMidiMapping ? onQuerySoloMidiMapping() : juce::String());
 
     if (graphEditor_ != nullptr && graphEditor_->onQueryMidiMappingsForNode) {
         const auto mappings = graphEditor_->onQueryMidiMappingsForNode(nodeId_);
@@ -313,16 +319,46 @@ void MixerColumnComponent::refreshMidiLearnBadges() {
             if (e.isSolo || e.param == nullptr)
                 continue;
             const auto found = mappings.find(e.param->paramID);
+            // A mapped parameter whose assignment has no words still shows the dot.
             const bool mapped = found != mappings.end();
-            if (mapped == e.mapped)
-                continue;
-            e.mapped = mapped;
-            changed = true;
+            auto label = mapped ? found->second : juce::String();
+            if (mapped && label.isEmpty())
+                label = "assigned";
+            update(e, label);
         }
     }
 
     if (changed)
         repaint();
+}
+
+void MixerColumnComponent::applyEntryTooltip(const MidiLearnableEntry& entry) {
+    if (entry.component == &fader_.getSlider()) {
+        fader_.setMidiMappingLabel(entry.label); // the fader keeps its own text (shortcut keys), so it joins the line
+        return;
+    }
+    if (auto* client = dynamic_cast<juce::SettableTooltipClient*>(entry.component))
+        client->setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(entry.baseTooltip, entry.label));
+}
+
+void MixerColumnComponent::setControlTooltip(juce::Component& control, const juce::String& base) {
+    for (auto& e : midiLearnableEntries_) {
+        if (e.component != &control)
+            continue;
+        e.baseTooltip = base;
+        applyEntryTooltip(e);
+        return;
+    }
+    if (auto* client = dynamic_cast<juce::SettableTooltipClient*>(&control))
+        client->setTooltip(base);
+}
+
+void MixerColumnComponent::clearMidiLearnableEntries() {
+    for (auto& e : midiLearnableEntries_) {
+        e.label = {};
+        applyEntryTooltip(e);
+    }
+    midiLearnableEntries_.clear();
 }
 
 // Called from refreshMeter()'s existing 10 Hz tick -- paintMidiLearnArmedOutline() computes
@@ -448,7 +484,7 @@ void MixerColumnComponent::refreshPanTooltip() {
         lead = whole ? "Pan (moves the whole sound)" : "Pan (balance)";
         description = whole ? "Moves the whole sound" : "Balance: turns the other side down";
     }
-    panSlider_->setTooltip(formatShortcutHint(lead + ": drag to change (Shift for fine)", panShortcutText_));
+    setControlTooltip(*panSlider_, formatShortcutHint(lead + ": drag to change (Shift for fine)", panShortcutText_));
     panSlider_->setDescription(description);
 }
 

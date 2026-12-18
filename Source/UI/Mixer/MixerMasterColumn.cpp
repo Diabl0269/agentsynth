@@ -299,6 +299,7 @@ void MixerMasterColumn::setKeyboardFocused(bool focused) {
 
 void MixerMasterColumn::unbindFromGraph() {
     fader_.unbind();
+    fader_.setMidiMappingLabel({});
     // Same use-after-free-on-undo hazard as fader_.unbind() above -- see MidiLearnMenu.h.
     midiLearnableFaderParam_ = nullptr;
     muteButton_.onClick = nullptr;
@@ -390,7 +391,9 @@ void MixerMasterColumn::refreshMidiLearnBadges() {
     if (graphEditor_ == nullptr || !graphEditor_->onQueryMidiMappingsForNode || midiLearnableFaderParam_ == nullptr)
         return;
     const auto mappings = graphEditor_->onQueryMidiMappingsForNode(nodeId_);
-    const bool mapped = mappings.find(midiLearnableFaderParam_->paramID) != mappings.end();
+    const auto found = mappings.find(midiLearnableFaderParam_->paramID);
+    const bool mapped = found != mappings.end();
+    fader_.setMidiMappingLabel(mapped ? found->second : juce::String()); // the fader's tooltip names the assignment
     if (mapped == midiLearnBadgeMapped_)
         return;
     midiLearnBadgeMapped_ = mapped;

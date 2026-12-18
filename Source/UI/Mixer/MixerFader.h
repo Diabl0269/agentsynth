@@ -82,6 +82,8 @@ public:
     void setChannelName(const juce::String& name);
     /** The nudge keys the tooltip names ("Shift + Up / Shift + Down"). */
     void setNudgeShortcutText(const juce::String& keys);
+    /** The MIDI assignment the fader is mapped to ("" = none): the tooltip then ends with a "MIDI: <label>" line. */
+    void setMidiMappingLabel(const juce::String& label);
 
     /** Moves REAL accessibility focus (not keyboard focus) to the fader slider's
      *  handler when the column it belongs to becomes the panel's keyboard-walked focus. Safe to
@@ -105,6 +107,8 @@ private:
 
     MixerFaderSlider slider_;
     juce::String nudgeShortcutText_ = defaultNudgeShortcutText();
+    juce::String midiMappingLabel_;
+    void refreshTooltip();
     std::unique_ptr<MixerValueField> levelField_;
     std::unique_ptr<juce::SliderParameterAttachment> attachment_;
 
