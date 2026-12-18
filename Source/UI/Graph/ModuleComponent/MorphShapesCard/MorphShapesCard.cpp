@@ -14,9 +14,7 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kMapWidth = 252;
-// 150 plus the 9 px the modulation bars and the sliders' menu points take from the plot, so the plot keeps its height.
-constexpr int kMapHeight = 159;
+constexpr int kMapWidth = 252; // the curve view's width
 constexpr int kCurveHeight = 110;
 constexpr int kPickButtonWidth = 84; // "Pick shape", beside Edit shapes
 constexpr int kPickButtonGap = 4;
@@ -48,6 +46,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         else
             host_.showMenu(menu); // a right-click opens it at the pointer
     };
+    map_.extendMenu = [this](juce::PopupMenu& menu) { extendMapMenu(menu); };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) { openStripMenu(axis, area); };
     map_.setShowLabels(false);
     map_.setCursorVisible(true);
@@ -73,6 +72,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     for (juce::Component* part : {static_cast<juce::Component*>(&map_), static_cast<juce::Component*>(&editButton_),
                                   static_cast<juce::Component*>(&pickButton_), static_cast<juce::Component*>(&toggle_)})
         host_.card->addChildComponent(part);
+    squareAnchor_.setInterceptsMouseClicks(false, false);
+    squareAnchor_.setAccessible(false);
+    toggle_.addChildComponent(squareAnchor_); // a child of a pill, so the card's own child list is unchanged
 
     auto attach = [this](synth::CardBlockFade& fade, std::vector<juce::Component*> targets) {
         fade.attach(
@@ -90,6 +92,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         attach(editFade_, {&editButton_, &pickButton_, &toggle_});
     }
     attach(mapFade_, {&map_});
+    attach(squareFade_, {&squareAnchor_});
     lastGeneration_ = adapter_->getGeneration();
 }
 
@@ -101,6 +104,7 @@ void MorphShapesCard::detach() {
     window_ = nullptr;
     editFade_.reset();
     mapFade_.reset();
+    squareFade_.reset();
     curveFade_.reset();
 }
 
@@ -119,6 +123,8 @@ void MorphShapesCard::sync() {
     toggle_.setToggleState(wanted, juce::dontSendNotification);
     editFade_.setShown(custom, *host_.settling, host_.relayout, host_.makeRoom);
     mapFade_.setShown(custom && wanted, *host_.settling, host_.relayout, host_.makeRoom);
+    lastSquare_ = isSquareMap();
+    squareFade_.setShown(lastSquare_, *host_.settling, host_.relayout, host_.makeRoom);
     if (host_.curveView) {
         const bool curveWantedNow = curveWanted();
         curveToggle_.setToggleState(curveWantedNow, juce::dontSendNotification);
@@ -134,6 +140,8 @@ void MorphShapesCard::poll() {
         lastCustom_ = custom;
         sync();
     }
+    if (isSquareMap() != lastSquare_) // another card's "Square map for all"
+        sync();
     if (const int generation = adapter_->getGeneration(); generation != lastGeneration_) {
         lastGeneration_ = generation;
         controller_->refresh();
@@ -162,12 +170,13 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
     }
     y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + synth::cardbody::kBlockGap);
     y = layoutPillRow(y, x, width, apply, settling);
+    lastMapWidth_ = width;
     if (mapFade_.isAttached() && map_.isVisible()) {
         if (apply) {
-            const int w = juce::jmin(width, kMapWidth);
-            map_.setBounds(x + (width - w) / 2, y, w, blockHeight(mapFade_, settling, kMapHeight));
+            auto bounds = mapBoundsFor(x, y, width, isSquareMap());
+            map_.setBounds(bounds.withHeight(blockHeight(mapFade_, settling, mapFullHeight(settling))));
         }
-        y += blockHeight(mapFade_, settling, kMapHeight + synth::cardbody::kBlockGap);
+        y += blockHeight(mapFade_, settling, mapFullHeight(settling) + synth::cardbody::kBlockGap);
     }
     if (host_.curveView && curveFade_.isAttached() && curveView_.isVisible()) {
         if (apply) {

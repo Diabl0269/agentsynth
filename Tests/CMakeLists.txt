@@ -358,6 +358,7 @@ add_executable(Tests
     UI/Graph/ModuleComponent/ModuleComponentFilterCurveViewTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMorphShapesCardTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentLfoMorphCardTests.cpp
+    UI/Graph/ModuleComponent/MorphMapFitTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentMidiLearnTests.cpp
     UI/Graph/ModuleComponent/ModuleComponentAutomationMarkerTests.cpp
     UI/Layout/AutomatedMarkerTests.cpp
