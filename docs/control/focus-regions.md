@@ -97,7 +97,9 @@ below for the Mixer region's own keyboard behaviour.
   the ruler/clip-lane/transport tiling, the chat message view, the mod-row viewport) fill wall-to-wall
   to the root's own edge and would otherwise paint over a border drawn earlier in `paint()` (the
   Toolbar has no children of its own — buttons are direct children of `MainComponent` — so this makes
-  no practical difference there, but it uses the same override for consistency). GraphEditor also
+  no practical difference there, but it uses the same override for consistency). The AI panel's outline eases out
+  (110 ms, 80 ms under Reduce Motion) through `FocusRegionOutlineFade` (FocusRegion.h) instead of vanishing
+  when a popover opens over it and takes the keys; it appears at once, and the other roots still switch at once. GraphEditor also
   skips its own outline while the nested Mod Matrix has focus, so the two regions never double-paint.
   Nothing repaints on its own when focus moves (`Component::focusGained`/`focusLost` are no-op
   virtuals for most widgets), so `MainComponent` is a `juce::FocusChangeListener` and repaints every

@@ -412,9 +412,18 @@ private:
             refocus(f);
             return true;
         }
-        const auto without = snapshot(mc_);
+        // A ring that eases out (the AI panel's outline) settles first too.
+        auto without = snapshot(mc_);
+        auto withoutAgain = snapshot(mc_);
+        synth::test::waitUntil(
+            [&] {
+                std::swap(without, withoutAgain);
+                withoutAgain = snapshot(mc_);
+                return !differ(without, withoutAgain, juce::Image(), area, true);
+            },
+            600, 50);
         refocus(f);
-        return differ(with, withAgain, without, area);
+        return differ(with, withAgain, withoutAgain, area);
     }
 
     void enqueueLanding(Walk& w) {

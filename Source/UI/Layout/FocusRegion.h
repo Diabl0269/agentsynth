@@ -206,9 +206,17 @@ inline bool& regionOutlinesShownForTest() {
     return shown;
 }
 
-inline void paintFocusRegionOutline(juce::Component& comp, juce::Graphics& g) {
-    if (!comp.hasKeyboardFocus(true) && !regionOutlinesShownForTest())
+// `amount` (0..1) scales the outline's opacity for a root that fades it (FocusRegionOutlineFade); 1 is the plain
+// on-or-off outline every other root paints, and a root that fades passes its own amount and no focus test (the fade
+// decides when it shows).
+inline void paintFocusRegionOutline(juce::Component& comp, juce::Graphics& g, float amount = -1.0f) {
+    if (amount < 0.0f) {
+        if (!comp.hasKeyboardFocus(true) && !regionOutlinesShownForTest())
+            return;
+        amount = 1.0f;
+    } else if (amount <= 0.0f) {
         return;
+    }
     juce::Colour colour = juce::Colours::orange;
     float thickness = 1.0f;
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&comp.getLookAndFeel())) {
@@ -221,7 +229,7 @@ inline void paintFocusRegionOutline(juce::Component& comp, juce::Graphics& g) {
     // precedent: translucent, at the theme's normal border weight, inset by half so the stroke
     // doesn't clip against the component's own edge (mirrors AppLookAndFeel::drawTextEditorOutline's
     // 0.5px inset convention).
-    g.setColour(colour.withAlpha(0.55f));
+    g.setColour(colour.withAlpha(0.55f * amount));
     g.drawRect(comp.getLocalBounds().toFloat().reduced(thickness * 0.5f), thickness);
 }
 

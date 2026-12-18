@@ -28,7 +28,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "make the slow filter sweep wobble"}
   - glide: {name: setup-chip-1, frames: 40, do: {click: {id: aiWordReplyAdd}}}
@@ -38,7 +38,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "fewer strings please"}
   - glide: {name: setup-chip-2, frames: 40, do: {click: {id: aiWordReplyAdd}}}
@@ -48,7 +48,7 @@ steps:
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
   - key: {keys: shift+right, instant: "a text selection"}
-  - key: {keys: return, instant: "the panel focus outline leaves as the reply box takes the keys"}
+  - key: {keys: return}
   - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
   - type: {text: "start with a drum intro"}
   - glide: {name: setup-chip-3, frames: 40, do: {click: {id: aiWordReplyAdd}}}
