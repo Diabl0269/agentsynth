@@ -1,0 +1,32 @@
+# Review proof for FRO2914 (sibling of takes-button-opens-lanes.yaml, which asserts the whole behaviour).
+# Check 1: a track with 3 takes, the Takes button shows icon and count aligned, lit while the lanes are open,
+#          the lanes unfold right under the track (the click is a glide so the unfold is filmed).
+# Check 2: the smallest track height, the header stays tidy and the button shows the icon alone.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: fro2914 takes
+steps:
+  - copyFixture: {name: take-comping-3.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - glide: {name: unfold, frames: 14, do: {click: {id: "Show takes of Vocal, 3 takes"}}}
+  - wait: {}
+  - expect: {id: "Hide takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-open-zoom}
+  - mark: {check: 1, name: takes-button-open-three-lanes}
+  - click: {id: "Hide takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - drag: {from: trackHeightHandle, fromX: 100, fromY: 2, to: trackHeightHandle, toX: 100, toY: -60}
+  - wait: {}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - screenshot: {id: timelineTrackHeader, scale: 4, name: header-smallest-zoom}
+  - mark: {check: 2, name: smallest-height-icon-only}
