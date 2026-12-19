@@ -133,7 +133,7 @@ runs the four ratchet guards there. A branch that is not behind main skips it. A
 is best effort (about 15 s of network stall at most); a gate in the sandbox or offline uses the copy it has.
 A branch that conflicts with `origin/main` fails the gate (CI could not merge it either): rebase first. If
 the merge itself cannot be built the step warns and is skipped; it never fails the gate on its own
-trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it with the other guards.
+trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it.
 
 ## Deliberately not reproduced
 
@@ -299,8 +299,9 @@ filtered suite while iterating) takes no slot, so keep such runs short.
 `bash scripts/ci-local.sh --fast` is for iterating. It checks formatting of changed files only, builds
 only `Tests`, and runs only the suites whose test files include a changed header or changed themselves
 (`scripts/lib/changed-tests.py`, reading the build's own dependency data). A build-input change, or one
-reaching over 40% of the test files, runs the full suite. It skips the guards and the script self-tests
-entirely and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
+reaching over 40% of the test files, runs the full suite. It runs the quick guards in parallel (a few seconds) but skips the slow ones (`check-docs`, `check-doc-paths`,
+`check-tests-in-cmake`, `check-incomplete-unique-ptr`, `check-unity-clashes`; the list is `SLOW_GUARDS` in
+`scripts/ci-local.sh`), the trial merge and the script self-tests, and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
 everything, so `--fast` passing is not a promise that CI passes.
 
 `--fast` builds no app bundle and does not rebuild `Tools/AIEvalHarness`, so it ends by warning (never failing)
