@@ -169,7 +169,25 @@ void MorphMap::setCursor(float x, float y, bool glide) {
         moveTween_.erase(kCursorKey);
     layoutStops();
     refreshStopNames();
+    cursorNamesStale_ = false;
     repaint();
+}
+
+// A frame of a modulated cursor: a title change notifies the screen reader, and at display rate that would flood it,
+// so the names catch up once the cursor rests (or on the owner's slower tick).
+void MorphMap::followCursor(float x, float y) {
+    cursor_ = {juce::jlimit(kMapMin, kMapMax, x), juce::jlimit(kMapMin, kMapMax, y)};
+    moveTween_.erase(kCursorKey);
+    layoutStops();
+    cursorNamesStale_ = true;
+    repaint();
+}
+
+void MorphMap::flushCursorNames() {
+    if (!cursorNamesStale_)
+        return;
+    cursorNamesStale_ = false;
+    refreshStopNames();
 }
 
 void MorphMap::setCursorVisible(bool visible) {

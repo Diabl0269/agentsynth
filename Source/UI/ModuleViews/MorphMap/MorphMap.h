@@ -88,6 +88,11 @@ public:
     void setDots(std::vector<Dot> dots, bool glideMoved = false);
     const std::vector<Dot>& getDots() const noexcept { return dots_; }
     void setCursor(float x, float y, bool glide = false);
+    /** One display-rate step of a cursor following modulation: moves and repaints it but leaves its spoken names
+     *  stale until flushCursorNames() or the next setCursor. */
+    void followCursor(float x, float y);
+    /** Brings the cursor's and the sliders' names up to its place, if a followCursor step left them stale. */
+    void flushCursorNames();
     /** Where a dot or the cursor is drawn now, in map units (trails its place while a restore glide runs). */
     juce::Point<float> getDrawnDot(int index) const;
     juce::Point<float> getDrawnCursor() const;
@@ -338,6 +343,7 @@ private:
     juce::Point<float> cursor_{0.5f, 0.5f};
     juce::Point<float> grabOffset_; ///< pixels from the pointer to the centre of the dot or cursor being dragged
     bool cursorVisible_ = true;
+    bool cursorNamesStale_ = false;
     bool showLabels_ = false;
     bool editItemShown_ = true;
     int selected_ = -1;

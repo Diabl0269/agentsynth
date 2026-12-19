@@ -290,6 +290,14 @@ silence design, beyond this canvas work).
   position moves (an LFO on Position), back to 15 Hz once both rest; the repaint stays gated on its
   change signature, so a held value repaints nothing and only the display's own bounds are
   invalidated in the card cache ([visualizers](visualizers.md#wavetabledisplaycomponent)).
+- **A view that draws a moving value follows it at display rate only while it moves.** The morph map's cursor
+  (`ShapeMapController::pollCursor`, from the card's 15 Hz tick and the shape window's poll) and the Filter's response
+  curve (its 30 Hz timer) only notice the motion; `MotionFramePump` (`Source/UI/Layout/MotionFramePump.h`, a
+  `juce::VBlankAttachment` on the view) then runs one frame per display refresh, each reading the modulated value and
+  repainting the view's own bounds when it moved, and stops after 30 quiet frames. A gated tick drew an automated
+  Morph X in 15 steps a second, which a screen capture shows as a stepping cursor. An idle view runs no frame. Guards:
+  `MotionFollow.*`, `MotionFramePump.*` (`Tests/UI/ModuleViews/MotionFollowTests.cpp`); the Wavetable view and the ADSR
+  graph still step at their tick and are owed by a ticket in `MotionFollow.EveryModulatedReaderFollowsOnDisplayRateFrames`.
 - **A theme switch is exactly one re-skin pass**: `AppLookAndFeel::applyTheme()` into
   `sendLookAndFeelChangeMessage()` into one `repaint()`. No timer is started and no continuous
   repaint is added during or after a theme switch.

@@ -6,6 +6,7 @@
 #include "Modules/Filter/CustomFilterDrive.h"
 #include "Modules/FilterModule.h"
 #include "Modules/VisualBuffer.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
@@ -29,6 +30,9 @@ public:
         // Timer starts only while showing — the Filter card hides this view by default, and a
         // free-running 30 Hz tick on every Filter instance would be wasted work (and a repaint
         // source) for a component the user has not opened.
+        // While the curve moves (an automated cutoff, Morph X/Y or Shift) it follows on display-rate frames, so it
+        // glides in a screen capture instead of stepping at 30 Hz; the frames stop once it rests.
+        curvePump.onFrame = [this] { return tick(); };
     }
 
     ~FrequencyResponseComponent() override { stopTimer(); }
@@ -36,9 +40,14 @@ public:
     void visibilityChanged() override {
         if (isVisible())
             startTimerHz(30);
-        else
+        else {
             stopTimer();
+            curvePump.stop();
+        }
     }
+
+    /** The display-rate frames the curve follows a moving value on (tests step them). */
+    synth::ui::MotionFramePump& getCurvePump() noexcept { return curvePump; }
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;
@@ -91,6 +100,20 @@ public:
     void timerCallback() override {
         if (synth::ui::isScrolledOutOfView(*this))
             return;
+        // The tick notices the motion and starts the frames, which follow the curve until it rests.
+        if (tick() && !curvePump.isRunning())
+            curvePump.start();
+
+        // Update spectrum from audio data
+        if (showSpectrum) {
+            spectrum.analyse(filterModule.getSpectrumBuffer(), filterModule.getLastSampleRate(),
+                             filterModule.isMuted() && !filterModule.isAuditionAudible());
+            repaint();
+        }
+    }
+
+    /** Recomputes and repaints the curve when what it plots moved; true when it did. */
+    bool tick() {
         // Every value is the modulated one (knob plus the last block's CV), so the curve shows what the filter does
         // now.
         float cutoff = filterModule.getCurrentCutoff();
@@ -117,14 +140,9 @@ public:
             recomputeMagnitudes();
             ++recomputeCount;
             repaint();
+            return true;
         }
-
-        // Update spectrum from audio data
-        if (showSpectrum) {
-            spectrum.analyse(filterModule.getSpectrumBuffer(), filterModule.getLastSampleRate(),
-                             filterModule.isMuted() && !filterModule.isAuditionAudible());
-            repaint();
-        }
+        return false;
     }
 
     /** Custom type only: a double-click on the view (the card opens the shape editor on the nearest shape). */
@@ -348,6 +366,8 @@ private:
     bool showSpectrum = false;
     synth::ui::FilterSpectrumAnalyser spectrum;
     static_assert(FilterModule::kSpectrumSamples == synth::ui::FilterSpectrumAnalyser::kFftSize);
+
+    synth::ui::MotionFramePump curvePump{*this};
 
     float indexToFreq(int i) const { return synth::ui::FrequencyGrid::indexToFreq(i, numPoints); }
 
