@@ -30,6 +30,10 @@ juce::String agentUsesText(int uses) { return uses == 1 ? juce::String("1 AI use
 
 mcp::AgentAskTarget& AIChatComponent::agentAskTarget() { return *agentAsks_; }
 
+// Not every replacement goes through the project load (setProjectLoading): New and a preset replace the document at
+// once, so MainComponent's unsaved-changes gate tells the chat here too.
+void AIChatComponent::documentReplacing() { agentAsks_->cleared(); }
+
 // The reasons a request is not sent. Busy covers a song plan waiting for Build too: the chat reads any new message as a
 // change to that plan, which would re-plan (and then build) a song the agent never asked for.
 juce::String AIChatComponent::AgentAsks::refusalFor(const juce::String& request) const {

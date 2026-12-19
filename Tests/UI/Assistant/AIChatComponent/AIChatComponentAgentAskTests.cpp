@@ -108,6 +108,20 @@ TEST_F(AIChatComponentTest, AnAgentsRequestGoesOutWordForWordAsATypedOne) {
     EXPECT_TRUE(descriptionOfUserBubble(*typed.chat).isEmpty()) << "a typed message carries no agent mark";
 }
 
+// The hosted request, the one that spends a use: the body the service gets is the typed one, byte for byte.
+TEST_F(AIChatComponentTest, AnAgentsHostedRequestBodyIsTheTypedOne) {
+    PlanRig typed;
+    typed.send("add a reverb to the lead");
+    PlanRig agent;
+    ASSERT_GT(ask(*agent.chat, "add a reverb to the lead"), 0);
+    synth::test::waitUntil([&] { return agent.provider->capabilityCalls > 0; });
+    ASSERT_EQ(typed.provider->capabilityCalls, 1);
+    ASSERT_EQ(agent.provider->capabilityCalls, 1);
+    EXPECT_EQ(agent.provider->lastCapability, typed.provider->lastCapability);
+    EXPECT_TRUE(typed.provider->lastCapabilityBody.contains("add a reverb to the lead"));
+    EXPECT_EQ(agent.provider->lastCapabilityBody, typed.provider->lastCapabilityBody);
+}
+
 TEST_F(AIChatComponentTest, AnAgentsQuestionEndsDoneWithTheAnswer) {
     PlanRig rig(/*hosted=*/false);
     rig.provider->answer = "A low-pass filter keeps the lows.";
@@ -178,6 +192,23 @@ TEST_F(AIChatComponentTest, ANewChatEndsTheAgentsJobAndItsLateAnswerIsNotApplied
     EXPECT_EQ(result.state, State::failed);
     EXPECT_EQ(result.text, "The chat was cleared or another project opened.");
     EXPECT_FALSE(hasTrackNamed(rig.doc, "Bass"));
+}
+
+TEST_F(AIChatComponentTest, OpeningOrReplacingTheProjectEndsTheAgentsJobAndItsAnswerIsNotApplied) {
+    for (const bool throughTheLoad : {true, false}) {
+        PlanRig rig;
+        rig.provider->answer = kPlan;
+        const int job = ask(*rig.chat, "a bass track with a wobbling filter");
+        if (throughTheLoad)
+            rig.chat->setProjectLoading(true); // Open: the project load pipeline
+        else
+            rig.chat->documentReplacing(); // New or a preset: the unsaved-changes gate
+        synth::test::waitUntil([&] { return rig.chat->getMessageCountForTesting() > 1; }); // the late answer lands
+        const auto result = resultOf(*rig.chat, job);
+        EXPECT_EQ(result.state, State::failed) << throughTheLoad;
+        EXPECT_EQ(result.text, "The chat was cleared or another project opened.");
+        EXPECT_FALSE(hasTrackNamed(rig.doc, "Bass")) << throughTheLoad;
+    }
 }
 
 TEST_F(AIChatComponentTest, AProviderErrorFailsTheAgentsJobWithItsMessage) {

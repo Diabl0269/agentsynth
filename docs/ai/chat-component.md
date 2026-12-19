@@ -641,7 +641,7 @@ left.
   (`handleSongPlan`) is built with `buildSongAt(index)` when the known uses left cover its price; the build's ending
   (`handleSongFinished`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
 - **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
-  a new chat, a restored chat or a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`). After
+  a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
   those, a late answer is shown as before but never applied for the agent.
 
 ## Response timing marker

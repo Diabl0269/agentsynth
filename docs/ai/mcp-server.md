@@ -105,8 +105,8 @@ ask; with the switch off `ask_agent_synth` is refused with the place to turn it 
 - **What it costs** is what the same message typed costs: 1 use for an edit or an answer, the plan's price for a song.
   Done says so with the count left (`It used 1 AI use; M left.`), read from the account's `UsageSummary` when the agent
   asks, and only for the hosted service with a known count.
-- **How a job ends early:** Cancel in the chat (`Failed: Cancelled in the AI chat.`), a new chat, a restored chat or an
-  opened project (`Failed: The chat was cleared or another project opened.`; a late answer is then shown but never
+- **How a job ends early:** Cancel in the chat (`Failed: Cancelled in the AI chat.`), a new chat, a restored chat, an
+  opened project or a new or preset document (`Failed: The chat was cleared or another project opened.`; a late answer is then shown but never
   applied), a timeout, a failed request or a quota notice (`Failed:` with the reason).
 
 ## Reply size

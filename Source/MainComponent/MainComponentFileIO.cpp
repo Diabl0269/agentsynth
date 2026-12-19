@@ -556,6 +556,7 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
     // `proceed` at all. See documentGeneration_'s own comment for what reads this.
     std::function<void()> proceedAndBumpGeneration = [this, proceed] {
         ++documentGeneration_;
+        aiChatComponent.documentReplacing(); // an agent's AI request in flight is not applied to the new document
         proceed();
     };
 

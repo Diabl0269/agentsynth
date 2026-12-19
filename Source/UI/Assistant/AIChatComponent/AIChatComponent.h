@@ -140,6 +140,8 @@ public:
     /** A project is opening: Send is disabled (and says why) and Enter does not send until it has finished loading. */
     void setProjectLoading(bool loading);
     bool isProjectLoading() const noexcept { return projectLoading_; }
+    /** The open document is being replaced (New, Open, a preset): an agent's request in flight is not applied to it. */
+    void documentReplacing();
 
     // Testing hooks: the newest assistant message's plan preview (a line per phase, or why it cannot apply) and JSON.
     juce::String getLastPlanPreviewForTesting() const {
