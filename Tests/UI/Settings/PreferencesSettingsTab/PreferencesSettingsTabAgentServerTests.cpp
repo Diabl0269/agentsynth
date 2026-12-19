@@ -2,6 +2,7 @@
 // server (a plugin), off by default, a real click or Return turns the server on and saves the choice, the Copy button
 // copies the connect command, and turning it off stops the server.
 #include "../../../TestWait.h"
+#include "AI/Mcp/McpAgentAsk.h"
 #include "AI/Mcp/McpServerController.h"
 #include "PreferencesSettingsTabTestFixture.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -212,4 +213,44 @@ TEST_F(PreferencesSettingsTabTest, NewKeyRevokesTheOldSetupAndKeepsTheAddress) {
     EXPECT_NE(server.controller.getConnectCommand(), before);
     EXPECT_EQ(server.controller.getUrl(), url);
     EXPECT_TRUE(server.controller.isRunning());
+}
+
+// The second switch, "Let agents use Agent Synth's AI": hidden while the server is off, shown under the key rows while
+// it is on, off by default, and a click saves it and reaches the running controller at once.
+TEST_F(PreferencesSettingsTabTest, TheAgentAiSwitchShowsOnlyWithTheServerAndSavesItsChoice) {
+    Server server;
+    Rig rig(appProperties);
+    auto& toggle = rig.tab.agentAiToggleForTest();
+    EXPECT_FALSE(toggle.isVisible()) << "hidden while the server switch is off";
+    EXPECT_FALSE(rig.tab.agentAiPlainLineForTest().isVisible());
+
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    ASSERT_TRUE(toggle.isVisible());
+    EXPECT_TRUE(rig.tab.agentAiPlainLineForTest().isVisible());
+    EXPECT_EQ(toggle.getTitle(), "Let agents use Agent Synth's AI (counts against your AI uses)");
+    EXPECT_EQ(toggle.getComponentID(), "agentAiToggle");
+    EXPECT_TRUE(toggle.getTooltip().isNotEmpty());
+    EXPECT_TRUE(toggle.getWantsKeyboardFocus());
+    EXPECT_TRUE(rig.tab.agentAiPlainLineForTest().getText().startsWith("Your agent can ask our AI"));
+    EXPECT_GT(toggle.getY(), rig.tab.agentKeyNewButtonForTest().getY()) << "under the key rows";
+    EXPECT_FALSE(toggle.getToggleState()) << "off by default";
+    EXPECT_FALSE(server.controller.isAgentAiAllowed());
+
+    clickThroughMouse(toggle);
+    drain();
+    EXPECT_TRUE(toggle.getToggleState());
+    EXPECT_TRUE(server.controller.isAgentAiAllowed());
+    EXPECT_TRUE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentAiEnabledSettingKey, false));
+
+    // The keyboard flips it as it does the server switch (Return reaches Button::keyPressed; Space is JUCE's own).
+    EXPECT_TRUE(static_cast<juce::Component&>(toggle).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return !server.controller.isAgentAiAllowed(); });
+    EXPECT_FALSE(server.controller.isAgentAiAllowed()) << "the keyboard flips it back";
+    EXPECT_FALSE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentAiEnabledSettingKey, true));
+
+    rig.tab.setAgentServerEnabled(false);
+    drain();
+    EXPECT_FALSE(toggle.isVisible()) << "it goes with the server switch";
+    appProperties.getUserSettings()->removeValue(synth::mcp::kAgentAiEnabledSettingKey);
 }

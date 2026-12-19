@@ -235,6 +235,11 @@ public:
     juce::TextButton& agentKeyNewButtonForTest() { return agentKeyNewButton; }
     juce::ComboBox& agentSetupComboForTest() { return agentSetupCombo; }
     const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
+    // "Let agents use Agent Synth's AI": shown only while the server switch is on; off by default.
+    bool isAgentAiEnabled() const { return agentAiToggle.getToggleState(); }
+    void setAgentAiEnabled(bool enabled); // as a click on the switch: saves the choice and tells the server
+    juce::ToggleButton& agentAiToggleForTest() { return agentAiToggle; }
+    const juce::Label& agentAiPlainLineForTest() const { return agentAiPlainLine; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -486,6 +491,10 @@ private:
     void pressAgentNewKey();
     void pressAgentCopySetup();
     void refreshAgentServerStatus(const juce::String& error);
+    // The second switch (...AgentAi.cpp), under the key rows: an agent may ask Agent Synth's own AI.
+    void setupAgentAiControls();
+    void layoutAgentAiRows(int& y, int contentWidth, int left, bool rowsShown);
+    void applyAgentAiSwitch(bool on);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -831,6 +840,8 @@ private:
     juce::ComboBox agentKeyLifetimeCombo, agentSetupCombo;
     juce::TextEditor agentKeyDaysEditor;
     juce::TextButton agentKeyNewButton{"New key"};
+    juce::ToggleButton agentAiToggle{"Let agents use Agent Synth's AI (counts against your AI uses)"};
+    juce::Label agentAiPlainLine;
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;

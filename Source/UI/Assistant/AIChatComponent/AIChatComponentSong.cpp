@@ -1,5 +1,6 @@
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -224,6 +225,7 @@ void AIChatComponent::handleSongPlan(const juce::String& text, const std::shared
     updateChatDisplay();
     crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
+    agentAsks_->songPlanned(messages.size() - 1);
 }
 
 void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex, const juce::String& changeText,
@@ -366,6 +368,7 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
     recordSongOutcome(*session, outcome);
     activeRequestId = {};
     cancelRequest();
+    agentAsks_->songFinished(*session, outcome);
     if (accountServicePtr != nullptr)
         accountServicePtr->refreshEntitlement();
 
@@ -451,6 +454,7 @@ void AIChatComponent::cancelSongBuild() {
         return;
     const size_t index = (size_t)songBuildIndex;
     auto session = messages[index].song;
+    agentAsks_->cancelled();
     session->phase = SongSession::Phase::failed;
     session->cancelled = true;
     transcript.updateTurn(session->turnIndex < 0 ? kNoTurn : (size_t)session->turnIndex,

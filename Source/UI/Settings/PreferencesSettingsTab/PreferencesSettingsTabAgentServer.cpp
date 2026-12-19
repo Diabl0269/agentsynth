@@ -70,6 +70,7 @@ void PreferencesSettingsTab::setupAgentServerControls() {
         into.setProperty("keyDays", controller != nullptr ? controller->getLifetimeDays() : 0);
         into.setProperty("keyExpiresMs", running ? static_cast<double>(controller->getKeyExpiryMs()) : 0.0);
         into.setProperty("portNote", controller != nullptr ? controller->getPortNote() : juce::String());
+        into.setProperty("agentAi", controller != nullptr && controller->isAgentAiAllowed());
     };
     agentServerToggle->onClick = [this] { applyAgentServerSwitch(agentServerToggle->getToggleState()); };
 
@@ -81,6 +82,7 @@ void PreferencesSettingsTab::setupAgentServerControls() {
     agentServerStatusLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
 
     setupAgentKeyControls();
+    setupAgentAiControls();
     refreshAgentServerStatus({});
 }
 
@@ -96,6 +98,8 @@ void PreferencesSettingsTab::layoutAgentServerGroup(int& y, int contentWidth, co
     const bool showStatus = agentServerStatusLabel.getText().isNotEmpty();
     const bool showStatusRow = fadeGroup({&agentServerStatusLabel}, groupShown && showStatus);
     const auto keyRows = fadeAgentKeyRows(groupShown && agentServerToggle->getToggleState());
+    const bool aiRows =
+        fadeGroup({&agentAiToggle, &agentAiPlainLine}, groupShown && agentServerToggle->getToggleState());
     if (!visible)
         return;
     y += 12;
@@ -110,4 +114,5 @@ void PreferencesSettingsTab::layoutAgentServerGroup(int& y, int contentWidth, co
         y += kHintHeight + 16;
     }
     layoutAgentKeyRows(y, contentWidth, synth::ui::kSwitchToggleTextX, keyRows);
+    layoutAgentAiRows(y, contentWidth, synth::ui::kSwitchToggleTextX, aiRows);
 }

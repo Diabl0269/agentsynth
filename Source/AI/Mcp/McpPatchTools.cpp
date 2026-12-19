@@ -1,10 +1,12 @@
 // Concern: what each agent tool does. Every read goes through the AI's own context and catalog, and every write
 // through AIIntegrationService::applyAgentPatch, i.e. the untrusted validatePatch path, the structural gate, one undo
-// step and the same canvas notifications as an Apply in the chat. Nothing else in the app is reachable from here.
+// step and the same canvas notifications as an Apply in the chat. The ask tools (McpAskTools.cpp) reach only the chat's
+// own send, behind the person's second switch. Nothing else in the app is reachable from here.
 
 #include "AI/Mcp/McpPatchTools.h"
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/Mcp/McpAskTools.h"
 #include "AI/Mcp/McpToolReplies.h"
 
 namespace synth::mcp {
@@ -96,11 +98,15 @@ juce::var applyPatchTool() {
 
 } // namespace
 
-McpPatchTools::McpPatchTools(AIIntegrationService& ai)
-    : ai_(ai) {}
+McpPatchTools::McpPatchTools(AIIntegrationService& ai, AgentAskTarget* askTarget, std::function<bool()> askAllowed)
+    : ai_(ai)
+    , askTarget_(askTarget)
+    , askAllowed_(std::move(askAllowed)) {}
 
+// The ask tools are listed whenever there is a chat to ask, switch on or off, so an agent learns from the refusal
+// where to turn it on.
 juce::var McpPatchTools::listTools() {
-    return juce::Array<juce::var>{
+    juce::Array<juce::var> tools{
         listArgumentTool(kGetPatch, "Read the patch",
                          "The patch open in Agent Synth as JSON: every module (id, type, parameters) and every cable. "
                          "Read it before a merge so the ids line up. A patch too large for one reply comes without "
@@ -114,10 +120,14 @@ juce::var McpPatchTools::listTools() {
         readOnlyTool(kGetPatchSchema, "Read the patch format", "The JSON schema that apply_patch's `patch` follows."),
         applyPatchTool(),
     };
+    if (askTarget_ != nullptr)
+        tools.addArray(askToolList());
+    return tools;
 }
 
 bool McpPatchTools::hasTool(const juce::String& name) const {
-    return name == kGetPatch || name == kGetModuleCatalog || name == kGetPatchSchema || name == kApplyPatch;
+    return name == kGetPatch || name == kGetModuleCatalog || name == kGetPatchSchema || name == kApplyPatch ||
+           (askTarget_ != nullptr && isAskTool(name));
 }
 
 McpToolResult McpPatchTools::callTool(const juce::String& name, const juce::var& arguments) {
@@ -129,6 +139,8 @@ McpToolResult McpPatchTools::callTool(const juce::String& name, const juce::var&
         return withinLimit({false, juce::JSON::toString(AIStateMapper::getPatchSchema())});
     if (name == kApplyPatch)
         return withinLimit(applyPatch(arguments));
+    if (askTarget_ != nullptr && isAskTool(name))
+        return withinLimit(callAskTool(name, arguments, *askTarget_, askAllowed_ && askAllowed_()));
     return {true, "unknown tool \"" + name + "\""};
 }
 
