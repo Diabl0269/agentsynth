@@ -75,11 +75,13 @@ void paintReturnToStart(juce::Graphics& g, juce::Rectangle<float> area) {
 void paintMetronome(juce::Graphics& g, juce::Rectangle<float> area) {
     // A plain "quarter note" glyph (notehead + stem): asset-free and distinct at a glance from the
     // record circle, proportioned as a group inside the square so it reads as a note rather than a
-    // blob hugging one corner.
+    // blob hugging one corner. The note (head and the stem on its right edge) is narrower than the
+    // square, so it is centred across it: its ink's box shares the square's centre.
     const auto glyphArea = insetSquare(area);
     const float headWidth = glyphArea.getWidth() * 0.58f;
     const float headHeight = headWidth * 0.72f;
-    const juce::Rectangle<float> head(glyphArea.getX(), glyphArea.getBottom() - headHeight, headWidth, headHeight);
+    const juce::Rectangle<float> head(glyphArea.getCentreX() - headWidth * 0.5f, glyphArea.getBottom() - headHeight,
+                                      headWidth, headHeight);
     g.fillEllipse(head);
     const float stemWidth = juce::jmax(1.0f, headWidth * 0.18f);
     g.fillRect(head.getRight() - stemWidth, glyphArea.getY(), stemWidth, glyphArea.getHeight() - headHeight * 0.5f);

@@ -14,6 +14,7 @@
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/FollowPlayheadButton.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTransportBar.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,12 @@ const std::map<std::string, std::string>& registry() {
         {"Source/UI/ModuleViews/ShapeEditor/ShapeDrawPenButton.cpp",
          "exempt: right-click and hold open the list through SideMenuGesture; no notch, a click opens it with no pen "
          "on"},
+        {"Source/UI/Timeline/TimelineTransportBar.h",
+         "adopted: the metronome (declares its SideMenuGesture; corner press and hold open the options, a right-click "
+         "is left to the transport buttons' one context menu: MetronomeCornerMenuTests)"},
+        {"Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp",
+         "adopted: the metronome's notch on its framed chip and its corner and hold gesture "
+         "(MetronomeCornerMenuTests)"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h", "adopted: the pen"},
         {"Source/UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.cpp", "adopted: the pen"},
         {"Source/UI/Timeline/TimelineRoutingPane/TimelineRoutingPaneControls.cpp",
@@ -705,4 +712,105 @@ TEST(FollowChip, StandsInSnapsRowsAndThePanelPaintsNothingBehindIt) {
         EXPECT_EQ(outside, 0) << theme.name << ": something outside the chip's own shape changes with the button";
         f.panel.setLookAndFeel(nullptr);
     }
+}
+
+// ---- The metronome: a framed transport button (IconButton Framed) with the same notch, inside its 1 px inset chip.
+namespace {
+
+struct MetronomeRig {
+    explicit MetronomeRig(const synth::theme::Theme& theme) {
+        lf.applyTheme(theme);
+        bar.setSize(700, 34);
+        button().setLookAndFeel(&lf);
+        bar.setVisible(true);
+    }
+    ~MetronomeRig() { button().setLookAndFeel(nullptr); }
+    juce::Button& button() { return bar.getMetronomeButton(); }
+    NotchGeometry geometry(const synth::theme::Theme& theme) {
+        return {button().getLocalBounds().toFloat().reduced(1.0f), theme.metrics.cornerRadiusSmall, {1.0f, 1.0f}};
+    }
+    synth::theme::AppLookAndFeel lf;
+    synth::ui::TimelineTransportBar bar;
+};
+
+} // namespace
+
+// The metronome sits on the transport strip (the panel's bg0) at 26 x 26; its notch reads against the strip, both bar
+// colours, and its own fill, lit or not, rest, hover and pressed, in every theme at Soft and Rich depth.
+TEST(SideMenuNotchInkSweep, TheMetronomesNotchReadsAgainstTheTransportStripLitUnlitHoveredAndPressedInEveryTheme) {
+    for (const auto& base : synth::theme::builtInThemes())
+        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich}) {
+            const auto theme = atDepth(base, depth);
+            for (const auto bar : {theme.colors.bg0, theme.colors.bg1})
+                for (const bool lit : {false, true})
+                    for (const auto state : {State::Rest, State::Hover, State::Pressed}) {
+                        MetronomeRig rig(theme);
+                        rig.button().setToggleState(lit, juce::dontSendNotification);
+                        drive(rig.button(), state);
+                        expectNotchReadsOnTheBar(renderOnBar(rig.button(), bar), rig.geometry(theme),
+                                                 theme.name + " metronome " + (lit ? "lit " : "unlit ") + name(state) +
+                                                     " on " + bar.toDisplayString(false));
+                    }
+        }
+}
+
+// The metronome's notch is the theme's notch ink in every state, with the same 12 px leg as the other three.
+TEST(SideMenuNotchInkSweep, TheMetronomesNotchIsTheThemesNotchInkAtTwelvePixelsInEveryState) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        const auto token = theme.colors.menuNotch;
+        for (const bool lit : {false, true})
+            for (const auto state : {State::Rest, State::Hover, State::Pressed}) {
+                MetronomeRig rig(theme);
+                rig.button().setToggleState(lit, juce::dontSendNotification);
+                drive(rig.button(), state);
+                const auto n = rig.geometry(theme);
+                const auto img = renderOnBar(rig.button(), theme.colors.bg0);
+                const juce::String what = theme.name + juce::String(lit ? " lit " : " unlit ") + name(state);
+                EXPECT_GE(synth::ui::sideMenuNotchLegFor(n.radius), 12.0f) << what;
+                for (const auto px : {n.at(img, {n.chip.getRight() - 8.5f, n.chip.getBottom() - 2.5f}),
+                                      n.at(img, {n.chip.getRight() - 4.0f, n.chip.getBottom() - 3.0f})})
+                    EXPECT_LE(std::abs(px.getRed() - token.getRed()) + std::abs(px.getGreen() - token.getGreen()) +
+                                  std::abs(px.getBlue() - token.getBlue()),
+                              12)
+                        << what << ": notch " << px.toDisplayString(false) << ", token "
+                        << token.toDisplayString(false);
+            }
+    }
+}
+
+// Kind painted-ignores-own-shape: the metronome's notch paints only inside its framed border, never on or past it.
+TEST(SideMenuNotchBorder, TheMetronomesNotchStaysInsideItsFramedBorder) {
+    for (auto theme : synth::theme::builtInThemes())
+        for (const auto depth : {synth::theme::DepthLevel::Soft, synth::theme::DepthLevel::Rich})
+            for (const bool lit : {false, true})
+                for (const auto state : kStates) {
+                    theme.treatment.depth = depth;
+                    const auto render = [&](bool notch) {
+                        auto t = theme;
+                        if (!notch)
+                            t.colors.menuNotch = juce::Colours::transparentBlack;
+                        MetronomeRig rig(t);
+                        rig.button().setToggleState(lit, juce::dontSendNotification);
+                        rig.button().setState(state);
+                        return paintOnBar(rig.button(), t.colors.bg0);
+                    };
+                    const auto with = render(true);
+                    const auto without = render(false);
+                    const auto inner =
+                        juce::Rectangle<float>(0.0f, 0.0f, (float)with.getWidth(), (float)with.getHeight())
+                            .reduced(1.0f + theme.metrics.borderWidth * 0.5f);
+                    const float radius = theme.metrics.cornerRadiusSmall - theme.metrics.borderWidth * 0.5f;
+                    int inside = 0, outside = 0;
+                    for (int y = 0; y < with.getHeight(); ++y)
+                        for (int x = 0; x < with.getWidth(); ++x) {
+                            if (with.getPixelAt(x, y) == without.getPixelAt(x, y))
+                                continue;
+                            const float d = distanceOutside({(float)x + 0.5f, (float)y + 0.5f}, inner, radius);
+                            (d < 0.8f ? inside : outside) += 1;
+                        }
+                    const auto what = theme.name + (depth == synth::theme::DepthLevel::Rich ? " rich" : " soft") +
+                                      (lit ? " lit" : " unlit") + " state " + juce::String((int)state);
+                    EXPECT_GT(inside, 20) << what << ": no notch painted";
+                    EXPECT_EQ(outside, 0) << what << ": the notch paints over or past the border";
+                }
 }

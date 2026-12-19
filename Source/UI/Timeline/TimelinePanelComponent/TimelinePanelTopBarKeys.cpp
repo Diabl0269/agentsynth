@@ -29,7 +29,6 @@ std::vector<juce::Component*> TimelinePanelComponent::topBarStops() {
     stops.insert(stops.end(),
                  {&transportBar_.getReturnToStartButton(), &transportBar_.getPlayStopButton(),
                   &transportBar_.getRecordButton(), &transportBar_.getLoopButton(), &transportBar_.getMetronomeButton(),
-                  &transportBar_.getMetronomeOptionsButton(), &transportBar_.getCountInCombo(),
                   &transportBar_.getBpmLabel(), &transportBar_.getTimeSigLabel(), &transportBar_.getSongKeyField()});
     return stops;
 }
