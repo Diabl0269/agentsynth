@@ -143,7 +143,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   line, a later one between, it settles on the new line, and Reduce Motion lands it at once.
   A finished section edit and a repeat stamp glide clips too (a stamp only those in the placements it rewrote), and a
   clip that arrives on a known track or leaves grows from and shrinks toward its section block's origin (a clip with
-  no arriving or leaving block: its own left edge in, its centre out;
+  no arriving or leaving block: its own centre both ways, so a redo is the undo played backwards;
   [sections](../timeline/sections.md#motion)): `ClipLaneEnterExit` keeps a copy of every clip at each sync and draws the leaving ones with the real `paintClip`
   under a scale (180 ms; Reduce Motion an 80 ms fade; Off nothing), repainting through `repaintMotionArea` so the
   frame guard below sees those repaints too. Mechanism: [sections](../timeline/sections.md#motion).

@@ -114,9 +114,11 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
             const float from = enterExit_->returningScale(id); // a clip coming back mid-exit starts where it is drawn
             const auto* block = change.sections.growAt(place.start);
             noteGlide_[id] = synth::ClipNoteGlide::Scale; // the notes fill in with the clip
+            // A clip with no block grows from its own centre, the origin its exit shrinks toward (Ghost's default): the
+            // glide's easeOutCubic is the exit's easeInCubic played backwards.
             clipGlide_->retarget(id,
                                  block != nullptr ? scaledTowardOrigin(to, from, block->origin, anchorX(block->beat))
-                                                  : to.withWidth(to.getWidth() * from),
+                                                  : scaledTowardOrigin(to, from, MotionOrigin::Centre, to.getCentreX()),
                                  to, true, glideMs);
         }
     if ((int)leaving.size() <= ClipLaneEnterExit::kMaxEnterExit)
