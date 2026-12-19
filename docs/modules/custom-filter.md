@@ -488,7 +488,9 @@ slider drag is one undo step (the settings are part of the module's extra state)
   the map: the cursor or any dot, the response stays while the button is on. The choice is remembered
   (`shapewindowprefs::responseKey`) and it starts off. It follows Cutoff, the cursor and their modulation live (the
   editor's tick re-reads it and repaints only on a change); the map's cursor follows Morph X/Y modulation the same way,
-  on the card and in the window, while a drag or an arrow key still sets the knobs. It sits in the same backdrop
+  on the card and in the window, while a drag or an arrow key still sets the knobs. While the cursor moves (automation,
+  an LFO) it is drawn on display-rate frames, not at the card's 15 Hz tick, so it glides; the card's response curve
+  does the same ([animation](../layout/animation.md#the-time-bounded-animation-rule), `MotionFramePump`). It sits in the same backdrop
   painter as the spectrum, so both can show at once. A screen reader hears "Showing the filter's current response"
   when it is switched on. The LFO's window has no response (`ShapeListAdapter::hasResponse`, true for the Filter only).
 - **Pick shape** stamps the vowel (ah, ee, oo, eh, ih) or animal (wolf, crow, frog) curve onto the selected shape. Its

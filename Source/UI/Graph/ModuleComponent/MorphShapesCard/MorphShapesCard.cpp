@@ -41,6 +41,11 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         lastGeneration_ = adapter_->getGeneration();
         sync(); // the count may have crossed the map's default
     };
+    // While the cursor moves, the sliders' bars and the curve view under it follow on the same display-rate frames.
+    controller_->onFollowFrame = [this] {
+        pushStripModulation();
+        syncCurveView(false);
+    };
     map_.setShortcuts(host_.shortcuts);
     map_.showMenu = [this](juce::PopupMenu& menu, juce::Rectangle<int> area) {
         if (map_.menuOpenedFromKeyboard() && host_.showMenuAt)
@@ -140,7 +145,7 @@ void MorphShapesCard::poll() {
         sync();
     }
     pushStripModulation();
-    controller_->syncCursor();
+    controller_->pollCursor();
     syncCurveView(false);
 }
 
