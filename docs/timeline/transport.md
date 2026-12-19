@@ -382,8 +382,8 @@ readout text in `paint()`).
 
 ## Metronome and count-in
 
-Two controls sit in the transport-bar strip, right after the loop button and before the BPM label:
-a metronome toggle and a 3-item count-in selector. Both are `TimelineTransportBar` members — not
+One button sits in the transport-bar strip, right after the loop button and before the BPM label: the metronome
+toggle, whose corner menu holds its options and the 3-item count-in. Both settings are `TimelineTransportBar` members — not
 routed through `TimelinePanelComponent`, which has no other reason to know either setting exists —
 and both persist themselves via the bar's own `setApplicationProperties(props)`, restoring
 `"timelineMetronomeEnabled"` (bool, default off) and `"timelineCountInBars"` (int 0–2, default 0)
@@ -400,27 +400,38 @@ intent/outcome split is needed. `setMetronome()` and `setApplicationProperties()
 order: whichever runs SECOND is what makes the persisted enabled value real, since each applies the
 last-known value to the metronome pointer if the other has already been supplied.
 
-**Count-in selector** — a `juce::ComboBox` ("Off" / "1 bar" / "2 bars", `getCountInBars()`
-returning 0/1/2), read by `MainComponent`'s record flow at the moment Record is clicked, never
-cached elsewhere. See
+**Corner menu** — the metronome button carries the shared side-menu notch in its lower-right corner, like the Draw,
+Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its framed chip under the
+border (`IconButton::paintUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
+left press in the corner, or one held 400 ms (`SideMenuGesture`), opens the options popover below and is never a
+click. A right-click is the one exception to the shared gesture: it opens only the transport buttons' context menu
+(Metronome Options..., MIDI Learn, Ask), whose Metronome Options... item opens the same popover. The metronome button is
+the popover's trigger, so a press on it while the popover is open closes it (no toggle), and the release that ends a
+hold does not close the popover it opened (`holdGestureDown`). Tests: `MetronomeCornerMenuTests.cpp`,
+`SideMenuNotchInkSweep` and `SideMenuNotchBorder` in `SideMenuMarkSweepTests.cpp`.
+
+**Count-in** — a segmented switch in the options popover ("Off" / "1 bar" / "2 bars", `getCountInBars()`
+returning 0/1/2, `setCountInBars()` to change it), read by `MainComponent`'s record flow at the moment Record is
+clicked, never cached elsewhere. There is no badge on the button: its tooltip names the current count-in on a second
+line, after the toggle's key, with how the options open and their key. See
 [`architecture/audio-engine.md`](../architecture/audio-engine.md#metronome--count-in) for the full
 count-in choreography — locate-back, forced-on click, the punch-in filter — this selector feeds.
 
 **Count-in only.** With the metronome off and a count-in of 1 or 2 bars, Record clicks through the pre-roll
 only (the count-in forces the click on), so "count-in only" needs no option of its own.
 
-Layout: `metronomeButton_` (a square button, like its siblings) + `kOptionsGap` (4 px) + `metronomeOptionsButton_`
-(14 px, the three-dots glyph) + `kOptionsGap` + `countInCombo_` (56 px) + `kGap`, between the loop button and the BPM
-label. The group is 85 px wide, as the count-in combo and its gaps were before the options button (64 + `kGap * 2` + `kGap`),
-so the strip does not grow: on a narrow timeline panel the time signature stays clear of the tool strip
+Layout: `metronomeButton_` (a square button, like its siblings, its note glyph centred in it) stands alone between
+the loop button and the BPM label, a group gap (`kGap * 2`) either side. The strip is narrower than with the old options
+button and count-in box, so on a narrow timeline panel the time signature stays clear of the tool strip
 (`LayoutGapShell`).
 
 ### Metronome options
 
 A popover (`MetronomeOptionsPanel`, a `CallOutBox` opened through `PopoverSlot`, so it follows
-[card-popovers](../layout/card-popovers.md)) grows out of the metronome button and stays open while the options
-change. It has a click volume slider (0 to 150 %, 100 % is the original level; each click takes the volume when it
-starts, so a drag is heard on the next beat), the click sound (Beep, Wood, Tick, Soft), and three switches: **Accent
+[card-popovers](../layout/card-popovers.md)) grows out of the metronome button and shrinks back into it, and stays open
+while the options change. It has a click volume slider (0 to 150 %, 100 % is the original level; each click takes the
+volume when it starts, so a drag is heard on the next beat), the click sound (Beep, Wood, Tick, Soft), the count-in
+(Off, 1 bar, 2 bars) and three switches: **Accent
 first beat** (off: beat 1 sounds like the others), **Only while recording** (silent on plain Play; it clicks while a
 take records, and through the count-in, which forces the click on) and **Click every half beat** (a click at 60 % of a
 plain beat halfway between two beats, in a bar-walking meter map too). These are app settings, not graph parameters
@@ -432,12 +443,13 @@ and persists them next to `timelineMetronomeEnabled` (`timelineMetronomeVolume`,
 force-off guard are unchanged (the guard still forces `enabled` and `forcedOn` off, so no option can bring the click
 into a render).
 
-It opens from the options button, "Metronome Options..." in the metronome button's right-click menu, the command
-palette row and the rebindable `transportMetronomeOptions` action (Ctrl+Alt+Shift+M), which shows the Timeline first.
-Inside, Tab walks the volume slider (arrows step it, Shift+drag is fine), the sound switch (arrows pick), and the three
-switches (Space toggles); Esc closes it and gives the focus back. Checked by render, not by ear:
+It opens from the metronome button's corner press or hold, "Metronome Options..." in its right-click menu, the
+command palette row and the rebindable `transportMetronomeOptions` action (Ctrl+Alt+Shift+M), which shows the Timeline
+first. In the Timeline top bar's key ring the metronome is one stop (Return/Space toggle it); the options open from the
+keyboard by that action. Inside, Tab walks the volume slider (arrows step it, Shift+drag is fine), the sound switch
+and the count-in switch (arrows pick), and the three switches (Space toggles); Esc closes it and gives the focus back. Checked by render, not by ear:
 `Tests/Engine/MetronomeOptionsTests.cpp`; the controls: `Tests/App/MainComponent/MainComponentMetronomeOptionsTests.cpp`;
-scenario `metronome-options.yaml`.
+scenarios `metronome-options.yaml`, `metronome-corner-menu.yaml` and `metronome-corner-repress.yaml`.
 
 ## Tempo and time signature changes
 

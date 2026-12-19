@@ -512,13 +512,9 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
                                           ? "Record (arms the first armed track; implies Play)"
                                           : "Record (arms the first armed track; the take starts when you press Play)",
                                       shortcutHintFor(shortcuts_, "transportRecord", {})));
-    transportBar_.setGlyphTooltip(
-        transportBar_.getMetronomeButton(),
-        synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
-                                      shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
-    transportBar_.getMetronomeOptionsButton().setTooltip(
-        synth::ui::formatShortcutHint("Click volume, sound, accent, only while recording, half beats",
-                                      shortcutHintFor(shortcuts_, "transportMetronomeOptions", {})));
+    // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
+    transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
+                                        shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
 
     refreshShapeTooltips();
 }

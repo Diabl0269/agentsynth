@@ -322,6 +322,7 @@ void paintIconButtonBackground(juce::Graphics& g, const synth::ui::IconButton& b
             g.setColour(wash);
             g.fillRoundedRectangle(bounds, radius);
         }
+        button.paintUnderBorder(g, bounds, radius);
         g.setColour(
             ButtonStateEase::blend(amounts, [&](bool on, bool, bool) { return framedBorder(theme, button, on); }));
         g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
