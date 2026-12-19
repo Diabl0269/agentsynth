@@ -2,6 +2,7 @@
 # service, the server over a loopback socket, and its Settings switch. Kept in their own list so Tests/CMakeLists.txt
 # stays under the file-size cap.
 target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpAccessKeyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpHttpTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpProtocolTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpPatchToolsTests.cpp

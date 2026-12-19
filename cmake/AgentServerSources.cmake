@@ -3,6 +3,8 @@
 # the switch reads the settings file; only the standalone app (Source/Main.cpp) ever creates the controller, so a
 # plugin instance never listens. Kept out of the main lists, which sit at the file-size cap.
 target_sources(AppUI PRIVATE
+    Source/AI/Mcp/McpAccessKey.cpp
+    Source/AI/Mcp/McpAccessKey.h
     Source/AI/Mcp/McpHttp.cpp
     Source/AI/Mcp/McpHttp.h
     Source/AI/Mcp/McpPatchTools.cpp
@@ -18,4 +20,5 @@ target_sources(AppUI PRIVATE
     Source/Net/SocketWrite.h
     Source/UI/Settings/PreferencesSettingsTab/AgentServerToggle.h
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServer.cpp
+    Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerKey.cpp
 )

@@ -10,9 +10,10 @@
 // Laid out under the follow-up suggestions switch, chained from setupAiControls() and layoutAiGroup().
 
 namespace {
-constexpr const char* kAgentServerOffLine = "Off unless you turn it on. Lets an agent running on this computer, such "
-                                            "as Claude Code, read your patch and build or change it. Each change is "
-                                            "one undo step. Nothing outside this computer can connect.";
+constexpr const char* kAgentServerOffLine = "Off unless you turn it on. MCP is the standard way AI agents talk to "
+                                            "apps: an agent on this computer, such as Claude Code, can read your "
+                                            "patch and build or change it, one undo step each. Only this computer "
+                                            "can connect.";
 } // namespace
 
 bool PreferencesSettingsTab::isAgentServerEnabled() const { return agentServerToggle->getToggleState(); }
@@ -41,11 +42,11 @@ void PreferencesSettingsTab::refreshAgentServerStatus(const juce::String& error)
     agentServerToggle->setToggleState(running, juce::dontSendNotification);
     juce::String status;
     if (running)
-        status = "Listening at " + controller->getUrl() +
-                 ". Paste the command into a terminal to connect Claude Code. After a restart or "
-                 "off and on, run \"claude mcp remove agent-synth\" first.";
+        status = "Listening at " + controller->getUrl() + ". " + controller->getKeyStatus() + " " +
+                 controller->getPortNote() + " Pick your agent, press Copy setup and paste it there.";
     else if (error.isNotEmpty())
         status = "Could not turn on: " + error + ".";
+    status = status.replace("  ", " ");
     agentServerStatusLabel.setText(status, juce::dontSendNotification);
     agentServerStatusLabel.setTitle(status);
 }
@@ -66,6 +67,9 @@ void PreferencesSettingsTab::setupAgentServerControls() {
         into.setProperty("port", running ? controller->getPort() : 0);
         into.setProperty("url", running ? controller->getUrl() : juce::String());
         into.setProperty("connectCommand", running ? controller->getConnectCommand() : juce::String());
+        into.setProperty("keyDays", controller != nullptr ? controller->getLifetimeDays() : 0);
+        into.setProperty("keyExpiresMs", running ? static_cast<double>(controller->getKeyExpiryMs()) : 0.0);
+        into.setProperty("portNote", controller != nullptr ? controller->getPortNote() : juce::String());
     };
     agentServerToggle->onClick = [this] { applyAgentServerSwitch(agentServerToggle->getToggleState()); };
 
@@ -76,14 +80,7 @@ void PreferencesSettingsTab::setupAgentServerControls() {
     contentHost.addAndMakeVisible(agentServerStatusLabel);
     agentServerStatusLabel.setFont(juce::Font(juce::FontOptions(12.0f)));
 
-    contentHost.addAndMakeVisible(agentServerCopyButton);
-    agentServerCopyButton.setTitle("Copy connect command");
-    agentServerCopyButton.setTooltip("Copies the command that connects Claude Code to Agent Synth. It holds this "
-                                     "launch's key, so keep it to yourself.");
-    agentServerCopyButton.onClick = [this] {
-        if (const auto* controller = synth::mcp::McpServerController::current())
-            clipboardWriter(controller->getConnectCommand());
-    };
+    setupAgentKeyControls();
     refreshAgentServerStatus({});
 }
 
@@ -98,7 +95,7 @@ void PreferencesSettingsTab::layoutAgentServerGroup(int& y, int contentWidth, co
     const bool groupShown = groupFades_.at(agentServerToggle.get()).fade->isShown();
     const bool showStatus = agentServerStatusLabel.getText().isNotEmpty();
     const bool showStatusRow = fadeGroup({&agentServerStatusLabel}, groupShown && showStatus);
-    const bool showCopy = fadeGroup({&agentServerCopyButton}, groupShown && agentServerToggle->getToggleState());
+    const auto keyRows = fadeAgentKeyRows(groupShown && agentServerToggle->getToggleState());
     if (!visible)
         return;
     y += 12;
@@ -109,12 +106,8 @@ void PreferencesSettingsTab::layoutAgentServerGroup(int& y, int contentWidth, co
     y += kHintHeight + 16;
     if (showStatusRow) {
         y += 4;
-        agentServerStatusLabel.setBounds(synth::ui::kSwitchToggleTextX, y, lineWidth, kHintHeight + 8);
-        y += kHintHeight + 8;
+        agentServerStatusLabel.setBounds(synth::ui::kSwitchToggleTextX, y, lineWidth, kHintHeight + 16);
+        y += kHintHeight + 16;
     }
-    if (showCopy) {
-        y += 4;
-        agentServerCopyButton.setBounds(synth::ui::kSwitchToggleTextX, y, 180, 24);
-        y += 24;
-    }
+    layoutAgentKeyRows(y, contentWidth, synth::ui::kSwitchToggleTextX, keyRows);
 }
