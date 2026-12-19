@@ -143,7 +143,7 @@ TEST(TimelinePanelAudioClipEditor, AFadeInDragInTheEditorChangesTheDocumentOnRel
     auto& editor = bed.editor();
     const int serial = bed.undo.getEditSerial();
     const auto from = bed.handleCentre(ClipFadeGainHandles::Handle::FadeIn);
-    const juce::Point<float> to{(float)editor.beatToX(2.0) + 3.0f, from.y};
+    const juce::Point<float> to{from.x + (float)(editor.beatToX(2.0) - editor.beatToX(0.0)) + 3.0f, from.y};
 
     editor.mouseDown(makeTimelineMouseEvent(editor, from, leftButton(), false, from));
     editor.mouseDrag(makeTimelineMouseEvent(editor, to, leftButton(), true, from));

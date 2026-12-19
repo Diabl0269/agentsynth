@@ -170,7 +170,7 @@ asks its surface everything through a small `Host` interface (document, undo, ma
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
 audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
 
-- **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, on the snap grid, clamped to the clip's
+- **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, measured from where the pointer grabbed the handle (a handle at fade 0 sits a few px inside the edge, so the first move shifts the fade by the move only, never by that gap), on the snap grid, clamped to the clip's
   length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
   the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
 - **Gain.** Dragging the gain handle up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -60 to +12 dB
