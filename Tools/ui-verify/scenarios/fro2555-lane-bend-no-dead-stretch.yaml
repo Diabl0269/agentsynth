@@ -11,6 +11,7 @@ record: true
 motion: true
 pop_check: {undo: false}
 save_project: fro2555-lane-bend-no-dead-stretch
+skip_reopen_check: "the lane editor reads its points only while the timeline dock is open and a fresh app opens it closed (the saved project holds all three Hold segments: curve 0 on the first three points)"
 steps:
   - openProject: {path: "${FIXTURES}/lane-bend-short-segment.agsproj"}
   - wait: {}

@@ -39,7 +39,11 @@ jobs:
   build-gcc:
     name: Compile (GCC)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # FRO2949: a cold ccache (no prerelease has seeded main, or the 10 GB budget evicted it) means
+    # a full compile: about 10 min of installs plus 35+ min of objects, which hit the old 45 minute
+    # limit at step 1517 of 1586 with no error. 90 leaves room for a slow runner; a warm run is
+    # unchanged. This is a job limit, not the 45 minute watching leg for people and sessions.
+    timeout-minutes: 90
     permissions:
       contents: read
 

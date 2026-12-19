@@ -92,6 +92,7 @@ struct Watch {
     juce::Image before;
     std::vector<juce::Image> frames;
     juce::Image lastPresented; ///< the newest frame that differed from the one before it, kept past the capture limit
+    CaptureWindow window{kCaptureMs, kMaxFrames}; ///< opens at the first changed frame
     double startMs = 0.0;
     double lastChangeMs = 0.0; ///< when the window last presented a frame that differed from the one before it
     std::optional<int> undoSerial;
@@ -138,7 +139,7 @@ void captureFrame(const juce::Image& presented) {
         return;
     w.lastPresented = presented.createCopy();
     w.lastChangeMs = now; // an animation the desktop animator does not know (a fade on a VBlank driver) is still moving
-    if ((int)w.frames.size() < kMaxFrames && now - w.startMs <= kCaptureMs)
+    if (w.window.admit(now))
         w.frames.push_back(w.lastPresented);
 }
 

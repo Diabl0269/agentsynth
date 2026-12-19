@@ -415,9 +415,19 @@ private:
         bool isSolo = false;
         juce::String targetName;
         bool mapped = false;
+        juce::String label;       // the assignment ("Knob 1 on ..."), empty when unmapped
+        juce::String baseTooltip; // the control's own tooltip, without the MIDI line
         synth::ui::AutomatedControlState automated;
     };
     std::vector<MidiLearnableEntry> midiLearnableEntries_;
+    /** The ONE place a mapped control's tooltip is built: `base` (the control's own text), then its "MIDI: <label>"
+     *  line when it is mapped. Every owner of such a control's tooltip text (pan mode, mute by folder, solo, send
+     *  rows) sets it through here so the line is never dropped; a control with no entry just gets `base`. The
+     *  fader's text is MixerFader's own, which takes the label. */
+    void setControlTooltip(juce::Component& control, const juce::String& base);
+    void applyEntryTooltip(const MidiLearnableEntry& entry);
+    /** Puts every control's own tooltip back and empties the registry (the graph under it is going away). */
+    void clearMidiLearnableEntries();
     /** Controls this column has already addMouseListener'd itself onto -- registerMidiLearnable()
      *  consults this so a control shared across two rebindControls() calls (the fader, pan, mute)
      *  is never double-registered as a listener. Send-row knobs are recreated by

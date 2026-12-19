@@ -22,6 +22,7 @@ juce::Colour hueOf(const synth::theme::Colors& c, BadgeKind kind) {
     case BadgeKind::Pack:
         return c.hueGreen;
     case BadgeKind::Marketplace:
+    case BadgeKind::FromAgent:
         return c.hueAmber;
     case BadgeKind::FromYou:
         return c.accent;
@@ -55,6 +56,8 @@ const char* badgeText(BadgeKind kind) {
         return "Everywhere";
     case BadgeKind::ThisSong:
         return "This song";
+    case BadgeKind::FromAgent:
+        return "From your agent";
     }
     return "";
 }

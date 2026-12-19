@@ -415,7 +415,7 @@ slider drag is one undo step (the settings are part of the module's extra state)
   (Left/Right step 5 ms of glide), Octave down, the key strip, Octave up, Done. The key strip is one Tab stop:
   Left/Right move the focused key (and shift the octave past either end), Space or Return cycles it, Delete or
   Backspace clears it, Page Up/Down shift the octave; the focused key draws the focus ring. To a screen reader it
-  is a group named "Key map" holding one button per key, titled "C4: ah" or "C4: no shape"; each control has a
+  is a group named "Key map" holding one button per key, titled "C3: ah" or "C3: no shape"; each control has a
   tooltip naming what it does.
 
 - **Curve axes.** Across: 20 Hz to 20 kHz on a log axis, with 100, 1k and 10k labelled. Up: dB, with the 0 dB line
@@ -429,13 +429,13 @@ slider drag is one undo step (the settings are part of the module's extra state)
   reverse; J keeps the chosen mode and the mode is remembered. The second row shows what the kind needs (it fades between them):
   - **Octaves**: Steps of 1 oct, 1/2, 1/3, 1/4, 1/6 or 1/12, counted from 1 kHz (1 oct has lines at 250, 500, 1k, 2k
     and 4k Hz).
-  - **Notes**: a line on every equal-tempered note (A4 = 440 Hz), each C a landmark labelled "C4". **Key** is the
+  - **Notes**: a line on every equal-tempered note (A3 = 440 Hz), each C a landmark labelled "C3". **Key** is the
     shared Key field (`FollowKeyField`): it follows the song key by default or takes its own key. Notes outside the key
     are drawn dotted and are never snapped to.
-  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C1 to B6), the **Played note**
+  - **Harmonics**: lines on the multiples of a **Root**: a picked note (C0 to B5), the **Played note**
     (the pitch last heard on the Filter's Pitch input, `FilterModule::getLastPlayedPitchHz`, a relaxed atomic written
-    on the audio thread; A2 until a note plays; the tooltip says when the Pitch input has no cable) or the **Song key
-    root** (in octave 2; the default until a note is picked, so A2 with no song key). The powers of two are landmarks; x1 to x16 are labelled.
+    on the audio thread; A1 until a note plays; the tooltip says when the Pitch input has no cable) or the **Song key
+    root** (in octave 1; the default until a note is picked, so A1 with no song key). The powers of two are landmarks; x1 to x16 are labelled.
     Root stays a plain box (a single note, not a scale). On Song key root the lines re-lay when the song key changes while
     the window is open, and the Notes Key field follows the same change; a picked note stays put through song key changes
     until Song key root is chosen again. The choice is kept in the user's settings (not the project), so it survives closing

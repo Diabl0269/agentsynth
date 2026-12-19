@@ -192,6 +192,7 @@ add_executable(Tests
     Mixer/Sends/MixerSendLevelTests.cpp
     Mixer/Sends/MixerSendBypassTests.cpp
     Mixer/Sends/MixerSendFlowTests.cpp
+    Mixer/Sends/BusInsertsProcessSendsTests.cpp
     Mixer/Sends/MixerBusSoloTests.cpp
     Mixer/Sends/MixerSendLatencyTests.cpp
     Mixer/Sends/MixerSendAutomationLaneTests.cpp
@@ -615,6 +616,7 @@ add_executable(Tests
     UI/PianoRoll/PianoRollVelocitySlideTests.cpp
     Music/MusicalScaleTests.cpp
     Music/MusicalScaleChordTests.cpp
+    Music/NoteNamesTests.cpp
     UI/PianoRoll/NoteColourTests.cpp
     Modules/ModuleMidiFlagsTests.cpp
     App/FocusArbitration/FocusArbitrationClipboardTests.cpp

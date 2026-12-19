@@ -42,7 +42,7 @@ std::optional<Choice> fromLegacyName(const juce::String& name);
 /** What the choice is called in the window's API and the settings: "Off", "1/3 oct", "Notes", "Harmonics". */
 juce::String nameOf(const Choice& choice);
 
-/** MIDI note number to hertz on A4 = 440 Hz, and the note's name ("A4", "C#10"); any octave. */
+/** MIDI note number to hertz on A3 = 440 Hz, and the note's name ("A3", "C#9"); any octave. */
 double noteHz(int midi);
 juce::String noteName(int midi);
 /** The nearest MIDI note to `hz` (fractional). */

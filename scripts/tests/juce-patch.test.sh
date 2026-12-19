@@ -116,6 +116,22 @@ else
     echo "SKIP: no JUCE checkout on disk (set JUCE_SRC or build once); real patch not checked here"
 fi
 
+# FRO2953 (harness-mode-divergence): a hidden test-mode window must drop the real pointer's tracking-area enter/exit events,
+# or the real mouse crossing the window edge ends a synthetic press. The patched peer's sendMouseEnterExit must open with
+# the hideWindowsForAutomation guard; this also fails on a checkout that carries the patch without that hunk.
+guard_present() { # guard_present <file>: the first statement of sendMouseEnterExit is the guard
+    tr -d '\r' <"$1" | awk '/void sendMouseEnterExit \(NSEvent\* ev\)/{f=1} f&&/hideWindowsForAutomation/{ok=1} f&&/trackingArea/{exit} END{exit !ok}'
+}
+patch_text="$ROOT/cmake/patches/juce-testmode-window-order.patch"
+check "the window-order patch adds the enter/exit guard to sendMouseEnterExit" \
+    bash -c 'tr -d "\r" <"$1" | grep -A8 "^ *     void sendMouseEnterExit" | grep -q "^+ *if (hideWindowsForAutomation)"' _ "$patch_text"
+if [ -n "$juce_src" ]; then
+    mm="$juce_src/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm"
+    if grep -q 'hideWindowsForAutomation' "$mm"; then
+        check "the patched JUCE checkout's sendMouseEnterExit drops enter/exit while windows are hidden" guard_present "$mm"
+    fi
+fi
+
 # --- cmake/CheckJuceSourceDir.cmake: a source dir must already carry every patch -----------------
 source_dir_check() { cmake -DJUCE_SRC="$1" -DPATCH_DIR="$2" -P "$ROOT/cmake/CheckJuceSourceDir.cmake" 2>&1; }
 mkdir -p "$WORK/patches" "$WORK/src-old" "$WORK/src-new"

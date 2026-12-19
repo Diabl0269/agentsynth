@@ -1,4 +1,5 @@
 #include "Modules/Sampler/SamplerNoteNames.h"
+#include "Music/NoteNames.h"
 #include <algorithm>
 #include <map>
 
@@ -6,7 +7,7 @@ namespace synth::sampler {
 
 namespace {
 
-constexpr int kAppOctaveForMiddleC = 3;
+constexpr int kAppOctaveForMiddleC = synth::kMiddleCOctave;
 
 int semitoneOfLetter(juce::juce_wchar letter) {
     switch (juce::CharacterFunctions::toUpperCase(letter)) {

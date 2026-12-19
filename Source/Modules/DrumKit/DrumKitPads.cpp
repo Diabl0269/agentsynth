@@ -1,6 +1,7 @@
 // DrumKitPads.cpp -- the default pad table, the count rule and the saved form of the pads.
 #include "DrumKitPads.h"
 #include "Modules/ModuleFileStateKeys.h"
+#include "Music/NoteNames.h"
 
 namespace synth::drums {
 
@@ -101,11 +102,7 @@ int revealSoundFor(int index) noexcept {
     return index >= 0 && index < kMaxPads ? kDefaults[(size_t)index].revealSound : kNoSound;
 }
 
-juce::String noteName(int note) {
-    static const char* const names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    note = juce::jlimit(0, 127, note);
-    return juce::String(names[note % 12]) + juce::String(note / 12 - 2);
-}
+juce::String noteName(int note) { return synth::noteNameWithOctave(juce::jlimit(0, 127, note)); }
 
 std::optional<int> parseNote(const juce::String& text) {
     const auto trimmed = text.trim();
@@ -115,10 +112,7 @@ std::optional<int> parseNote(const juce::String& text) {
         const int value = trimmed.getIntValue();
         return trimmed.length() <= 3 && value <= 127 ? std::optional<int>(value) : std::nullopt;
     }
-    for (int note = 0; note < 128; ++note)
-        if (noteName(note).equalsIgnoreCase(trimmed))
-            return note;
-    return std::nullopt;
+    return synth::parseNoteName(trimmed.toStdString());
 }
 
 void writePadState(const PadTable& table, juce::DynamicObject& state) {

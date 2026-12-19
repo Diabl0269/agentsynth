@@ -13,12 +13,12 @@
 
 namespace {
 
-struct FullMotion {
-    FullMotion() {
+struct GlideFullMotion {
+    GlideFullMotion() {
         synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
         synth::ui::setReducedMotionForTest(false);
     }
-    ~FullMotion() {
+    ~GlideFullMotion() {
         synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
         synth::ui::setReducedMotionForTest(std::nullopt);
     }
@@ -44,7 +44,7 @@ protected:
     }
     void step(double ms) { curve().getBandGlideForTest().stepForTest(ms); }
 
-    FullMotion motion_;
+    GlideFullMotion motion_;
     AudioEngine engine_;
     AppUndoManager undo_;
     juce::AudioProcessorGraph::Node::Ptr node_;

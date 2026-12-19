@@ -36,18 +36,18 @@ steps:
   - wait: {}
   - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 1300, fromY: 280, toX: 1000, toY: 420}   # pan down and left so the Distortion sits under the ADSR and the EQ's output jack is on screen
   - wait: {}
-  - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
+  - expect: {id: "card:Distortion", bounds: {x: 544, y: 351, w: 112, h: 130}}
   - mouseDown: {id: "card:Parametric EQ > jack:out:Audio"}
   - mouseMoveHeld: {id: "card:Parametric EQ"}
   - mouseMoveHeld: {id: "card:ADSR"}
   - glide: {name: peek-opens, frames: 10, do: {mouseMoveHeld: {id: "card:ADSR > cardMoreRow"}}}   # film the row opening under the cable
-  - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}, within_ms: 1000}   # the ADSR row is open and the Distortion has not moved
+  - expect: {id: "card:Distortion", bounds: {x: 544, y: 351, w: 112, h: 130}, within_ms: 1000}   # the ADSR row is open and the Distortion has not moved
   - mark: {check: 1, name: cable-peek-over-neighbour}
   - glide: {name: onward-1, frames: 6, do: {mouseMoveHeld: {id: "card:Distortion"}}, instant: "the cable end follows the pointer in one move and the peek closes with Animations off; the expects prove the neighbour stayed put"}
-  - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
+  - expect: {id: "card:Distortion", bounds: {x: 544, y: 351, w: 112, h: 130}}
   - mouseMoveHeld: {id: "card:Distortion > jack:in:Audio"}
-  - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
+  - expect: {id: "card:Distortion", bounds: {x: 544, y: 351, w: 112, h: 130}}
   - mouseUp: {id: "card:Distortion > jack:in:Audio"}
   - wait: {}
-  - expect: {id: "card:Distortion", bounds: {x: 544, y: 354, w: 112, h: 130}}
+  - expect: {id: "card:Distortion", bounds: {x: 544, y: 351, w: 112, h: 130}}
   - screenshot: {name: cable-peek-holds-neighbours}

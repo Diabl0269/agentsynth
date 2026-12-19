@@ -2,6 +2,7 @@
 // server (a plugin), off by default, a real click or Return turns the server on and saves the choice, the Copy button
 // copies the connect command, and turning it off stops the server.
 #include "../../../TestWait.h"
+#include "AI/Mcp/McpAgentAsk.h"
 #include "AI/Mcp/McpServerController.h"
 #include "PreferencesSettingsTabTestFixture.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -36,7 +37,9 @@ struct NoTools : synth::mcp::McpTools {
 };
 
 struct Server {
-    synth::mcp::McpServerController controller{std::make_unique<NoTools>(), "1.0"};
+    juce::File keyFile{juce::File::createTempFile(".agentkey")};
+    synth::mcp::McpServerController controller{std::make_unique<NoTools>(), "1.0", keyFile};
+    ~Server() { keyFile.deleteFile(); }
 };
 
 struct Rig {
@@ -66,7 +69,7 @@ TEST_F(PreferencesSettingsTabTest, TheAgentSwitchIsOffByDefaultAndAClickStartsAn
     Rig rig(appProperties);
     auto& toggle = rig.tab.agentServerToggleForTest();
     ASSERT_TRUE(toggle.isVisible());
-    EXPECT_EQ(toggle.getTitle(), "Let AI agents on this computer edit your patch");
+    EXPECT_EQ(toggle.getTitle(), "MCP server: let AI agents on this computer edit your patch");
     EXPECT_TRUE(toggle.getTooltip().isNotEmpty());
     EXPECT_FALSE(toggle.getToggleState());
     EXPECT_FALSE(server.controller.isRunning());
@@ -78,11 +81,11 @@ TEST_F(PreferencesSettingsTabTest, TheAgentSwitchIsOffByDefaultAndAClickStartsAn
     EXPECT_TRUE(toggle.getToggleState());
     EXPECT_TRUE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentServerEnabledSettingKey, false));
     EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains(server.controller.getUrl()));
-    // The key changes on either, so the row says both.
-    EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains("restart or off and on"));
+    // The key lasts (30 days unless chosen), so the row says when it ends rather than asking for a re-paste.
+    EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains("This key works until"));
     auto& copy = rig.tab.agentServerCopyButtonForTest();
     EXPECT_TRUE(copy.isVisible());
-    EXPECT_EQ(copy.getTitle(), "Copy connect command");
+    EXPECT_EQ(copy.getTitle(), "Copy setup");
     EXPECT_TRUE(copy.getTooltip().isNotEmpty());
 
     juce::String copied;
@@ -90,6 +93,11 @@ TEST_F(PreferencesSettingsTabTest, TheAgentSwitchIsOffByDefaultAndAClickStartsAn
     clickThroughMouse(copy);
     drain();
     EXPECT_EQ(copied, server.controller.getConnectCommand());
+    rig.tab.agentSetupComboForTest().setSelectedId(2, juce::sendNotificationSync); // Codex
+    clickThroughMouse(copy);
+    drain();
+    EXPECT_TRUE(copied.contains("[mcp_servers.agent-synth]"));
+    EXPECT_EQ(copied, server.controller.getSetupText(synth::mcp::AgentKind::codex));
 
     clickThroughMouse(toggle);
     drain();
@@ -115,4 +123,134 @@ TEST_F(PreferencesSettingsTabTest, TheAgentSwitchShowsTheServerAlreadyRunning) {
     Rig rig(appProperties);
     EXPECT_TRUE(rig.tab.agentServerToggleForTest().getToggleState());
     EXPECT_TRUE(rig.tab.agentServerCopyButtonForTest().isVisible());
+}
+
+TEST_F(PreferencesSettingsTabTest, TheKeyRowsAppearWithTheSwitchAndDefaultToThirtyDays) {
+    Server server;
+    Rig rig(appProperties);
+    auto& combo = rig.tab.agentKeyLifetimeComboForTest();
+    EXPECT_EQ(combo.getSelectedId(), 3); // 30 days
+    EXPECT_FALSE(combo.isVisible());
+    EXPECT_FALSE(rig.tab.agentKeyNewButtonForTest().isVisible());
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    EXPECT_TRUE(combo.isVisible());
+    EXPECT_TRUE(rig.tab.agentKeyNewButtonForTest().isVisible());
+    EXPECT_FALSE(rig.tab.agentKeyDaysEditorForTest().isVisible()); // only for Custom days
+    for (juce::Component* c :
+         {static_cast<juce::Component*>(&combo), static_cast<juce::Component*>(&rig.tab.agentSetupComboForTest()),
+          static_cast<juce::Component*>(&rig.tab.agentKeyNewButtonForTest()),
+          static_cast<juce::Component*>(&rig.tab.agentServerCopyButtonForTest())}) {
+        EXPECT_TRUE(c->getWantsKeyboardFocus());
+        EXPECT_TRUE(c->getTitle().isNotEmpty());
+        auto* tip = dynamic_cast<juce::SettableTooltipClient*>(c);
+        ASSERT_NE(tip, nullptr);
+        EXPECT_TRUE(tip->getTooltip().isNotEmpty());
+    }
+}
+
+TEST_F(PreferencesSettingsTabTest, ChoosingHowLongTheKeyLastsIsSavedAndReachesTheServer) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    auto& combo = rig.tab.agentKeyLifetimeComboForTest();
+    combo.setSelectedId(2, juce::sendNotificationSync); // 7 days
+    EXPECT_EQ(appProperties.getUserSettings()->getIntValue(synth::mcp::kAgentKeyDaysSettingKey, -9), 7);
+    EXPECT_EQ(server.controller.getLifetimeDays(), 7);
+    combo.setSelectedId(1, juce::sendNotificationSync); // every start
+    EXPECT_EQ(server.controller.getLifetimeDays(), synth::mcp::kAgentKeyEveryStart);
+    EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains("until Agent Synth closes"));
+    combo.setSelectedId(5, juce::sendNotificationSync); // never, with its one-line warning
+    EXPECT_EQ(server.controller.getLifetimeDays(), synth::mcp::kAgentKeyNever);
+    EXPECT_TRUE(rig.tab.agentServerStatusForTest().getText().contains("never expires"));
+    EXPECT_EQ(server.controller.getKeyExpiryMs(), 0);
+}
+
+TEST_F(PreferencesSettingsTabTest, AnyNumberOfDaysCanBeTypedAndIsKeptBetweenOneAndThirtySixFifty) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    rig.tab.agentKeyLifetimeComboForTest().setSelectedId(6, juce::sendNotificationSync); // Custom days
+    drain();
+    auto& editor = rig.tab.agentKeyDaysEditorForTest();
+    EXPECT_TRUE(editor.isVisible());
+    const auto commit = [&](const juce::String& text) {
+        editor.setText(text, juce::dontSendNotification);
+        editor.onReturnKey();
+    };
+    commit("45");
+    EXPECT_EQ(server.controller.getLifetimeDays(), 45);
+    commit("9999");
+    EXPECT_EQ(server.controller.getLifetimeDays(), 3650);
+    EXPECT_EQ(editor.getText(), "3650");
+    commit("0"); // zero is not "never": that has its own choice
+    EXPECT_EQ(server.controller.getLifetimeDays(), 1);
+    commit("");
+    EXPECT_EQ(server.controller.getLifetimeDays(), 1);
+    EXPECT_EQ(appProperties.getUserSettings()->getIntValue(synth::mcp::kAgentKeyDaysSettingKey, -9), 1);
+}
+
+TEST_F(PreferencesSettingsTabTest, ASavedCustomLifetimeIsShownWhenTheTabOpens) {
+    appProperties.getUserSettings()->setValue(synth::mcp::kAgentKeyDaysSettingKey, 45);
+    Server server;
+    Rig rig(appProperties);
+    EXPECT_EQ(rig.tab.agentKeyLifetimeComboForTest().getSelectedId(), 6);
+    EXPECT_EQ(rig.tab.agentKeyDaysEditorForTest().getText(), "45");
+    EXPECT_EQ(server.controller.getLifetimeDays(), 45);
+    appProperties.getUserSettings()->removeValue(synth::mcp::kAgentKeyDaysSettingKey);
+}
+
+TEST_F(PreferencesSettingsTabTest, NewKeyRevokesTheOldSetupAndKeepsTheAddress) {
+    Server server;
+    Rig rig(appProperties);
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    const auto before = server.controller.getConnectCommand();
+    const auto url = server.controller.getUrl();
+    clickThroughMouse(rig.tab.agentKeyNewButtonForTest());
+    drain();
+    EXPECT_NE(server.controller.getConnectCommand(), before);
+    EXPECT_EQ(server.controller.getUrl(), url);
+    EXPECT_TRUE(server.controller.isRunning());
+}
+
+// The second switch, "Let agents use Agent Synth's AI": hidden while the server is off, shown under the key rows while
+// it is on, off by default, and a click saves it and reaches the running controller at once.
+TEST_F(PreferencesSettingsTabTest, TheAgentAiSwitchShowsOnlyWithTheServerAndSavesItsChoice) {
+    Server server;
+    Rig rig(appProperties);
+    auto& toggle = rig.tab.agentAiToggleForTest();
+    EXPECT_FALSE(toggle.isVisible()) << "hidden while the server switch is off";
+    EXPECT_FALSE(rig.tab.agentAiPlainLineForTest().isVisible());
+
+    rig.tab.setAgentServerEnabled(true);
+    drain();
+    ASSERT_TRUE(toggle.isVisible());
+    EXPECT_TRUE(rig.tab.agentAiPlainLineForTest().isVisible());
+    EXPECT_EQ(toggle.getTitle(), "Let agents use Agent Synth's AI (counts against your AI uses)");
+    EXPECT_EQ(toggle.getComponentID(), "agentAiToggle");
+    EXPECT_TRUE(toggle.getTooltip().isNotEmpty());
+    EXPECT_TRUE(toggle.getWantsKeyboardFocus());
+    EXPECT_TRUE(rig.tab.agentAiPlainLineForTest().getText().startsWith("Your agent can ask our AI"));
+    EXPECT_GT(toggle.getY(), rig.tab.agentKeyNewButtonForTest().getY()) << "under the key rows";
+    EXPECT_FALSE(toggle.getToggleState()) << "off by default";
+    EXPECT_FALSE(server.controller.isAgentAiAllowed());
+
+    clickThroughMouse(toggle);
+    drain();
+    EXPECT_TRUE(toggle.getToggleState());
+    EXPECT_TRUE(server.controller.isAgentAiAllowed());
+    EXPECT_TRUE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentAiEnabledSettingKey, false));
+
+    // The keyboard flips it as it does the server switch (Return reaches Button::keyPressed; Space is JUCE's own).
+    EXPECT_TRUE(static_cast<juce::Component&>(toggle).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    synth::test::waitUntil([&] { return !server.controller.isAgentAiAllowed(); });
+    EXPECT_FALSE(server.controller.isAgentAiAllowed()) << "the keyboard flips it back";
+    EXPECT_FALSE(appProperties.getUserSettings()->getBoolValue(synth::mcp::kAgentAiEnabledSettingKey, true));
+
+    rig.tab.setAgentServerEnabled(false);
+    drain();
+    EXPECT_FALSE(toggle.isVisible()) << "it goes with the server switch";
+    appProperties.getUserSettings()->removeValue(synth::mcp::kAgentAiEnabledSettingKey);
 }

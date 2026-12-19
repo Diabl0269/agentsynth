@@ -1,5 +1,6 @@
 #include "Modules/Sampler/SamplerRegionEdit.h"
 #include "Modules/Sampler/SamplerNoteNames.h"
+#include "Music/NoteNames.h"
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -9,7 +10,6 @@ namespace synth::sampler {
 
 namespace {
 
-constexpr int kMiddleCOctave = 3;
 constexpr int kFirstVelocity = 1;
 constexpr int kLastVelocity = 127;
 
@@ -115,7 +115,7 @@ std::vector<RegionSpec> removeRegion(std::vector<RegionSpec> specs, int index) {
     return specs;
 }
 
-juce::String keyName(int note) { return juce::MidiMessage::getMidiNoteName(note, true, true, kMiddleCOctave); }
+juce::String keyName(int note) { return synth::noteNameWithOctave(note); }
 
 juce::String describeRegion(const RegionSpec& r) {
     juce::String text = juce::File(r.samplePath).getFileName() + ", keys " + keyName(r.loKey) + " to " +

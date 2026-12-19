@@ -1,5 +1,6 @@
 // Take comping's model: painting a comp, the clips that play it, cutting a loop recording into passes, the document
 // operations (one notification each, one undo step) and the saved form (docs/timeline/take-comping.md).
+#include "AppUndoManager.h"
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -273,4 +274,41 @@ TEST_F(TakeCompDocTest, ASwipeWhileSoloedKeepsTheSoloAndUndoRestoresThePreviousS
     TimelineDoc undone;
     ASSERT_TRUE(undone.fromVar(before));
     EXPECT_EQ(undone.getTrack(track)->takeSets[0].soloTake, -1);
+}
+
+// Regression test for FRO2867: duplicateTrack copied the comp clips but never the take set behind them.
+TEST_F(TakeCompDocTest, ADuplicatedTrackKeepsItsTakesAndCompPicksInOneUndoStep) {
+    auto takes = fourPasses();
+    takes.pop_back();
+    const int id = addTakeSet(doc, track, takes, 0.5);
+    ASSERT_TRUE(swipeTakeComp(doc, track, id, 4.0, 8.0, 0, 0.5));
+    ASSERT_EQ(doc.getTrack(track)->takeSets[0].comp.size(), 2u);
+
+    AppUndoManager undo;
+    undo.beginNewTransaction();
+    TrackId copy;
+    ASSERT_TRUE(undo.recordTimelineChange(doc, [&] { copy = doc.duplicateTrack(track, "Vox copy", 0xff102030, {}); }));
+    ASSERT_TRUE(copy.isValid());
+
+    const auto* from = doc.getTrack(track);
+    const auto* to = doc.getTrack(copy);
+    ASSERT_EQ(to->takeSets.size(), 1u);
+    EXPECT_EQ(to->takeSets, from->takeSets) << "the same three takes and the same two comp picks";
+    ASSERT_EQ(to->clips.size(), from->clips.size());
+    for (const auto& clip : to->clips)
+        EXPECT_TRUE(isCompClipOf(to->takeSets[0], clip.assetRef, clip.startBeat));
+
+    ASSERT_TRUE(undo.undo());
+    EXPECT_EQ(doc.getTracks().size(), 1u) << "one undo removes the copy";
+    ASSERT_EQ(doc.getTrack(track)->takeSets.size(), 1u) << "the original's takes are intact";
+    EXPECT_EQ(doc.getTrack(track)->takeSets[0].takes.size(), 3u);
+}
+
+TEST_F(TakeCompDocTest, ADuplicatedTrackSavesAndLoadsWithItsTakes) {
+    addTakeSet(doc, track, fourPasses(), 0.5);
+    const auto copy = doc.duplicateTrack(track, "Vox copy", 0xff102030, {});
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(doc.toVar()));
+    ASSERT_NE(loaded.getTrack(copy), nullptr);
+    EXPECT_EQ(loaded.getTrack(copy)->takeSets, doc.getTrack(track)->takeSets);
 }

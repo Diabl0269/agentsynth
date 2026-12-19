@@ -1,6 +1,7 @@
 // Concern: Detect mode's event -> control mapping (docs/control/midi-remote-ui.md#detect-mode).
 
 #include "MidiRemote/ControllerDetect.h"
+#include "Music/NoteNames.h"
 
 #include <algorithm>
 #include <juce_audio_basics/juce_audio_basics.h> // juce::MidiMessage::getMidiNoteName
@@ -107,7 +108,7 @@ juce::String detectedControlName(const MessageSpec& spec) {
     switch (spec.type) {
     case MessageType::note:
         // Same note-name convention SequencerModule uses (C3 = MIDI 60).
-        return juce::MidiMessage::getMidiNoteName(spec.number, true, true, 3);
+        return synth::noteNameWithOctave(spec.number);
     case MessageType::pitchBend:
         return "Pitch Bend";
     case MessageType::channelPressure:

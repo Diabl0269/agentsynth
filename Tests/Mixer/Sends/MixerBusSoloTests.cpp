@@ -16,9 +16,11 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/SoloAudibleSet.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/MasterModule.h"
+#include "Modules/ModuleBase.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -104,6 +106,35 @@ TEST(MixerBusSoloTest, SoloingASendBusOpensOnlyTheSourcesSendLeg) {
     EXPECT_EQ(maskOf(masks, rig.sourceA), ChannelStripModule::sendLegBit(0))
         << "the source feeds the soloed bus through its send only -- its dry main leg closes";
     EXPECT_EQ(maskOf(masks, rig.sourceB), 0u) << "a source that feeds nothing soloed is fully silenced";
+}
+
+// Regression test for FRO2859: a send lands on the head of the bus's own chain (here a Gate), and soloing the bus still
+// opens the sending strip's send leg.
+TEST(MixerBusSoloTest, SoloingABusWhoseSendLandsOnItsChainHeadKeepsTheSourceAudible) {
+    juce::AudioProcessorGraph graph;
+    graph.setPlayConfigDetails(2, 2, kSampleRate, kBlockSize);
+    const auto output = addFactoryNode(graph, "Audio Output");
+    const auto master = addFactoryNode(graph, "Master");
+    const auto source = addFactoryNode(graph, "Channel Strip");
+    const auto other = addFactoryNode(graph, "Channel Strip");
+    const auto bus = addFactoryNode(graph, "Channel Strip");
+    const auto gate = addFactoryNode(graph, "Gate");
+    stripAt(graph, bus)->setIsBus(true);
+    const int gateRight = dynamic_cast<ModuleBase*>(graph.getNodeForId(gate)->getProcessor())->rightAudioLegChannel();
+    graph.addConnection({{gate, 0}, {bus, 0}});
+    graph.addConnection({{gate, gateRight}, {bus, kRight}});
+    for (auto strip : {source, other, bus})
+        wireMainTo(graph, strip, master, MasterModule::kMixLeft, MasterModule::kMixRight);
+    graph.addConnection({{master, 0}, {output, 0}});
+    ASSERT_EQ(synth::addSend(graph, source, bus), 0);
+    ASSERT_TRUE(graph.isConnected({{source, ChannelStripModule::sendLeftChannel(0)}, {gate, 0}}));
+
+    stripAt(graph, bus)->setSoloed(true);
+    const auto masks = synth::computeSoloAudibleLegs(graph);
+    EXPECT_EQ(maskOf(masks, bus), ~0u);
+    EXPECT_EQ(maskOf(masks, source), ChannelStripModule::sendLegBit(0))
+        << "the send reaches the soloed bus through its Gate, so its send leg stays open";
+    EXPECT_EQ(maskOf(masks, other), 0u);
 }
 
 TEST(MixerBusSoloTest, SoloingAGroupBusOpensItsSourcesMainLegs) {
