@@ -105,6 +105,7 @@ protected:
             auto source = std::make_unique<TimelineAudioSourceModule>();
             source->setNodeUuid("c1170000-0000-0000-0000-0000000000a1");
             const auto in = graph.addNode(std::move(source));
+            in->properties.set("uuid", "c1170000-0000-0000-0000-0000000000a1");
             const auto out = graph.addNode(std::make_unique<IOProcessor>(IOProcessor::audioOutputNode));
             for (int channel = 0; channel < 2; ++channel)
                 graph.addConnection({{in->nodeID, channel}, {out->nodeID, channel}});
@@ -234,7 +235,7 @@ TEST_F(MakeASoundTest, AnAudioTrackWithNoMixerChannelFlattensAndNullsAgainstTheC
     const auto trackCount = doc.getTracks().size();
 
     synth::maincomponent::AudioTake file;
-    ASSERT_TRUE(flatten(track, 0.0, 8.0, file));
+    ASSERT_TRUE(flatten(track, 0.0, 8.0, file)) << mc->getStatusBar().getTransientMessageForTest();
     const auto flat = readTakeWav(file.wavFile);
     ASSERT_TRUE(flat.ok);
     EXPECT_NEAR((double)flat.lengthInSamples, 4.0 * flat.sampleRate, 2048.0) << "the span, with no tail";
