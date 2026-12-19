@@ -10,7 +10,7 @@ break in ways that look exactly like a healthy build, just slower — which is w
   platform. Max size is set per OS, measured from what a warm main build actually uses: **2 GB on
   Linux** (the Debug+coverage+AI-harness job — a seeded `Linux-ccache-main` entry measured 1.96 GB,
   already saturating a smaller cap), **1 GB on macOS** (one Release+tests build measured 238 MB with
-  the precompiled headers that job turns on) and **1 GB on Windows** (unity batches). An entry
+  the precompiled headers that job turns on) and **2 GB on Windows** (unity batches, Release objects with `/Z7` debug info; see the AGE503 note below). An entry
   fills to its cap over time as merges add objects, so the cap is a few builds' worth rather than
   the measured size — every configured byte is a byte a save could write toward the 10 GB repo
   budget). Keyed `<os>-ccache-<ref>-<sha>`;
@@ -256,3 +256,15 @@ earliest to most expensive/latest:
   generation not yet garbage-collected, an ASAN PR's cache, GitHub-side variance).
 - **The per-job saturation warning** in `scripts/ci-cache-check.sh` (see above) — catches a single
   job's own cap being too small, which the repo-wide totals above cannot.
+
+## Windows ccache size (AGE503)
+
+Until 2026-12-19 the Windows cap was 1500M and its hit rate was 14-22% (macOS 82-99%): one full build
+did not fit, so LRU evicted entries mid-build, and the build step took 75-86 min. Measured with the cap
+lifted on a PR run: a full build leaves 3856 files, 10.5 GB original, **1.7 GB stored**. ccache's default
+zstd level 1 stored 1.5 GB of the old entry; `compression_level=9` plus a one-time `ccache --recompress 9`
+(35 s) cut it to 1.3 GB (6.4x), the stored entry after the build is 1.7 GB. The cap is now **2G**, which
+leaves about 15% headroom (the static budget goes from 7388 to 7936 of 8192 MB). The `/Z7` format stays
+on every object: it is the only debug-info form ccache caches for MSVC, and the Tests link needs it for
+`Tests.pdb`; dropping it per target would save little and lose crash-stack frames. `scripts/ci-cache-check.sh`
+now prints `ccache --show-stats -v` and `--show-compression` so the next measurement is in the log.
