@@ -32,6 +32,8 @@ target_sources(Core PRIVATE
     Source/Mixer/MixerModel/MixerModelGraphView.cpp
     Source/Mixer/MixerModel/MixerModelInserts.cpp
     Source/Mixer/MixerModel/MixerModelSends.cpp
+    Source/Mixer/MixerSends/MixerBusHead.h
+    Source/Mixer/MixerSends/MixerBusHead.cpp
 )
 
 # The multi-core render: the track cut above rendered as jobs on a real-time worker pool

@@ -5,6 +5,8 @@
 
 #include "AppUndoManager.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
+#include "Mixer/MixerSends/MixerSends.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -441,7 +443,12 @@ bool MixerInsertList::canAddAtEnd() const noexcept {
     for (auto it = entries_.rbegin(); it != entries_.rend(); ++it)
         if (it->depth == 0)
             return it->kind == Kind::Module || (it->kind == Kind::Split && endAcrossTarget_.has_value());
-    return sourceNodeId_ != juce::AudioProcessorGraph::NodeID{};
+    return isSet(sourceNodeId_) || isEmptyBusChain();
+}
+
+// A bus has no source to add after, so an emptied chain adds straight in front of the strip.
+bool MixerInsertList::isEmptyBusChain() const noexcept {
+    return !isSet(sourceNodeId_) && graph_ != nullptr && synth::isBusStrip(*graph_, stripNodeId_);
 }
 
 MixerInsertList::AddTarget MixerInsertList::endTarget() const {
@@ -451,6 +458,11 @@ MixerInsertList::AddTarget MixerInsertList::endTarget() const {
                 return *endAcrossTarget_;
             return {it->nodeId, stripNodeId_};
         }
+    if (isEmptyBusChain()) {
+        AddTarget target(stripNodeId_, stripNodeId_);
+        target.busHead = true;
+        return target;
+    }
     return {sourceNodeId_, stripNodeId_};
 }
 
@@ -664,17 +676,19 @@ void MixerInsertList::addModuleAt(const juce::String& moduleTypeName, AddTarget 
                                ? target.successor
                                : synth::soleSignalNeighbour(*graph_, predecessor, false, stripNodeId_);
     if (!isSet(predecessor) || !isSet(successor) ||
-        (!target.isAcross() && !cablesInto(*graph_, predecessor, successor)))
+        (!target.busHead && !target.isAcross() && !cablesInto(*graph_, predecessor, successor)))
         return;
-    const auto neighbourUuid = nodeUuid(*graph_, predecessor == sourceNodeId_ ? successor : predecessor);
+    const auto neighbourUuid =
+        nodeUuid(*graph_, target.busHead ? stripNodeId_ : (predecessor == sourceNodeId_ ? successor : predecessor));
     rememberPick(moduleTypeName);
     juce::Component::SafePointer<MixerInsertList> alive(this); // the edit can rebuild the mixer, as in mutateAndNotify
     const auto added = synth::insertModuleAfterNode(
         *graphEditor_, *undoManager_, *macros_, moduleTypeName, predecessor,
         [this, predecessor, successor, neighbourUuid, target](juce::AudioProcessorGraph::NodeID node) {
-            const bool spliced = target.isAcross() ? synth::spliceInInsertAcross(*graph_, target.acrossPredecessors,
-                                                                                 target.acrossSuccessors, node)
-                                                   : synth::spliceInInsert(*graph_, predecessor, successor, node);
+            const bool spliced = target.busHead      ? synth::spliceInBusHead(*graph_, stripNodeId_, node)
+                                 : target.isAcross() ? synth::spliceInInsertAcross(*graph_, target.acrossPredecessors,
+                                                                                   target.acrossSuccessors, node)
+                                                     : synth::spliceInInsert(*graph_, predecessor, successor, node);
             if (!spliced)
                 return false;
             const auto uuid = nodeUuid(*graph_, node);
@@ -685,6 +699,13 @@ void MixerInsertList::addModuleAt(const juce::String& moduleTypeName, AddTarget 
             if (std::exchange(focusNewRow_, false) && onModuleAdded)
                 onModuleAdded(node);
             return true;
+        },
+        // The first insert of an empty bus feeds the strip, so its card trades places with the strip's card and the
+        // signal reads left to right on the canvas. Captures no `this`: the edit can rebuild the mixer.
+        [editor = graphEditor_, strip = stripNodeId_,
+         busHead = target.busHead](juce::AudioProcessorGraph::NodeID node) {
+            if (busHead)
+                synth::followReorderOnCanvas(*editor, {strip, node}, {node, strip});
         });
     if (isSet(added) && alive != nullptr && onMutated)
         onMutated();

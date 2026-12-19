@@ -8,11 +8,13 @@
 #include "MacroSet.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "MixerBusHead.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/RecordTapModule.h"
 #include <algorithm>
 #include <set>
+#include <tuple>
 
 namespace synth {
 
@@ -116,7 +118,8 @@ std::vector<Connection> dropSlotCables(juce::AudioProcessorGraph& graph, NodeID 
     return doomed;
 }
 
-/** Wires `slot`'s stereo pair into `target`: a strip's own ch0 / kRightBase, or a Key
+/** Wires `slot`'s stereo pair into `target`: a strip's own ch0 / kRightBase (a bus's chain head
+ *  instead, so the bus's inserts process the send), or a Key
  *  target's first two PortRole::Sidechain channels (both legs onto the one Key channel if a module
  *  ever declares a single one). Rolls the left leg back if the right one is refused, so a half-wired
  *  send never exists. */
@@ -129,8 +132,13 @@ bool wireSlot(juce::AudioProcessorGraph& graph, NodeID sourceStrip, int slot, co
         leftDest = keys[0];
         rightDest = keys.size() > 1 ? keys[1] : keys[0];
     }
-    const Connection leftEdge{{sourceStrip, ChannelStripModule::sendLeftChannel(slot)}, {target.node, leftDest}};
-    const Connection rightEdge{{sourceStrip, ChannelStripModule::sendRightChannel(slot)}, {target.node, rightDest}};
+    NodeID landing = target.node;
+    if (!target.key && isBusStrip(graph, target.node)) {
+        landing = busChainHead(graph, target.node);
+        std::tie(leftDest, rightDest) = busHeadInputChannels(graph, landing, target.node);
+    }
+    const Connection leftEdge{{sourceStrip, ChannelStripModule::sendLeftChannel(slot)}, {landing, leftDest}};
+    const Connection rightEdge{{sourceStrip, ChannelStripModule::sendRightChannel(slot)}, {landing, rightDest}};
     if (!graph.addConnection(leftEdge))
         return false;
     if (!graph.addConnection(rightEdge)) {

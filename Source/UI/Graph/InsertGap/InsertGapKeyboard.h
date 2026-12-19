@@ -26,11 +26,13 @@ class MacroSet;
  *  `anchor`'s card as insertModuleAfterSelectedCard does (the cards after it slide aside, the new card grows in), and
  *  runs `wire` on the new node to cable it in, all as ONE graph-and-macro undo step. An anchor with no card on screen
  *  (inside a collapsed macro) places the node one spacing to its right without moving anything. Returns the new node,
- *  or an invalid id when nothing was added (`wire` refused, or the module could not be made). Message thread only. */
+ *  or an invalid id when nothing was added (`wire` refused, or the module could not be made). `placed`, when given,
+ * runs inside the same undo step once the new card is on the canvas. Message thread only. */
 juce::AudioProcessorGraph::NodeID
 insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet& macros, const juce::String& name,
                       juce::AudioProcessorGraph::NodeID anchor,
-                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire);
+                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire,
+                      const std::function<void(juce::AudioProcessorGraph::NodeID)>& placed = {});
 
 /** A mixer insert reorder's canvas follow-up (docs/mixer/row-motion.md#the-canvas-follows-a-reorder): `before` and
  *  `after` are one run of the chain in its old and new order; when their cards sit on one row in the old order, they

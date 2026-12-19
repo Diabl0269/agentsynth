@@ -251,6 +251,7 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     meter_.setTooltip("Output level meter");
     meterReadout_.setTitle(column.name + " peak");
     meterReadout_.setFieldTestId(column.name + " peak field");
+    meterReadout_.setTestModeId(column.name + " meterReadout"); // the running peak, for a scenario to read
     panValueText_.setFieldTestId(column.name + " pan field");
     fader_.setLevelFieldId(column.name + " level field");
     // The EQ curve's title is refreshEqBypass()'s. Its tooltip and description carry the live band count
