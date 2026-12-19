@@ -219,8 +219,11 @@ private:
         auto* mc = mainWindow != nullptr ? dynamic_cast<MainComponent*>(mainWindow->getContentComponent()) : nullptr;
         if (mc == nullptr)
             return;
-        agentServer_ = std::make_unique<synth::mcp::McpServerController>(
-            std::make_unique<synth::mcp::McpPatchTools>(mc->getAiService()), getApplicationVersion());
+        // The chat is the ask target: an agent's request goes through its own send, behind the second switch.
+        auto tools = std::make_unique<synth::mcp::McpPatchTools>(
+            mc->getAiService(), &mc->getAiChatComponent().agentAskTarget(),
+            [this] { return agentServer_ != nullptr && agentServer_->isAgentAiAllowed(); });
+        agentServer_ = std::make_unique<synth::mcp::McpServerController>(std::move(tools), getApplicationVersion());
         const juce::PropertiesFile settings(synth::userSettingsOptions());
         agentServer_->startIfEnabled(settings);
     }

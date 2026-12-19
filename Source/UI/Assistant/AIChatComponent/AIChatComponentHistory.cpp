@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentSelection.h"
@@ -371,6 +372,7 @@ void AIChatComponent::restoreConversation(const juce::String& id, bool isCloud) 
             std::vector<std::pair<juce::String, juce::String>> pairs;
             for (const auto& m : conversation.messages)
                 pairs.push_back({m.role, m.content});
+            self->agentAsks_->cleared();
             self->resetFollowUps(localId);
             self->replayMessagesFrom(pairs);
             self->editVersions_->restoreAll(conversation.messages);

@@ -2,6 +2,7 @@
 // switch and key lifetime at launch. Nothing listens until the person turns the switch on.
 
 #include "AI/Mcp/McpServerController.h"
+#include "AI/Mcp/McpAgentAsk.h"
 #include <random>
 
 namespace synth::mcp {
@@ -12,7 +13,8 @@ McpServerController* currentController = nullptr;
 constexpr const char* kInstructions =
     "Agent Synth is a modular synthesizer. Call get_patch to see the patch that is open, get_module_catalog for the "
     "modules and their parameters, then apply_patch to build or change it. A merge adds to the patch; a replace "
-    "starts over. Every apply is checked and is one undo step for the person using the app.";
+    "starts over. Every apply is checked and is one undo step for the person using the app. When the person allows it, "
+    "ask_agent_synth asks Agent Synth's own AI for a song or a big edit (it uses their AI uses); poll get_ask_result.";
 } // namespace
 
 // std::random_device is the operating system's secure source on every platform this builds for (arc4random on
@@ -45,6 +47,7 @@ McpServerController* McpServerController::current() { return currentController; 
 
 void McpServerController::startIfEnabled(const juce::PropertiesFile& settings) {
     lifetimeDays_ = clampAgentKeyDays(settings.getIntValue(kAgentKeyDaysSettingKey, kAgentKeyDefaultDays));
+    agentAiAllowed_ = settings.getBoolValue(kAgentAiEnabledSettingKey, false);
     if (!settings.getBoolValue(kAgentServerEnabledSettingKey, false))
         return;
     juce::String error;

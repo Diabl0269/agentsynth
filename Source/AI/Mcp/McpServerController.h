@@ -26,7 +26,8 @@ public:
     /** The app's controller, or null where there is none (a plugin instance, most tests). Message thread only. */
     static McpServerController* current();
 
-    /** Reads the key lifetime and, when `settings` has the switch on, starts the server; otherwise opens nothing. */
+    /** Reads the key lifetime and the "Let agents use Agent Synth's AI" switch and, when `settings` has the server
+     *  switch on, starts the server; otherwise opens nothing. */
     void startIfEnabled(const juce::PropertiesFile& settings);
 
     /** Starts the server on its saved port with its saved key (a new key when there is none, it ran out or it lasts
@@ -39,6 +40,10 @@ public:
     /** How long a key lasts, in days (see kAgentKeyDaysSettingKey). A running server's expiry follows at once. */
     void setLifetimeDays(int days);
     int getLifetimeDays() const noexcept { return lifetimeDays_; }
+
+    /** The second switch: whether an agent's ask_agent_synth may send (kAgentAiEnabledSettingKey). Off by default. */
+    void setAgentAiAllowed(bool allowed) noexcept { agentAiAllowed_ = allowed; }
+    bool isAgentAiAllowed() const noexcept { return agentAiAllowed_; }
 
     bool isRunning() const noexcept { return server_ != nullptr; }
     int getPort() const noexcept;
@@ -65,6 +70,7 @@ private:
     juce::File keyFile_;
     StoredAgentKey key_;
     int lifetimeDays_ = kAgentKeyDefaultDays;
+    bool agentAiAllowed_ = false;
     juce::String portNote_;
     std::unique_ptr<McpServer> server_;
 };

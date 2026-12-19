@@ -621,6 +621,29 @@ server only logs it. The code is `AIChatComponentEditVersions.{h,cpp}` (the mode
 
 Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditVersionsTests.cpp`, `Tests/UI/Layout/PanelStepKeysTests.cpp`.
 
+## Requests from an agent
+
+An outside agent connected to the local agent server can send a chat message with `ask_agent_synth`, behind the
+person's second switch ([mcp-server](mcp-server.md#asking-agent-synths-ai)). `AIChatComponent::AgentAsks`
+(`AIChatComponentAgentAsk.cpp`, the chat's `mcp::AgentAskTarget`, reached through `agentAskTarget()`) sends it with the
+same `sendRequest` as Send, so the request, its routing and its cost are those of the same words typed; the person's
+selection chips and word replies do not ride along, as nothing armed them. It refuses before sending while a project
+opens, while the chat is busy or a song plan waits for Build, while signed out on the hosted service, and with no uses
+left.
+
+- **The bubble says who sent it.** A user message sent for an agent has `MessageData::fromAgent` and shows the shared
+  **From your agent** badge (`BadgeKind::FromAgent`, `UI/Chrome/Badge`) in its role band after "YOU"; its accessible
+  description ends with "From your agent." The model text is the request alone. Session-only, like the selection it
+  carried: a reopened chat shows the words without the badge.
+- **The job presses the buttons.** When the answer lands (`handleResponse`), an edit plan the preview accepted is
+  applied with `applyEditPlan(index)`, exactly the card's Apply (one undo step; the redrawn card reads Applied with
+  Undo); a refused plan that `PlanRetry` asks for again keeps the job working; anything else ends it. A song plan
+  (`handleSongPlan`) is built with `buildSongAt(index)` when the known uses left cover its price; the build's ending
+  (`handleSongFinished`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
+- **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
+  a new chat, a restored chat or a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`). After
+  those, a late answer is shown as before but never applied for the agent.
+
 ## Response timing marker
 
 Assistant bubbles that end an in-flight wait — a successful reply, a provider error, a cancel, or

@@ -21,6 +21,7 @@
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
+#include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
@@ -98,6 +99,13 @@ public:
             selectionLine = std::make_unique<SelectionSentLine>(*data.selection);
             addAndMakeVisible(*selectionLine);
             setDescription(getDescription() + " " + selectionLine->getTitle());
+        }
+        if (data.fromAgent && role == "user" && !data.notice) { // an outside agent sent it, not the person
+            agentBadge = std::make_unique<synth::ui::Badge>(synth::ui::BadgeKind::FromAgent);
+            agentBadge->setComponentID("chatAgentBadge");
+            addAndMakeVisible(*agentBadge);
+            setDescription(
+                (getDescription() + " " + synth::ui::badgeText(synth::ui::BadgeKind::FromAgent) + ".").trim());
         }
     }
 
@@ -179,6 +187,8 @@ public:
         // Headroom for the role label/timestamp paint() draws above — see its matching
         // getLocalBounds().reduced(kOuterPadding) + removeFromTop(kRoleBandHeight). Without this,
         // textView started at the same y the role band paints into and clipped/overlapped it.
+        if (agentBadge) // in the role band, after "YOU"
+            agentBadge->setBounds(agentBadge->getIdealBounds().withPosition(b.getX() + kAgentBadgeX, b.getY()));
         if (!cardOnly())
             b.removeFromTop(kRoleBandHeight + kRoleContentGap);
         const int contentWidth = b.getWidth();
@@ -496,6 +506,7 @@ private:
     static constexpr int kOuterPadding = 8;
     static constexpr int kRoleBandHeight = 16;
     static constexpr int kRoleContentGap = 8;
+    static constexpr int kAgentBadgeX = 30; // clear of the role label
     static constexpr int kTopRowHeight = 18;
     static constexpr int kTopRowGap = 4;
 
@@ -517,6 +528,7 @@ private:
     std::unique_ptr<WordMarkOverlay> markOverlay;   // the quoted words' marks, over the text view
     std::unique_ptr<WordReplySentList> sentList;    // a sent message's replies, above its own words
     std::unique_ptr<juce::Component> selectionLine; // the selection a sent message carried, under its quote line
+    std::unique_ptr<synth::ui::Badge> agentBadge;   // "From your agent" on a message an outside agent sent
 
     std::function<void(bool)> onFoldChangedCallback;
     bool unfolded = false;

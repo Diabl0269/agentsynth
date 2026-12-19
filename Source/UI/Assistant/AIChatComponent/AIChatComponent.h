@@ -43,6 +43,9 @@ struct Snapshot;
 namespace planrevert {
 struct Conflict;
 }
+namespace mcp {
+class AgentAskTarget;
+}
 struct CardUndoState;
 struct CardUndoHooks;
 enum class CardPhase : int;
@@ -205,30 +208,17 @@ public:
     juce::Component* getSongCardForTesting(size_t index) const;
     bool hasEditPlanCardForTesting(size_t index) const;
 
-    /**
-     * @brief Attaches (or detaches, with nullptr) the account UI to `service`.
-     *
-     * Non-owning, nullable — mirrors AIIntegrationService::setUndoManager()'s precedent
-     * ("constructing without one keeps the old ... behaviour"). Forwards to
-     * accountSignIn_.setAccountService() and registers this component as a listener of
-     * AccountService's state and access-token signals (deregistered on re-attach and in the
-     * destructor). SignInDialog never subscribes itself; it is notified by
-     * AccountSignIn::refresh() (called from the state listener registered here), which forwards on
-     * to any open SignInDialog. Only MainComponent calls this, exactly once, after construction.
-     */
+    /** Attaches (or detaches, with nullptr) the account UI to `service`: non-owning, nullable; listens to its state
+     *  and token signals until re-attached or destroyed. Only MainComponent calls this, once, after construction. */
     void setAccountService(AccountService* service);
+    /** What the local agent server's ask_agent_synth reaches: an agent's request sent as a chat message
+     *  (AIChatComponentAgentAsk.h). */
+    mcp::AgentAskTarget& agentAskTarget();
 
     // Public so MainComponent can pass it as the fallback when re-reading the persisted "aiRequestTimeoutMs".
     static constexpr int kDefaultRequestTimeoutMs = 240000;
 
-    /**
-     * @brief Sets the request timeout, in milliseconds, used both by this component's own
-     *        in-flight-request watchdog (timerCallback()) and forwarded to aiService so the
-     *        active provider's connection timeout matches. Called from Settings (AISettingsTab)
-     *        when the user changes the "Request Timeout" preset; the constructor also calls this
-     *        indirectly by assigning requestTimeoutMs from the persisted setting and pushing it
-     *        to aiService directly.
-     */
+    /** The request timeout in ms, for this panel's watchdog and the provider alike (Settings' "Request Timeout"). */
     void setRequestTimeoutMs(int timeoutMs) {
         requestTimeoutMs = timeoutMs;
         aiService.setRequestTimeoutMs(timeoutMs);
@@ -683,6 +673,7 @@ private:
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
         std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
         std::shared_ptr<const selectionctx::Snapshot> selection;         // the selection it carried (SelectionChips)
+        bool fromAgent = false; // sent by an outside agent (AgentAsks): the bubble says so
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -801,6 +792,8 @@ private:
     std::unique_ptr<EditVersions> editVersions_;
     struct PlanRetry; // a refused hosted plan asked for once more with the reason (AIChatComponentPlanRetry.h)
     std::unique_ptr<PlanRetry> planRetry_;
+    struct AgentAsks; // an outside agent's requests, sent as chat messages (AIChatComponentAgentAsk.h)
+    std::unique_ptr<AgentAsks> agentAsks_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
