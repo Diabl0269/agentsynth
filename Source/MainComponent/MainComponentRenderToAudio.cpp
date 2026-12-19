@@ -220,7 +220,7 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
             if (item.fileOwner)
                 files.push_back(item.file);
         deleteRenderedFiles(files);
-        mc->statusBar.showMessage("Could not add the rendered audio");
+        refuse(*mc, "Could not add the rendered audio");
         return;
     }
     // A drag renders one source onto one track, which the message can name.
@@ -311,8 +311,10 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
         const bool cancelled = result.message.containsIgnoreCase("cancelled");
         if (plan->onFlattened)
             plan->onFlattened(false, {});
+        else if (cancelled)
+            mc->statusBar.showMessage("Render cancelled");
         else
-            mc->statusBar.showMessage(cancelled ? "Render cancelled" : "Render failed: " + result.message);
+            refuse(*mc, "Render failed: " + result.message);
         return;
     }
     if (plan->onFlattened) {
@@ -411,11 +413,11 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
 bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
                                              bool freeze, FlattenDone flatten) {
     if (mc.isRecordingActive()) {
-        mc.statusBar.showMessage("Can't render to audio while recording");
+        refuse(mc, "Can't render to audio while recording");
         return false;
     }
     if (mc.isBounceInProgress_) {
-        mc.statusBar.showMessage("Can't render to audio while an export or another render is running");
+        refuse(mc, "Can't render to audio while an export or another render is running");
         return false;
     }
     const bool flattening = flatten != nullptr;
@@ -424,7 +426,7 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
     plan->onFlattened = std::move(flatten);
     plan->items = resolveItems(mc, spans, flattening);
     if (plan->items.empty()) {
-        mc.statusBar.showMessage("Nothing to render: no track in the selection has a mixer channel");
+        refuse(mc, "Nothing to render: no track in the selection has a mixer channel");
         return false;
     }
 
@@ -517,7 +519,7 @@ juce::String MainComponentRenderToAudio::flattenProblem(MainComponent& mc, synth
 bool MainComponentRenderToAudio::flatten(MainComponent& mc, synth::TrackId track, double startBeat, double endBeat,
                                          FlattenDone done) {
     if (const auto problem = flattenProblem(mc, track); problem.isNotEmpty()) {
-        mc.statusBar.showMessage(problem);
+        refuse(mc, problem);
         return false;
     }
     synth::ui::RenderSpan span;
