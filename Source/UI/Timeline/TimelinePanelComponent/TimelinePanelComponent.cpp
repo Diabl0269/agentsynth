@@ -16,7 +16,6 @@
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/KeyRing.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
