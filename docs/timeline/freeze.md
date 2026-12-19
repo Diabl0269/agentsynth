@@ -25,7 +25,7 @@ Cancel or a failure leaves no file and no change. A freeze is refused while reco
 
 ## Which tracks can freeze
 
-`MainComponentRenderToAudio::freezeProblem` answers in a plain sentence for the status bar; the control stays enabled and a click
+`MainComponentRenderToAudio::freezeProblem` answers in a plain sentence for a warning toast; the control stays enabled and a click
 that cannot freeze shows it. A track freezes when:
 
 - it is a MIDI or Audio track with at least one clip that plays, not armed, and not muted or solo-gated by the timeline (that
@@ -73,14 +73,14 @@ switched off (a delay line or a reverb tail is not flushed), so the first notes 
 
 Every MIDI and audio track row has a snowflake chip beside the show-module button (`TrackFreezeButton`, id `trackFreezeButton`). Its
 screen-reader name is the verb it will do ("Freeze Lead" / "Unfreeze Lead") and its tooltip says what freezing does and shows the
-shortcut. The chip stays enabled when a freeze would be refused: pressing it puts the reason in the status bar. The same action is the
+shortcut. The chip stays enabled when a freeze would be refused: pressing it puts the reason in a warning toast over the timeline. The same action is the
 row menu's Freeze Track / Unfreeze Track and, on a frozen clip, the menu's Unfreeze item. The key is `timelineFreezeTrack` (default
 Cmd+Shift+Opt+F, rebindable, acts on the focused row).
 
 `TrackFreezeUi` owns the one 160 ms tween (80 ms with Reduce Motion, instant with Animations Off, never on a project load) that lights
 the chip and eases the clips; `FrozenTrackLook.h` holds the colours (drained clip, cool tint, hatch, snowflake mark) so the header and
 the lane agree. The hatch is drawn by `paintAnchoredHatch` (the missing-audio hatch uses it too): its stripes take their phase from the clip's true left edge, never from the area being repainted, so the playhead's narrow repaints add up to the same stripes one whole paint draws (`TimelineClipLaneHatchTest`). Every lane and panel edit entry point asks one predicate (`TrackFreezeUi::isTrackFrozenForUi`, via `refuseEdit` /
-`refuseClipEdit`), which says "Unfreeze <track> to edit it" once per 1.5 s per track. The design card is `TrackFreeze` in the design
+`refuseClipEdit`), which says "Unfreeze <track> to edit it" once per 1.5 s per track, as a warning toast over the timeline. Every refusal (a freeze or unfreeze that cannot start, a render that is refused or fails, an edit of a frozen track) goes through `MainComponentRenderToAudio::refuse`; only the success and cancel lines ("Froze ...", "Unfroze ...", "Rendered ...", "Render cancelled") stay on the status bar, and `RefusalToastGuard` scans the render and freeze files so a new refusal cannot call the status bar directly. The design card is `TrackFreeze` in the design
 system.
 
 ## Save format

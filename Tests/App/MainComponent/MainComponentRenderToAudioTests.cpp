@@ -8,6 +8,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentRenderToAudio.h"
+#include "MainComponent/ToastHost.h"
 #include "Mixer/FreezeChain.h"
 #include "Mixer/TrackChannelLink.h"
 #include "ProjectBundle.h"
@@ -142,6 +143,11 @@ protected:
                     ranged->setValueNotifyingHost(ranged->convertTo0to1(value));
     }
     juce::String status() { return mc->getStatusBar().getTransientMessageForTest(); }
+    // A refusal is a warning toast over the timeline, never a status-bar line (docs/timeline/freeze.md).
+    juce::String refusal() {
+        EXPECT_EQ(mc->getToastHostForTest().view().getSeverityForTest(), synth::ui::ToastComponent::Severity::warning);
+        return mc->getToastHostForTest().view().getMessageForTest();
+    }
 
     // ---- Freeze (docs/timeline/freeze.md) ----
     void pumpUntilIdle() {
@@ -322,7 +328,7 @@ TEST_F(RenderToAudioTest, ATrackWithoutAMixerChannelIsSkippedAndNoneLeftRefuses)
     EXPECT_TRUE(MainComponentRenderToAudio::renderableTracks(*mc, {loose}).empty());
 
     EXPECT_FALSE(MainComponentRenderToAudio::request(*mc, {{loose, 0.0, 4.0}}));
-    EXPECT_EQ(status(), "Nothing to render: no track in the selection has a mixer channel");
+    EXPECT_EQ(refusal(), "Nothing to render: no track in the selection has a mixer channel");
     EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc));
     EXPECT_EQ(doc.getTracks().size(), 2u);
 
@@ -338,7 +344,7 @@ TEST_F(RenderToAudioTest, IsRefusedWhileRecording) {
     ASSERT_TRUE(mc->isRecordingActiveForTest());
 
     EXPECT_FALSE(MainComponentRenderToAudio::request(*mc, {{lead, 0.0, 4.0}}));
-    EXPECT_EQ(status(), "Can't render to audio while recording");
+    EXPECT_EQ(refusal(), "Can't render to audio while recording");
     EXPECT_EQ(mc->getTimelineDoc().getTracks().size(), 1u);
     mc->getTimelinePanel().getTransportBar().getRecordButton().onClick();
 }
@@ -350,7 +356,7 @@ TEST_F(RenderToAudioTest, IsRefusedWhileAnotherRenderRuns) {
     EXPECT_FALSE(MainComponentRenderToAudio::isIdleForTest(*mc))
         << "autosave, export and graph edits see the same busy flag as an export";
     EXPECT_FALSE(MainComponentRenderToAudio::request(*mc, {{lead, 0.0, 8.0}}));
-    EXPECT_EQ(status(), "Can't render to audio while an export or another render is running");
+    EXPECT_EQ(refusal(), "Can't render to audio while an export or another render is running");
     MainComponentRenderToAudio::cancelForTest(*mc);
     const auto deadline = juce::Time::getMillisecondCounter() + 30000;
     while (!MainComponentRenderToAudio::isIdleForTest(*mc) && juce::Time::getMillisecondCounter() < deadline)
@@ -674,7 +680,7 @@ TEST_F(RenderToAudioTest, FreezeRefusesWithAPlainReasonAndStartsNothing) {
     const auto name = doc.getTrack(lead)->name;
     const auto refused = [&](const juce::String& message) {
         EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, lead));
-        EXPECT_EQ(status(), message);
+        EXPECT_EQ(refusal(), message);
         EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render was started";
         EXPECT_FALSE(isFrozen(lead));
     };
@@ -693,11 +699,11 @@ TEST_F(RenderToAudioTest, FreezeRefusesWithAPlainReasonAndStartsNothing) {
     ASSERT_TRUE(doc.setTrackArmed(lead, false));
 
     EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, other));
-    EXPECT_EQ(status(), "Nothing to freeze: Other has no clips that play");
+    EXPECT_EQ(refusal(), "Nothing to freeze: Other has no clips that play");
 
     ASSERT_TRUE(freeze(lead));
     EXPECT_FALSE(MainComponentRenderToAudio::freezeTrack(*mc, lead));
-    EXPECT_EQ(status(), name + " is already frozen");
+    EXPECT_EQ(refusal(), name + " is already frozen");
 }
 
 TEST_F(RenderToAudioTest, CancellingAFreezeLeavesTheTrackLiveAndNoFile) {

@@ -200,7 +200,7 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
             if (item.fileOwner)
                 files.push_back(item.file);
         deleteRenderedFiles(files);
-        mc->statusBar.showMessage("Could not add the rendered audio");
+        refuse(*mc, "Could not add the rendered audio");
         return;
     }
     // A drag renders one source onto one track, which the message can name.
@@ -229,7 +229,10 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
     if (!placed) {
         mc->isBounceInProgress_ = false;
         const bool cancelled = result.message.containsIgnoreCase("cancelled");
-        mc->statusBar.showMessage(cancelled ? "Render cancelled" : "Render failed: " + result.message);
+        if (cancelled)
+            mc->statusBar.showMessage("Render cancelled");
+        else
+            refuse(*mc, "Render failed: " + result.message);
         return;
     }
     juce::MessageManager::callAsync([safe, plan] {
@@ -316,18 +319,18 @@ juce::File MainComponentRenderToAudio::makeScratchFolder() {
 bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
                                          bool freeze) {
     if (mc.isRecordingActive()) {
-        mc.statusBar.showMessage("Can't render to audio while recording");
+        refuse(mc, "Can't render to audio while recording");
         return false;
     }
     if (mc.isBounceInProgress_) {
-        mc.statusBar.showMessage("Can't render to audio while an export or another render is running");
+        refuse(mc, "Can't render to audio while an export or another render is running");
         return false;
     }
     auto plan = std::make_shared<Plan>();
     plan->freeze = freeze;
     plan->items = resolveItems(mc, spans);
     if (plan->items.empty()) {
-        mc.statusBar.showMessage("Nothing to render: no track in the selection has a mixer channel");
+        refuse(mc, "Nothing to render: no track in the selection has a mixer channel");
         return false;
     }
 
