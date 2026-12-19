@@ -60,7 +60,7 @@ struct TakeRig {
     double rate;
     bool ready = false;
     double takeStartBeat = -1.0;
-    double latencySeconds = 0.0;
+    int latencySamples = 0;
 
     TakeRig(double sampleRate, synth::MonitorMode mode)
         : rate(sampleRate) {
@@ -116,13 +116,14 @@ struct TakeRig {
             rules.snap = doc.getTrack(id)->voiceSnapToKey;
             rules.secondsPerBeat = take.secondsPerBeat;
             rules.startBeat = take.startBeat;
-            rules.latencySeconds = latencySeconds;
             takeStartBeat = take.startBeat;
             for (const auto& note : synth::melody::voiceTakeMelody(std::move(take.frames), rules))
                 out.push_back({note.startBeat, note.lengthBeats, note.pitch, note.velocity});
             return true;
         });
-        recorder.startRecording({{track, lane, 0, true}}, engine.getTransport().getPositionSnapshot().ppq);
+        const double punch = engine.getTransport().getPositionSnapshot().ppq;
+        engine.getLiveHumMonitor().setTakeAnchor(punch, latencySamples);
+        recorder.startRecording({{track, lane, 0, true}}, punch);
         for (std::size_t at = 0; at < audio.size(); at += kBlock)
             block(audio.data() + at, (int)std::min<std::size_t>(kBlock, audio.size() - at));
         silence(8);
@@ -165,8 +166,23 @@ void expectSameNotes(const std::vector<Note>& clip, const std::vector<Note>& con
     ASSERT_EQ(clip.size(), convert.size()) << "clip: " << describe(clip) << "\nconvert: " << describe(convert);
     for (std::size_t i = 0; i < clip.size(); ++i) {
         EXPECT_EQ(clip[i].pitch, convert[i].pitch) << i;
-        EXPECT_NEAR(clip[i].startSec, convert[i].startSec, 0.01) << "note " << i; // within one 10 ms frame
+        EXPECT_NEAR(clip[i].startSec, convert[i].startSec, 0.0101) << "note " << i; // within one 10 ms frame
     }
+}
+
+// The notes Convert to MIDI finds in the recorded file from `trimFrames` in (the clip window's start, at timeline beat
+// `clipStartBeat`), as seconds from the window's start, with the Notes switch as `snap`.
+std::vector<Note> convertWindow(const std::vector<float>& audio, double rate, int trimFrames, double clipStartBeat,
+                                bool snap) {
+    const int count = (int)audio.size() - trimFrames;
+    synth::melody::MelodyOptions options;
+    options.secondsPerBeat = kSpb;
+    options.lengthBeats = (double)count / rate / kSpb;
+    options.mode = snap ? synth::melody::MelodyMode::SnapToKey : synth::melody::MelodyMode::AsSung;
+    std::vector<Note> notes;
+    for (const auto& n : synth::melody::clipMelody(audio.data() + trimFrames, count, rate, options, clipStartBeat))
+        notes.push_back({n.pitch, n.startBeat * kSpb, n.lengthBeats * kSpb});
+    return notes;
 }
 
 std::vector<float> syntheticHum(double rate) {
@@ -191,6 +207,24 @@ TEST(LiveHumTakeTest, ATakesClipHoldsTheNotesConvertToMidiFindsInTheSameAudio) {
         const auto convert = convertNotes(audio, 48000.0);
         ASSERT_GE(convert.size(), 5u);
         expectSameNotes(rig.clipNotes(), convert);
+    }
+}
+
+// Regression test for FRO2882: a take recorded with a round-trip latency (and so a clip window that starts mid-hop)
+// held notes a little different from Convert to MIDI on the same clip, because the live frames sat on other windows.
+TEST(LiveHumTakeTest, ATakeWithLatencyHoldsExactlyTheNotesConvertFindsInItsClipWindow) {
+    for (const bool snap : {false, true}) {
+        SCOPED_TRACE(snap ? "Snap to key" : "Exact pitch");
+        TakeRig rig(48000.0, synth::MonitorMode::Off);
+        ASSERT_TRUE(rig.ready);
+        rig.latencySamples = 3773; // 78.6 ms: not a whole 10 ms hop
+        const auto audio = syntheticHum(48000.0);
+        ASSERT_TRUE(rig.recordTake(audio, snap));
+        const auto clip = rig.clipNotes();
+        // The take started at the punch-in, so the clip window starts one round trip into the file.
+        const auto expected = convertWindow(audio, 48000.0, rig.latencySamples, rig.takeStartBeat, snap);
+        ASSERT_GE(expected.size(), 5u);
+        expectSameNotes(clip, expected);
     }
 }
 

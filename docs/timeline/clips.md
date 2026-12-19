@@ -445,6 +445,11 @@ track, the clip and its notes are one undo step, and the new clip is selected. T
 The new melody clip can then be selected and a song asked for in the AI chat: the plan is built around that melody
 ([song steps](../ai/song-steps.md#a-given-melody)).
 
+Convert to MIDI and a voice track's recorded take share one rule set (`synth::melody::clipMelody` / `voiceTakeMelody`):
+the snapped grid is the timeline's (a note whose snapped start would fall before the clip starts at the clip's first
+beat), and a take's pitch frames begin where the audio take's clip window begins (`LiveHumMonitor::setTakeAnchor`: the
+punch-in and the recording latency), so both read the same samples and give the same notes.
+
 The analysis runs on a background thread (`MainComponentConvertToMelody::request`): it reads the clip's range with its
 own reader, mixes it to mono and runs `synth::melody::humToMelody`, while the status bar says "Finding the melody in
 ...". The result is applied on the message thread only if the clip still exists; with no notes the status bar says

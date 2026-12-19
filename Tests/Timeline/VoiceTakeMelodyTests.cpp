@@ -100,8 +100,11 @@ TEST(VoiceTakeMelodyTest, SnappedNotesLieOnTheTimelinesGridWhateverTheTakeStarte
     rules.gridBeats = 0.25;
     const auto notes = voiceTakeMelody(streamedFrames(audio, rate, 5), rules);
     ASSERT_FALSE(notes.empty());
+    // A note whose snapped start would fall before the take's first sample starts there instead.
+    const double playedStart = rules.startBeat - rules.latencySeconds / rules.secondsPerBeat;
     for (const auto& note : notes)
-        EXPECT_NEAR(note.startBeat / 0.25, std::round(note.startBeat / 0.25), 1.0e-9);
+        if (note.startBeat > playedStart + 1.0e-9)
+            EXPECT_NEAR(note.startBeat / 0.25, std::round(note.startBeat / 0.25), 1.0e-9);
 }
 
 TEST(VoiceTakeMelodyTest, SnapWithNoSongKeyDetectsOneFromTheNotesLikeConvert) {

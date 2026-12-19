@@ -26,6 +26,7 @@ struct Job {
     juce::File file;
     double startSeconds = 0.0;
     double lengthSeconds = 0.0;
+    double startBeat = 0.0; // where the clip sits on the timeline
     synth::melody::MelodyOptions options;
     synth::ClipId clip;
     bool songHasKey = false;
@@ -75,9 +76,8 @@ double MainComponentConvertToMelody::noteGridBeats(MainComponent& mc) {
     return grid > 0.0 ? std::min(grid, kDefaultGridBeats) : kDefaultGridBeats;
 }
 
-synth::MidiRecorder::VoiceTakeSource MainComponentConvertToMelody::voiceTakeSource(MainComponent& mc,
-                                                                                   double latencySeconds) {
-    return [&mc, latencySeconds](synth::TrackId id, std::vector<synth::MidiRecorder::VoiceTakeNote>& out) {
+synth::MidiRecorder::VoiceTakeSource MainComponentConvertToMelody::voiceTakeSource(MainComponent& mc) {
+    return [&mc](synth::TrackId id, std::vector<synth::MidiRecorder::VoiceTakeNote>& out) {
         const auto* track = mc.timelineDoc.getTrack(id);
         synth::LiveHumMonitor::TakeFrames take;
         if (track == nullptr || !mc.audioEngine.getLiveHumMonitor().claimTakeFrames(id, take))
@@ -88,7 +88,6 @@ synth::MidiRecorder::VoiceTakeSource MainComponentConvertToMelody::voiceTakeSour
         rules.gridBeats = noteGridBeats(mc);
         rules.secondsPerBeat = take.secondsPerBeat;
         rules.startBeat = take.startBeat;
-        rules.latencySeconds = latencySeconds;
         for (const auto& note : synth::melody::voiceTakeMelody(std::move(take.frames), rules))
             out.push_back({note.startBeat, note.lengthBeats, note.pitch, note.velocity});
         return true;
@@ -113,6 +112,7 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
     job.startSeconds = clip->sourceStartSeconds;
     job.lengthSeconds = clip->lengthBeats * secondsPerBeat;
     job.clip = id;
+    job.startBeat = clip->startBeat;
     job.songHasKey = songKey.has_value();
     job.options.mode = snapToKey ? synth::melody::MelodyMode::SnapToKey : synth::melody::MelodyMode::AsSung;
     job.options.key = songKey;
@@ -128,7 +128,8 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
         std::vector<synth::melody::MelodyNote> notes;
         synth::MusicalScale usedKey;
         if (!mono.empty())
-            notes = synth::melody::humToMelody(mono.data(), (int)mono.size(), sampleRate, job.options, &usedKey);
+            notes = synth::melody::clipMelody(mono.data(), (int)mono.size(), sampleRate, job.options, job.startBeat,
+                                              &usedKey);
         const std::optional<synth::MusicalScale> clipKey =
             (!job.songHasKey && job.options.mode == synth::melody::MelodyMode::SnapToKey)
                 ? std::optional<synth::MusicalScale>(usedKey)

@@ -4,6 +4,7 @@
 #include "Timeline/TimelineSnapshot.h"
 #include "Timeline/TrackAudioInput.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth {
 
@@ -187,8 +188,23 @@ void LiveHumMonitor::captureTake(Slot& slot, const BlockTimeInfo& block, const f
         slot.takeTracker.reset(sampleRate_);
         slot.takeCount.store(0, std::memory_order_relaxed);
         slot.takeClaimed.store(false, std::memory_order_relaxed);
-        slot.takeStartBeat.store(block.startPpq, std::memory_order_relaxed);
         const double beatsPerSample = block.beatsPerSample();
+        // The audio take's placement rule (computeTakePlacement): the capture was played `latency` earlier, and the
+        // clip window starts at the punch-in at the earliest and never before the timeline's start. Analysis starts
+        // there, so its frames fall on the same samples as Convert to MIDI on the clip's file.
+        double clipStartBeat = block.startPpq;
+        slot.takeSkip = 0;
+        if (beatsPerSample > 0.0) {
+            const double samplesPerBeat = 1.0 / beatsPerSample;
+            const auto playedStart = (std::int64_t)std::llround(block.startPpq * samplesPerBeat) -
+                                     (std::int64_t)anchorLatencySamples_.load(std::memory_order_relaxed);
+            const auto punch = std::max<std::int64_t>(
+                0, (std::int64_t)std::llround(anchorPunchBeat_.load(std::memory_order_relaxed) * samplesPerBeat));
+            const auto clipStart = std::max<std::int64_t>({punch, playedStart, 0});
+            slot.takeSkip = clipStart - playedStart;
+            clipStartBeat = (double)clipStart / samplesPerBeat;
+        }
+        slot.takeStartBeat.store(clipStartBeat, std::memory_order_relaxed);
         slot.takeSecondsPerBeat.store(beatsPerSample > 0.0 ? 1.0 / (beatsPerSample * sampleRate_) : 0.5,
                                       std::memory_order_relaxed);
         slot.takeSerial.fetch_add(1, std::memory_order_release); // even: settled
@@ -196,7 +212,9 @@ void LiveHumMonitor::captureTake(Slot& slot, const BlockTimeInfo& block, const f
     constexpr int kChunk = 4096;
     int count = slot.takeCount.load(std::memory_order_relaxed);
     const int capacity = (int)slot.takeFrames.size();
-    for (int done = 0; done < samples; done += kChunk) {
+    const int skipped = (int)std::min<std::int64_t>(slot.takeSkip, samples);
+    slot.takeSkip -= skipped;
+    for (int done = skipped; done < samples; done += kChunk) {
         slot.takeScratch.clear();
         slot.takeTracker.push(input + done, std::min(kChunk, samples - done), slot.takeScratch);
         for (const auto& frame : slot.takeScratch)
@@ -204,6 +222,11 @@ void LiveHumMonitor::captureTake(Slot& slot, const BlockTimeInfo& block, const f
                 slot.takeFrames[(std::size_t)count++] = frame;
     }
     slot.takeCount.store(count, std::memory_order_release);
+}
+
+void LiveHumMonitor::setTakeAnchor(double punchBeat, int latencySamples) noexcept {
+    anchorPunchBeat_.store(punchBeat, std::memory_order_relaxed);
+    anchorLatencySamples_.store(std::max(0, latencySamples), std::memory_order_relaxed);
 }
 
 bool LiveHumMonitor::claimTakeFrames(TrackId track, TakeFrames& out) const {

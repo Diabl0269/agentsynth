@@ -533,11 +533,10 @@ void MainComponent::handleRecordToggle(bool wantRecording) {
         // punchInBeat is BOTH the recorder's own bookkeeping and the audio-thread filter
         // threshold — captureBlock() drops everything before it, so the pre-roll bars the
         // performer plays along with the click are heard but never committed.
-        // A voice track's clip is built from the take's own pitch frames, shifted back by the same round trip an audio
-        // take is (frozen now, like its tempo).
-        const double latencySeconds =
-            snap.sampleRate > 0.0 ? (double)audioEngine.getRecordingLatencySamples() / snap.sampleRate : 0.0;
-        midiRecorder.setVoiceTakeSource(MainComponentConvertToMelody::voiceTakeSource(*this, latencySeconds));
+        // A voice track's clip is built from the take's own pitch frames, which start where an audio take's clip window
+        // starts (the same round trip and punch-in, frozen now like its tempo).
+        audioEngine.getLiveHumMonitor().setTakeAnchor(punchInBeat, audioEngine.getRecordingLatencySamples());
+        midiRecorder.setVoiceTakeSource(MainComponentConvertToMelody::voiceTakeSource(*this));
         midiRecorder.startRecording(midiTargets, punchInBeat);
     } else if (!anyArmed) {
         // Nothing armed: the transport is rolling and the indicator is about to light, but no

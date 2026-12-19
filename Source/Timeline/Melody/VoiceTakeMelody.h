@@ -23,4 +23,10 @@ struct VoiceTakeRules {
 std::vector<MelodyNote> voiceTakeMelody(std::vector<PitchFrame> frames, const VoiceTakeRules& rules,
                                         MusicalScale* usedKey = nullptr);
 
+/** The melody Convert to MIDI finds in `numSamples` mono samples that play from timeline beat `clipStartBeat`: the same
+ *  tracker, note rules and timeline-aligned grid as a voice take (voiceTakeMelody), so a take's clip and its converted
+ *  audio agree. Notes are in beats from the clip's start, clamped to 0..options.lengthBeats. */
+std::vector<MelodyNote> clipMelody(const float* mono, int numSamples, double sampleRate, const MelodyOptions& options,
+                                   double clipStartBeat, MusicalScale* usedKey = nullptr);
+
 } // namespace synth::melody

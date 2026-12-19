@@ -64,9 +64,13 @@ public:
     /** The pitch frames of the track's current or last take, in Convert to MIDI's tracker settings. */
     struct TakeFrames {
         std::vector<melody::PitchFrame> frames;
-        double startBeat = 0.0;      // the transport beat of the take's first sample
+        double startBeat = 0.0;      // the timeline beat of the first analysed sample (the clip window's start)
         double secondsPerBeat = 0.5; // the tempo when the take started
     };
+    /** Message thread, at record-on: where the take's clip may start (the punch-in beat) and the round trip an audio
+     *  take is shifted back by. The take's frames then start where the audio clip's window starts (its trim), so they
+     *  sit on the same sample windows Convert to MIDI reads from the recorded file, and `startBeat` is the clip's. */
+    void setTakeAnchor(double punchBeat, int latencySamples) noexcept;
     /** Message thread. Hands out a copy of the frames [0, count) the audio thread published, once per take: false when
      *  the track has no take, it was already handed out, or a new take began while copying. */
     bool claimTakeFrames(TrackId track, TakeFrames& out) const;
@@ -103,6 +107,7 @@ private:
         std::atomic<double> takeSecondsPerBeat{0.5};
         mutable std::atomic<bool> takeClaimed{false}; // the message thread took this take's frames
         bool takeRunning = false;                     // audio thread: a take is being captured
+        std::int64_t takeSkip = 0;                    // audio thread: samples of the take still before the clip window
         int lane = MidiInputSources::kNoSource;
         std::uint32_t snapConfig = 0; // the packed song key when snapping, else 0
         std::uint32_t publishedVersion = 0;
@@ -120,6 +125,8 @@ private:
     void captureTake(Slot& slot, const BlockTimeInfo& block, const float* input, int samples, bool capturing) noexcept;
 
     double sampleRate_ = 48000.0;
+    std::atomic<double> anchorPunchBeat_{0.0};
+    std::atomic<int> anchorLatencySamples_{0};
 
     std::array<Slot, kMaxSlots> slots_;
     VoiceNoteTable table_;
