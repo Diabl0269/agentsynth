@@ -301,7 +301,9 @@ only `Tests`, and runs only the suites whose test files include a changed header
 (`scripts/lib/changed-tests.py`, reading the build's own dependency data). A build-input change, or one
 reaching over 40% of the test files, runs the full suite. It runs the quick guards in parallel (a few seconds) but skips the slow ones (`check-docs`, `check-doc-paths`,
 `check-tests-in-cmake`, `check-incomplete-unique-ptr`, `check-unity-clashes`; the list is `SLOW_GUARDS` in
-`scripts/ci-local.sh`), the trial merge and the script self-tests, and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
+`scripts/ci-local.sh`) and the trial merge. Of the script self-tests it runs only the tree-scanning ones (`tree_scanning`
+in `ci-local.sh`; they scan the real tree, a few seconds in parallel, and catch what CI's Lint job catches on a changed
+script) and skips the fixture-based ones. It prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
 everything, so `--fast` passing is not a promise that CI passes.
 
 `--fast` builds no app bundle and does not rebuild `Tools/AIEvalHarness`, so it ends by warning (never failing)

@@ -76,7 +76,7 @@
 #
 # --fast is the iteration mode, not a replacement for CI: clang-format on changed files only, the
 # quick guards (parallel, a few seconds; the slow ones -- docs, doc paths, tests in CMake, incomplete unique_ptr,
-# unity clashes -- are left to the full gate), no trial merge and no script tests, the Tests target only, and
+# unity clashes -- are left to the full gate), no trial merge and only the tree-scanning script tests, the Tests target only, and
 # only the test suites the change can reach
 # (scripts/lib/changed-tests.py).
 #
@@ -88,7 +88,8 @@
 #   bash scripts/ci-local.sh [--fast] [--priority] [--open] [--skip-tests] [-h|--help]
 #
 #   --fast        Check only what the change reaches, against origin/main; runs the quick guards but skips
-#                 the slow guards (SLOW_GUARDS below), the trial merge and the script tests (the full gate and CI run them); CI still runs the rest.
+#                 the slow guards (SLOW_GUARDS below), the trial merge and the fixture-based script tests
+#                 (the tree-scanning ones run; the full gate and CI run the rest).
 #   --priority    Let the compile step also take the one reserved build slot beyond the normal
 #                 slots, so an urgent run does not queue behind routine builds (same as
 #                 CI_LOCAL_PRIORITY=1). At most one priority build holds it at a time.
@@ -192,7 +193,8 @@ full mapping to what CI actually runs.
                 formatting of changed files, the Tests target, and the test
                 suites that include a changed file. Runs the quick guards; skips the slow guards
                 (docs, doc paths, tests in CMake, incomplete unique_ptr, unity
-                clashes), the trial merge and the script tests (the full gate and CI run them).
+                clashes), the trial merge and the fixture-based script tests (the
+                tree-scanning ones run; the full gate and CI run the rest).
   --open        After every check passes, `open` the built app bundle
                 (macOS only). Default off, since this also runs headless
                 in the pre-push hook.
@@ -420,8 +422,12 @@ fi
 # leaves a stamp keyed by that hash. CI's Lint job always runs them all.
 tree_scanning="check-nonascii-literals check-ui-caps check-wording no-pipe-into-grep-q no-bare-array-expansion mktemp-safe"
 to_run=()
-if ! fast_skip "the script self-tests"; then
-    dep_keys="$(python3 scripts/lib/test-deps.py --root "$REPO_ROOT" ${test_scripts[@]+"${test_scripts[@]}"} 2>/dev/null || true)"
+# Under --fast only the tree-scanning tests run (a few seconds in parallel): they catch what CI's Lint job
+# catches on a changed script. The fixture-based tests are left to the full gate and CI.
+if :; then
+    [ "$FAST" = true ] && echo "ci-local: --fast runs the tree-scanning script tests and skips the fixture-based ones; the full gate and CI run them."
+    dep_keys=""
+    [ "$FAST" = true ] || dep_keys="$(python3 scripts/lib/test-deps.py --root "$REPO_ROOT" ${test_scripts[@]+"${test_scripts[@]}"} 2>/dev/null || true)"
     for t in ${test_scripts[@]+"${test_scripts[@]}"}; do
         name="$(basename "$t" .test.sh)"
         key="$(awk -F'\t' -v n="$name" '$1 == n { print $2 }' <<<"$dep_keys")"
@@ -429,7 +435,9 @@ if ! fast_skip "the script self-tests"; then
         case " $tree_scanning " in
             *" $name "*) to_run+=("$name::bash $t") ;;
             *)
-                if [ -n "$key" ] && [ -f "$stamp" ]; then
+                if [ "$FAST" = true ]; then
+                    :
+                elif [ -n "$key" ] && [ -f "$stamp" ]; then
                     echo "ci-local: $name unchanged since it last passed, skipped."
                 else
                     to_run+=("$name::bash $t${key:+ && touch \"$stamp\"}")
@@ -656,7 +664,7 @@ if [ "$FAST" = true ]; then
     source "$REPO_ROOT/scripts/lib/stale-binaries.sh"
     warn_stale_binaries "$BUILD_DIR" "$CHANGE_BASE" "$APP_PATH"
 fi
-[ "$FAST" = true ] && echo "ci-local: --fast passed; the full gate and CI still run the slow guards, the trial merge, the script tests, every test and every target."
+[ "$FAST" = true ] && echo "ci-local: --fast passed; the full gate and CI still run the slow guards, the trial merge, the fixture-based script tests, every test and every target."
 step "All checks passed"
 echo "passed $(date '+%Y-%m-%d %H:%M')" >"$GATE_STAMP"
 

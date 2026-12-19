@@ -2,7 +2,7 @@
 #
 # Unit tests for what scripts/ci-local.sh skips because nothing changed: the per-test dependency keys
 # (scripts/lib/test-deps.py), the script self-tests that rerun only when something they read changed,
-# the whole-gate stamp, and --fast running the guards but leaving the trial merge and script tests to the full gate.
+# the whole-gate stamp, and --fast running the guards and the tree-scanning script tests but leaving the trial merge and fixture-based script tests to the full gate.
 #
 # A stale pass is worse than a slow gate, so most cases are a change that must NOT be skipped: an
 # edited test, an edited script it runs, a file that script sources, a failing test (never stamped),
@@ -193,10 +193,10 @@ gate
 [ "$GATE_RC" -ne 0 ] || full_run
 record $? "gate: other flags are another key, never the --skip-tests stamp"
 
-# --fast runs the guards and leaves the script tests to the full gate and says so.
+# --fast runs the guards and the tree-scanning script tests, leaves the fixture-based ones to the full gate and says so.
 gate --fast --skip-tests
-[ "$GATE_RC" -eq 0 ] && grep -q "fast runs the quick guards" <<<"$OUT" && grep -q "fast skips the script self-tests" <<<"$OUT" && ran guard && ! ran alpha && ! ran tree
-record $? "fast: the guards run, no script test runs, and it prints that it skipped the script tests (ran: $RAN)"
+[ "$GATE_RC" -eq 0 ] && grep -q "fast runs the quick guards" <<<"$OUT" && grep -q "fast runs the tree-scanning script tests" <<<"$OUT" && ran guard && ran tree && ! ran alpha && ! ran beta && ! ran gamma
+record $? "fast: the guards and the tree-scanning test run, no fixture-based test runs, and it says so (ran: $RAN)"
 gate --fast --skip-tests
 grep -q "already passed this gate" <<<"$OUT"
 record $? "fast: a repeat on the same tree returns at once"
