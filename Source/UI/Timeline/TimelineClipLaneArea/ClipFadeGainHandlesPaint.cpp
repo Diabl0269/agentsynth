@@ -211,7 +211,9 @@ void ClipFadeGainHandles::paintVolumeLine(juce::Graphics& g, juce::Rectangle<int
 }
 
 // The value while a handle is held: a fade's under its handle, the volume's beside the pointer.
-void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const {
+// The pill sits beside the pointer (a volume line or curve dot drag) or under the handle (a fade drag), and never
+// under the arrow cursor: right of it, past the clip's edge when the clip is too narrow to hold it on either side.
+juce::Rectangle<int> ClipFadeGainHandles::readoutBounds(juce::Rectangle<int> clipRect, const Rects& rects) const {
     const auto text = readout();
     const float fontHeight = kReadoutFontHeight * std::max(1.0f, (float)size_ / (float)kHandleSize);
     const juce::Font font{juce::FontOptions(fontHeight)};
@@ -223,8 +225,6 @@ void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> c
         const int gap = 14; // clear of the cursor
         const bool fitsRight = pointer_.x + gap + width <= clipRect.getRight() - 2;
         const bool fitsLeft = pointer_.x - gap - width >= clipRect.getX() + 2;
-        // A clip too narrow to hold it on either side puts it right of the pointer, past the clip's edge, never
-        // under the pointer.
         besidePointer = !fitsRight && !fitsLeft;
         pill = juce::Rectangle<int>(width, height)
                    .withPosition(fitsRight || besidePointer ? pointer_.x + gap : pointer_.x - gap - width,
@@ -242,6 +242,14 @@ void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> c
     if (!besidePointer)
         pill = pill.withX(juce::jlimit(clipRect.getX() + 2,
                                        std::max(clipRect.getX() + 2, clipRect.getRight() - width - 2), pill.getX()));
+    return pill;
+}
+
+void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects) const {
+    const auto text = readout();
+    const float fontHeight = kReadoutFontHeight * std::max(1.0f, (float)size_ / (float)kHandleSize);
+    const juce::Font font{juce::FontOptions(fontHeight)};
+    const auto pill = readoutBounds(clipRect, rects);
     g.setColour(juce::Colours::black.withAlpha(0.7f));
     g.fillRoundedRectangle(pill.toFloat(), 3.0f);
     g.setColour(juce::Colours::white);

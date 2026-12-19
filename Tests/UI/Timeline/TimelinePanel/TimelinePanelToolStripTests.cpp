@@ -447,6 +447,7 @@ TEST(TimelineClipClipboardTest, CopyPasteRoundTripsEveryAudioFieldAndTheMuteFlag
     ASSERT_TRUE(f.doc.setClipAsset(clip, "Audio/take-1.wav", 1.5));
     ASSERT_TRUE(f.doc.setClipGainDb(clip, -3.5));
     ASSERT_TRUE(f.doc.setClipFades(clip, 0.5, 0.25));
+    ASSERT_TRUE(f.doc.setClipFadeCurves(clip, 0.6, -0.3));
     ASSERT_TRUE(f.doc.setClipMuted(clip, true));
 
     f.select({clip});
@@ -467,6 +468,8 @@ TEST(TimelineClipClipboardTest, CopyPasteRoundTripsEveryAudioFieldAndTheMuteFlag
     EXPECT_DOUBLE_EQ(copy->sourceStartSeconds, 1.5);
     EXPECT_DOUBLE_EQ(copy->gainDb, -3.5);
     EXPECT_DOUBLE_EQ(copy->fadeInBeats, 0.5);
+    EXPECT_DOUBLE_EQ(copy->fadeInCurve, 0.6);
+    EXPECT_DOUBLE_EQ(copy->fadeOutCurve, -0.3);
     EXPECT_DOUBLE_EQ(copy->fadeOutBeats, 0.25);
     EXPECT_TRUE(copy->muted);
     // And it landed on an AUDIO row, which is the only kind that plays an asset.

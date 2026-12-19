@@ -211,3 +211,32 @@ TEST(ClipFadeCurveHandles, UndoOfABendGlidesTheDrawnCurve) {
     EXPECT_NEAR(bed.handles().valuesFor(bed.stored()).fadeInCurve, 0.9, 1e-6);
     synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
 }
+
+// The readout beside a held dot or fade handle never sits under the arrow cursor, even on a clip too narrow to hold it
+// on either side of the pointer (it once landed on the pointer and hid the text it was showing).
+TEST(ClipFadeCurveHandles, TheReadoutNeverSitsUnderThePointerOnANarrowClip) {
+    CurveBed bed;
+    ASSERT_TRUE(bed.doc.resizeClip(bed.clip, 2.4)); // 96 px
+    bed.doc.setClipFades(bed.clip, 1.2, 0.6);
+    const auto cursorAt = [](juce::Point<float> p) {
+        return juce::Rectangle<int>((int)p.x, (int)p.y, 12, 18); // the arrow cursor's footprint
+    };
+
+    const auto dot = centreOf(bed.rects().curveIn);
+    bed.lane.mouseDown(leftClick(bed.lane, dot));
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), CurveHandle::CurveIn);
+    const auto up = dot.translated(0.0f, -10.0f);
+    bed.lane.mouseDrag(leftDrag(bed.lane, up, dot));
+    auto pill = bed.handles().readoutBounds(bed.lane.getClipRect(bed.clip), bed.rects());
+    EXPECT_FALSE(pill.intersects(cursorAt(up))) << "curve readout " << pill.toString();
+    bed.lane.cancelDrag();
+
+    const auto handle = centreOf(bed.rects().fadeOut);
+    bed.lane.mouseDown(leftClick(bed.lane, handle, kShiftKey));
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), CurveHandle::FadeOut);
+    const auto left = handle.translated(-20.0f, 0.0f);
+    bed.lane.mouseDrag(leftDrag(bed.lane, left, handle, kShiftKey));
+    pill = bed.handles().readoutBounds(bed.lane.getClipRect(bed.clip), bed.rects());
+    EXPECT_FALSE(pill.intersects(cursorAt(left))) << "fade readout " << pill.toString();
+    bed.lane.cancelDrag();
+}

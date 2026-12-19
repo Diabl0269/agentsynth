@@ -130,3 +130,24 @@ TEST(FadeCurveDoc, TheMixPreviewIsNotADocumentChange) {
     EXPECT_FALSE(a.doc.getClipMixPreview().has_value()) << "a replaced document ends any preview";
     a.doc.removeListener(&listener);
 }
+
+// A section's placements hold the same music: bending a fade on one placement's clip bends it on the other, and a
+// curve alone is enough for two clips to differ.
+TEST(FadeCurveDoc, ABendOnOnePlacementReachesItsSibling) {
+    CurveDoc d;
+    const auto section = d.doc.makeSection(0.0, 8.0, "A", 0xff00ff00, 0.5);
+    ASSERT_TRUE(section.isValid());
+    ASSERT_TRUE(d.doc.placeSection(section, 16.0, synth::SectionDropMode::Cover, 0.5).isValid());
+    const auto& clips = d.doc.getTrack(d.track)->clips;
+    ASSERT_EQ(clips.size(), 2u);
+    const auto first = clips[0].startBeat < clips[1].startBeat ? clips[0].id : clips[1].id;
+    const auto second = first == clips[0].id ? clips[1].id : clips[0].id;
+
+    synth::Clip bent = d.c(first);
+    bent.fadeInCurve = 0.5;
+    EXPECT_FALSE(synth::sameClipContent(d.c(first), bent)) << "a curve alone makes two clips differ";
+
+    ASSERT_TRUE(d.doc.setClipFadeCurves(first, 0.5, -0.25));
+    EXPECT_DOUBLE_EQ(d.c(second).fadeInCurve, 0.5);
+    EXPECT_DOUBLE_EQ(d.c(second).fadeOutCurve, -0.25);
+}

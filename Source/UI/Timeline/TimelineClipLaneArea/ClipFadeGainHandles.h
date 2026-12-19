@@ -135,6 +135,8 @@ public:
     Values valuesFor(const synth::Clip& clip) const;
     // The text the drag shows beside its handle, empty when none.
     juce::String readout() const;
+    // Where that text is drawn for a clip at clipRect: never under the pointer.
+    juce::Rectangle<int> readoutBounds(juce::Rectangle<int> clipRect, const Rects& rects) const;
     juce::String tooltipAt(juce::Point<int> pos) const;
     bool setCursorAt(juce::Point<int> pos);
 
