@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Branding.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Music/SongKey.h"
 #include "PluginEditor.h"
 #include "UserSettings.h"
@@ -193,6 +194,7 @@ void AgentSynthAudioProcessor::setStateInformation(const void* data, int sizeInB
         return;
     }
     AIStateMapper::applyJSONToGraph(patch, engine.getGraph(), /*clearExisting=*/true, /*trusted=*/true);
+    synth::routeAllBusFeedsThroughChains(engine.getGraph()); // a bus saved with sends on its strip
     engine.getTransport().setSongKey(songKey);
     engine.updateModuleNames(); // a restored second Diva reads "Diva 2" right away
     // This path replaces the graph without going through publishTimeline, so it recounts the

@@ -76,7 +76,7 @@ thread is never blocked and timers and animations run in between.
 | `slowMotion` | `factor` (1 to 20; 1 restores real time) | `{factor}`; every animation that starts afterwards runs `factor` times longer, for filming a motion shorter than the recorder's frame gap. Honoured by `AnimationDriver` (so `KeyedTween` glides, fades and slides built on it); and by `ReorderFramePump::runElapsed` (Edit Layout's on-card glides and fades); other helpers that time themselves (scroll tween, control motion, edge-scroll pump, reorder drag, bottom-dock tab motion) run at real speed |
 | `trackPresentedFrame` | `stop?` | `{following, width, height}`; starts (or stops) following what the main window shows, see [Stale pixels](#stale-pixels) |
 | `checkStalePixels` | `settleMs` (1500), `tolerance` (6), `ignore` (component ids), `dir?` | `{differing: 0, waitedMs, paints, wholeWindowPaints}` once what the window shows equals a full repaint; fails naming the pixel count and box, and writes `presented.png`, `full-repaint.png`, `differences.png` into `dir` |
-| `popWatchStart` | | `{armed, undoSerial?}`; follows the main window (as `trackPresentedFrame` does), keeps a full paint as the "before" picture and copies every frame the window presents for the next 600 ms (at most 40); `undoSerial` is the app's edit serial, see [No-pop check](#no-pop-check) |
+| `popWatchStart` | | `{armed, undoSerial?}`; follows the main window (as `trackPresentedFrame` does), keeps a full paint as the "before" picture and copies every frame the window presents for 600 ms from the first one that differs from that picture (at most 40); `undoSerial` is the app's edit serial, see [No-pop check](#no-pop-check) |
 | `popWatchCheck` | `ms` (300), `settleMs` (1500), `ignore` (component ids), `tolerance` (6), `dir?` | `{changed, framesSeen, pop, regionX/Y/W/H, regionPixels, intermediateFrames, undoSerialBefore, undoSerialAfter}` (`pop` and the region only when `changed`) once `ms` have passed since the start and no animation is running; fails "not idle" after `settleMs + ms`. A pop writes `before.png`, `first.png`, `final.png`, `differences.png` into `dir` |
 | `feedVisual` | `id` (a module card), `kind` (`sine`, `noise`, `silence`), `hz?`, `amp?`, `ms?` (100) | `{buffers, samples, audioSuspended}`; detaches the audio callback and fills the module's scope and spectrum buffers, see [feedVisual](#feedvisual) |
 | `audioDevice` | `latency?` (samples), `rate?` (Hz), `block?` (samples), `restart?` (true), `require?` (`{rate?, block?, latency?}`); all optional | `{rate, block, latency, engineRate, engineBlock, engineLatency, blocks, restarts}`; changes the silent device's setup, restarts it, and fails when `require` does not match both the device and the engine, see [Audio device](#audio-device) |
@@ -176,7 +176,10 @@ the real mouse and has no shadow, `setAlpha` cannot undo it, and nothing activat
 process to the accessory activation policy and holds an `NSProcessInfo` activity for the process lifetime, so App Nap
 cannot slow a process with no visible window. The windows are still ordered in and rendered, which is why screenshots
 (they render the component) and display-linked animation keep working. Test-mode input goes to the `ComponentPeer`, not
-through the OS event queue, so it needs neither visibility nor focus. Because the app is never active, the OS never
+through the OS event queue, so it needs neither visibility nor focus. For the same reason the patch makes the peer drop the
+real pointer's tracking-area enter/exit events (`sendMouseEnterExit`) while the flag is set: the OS still sends them to a
+window that ignores mouse events, and a real mouse crossing the window edge would otherwise end a synthetic held press
+(scenarios such as `sound-key-filter-held-press*`). Because the app is never active, the OS never
 reports a window as key and `Process::isForegroundProcess()` is false; the patch therefore tracks focus inside JUCE
 (`toFront(true)` gives the window JUCE focus) and counts a hidden process as foreground for pop-up menus, call-out
 boxes, tooltips, key commands and the active top-level window. App code that closes something when the app is not in
@@ -228,6 +231,8 @@ window afresh, and takes the pixels that differ from the "before" picture (outsi
 **pops** when the first presented frame that shows any of it already equals the final picture there (all but 4 pixels or
 1%), or when no presented frame shows it at all. A fade or slide has frames in between (`intermediateFrames`). The check
 answers either way; the runner decides.
+
+The 600 ms of frames start at the first changed frame, not at `popWatchStart`: on a loaded machine the input is answered late, and a window counted from the start had closed before the motion was presented (`framesSeen` 0 to 2). A real pop is still one frame equal to the final picture, so it fails at any speed. Guard: `TestModePopWatch.AStepWhoseFramesArriveLateStillKeepsThem` and `ALateRealPopStillFailsBecauseItsOneFrameIsTheFinalPicture` (`Tests/TestMode/TestModePopWatchTests.cpp`).
 
 `popWatchCheck` also waits for the window to stop changing (100 ms with no new presented frame, given up on 500 ms after `ms`), because a fade on a VBlank driver, such as the status bar's message, is no desktop animation and a check that ended in its tail started the next watch on a picture still mid-fade (a pop in the undo step of the first action).
 
@@ -524,7 +529,7 @@ hands (the harness-mode-divergence bug kind). Each rule has an opt-out that stat
 | Rule | What fails | Opt-out |
 | --- | --- | --- |
 | A recorded `drag` is a hand's path | none: the moves tremble up to 1.5 px across the line, run 6% (3 to 14 px) past the target and come back, and go outside the window when the target is near its edge, as `captured` moves; the last move and the release are exactly the target. Only the `drag` command does this: explicit `mouseDown`/`mouseMoveHeld`/`mouseUp` steps are sent as written (a section strip drag follows the timeline Snap, so write the release point on the grid). The seed is the scenario name and step number, so a run repeats | `straight_drags: "<reason>"` (the plain line) |
-| A step may not freeze the app | an input command (`click`, `key`, `wheel`, `hover`, `mouseDown`/`mouseMoveHeld`/`mouseUp`, `keyDown`/`keyUp`, `drag`) whose answer takes over 400 ms, measured from sending it to the app's answer, before any `waitForIdle`; the failure names the step and the command. A `drag` command gets 40 ms more for each move, and the limit grows with the machine's load (the 1-minute load average per core, when above 1), so a run beside builds does not fail for a busy machine | `max_step_ms: {ms: N, reason: "<why>"}` |
+| A step may not freeze the app | an input command (`click`, `key`, `wheel`, `hover`, `mouseDown`/`mouseMoveHeld`/`mouseUp`, `keyDown`/`keyUp`, `drag`) whose answer takes over 400 ms, measured from sending it to the app's answer, before any `waitForIdle`; the failure names the step and the command. A `drag` command gets 40 ms more for each move, and the limit grows with the machine's load when it is about to fail (the larger of the 1-minute load average per core and a live reading of how long a short spin of the runner waits for a CPU; 1 on an idle machine), so a run beside builds does not fail for a busy machine | `max_step_ms: {ms: N, reason: "<why>"}` |
 | `feedVisual` fills no chain | a scenario that feeds a visual (also inside a `glide`) and checks an id or field naming `mute`, `bypass`, `note` or `voice` does not parse | none: check Mute, Bypass and notes in a scenario with a played note and no `feedVisual` |
 | The audio is back at the end | none: when a `feedVisual` detached the audio callback, the runner sends `audioPump {run: true}` after the last step (before `save_project`), so the end state is the app's | none |
 | A click reaches its component | a `click` or `mouseDown` whose point is under another window of the app (a pop-up, a picker): the screen frame's `windows` list, main window first and later ones on top, says which window a click at that point reaches; a window that holds the whole target is the target's own, and `tooltipWindow` lets the pointer through | `click_through_windows: "<reason>"` |
@@ -535,6 +540,22 @@ hands (the harness-mode-divergence bug kind). Each rule has an opt-out that stat
 Scenarios that broke a rule before it existed are listed in `Tools/ui-verify/known-realism-fails.txt` (`<scenario> <rule>
 <ticket> <reason>`, rule `stall`, `covered` or `reopen`): the run prints a note instead of failing. The file only
 shrinks. Guards: `Tools/ui-verify/tests/test_runner_realism.py`, `test_runner_reopen.py` and `test_real_window.py`.
+
+### A loaded machine
+
+A run beside builds and other runs answers late, shows the pop watch too few presented frames and leaves a glide's frames
+after its motion. None of that is the app's, so the runner reads the machine (`runner_load.py`: the larger of the 1-minute
+load average per core and `contention()`, the wall time of a short CPU spin over its CPU time, 1 when idle, at most 8) only
+when a check is about to fail, and then:
+
+- the stall limit and the redo-against-undo allowance grow by it;
+- an `expect` that ran out of `within_ms` waits `within_ms` times the reading in all;
+- a scenario that failed while the reading is 1.5 or more is run again on a fresh app, up to three runs (`runner_retry.py`),
+  and the output says so. A real pop, stall, missing fade or wrong state fails every run, so it still fails; a watch that was
+  blind on a busy machine sees the animation on the next run.
+
+An idle machine reads 1: every limit is as written, there is no retry, and a failure is final. Guard:
+`Tools/ui-verify/tests/test_runner_load.py`.
 
 ### Real window
 

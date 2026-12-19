@@ -41,4 +41,4 @@ The panel has two tiles, **Play as grains** and **Looped instrument**, each with
 
 ## Limits
 
-A swipe stays in one lane, and does not auto-scroll at the view edge (use the keys for a range outside the view). Take lanes do not travel with a duplicated track or a section: the composite clips do, as plain clips.
+A swipe stays in one lane, and does not auto-scroll at the view edge (use the keys for a range outside the view). Duplicating or pasting a track copies its takes and comp picks with it (one undo step, the audio files stay shared; take-set ids are per track, so the copy keeps them). A section does not carry them: stamping or duplicating a section copies the composite clips as plain clips, because takes belong to the track, not to a section's stored music.

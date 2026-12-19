@@ -445,7 +445,9 @@ TEST_F(AIChatComponentTest, PressingAChipSendsItsTextAsTheUsersMessage) {
     const auto before = f.rig.chat->getMessageCountForTesting();
     const auto calls = f.rig.provider->capabilityCalls.size();
     f.row().chip(1).onClick();
-    synth::test::flushMessageQueue();
+    // The send and its reply arrive over more than one message-queue hop; one flush can run before
+    // the reply on a slow runner, so wait for the state itself.
+    synth::test::waitUntil([&] { return f.rig.chat->getMessageCountForTesting() >= before + 2; });
     EXPECT_EQ(f.rig.chat->getMessageCountForTesting(), before + 2) << "the user's message and the reply";
     EXPECT_EQ(f.message(1), juce::String("Add a second voice"));
     EXPECT_EQ(f.rig.provider->capabilityCalls.size(), calls + 1);

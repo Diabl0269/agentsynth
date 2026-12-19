@@ -166,12 +166,23 @@ bool TimelineTransportBar::isMidiLearnBadgeMappedForTest(const juce::Component* 
     if (button == nullptr)
         return false;
     const auto found = midiLearnMappedBadges_.find(button->getGlyph());
-    return found != midiLearnMappedBadges_.end() && found->second;
+    return found != midiLearnMappedBadges_.end() && found->second.mapped;
 }
 
 // ============================================================================
 // Badges + armed outline (paint)
 // ============================================================================
+
+void TimelineTransportBar::setGlyphTooltip(juce::Button& button, const juce::String& baseTooltip) {
+    auto* glyphButton = dynamic_cast<GlyphButton*>(&button);
+    if (glyphButton == nullptr) {
+        button.setTooltip(baseTooltip);
+        return;
+    }
+    auto& state = midiLearnMappedBadges_[glyphButton->getGlyph()];
+    state.baseTooltip = baseTooltip;
+    button.setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(baseTooltip, state.label));
+}
 
 void TimelineTransportBar::refreshMidiLearnBadges() {
     if (!onQueryMidiMappingsForActions)
@@ -180,11 +191,19 @@ void TimelineTransportBar::refreshMidiLearnBadges() {
     bool changed = false;
     for (auto glyph : {GlyphButton::Glyph::PlayStop, GlyphButton::Glyph::Record, GlyphButton::Glyph::Loop,
                        GlyphButton::Glyph::Metronome}) {
-        const bool mapped = mappings.find(actionIdForGlyph(glyph)) != mappings.end();
+        const auto found = mappings.find(actionIdForGlyph(glyph));
+        const bool mapped = found != mappings.end();
+        const juce::String label = mapped ? found->second : juce::String();
         auto& cached = midiLearnMappedBadges_[glyph];
-        if (cached == mapped)
+        if (cached.mapped == mapped && cached.label == label)
             continue;
-        cached = mapped;
+        auto* button = glyphButtonForAction(actionIdForGlyph(glyph));
+        if (!cached.mapped && mapped && button != nullptr && cached.baseTooltip.isEmpty())
+            cached.baseTooltip = button->getTooltip(); // the text to go back to on Forget
+        cached.mapped = mapped;
+        cached.label = label;
+        if (button != nullptr)
+            button->setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(cached.baseTooltip, label));
         changed = true;
     }
     if (changed)
@@ -208,8 +227,8 @@ void TimelineTransportBar::paintMidiLearnOverlays(juce::Graphics& g) {
     const juce::Colour badgeColour = synth::theme::themeOf(*this).colors.midiMapped;
     const juce::Colour armedColour = synth::theme::themeOf(*this).colors.accent;
 
-    for (const auto& [glyph, mapped] : midiLearnMappedBadges_) {
-        if (!mapped)
+    for (const auto& [glyph, state] : midiLearnMappedBadges_) {
+        if (!state.mapped)
             continue;
         if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)))
             synth::ui::midilearn::paintMidiMappedBadge(g, button->getBounds(), badgeColour);

@@ -1,5 +1,5 @@
 // CutoffNoteSnapTests.cpp -- the Filter cutoff knob's Snap to notes: the snapping and steps of Notes and By key, the
-// "A3 220" readout, the knob menu's choices (Custom type only) and the choice saved in the card's view state.
+// "A2 220" readout, the knob menu's choices (Custom type only) and the choice saved in the card's view state.
 #include "Modules/CardViewState.h"
 #include "Modules/FilterModule.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
@@ -65,7 +65,7 @@ TEST(CutoffNoteSnap, StepsMoveOneNoteOrOneNoteOfTheKey) {
     EXPECT_NEAR(cutoffsnap::stepHz(220.0, -1, Mode::notes, std::nullopt), 207.65, 0.01);
     EXPECT_NEAR(cutoffsnap::stepHz(220.0, 1, Mode::key, kCMajor), 246.94, 0.01);
     EXPECT_NEAR(cutoffsnap::stepHz(261.63, -1, Mode::key, kCMajor), 246.94, 0.01) << "C4 down to B3";
-    EXPECT_EQ(cutoffsnap::readout(220.0), "A3 220");
+    EXPECT_EQ(cutoffsnap::readout(220.0), "A2 220");
 }
 
 TEST(CutoffNoteSnap, TheKnobDragsStepsAndReadsByNoteOnlyOnTheCustomType) {
@@ -73,7 +73,7 @@ TEST(CutoffNoteSnap, TheKnobDragsStepsAndReadsByNoteOnlyOnTheCustomType) {
     setCustomType(rig.filter, true);
     rig.setMode(Mode::notes);
     EXPECT_NEAR(rig.knob.snapValue(225.0, juce::Slider::absoluteDrag), 220.0, 1e-9);
-    EXPECT_EQ(rig.knob.getTextFromValue(220.0), "A3 220");
+    EXPECT_EQ(rig.knob.getTextFromValue(220.0), "A2 220");
     rig.knob.setValue(220.0, juce::dontSendNotification);
     EXPECT_TRUE(rig.knob.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
     EXPECT_NEAR(rig.knob.getValue(), 233.08, 0.01) << "Up is a semitone";
@@ -86,7 +86,7 @@ TEST(CutoffNoteSnap, TheKnobDragsStepsAndReadsByNoteOnlyOnTheCustomType) {
 
     setCustomType(rig.filter, false);
     EXPECT_DOUBLE_EQ(rig.knob.snapValue(225.0, juce::Slider::absoluteDrag), 225.0) << "other types stay free";
-    EXPECT_NE(rig.knob.getTextFromValue(220.0), "A3 220");
+    EXPECT_NE(rig.knob.getTextFromValue(220.0), "A2 220");
 }
 
 TEST(CutoffNoteSnap, TheKnobMenuOffersTheThreeChoicesOnTheCustomTypeAndRemembersThePick) {
@@ -131,15 +131,15 @@ TEST(CutoffNoteSnap, TheKnobMenuOffersTheThreeChoicesOnTheCustomTypeAndRemembers
 }
 
 TEST(CutoffNoteSnap, TheReadoutIsTheNoteAndTheWholeHertzAndFreeKeepsItsUnit) {
-    EXPECT_EQ(cutoffsnap::readout(466.16), "A#4 466");
-    EXPECT_EQ(cutoffsnap::readout(739.99), "F#5 740");
-    EXPECT_EQ(cutoffsnap::spokenReadout(220.0), "A3 220 hertz") << "a screen reader still hears the unit";
+    EXPECT_EQ(cutoffsnap::readout(466.16), "A#3 466");
+    EXPECT_EQ(cutoffsnap::readout(739.99), "F#4 740");
+    EXPECT_EQ(cutoffsnap::spokenReadout(220.0), "A2 220 hertz") << "a screen reader still hears the unit";
 
     KnobRig rig;
     setCustomType(rig.filter, true);
     rig.setMode(Mode::notes);
     ASSERT_TRUE(rig.knob.spokenHook);
-    EXPECT_EQ(*rig.knob.spokenHook(220.0), "A3 220 hertz");
+    EXPECT_EQ(*rig.knob.spokenHook(220.0), "A2 220 hertz");
     rig.setMode(Mode::free);
     EXPECT_FALSE(rig.knob.getTextFromValue(440.0).startsWith("A4")) << "Free keeps the parameter's own text";
     EXPECT_FALSE(rig.knob.spokenHook(440.0).has_value());
@@ -170,6 +170,6 @@ TEST(CutoffNoteSnap, TheReadoutOfEveryNoteFitsTheKnobsValueBoxWithoutTruncation)
         ++checked;
     }
     EXPECT_GE(checked, 120);
-    EXPECT_EQ(rig.knob.getTextFromValue(noteHz(16)), "E0 21") << "the lowest cutoff";
-    EXPECT_EQ(rig.knob.getTextFromValue(noteHz(135)), "D#10 19912") << "the highest cutoff";
+    EXPECT_EQ(rig.knob.getTextFromValue(noteHz(16)), "E-1 21") << "the lowest cutoff";
+    EXPECT_EQ(rig.knob.getTextFromValue(noteHz(135)), "D#9 19912") << "the highest cutoff";
 }

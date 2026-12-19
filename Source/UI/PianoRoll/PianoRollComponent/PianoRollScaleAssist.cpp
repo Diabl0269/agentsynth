@@ -10,6 +10,7 @@
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
+#include "Music/NoteNames.h"
 #include "Music/SongKey.h"
 #include "PianoRollInternal.h"
 #include "Timeline/FitToKey.h"
@@ -312,16 +313,14 @@ juce::String PianoRollComponent::keyLabelFor(int pitch, KeyLabelMode mode, int r
     if (pitch < 0 || pitch > 127)
         return {};
     const int pitchClass = ((pitch % 12) + 12) % 12;
-    const int octave = pitch / 12 - 1;
     // Below the readability floor, or in OctavesOnly, only the C rows get a label at all — the
     // pre-scale-feature behaviour.
     if (rowHeightPx < 9 || mode == KeyLabelMode::OctavesOnly) {
         if (pitchClass != 0)
             return {};
-        return "C" + juce::String(octave);
+        return synth::noteNameWithOctave(pitch);
     }
-    static const char* const kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    return juce::String(kNoteNames[pitchClass]) + juce::String(octave);
+    return synth::noteNameWithOctave(pitch);
 }
 
 juce::Rectangle<int> PianoRollComponent::gridRegion() const noexcept {

@@ -169,7 +169,8 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
                             model.colour, playedBeats > 0.0);
     auto shortcut = soloShortcutText ? soloShortcutText() : juce::String();
     if (shortcut.length() == 1)
-        shortcut = shortcut.toUpperCase(); // a bare letter reads as its key cap, "T"
+        shortcut = juce::String::charToString(
+            juce::CharacterFunctions::toUpperCase(shortcut[0])); // not-ui-text: one key cap letter, "T"
     auto make = makeSoundShortcutText ? makeSoundShortcutText() : juce::String();
     lane.header->setMakeSound(rowsOf(synth::TrackId{trackValue}).front() == key, "Make a sound from " + track.name,
                               "Make a sound" + (make.isNotEmpty() ? " (" + make + ")" : juce::String()));

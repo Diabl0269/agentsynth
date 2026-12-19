@@ -44,7 +44,7 @@ void appendMidiLearnMenuItems(juce::PopupMenu& menu, const MenuContent& content)
         return;
     }
 
-    menu.addItem(-1, "MIDI: " + content.mappingLabel, false, false); // disabled title row
+    menu.addItem(-1, midiMappingTooltipLine(content.mappingLabel), false, false); // disabled title row
 
     if (content.editAssignment)
         menu.addItem("Edit MIDI assignment...", content.editAssignment);
@@ -78,6 +78,15 @@ juce::Rectangle<int> midiMappedDotRect(juce::Rectangle<int> controlBounds) {
 void paintMidiMappedDot(juce::Graphics& g, juce::Rectangle<int> controlBounds, juce::Colour badgeColour) {
     g.setColour(badgeColour);
     g.fillEllipse(midiMappedDotRect(controlBounds).toFloat());
+}
+
+juce::String midiMappingTooltipLine(const juce::String& label) { return "MIDI: " + label; }
+
+juce::String tooltipWithMidiMapping(const juce::String& base, const juce::String& label) {
+    if (label.isEmpty())
+        return base;
+    const auto line = midiMappingTooltipLine(label);
+    return base.isNotEmpty() ? base + "\n" + line : line;
 }
 
 float midiLearnArmedOutlineAlpha(double elapsedMs) {

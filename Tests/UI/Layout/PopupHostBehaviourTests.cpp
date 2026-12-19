@@ -157,7 +157,7 @@ std::vector<ContentEntry> contentEntries() {
         {"StepGridRandomizePanel",
          [] {
              return std::make_unique<StepGridRandomizePanel>(synth::sequencer_ops::RandomizeSettings{},
-                                                             synth::MusicalScale{}, 3);
+                                                             synth::MusicalScale{});
          },
          nullptr},
         {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}); },

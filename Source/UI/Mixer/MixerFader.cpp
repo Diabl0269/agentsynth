@@ -8,6 +8,7 @@
 #include "MixerFaderTaper.h"
 #include "MixerValueField.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/MidiRemote/MidiLearnMenu.h"
 #include <cmath>
 
 namespace synth::ui {
@@ -154,8 +155,21 @@ juce::String MixerFader::defaultNudgeShortcutText() {
 // The keys nudge the focused channel by 1 dB; the same chord with Alt added nudges 0.1 dB.
 void MixerFader::setNudgeShortcutText(const juce::String& keys) {
     nudgeShortcutText_ = keys;
-    slider_.setTooltip(
-        formatShortcutHint("Channel level: drag to change (Shift for fine; Alt with the keys for 0.1 dB)", keys));
+    refreshTooltip();
+}
+
+void MixerFader::setMidiMappingLabel(const juce::String& label) {
+    if (label == midiMappingLabel_)
+        return;
+    midiMappingLabel_ = label;
+    refreshTooltip();
+}
+
+void MixerFader::refreshTooltip() {
+    slider_.setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(
+        formatShortcutHint("Channel level: drag to change (Shift for fine; Alt with the keys for 0.1 dB)",
+                           nudgeShortcutText_),
+        midiMappingLabel_));
 }
 
 void MixerFader::grabAccessibilityFocus() {

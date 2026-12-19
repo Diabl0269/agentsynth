@@ -51,24 +51,24 @@ TEST(PianoRollFocusedNoteTest, AltRightMovesTheFocusedNoteAndWhatIsSpoken) {
     FocusedNoteFixture f;
     f.roll.getSelectionForTest().setSelection({f.first});
     EXPECT_EQ(f.roll.getFocusedNote(), f.first);
-    EXPECT_EQ(spokenValue(f.roll), "C4, bar 1 beat 2, length 1/4, velocity 100");
+    EXPECT_EQ(spokenValue(f.roll), "C3, bar 1 beat 2, length 1/4, velocity 100");
 
     ASSERT_TRUE(f.roll.keyPressed(altArrow(juce::KeyPress::rightKey)));
     EXPECT_EQ(f.roll.getFocusedNote(), f.second);
-    EXPECT_EQ(spokenValue(f.roll), "E4, bar 2 beat 1, length 1/8, velocity 90");
+    EXPECT_EQ(spokenValue(f.roll), "E3, bar 2 beat 1, length 1/8, velocity 90");
 
     ASSERT_TRUE(f.roll.keyPressed(altArrow(juce::KeyPress::leftKey)));
     EXPECT_EQ(f.roll.getFocusedNote(), f.first);
-    EXPECT_EQ(spokenValue(f.roll), "C4, bar 1 beat 2, length 1/4, velocity 100");
+    EXPECT_EQ(spokenValue(f.roll), "C3, bar 1 beat 2, length 1/4, velocity 100");
 }
 
 TEST(PianoRollFocusedNoteTest, TheSpokenValueFollowsAnEditOfTheFocusedNote) {
     FocusedNoteFixture f;
     f.roll.getSelectionForTest().setSelection({f.first});
     ASSERT_TRUE(f.roll.keyPressed(juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0)));
-    EXPECT_EQ(spokenValue(f.roll), "C#4, bar 1 beat 2, length 1/4, velocity 100");
+    EXPECT_EQ(spokenValue(f.roll), "C#3, bar 1 beat 2, length 1/4, velocity 100");
     ASSERT_TRUE(f.roll.keyPressed(juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::noModifiers, 0)));
-    EXPECT_EQ(spokenValue(f.roll), "C#4, bar 1 beat 3, length 1/4, velocity 100") << "nudged one quarter";
+    EXPECT_EQ(spokenValue(f.roll), "C#3, bar 1 beat 3, length 1/4, velocity 100") << "nudged one quarter";
 }
 
 TEST(PianoRollFocusedNoteTest, WithNoNoteFocusedTheRollReadsClipNameAndNoteCount) {

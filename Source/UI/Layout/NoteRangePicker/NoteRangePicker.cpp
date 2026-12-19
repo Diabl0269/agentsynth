@@ -121,7 +121,7 @@ NoteRangePicker::NoteRangePicker()
 
 NoteRangePicker::~NoteRangePicker() = default;
 
-juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch, middleCOctave_); }
+juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch); }
 
 // ---- Positions ------------------------------------------------------------------------------------------
 
@@ -208,12 +208,6 @@ void NoteRangePicker::setScale(const MusicalScale* scale) {
         scale_.reset();
     else
         scale_ = *scale;
-    repaint();
-}
-
-void NoteRangePicker::setMiddleCOctave(int octave) {
-    middleCOctave_ = octave;
-    updateTitle();
     repaint();
 }
 

@@ -16,6 +16,13 @@ python3 Tools/ui-verify/examples/edge_scroll_drags.py  # each canvas drag held a
 Both take `--app <path to Agent Synth.app>`, `--out <dir>` and `--visible`. Each run starts its own app with `--automation 0`
 (a free port) and a fresh temporary settings directory, so it runs next to your own Agent Synth and next to other runs.
 
+## Loaded machines
+
+Many scenarios at once (`run-all.sh --jobs 8`, a nightly beside builds) answer slowly and show the pop watch too few frames.
+`runner_load.py` reads how contended the machine is (1 when idle) only when a check is about to fail: stall limits and
+`expect` waits grow by it, and a scenario that failed while the machine was loaded is run again, up to three runs. Nothing
+changes on an idle machine. Details: [`docs/development/test-mode.md`](../../docs/development/test-mode.md#a-loaded-machine).
+
 ## Idle CPU
 
 `idle_cpu.py` measures the % CPU Activity Monitor shows for an idle app (CPU seconds over a fixed window, repeated).
@@ -85,7 +92,7 @@ a recorded drag trembles and overshoots (`straight_drags: "<reason>"` turns it o
 to answer fails (`max_step_ms: {ms, reason}`), `feedVisual` cannot sit with a Mute, Bypass or note check, the audio is
 re-attached at the end and a click under another window of the app fails (`click_through_windows: "<reason>"`). A scenario with `save_project` reopens the saved project in a fresh app and repeats its last `expect`s there (`skip_reopen_check: "<reason>"`); a user's own project is copied first with `copyFixture: {name, from}`.
 
-The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?, max_chars?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
+The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?, expect_absent?, max_chars?, until_contains?, within_s?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `until_contains` repeats the call every 2 s until its reply holds that text (a tool error, or `within_s`, default 120, ends it): how a scenario waits for `get_ask_result` to say Done. The server may also list the two ask tools after the four patch tools. `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
 
 A few checks need a real, visible window (focus, CPU, keys the OS delivers). A scenario with `real_window: true` starts the
 app visible with motion on and sends its `key` and `type` steps to the app's pid through System Events. It runs only with

@@ -99,7 +99,16 @@ assignment's control already selected.
    top-right in the theme's MIDI colour (a new theme token, `midiMapped`, with a default in
    every built-in theme, chosen so it reads as "mapped" and stays visually distinct from the
    accent colour's "selected" meaning; `theming.md`). Hovering the badge tooltips the assignment,
-   e.g. *"MIDI: Knob 1 on Launchkey Mini MK3"*.
+   e.g. *"MIDI: Knob 1 on Launchkey Mini MK3"*. The line comes from one function,
+   `midilearn::midiMappingTooltipLine`. A module-card control appends it to its own text after a dash; a
+   transport button (Play/Stop, Record, Loop, Metronome) puts it on its own line under its own text
+   (`midilearn::tooltipWithMidiMapping`: *"Play / Stop"* then *"MIDI: Pad 1 on Launchkey Mini"*), and Forget MIDI
+   puts the plain text back. The transport bar keeps the label in its badge cache for this
+   (`Tools/ui-verify/scenarios/transport-midi-mapped-tooltip.yaml`). A mixer column's mapped controls (fader, pan,
+   mute, solo, each send's level and pan knob) and the master fader do the same: every owner of their tooltip text (the
+   stereo pan mode, mute by folder, the nudge-key hints) sets it through the column's one `setControlTooltip`, or
+   `MixerFader::setMidiMappingLabel` for the fader, so a rewrite never drops the line and Forget MIDI never leaves it
+   behind (`Tools/ui-verify/scenarios/mixer-midi-mapped-tooltip.yaml`).
 4. **Cancelled** (Esc, click elsewhere, timeout): pulse ends, status bar clears, nothing changes.
 
 Only one learn is armed at a time; arming another replaces it. A learn never blocks anything —

@@ -7,13 +7,14 @@ save_project: fro1856 macros bipolar keyboard
 steps:
   - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
   - wait: {}
-  - click: {id: "card:Macros Row > M3", instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - click: {id: "card:Macros Row > M3", x: 29, y: 12, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
   - wait: {}
   - expect: {id: "card:Macros Row > M3", hasFocus: true, within_ms: 2000}
   - glide: {name: shift-f10-menu, frames: 10, do: {key: {keys: shift+f10}}}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: shift-f10-menu}
-  # The keyboard opens the menu with its first item (Modulate) lit: three steps reach Bipolar.
+  # The keyboard opens the menu with its first item (Modulate) lit: four steps reach Bipolar (past Automate, MIDI Learn and Ask Synthy about this).
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
