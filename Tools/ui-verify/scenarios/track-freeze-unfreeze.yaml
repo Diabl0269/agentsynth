@@ -35,7 +35,7 @@ steps:
   - click: {id: timelineClipLaneArea, x: 60, y: 28, clicks: 2}
   - expect: {id: toastState, contains: {severity: "warning", message: "Unfreeze Oscillator 1 to edit it"}, within_ms: 1000}
   - mark: {check: 4, name: frozen-clip-refuses-edit-and-says-why}
-  - glide: {name: unfreeze-click, frames: 14, do: {click: {id: "timelineTrackHeader > trackFreezeButton"}}}
+  - click: {id: "timelineTrackHeader > trackFreezeButton"}
   - expect: {id: statusBar, contains: {message: "Unfroze Oscillator 1"}, within_ms: 3000}
   - wait: {}
   - mark: {check: 5, name: unfrozen-clip-live-again}
