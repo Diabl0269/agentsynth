@@ -179,6 +179,31 @@ TEST(AutomationHandWinsTest, ReleaseLingersThenGlidesBack) {
     EXPECT_NEAR(f.cutoffHz(), kLaneHz, 5.0);
 }
 
+// Regression test for FRO2884: a lane with no points plays its constant, so a knob turned against it used
+// to ease back to the old constant after release. The constant now follows the hand, in one undo step.
+TEST(AutomationHandWinsTest, AKnobTurnedAgainstAnEmptyLaneSticks) {
+    Fixture f;
+    ASSERT_TRUE(f.build(LaneRecordMode::Read));
+    ASSERT_TRUE(f.doc.removeBreakpoint(f.laneId, 0.0));
+    ASSERT_TRUE(f.doc.setLaneConstantValue(f.laneId, kLaneHz));
+    f.engine.publishTimeline(f.doc);
+    f.recorder.setHandLingerMs(0.0);
+    ASSERT_TRUE(f.driver->getTransport().play());
+    f.driver->renderBlocks(8);
+    ASSERT_NEAR(f.cutoffHz(), kLaneHz, 2.0);
+
+    f.cutoff()->beginChangeGesture();
+    f.setCutoffHz(5000.0);
+    f.cutoff()->endChangeGesture();
+    f.engine.publishTimeline(f.doc); // the app's timelineChanged hook
+    f.driver->renderBlocks(80);
+    EXPECT_NEAR(f.cutoffHz(), 5000.0, 50.0) << "the lane pulled the knob back";
+    EXPECT_NEAR(f.doc.getLane(f.laneId)->range.defaultValue, 5000.0, 50.0);
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_NEAR(f.doc.getLane(f.laneId)->range.defaultValue, kLaneHz, 1.0) << "one undo step";
+}
+
 // Off lanes still never write, hand or no hand (nothing to win), and a stopped transport is free.
 TEST(AutomationHandWinsTest, ReleaseWithTheLaneOffAndAStoppedTransportStayFree) {
     Fixture f;

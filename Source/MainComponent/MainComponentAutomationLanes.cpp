@@ -95,7 +95,7 @@ synth::LaneId MainComponent::addLaneForOption(const synth::ui::TrackHeaderHost::
     const auto bounds = synth::laneValueBoundsFor(resolved);
     range.minValue = static_cast<float>(bounds.minValue);
     range.maxValue = static_cast<float>(bounds.maxValue);
-    range.defaultValue = static_cast<float>(synth::laneDefaultValueFor(resolved));
+    range.defaultValue = static_cast<float>(synth::laneCurrentValueFor(resolved));
     return addLaneUndoable(option.nodeUuid, option.paramId, option.paramIndex, range, target);
 }
 
@@ -186,7 +186,7 @@ MainComponent::prepareLaneTarget(const synth::ui::TrackHeaderHost::AutomatablePa
     const auto bounds = synth::laneValueBoundsFor(resolved);
     target.range.minValue = static_cast<float>(bounds.minValue);
     target.range.maxValue = static_cast<float>(bounds.maxValue);
-    target.range.defaultValue = static_cast<float>(synth::laneDefaultValueFor(resolved));
+    target.range.defaultValue = static_cast<float>(synth::laneCurrentValueFor(resolved));
     return target;
 }
 
