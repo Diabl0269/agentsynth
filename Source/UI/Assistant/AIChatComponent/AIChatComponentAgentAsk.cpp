@@ -149,14 +149,16 @@ void AIChatComponent::AgentAsks::answered(std::optional<size_t> answer, const AI
         finish(State::failed, data.text.isNotEmpty() ? data.text : data.planPreviewLines.joinIntoString(" "));
         return;
     }
-    const auto lines = data.planPreviewLines.joinIntoString("; ");
+    auto lines = data.planPreviewLines.joinIntoString("; ").trim();
+    if (!lines.endsWithChar('.'))
+        lines << '.';
     const bool spent = chat.aiService.isCurrentProviderHosted();
     if (!chat.applyEditPlan(*answer)) {
         finish(State::failed, chat.messages.back().text);
         return;
     }
     chat.updateChatDisplay();
-    finish(State::done, "Applied to the project as one undo step: " + lines + ".", spent ? 1 : 0);
+    finish(State::done, "Applied to the project as one undo step: " + lines, spent ? 1 : 0);
 }
 
 void AIChatComponent::AgentAsks::failed(const juce::String& reason) {

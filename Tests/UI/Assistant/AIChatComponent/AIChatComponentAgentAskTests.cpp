@@ -83,6 +83,7 @@ TEST_F(AIChatComponentTest, AnAgentsEditPlanIsAppliedAsOneUndoStepAndMarkedAsThe
     EXPECT_EQ(result.state, State::done);
     EXPECT_TRUE(result.text.startsWith("Applied to the project as one undo step: Merges a patch")) << result.text;
     EXPECT_FALSE(result.text.contains("left.")) << "no account, so no use count";
+    EXPECT_TRUE(result.text.endsWithChar('.') && !result.text.contains("..")) << result.text;
     EXPECT_TRUE(hasTrackNamed(rig.doc, "Bass"));
     EXPECT_EQ(rig.provider->capabilityCalls, 1);
     EXPECT_EQ(rig.chat->getMessageTextForTesting(0), "a bass track with a wobbling filter");
