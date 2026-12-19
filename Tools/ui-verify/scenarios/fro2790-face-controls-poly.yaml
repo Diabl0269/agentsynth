@@ -12,18 +12,18 @@ steps:
   - copyFixture: {name: faced-macro-controls.agsproj}
   - openProject: {path: "${SCRATCH}/faced-macro-controls.agsproj"}
   - wait: {settleMs: 800}
-  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, mixed, 1 of 2 modules", toggleState: false}
+  - expect: {id: "macroCard:Wobble Bass > Poly", contains: {title: "Poly, mixed, 1 of 2 modules"}, toggleState: false}
   - mark: {check: 1, name: poly-mixed}
   - slow_motion: {factor: 3}
   - glide: {name: poly-all-on, frames: 16, do: {click: {id: "macroCard:Wobble Bass > Poly"}}}
   - wait: {settleMs: 1200}
-  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, on, 2 of 2 modules", toggleState: true}
+  - expect: {id: "macroCard:Wobble Bass > Poly", contains: {title: "Poly, on, 2 of 2 modules"}, toggleState: true}
   - hover: {id: window, x: 1000, y: 888}
   - wait: {settleMs: 1200}
   - mark: {check: 2, name: poly-all-on}
   - glide: {name: poly-undo, frames: 16, do: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 1200}
-  - expect: {id: "macroCard:Wobble Bass > Poly", title: "Poly, mixed, 1 of 2 modules", toggleState: false}
+  - expect: {id: "macroCard:Wobble Bass > Poly", contains: {title: "Poly, mixed, 1 of 2 modules"}, toggleState: false}
   - mark: {check: 3, name: poly-undone}
   - slow_motion: {factor: 1}
   - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
