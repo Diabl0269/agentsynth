@@ -11,6 +11,7 @@
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "Modules/LFOModule.h"
 #include "Modules/Lfo/LfoCustomWave.h"
+#include "Music/NoteNames.h"
 #include "Music/SongKey.h"
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Layout/PopupHost.h"
@@ -102,6 +103,14 @@ float responseAtHz(const std::vector<float>& db, double hz) {
 }
 
 } // namespace
+
+TEST(ShapeWindowPitchGrid, NamesFollowTheSharedNoteNamesWithMiddleCAsC3) {
+    // Part of the note-name guard in NoteNamesTests.cpp: the shape editor key strip, pitch grid and
+    // cutoff readout all name notes through this function.
+    EXPECT_EQ(synth::ui::pitchgrid::noteName(60), "C3");
+    for (int pitch = 0; pitch < 128; ++pitch)
+        EXPECT_EQ(synth::ui::pitchgrid::noteName(pitch), synth::noteNameWithOctave(pitch)) << pitch;
+}
 
 TEST(ShapeWindowPitchGrid, NotesLinesSitOnEveryEqualTemperedNoteAndTheCsAreNamedLandmarks) {
     const auto grid = pitchgrid::gridFor(choiceOf(pitchgrid::Kind::notes), {});

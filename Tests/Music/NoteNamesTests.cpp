@@ -6,7 +6,6 @@
 #include "Modules/Sampler/SamplerRegionEdit.h"
 #include "Music/NoteNames.h"
 #include "TestPaths.h"
-#include "UI/ModuleViews/ShapeEditor/PitchGrid.h"
 #include "UI/ModuleViews/StepGrid/StepGridModel.h"
 #include "UI/PianoRoll/NoteAccessibilityText.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
@@ -22,7 +21,6 @@ TEST(NoteNames, MiddleCIsC3OnEveryNoteNameSurface) {
     EXPECT_EQ(synth::ui::stepgrid::noteName(kMiddleC), "C3");
     EXPECT_EQ(synth::drums::noteName(kMiddleC), "C3");
     EXPECT_EQ(synth::sampler::keyName(kMiddleC), "C3");
-    EXPECT_EQ(synth::ui::pitchgrid::noteName(kMiddleC), "C3") << "shape editor pitch grid, key strip, cutoff readout";
     EXPECT_EQ(synth::ui::describeNotePitch(kMiddleC), "C3") << "piano roll screen-reader text";
     using Mode = synth::ui::PianoRollComponent::KeyLabelMode;
     EXPECT_EQ(synth::ui::PianoRollComponent::keyLabelFor(kMiddleC, Mode::AllNotes, 12), "C3");
@@ -34,7 +32,6 @@ TEST(NoteNames, MiddleCIsC3OnEveryNoteNameSurface) {
         EXPECT_EQ(synth::ui::stepgrid::noteName(pitch), expected) << pitch;
         EXPECT_EQ(synth::drums::noteName(pitch), expected) << pitch;
         EXPECT_EQ(synth::sampler::keyName(pitch), expected) << pitch;
-        EXPECT_EQ(synth::ui::pitchgrid::noteName(pitch), expected) << pitch;
         EXPECT_EQ(synth::ui::describeNotePitch(pitch), expected) << pitch;
         const auto label = synth::ui::PianoRollComponent::keyLabelFor(pitch, Mode::AllNotes, 12);
         EXPECT_EQ(label, expected) << pitch;
