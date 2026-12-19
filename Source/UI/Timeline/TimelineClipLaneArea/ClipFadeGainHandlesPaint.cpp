@@ -1,12 +1,13 @@
 // ClipFadeGainHandlesPaint.cpp
 //
-// How the fades, the clip volume line and the fade handles are drawn on an audio clip. The fade is drawn with the
-// linear ramp the audio engine plays (and, where two clips overlap, the crossfade the snapshot builds from the same
-// synth::crossfadedFades), so the picture and the sound read the same numbers.
+// How the fades, the clip volume line, the fade handles and the curve dots are drawn on an audio clip. The fade is
+// drawn with synth::fadeCurveGain, the curve the audio engine plays (and, where two clips overlap, the crossfade the
+// snapshot builds by the same synth::raisedFades rule), so the picture and the sound read the same numbers.
 
 #include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneArea.h"
 
+#include "Timeline/FadeCurve.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
@@ -46,14 +47,16 @@ void ClipFadeGainHandles::syncAnchors() {
     const auto gainAnchor =
         rects.shown ? juce::Rectangle<int>(size_, kGainHitHeight).withCentre({rects.gain.getCentreX(), rects.gainLineY})
                     : juce::Rectangle<int>();
-    const juce::Rectangle<int>* targets[] = {&rects.fadeIn, &rects.fadeOut, &gainAnchor};
+    const juce::Rectangle<int>* targets[] = {&rects.fadeIn, &rects.fadeOut, &gainAnchor, &rects.curveIn,
+                                             &rects.curveOut};
     for (std::size_t i = 0; i < anchors_.size(); ++i) {
         if (anchors_[i] == nullptr)
             continue;
+        const bool visible = rects.shown && !targets[i]->isEmpty(); // a curve dot shows only on a long enough fade
         if (anchors_[i]->getBounds() != *targets[i])
             anchors_[i]->setBounds(*targets[i]);
-        if (anchors_[i]->isVisible() != rects.shown)
-            anchors_[i]->setVisible(rects.shown);
+        if (anchors_[i]->isVisible() != visible)
+            anchors_[i]->setVisible(visible);
     }
 }
 
@@ -85,26 +88,48 @@ void ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip
 }
 
 namespace {
-// A fade's shade and line: silent (bottom) at `silentX`, full (top) at `fullX`. Only the part inside `shown` is built,
-// worked out in double, so a long fade on a clip zoomed to single samples stays exact.
-void paintFadeRamp(juce::Graphics& g, juce::Rectangle<int> shown, double silentX, double fullX) {
+constexpr double kCurveSegmentPx = 3.0; // a bent fade is drawn as straight pieces this long
+
+// A fade's shade and line: silent (bottom) at `silentX`, full (top) at `fullX`, bent by `curve` with
+// synth::fadeCurveGain, the function playback uses. Only the part inside `shown` is built, worked out in double, so a
+// long fade on a clip zoomed to single samples stays exact; a straight fade is one line, as it always was.
+void paintFadeRamp(juce::Graphics& g, juce::Rectangle<int> shown, double silentX, double fullX, double curve) {
     const double left = std::max(std::min(silentX, fullX), (double)shown.getX());
     const double right = std::min(std::max(silentX, fullX), (double)shown.getRight());
     if (right <= left)
         return;
     const double top = shown.getY();
     const double bottom = shown.getBottom();
-    const auto yAt = [&](double x) { return (float)(bottom - (x - silentX) / (fullX - silentX) * (bottom - top)); };
-    juce::Path shade;
-    shade.startNewSubPath((float)left, (float)top);
+    const auto yAt = [&](double x) {
+        return (float)(bottom - synth::fadeCurveGain((x - silentX) / (fullX - silentX), curve) * (bottom - top));
+    };
+    const int pieces = curve == 0.0 ? 1 : std::max(1, (int)std::ceil((right - left) / kCurveSegmentPx));
+    juce::Path line;
+    line.startNewSubPath((float)left, yAt(left));
+    for (int i = 1; i <= pieces; ++i) {
+        const double x = left + (right - left) * (double)i / (double)pieces;
+        line.lineTo((float)x, yAt(x));
+    }
+    juce::Path shade(line);
     shade.lineTo((float)right, (float)top);
-    shade.lineTo((float)right, yAt(right));
-    shade.lineTo((float)left, yAt(left));
+    shade.lineTo((float)left, (float)top);
     shade.closeSubPath();
     g.setColour(juce::Colours::black.withAlpha(kShadeAlpha));
     g.fillPath(shade);
     g.setColour(juce::Colours::white.withAlpha(kFadeLineAlpha));
-    g.drawLine((float)left, yAt(left), (float)right, yAt(right), 1.2f);
+    g.strokePath(line, juce::PathStrokeType(1.2f));
+}
+
+// A curve dot: the handles' dark fill and accent ring, round; brighter while it is held.
+void paintCurveDot(juce::Graphics& g, juce::Rectangle<int> dot, juce::Colour ring, bool held) {
+    if (dot.isEmpty() || !dot.intersects(g.getClipBounds()))
+        return;
+    const auto r = dot.toFloat();
+    g.setColour(juce::Colours::black.withAlpha(0.55f));
+    g.fillEllipse(r);
+    g.setColour(held ? ring.brighter(0.3f) : ring);
+    g.drawEllipse(r.reduced(0.6f), 1.2f);
+    g.fillEllipse(r.withSizeKeepingCentre(r.getWidth() * 0.3f, r.getHeight() * 0.3f));
 }
 } // namespace
 
@@ -114,17 +139,17 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         return; // a frozen track's clips show no handles
     const auto values = valuesFor(clip);
     const double ppb = host_.pixelsPerBeat();
-    // What plays: the clip's own fade, raised where a crossfade meets it.
-    double fadeIn = values.fadeInBeats;
-    double fadeOut = values.fadeOutBeats;
+    // What plays: the clip's own fade, raised where a crossfade meets it (the crossfaded side plays straight).
+    auto played =
+        synth::CrossfadeFades{values.fadeInBeats, values.fadeOutBeats, values.fadeInCurve, values.fadeOutCurve};
     const auto index = (std::size_t)(&clip - track.clips.data());
     if (index < track.clips.size()) {
         const auto& cross = crossfadeOf(track);
-        if (index < cross.size()) {
-            fadeIn = std::max(fadeIn, cross[index].fadeInBeats);
-            fadeOut = std::max(fadeOut, cross[index].fadeOutBeats);
-        }
+        if (index < cross.size())
+            played = synth::raisedFades(played, cross[index].fadeInBeats, cross[index].fadeOutBeats);
     }
+    const double fadeIn = played.fadeInBeats;
+    const double fadeOut = played.fadeOutBeats;
 
     {
         const auto body = clipRect.reduced(1);
@@ -134,9 +159,9 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         g.reduceClipRegion(body);
         const auto shown = paintableRect(body, g.getClipBounds());
         if (inWidth >= 1.0)
-            paintFadeRamp(g, shown, (double)body.getX(), (double)body.getX() + inWidth);
+            paintFadeRamp(g, shown, (double)body.getX(), (double)body.getX() + inWidth, played.fadeInCurve);
         if (outWidth >= 1.0)
-            paintFadeRamp(g, shown, (double)body.getRight(), (double)body.getRight() - outWidth);
+            paintFadeRamp(g, shown, (double)body.getRight(), (double)body.getRight() - outWidth, played.fadeOutCurve);
     }
 
     const auto rects = rectsFor(clip, clipRect);
@@ -159,6 +184,9 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
             else
                 g.drawLine(glyph.getX(), glyph.getY(), glyph.getRight(), glyph.getBottom(), 1.2f);
         }
+        const bool held = active_ != Handle::None && clip.id == clip_;
+        paintCurveDot(g, rects.curveIn, bright, held && active_ == Handle::CurveIn);
+        paintCurveDot(g, rects.curveOut, bright, held && active_ == Handle::CurveOut);
     }
 
     if (active_ != Handle::None && clip.id == clip_ && rects.shown)
@@ -190,7 +218,7 @@ void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> c
     const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, text)) + 8;
     const int height = (int)fontHeight + 4;
     juce::Rectangle<int> pill;
-    if (active_ == Handle::Gain) {
+    if (active_ == Handle::Gain || isCurve(active_)) {
         const int gap = 14; // clear of the cursor
         const bool fitsRight = pointer_.x + gap + width <= clipRect.getRight() - 2;
         pill = juce::Rectangle<int>(width, height)

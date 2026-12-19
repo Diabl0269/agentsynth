@@ -5,6 +5,8 @@ target_sources(AppUI PRIVATE
     Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.cpp
     Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandlesPaint.cpp
     Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandlesGlide.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandlesCurve.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandlesPreview.cpp
     Source/UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandlesGlideState.h
 )
 include(cmake/AudioClipEditorSources.cmake) # the audio clip editor, which draws the same handles larger

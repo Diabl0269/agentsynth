@@ -600,6 +600,8 @@ void TimelineClipLaneArea::mouseDoubleClick(const juce::MouseEvent& e) {
     // roll or a file chooser.
     if (activeTool_ != EditTool::Select)
         return;
+    if (handles_->doubleClick(e))
+        return; // a curve dot straightens its fade; the clip under it does not open
 
     if (auto hit = hitTestClip(e.getPosition())) {
         if (doc_ != nullptr && TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, hit->id))

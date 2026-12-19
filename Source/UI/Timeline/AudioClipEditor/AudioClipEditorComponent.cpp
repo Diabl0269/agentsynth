@@ -68,7 +68,8 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
     // The same handles as the lane, larger, with anchors of their own: the lane's stay in the hidden lane.
     handles_ = std::make_unique<ClipFadeGainHandles>(
         static_cast<ClipFadeGainHandles::Host&>(*this), kHandleSize,
-        std::array<const char*, 3>{"audioEditorHandleFadeIn", "audioEditorHandleFadeOut", "audioEditorHandleGain"});
+        std::array<const char*, 5>{"audioEditorHandleFadeIn", "audioEditorHandleFadeOut", "audioEditorHandleGain",
+                                   "audioEditorHandleCurveIn", "audioEditorHandleCurveOut"});
     handles_->addAnchors();
 
     tabWalk_->setShortcuts([this] { return lane_.getShortcutManager(); });
@@ -219,6 +220,8 @@ void AudioClipEditorComponent::mouseUp(const juce::MouseEvent&) {
     if (handles_->isDragging())
         handles_->release();
 }
+
+void AudioClipEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) { handles_->doubleClick(e); }
 
 void AudioClipEditorComponent::mouseMove(const juce::MouseEvent& e) {
     if (!handles_->setCursorAt(e.getPosition()))

@@ -222,4 +222,52 @@ struct CcLane {
     bool operator==(const CcLane&) const = default;
 };
 
+// One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
+// so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
+// doc-assigned handle — never reused, and it survives a toVar/fromVar round trip the
+// same way Track/Clip/Lane ids do.
+struct MidiNote {
+    NoteId id;
+    double startBeat = 0.0;
+    double lengthBeats = 1.0;
+    int pitch = 60;
+    int velocity = 100;
+    int channel = 1;
+
+    // Skipped when the clip is flattened; keeps its id and fields. Additive: absent in a file loads as false.
+    bool muted = false;
+
+    // Per-hit drum settings, named and ranged like the Poly Sequencer's step settings. Applied only when the
+    // snapshot is built (and by Track In), never written into the notes' timing. Additive; each is saved only
+    // when not its default.
+    static constexpr bool isValidChance(int chance) noexcept { return chance >= 0 && chance <= 100; }
+    static constexpr bool isValidRepeat(int repeat) noexcept { return repeat >= 1 && repeat <= 8; }
+    static constexpr bool isValidNudge(double nudge) noexcept { return nudge >= -0.5 && nudge <= 0.5; }
+    static constexpr bool isValidCondition(int hit, int of) noexcept {
+        return of >= 1 && of <= 8 && hit >= 1 && hit <= of;
+    }
+    int chance = 100;   // percent chance the hit plays, rolled per pass
+    int repeat = 1;     // hits spread evenly over one grid step (a roll / ratchet)
+    bool flam = false;  // a softer grace hit just before the hit
+    double nudge = 0.0; // of the clip's grid step; negative = early
+    int condHit = 1;    // plays on pass condHit of every condOf passes; 1/1 = always
+    int condOf = 1;
+};
+
+// The live values of a clip's fades, fade curves and gain while a handle is dragged. TimelineDoc holds at most one;
+// TimelineSnapshot::buildFrom plays it in place of the stored values. Never saved, undone or revisioned.
+struct ClipMixPreview {
+    ClipId clip;
+    double fadeInBeats = 0.0;
+    double fadeOutBeats = 0.0;
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
+    double gainDb = 0.0;
+
+    bool operator==(const ClipMixPreview& o) const noexcept {
+        return clip == o.clip && fadeInBeats == o.fadeInBeats && fadeOutBeats == o.fadeOutBeats &&
+               fadeInCurve == o.fadeInCurve && fadeOutCurve == o.fadeOutCurve && gainDb == o.gainDb;
+    }
+};
+
 } // namespace synth

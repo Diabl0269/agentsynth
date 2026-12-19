@@ -191,7 +191,7 @@ TEST(ClipFadeGainHandles, TheVolumeLineSitsHigherTheLouderTheClipAndTheRangeIsWi
     EXPECT_EQ(ClipFadeGainHandles::gainText(-96.0), "-96.0 dB");
 }
 
-TEST(ClipFadeGainHandles, ShiftMakesAGainDragAFineOneAndOtherHandlesRefuseShift) {
+TEST(ClipFadeGainHandles, ShiftMakesAGainDragAFineOne) {
     EXPECT_DOUBLE_EQ(ClipFadeGainHandles::gainDragStepPx(40.0, false), 40.0);
     EXPECT_DOUBLE_EQ(ClipFadeGainHandles::gainDragStepPx(40.0, true), 40.0 * ClipFadeGainHandles::kFineDragFactor);
 
@@ -208,12 +208,6 @@ TEST(ClipFadeGainHandles, ShiftMakesAGainDragAFineOneAndOtherHandlesRefuseShift)
     bed.lane.mouseDrag(leftDrag(bed.lane, further, from));
     EXPECT_NEAR(bed.handles().getPreviewForTest().gainDb, 2.0, 1e-9);
     bed.lane.cancelDrag();
-
-    // A Shift press on a fade handle is not a drag.
-    const auto fade = bed.centreOfHandle(Handle::FadeIn);
-    bed.lane.mouseDown(leftClick(bed.lane, fade, kShift));
-    EXPECT_NE(bed.handles().getActiveHandleForTest(), Handle::FadeIn);
-    bed.lane.mouseUp(leftClick(bed.lane, fade, kShift));
 }
 
 // Regression test for FRO2913: an undo or redo of a fade or gain change glides the drawn values instead of jumping.

@@ -370,9 +370,15 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 // assetRef on a MIDI clip.
                 if (clip.assetRef.getNumBytesAsUTF8() < (std::size_t)kMaxAssetRefBytes)
                     copyFixedString(clipInfo.assetRef, clip.assetRef, (std::size_t)kMaxAssetRefBytes);
-                clipInfo.gainLinear = gainFromDecibels(clip.gainDb);
-                clipInfo.fadeInBeats = clip.fadeInBeats;
-                clipInfo.fadeOutBeats = clip.fadeOutBeats;
+                // A drag's live values (TimelineDoc::setClipMixPreview) play in place of the stored ones, so the
+                // drag is heard before its release commits them; the crossfade below then sees the previewed fades.
+                const auto& preview = doc.getClipMixPreview();
+                const bool previewed = preview.has_value() && preview->clip == clip.id;
+                clipInfo.gainLinear = gainFromDecibels(previewed ? preview->gainDb : clip.gainDb);
+                clipInfo.fadeInBeats = previewed ? preview->fadeInBeats : clip.fadeInBeats;
+                clipInfo.fadeOutBeats = previewed ? preview->fadeOutBeats : clip.fadeOutBeats;
+                clipInfo.fadeInCurve = previewed ? preview->fadeInCurve : clip.fadeInCurve;
+                clipInfo.fadeOutCurve = previewed ? preview->fadeOutCurve : clip.fadeOutCurve;
                 clipInfo.sourceStartSeconds = clip.sourceStartSeconds;
                 clipInfo.sourceBpm = clip.sourceBpm;
                 snapshot->audioClips.push_back(clipInfo);
@@ -385,12 +391,14 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
             std::vector<CrossfadeFades> own;
             for (auto it = runStart; it != snapshot->audioClips.end(); ++it) {
                 spans.push_back({it->startBeat, it->lengthBeats, it->assetRef[0] != '\0'});
-                own.push_back({it->fadeInBeats, it->fadeOutBeats});
+                own.push_back({it->fadeInBeats, it->fadeOutBeats, it->fadeInCurve, it->fadeOutCurve});
             }
             const auto effective = crossfadedFades(spans, own);
             for (std::size_t i = 0; i < effective.size(); ++i) {
                 (runStart + (std::ptrdiff_t)i)->fadeInBeats = effective[i].fadeInBeats;
                 (runStart + (std::ptrdiff_t)i)->fadeOutBeats = effective[i].fadeOutBeats;
+                (runStart + (std::ptrdiff_t)i)->fadeInCurve = effective[i].fadeInCurve;
+                (runStart + (std::ptrdiff_t)i)->fadeOutCurve = effective[i].fadeOutCurve;
             }
         }
 

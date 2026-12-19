@@ -8,7 +8,8 @@
 // The rule (a partial overlap only): an earlier clip `e` and a later clip `l` with e.start < l.start < e.end < l.end.
 // The overlap is [l.start, e.end); `l` fades in over it and `e` fades out over it, both linear, so the two gains sum to
 // one all the way through. A clip that lies wholly inside another, or starts at the same beat, has no meeting edge and
-// gets no crossfade (it just sums, as overlapping clips always did). A longer stored fade is kept.
+// gets no crossfade (it just sums, as overlapping clips always did). A longer stored fade is kept, with its own curve;
+// where the crossfade wins, that side plays straight (curve 0), so the two gains still sum to one.
 #pragma once
 
 #include <algorithm>
@@ -26,6 +27,8 @@ struct CrossfadeSpan {
 struct CrossfadeFades {
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
+    double fadeInCurve = 0.0; // synth::fadeCurveGain's curve, -1..1; 0 = straight
+    double fadeOutCurve = 0.0;
 };
 
 // The length of the crossfade between `earlier` and `later`, or 0 when they do not meet in a partial overlap.
@@ -37,6 +40,21 @@ inline double crossfadeOverlapBeats(const CrossfadeSpan& earlier, const Crossfad
     if (!(earlier.startBeat < later.startBeat) || !(later.startBeat < earlierEnd) || !(earlierEnd < laterEnd))
         return 0.0;
     return earlierEnd - later.startBeat;
+}
+
+// A clip's `own` fades raised to a crossfade of `inBeats` / `outBeats`: where the crossfade is longer it wins and plays
+// straight; a longer own fade keeps its length and curve. The painter calls this with a drag's values, the snapshot
+// (through crossfadedFades) with the stored or previewed ones, so both read the same rule.
+inline CrossfadeFades raisedFades(CrossfadeFades own, double inBeats, double outBeats) noexcept {
+    if (inBeats > own.fadeInBeats) {
+        own.fadeInBeats = inBeats;
+        own.fadeInCurve = 0.0;
+    }
+    if (outBeats > own.fadeOutBeats) {
+        own.fadeOutBeats = outBeats;
+        own.fadeOutCurve = 0.0;
+    }
+    return own;
 }
 
 // The effective fades of every clip of one track: its own `own` fades, raised by each crossfade it takes part in.
@@ -52,8 +70,8 @@ inline std::vector<CrossfadeFades> crossfadedFades(const std::vector<CrossfadeSp
             const double overlap = crossfadeOverlapBeats(spans[i], spans[j]);
             if (overlap <= 0.0)
                 continue;
-            out[i].fadeOutBeats = std::max(out[i].fadeOutBeats, overlap);
-            out[j].fadeInBeats = std::max(out[j].fadeInBeats, overlap);
+            out[i] = raisedFades(out[i], 0.0, overlap);
+            out[j] = raisedFades(out[j], overlap, 0.0);
         }
     return out;
 }

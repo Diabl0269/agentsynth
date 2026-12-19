@@ -78,6 +78,7 @@ public:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void focusGained(FocusChangeType cause) override;
@@ -100,6 +101,7 @@ private:
     AppUndoManager* undoManager() const override;
     double pixelsPerBeat() const override { return view_.pixelsPerBeat; }
     double snappedBeatAtX(int x) const override;
+    double beatAtX(double x) const override { return view_.xToBeat(x - kGutter); }
     std::vector<synth::ClipId> clipsWithHandles() const override;
     juce::Rectangle<int> clipRect(synth::ClipId id) const override;
     synth::ClipId keyTarget() const override { return clipId_; }

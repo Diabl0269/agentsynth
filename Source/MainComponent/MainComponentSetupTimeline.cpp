@@ -413,6 +413,11 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
             arm = settings->getBoolValue("timelineLoopSelectionArms", true);
         transport.setLoop(startBeat, endBeat, arm || transport.getPositionSnapshot().looping);
     };
+    // A clip handle drag's live values (TimelineDoc::setClipMixPreview) reach the audio thread through the same
+    // publish as every doc change (snapshot first, bindings second), so the drag is heard while it moves. Not
+    // timelineChanged: the preview is not a document change, so the recorder's bindings, the mixer colours and the
+    // dirty state have nothing to do.
+    timelineDoc.onMixPreviewChanged = [this] { audioEngine.publishTimeline(timelineDoc); };
     // BEFORE the first publish below — publishTimeline() syncs the clip streamer, and it can
     // only resolve an asset ref once it knows the roots.
     refreshAssetRoots();

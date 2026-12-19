@@ -2,6 +2,7 @@
 
 #include "AutomationBinding.h"
 #include "AutomationKernel.h"
+#include "FadeCurve.h"
 #include "TimelineValidatorSections.h"
 #include <cmath>
 #include <cstdint>
@@ -146,10 +147,10 @@ constexpr std::initializer_list<const char*> kTrackKeys = {
     "id",          "kind",        "name",          "colourArgb",       "muted",      "soloed",  "armed", "heightScale",
     "bindingUuid", "midiInputId", "midiInputName", "midiInputChannel", "audioInput", "monitor", "clips", "lanes"};
 constexpr std::initializer_list<const char*> kClipKeys = {
-    "id",          "name",   "linkGroup",    "startBeat",    "lengthBeats",        "muted",
-    "assetRef",    "gainDb", "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",
-    "stepsPerBar", "swing",  "humanise",     "drumStyle",    "drumRows",           "mutedPitches",
-    "soloPitches", "scale",  "scaleVisible", "noteRange",    "stretchOrigin",      "notes"};
+    "id",        "name",          "linkGroup",    "startBeat",          "lengthBeats", "muted",       "assetRef",
+    "gainDb",    "fadeInBeats",   "fadeOutBeats", "sourceStartSeconds", "sourceBpm",   "stepsPerBar", "swing",
+    "humanise",  "drumStyle",     "drumRows",     "mutedPitches",       "soloPitches", "scale",       "scaleVisible",
+    "noteRange", "stretchOrigin", "notes",        "fadeInCurve",        "fadeOutCurve"};
 constexpr std::initializer_list<const char*> kNoteKeys = {"id",       "startBeat", "lengthBeats", "pitch",
                                                           "velocity", "channel",   "muted",       "chance",
                                                           "repeat",   "flam",      "nudge",       "condition"};
@@ -301,6 +302,14 @@ TimelineValidationResult validateClip(const juce::var& clipVar, const juce::Stri
                                                 " has a fade length that is not a finite number of beats "
                                                 "between " +
                                                 beatRangeText() + ".");
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
+    if (!readOptionalDouble(cObj->getProperty("fadeInCurve"), fadeInCurve) ||
+        !readOptionalDouble(cObj->getProperty("fadeOutCurve"), fadeOutCurve) || !isValidFadeCurve(fadeInCurve) ||
+        !isValidFadeCurve(fadeOutCurve))
+        return fail(Error::MalformedRoot,
+                    clipText +
+                        " has a fade curve (\"fadeInCurve\" or \"fadeOutCurve\") that is not a number from -1 to 1.");
 
     const juce::Array<juce::var>* noteList = nullptr;
     if (!readOptionalArray(cObj->getProperty("notes"), noteList))

@@ -1,12 +1,12 @@
 // ClipFadeGainHandles.h
 //
 // What an audio clip shows while it is selected: two square handles for the fades (fade in top left, fade out top
-// right) and the clip volume line, a thin horizontal line across the whole clip that is dragged up or down from any
-// point along it, its height showing the clip gain. A drag keeps its values here, apart from the document: the lane
-// paints the clip from them (the fade shading, the volume line, the waveform height) and the release commits exactly
-// them through the doc's own
-// setClipFades and setClipGainDb as ONE undo step, so what the drag shows is what plays. Esc abandons it. The fade is
-// the linear one the audio engine plays; there is no curve field.
+// right), a round dot on each fade's slope that bends it (its curve), and the clip volume line, a thin horizontal line
+// across the whole clip that is dragged up or down from any point along it, its height showing the clip gain. A drag
+// keeps its values here, apart from the document: the lane paints the clip from them, the doc's mix preview plays
+// them (TimelineDoc::setClipMixPreview, so the drag is heard while it moves) and the release commits exactly them as
+// ONE undo step, so what the drag shows is what plays. Esc abandons it and puts the old sound back. The fade's shape is
+// synth::fadeCurveGain, the same function the audio engine plays.
 //
 // Two surfaces show them: the clip lane (every selected audio clip; its adapter, LaneHost, is a friend of the lane so
 // the lane's header stays small) and the audio clip editor (the open clip, larger). Each answers the Host questions
@@ -30,15 +30,16 @@ class TimelineClipLaneArea;
 
 class ClipFadeGainHandles {
 public:
-    enum class Handle { None, FadeIn, FadeOut, Gain };
+    enum class Handle { None, FadeIn, FadeOut, Gain, CurveIn, CurveOut };
 
     struct Values {
         double fadeInBeats = 0.0;
         double fadeOutBeats = 0.0;
         double gainDb = 0.0;
-        bool operator==(const Values& o) const noexcept {
-            return fadeInBeats == o.fadeInBeats && fadeOutBeats == o.fadeOutBeats && gainDb == o.gainDb;
-        }
+        double fadeInCurve = 0.0; // -1..1, 0 = straight
+        double fadeOutCurve = 0.0;
+        bool operator==(const Values& o) const noexcept = default;
+        static Values of(const synth::Clip& clip) noexcept;
     };
 
     // The clip gain range the line can reach, and its resolution. Playback accepts any dB (it is silent at -100 and
@@ -53,11 +54,17 @@ public:
     static constexpr int kGainHitHeight = 16;  // the volume line's grab band, centred on the line
     static constexpr int kGainBandHeight = 12; // the faint accent band drawn behind the line
     static constexpr int kGainLineThickness = 2;
+    static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
+    static constexpr double kCurveStep = 0.01;
+    static constexpr double kKeyCurveStep = 0.1;
+    static constexpr int kMinCurveDotFadePx = 30; // a fade narrower than this shows no dot (it would crowd the handle)
+    static constexpr double kPreviewIntervalMs = 30.0; // the live sound follows a drag at most this often
 
     struct Rects {
         // `gain` is the volume line's grab band: the clip's width, kGainHitHeight tall, centred on the line at
         // `gainLineY`.
-        juce::Rectangle<int> fadeIn, fadeOut, gain;
+        // `curveIn` / `curveOut` are the curve dots, empty when the fade is too short to show one.
+        juce::Rectangle<int> fadeIn, fadeOut, gain, curveIn, curveOut;
         int gainLineY = 0;
         bool shown = false;
     };
@@ -70,6 +77,7 @@ public:
         virtual AppUndoManager* undoManager() const = 0;
         virtual double pixelsPerBeat() const = 0;
         virtual double snappedBeatAtX(int x) const = 0;
+        virtual double beatAtX(double x) const = 0;                      // unsnapped, for a Shift (fine) fade drag
         virtual std::vector<synth::ClipId> clipsWithHandles() const = 0; // audio or not; MIDI clips are skipped
         virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
         virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
@@ -83,8 +91,9 @@ public:
     };
 
     explicit ClipFadeGainHandles(TimelineClipLaneArea& lane);
-    // `anchorIds` name the three test-mode anchors (fade in, fade out, gain); `handleSize` is the handles' side in px.
-    ClipFadeGainHandles(Host& host, int handleSize, std::array<const char*, 3> anchorIds);
+    // `anchorIds` name the test-mode anchors (fade in, fade out, gain, fade in curve, fade out curve); `handleSize` is
+    // the handles' side in px.
+    ClipFadeGainHandles(Host& host, int handleSize, std::array<const char*, 5> anchorIds);
     ~ClipFadeGainHandles();
 
     // ---- Pure maths (no component state) ----
@@ -103,16 +112,24 @@ public:
     static Values dragged(Handle handle, const Values& start, double clipStart, double clipLength, double snappedBeat,
                           double dy);
     static double clampGainDb(double db);
+    static double clampCurve(double curve); // to -1..1 in kCurveStep steps
+    // Where a fade's curve dot sits: half way along the fade, on the curve. `silentX` / `fullX` are the fade's ends.
+    static juce::Point<int> curveDotCentre(juce::Rectangle<int> body, double silentX, double fullX, double curve);
     static juce::String gainText(double db);
     static juce::String fadeText(const char* name, double beats);
+    static juce::String curveText(double curve); // "Curve +40%", "Straight" at 0
 
     // ---- The lane's calls ----
     bool press(const juce::MouseEvent& e);
     void drag(const juce::MouseEvent& e);
     void release();
     void cancel();
+    // A double-click on a curve dot straightens that fade (one undo step); false anywhere else.
+    bool doubleClick(const juce::MouseEvent& e);
     bool handleKey(const juce::KeyPress& key);
     bool isDragging() const noexcept { return active_ != Handle::None; }
+    // Hands a held drag's values to the document's mix preview now, as the throttle's trailing timer would.
+    void flushPreview();
 
     // What the clip shows now: the drag's values for the dragged clip, else the stored ones.
     Values valuesFor(const synth::Clip& clip) const;
@@ -156,7 +173,12 @@ public:
 private:
     class LaneHost;
     struct GlideState;
+    class PreviewTimer;
     bool commit(synth::ClipId id, const Values& values);
+    bool handleCurveKey(const juce::KeyPress& key, const synth::Clip& clip, Values& v) const;
+    void publishPreview();
+    void endPreview();
+    static bool isCurve(Handle h) noexcept { return h == Handle::CurveIn || h == Handle::CurveOut; }
     const synth::Clip* clipWithHandles(synth::ClipId id) const;
     void paintVolumeLine(juce::Graphics& g, juce::Rectangle<int> clipRect, const Rects& rects,
                          juce::Colour accent) const;
@@ -166,15 +188,20 @@ private:
     std::unique_ptr<Host> ownedHost_; // the lane's adapter; null for a surface that is its own host
     Host& host_;
     int size_ = kHandleSize;
-    std::array<const char*, 3> anchorIds_{};
-    std::array<std::unique_ptr<juce::Component>, 3> anchors_;
+    std::array<const char*, 5> anchorIds_{};
+    std::array<std::unique_ptr<juce::Component>, 5> anchors_;
     Handle active_ = Handle::None;
     synth::ClipId clip_;
     Values start_, preview_;
     int pressY_ = 0;
     int lastY_ = 0;
-    double effectivePx_ = 0.0; // the gain drag's counted movement (Shift makes some of it count less)
-    juce::Point<int> pointer_; // the last drag position, where the gain readout sits
+    int pressX_ = 0;
+    int lastX_ = 0;
+    double effectivePx_ = 0.0;  // the gain and curve drags' counted movement (Shift makes some of it count less)
+    double effectiveXPx_ = 0.0; // the fade drag's, sideways
+    double lastPublishMs_ = -1.0e9;
+    std::unique_ptr<PreviewTimer> previewTimer_; // the trailing publish of a throttled preview
+    juce::Point<int> pointer_;                   // the last drag position, where the gain readout sits
     std::unique_ptr<GlideState> glide_;
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
 };

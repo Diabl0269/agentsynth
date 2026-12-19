@@ -15,38 +15,6 @@
 
 namespace synth {
 
-// One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
-// so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
-// doc-assigned handle — never reused, and it survives a toVar/fromVar round trip the
-// same way Track/Clip/Lane ids do.
-struct MidiNote {
-    NoteId id;
-    double startBeat = 0.0;
-    double lengthBeats = 1.0;
-    int pitch = 60;
-    int velocity = 100;
-    int channel = 1;
-
-    // Skipped when the clip is flattened; keeps its id and fields. Additive: absent in a file loads as false.
-    bool muted = false;
-
-    // Per-hit drum settings, named and ranged like the Poly Sequencer's step settings. Applied only when the
-    // snapshot is built (and by Track In), never written into the notes' timing. Additive; each is saved only
-    // when not its default.
-    static constexpr bool isValidChance(int chance) noexcept { return chance >= 0 && chance <= 100; }
-    static constexpr bool isValidRepeat(int repeat) noexcept { return repeat >= 1 && repeat <= 8; }
-    static constexpr bool isValidNudge(double nudge) noexcept { return nudge >= -0.5 && nudge <= 0.5; }
-    static constexpr bool isValidCondition(int hit, int of) noexcept {
-        return of >= 1 && of <= 8 && hit >= 1 && hit <= of;
-    }
-    int chance = 100;   // percent chance the hit plays, rolled per pass
-    int repeat = 1;     // hits spread evenly over one grid step (a roll / ratchet)
-    bool flam = false;  // a softer grace hit just before the hit
-    double nudge = 0.0; // of the clip's grid step; negative = early
-    int condHit = 1;    // plays on pass condHit of every condOf passes; 1/1 = always
-    int condOf = 1;
-};
-
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
 // track's TrackKind says which half a player reads. Audio fields are additive.
@@ -69,6 +37,9 @@ struct Clip {
     // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
+    // Each fade's bend, -1..1 (0 = straight), played and drawn by synth::fadeCurveGain. Saved only when not 0.
+    double fadeInCurve = 0.0;
+    double fadeOutCurve = 0.0;
 
     // Where inside the ASSET this clip starts reading, in seconds. Seconds rather than beats
     // because it indexes a recorded file, whose samples do not move when the tempo map does.
@@ -562,6 +533,13 @@ public:
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are
     // NOT clamped against the clip's length, so a later resize cannot silently rewrite them.
     bool setClipFades(ClipId id, double fadeInBeats, double fadeOutBeats);
+    // Fade curves, each -1..1 (synth::isValidFadeCurve); rejects anything else. The fade lengths are untouched.
+    bool setClipFadeCurves(ClipId id, double fadeInCurve, double fadeOutCurve);
+    // A drag's live values for one clip, played in place of the stored ones (ClipMixPreview.h); nullopt ends it. Not
+    // a mutation: no revision bump, no Listener call, never saved or undone. Calls onMixPreviewChanged when it changes.
+    void setClipMixPreview(const std::optional<ClipMixPreview>& preview);
+    const std::optional<ClipMixPreview>& getClipMixPreview() const noexcept { return mixPreview_; }
+    std::function<void()> onMixPreviewChanged; // message thread; the app republishes the timeline from it
 
     /** True if `ref` is a legal bundle-relative asset reference: empty (no asset), or a relative
      *  path with no `..` segment, no leading separator and no drive letter. The single predicate
@@ -954,7 +932,7 @@ private:
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
     bool moveFolderBlock(TrackId folder, int newIndex);
-    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folders repaired, preview ended
     void settleFolderMembership(); // after any reorder: a track strictly inside a folder's block joins it, else leaves
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
@@ -990,6 +968,7 @@ private:
     std::int64_t nextSectionId = 1; // one counter for section and placement ids
     std::int64_t revision = 0;
     std::int64_t replaceCount = 0;
+    std::optional<ClipMixPreview> mixPreview_; // runtime only, see setClipMixPreview
 
     juce::ListenerList<Listener> listeners;
 

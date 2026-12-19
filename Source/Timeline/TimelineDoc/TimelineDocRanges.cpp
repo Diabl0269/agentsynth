@@ -67,6 +67,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         moved.startBeat = newStartBeat;
         moved.lengthBeats = end - newStartBeat;
         moved.fadeInBeats = 0.0;
+        moved.fadeInCurve = 0.0;
         moved.linkGroup = 0; // a cut edge is new content: the clip leaves its link group
         if (moved.assetRef.isNotEmpty())
             moved.sourceStartSeconds += trimmed * clipSecondsPerBeat(moved, secondsPerBeat);
@@ -143,6 +144,7 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
         clip->ccLanes = ccBefore(clip->ccLanes, length);
         clip->lengthBeats = length; // length doesn't participate in the clip ordering
         clip->fadeOutBeats = 0.0;
+        clip->fadeOutCurve = 0.0;
         clip->linkGroup = 0; // a cut is new content, like a split: the clip leaves its link group
         return true;
     });
@@ -269,6 +271,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.notes = std::move(kept);
         fragment.ccLanes = ccAfter(fragment.ccLanes, cut);
         fragment.fadeInBeats = 0.0;
+        fragment.fadeInCurve = 0.0;
         if (fragment.assetRef.isNotEmpty())
             fragment.sourceStartSeconds += cut * clipSecondsPerBeat(fragment, secondsPerBeat);
     }
@@ -279,6 +282,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         fragment.notes = std::move(kept);
         fragment.ccLanes = ccBefore(fragment.ccLanes, newEnd - newStart);
         fragment.fadeOutBeats = 0.0;
+        fragment.fadeOutCurve = 0.0;
     }
     fragment.startBeat = newStart;
     fragment.lengthBeats = newEnd - newStart;

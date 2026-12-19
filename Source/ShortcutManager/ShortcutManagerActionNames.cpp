@@ -426,6 +426,14 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Raise Clip Gain";
     if (actionId == "timelineClipGainDown")
         return "Lower Clip Gain";
+    if (actionId == "timelineClipFadeInCurveUp")
+        return "Bend Clip Fade In Up";
+    if (actionId == "timelineClipFadeInCurveDown")
+        return "Bend Clip Fade In Down";
+    if (actionId == "timelineClipFadeOutCurveUp")
+        return "Bend Clip Fade Out Up";
+    if (actionId == "timelineClipFadeOutCurveDown")
+        return "Bend Clip Fade Out Down";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
     if (actionId == "pianoRollMidiFunctions")
