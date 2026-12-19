@@ -240,7 +240,12 @@ options); a drag is a straight ramp between its pointer samples, previewed in th
 undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
 Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
 height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
-([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also
+([undo glide](../layout/undo-glide.md)); a Shift+click or Shift+Return that toggles a hit's accent eases the same way
+(a one-shot flag, `glideNextEdit_`, set by `toggleAccent` and consumed by the next `refreshFromDoc`), while a drag or a
+loudness step lands with the pointer. Picking another drum row eases the lane bars to the new row's values (a bar that
+exists in only one row grows from or shrinks to its baseline) and cross-fades their colour; the bars are painted in the
+row's colour, the same as its hits, and the theme's accent only for a row with none. Reduce Motion fades instead,
+Animations Off lands at once. The grid's cell text also
 reads a hit's non-default settings ("Kick, step 5, hit, loudness 100, chance 50%, condition 2/4").
 
 The per-hit values are applied by the snapshot and Track In, never written into the notes' timing.

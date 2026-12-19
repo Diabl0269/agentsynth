@@ -96,8 +96,9 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 
 // Test mode: a hidden child (id `drumMachineState`) reports `hitCount` (cells holding a hit), `hits` (each row's steps
 // as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide runs),
-// `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the editor,
-// empty when focus is elsewhere).
+// `selectedPitch` (the row the lanes show), `laneGliding` (a lane's bars ease) and `laneBarColour` (the Loudness lane's
+// bars as drawn now, `rrggbb`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused
+// control inside the editor, empty when focus is elsewhere).
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -136,6 +137,11 @@ public:
                              juce::String(static_cast<int>(key % 1000000)) + "=" + juce::String(velocity));
         into.setProperty("velocities", velocityList.joinIntoString(","));
         into.setProperty("velocityGliding", owner_.isVelocityGlideActive());
+        into.setProperty("selectedPitch", owner_.selectedPitch_);
+        into.setProperty("laneGliding", std::any_of(std::begin(owner_.bands_), std::end(owner_.bands_),
+                                                    [](const auto& band) { return band.lane->isGliding(); }));
+        into.setProperty("laneBarColour",
+                         owner_.bands_[(size_t)DrumLaneKind::Loudness].lane->drawnBarColour().toDisplayString(false));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());

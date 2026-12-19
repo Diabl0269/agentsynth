@@ -1,0 +1,39 @@
+# FRO2983: Shift+click (and Shift+Return) on a drum hit eases its fill up to full height and fades the white accent tick in
+# (and back out), instead of popping; a drag still follows the pointer with no easing.
+#
+# What a user does: opens the drum machine on a clip with two hits, Shift+clicks the first hit (the fill rises, the tick
+# fades in over about a fifth of a second), Shift+clicks it again (it sinks, the tick fades out), presses Shift+Return
+# with the hit focused (the same ease), then drags the hit up by hand (the fill follows at once, nothing eases).
+# Proof marks: 1 accent-click-landed, 2 accent-off-landed, 3 accent-key-landed, 4 drag-follows-pointer.
+motion: true
+pop_check: {off: "the accent toggles are filmed by their own strips; the drag check asserts no glide runs"}
+record: true
+save_project: drum-accent-click-glide
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - glide: {name: accent-click, frames: 14, crop: {x: 372, y: 775, w: 330, h: 75}, do: {click: {id: timelineDrumMachine, x: 251, y: 62, mods: shift}}}
+  - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, contains: {velocities: "=127"}}
+  - mark: {check: 1, name: accent-click-landed}
+  - glide: {name: accent-off, frames: 14, crop: {x: 372, y: 775, w: 330, h: 75}, do: {click: {id: timelineDrumMachine, x: 251, y: 62, mods: shift}}}
+  - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - mark: {check: 2, name: accent-off-landed}
+  - slow_motion: {factor: 2}
+  - glide: {name: accent-key, frames: 24, crop: {x: 372, y: 775, w: 330, h: 75}, do: {key: {keys: "shift+return", target: timelineDrumMachine}}}
+  - expect: {id: drumMachineState, velocityGliding: false, within_ms: 2000}
+  - expect: {id: drumMachineState, contains: {velocities: "=127"}}
+  - mark: {check: 3, name: accent-key-landed}
+  - slow_motion: {factor: 1}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 409, fromY: 62, toX: 409, toY: 50, steps: 8}
+  - expect: {id: drumMachineState, velocityGliding: false}
+  - mark: {check: 4, name: drag-follows-pointer}
