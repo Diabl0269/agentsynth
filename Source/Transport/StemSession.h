@@ -11,6 +11,7 @@
 #include <vector>
 
 class AudioEngine;
+class TimelineAudioSourceModule;
 
 namespace synth {
 
@@ -29,6 +30,7 @@ struct ExternalMidiSuspendGuard;
 struct StemStripEntry {
     juce::AudioProcessorGraph::NodeID nodeId;
     ChannelStripModule* strip = nullptr;
+    TimelineAudioSourceModule* source = nullptr; // an onlySources entry (a "Track Audio" node) in place of a strip
 };
 
 // Every ChannelStripModule node in `graph`, ordered by node id (ascending) — the "else node id"
@@ -97,6 +99,7 @@ private:
     struct StemWriter {
         juce::AudioProcessorGraph::NodeID nodeId;
         ChannelStripModule* strip = nullptr;
+        TimelineAudioSourceModule* source = nullptr; // set instead of `strip` for an onlySources entry
         juce::File finalFile;
         // blockSize x 2, preallocated once in setup — see ChannelStripModule's stem tap contract.
         juce::AudioBuffer<float> tapBuffer;

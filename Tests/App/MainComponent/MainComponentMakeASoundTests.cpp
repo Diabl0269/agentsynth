@@ -8,7 +8,10 @@
 #include "MainComponent/MainComponentRenderToAudio.h"
 #include "MainComponent/MainComponentTypes.h"
 #include "MainComponentTestFixture.h"
+#include "Mixer/TrackChannelLink.h"
+#include "Modules/IOProcessor.h"
 #include "Modules/SamplerModule.h"
+#include "Modules/TimelineAudioSourceModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TakeComp.h"
 #include "Transport/BounceExporter.h"
@@ -89,10 +92,26 @@ protected:
     }
 
     // An audio track whose three takes are sines of different pitch, the composite swiped to take 2 over beats 2-4.
-    synth::TrackId addTrackWithTakes() {
+    synth::TrackId addTrackWithTakes(bool channelless = false) {
         EXPECT_TRUE(mc->saveProjectForTest(bundle));
-        mc->simulateAddAudioTrackClick();
         auto& doc = mc->getTimelineDoc();
+        if (channelless) {
+            // The owner's comp project: the track's own node cabled straight to Audio Output, no strip.
+            auto& graph = mc->getAudioEngine().getGraph();
+            mc->getGraphEditor().detachAllModuleComponents();
+            graph.clear();
+            graph.setPlayConfigDetails(0, 2, kRate, 512);
+            auto source = std::make_unique<TimelineAudioSourceModule>();
+            source->setNodeUuid("c1170000-0000-0000-0000-0000000000a1");
+            const auto in = graph.addNode(std::move(source));
+            const auto out = graph.addNode(std::make_unique<IOProcessor>(IOProcessor::audioOutputNode));
+            for (int channel = 0; channel < 2; ++channel)
+                graph.addConnection({{in->nodeID, channel}, {out->nodeID, channel}});
+            const auto added = doc.addTrack(synth::TrackKind::Audio, "Vocal");
+            EXPECT_TRUE(doc.setTrackBinding(added, "c1170000-0000-0000-0000-0000000000a1"));
+        } else {
+            mc->simulateAddAudioTrackClick();
+        }
         const auto track = doc.getTracks().back().id;
         std::vector<synth::Take> takes;
         for (int i = 0; i < 3; ++i) {
@@ -201,6 +220,43 @@ TEST_F(MakeASoundTest, FlatteningACompRendersOneFileThatNullsAgainstTheCompAndCh
             doc.setClipMuted(clip.id, false);
     const auto both = bounce("both", flat.sampleRate);
     EXPECT_GT(peakDifferenceDb(comp, both), -20.0);
+}
+
+// The owner's Vocal track has no mixer channel (its node feeds Audio Output directly), so it is flattened from the
+// track's own "Track Audio" output instead of a strip: the same clips, crossfades, gains and fades the timeline plays.
+TEST_F(MakeASoundTest, AnAudioTrackWithNoMixerChannelFlattensAndNullsAgainstTheCompAndCreateWorks) {
+    const auto track = addTrackWithTakes(/*channelless=*/true);
+    auto& doc = mc->getTimelineDoc();
+    ASSERT_FALSE(synth::TrackChannelLinkMap(mc->getAudioEngine().getGraph()).resolve(doc, track).hasChannel);
+    EXPECT_EQ(MainComponentRenderToAudio::flattenProblem(*mc, track), juce::String()) << "never a refusal";
+    const auto clipsBefore = doc.getTrack(track)->clips.size();
+    const auto trackCount = doc.getTracks().size();
+
+    synth::maincomponent::AudioTake file;
+    ASSERT_TRUE(flatten(track, 0.0, 8.0, file));
+    const auto flat = readTakeWav(file.wavFile);
+    ASSERT_TRUE(flat.ok);
+    EXPECT_NEAR((double)flat.lengthInSamples, 4.0 * flat.sampleRate, 2048.0) << "the span, with no tail";
+    EXPECT_EQ(doc.getTrack(track)->clips.size(), clipsBefore);
+    EXPECT_EQ(doc.getTracks().size(), trackCount);
+
+    // The comp as the timeline plays it: the whole mix, which here is this one track.
+    const auto comp = bounce("comp-channelless", flat.sampleRate);
+    ASSERT_TRUE(comp.ok);
+    const float peak = comp.audio.getMagnitude(0, 0, (int)comp.lengthInSamples);
+    EXPECT_GT(peak, 0.05f) << "the comp is audible, so a null means something";
+    const auto compPlayed = flat.lengthInSamples;
+    ASSERT_GT(compPlayed, 0);
+    const double residual = peakDifferenceDb(comp, flat);
+    std::printf("[ NULL TEST ] channel-less comp peak %.4f, residual %.2f dBFS\n", (double)peak, residual);
+    EXPECT_LT(residual, -60.0);
+
+    // Positive control: the flattened file is not silence and not a different take.
+    EXPECT_GT(flat.audio.getMagnitude(0, 0, (int)flat.lengthInSamples), 0.05f);
+
+    ASSERT_TRUE(MainComponentMakeASound::buildTrack(*mc, {track, 0.0, 8.0}, file.wavFile, Kind::Grains));
+    EXPECT_EQ(doc.getTracks().size(), trackCount + 1);
+    EXPECT_EQ(samplerCount(*mc), 1);
 }
 
 TEST_F(MakeASoundTest, AMutedTrackCannotBeFlattenedAndSaysWhy) {

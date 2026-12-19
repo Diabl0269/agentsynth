@@ -21,7 +21,9 @@ struct MainComponentRenderToAudio::Item {
     juce::uint32 colour = 0;
     double startBeat = 0.0;
     double endBeat = 0.0;
-    juce::AudioProcessorGraph::NodeID strip;
+    juce::AudioProcessorGraph::NodeID
+        strip;                // the channel strip, or the track's own "Track Audio" node when channelless
+    bool channelless = false; // a flatten of an audio track no mixer channel carries
     synth::maincomponent::AudioTake
         file;                   // where this item's strip render lands in the project (shared by items on one strip)
     bool fileOwner = false;     // the first item on a strip moves the file; later ones reuse its asset

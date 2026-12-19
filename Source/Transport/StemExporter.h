@@ -25,6 +25,10 @@ struct StemSessionOptions {
     bool tapStripInput = false;
     // These strips are un-muted for the render and put back afterwards, so a muted source renders what it plays.
     std::vector<juce::AudioProcessorGraph::NodeID> unmuteStrips;
+    // "Track Audio" nodes to write a file for, each tapped at its own output (TimelineAudioSourceModule::
+    // setOutputTapBuffer): an audio track with no mixer channel, rendered from the clips alone. When any are given,
+    // the strips are narrowed by onlyStrips even when that is empty. Their ids come back in StemResult::stemStrips.
+    std::vector<juce::AudioProcessorGraph::NodeID> onlySources;
 };
 
 // Offline stem export (docs/mixer/stem-export.md): ONE render pass through the exact same offline

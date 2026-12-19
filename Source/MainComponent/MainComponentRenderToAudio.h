@@ -60,7 +60,8 @@ struct MainComponentRenderToAudio {
     using Window = juce::Component::SafePointer<juce::DialogWindow>;
     static bool startRender(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans, bool freeze,
                             FlattenDone flatten);
-    static std::vector<Item> resolveItems(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans);
+    static std::vector<Item> resolveItems(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
+                                          bool allowChannelless = false);
     static bool placeRenderedFiles(MainComponent& mc, Plan& plan, const synth::StemResult& result);
     static int addRenderedTracks(MainComponent& mc, const Plan& plan);
     static bool addRenderedTrack(MainComponent& mc, const Item& item);

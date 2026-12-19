@@ -11,6 +11,7 @@
 #include "Mixer/ChannelMacroLookup.h"
 #include "Mixer/FreezeChain.h"
 #include "Mixer/TrackChannelLink.h"
+#include "Modules/TimelineAudioSourceModule.h"
 #include "Timeline/PeaksFile.h"
 #include "Timeline/TakeCaptureWriter.h"
 #include "Timeline/TrackFolders.h"
@@ -47,7 +48,8 @@ bool isRenderableKind(synth::TrackKind kind) {
 } // namespace
 
 std::vector<Item> MainComponentRenderToAudio::resolveItems(MainComponent& mc,
-                                                           const std::vector<synth::ui::RenderSpan>& spans) {
+                                                           const std::vector<synth::ui::RenderSpan>& spans,
+                                                           bool allowChannelless) {
     std::vector<Item> items;
     const synth::TrackChannelLinkMap links(mc.audioEngine.getGraph());
     for (const auto& span : spans) {
@@ -55,15 +57,24 @@ std::vector<Item> MainComponentRenderToAudio::resolveItems(MainComponent& mc,
         if (track == nullptr || !isRenderableKind(track->kind) || !(span.endBeat > span.startBeat))
             continue;
         const auto link = links.resolve(mc.timelineDoc, span.track);
-        if (!link.hasChannel)
-            continue;
+        auto stripOrSource = link.stripId;
+        if (!link.hasChannel) {
+            // A flatten of an audio track no strip carries is taken from its own "Track Audio" node instead.
+            const auto* node = allowChannelless && track->kind == synth::TrackKind::Audio
+                                   ? links.nodeByUuid(track->bindingUuid)
+                                   : nullptr;
+            if (node == nullptr || dynamic_cast<TimelineAudioSourceModule*>(node->getProcessor()) == nullptr)
+                continue;
+            stripOrSource = node->nodeID;
+        }
         Item item;
         item.source = span.track;
         item.sourceName = track->name;
         item.colour = track->colourArgb;
         item.startBeat = span.startBeat;
         item.endBeat = span.endBeat;
-        item.strip = link.stripId;
+        item.strip = stripOrSource;
+        item.channelless = !link.hasChannel;
         item.dropTrack = span.dropTrack;
         item.dropStartBeat = span.dropStartBeat;
         item.hold = span.hold;
@@ -347,7 +358,7 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
     auto plan = std::make_shared<Plan>();
     plan->freeze = freeze;
     plan->onFlattened = std::move(flatten);
-    plan->items = resolveItems(mc, spans);
+    plan->items = resolveItems(mc, spans, flattening);
     if (plan->items.empty()) {
         mc.statusBar.showMessage("Nothing to render: no track in the selection has a mixer channel");
         return false;
@@ -371,7 +382,7 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
     session.tapStripInput =
         freeze || flattening; // a freeze keeps the fader, pan and sends live, so it renders what reaches them
     for (const auto& item : plan->items) {
-        session.onlyStrips.push_back(item.strip);
+        (item.channelless ? session.onlySources : session.onlyStrips).push_back(item.strip);
         if (!freeze && !flattening)
             session.unmuteStrips.push_back(item.strip);
     }
@@ -423,13 +434,13 @@ juce::String MainComponentRenderToAudio::flattenProblem(MainComponent& mc, synth
     });
     if (anySolo && !synth::isSoloedWithFolder(doc, *track))
         return "Solo " + track->name + " or clear the solo to make a sound from it";
-    if (!synth::TrackChannelLinkMap(mc.audioEngine.getGraph()).resolve(doc, trackId).hasChannel)
-        return track->name + " has no mixer channel to make a sound from";
+    const bool channelless = !synth::TrackChannelLinkMap(mc.audioEngine.getGraph()).resolve(doc, trackId).hasChannel;
     if (mc.isRecordingActive())
         return "Stop recording to make a sound";
     if (mc.isBounceInProgress_)
         return "Wait for the export or render that is running";
-    return synth::resolveFreezeChain(mc.audioEngine.getGraph(), doc, trackId).problem;
+    // Its clips play from the track's own node; the freeze chain only matters when a strip carries the track.
+    return channelless ? juce::String() : synth::resolveFreezeChain(mc.audioEngine.getGraph(), doc, trackId).problem;
 }
 
 bool MainComponentRenderToAudio::flatten(MainComponent& mc, synth::TrackId track, double startBeat, double endBeat,
