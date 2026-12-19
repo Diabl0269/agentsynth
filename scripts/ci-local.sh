@@ -377,7 +377,7 @@ done
 if [ "$FAST" = true ]; then
     echo "ci-local: --fast runs the quick guards and skips${SLOW_GUARDS% }; the full gate and CI run them."
 fi
-run_parallel "$CORES" "${guard_specs[@]}" || fail "a guard failed (see above)."
+run_parallel "$CORES" ${guard_specs[@]+"${guard_specs[@]}"} || fail "a guard failed (see above)."
 
 # --- 2b. The ratchets on the branch merged into origin/main, which is what CI tests ---------------
 step "Ratchet guards on a trial merge with origin/main"
