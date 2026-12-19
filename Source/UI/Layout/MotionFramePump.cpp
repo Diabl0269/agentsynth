@@ -47,9 +47,19 @@ void MotionFramePump::runFrame() {
     inFrame_ = true;
     const bool moved = !isScrolledOutOfView(host_) && onFrame && onFrame();
     inFrame_ = false;
+    if (moved)
+        movedAtMs_[(size_t)(movedCount_++ % (int)movedAtMs_.size())] = juce::Time::getMillisecondCounterHiRes();
     quiet_ = moved ? 0 : quiet_ + 1;
     if (quiet_ >= kQuietFrames)
         stop();
+}
+
+int MotionFramePump::movedFramesPerSecond() const {
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    int count = 0;
+    for (int i = 0; i < juce::jmin(movedCount_, (int)movedAtMs_.size()); ++i)
+        count += now - movedAtMs_[(size_t)i] <= 1000.0 ? 1 : 0;
+    return count;
 }
 
 } // namespace synth::ui

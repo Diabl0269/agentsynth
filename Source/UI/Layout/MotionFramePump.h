@@ -7,6 +7,7 @@
 // juce::VBlankAttachment on the host) while onFrame reports motion, and stops by itself after kQuietFrames frames that
 // moved nothing. An idle view runs no frames. See docs/layout/animation.md "The time-bounded animation rule".
 
+#include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -33,6 +34,8 @@ public:
 
     /** Frames run since construction, for tests and test mode. */
     int framesRun() const noexcept { return framesRun_; }
+    /** Frames in the last second whose onFrame reported motion (test mode: about the display rate while it moves). */
+    int movedFramesPerSecond() const;
 
     /** Test seam: one frame, as if the display had run it (a no-op while stopped). */
     void frameForTest();
@@ -47,6 +50,8 @@ private:
     bool inFrame_ = false;
     int quiet_ = 0;
     int framesRun_ = 0;
+    std::array<double, 256> movedAtMs_{};
+    int movedCount_ = 0;
 };
 
 } // namespace synth::ui

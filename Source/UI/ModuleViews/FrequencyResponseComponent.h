@@ -151,11 +151,13 @@ public:
         if (lastFilterType == FilterModule::kCustomTypeIndex && onCustomDoubleClick)
             onCustomDoubleClick();
     }
-    /** Test mode: the card's `filterSpectrumPeakDb` (-80 at the floor) and `filterSpectrumAtFloor`. */
+    /** Test mode: the card's `filterSpectrumPeakDb` (-80 at the floor), `filterSpectrumAtFloor` and
+     *  `responseFramesPerSecond` (the curve's display-rate frames that moved it in the last second). */
     void addSpectrumTestState(juce::DynamicObject& into) const {
         const float peak = getSpectrumPeakDbForTest();
         into.setProperty("filterSpectrumPeakDb", (double)peak);
         into.setProperty("filterSpectrumAtFloor", peak <= synth::ui::FilterSpectrumAnalyser::kMinDb + 0.01f);
+        into.setProperty("responseFramesPerSecond", curvePump.movedFramesPerSecond());
     }
     /** The loudest point of the spectrum, in dB (kMinDb at the floor), for tests and test mode. */
     float getSpectrumPeakDbForTest() const {
