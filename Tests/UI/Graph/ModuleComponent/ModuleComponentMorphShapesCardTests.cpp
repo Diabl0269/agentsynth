@@ -767,10 +767,10 @@ TEST_F(ModuleComponentTest, TheMapsRightClickMenuOffersSquareMapAndSquareMapForA
     rig.map().mouseDown(makeCurveMouseEvent(rig.map(), empty,
                                             juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), false, empty));
     ASSERT_EQ(menu.items.size(), 2u);
-    EXPECT_EQ(menu.items[0], "Square map");
-    EXPECT_EQ(menu.items[1], "Square map for all");
-    EXPECT_TRUE(menu.run("Square map"));
+    EXPECT_EQ(menu.items[0], "Square map (this module)");
+    EXPECT_EQ(menu.items[1], "Square map (all Filter and LFO modules)");
+    EXPECT_TRUE(menu.run("Square map (this module)"));
     EXPECT_TRUE(rig.custom().isSquareMap());
-    EXPECT_TRUE(menu.run("Square map for all"));
+    EXPECT_TRUE(menu.run("Square map (all Filter and LFO modules)"));
     EXPECT_TRUE(rig.props.getUserSettings()->getBoolValue("squareMorphMaps", false));
 }

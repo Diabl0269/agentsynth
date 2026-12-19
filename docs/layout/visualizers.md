@@ -338,8 +338,9 @@ Position (Warp) cable at the end of the last audio block while a note sounds, th
 with the sound, and a released note or a removed cable settles it on the knob. What counts as
 "sounding" is in [wavetable](../modules/wavetable.md#the-display). Between the audio thread's values
 the drawn position glides toward the live one (a one-pole of `kGlideMs`, 60 ms, under full
-Animations; a jump under Reduce Motion or Off, `motionMs`), and the timer runs at 30 Hz only while the
-drawn or the live position moves, 15 Hz otherwise. Getter, glide and rate:
+Animations; a jump under Reduce Motion or Off, `motionMs`). The 15 Hz tick notices a moving position or warp
+and starts a `MotionFramePump`, which draws it on display-rate frames until it rests (the tick never speeds
+up; test mode: `positionFramesPerSecond`). Getter, glide and frames:
 `WavetableLiveDisplayTests.cpp`. The guard over every display that does the same is
 [`DisplaysShowModulatedValue`](#every-display-shows-the-modulated-value).
 
@@ -381,7 +382,7 @@ stored value (`->get()`, `getValue()`, `getScanPosition()`...) in `paint` or `ti
 known list of displays still on the stored value is empty and stays empty. Where each display gets its live value:
 the Sampler waveform's playhead and granular scan position (`SamplerModule::getPlayheadPosition`, Position CV included),
 the EQ curve (`ParametricEQModule::getBandSnapshots`, the resolved band values), and the ADSR graph
-(`ADSRModule::getModulatedAttack/Hold/Decay/Release/Sustain`, glided at the card's 15 Hz tick; dragging a node shifts
+(`ADSRModule::getModulatedAttack/Hold/Decay/Release/Sustain`, the card's 15 Hz tick notices a moving stage and starts a `MotionFramePump` that draws it, the nodes gliding, on display-rate frames until it rests; dragging a node shifts
 only its knob by the drag's change, so the handle stays under the pointer). The knob mod ring's tip is the live modulated
 value; its resting arc end and depth band come from the knob on purpose (how far it could move).
 

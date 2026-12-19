@@ -223,7 +223,8 @@ steps:
   # Square map: from a dot's menu (Square map is the second-last item, reached with Up twice from the bottom).
   - key: {keys: "shift+f10", target: morphDot0}
   - wait: {settleMs: 300}
-  - key: {keys: up}   # from nothing chosen, Up lands on the last item (Square map for all), then Square map
+  - mark: {check: 3, name: square-menu}   # the two entries, each naming its scope
+  - key: {keys: up}   # from nothing chosen, Up lands on the last item (Square map, all modules), then Square map (this module)
   - key: {keys: up}
   - key: {keys: return}
   - wait: {settleMs: 900}

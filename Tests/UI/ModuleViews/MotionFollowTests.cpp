@@ -69,19 +69,18 @@ const std::map<std::string, const char*>& followsOnFrames() {
          "the cursor it feeds is followed by ShapeMapController's pump"},
         {"Source/UI/ModuleViews/ShapeEditor/FilterShapesAdapter.cpp",
          "the blend it feeds is read on the same frames (the card's curve view, onFollowFrame)"},
+        {"Source/UI/ModuleViews/WavetableDisplayComponent.h", "its own framePump"},
+        {"Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp", "the card's envelopePump"},
     };
     return files;
 }
 
 /** Readers that still step at a timer's rate, each owed by an open ticket. Only shrinks. */
 const std::map<std::string, const char*>& owedReaders() {
-    static const std::map<std::string, const char*> files{
-        {"Source/UI/ModuleViews/WavetableDisplayComponent.h", "FRO3028"},
-        {"Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp", "FRO3028"},
-    };
+    static const std::map<std::string, const char*> files{};
     return files;
 }
-constexpr size_t kOwedWhenBuilt = 2;
+constexpr size_t kOwedWhenBuilt = 0;
 
 } // namespace
 
@@ -106,5 +105,8 @@ TEST(MotionFollow, EveryModulatedReaderFollowsOnDisplayRateFrames) {
     EXPECT_NE(texts.at("Source/UI/ModuleViews/FrequencyResponseComponent.h").find("MotionFramePump"),
               std::string::npos);
     EXPECT_NE(texts.at("Source/UI/ModuleViews/ShapeEditor/ShapeMapController.h").find("MotionFramePump"),
+              std::string::npos);
+    EXPECT_NE(texts.at("Source/UI/ModuleViews/WavetableDisplayComponent.h").find("MotionFramePump"), std::string::npos);
+    EXPECT_NE(texts.at("Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp").find("MotionFramePump"),
               std::string::npos);
 }

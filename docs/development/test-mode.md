@@ -298,7 +298,7 @@ louder than the one before: "louder as velocity goes up". The Python client has 
 the maths is `Source/TestMode/TestModeLevel.h` (`Tools/ui-verify/scenarios/velocity-gets-louder-poly-adsr-vca.yaml`).
 
 The device also drives a display that follows the real chain, so a scenario can film a note and then a mute: a Filter's
-spectrum (`getState` of `card:<title>`: `filterSpectrumPeakDb`, `filterSpectrumAtFloor`, and `responseFramesPerSecond` / `morphCursorFramesPerSecond`, the display-rate frames that moved the response curve or the morph cursor in the last second, about the display rate while they move and 0 at rest; the Edit shapes window's hidden child `shapeSpectrumState`:
+spectrum (`getState` of `card:<title>`: `filterSpectrumPeakDb`, `filterSpectrumAtFloor`, and `responseFramesPerSecond` / `morphCursorFramesPerSecond` (and `positionFramesPerSecond` on the Wavetable view, id `wavetableDisplay`), the display-rate frames that moved the response curve or the morph cursor in the last second, about the display rate while they move and 0 at rest; the Edit shapes window's hidden child `shapeSpectrumState`:
 `spectrumPeakDb`, `spectrumAtFloor`, `spectrumShown`, and `curvePoints`, the window's curve's point count (the main window's own `curveEditorState` is the card's); -80 dB is the floor)
 reports the loudest point drawn now. A source cabled into the Filter and `audioPump {note: 60, down: true}` run the same
 `ModuleBase::processBlock` path the app uses (`Tools/ui-verify/scenarios/filter-spectrum-mute.yaml`). With nothing
