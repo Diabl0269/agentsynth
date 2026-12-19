@@ -11,8 +11,8 @@ motion: true
 pop_check: {undo: false}
 save_project: make-a-sound
 steps:
-  - copyFixture: {name: take-comping-3.agsproj}
-  - openProject: {path: "${SCRATCH}/take-comping-3.agsproj"}
+  - copyFixture: {name: take-comping-3-bound.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3-bound.agsproj"}
   - wait: {}
   - key: {keys: cmd+j}
   - wait: {}
