@@ -61,6 +61,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 600}
   - screenshot: {name: feel-panel-open}
+  - screenshot: {id: screen, name: feel-panel-under-chip}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 1000}
   - click: {id: grooveFeelApply}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.670,1.000,1.670,2.000,2.670,3.000,3.670", within_ms: 2000}
