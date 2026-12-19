@@ -3,7 +3,7 @@
 # knob then adds no undo step, so the first Cmd+Z removes the LFO.
 motion: true
 # The runner's undo/redo check clicks the toolbar, which closes the panel this scenario is checking.
-pop_check: {undo: false}
+pop_check: {ignore: ["card:LFO"], undo: false}   # the LFO card's activity light follows the audio on its own
 record: true
 save_project: plugin-knob-modulate
 settings:
