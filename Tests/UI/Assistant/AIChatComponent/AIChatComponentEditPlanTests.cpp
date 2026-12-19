@@ -928,6 +928,9 @@ TEST_F(AIChatComponentTest, ARefusedHostedPlanIsAskedForOnceMoreWithTheReason) {
     EXPECT_TRUE(t.provider->requests[1].contains("Your previous plan could not be applied")) << t.provider->requests[1];
     EXPECT_TRUE(t.provider->requests[1].contains("Theremin")) << t.provider->requests[1];
     EXPECT_FALSE(t.provider->requests[0].contains("could not be applied"));
+    // The retry says so, so the server does not count it as a use; the first request does not.
+    EXPECT_TRUE(t.provider->requests[1].contains("\"refusedRetry\": true")) << t.provider->requests[1];
+    EXPECT_FALSE(t.provider->requests[0].contains("refusedRetry")) << t.provider->requests[0];
     EXPECT_EQ(t.sent, 1) << "usage statistics count one request";
     // One request bubble, the refused answer and the retried answer's card.
     EXPECT_EQ(t.rig.chat->getMessageCountForTesting(), 3u);
