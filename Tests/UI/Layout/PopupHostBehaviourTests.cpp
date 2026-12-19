@@ -37,6 +37,7 @@
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TempoChangeEditor.h"
@@ -136,6 +137,7 @@ std::vector<ContentEntry> contentEntries() {
          },
          nullptr},
         {"KeyPicker", keyPicker, nullptr},
+        {"MakeASoundPanel", [] { return std::make_unique<synth::ui::MakeASoundPanel>(); }, nullptr},
         {"TempoChangeEditor", [] { return std::make_unique<OwnedTempoChangeEditor>(); }, nullptr},
         {"WordReplyBox", [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", ""); }, nullptr},
         {"EQBandTypeMenu", [] { return std::make_unique<synth::ui::EQBandTypeMenu>(synth::eq::BandType::LowCut, 24); },

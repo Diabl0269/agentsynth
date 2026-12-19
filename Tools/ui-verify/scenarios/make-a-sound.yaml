@@ -1,0 +1,37 @@
+# Feature FRO3021: "Make a sound" turns a comp into a Sampler track you can play (grains or a looped instrument).
+#
+# What a user does:
+#   1. Opens a project whose Vocal track holds three loop-recording passes and opens the take lanes.
+#   2. Presses the star chip left of the first lane's S: a panel grows out of it with two tiles, Play as grains and
+#      Looped instrument, each with Listen and Create.
+#   3. Presses Create on Play as grains: a new "Vocal grains" track with a Sampler in Granular mode appears below.
+# Never run take-comping-swipe.yaml for this: it overwrites a folder a project was saved in.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: make-a-sound
+steps:
+  - copyFixture: {name: take-comping-3.agsproj}
+  - openProject: {path: "${SCRATCH}/take-comping-3.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 3 takes", visible: true, within_ms: 3000}
+  - click: {id: "Show takes of Vocal, 3 takes"}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Make a sound from Vocal", visible: true, within_ms: 3000}
+  - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
+  - screenshot: {name: chip-on-first-lane}
+  - glide: {name: open-panel, do: {click: {id: "Make a sound from Vocal"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Play as grains", enabled: true, within_ms: 20000}
+  - mark: {check: 1, name: panel-open}
+  - screenshot: {name: panel-open}
+  - glide: {name: create-grains, do: {click: {id: "Create Play as grains"}}}
+  - wait: {settleMs: 1000}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 3000}
+  - mark: {check: 2, name: grains-created}
+  - screenshot: {name: grains-created}

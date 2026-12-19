@@ -11,6 +11,7 @@ namespace synth::ui {
 
 namespace {
 const juce::KeyPress kSoloKey('t', juce::ModifierKeys(), 0); // Solo Focused Take: plain T
+const juce::KeyPress kMakeSoundKey('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
 
 // Show or hide the take lanes with no manager installed: the same per-platform chord resetToDefaults() gives it. A real
 // Ctrl+L on the Mac; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord adds Alt.
@@ -52,6 +53,7 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
         return shortcutHintFor(shortcuts_, "timelineToggleTakeLanes", takeToggleDefault());
     };
     lanes.soloShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineSoloTake", kSoloKey); };
+    lanes.makeSoundShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineMakeSound", kMakeSoundKey); };
     lanes.onFocusLeaveUp = [this](synth::TrackId id) {
         if (auto* button = takeLanes().takesButtonFor ? takeLanes().takesButtonFor(id, false) : nullptr)
             button->grabKeyboardFocus();
@@ -109,7 +111,8 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     const bool comp = matchesAction(key, "timelineCompBar", kCompKey);
     const bool keep = matchesAction(key, "timelineKeepComposite", kKeepKey);
     const bool solo = matchesAction(key, "timelineSoloTake", kSoloKey);
-    if (!toggle && !up && !down && !comp && !keep && !solo)
+    const bool make = matchesAction(key, "timelineMakeSound", kMakeSoundKey);
+    if (!toggle && !up && !down && !comp && !keep && !solo && !make)
         return false;
     auto track = trackHoldingTakeKeys(*doc_, lanes, trackHeaderList_.headers);
     // Off screen nothing holds real focus, so the stored cursor row stands in (handleFolderKey does the same).
@@ -126,6 +129,8 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
         return lanes.compBarFromActiveLane();
     if (solo)
         return lanes.soloActiveTake();
+    if (make)
+        return lanes.makeSound(track);
     return lanes.keepComposite(track);
 }
 

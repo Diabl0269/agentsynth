@@ -33,6 +33,12 @@ The icon and the count are centred on one horizontal line (`TrackTakesButton::la
 
 Each lane has an accessible name ("Take 2 of Vocal, plays 3.0 of 8.0 beats"), a tooltip and a focus ring.
 
+## Make a sound
+
+A small **✦ chip** sits in the first take lane's header cell, left of that lane's S (no extra row). Pressing it, Cmd+Alt+M (rebindable, "Make a Sound", `timelineMakeSound`; tooltip "Make a sound (Cmd+Alt+M)") on the focused track, or "Make a sound" in an audio clip's menu opens a panel that grows out of that button (shared popover motion, Esc returns it). While it opens, the track's composite (comp clips with crossfades, gains and fades, through the track's own strip, no tail) or the clip's span is rendered to ONE file, `Audio/sound-N.wav` in the project (the app's Recordings folder for an unsaved project): `MainComponentRenderToAudio::flatten`, the same offline render as Freeze and Render to audio track, changing nothing in the project. A track with no mixer channel cannot make a sound (the status bar says so). A null test against the comp's own bounce proves the file is the comp.
+
+The panel has two tiles, **Play as grains** and **Looped instrument**, each with **Listen** (plays C3, E3 and G3 through a Sampler of that kind, through the sound preview) and **Create**. Left / Right move between tiles, Space listens, Enter creates, Tab cycles, Esc stops the preview and closes. **Create** adds a track below the source with a Sampler built the standard way (Granular mode for grains, scanned to 100%; Instrument mode with the whole file looped on every key, root C3, for the looped instrument), as ONE undo step. The file is deleted when the panel closes without Create; after Create the Sampler holds it, and save and reload in the same project bundle keep it. A Sampler stores the file's full path, so a project saved elsewhere with Save As still points at the first bundle's file until it is collected (Collect & Archive). Cut into slices and New audio clip are not offered yet.
+
 ## Limits
 
 A swipe stays in one lane, and does not auto-scroll at the view edge (use the keys for a range outside the view). Take lanes do not travel with a duplicated track or a section: the composite clips do, as plain clips.

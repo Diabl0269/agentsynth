@@ -345,6 +345,9 @@ public:
     std::function<void(std::vector<RenderSpan>)> onRenderToAudioRequested;
     // The shortcut's body: the live range, else the selected clips. False when there is neither.
     bool renderSelectionToAudio();
+    // Make a sound (TimelineClipLaneMakeSound.cpp): the menu item and the key hand the clip and its screen area up.
+    std::function<void(synth::ClipId, juce::Rectangle<int> screenArea)> onMakeSoundRequested;
+    bool makeSoundForKey(const juce::KeyPress& key);
 
     // Panel-scoped Delete/Escape/P. Grabs focus on mouseDown, so pressing Delete right after a
     // click lands here rather than on whichever panel had focus before. Returns false when there

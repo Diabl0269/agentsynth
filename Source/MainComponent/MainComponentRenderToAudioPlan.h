@@ -5,6 +5,7 @@
 #include "MainComponent/MainComponentRenderToAudio.h"
 #include "MainComponent/MainComponentTypes.h"
 #include "Transport/TempoMap.h"
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -39,4 +40,6 @@ struct MainComponentRenderToAudio::Plan {
     synth::TempoMapData tempo;
     juce::File scratch;
     bool freeze = false; // a freeze (the track keeps its clips and plays the render) rather than new audio tracks
+    /** Set for a flatten: the finished file is handed here (ok, its take) and nothing is added to the project. */
+    MainComponentRenderToAudio::FlattenDone onFlattened;
 };

@@ -9,9 +9,11 @@
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "Mixer/ChannelMacroLookup.h"
+#include "Mixer/FreezeChain.h"
 #include "Mixer/TrackChannelLink.h"
 #include "Timeline/PeaksFile.h"
 #include "Timeline/TakeCaptureWriter.h"
+#include "Timeline/TrackFolders.h"
 #include "Transport/StemRunner.h"
 #include "UI/Chrome/RenderProgressDialog.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -99,7 +101,10 @@ bool MainComponentRenderToAudio::placeRenderedFiles(MainComponent& mc, Plan& pla
             continue;
         }
         AudioTake take;
-        if (!mc.chooseTakeFiles(take, placed, plan.freeze ? "freeze" : "render") ||
+        if (!mc.chooseTakeFiles(take, placed,
+                                plan.onFlattened ? "sound"
+                                : plan.freeze    ? "freeze"
+                                                 : "render") ||
             !rendered.moveFileTo(take.wavFile)) {
             deleteRenderedFiles(placed);
             return false;
@@ -229,7 +234,15 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
     if (!placed) {
         mc->isBounceInProgress_ = false;
         const bool cancelled = result.message.containsIgnoreCase("cancelled");
-        mc->statusBar.showMessage(cancelled ? "Render cancelled" : "Render failed: " + result.message);
+        if (plan->onFlattened)
+            plan->onFlattened(false, {});
+        else
+            mc->statusBar.showMessage(cancelled ? "Render cancelled" : "Render failed: " + result.message);
+        return;
+    }
+    if (plan->onFlattened) {
+        mc->isBounceInProgress_ = false;
+        plan->onFlattened(true, plan->items.front().file);
         return;
     }
     juce::MessageManager::callAsync([safe, plan] {
@@ -315,6 +328,13 @@ juce::File MainComponentRenderToAudio::makeScratchFolder() {
 
 bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
                                          bool freeze) {
+    return startRender(mc, spans, freeze, {});
+}
+
+// One start for all three jobs: a render to new tracks, a freeze, or a flatten (`flatten` set), which taps the strip
+// input like a freeze, ends with the span (no tail) and shows no progress window.
+bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
+                                             bool freeze, FlattenDone flatten) {
     if (mc.isRecordingActive()) {
         mc.statusBar.showMessage("Can't render to audio while recording");
         return false;
@@ -323,8 +343,10 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
         mc.statusBar.showMessage("Can't render to audio while an export or another render is running");
         return false;
     }
+    const bool flattening = flatten != nullptr;
     auto plan = std::make_shared<Plan>();
     plan->freeze = freeze;
+    plan->onFlattened = std::move(flatten);
     plan->items = resolveItems(mc, spans);
     if (plan->items.empty()) {
         mc.statusBar.showMessage("Nothing to render: no track in the selection has a mixer channel");
@@ -336,7 +358,7 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
     synth::BounceOptions options;
     options.startBeat = plan->startBeat;
     options.endBeat = plan->endBeat;
-    options.tailSeconds = kTailSeconds;
+    options.tailSeconds = flattening ? 0.0 : kTailSeconds;
     const double rate = mc.audioEngine.getGraph().getSampleRate();
     options.sampleRate = rate > 0.0 ? rate : 44100.0;
     options.blockSize = kRenderBlockSize;
@@ -346,10 +368,11 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
 
     synth::StemSessionOptions session;
     session.tapBeforeSolo = true;
-    session.tapStripInput = freeze; // a freeze keeps the fader, pan and sends live, so it renders what reaches them
+    session.tapStripInput =
+        freeze || flattening; // a freeze keeps the fader, pan and sends live, so it renders what reaches them
     for (const auto& item : plan->items) {
         session.onlyStrips.push_back(item.strip);
-        if (!freeze)
+        if (!freeze && !flattening)
             session.unmuteStrips.push_back(item.strip);
     }
 
@@ -365,7 +388,8 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
         mc.audioEngine, plan->scratch, options,
         [safe, window, plan](synth::StemResult result) { finishRender(safe, *window, plan, result); },
         kRenderChunkBlocks, kRenderTickMs, nullptr, session);
-    *window = openProgressWindow(mc, freeze ? "Freezing track" : "Rendering to audio");
+    if (!flattening)
+        *window = openProgressWindow(mc, freeze ? "Freezing track" : "Rendering to audio");
     return true;
 }
 
@@ -376,4 +400,47 @@ bool MainComponentRenderToAudio::isIdleForTest(const MainComponent& mc) { return
 void MainComponentRenderToAudio::cancelForTest(MainComponent& mc) {
     if (mc.stemRunner_ != nullptr)
         mc.stemRunner_->cancel();
+}
+
+// Flatten: what a track plays over a span, rendered to one loose file in the project (the source of "Make a sound").
+// Nothing in the document changes, so callers decide what the file becomes.
+juce::String MainComponentRenderToAudio::flattenProblem(MainComponent& mc, synth::TrackId trackId) {
+    const auto& doc = mc.timelineDoc;
+    const auto* track = doc.getTrack(trackId);
+    if (track == nullptr || track->kind != synth::TrackKind::Audio)
+        return "Only an audio track can make a sound";
+    if (track->freeze.active())
+        return "Unfreeze " + track->name + " to make a sound from it";
+    if (track->armed)
+        return "Disarm " + track->name + " to make a sound from it";
+    if (synth::isMutedWithFolder(doc, *track))
+        return "Unmute " + track->name + " to make a sound from it";
+    // Solo-gated by the timeline, the chain would render silence into the file.
+    const auto& tracks = doc.getTracks();
+    const bool anySolo = std::any_of(tracks.begin(), tracks.end(), [&doc](const synth::Track& t) {
+        return (t.kind == synth::TrackKind::Midi || t.kind == synth::TrackKind::Audio) &&
+               synth::isSoloedWithFolder(doc, t);
+    });
+    if (anySolo && !synth::isSoloedWithFolder(doc, *track))
+        return "Solo " + track->name + " or clear the solo to make a sound from it";
+    if (!synth::TrackChannelLinkMap(mc.audioEngine.getGraph()).resolve(doc, trackId).hasChannel)
+        return track->name + " has no mixer channel to make a sound from";
+    if (mc.isRecordingActive())
+        return "Stop recording to make a sound";
+    if (mc.isBounceInProgress_)
+        return "Wait for the export or render that is running";
+    return synth::resolveFreezeChain(mc.audioEngine.getGraph(), doc, trackId).problem;
+}
+
+bool MainComponentRenderToAudio::flatten(MainComponent& mc, synth::TrackId track, double startBeat, double endBeat,
+                                         FlattenDone done) {
+    if (const auto problem = flattenProblem(mc, track); problem.isNotEmpty()) {
+        mc.statusBar.showMessage(problem);
+        return false;
+    }
+    synth::ui::RenderSpan span;
+    span.track = track;
+    span.startBeat = startBeat;
+    span.endBeat = endBeat;
+    return startRender(mc, {span}, false, std::move(done));
 }

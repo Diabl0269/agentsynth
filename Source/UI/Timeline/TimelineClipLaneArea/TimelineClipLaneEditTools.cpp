@@ -559,6 +559,14 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
         menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
     }
+    if (clip->assetRef.isNotEmpty() && onMakeSoundRequested) {
+        juce::PopupMenu::Item makeSound("Make a sound");
+        const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineMakeSound") : juce::KeyPress();
+        if (bound.isValid())
+            makeSound.shortcutKeyDescription = bound.getTextDescriptionWithIcons();
+        makeSound.action = [this, id] { onMakeSoundRequested(id, localAreaToGlobal(getClipRect(id))); };
+        menu.addItem(makeSound);
+    }
     addRenderToAudioItem(menu, renderSpansForClips(id));
     synth::ui::asksynthy::appendItem(menu, [this, id] {
         if (!selection_.contains(id)) // a clip that is one of several selected keeps the whole selection

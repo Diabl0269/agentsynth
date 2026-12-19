@@ -211,6 +211,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
         "timelineSoloTake",
+        "timelineMakeSound",
         "timelineCompBar",
         "timelineKeepComposite",
     };

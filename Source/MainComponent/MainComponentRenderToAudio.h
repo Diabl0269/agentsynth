@@ -5,9 +5,14 @@
 // the component as its first parameter. Message thread only.
 
 #include "UI/Timeline/RenderSpan.h"
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
 #include <vector>
+
+namespace synth::maincomponent {
+struct AudioTake;
+}
 
 namespace synth {
 struct StemResult;
@@ -24,6 +29,16 @@ struct MainComponentRenderToAudio {
      *  or an export is running, or no span has a mixer channel). The tracks are added when the render completes, so
      *  callers watch isExportAvailable() for the end. */
     static bool request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans, bool freeze = false);
+
+    // ---- Flatten (docs/timeline/take-comping.md#make-a-sound): the same render as a freeze, kept as a loose file ----
+    /** Called once when a flatten ends: whether it worked and, if so, the file in the project. Message thread. */
+    using FlattenDone = std::function<void(bool ok, const synth::maincomponent::AudioTake& file)>;
+    /** Why `track` cannot be flattened right now, or an empty string: a plain sentence for the status bar. */
+    static juce::String flattenProblem(MainComponent& mc, synth::TrackId track);
+    /** Renders what `track` plays over [startBeat, endBeat) before its fader (comp crossfades, gains, fades and its
+     *  chain), with no tail and no progress window, into one file placed like a take. Nothing else in the project
+     *  changes. False (with a status-bar message) when it cannot start; `done` then never runs. */
+    static bool flatten(MainComponent& mc, synth::TrackId track, double startBeat, double endBeat, FlattenDone done);
 
     // ---- Freeze (docs/timeline/freeze.md): the same render, taken before the channel strip and kept on the track ----
     /** Why `track` cannot freeze right now, or an empty string when it can: a plain sentence for the status bar. */
@@ -43,6 +58,8 @@ struct MainComponentRenderToAudio {
     struct Plan;
     using Safe = juce::Component::SafePointer<MainComponent>;
     using Window = juce::Component::SafePointer<juce::DialogWindow>;
+    static bool startRender(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans, bool freeze,
+                            FlattenDone flatten);
     static std::vector<Item> resolveItems(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans);
     static bool placeRenderedFiles(MainComponent& mc, Plan& plan, const synth::StemResult& result);
     static int addRenderedTracks(MainComponent& mc, const Plan& plan);

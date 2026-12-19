@@ -8,6 +8,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMakeASound.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
@@ -20,6 +21,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -375,6 +377,18 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     };
     timelinePanel.getClipLaneArea().onRenderToAudioRequested = [this](std::vector<synth::ui::RenderSpan> spans) {
         MainComponentRenderToAudio::request(*this, spans);
+    };
+    // Make a sound (docs/timeline/take-comping.md#make-a-sound): the sparkle chip of a take lane, a clip's menu item
+    // and the key all end here, which flattens what plays and opens the panel out of where it was asked from.
+    timelinePanel.takeLanes().onMakeSound = [this](synth::TrackId track, juce::Component& chip) {
+        if (const auto span = MainComponentMakeASound::spanOfTrack(*this, track))
+            MainComponentMakeASound::open(*this, *span, chip.getScreenBounds(), &chip);
+        else
+            statusBar.showMessage("Nothing to make a sound from: this track has no clips that play");
+    };
+    timelinePanel.getClipLaneArea().onMakeSoundRequested = [this](synth::ClipId clip, juce::Rectangle<int> area) {
+        if (const auto span = MainComponentMakeASound::spanOfClip(*this, clip))
+            MainComponentMakeASound::open(*this, *span, area, nullptr);
     };
     // Freeze and unfreeze (docs/timeline/freeze.md): the panel decides which (the chip, the menu item, the key, the
     // clip menu); the render and the one undo step are the host's.

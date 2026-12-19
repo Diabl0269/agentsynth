@@ -1,0 +1,53 @@
+#pragma once
+
+// "Make a sound" (docs/timeline/take-comping.md#make-a-sound): flattens what an audio track plays (or one clip) to a
+// file, opens a panel of ways to turn it into a sound where Listen previews each, and Create builds a Sampler track
+// below the source as one undo step. A friend of MainComponent, so each function takes the component as its first
+// parameter. Message thread only.
+
+#include "MainComponent/MakeASoundSampler.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include <functional>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
+#include <optional>
+
+class MainComponent;
+
+namespace synth::ui {
+class MakeASoundPanel;
+}
+
+struct MainComponentMakeASound {
+    /** What gets flattened: the beats of `track` that play. */
+    struct Span {
+        synth::TrackId track;
+        double startBeat = 0.0;
+        double endBeat = 0.0;
+    };
+
+    /** Everything `track` plays (its clips that are not muted), or none when it has nothing. */
+    static std::optional<Span> spanOfTrack(MainComponent& mc, synth::TrackId track);
+    /** Just `clip`'s stretch of its track. */
+    static std::optional<Span> spanOfClip(MainComponent& mc, synth::ClipId clip);
+
+    /** Starts the flatten and opens the panel growing out of `screenArea` (the chip, the clip, the header), with the
+     *  keyboard going back to `trigger` when it closes. False, with a status-bar message, when it cannot start. */
+    static bool open(MainComponent& mc, const Span& span, juce::Rectangle<int> screenArea, juce::Component* trigger);
+    static void close(MainComponent& mc);
+
+    /** Hears `kind` for three notes through the Sounds preview. */
+    static void listen(MainComponent& mc, synth::makeasound::Kind kind);
+    /** Builds the track under the source from the flattened file as ONE undo step and closes the panel; false when it
+     *  could not. */
+    static bool create(MainComponent& mc, synth::makeasound::Kind kind);
+    /** The step itself: a Sampler track holding `wav` as `kind`, right under `span`'s track. */
+    static bool buildTrack(MainComponent& mc, const Span& span, const juce::File& wav, synth::makeasound::Kind kind);
+
+    // ---- Test seams ----
+    static synth::ui::MakeASoundPanel* panelForTest(MainComponent& mc);
+    static juce::File flattenedFileForTest(MainComponent& mc);
+    static int listenCountForTest(MainComponent& mc);
+    /** Test seam: hands the panel to `keep` instead of opening a window (a popover needs a desktop); null restores. */
+    static void keepPanelForTest(std::function<void(std::unique_ptr<juce::Component>, juce::Rectangle<int>)> keep);
+};

@@ -3,6 +3,7 @@
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ButtonStyles.h"
 #include <algorithm>
 #include <cmath>
 
@@ -38,9 +39,21 @@ void TakeSoloButton::focusGained(FocusChangeType type) {
         onFocused();
 }
 
+// U+2726, the four-pointed star.
+TakeSparkButton::TakeSparkButton() {
+    setComponentID("takeSparkButton");
+    setButtonText(juce::String(juce::CharPointer_UTF8("\xe2\x9c\xa6")));
+    setToggleable(false);
+}
+
 TakeHeader::TakeHeader() {
     setComponentID("takeLaneHeader");
     addAndMakeVisible(solo_);
+    addChildComponent(spark_);
+    spark_.onClick = [this] {
+        if (onMakeSound)
+            onMakeSound(spark_);
+    };
     solo_.onClick = [this] {
         if (onSolo)
             onSolo();
@@ -67,9 +80,20 @@ void TakeHeader::setSolo(bool soloed, const juce::String& title, const juce::Str
     solo_.setTooltip(tooltip);
 }
 
+void TakeHeader::setMakeSound(bool shown, const juce::String& title, const juce::String& tooltip) {
+    lookAndFeelChanged();
+    spark_.setTitle(title);
+    spark_.setTooltip(tooltip);
+    if (spark_.isVisible() != shown) {
+        spark_.setVisible(shown);
+        repaint();
+    }
+}
+
 // The same on-fill and ink the track header's S takes from the theme.
 void TakeHeader::lookAndFeelChanged() {
     const auto& colors = synth::theme::themeOf(*this).colors;
+    synth::theme::applyChipStyle(spark_, colors, {colors.bg1});
     solo_.setColour(juce::TextButton::buttonOnColourId, colors.trackSoloOn);
     solo_.setColour(juce::TextButton::textColourOnId, colors.bg0);
 }
@@ -77,6 +101,9 @@ void TakeHeader::lookAndFeelChanged() {
 void TakeHeader::resized() {
     const int h = std::min(18, std::max(0, getHeight() - 6));
     solo_.setBounds(juce::Rectangle<int>(kSoloWidth, h).withCentre({getWidth() - 4 - kSoloWidth / 2, getHeight() / 2}));
+    // Left of the S, with a gap: the chip never adds a row, it sits in the name column's right end.
+    spark_.setBounds(
+        juce::Rectangle<int>(kSoloWidth, h).withCentre({solo_.getX() - 4 - kSoloWidth / 2, getHeight() / 2}));
 }
 
 void TakeHeader::paint(juce::Graphics& g) {
@@ -91,8 +118,9 @@ void TakeHeader::paint(juce::Graphics& g) {
         juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
     g.setColour(playing_ ? colors.textPrimary : colors.textMuted);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(kSoloWidth + 8),
-               juce::Justification::centredLeft, true);
+    const int buttons = spark_.isVisible() ? 2 * kSoloWidth + 12 : kSoloWidth + 8;
+    g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(buttons), juce::Justification::centredLeft,
+               true);
 }
 
 void TakeHeader::mouseDown(const juce::MouseEvent& e) {

@@ -298,6 +298,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select Take Lane Below";
     if (actionId == "timelineSoloTake")
         return "Solo Focused Take";
+    if (actionId == "timelineMakeSound")
+        return "Make a Sound";
     if (actionId == "timelineCompBar")
         return "Swipe Bar into Composite";
     if (actionId == "timelineKeepComposite")

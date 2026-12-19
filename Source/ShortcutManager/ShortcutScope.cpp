@@ -90,6 +90,7 @@ const std::vector<Row>& rows() {
              "timelineTakeLaneUp",
              "timelineTakeLaneDown",
              "timelineSoloTake",
+             "timelineMakeSound",
              "timelineCompBar",
              "timelineKeepComposite",
              "timelineClipDuplicateLinked",

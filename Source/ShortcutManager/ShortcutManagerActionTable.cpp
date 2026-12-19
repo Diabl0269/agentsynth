@@ -76,7 +76,8 @@ void spliceTakeRows(std::vector<Entry>& rows) {
     const std::vector<Entry> takeRows{
         {"timelineToggleTakeLanes", ShortcutCategory::Timeline}, {"timelineTakeLaneUp", ShortcutCategory::Timeline},
         {"timelineTakeLaneDown", ShortcutCategory::Timeline},    {"timelineSoloTake", ShortcutCategory::Timeline},
-        {"timelineCompBar", ShortcutCategory::Timeline},         {"timelineKeepComposite", ShortcutCategory::Timeline}};
+        {"timelineMakeSound", ShortcutCategory::Timeline},       {"timelineCompBar", ShortcutCategory::Timeline},
+        {"timelineKeepComposite", ShortcutCategory::Timeline}};
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
     rows.insert(at + 1, takeRows.begin(), takeRows.end());
