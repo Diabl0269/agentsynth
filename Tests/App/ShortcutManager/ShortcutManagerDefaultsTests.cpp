@@ -5,6 +5,63 @@
 
 namespace {
 
+// The clip lane's, the lanes' and the track headers' own keys, the second half of the list below.
+const juce::StringArray& laneAndTrackActionIds() {
+    static const juce::StringArray ids{
+        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
+        "timelineClipPrevious",
+        "timelineClipNext",
+        "timelineClipAbove",
+        "timelineClipBelow",
+        "timelineClipOpen",
+        "timelineClipMoveEarlier",
+        "timelineClipMoveLater",
+        "timelineClipFadeInShorter",
+        "timelineClipFadeInLonger",
+        "timelineClipFadeOutLonger",
+        "timelineClipFadeOutShorter",
+        "timelineClipGainUp",
+        "timelineClipGainDown",
+        "timelineClipFadeInCurveUp",
+        "timelineClipFadeInCurveDown",
+        "timelineClipFadeOutCurveUp",
+        "timelineClipFadeOutCurveDown",
+        "timelineClipDuplicateLinked",
+        "timelineSplitAtPlayhead",
+        "timelineRenderToAudioTrack",
+        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
+        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
+        "timelineMoveLaneUp",
+        "timelineMoveLaneDown",
+        // TimelineTrackHeaderComponent::keyPressed
+        "timelineMuteFocusedTrack",
+        "timelineSoloFocusedTrack",
+        "timelineArmFocusedTrack",
+        "timelineMonitorFocusedTrack",
+        "timelineToggleTrackAutomation",
+        "timelineDeleteFocusedTrack",
+        "timelineIncreaseTrackHeight",
+        "timelineDecreaseTrackHeight",
+        "timelineResetTrackHeight",
+        "timelineDuplicateFocusedTrack",
+        "timelineCopyFocusedTracks",
+        "timelineSelectAllTracks",
+        "timelinePasteTracks",
+        "timelineShowFocusedTrackModule",
+        "timelineToggleFocusedTrackPluginWindow",
+        "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
+        "timelineGroupTracks",
+        "timelineUngroupFolder",
+        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
+        "timelineToggleTakeLanes",
+        "timelineTakeLaneUp",
+        "timelineTakeLaneDown",
+        "timelineCompBar",
+        "timelineKeepComposite",
+    };
+    return ids;
+}
+
 // Every action id a COMPONENT resolves for itself, written out literally rather than derived from
 // the manager. That is the whole point: this list is a transcription of what
 // PianoRollComponent::keyPressed, TimelinePanelComponent::keyPressed,
@@ -166,54 +223,13 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineZoomToSong",
         "timelineZoomToLoop",
         "timelineZoomPrevious",
-        // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
-        "timelineClipPrevious",
-        "timelineClipNext",
-        "timelineClipAbove",
-        "timelineClipBelow",
-        "timelineClipOpen",
-        "timelineClipMoveEarlier",
-        "timelineClipMoveLater",
-        "timelineClipFadeInShorter",
-        "timelineClipFadeInLonger",
-        "timelineClipFadeOutLonger",
-        "timelineClipFadeOutShorter",
-        "timelineClipGainUp",
-        "timelineClipGainDown",
-        "timelineClipDuplicateLinked",
-        "timelineSplitAtPlayhead",
-        "timelineRenderToAudioTrack",
-        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
-        "timelineMoveLaneUp",
-        "timelineMoveLaneDown",
-        // TimelineTrackHeaderComponent::keyPressed
-        "timelineMuteFocusedTrack",
-        "timelineSoloFocusedTrack",
-        "timelineArmFocusedTrack",
-        "timelineMonitorFocusedTrack",
-        "timelineToggleTrackAutomation",
-        "timelineDeleteFocusedTrack",
-        "timelineIncreaseTrackHeight",
-        "timelineDecreaseTrackHeight",
-        "timelineResetTrackHeight",
-        "timelineDuplicateFocusedTrack",
-        "timelineCopyFocusedTracks",
-        "timelineSelectAllTracks",
-        "timelinePasteTracks",
-        "timelineShowFocusedTrackModule",
-        "timelineToggleFocusedTrackPluginWindow",
-        "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
-        "timelineGroupTracks",
-        "timelineUngroupFolder",
-        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
-        "timelineToggleTakeLanes",
-        "timelineTakeLaneUp",
-        "timelineTakeLaneDown",
-        "timelineCompBar",
-        "timelineKeepComposite",
     };
-    return ids;
+    static const juce::StringArray all = [] {
+        juce::StringArray joined(ids);
+        joined.addArray(laneAndTrackActionIds());
+        return joined;
+    }();
+    return all;
 }
 
 // The transport family is deliberately shipped with NO default keybinding (see

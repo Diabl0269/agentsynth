@@ -79,6 +79,8 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.gainDb = clip->gainDb;
         entry.fadeInBeats = clip->fadeInBeats;
         entry.fadeOutBeats = clip->fadeOutBeats;
+        entry.fadeInCurve = clip->fadeInCurve;
+        entry.fadeOutCurve = clip->fadeOutCurve;
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
         entry.stepsPerBar = clip->stepsPerBar;
@@ -171,6 +173,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipAsset(newId, entry.assetRef, entry.sourceStartSeconds);
             doc_->setClipGainDb(newId, entry.gainDb);
             doc_->setClipFades(newId, entry.fadeInBeats, entry.fadeOutBeats);
+            doc_->setClipFadeCurves(newId, entry.fadeInCurve, entry.fadeOutCurve);
             doc_->setClipMuted(newId, entry.muted);
             if (entry.stepsPerBar != synth::Clip::kDefaultStepsPerBar)
                 doc_->setClipStepsPerBar(newId, entry.stepsPerBar);
@@ -382,6 +385,8 @@ bool TimelinePanelComponent::copyRange() {
             entry.gainDb = fragment->gainDb;
             entry.fadeInBeats = fragment->fadeInBeats;
             entry.fadeOutBeats = fragment->fadeOutBeats;
+            entry.fadeInCurve = fragment->fadeInCurve;
+            entry.fadeOutCurve = fragment->fadeOutCurve;
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
             entry.stepsPerBar = fragment->stepsPerBar;

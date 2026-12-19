@@ -58,6 +58,7 @@ void TimelineDoc::settleFolderMembership() {
 void TimelineDoc::adoptLoadedTracks(std::vector<Track> loaded) {
     tracks = automationTracksLast(std::move(loaded)); // an older file may list it anywhere
     settleFolderMembership();                         // a dangling or non-contiguous folder reference loads top level
+    mixPreview_.reset(); // a replaced doc ends any drag's preview: its clip ids may now name other clips
 }
 
 bool TimelineDoc::moveFolderBlock(TrackId folder, int newIndex) {

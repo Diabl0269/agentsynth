@@ -157,6 +157,8 @@ struct TimelineSnapshot {
         float gainLinear = 1.0f;
         double fadeInBeats = 0.0;
         double fadeOutBeats = 0.0;
+        double fadeInCurve = 0.0; // synth::fadeCurveGain's curve, -1..1 (0 = straight)
+        double fadeOutCurve = 0.0;
         double sourceStartSeconds = 0.0; // where inside the asset this clip starts reading
         double sourceBpm = 0.0;          // > 0: follows the song's tempo (Clip::sourceBpm)
     };

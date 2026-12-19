@@ -30,9 +30,13 @@ juce::String AudioClipEditorComponent::headerReadout() const {
     if (c == nullptr)
         return {};
     const auto v = handles_->valuesFor(*c); // a live drag shows its values here too
+    // A bent fade adds its curve: "fade in 2 beats (Curve +40%)".
+    const auto bend = [](double curve) {
+        return curve != 0.0 ? " (" + ClipFadeGainHandles::curveText(curve) + ")" : juce::String();
+    };
     return "Gain " + ClipFadeGainHandles::gainText(v.gainDb) + ", " +
-           ClipFadeGainHandles::fadeText("fade in", v.fadeInBeats) + ", " +
-           ClipFadeGainHandles::fadeText("fade out", v.fadeOutBeats);
+           ClipFadeGainHandles::fadeText("fade in", v.fadeInBeats) + bend(v.fadeInCurve) + ", " +
+           ClipFadeGainHandles::fadeText("fade out", v.fadeOutBeats) + bend(v.fadeOutCurve);
 }
 
 juce::String AudioClipEditorComponent::getAccessibilityValueText() const {

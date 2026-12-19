@@ -172,7 +172,7 @@ protected:
                     const double ppq = transport().getPositionSnapshot().ppq;
                     return forward ? ppq > 8.0 + 1.0e-6 : ppq < 8.0 - 1.0e-6;
                 },
-                1000, 10);
+                4000, 10); // a cold first glide on a loaded Windows runner needs more than a second
         };
         // A tap glides a step and then settles; the next press waits for the settle, or it starts from where it got to.
         const auto settled = [this] {

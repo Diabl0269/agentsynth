@@ -47,10 +47,15 @@ inline juce::String describeClipForAccessibility(const synth::Clip& clip, const 
         };
         if (clip.gainDb != 0.0)
             text += ", gain " + juce::String(clip.gainDb, 1) + " dB";
+        const auto bend = [](double curve) { // "curved +40%", like the curve dot's readout
+            const int percent = (int)std::lround(curve * 100.0);
+            return percent == 0 ? juce::String()
+                                : " curved " + juce::String(percent > 0 ? "+" : "") + juce::String(percent) + "%";
+        };
         if (clip.fadeInBeats > 0.0)
-            text += ", fade in " + beats(clip.fadeInBeats);
+            text += ", fade in " + beats(clip.fadeInBeats) + bend(clip.fadeInCurve);
         if (clip.fadeOutBeats > 0.0)
-            text += ", fade out " + beats(clip.fadeOutBeats);
+            text += ", fade out " + beats(clip.fadeOutBeats) + bend(clip.fadeOutCurve);
     }
     if (linkedOthers > 0)
         text += ", linked with " + juce::String(linkedOthers) + (linkedOthers == 1 ? " other clip" : " other clips");

@@ -6,6 +6,7 @@
 // directory — the class itself is declared in TimelineDoc.h.
 
 #include "../AutomationKernel.h"
+#include "Timeline/FadeCurve.h"
 #include "TimelineDoc.h"
 
 #include <algorithm>

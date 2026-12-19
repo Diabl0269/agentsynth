@@ -1,9 +1,8 @@
-# A selected audio clip shows a fade in handle (top left), a gain handle (top middle) and a fade out handle (top right);
-# dragging them sets the fades and the clip gain.
+# A selected audio clip shows a fade in handle (top left), a fade out handle (top right) and the clip volume line, a thin
+# accent line across the whole clip; dragging them sets the fades and the clip gain.
 #
-# What a user does: opens a project with one 4-beat audio clip, clicks the clip to select it (three handles appear on its
-# top edge), drags the fade in handle two beats to the right (a dark ramp shows over the start of the waveform and the
-# value "Fade in 2 beats" shows while it is held), then drags the gain handle down a little (the waveform shrinks and the
+# What a user does: opens a project with one 4-beat audio clip, clicks the clip to select it (the two fade handles and the volume line appear), drags the fade in handle two beats to the right (a dark ramp shows over the start of the waveform and the
+# value "Fade in 2 beats" shows while it is held), then drags the volume line down a little (the waveform shrinks and the
 # value shows in dB). Cmd+Z undoes each drag in one step. The probe `clipMix` reads `name:fadeIn=beats,fadeOut=beats,gainDb=dB`.
 record: true
 save_project: fro1220 fades
@@ -26,8 +25,8 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
   - mark: {check: 1, name: fade-in-drag}
-  # Gain: the middle handle down 24 px is 6 dB quieter.
-  - drag: {from: clipHandleGain, to: timelineClipLaneArea, toX: 48, toY: 32}
+  # Volume: the line (grabbed at its centre) down 24 px is 6 dB quieter; its anchor sits at y 19 at 0 dB.
+  - drag: {from: clipHandleGain, to: timelineClipLaneArea, toX: 48, toY: 43}
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
   - mark: {check: 2, name: gain-drag}
@@ -40,3 +39,5 @@ steps:
   - key: {keys: cmd+shift+z}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=-6.0", within_ms: 2000}
   - screenshot: {name: 2-redone}
+  - key: {keys: cmd+z}
+  - screenshot: {name: 3-undone-after-glide}

@@ -402,6 +402,7 @@ MainComponent::~MainComponent() {
     // order note in MainComponent.h). Finally drop the undo hooks: they reach back into members
     // that are about to go.
     timelineDoc.removeListener(this);
+    timelineDoc.onMixPreviewChanged = nullptr; // a handle drag ending as the panel goes must not republish
     timelinePanel.setTimelineDoc(nullptr);
     // MUST run before remoteEngine itself is destroyed (declaration order below destroys it at the
     // end of this body): setRemoteMessageSink(nullptr) publishes-then-drains (see AudioEngine.h's
