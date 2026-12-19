@@ -190,6 +190,15 @@ bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
         clip_ = id;
         start_ = preview_ = {clip->fadeInBeats, clip->fadeOutBeats, clip->gainDb};
         pressY_ = e.getPosition().y;
+        // A fade handle at fade 0 sits a few px inside the clip's edge, so the pointer is not on the fade's end: keep
+        // that gap and the first move shifts the fade by the move, not by the gap.
+        grabDx_ = 0;
+        if (handle == Handle::FadeIn)
+            grabDx_ = e.getPosition().x -
+                      (host_.clipRect(id).getX() + (int)std::lround(clip->fadeInBeats * host_.pixelsPerBeat()));
+        else if (handle == Handle::FadeOut)
+            grabDx_ = e.getPosition().x -
+                      (host_.clipRect(id).getRight() - (int)std::lround(clip->fadeOutBeats * host_.pixelsPerBeat()));
         host_.dragStarted(id, e.getPosition());
         host_.surface().repaint();
         return true;
@@ -201,7 +210,7 @@ void ClipFadeGainHandles::drag(const juce::MouseEvent& e) {
     const auto* clip = clipWithHandles(clip_);
     if (active_ == Handle::None || clip == nullptr)
         return;
-    const double beat = host_.snappedBeatAtX(e.getPosition().x);
+    const double beat = host_.snappedBeatAtX(e.getPosition().x - grabDx_);
     preview_ =
         dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, (double)(e.getPosition().y - pressY_));
     host_.dragMoved(e.getPosition());
