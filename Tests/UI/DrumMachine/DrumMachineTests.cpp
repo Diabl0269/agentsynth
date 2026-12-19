@@ -557,6 +557,25 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
 }
 
+TEST(DrumMachinePanelTest, TheClipNameStartsAtTheSameXInBothViews) {
+    // Both clip editors start the name one gap after their back chip (clipEditorNameLeft).
+    for (int width = 800; width <= 1700; width += 20) {
+        PanelFixture f;
+        f.panel.setSize(width, 360);
+        auto& roll = f.panel.getPianoRoll();
+        auto& grid = f.panel.getDrumMachine();
+        f.panel.openDrumMachine(f.drumClip);
+        // Each editor's name relative to its own left edge: the roll sits in the lanes, not at the panel's left.
+        // A drum header too narrow for the full Clips chip shrinks it to a triangle; the roll keeps its full chip.
+        if (grid.getBackButtonBoundsForTest().getWidth() < 40)
+            continue;
+        const int gridName = synth::ui::clipEditorNameLeft(grid.getBackButtonBoundsForTest());
+        f.panel.openPianoRoll(f.drumClip);
+        const int rollName = synth::ui::clipEditorNameLeft(roll.getBackButtonBounds());
+        EXPECT_EQ(gridName, rollName) << "panel width " << width;
+    }
+}
+
 TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {
     PanelFixture f;
     auto& roll = f.panel.getPianoRoll();
