@@ -162,39 +162,61 @@ clip resizes instead.
 
 ## Fade handles and the clip volume line
 
-A selected **audio** clip (a MIDI clip has none) shows two 10 px fade handles on its top edge (fade in top left, fade out top right) and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
+A selected **audio** clip (a MIDI clip has none) shows two 10 px fade handles on its top edge (fade in top left, fade out top right), a round **curve dot** half way along each fade's slope, and the **clip volume line**: a thin horizontal accent line across the whole visible clip, 2 px drawn over a faint 12 px accent band (14% opacity), 16 px tall to grab. Its height shows `gainDb` (-96 dB at the bottom, +36 dB at the top). It can be dragged from any point along it, so on a long clip the target is always under the pointer; where a fade handle sits on the line, the handle takes the press. They are drawn by `ClipFadeGainHandles` (`TimelineClipLaneArea/ClipFadeGainHandles*.cpp`) and are
 not drawn on a clip narrower than three handles plus 8 px or shorter than a handle plus 14 px (38 by 24 px on the lane). The class
 asks its surface everything through a small `Host` interface (document, undo, mapping and snap, which clips, their rects, the
 keyboard clip); the lane answers through `LaneHost`, a nested class of a friend of the lane so the lane header stays small, and the
 audio clip editor answers for itself, so both surfaces share the drag maths, commit, keys and painting.
 
 - **Fades.** Dragging a fade handle sets the fade length in beats from the clip's own edge, on the snap grid, clamped to the clip's
-  length and so the two fades never cross. The fade is the linear ramp the audio engine plays (`TimelineAudioSourceModule::fadeGainAt`);
-  the clip has no curve field. The silenced part is shaded with the ramp line over the waveform.
+  length and so the two fades never cross. Holding Shift drags finely (a tenth of the movement) and off the grid, landing between
+  grid lines; pressing or releasing Shift mid-drag never jumps. The silenced part is shaded with the ramp line over the waveform.
+- **Fade curves.** Each fade bends by its curve, `Clip::fadeInCurve` / `fadeOutCurve`, -1 to 1 (0 = straight, the linear ramp
+  every older project has). The shape is the power curve g(t) = t^k with k = 4^-curve, t running from the silent end (0) to full
+  level (1), so +1 bows the slope up (fast out of silence, k = 1/4) and -1 sags it (k = 4); a fade out measures t from the clip's
+  end, so the same sign bows the same way. One function, `synth::fadeCurveGain` (`Source/Timeline/FadeCurve.h`), is what the
+  engine plays (`TimelineAudioSourceModule`) and what the lane, the editor and the dots draw. The curves are saved only when not 0,
+  so a project with straight fades saves byte for byte as before, and an older file loads straight; split, join, duplicate,
+  stretch, copy and paste and section stamps carry them, and a cut edge is straight. The **curve dot** (a handle-sized round dot in
+  the handles' style, shown only on a fade at least 30 px wide) sits half way along the fade on the curve; dragging it up or down
+  bends the slope 1% per pixel (Shift: a tenth), the readout beside the pointer reads "Curve +40%" ("Straight" at 0), and a
+  double-click straightens it (one undo step; the clip under it does not open). Its cursor is the up/down one and its tooltip
+  names the drag, Shift, the double-click and the keys.
 - **Volume.** Dragging the line up or down changes `gainDb` by 0.25 dB per pixel in 0.1 dB steps, clamped to -96 to +36 dB
   (the model accepts any value and the engine plays silence from -100; the line keeps to a usable range, so older projects load
   unchanged). Holding Shift drags finely, a tenth of the movement (`kFineDragFactor`); pressing or releasing Shift mid-drag never makes
   the value jump. The cursor is the up/down resize one over the line. The waveform is drawn as tall as the gain makes it. The value
   shows in a pill beside the pointer while the line is held ("-4.5 dB"; a fade's reads "Fade in 2 beats" under its handle), and the line's tooltip names the value and the keys.
-- **Undo and redo glide.** A Cmd+Z or Cmd+Shift+Z that changes a clip's fades or gain eases the drawn fade shading, handles, volume line and
+- **Undo and redo glide.** A Cmd+Z or Cmd+Shift+Z that changes a clip's fades, fade curves or gain eases the drawn fade shading, handles, dots, volume line and
   waveform height from the old values to the restored ones over the shared 160 ms (`KeyedLevelsTween`, synced from the lane's refresh by
   `ClipFadeGainHandles::syncGlide`; the editor syncs in its own refresh). The document is final at once; Reduce Motion and Animations Off
   land it at once, and a drag's own commit never glides.
-- **Preview equals commit.** A drag keeps its values in the handle object, never in the document; the lane paints from them and the
-  release commits exactly them (`setClipFades` and `setClipGainDb`) in one `recordTimelineChange`, so one Cmd+Z undoes the drag. Esc
-  abandons it; a press on a handle with no movement adds no undo step. A handle or the line takes the press before the clip's edge-resize zone and
-  body drag, and only with no modifier held (Shift counts only on the line, as the fine drag).
+- **Preview equals commit, and the preview is heard.** A drag keeps its values in the handle object, never in the document; the
+  lane paints from them, and each movement hands them to the document's mix preview (`TimelineDoc::setClipMixPreview`, at most
+  every 30 ms with a trailing hand-off so a resting pointer is heard where it rests), which `TimelineSnapshot::buildFrom` plays in
+  place of the stored values and the app republishes through `AudioEngine::publishTimeline`, so the drag is heard while it moves.
+  The preview is beside the document: it is never saved, never an undo step, never a revision or a listener call. The release
+  commits exactly the drag's values (`setClipFades`, `setClipFadeCurves`, `setClipGainDb`) in one `recordTimelineChange` and only
+  then ends the preview, so the sound after the release is the held sound and one Cmd+Z undoes the drag. Esc abandons it and puts
+  the old picture and sound back; a press on a handle with no movement adds no undo step. On the audio side a playing clip whose
+  level changed glides from its old envelope to the new one across one block, so a live drag never clicks. A handle, a dot or the
+  line takes the press before the clip's edge-resize zone and body drag, with no modifier or with Shift (the fine drag); the
+  corner handles win over a dot, a dot over the line.
 - **Keys.** Rebindable Timeline actions on the selected audio clip, one undo step each: `timelineClipFadeInShorter` / `Longer`
   (Shift+Alt+Left / Right), `timelineClipFadeOutLonger` / `Shorter` (Ctrl+Alt+Left / Right; Ctrl+Alt+Shift off the Mac, where Cmd+Alt+arrows stay free), `timelineClipGainUp` / `Down`
-  (Shift+Up / Down; 0.5 dB). Fades step one grid division. The clip's screen-reader text adds ", gain -3.0 dB, fade in 1 beat".
+  (Shift+Up / Down; 0.5 dB), `timelineClipFadeInCurveUp` / `Down` (Shift+Alt+Up / Down) and `timelineClipFadeOutCurveUp` / `Down`
+  (Ctrl+Alt+Up / Down; Ctrl+Alt+Shift off the Mac), 10% a press. Fades step one grid division. The clip's screen-reader text adds
+  ", gain -3.0 dB, fade in 1 beat" and, for a bent fade, " curved +40%".
 - **Crossfades.** Where two audio clips on one track overlap partway (e.start < l.start < e.end < l.end), the later clip fades in and
   the earlier one fades out over the overlap, linearly, so the two gains sum to one (`synth::crossfadedFades`,
   `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
-  function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
+  rule (`synth::raisedFades`); the stored fades are never rewritten, and a longer fade of the clip's own is kept with its curve (a
+  crossfaded side plays straight). A clip lying inside another or starting
   at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
-- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
-  anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's fade handles and the centre of its volume line
-  (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
+- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain, plus `fadeInCurve=` /
+  `fadeOutCurve=` when bent) and `handleReadout`; the hidden anchors `clipHandleFadeIn`, `clipHandleFadeOut`, `clipHandleGain`,
+  `clipHandleCurveIn` and `clipHandleCurveOut` sit over the first selected audio clip's fade handles, the centre of its volume line
+  and its curve dots (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`, `fade-curves.yaml`).
 
 ## The audio clip editor
 
@@ -207,14 +229,15 @@ the same leaving picture out (`FadeOutPicture`); `clipEditorOpen()`, `openClipEd
 the playhead's local client all include it, and opening any editor closes the other two.
 
 - **What it shows.** A header with the shared Clips back chip, the clip's name (`ClipEditorHeader.h`) and, on the right, the
-  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the whole
+  gain and fades ("Gain -3.0 dB, fade in 2 beats (Curve +40%), fade out 0 beats"; a live drag's values). Below the ruler band, the whole
   clip fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
   (`TimelineClipLaneArea::paintWaveformFor`: the same peaks and sample caches, so zoomed this far it draws the real samples), as
   tall as the clip gain makes it, and the lane's fade shading and handles over it at 14 px. The playhead is drawn at the
   editor's own x. There is no zoom or scroll of its own: both edges of the clip are always in view.
-- **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
-  the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
-  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the open clip. The lane reads the
+- **Edits.** The handles and curve dots are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap
+  setting at the editor's zoom (Shift: fine and off the grid), the same preview kept apart from the document and heard while held,
+  the same one `recordTimelineChange` on release, the same double-click that straightens a curve and the same rebindable keys
+  (Shift+Alt+Left / Right / Up / Down, Ctrl+Alt+Left / Right / Up / Down or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the open clip. The lane reads the
   same document, so it shows the change at once.
 - **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
   on them, the clip still selected. The editor closes itself when its clip is gone (an undo of the import, a delete) and when
@@ -224,8 +247,8 @@ the playhead's local client all include it, and opening any editor closes the ot
   tooltips name their keys.
 - **Not in it yet.** Slicing, trimming inside the editor, reverse and normalize, pitch, and warp markers.
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
-  `readout`, `handleReadout`, `dragging` and `focused`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
-  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
+  `readout`, `handleReadout`, `dragging` and `focused`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`,
+  `audioEditorHandleGain`, `audioEditorHandleCurveIn` and `audioEditorHandleCurveOut` sit over its handles and dots (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
 
 ## Loops follow the tempo
 
