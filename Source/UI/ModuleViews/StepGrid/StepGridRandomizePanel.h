@@ -17,8 +17,7 @@ class StepGridRandomizePanel : public juce::Component {
 public:
     static constexpr int kWidth = 250;
 
-    StepGridRandomizePanel(const sequencer_ops::RandomizeSettings& initial, const MusicalScale& scale,
-                           int middleCOctave);
+    StepGridRandomizePanel(const sequencer_ops::RandomizeSettings& initial, const MusicalScale& scale);
     ~StepGridRandomizePanel() override;
 
     const sequencer_ops::RandomizeSettings& getSettings() const noexcept { return settings_; }

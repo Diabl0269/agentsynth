@@ -718,8 +718,7 @@ private:
     juce::ToggleButton macroAutoDeletePortsOnLastCableToggle{"Auto-delete macro ports when their last cable is "
                                                              "removed"};
     // OFF by default, unlike the macro auto-port pair above — see its getter/setter declarations for why.
-    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"When deleting a macro port by hand, splice the cable "
-                                                          "back together instead of dropping it"};
+    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"Deleting a macro port by hand reconnects its cable"};
     juce::ToggleButton macroDragWithoutCmdToggle{"Drag modules into and out of macros without Cmd"};
     juce::ToggleButton moveMacroOnHullDragToggle{"Drag inside a macro's outline to move the macro instead of panning"};
     juce::ToggleButton packMacrosOnCollapseToggle{"Collapsing also packs macros together"};

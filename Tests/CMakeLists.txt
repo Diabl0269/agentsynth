@@ -616,6 +616,7 @@ add_executable(Tests
     UI/PianoRoll/PianoRollVelocitySlideTests.cpp
     Music/MusicalScaleTests.cpp
     Music/MusicalScaleChordTests.cpp
+    Music/NoteNamesTests.cpp
     UI/PianoRoll/NoteColourTests.cpp
     Modules/ModuleMidiFlagsTests.cpp
     App/FocusArbitration/FocusArbitrationClipboardTests.cpp

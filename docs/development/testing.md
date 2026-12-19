@@ -186,7 +186,7 @@ with a one-line reason.
 
 `scripts/check-fixed-waits.sh` enforces this (Lint job, pre-commit hook and `ci-local.sh`;
 `scripts/tests/check-fixed-waits.test.sh` covers the checker). It flags
-`runDispatchLoopUntil(<literal or k-constant>)`, or a one-line wrapper of it such as `pump()` /
+`runDispatchLoopUntil(<literal or k-constant>)`, `juce::Thread::sleep(<literal>)`, or a one-line wrapper of it such as `pump()` /
 `settle()` (a wrapper in a `Tests/` header applies to the files that include it), in `Tests/` when an
 `EXPECT_`/`ASSERT_` follows within 8 code lines in the same block. A call inside a loop whose
 condition checks state (`for (...; i < 50 && !done; ++i) pump();`, `while (!x)`, `do ... while`) is the
