@@ -59,6 +59,9 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
+    if (morphCard_ != nullptr) // the cursor's display-rate frames that moved it in the last second
+        into.setProperty("morphCursorFramesPerSecond",
+                         morphCard_->getController().getFollowPump().movedFramesPerSecond());
     // The loudest sample of the card's scope feed: 0 means it draws nothing.
     if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
         into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());

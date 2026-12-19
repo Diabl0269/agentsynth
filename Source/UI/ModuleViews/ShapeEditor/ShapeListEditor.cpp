@@ -294,7 +294,7 @@ void ShapeListEditor::timerCallback() {
         clearStatus();
     }
     pollResponse();
-    controller_.syncCursor(); // the map's cursor follows Morph X/Y modulation
+    controller_.pollCursor(); // the map's cursor follows Morph X/Y modulation, at display rate while it moves
     if (pitchRows_ != nullptr)
         pitchRows_->poll();
     if (curveGestureOpen_ || adapter_->getGeneration() == lastGeneration_)
