@@ -1,4 +1,5 @@
 #include "GrooveFeelPanel.h"
+#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -11,7 +12,8 @@ constexpr int kLabelW = 56;
 } // namespace
 
 GrooveFeelPanel::GrooveFeelPanel(std::vector<Source> sources, int selected, int amountPercent)
-    : sources_(std::move(sources)) {
+    : sources_(std::move(sources))
+    , amountSlider_(std::make_unique<FineDragSlider>()) {
     setTitle("Feel of another clip");
     setComponentID("grooveFeelPanel");
 
@@ -40,15 +42,16 @@ GrooveFeelPanel::GrooveFeelPanel(std::vector<Source> sources, int selected, int 
     summary_.setInterceptsMouseClicks(false, false);
     addAndMakeVisible(summary_);
 
-    amountSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
-    amountSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, kRow);
-    amountSlider_.setRange(0.0, 100.0, 5.0);
-    amountSlider_.setTextValueSuffix("%");
-    amountSlider_.setTitle("Amount");
-    amountSlider_.setComponentID("grooveFeelAmount");
-    amountSlider_.setTooltip("How far the notes move towards the copied feel. 0% moves nothing, 100% is the full feel");
-    amountSlider_.onValueChange = [this] { changed(); };
-    addAndMakeVisible(amountSlider_);
+    amountSlider_->setSliderStyle(juce::Slider::LinearHorizontal);
+    amountSlider_->setTextBoxStyle(juce::Slider::TextBoxRight, false, 44, kRow);
+    amountSlider_->setRange(0.0, 100.0, 5.0);
+    amountSlider_->setTextValueSuffix("%");
+    amountSlider_->setTitle("Amount");
+    amountSlider_->setComponentID("grooveFeelAmount");
+    amountSlider_->setTooltip(
+        "How far the notes move towards the copied feel. 0% moves nothing, 100% is the full feel");
+    amountSlider_->onValueChange = [this] { changed(); };
+    addAndMakeVisible(*amountSlider_);
 
     cancelButton_.setTitle("Cancel");
     cancelButton_.setComponentID("grooveFeelCancel");
@@ -66,7 +69,7 @@ GrooveFeelPanel::GrooveFeelPanel(std::vector<Source> sources, int selected, int 
 
     sourceBox_.setSelectedId(juce::jlimit(0, juce::jmax(0, (int)sources_.size() - 1), selected) + 1,
                              juce::dontSendNotification);
-    amountSlider_.setValue(juce::jlimit(0, 100, amountPercent), juce::dontSendNotification);
+    amountSlider_->setValue(juce::jlimit(0, 100, amountPercent), juce::dontSendNotification);
     settled_ = true;
     summary_.setText(sources_.empty() ? juce::String() : sources_[(std::size_t)selectedSource()].description,
                      juce::dontSendNotification);
@@ -78,7 +81,7 @@ GrooveFeelPanel::~GrooveFeelPanel() {
 }
 
 int GrooveFeelPanel::selectedSource() const { return juce::jmax(0, sourceBox_.getSelectedId() - 1); }
-int GrooveFeelPanel::amountPercent() const { return (int)std::lround(amountSlider_.getValue()); }
+int GrooveFeelPanel::amountPercent() const { return (int)std::lround(amountSlider_->getValue()); }
 
 void GrooveFeelPanel::setSelectedSource(int index) {
     sourceBox_.setSelectedId(index + 1, juce::dontSendNotification);
@@ -86,7 +89,7 @@ void GrooveFeelPanel::setSelectedSource(int index) {
 }
 
 void GrooveFeelPanel::setAmountPercent(int percent) {
-    amountSlider_.setValue(percent, juce::dontSendNotification);
+    amountSlider_->setValue(percent, juce::dontSendNotification);
     changed();
 }
 
@@ -152,7 +155,7 @@ void GrooveFeelPanel::resized() {
     summary_.setBounds(area.removeFromTop(32));
     auto amount = area.removeFromTop(kRow);
     amountLabel_.setBounds(amount.removeFromLeft(kLabelW));
-    amountSlider_.setBounds(amount);
+    amountSlider_->setBounds(amount);
     area.removeFromTop(8);
     auto buttons = area.removeFromTop(24);
     applyButton_.setBounds(buttons.removeFromRight(72));

@@ -6,10 +6,10 @@
 // edit itself on onApply, as one undo step. It is popover content (UI/Layout/PopupHost.h): it grows out of the Groove
 // chip, Escape and a click away close it without changing anything, and Return applies.
 
-#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/PopoverContent.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <vector>
 
 namespace synth::ui {
@@ -50,7 +50,7 @@ public:
     juce::Button& applyButtonForTest() noexcept { return applyButton_; }
     juce::Button& cancelButtonForTest() noexcept { return cancelButton_; }
     juce::ComboBox& sourceBoxForTest() noexcept { return sourceBox_; }
-    juce::Slider& amountSliderForTest() noexcept { return amountSlider_; }
+    juce::Slider& amountSliderForTest() noexcept { return *amountSlider_; }
     juce::String summaryTextForTest() const { return summary_.getText(); }
 
     bool growsFromOpener() const override { return true; }
@@ -64,7 +64,7 @@ private:
     std::vector<Source> sources_;
     juce::Label title_, fromLabel_, summary_, amountLabel_;
     juce::ComboBox sourceBox_;
-    FineDragSlider amountSlider_;
+    std::unique_ptr<juce::Slider> amountSlider_; // a FineDragSlider (kept out of this header's reach)
     juce::TextButton cancelButton_{"Cancel"}, applyButton_{"Apply"};
     bool settled_ = false; // no onChanged while the controls are being filled in
 };
