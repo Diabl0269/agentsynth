@@ -3,7 +3,7 @@
 #
 # What a user does: selects the audio clip ("Tone", 4 beats of 24 px), drags its fade in handle to the middle of the
 # clip (2 beats), then presses the round dot half way along the fade's slope and drags it up: the slope bows up under
-# the pointer and the readout beside it says "Curve +40%" while it is held (the sound follows the drag; one Cmd+Z per
+# the pointer and the readout beside it says "Curve +25%" while it is held (the sound follows the drag; one Cmd+Z per
 # drag). Then drags the fade out handle with Shift held: it moves a tenth as far and lands between grid lines. Last,
 # double-clicks the clip to open the audio clip editor, where the same dots sit on the larger slopes. The probe
 # `clipMix` reads `name:fadeIn,fadeOut,gainDb` plus the curves when bent.
@@ -27,22 +27,30 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
   - expect: {id: clipHandleCurveIn, visible: true, within_ms: 2000}
-  # Check 1: press the dot and drag it 40 px up; the slope follows the pointer and the readout shows while it is held.
-  - mouseDown: {id: clipHandleCurveIn}
-  - mouseMoveHeld: {id: clipHandleCurveIn, y: -5}
-  - glide: {name: curve-dot-bend, frames: 6, instant: "the slope follows the pointer at once: a direct drag, nothing eases", do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 24, y: -15, captured: true}}}
-  - expect: {id: timelineClipPitches, handleReadout: "Curve +40%", within_ms: 2000}
+  # Check 1: press the dot (lane 25, 28: half way along the 48 px fade, half way up the 56 px clip) and drag it 25 px
+  # up; the slope follows the pointer and the readout shows while it is held.
+  - mouseDown: {id: timelineClipLaneArea, x: 25, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 25, y: 20}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 25, y: 12}
+  - glide: {name: curve-dot-bend, frames: 6, crop: {x: 440, y: 120, w: 120, h: 80}, instant: "the slope follows the pointer at once: a direct drag, nothing eases", do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 25, y: 3}}}
+  - expect: {id: timelineClipPitches, handleReadout: "Curve +25%", within_ms: 2000}
   - mark: {check: 1, name: curve-dot-bend}
-  - mouseUp: {id: timelineClipLaneArea, x: 24, y: -15, instant: "the readout beside the pointer goes when the button is released"}
+  - mouseUp: {id: timelineClipLaneArea, x: 25, y: 3, instant: "the readout beside the pointer goes when the button is released"}
   - wait: {}
-  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0,fadeInCurve=0.40", within_ms: 2000}
-  # Check 2: the fade out handle dragged 30 px left with Shift: a tenth of that, off the quarter-beat grid.
-  - mouseDown: {id: clipHandleFadeOut, mods: shift}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 78, y: 8, mods: shift, captured: true}
-  - mouseMoveHeld: {id: timelineClipLaneArea, x: 63, y: 8, mods: shift, captured: true}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0,fadeInCurve=0.25", within_ms: 2000}
+  # Check 2: the fade out set to 1 beat (its handle then sits at lane 72), then dragged 30 px left with Shift: 3 px,
+  # an eighth of a beat, so it lands at 1.125 beats, between the quarter-beat grid lines.
+  - drag: {from: clipHandleFadeOut, to: timelineClipLaneArea, toX: 72, toY: 8, instant: "a fade length follows the pointer at once, a direct drag"}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=1.000,gainDb=0.0,fadeInCurve=0.25", within_ms: 2000}
+  - mouseDown: {id: timelineClipLaneArea, x: 72, y: 8, mods: shift}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 62, y: 8, mods: shift}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 42, y: 8, mods: shift}
+  - expect: {id: timelineClipPitches, handleReadout: "Fade out 1.12 beats", within_ms: 2000}
   - mark: {check: 2, name: shift-fine-fade}
-  - mouseUp: {id: timelineClipLaneArea, x: 63, y: 8, mods: shift, instant: "the readout under the handle goes when the button is released"}
+  - mouseUp: {id: timelineClipLaneArea, x: 42, y: 8, mods: shift, instant: "the readout beside the pointer goes when the button is released"}
   - wait: {}
+  - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=1.125,gainDb=0.0,fadeInCurve=0.25", within_ms: 2000}
   # Check 3: the audio clip editor shows the same dot on its larger slope.
   - glide: {name: editor-opening, do: {click: {id: timelineClipLaneArea, x: 70, y: 40, clicks: 2}}}
   - expect: {id: audioClipEditorState, open: true, clip: Tone, within_ms: 2000}

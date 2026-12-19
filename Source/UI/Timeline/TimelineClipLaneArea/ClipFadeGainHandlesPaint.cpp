@@ -218,20 +218,30 @@ void ClipFadeGainHandles::paintReadout(juce::Graphics& g, juce::Rectangle<int> c
     const int width = (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, text)) + 8;
     const int height = (int)fontHeight + 4;
     juce::Rectangle<int> pill;
+    bool besidePointer = false;
     if (active_ == Handle::Gain || isCurve(active_)) {
         const int gap = 14; // clear of the cursor
         const bool fitsRight = pointer_.x + gap + width <= clipRect.getRight() - 2;
+        const bool fitsLeft = pointer_.x - gap - width >= clipRect.getX() + 2;
+        // A clip too narrow to hold it on either side puts it right of the pointer, past the clip's edge, never
+        // under the pointer.
+        besidePointer = !fitsRight && !fitsLeft;
         pill = juce::Rectangle<int>(width, height)
-                   .withPosition(fitsRight ? pointer_.x + gap : pointer_.x - gap - width, pointer_.y - height / 2);
+                   .withPosition(fitsRight || besidePointer ? pointer_.x + gap : pointer_.x - gap - width,
+                                 pointer_.y - height / 2);
         pill = pill.withY(juce::jlimit(clipRect.getY() + 1,
                                        std::max(clipRect.getY() + 1, clipRect.getBottom() - height - 1), pill.getY()));
     } else {
         const auto& anchor = active_ == Handle::FadeIn ? rects.fadeIn : rects.fadeOut;
         pill =
             juce::Rectangle<int>(width, height).withCentre({anchor.getCentreX(), anchor.getBottom() + (int)fontHeight});
+        const int belowCursor = pointer_.y + 18; // the arrow cursor's height: the pill never sits under the pointer
+        if (pill.getY() < belowCursor)
+            pill.setY(belowCursor);
     }
-    pill = pill.withX(
-        juce::jlimit(clipRect.getX() + 2, std::max(clipRect.getX() + 2, clipRect.getRight() - width - 2), pill.getX()));
+    if (!besidePointer)
+        pill = pill.withX(juce::jlimit(clipRect.getX() + 2,
+                                       std::max(clipRect.getX() + 2, clipRect.getRight() - width - 2), pill.getX()));
     g.setColour(juce::Colours::black.withAlpha(0.7f));
     g.fillRoundedRectangle(pill.toFloat(), 3.0f);
     g.setColour(juce::Colours::white);
