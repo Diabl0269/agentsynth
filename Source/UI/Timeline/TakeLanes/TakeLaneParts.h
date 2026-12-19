@@ -9,39 +9,50 @@
 #include <utility>
 #include <vector>
 
-// The two parts of a track's take lanes (docs/timeline/take-comping.md): a cell in the header column and a row in the
-// lanes region. TimelineTakeLanes owns both and keeps them in step with the document.
+// The two parts of a take lane (docs/timeline/take-comping.md): a cell in the header column and a row in the lanes
+// region. TimelineTakeLanes owns both and keeps them in step with the document.
 namespace synth::ui {
 
-/** A header-column cell: the "N takes" strip under a track (a chevron that folds its lanes out), or one take lane's
- *  name. Focusable for the keyboard; Enter and Space press it. */
+/** The S on a take lane: the track header's solo look (a TextButton in the theme's solo colour, eased by the shared
+ *  button state), a Tab stop whose Return and Space press it at once, and that tells its lane when it takes focus. */
+class TakeSoloButton : public juce::TextButton {
+public:
+    TakeSoloButton();
+    std::function<void()> onFocused;
+    bool keyPressed(const juce::KeyPress& key) override;
+    void focusGained(FocusChangeType type) override;
+};
+
+/** A header-column cell: one take lane's name, with a bar in the track's colour that is lit while the composite plays
+ *  something from that take, and its S at the right (lit while this take plays alone). Pressing the cell hands the
+ *  keyboard to the lane's row. */
 class TakeHeader
     : public juce::Component
     , public juce::SettableTooltipClient {
 public:
-    enum class Kind { Summary, Lane };
+    TakeHeader();
 
-    explicit TakeHeader(Kind kind);
-
-    /** `openness` is the fold's, 0 to 1 (the chevron turns with it). `playing` marks a lane that the comp plays
-     *  somewhere. */
+    /** `playing` marks a lane that the comp plays somewhere. */
     void setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
-                    juce::Colour trackColour, float openness, bool playing);
-    void setOpenness(float openness);
-    std::function<void()> onPress;        // click, Enter or Space
-    std::function<void(int)> onMoveFocus; // Up / Down: -1 or +1
+                    juce::Colour trackColour, bool playing);
+    /** The S: lit when `soloed`; `title` is its screen-reader name, `tooltip` its hover text. */
+    void setSolo(bool soloed, const juce::String& title, const juce::String& tooltip);
+    std::function<void()> onPress; // click
+    std::function<void()> onSolo;  // the S was pressed (click, Space or Enter)
+    TakeSoloButton& soloButton() noexcept { return solo_; }
+    bool soloButtonHasFocus() const { return solo_.hasKeyboardFocus(false); }
+
+    static constexpr int kSoloWidth = 22;
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
     void mouseDown(const juce::MouseEvent& e) override;
-    bool keyPressed(const juce::KeyPress& key) override;
-    void focusGained(FocusChangeType) override { repaint(); }
-    void focusLost(FocusChangeType) override { repaint(); }
 
 private:
-    Kind kind_;
+    TakeSoloButton solo_;
     juce::String label_;
     juce::Colour colour_;
-    float openness_ = 0.0f;
     bool playing_ = false;
 };
 

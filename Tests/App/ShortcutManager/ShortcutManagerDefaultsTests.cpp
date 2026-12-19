@@ -210,6 +210,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineToggleTakeLanes",
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
+        "timelineSoloTake",
         "timelineCompBar",
         "timelineKeepComposite",
     };
