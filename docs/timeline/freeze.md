@@ -79,7 +79,7 @@ Cmd+Shift+Opt+F, rebindable, acts on the focused row).
 
 `TrackFreezeUi` owns the one 160 ms tween (80 ms with Reduce Motion, instant with Animations Off, never on a project load) that lights
 the chip and eases the clips; `FrozenTrackLook.h` holds the colours (drained clip, cool tint, hatch, snowflake mark) so the header and
-the lane agree. Every lane and panel edit entry point asks one predicate (`TrackFreezeUi::isTrackFrozenForUi`, via `refuseEdit` /
+the lane agree. The hatch is drawn by `paintAnchoredHatch` (the missing-audio hatch uses it too): its stripes take their phase from the clip's true left edge, never from the area being repainted, so the playhead's narrow repaints add up to the same stripes one whole paint draws (`TimelineClipLaneHatchTest`). Every lane and panel edit entry point asks one predicate (`TrackFreezeUi::isTrackFrozenForUi`, via `refuseEdit` /
 `refuseClipEdit`), which says "Unfreeze <track> to edit it" once per 1.5 s per track. The design card is `TrackFreeze` in the design
 system.
 
