@@ -40,8 +40,14 @@ RenderPreRollPlan planRenderPreRoll(const TempoMapData& tempo, const RenderPreRo
     const double fromBeat = loopCase ? in.loopStartBeat : 0.0;
     const std::int64_t wrapSample = sampleFromBeat(tempo, in.sampleRate, wrapBeat);
     const std::int64_t availableSamples = wrapSample - sampleFromBeat(tempo, in.sampleRate, fromBeat);
-    const std::int64_t capSamples = (std::int64_t)std::floor(in.maxSeconds * in.sampleRate);
-    const std::int64_t blocks = std::min(availableSamples, capSamples) / in.blockSize;
+    const double capDouble = std::floor(in.maxSeconds * in.sampleRate);
+    if (!(capDouble >= 1.0) || !(std::abs(wrapBeat) < 1.0e9))
+        return plan;
+    const std::int64_t capSamples = (std::int64_t)std::min(capDouble, 1.0e12);
+    // Whatever the beats and the cap say, a pre-roll is at most kMaxPreRollBlocks long: a hard bound that an overflowed
+    // sample count (32-bit long on Windows, a huge beat) cannot turn into a runaway render.
+    const std::int64_t hardCapSamples = (std::int64_t)kMaxPreRollBlocks * in.blockSize;
+    const std::int64_t blocks = std::min(std::min(availableSamples, capSamples), hardCapSamples) / in.blockSize;
     if (blocks < 1)
         return plan;
 

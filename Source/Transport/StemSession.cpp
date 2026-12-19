@@ -379,7 +379,9 @@ bool StemSession::stepRange(int maxBlocks) {
         rangeBlocksRemaining_ > 0) {
         const int thisCall = juce::jmin(maxBlocks, rangeBlocksRemaining_);
         const int rendered = driver_->streamToBeat(options_.endBeat, streamToWriter, thisCall, renderRangeBlock);
-        rangeBlocksRemaining_ -= rendered;
+        // A call that renders nothing (the transport's position snapshot is not ahead of the end) still spends one
+        // block of the budget, so a render that cannot advance ends at the cap instead of ticking forever.
+        rangeBlocksRemaining_ -= juce::jmax(1, rendered);
     }
 
     rangeDone_ = cancelled_ || writeFailed_ || nextBlockBeat_ >= options_.endBeat || rangeBlocksRemaining_ <= 0;

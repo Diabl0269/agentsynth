@@ -170,3 +170,21 @@ TEST(RenderPreRollTest, EveryBlockSizeAndRateAlignsExactly) {
             EXPECT_EQ(wrap - start, (std::int64_t)plan.blocks * block) << rate << " " << block;
         }
 }
+
+// A pre-roll is bounded whatever the beats and the cap are: no overflowed sample count may become a huge block count.
+TEST(RenderPreRollTest, AHugeCapOrAHugeBeatNeverPlansMoreThanTheHardBlockLimit) {
+    const auto tempo = constantTempo();
+    auto longCap = range(4000.0, 4008.0);
+    longCap.maxSeconds = 1.0e15;
+    const auto capped = synth::planRenderPreRoll(tempo, longCap);
+    EXPECT_LE(capped.blocks, synth::kMaxPreRollBlocks);
+
+    auto farAway = range(1.0e15, 1.0e15 + 8.0);
+    const auto far = synth::planRenderPreRoll(tempo, farAway);
+    EXPECT_FALSE(far.active);
+    EXPECT_EQ(far.blocks, 0);
+
+    auto notANumber = range(8.0, 16.0);
+    notANumber.maxSeconds = std::nan("");
+    EXPECT_FALSE(synth::planRenderPreRoll(tempo, notANumber).active);
+}

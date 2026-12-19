@@ -9,6 +9,9 @@ namespace synth {
 
 // What a render to audio / freeze plays, unwritten, before its first written block so its first notes sound as they do
 // in playback (docs/timeline/render-to-audio.md#what-is-rendered). Filled into StemSessionOptions by the caller.
+// The most blocks any pre-roll plays (about 8 s at 512 samples and 44.1 kHz is 690).
+constexpr int kMaxPreRollBlocks = 20000;
+
 struct RenderPreRollPlan {
     bool active = false;
     int blocks = 0;         // whole blocks played before the first written one
