@@ -174,7 +174,8 @@ void TimelineTrackHeaderComponent::resized() {
                                        juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
         bottomRow.removeFromRight(kRowPadding);
     }
-    if (const float p = drumButtonFade_.progress(); p > 0.0f) { // the Drum Kit track's Drum machine button
+    detail::layoutTakesButton(takesButton_.get(), bottomRow, kRowPadding); // an audio track with takes: left of Freeze
+    if (const float p = drumButtonFade_.progress(); p > 0.0f) {            // the Drum Kit track's Drum machine button
         const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
         drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
             width, juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));

@@ -1,11 +1,24 @@
 // Concern: TimelinePanelComponent's take lanes (docs/timeline/take-comping.md) -- making them, wiring them to the
 // panel, and the keys that show them, move between them and swipe a bar into the composite. The lanes themselves are
 // TimelineTakeLanes; the model is Timeline/TakeComp.h.
+#include "ShortcutManager/ShortcutManager.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
+#include "UI/Timeline/TrackTakesButton.h"
 
 namespace synth::ui {
+
+namespace {
+// Show or hide the take lanes with no manager installed: the same per-platform chord resetToDefaults() gives it. A real
+// Ctrl+L on the Mac; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord adds Alt.
+juce::KeyPress takeToggleDefault() noexcept {
+    const auto mods = ShortcutManager::hostDefaultsPlatform() == ShortcutManager::DefaultsPlatform::Mac
+                          ? juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)
+                          : juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier);
+    return juce::KeyPress('l', mods, 0);
+}
+} // namespace
 
 TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
     if (takeLanes_ != nullptr)
@@ -18,6 +31,27 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
     lanes.onLayoutChanged = [this] {
         pushAutomationGeometry();
         layoutAutomationRows();
+    };
+    // The Takes button lives in the track's header row; the lanes push its state, this finds it and wires its press.
+    lanes.takesButtonFor = [this](synth::TrackId id, bool create) -> TrackTakesButton* {
+        for (auto* header : trackHeaderList_.headers) {
+            if (header->getTrackId() != id)
+                continue;
+            if (!create)
+                return dynamic_cast<TrackTakesButton*>(header->findChildWithID("trackTakesButton"));
+            auto& button = header->getTakesButton();
+            if (!button.onClick)
+                button.onClick = [this, id] { takeLanes().toggle(id); };
+            return &button;
+        }
+        return nullptr;
+    };
+    lanes.toggleShortcutText = [this] {
+        return shortcutHintFor(shortcuts_, "timelineToggleTakeLanes", takeToggleDefault());
+    };
+    lanes.onFocusLeaveUp = [this](synth::TrackId id) {
+        if (auto* button = takeLanes().takesButtonFor ? takeLanes().takesButtonFor(id, false) : nullptr)
+            button->grabKeyboardFocus();
     };
     lanes.performEdit = [this](const std::function<void()>& mutation) {
         if (trackHeaderHost_ != nullptr)
@@ -38,8 +72,6 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
 }
 
 namespace {
-const juce::KeyPress kToggleKey(
-    't', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
 const juce::KeyPress kUpKey(juce::KeyPress::upKey,
                             juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDownKey(juce::KeyPress::downKey,
@@ -68,7 +100,7 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     if (doc_ == nullptr)
         return false;
     auto& lanes = takeLanes();
-    const bool toggle = matchesAction(key, "timelineToggleTakeLanes", kToggleKey);
+    const bool toggle = matchesAction(key, "timelineToggleTakeLanes", takeToggleDefault());
     const bool up = matchesAction(key, "timelineTakeLaneUp", kUpKey);
     const bool down = matchesAction(key, "timelineTakeLaneDown", kDownKey);
     const bool comp = matchesAction(key, "timelineCompBar", kCompKey);

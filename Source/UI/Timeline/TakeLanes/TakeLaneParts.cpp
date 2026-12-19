@@ -9,30 +9,20 @@
 namespace synth::ui {
 
 namespace {
-constexpr float kChevronSize = 8.0f;
 constexpr double kMinSwipeBeats = 1.0 / 64.0;
 } // namespace
 
-TakeHeader::TakeHeader(Kind kind)
-    : kind_(kind) {
-    setComponentID(kind == Kind::Summary ? "takeSummaryHeader" : "takeLaneHeader");
-    setWantsKeyboardFocus(kind == Kind::Summary); // a lane's own stop is its row in the lanes region
+TakeHeader::TakeHeader() {
+    setComponentID("takeLaneHeader");
+    setWantsKeyboardFocus(false); // a lane's own stop is its row in the lanes region
     setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
 }
 
-void TakeHeader::setOpenness(float openness) {
-    if (openness == openness_)
-        return;
-    openness_ = openness;
-    repaint();
-}
-
 void TakeHeader::setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
-                            juce::Colour trackColour, float openness, bool playing) {
+                            juce::Colour trackColour, bool playing) {
     label_ = label;
     colour_ = trackColour;
-    openness_ = openness;
     playing_ = playing;
     setTitle(title);
     setTooltip(tooltip);
@@ -40,46 +30,24 @@ void TakeHeader::setContent(const juce::String& label, const juce::String& title
 }
 
 void TakeHeader::paint(juce::Graphics& g) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto& colors = theme.colors;
+    const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(kind_ == Kind::Summary ? colors.surface : colors.bg1);
+    g.setColour(colors.bg1);
     g.fillRect(bounds);
     g.setColour(colors.border);
     g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
-    if (kind_ == Kind::Summary) {
-        synth::theme::paintDisclosureChevron(
-            g, juce::Rectangle<float>(kChevronSize, kChevronSize).withCentre({14.0f, bounds.getCentreY()}), openness_,
-            theme, isMouseOver() || hasKeyboardFocus(false));
-    } else {
-        g.setColour(colour_.withAlpha(playing_ ? 1.0f : 0.35f));
-        g.fillRoundedRectangle(
-            juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
-    }
-    g.setColour(kind_ == Kind::Summary || playing_ ? colors.textPrimary : colors.textMuted);
-    g.setFont(juce::Font(juce::FontOptions(kind_ == Kind::Summary ? 11.5f : 12.0f)));
+    g.setColour(colour_.withAlpha(playing_ ? 1.0f : 0.35f));
+    g.fillRoundedRectangle(
+        juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
+    g.setColour(playing_ ? colors.textPrimary : colors.textMuted);
+    g.setFont(juce::Font(juce::FontOptions(12.0f)));
     g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(4), juce::Justification::centredLeft,
                true);
-    synth::ui::paintFocusRing(g, bounds.reduced(1.0f), *this, 2.0f);
 }
 
 void TakeHeader::mouseDown(const juce::MouseEvent& e) {
     if (!e.mods.isPopupMenu() && onPress)
         onPress();
-}
-
-bool TakeHeader::keyPressed(const juce::KeyPress& key) {
-    if (key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::spaceKey)) {
-        if (onPress)
-            onPress();
-        return true;
-    }
-    if (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey)) {
-        if (onMoveFocus)
-            onMoveFocus(key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
-        return true;
-    }
-    return false;
 }
 
 TakeBody::TakeBody(TimelineViewState& view, std::function<double()> beatsPerBar, std::function<double()> secondsPerBeat)

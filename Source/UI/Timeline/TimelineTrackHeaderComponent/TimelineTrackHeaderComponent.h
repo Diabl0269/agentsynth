@@ -41,6 +41,7 @@ class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelC
 namespace synth::ui {
 
 class TrackFreezeButton; // UI/Timeline/TrackFreezeButton.h
+class TrackTakesButton;  // UI/Timeline/TrackTakesButton.h
 enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
 class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
@@ -524,13 +525,11 @@ public:
     // still has a sizing constant to build against.
     static constexpr int kRowHeight = 56;
 
-    // Menu ids. The candidate nodes take 1..N; these sit above any plausible candidate count
-    // (TimelineDoc::kMaxTracks is 256, and there can be no more Track In nodes than that in a sane
-    // patch) so the two ranges can never collide.
+    // Menu ids. The candidate nodes take 1..N; these sit above any plausible candidate count (TimelineDoc::kMaxTracks
+    // is 256, and there can be no more Track In nodes than that in a sane patch) so the two ranges can never collide.
     static constexpr int kNewTrackInNodeMenuId = 1000;
-    // Sits between the candidate range (1..N, N well under 1000 — see kNewTrackInNodeMenuId's own
-    // comment) and kDeleteTrackMenuId's separate context-menu id space, so it can never collide
-    // with either.
+    // Sits between the candidate range (1..N, N well under 1000 — see kNewTrackInNodeMenuId's own comment) and
+    // kDeleteTrackMenuId's separate context-menu id space, so it can never collide with either.
     static constexpr int kMidiDestinationsMenuId = 1001;
     static constexpr int kDeleteTrackMenuId = 2000;
     // The header context menu's "Make Channel", same id space as kDeleteTrackMenuId.
@@ -775,6 +774,7 @@ public:
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
     TrackFreezeButton& getFreezeButton() noexcept;
+    TrackTakesButton& getTakesButton() noexcept; // made on first use; shown only on a track that has takes
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */
@@ -920,9 +920,8 @@ private:
     // Shared by the swatch click, Alt+C and createColourPickerForTest(): the popup, not yet launched.
     std::unique_ptr<synth::ui::ColourPickerPopup> buildColourPicker();
 
-    // The "MIDI destinations..." menu entry's handler: builds the picker via
-    // createMidiDestinationPickerForTest()'s exact same builder and launches it in a
-    // juce::CallOutBox anchored on the binding chip.
+    // The "MIDI destinations..." menu entry's handler: builds the picker via createMidiDestinationPickerForTest()'s
+    // exact same builder and launches it in a juce::CallOutBox anchored on the binding chip.
     void openMidiDestinationsPicker();
     // Shared by openMidiDestinationsPicker() and createMidiDestinationPickerForTest() — builds a
     // MidiDestinationPicker whose provider/apply callbacks route through host_, WITHOUT launching
@@ -960,6 +959,7 @@ private:
     TrackShowModuleButton showModuleButton_;
     TrackDrumMachineButton drumButton_;
     std::unique_ptr<TrackFreezeButton> freezeButton_;
+    std::unique_ptr<TrackTakesButton> takesButton_;
     synth::ui::FadeVisibility drumButtonFade_{&drumButton_};
     EdgeResizeHandle heightHandle_{EdgeResizeHandle::Axis::Vertical};
     void initHeightHandle();
