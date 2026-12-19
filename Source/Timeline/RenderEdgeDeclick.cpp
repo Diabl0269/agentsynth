@@ -48,7 +48,11 @@ RenderEdgeFades measureRenderEdgeFades(juce::AudioFormatReader& reader, const Te
 RenderEdgeFades measureRenderEdgeFades(const juce::File& file, const TempoMapData& tempo, double startBeat,
                                        double endBeat, double startSeconds, double endSeconds) {
     juce::WavAudioFormat wav;
-    std::unique_ptr<juce::AudioFormatReader> reader(wav.createReaderFor(file.createInputStream().release(), true));
+    // createReaderFor dereferences its stream, so an unopenable file must never reach it as nullptr.
+    auto stream = file.createInputStream();
+    if (stream == nullptr)
+        return {};
+    std::unique_ptr<juce::AudioFormatReader> reader(wav.createReaderFor(stream.release(), true));
     if (reader == nullptr)
         return {};
     return measureRenderEdgeFades(*reader, tempo, startBeat, endBeat, startSeconds, endSeconds);
