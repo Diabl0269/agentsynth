@@ -21,6 +21,10 @@ menus, call-out boxes, tooltips, key commands and the active top-level window co
 windows are still ordered in and composited, so painting, display links and snapshots work as before. The flag is read when a window is created, so set it
 before the first window.
 
+Also while the flag is true (macOS): NSViewComponentPeer::sendMouseEnterExit returns at once, so the real pointer
+crossing the edge of a hidden window (a tracking-area enter/exit event, which a window that ignores mouse events still
+gets) cannot send JUCE a mouse exit that ends a synthetic press early; test-mode input goes to the peer directly.
+
 With both flags false JUCE behaves exactly as stock.
 
 Applied by cmake/ApplyJucePatch.cmake (FetchContent PATCH_COMMAND); mechanism and how to update it for a new
@@ -118,7 +122,19 @@ index 0436364..833a9b9 100644
                      ? this == currentlyFocusedPeer
                      : [window isKeyWindow];
      }
-@@ -1896,7 +1917,7 @@ static void appFocusChanged()
+@@ -1881,6 +1902,11 @@ static NSWindow* createWindowInstance();
+ 
+     void sendMouseEnterExit (NSEvent* ev)
+     {
++        // A real pointer crossing the edge of a hidden automation window must not end a synthetic press (the OS
++        // still sends tracking-area enter/exit events to a window that ignores mouse events); test input never uses them.
++        if (hideWindowsForAutomation)
++            return;
++
+         if (auto* area = [ev trackingArea])
+             if (! [[view trackingAreas] containsObject: area])
+                 return;
+@@ -1896,7 +1922,7 @@ static void appFocusChanged()
  
          if (isValidPeer (currentlyFocusedPeer))
          {
@@ -127,7 +143,7 @@ index 0436364..833a9b9 100644
              {
                  currentlyFocusedPeer->handleFocusGain();
                  ModalComponentManager::getInstance()->bringModalComponentsToFront();
-@@ -1999,7 +2020,7 @@ static bool checkEventBlockedByModalComps (NSEvent* e)
+@@ -1999,7 +2025,7 @@ static bool checkEventBlockedByModalComps (NSEvent* e)
  
          if (isInputAttempt)
          {

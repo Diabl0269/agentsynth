@@ -176,7 +176,10 @@ the real mouse and has no shadow, `setAlpha` cannot undo it, and nothing activat
 process to the accessory activation policy and holds an `NSProcessInfo` activity for the process lifetime, so App Nap
 cannot slow a process with no visible window. The windows are still ordered in and rendered, which is why screenshots
 (they render the component) and display-linked animation keep working. Test-mode input goes to the `ComponentPeer`, not
-through the OS event queue, so it needs neither visibility nor focus. Because the app is never active, the OS never
+through the OS event queue, so it needs neither visibility nor focus. For the same reason the patch makes the peer drop the
+real pointer's tracking-area enter/exit events (`sendMouseEnterExit`) while the flag is set: the OS still sends them to a
+window that ignores mouse events, and a real mouse crossing the window edge would otherwise end a synthetic held press
+(scenarios such as `sound-key-filter-held-press*`). Because the app is never active, the OS never
 reports a window as key and `Process::isForegroundProcess()` is false; the patch therefore tracks focus inside JUCE
 (`toFront(true)` gives the window JUCE focus) and counts a hidden process as foreground for pop-up menus, call-out
 boxes, tooltips, key commands and the active top-level window. App code that closes something when the app is not in
