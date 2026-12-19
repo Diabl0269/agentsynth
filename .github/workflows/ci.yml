@@ -869,8 +869,7 @@ jobs:
       shell: bash
       run: |
         mkdir -p "$CCACHE_DIR"
-        ccache --set-config=max_size=1500M  # why this cap and level 9: docs/development/ci-caching.md (AGE503)
-        MEASURE_CAP=4G; ccache --set-config=max_size="$MEASURE_CAP"  # AGE503 measurement, removed before merge
+        ccache --set-config=max_size=2G  # why this cap and level 9: docs/development/ci-caching.md (AGE503)
         ccache --set-config=compression_level=9
         ccache --recompress 9 || true; ccache --show-compression || true
         ccache --set-config=compiler_check=content

@@ -136,7 +136,7 @@ look momentarily misleading during that window.
 
   The Windows job builds with `/Z7` (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`, the only debug-info form ccache
   caches for MSVC) and links `Tests.exe` with `/DEBUG` (`AGENTSYNTH_TEST_PDB`), so the crash reporter in
-  `Tests/WindowsCrashReport.h` prints function names instead of `Tests.exe+0x...`. ccache `max_size` is 1500M there for the larger objects.
+  `Tests/WindowsCrashReport.h` prints function names instead of `Tests.exe+0x...`. ccache `max_size` is 2G there for the larger objects (zstd level 9; see ci-caching.md).
 
   Windows needs `/Brepro /experimental:deterministic` on the three targets. Without them the
   second build in the same job recompiled 1,101 of 1,242 files (11% hits), with the cache full
