@@ -165,7 +165,8 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
                             model.colour, playedBeats > 0.0);
     auto shortcut = soloShortcutText ? soloShortcutText() : juce::String();
     if (shortcut.length() == 1)
-        shortcut = shortcut.toUpperCase(); // a bare letter reads as its key cap, "T"
+        shortcut = juce::String::charToString(
+            juce::CharacterFunctions::toUpperCase(shortcut[0])); // not-ui-text: one key cap letter, "T"
     lane.header->setSolo(set.soloTake == takeIndex, "Solo " + name + " of " + track.name,
                          "Solo this take" + (shortcut.isNotEmpty() ? " (" + shortcut + ")" : juce::String()));
 }
