@@ -1,0 +1,40 @@
+# Feature FRO3021: "Make a sound" on the owner's real comp project, whose Vocal audio track has NO mixer channel
+# (its Track Audio card is cabled straight to Audio Output).
+#
+# What a user does:
+#   1. Opens a copy of their comp project and opens the Vocal take lanes.
+#   2. Presses the star chip: the panel opens (no "has no mixer channel" refusal).
+#   3. Creates Play as grains, then opens the panel again and creates Looped instrument.
+# The project is copied first (copyFixture from): the original is never opened, written or autosaved beside.
+record: true
+motion: true
+pop_check: {undo: false}
+save_project: tal-comp-make-a-sound
+steps:
+  - copyFixture: {name: tal-comp-melody-backup.agsproj, from: "~/.productivity-dashboard/evidence/FRO2868/tal-comp-melody-backup.agsproj"}
+  - openProject: {path: "${SCRATCH}/tal-comp-melody-backup.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: "Show takes of Vocal, 4 takes", visible: true, within_ms: 3000}
+  - click: {id: "Show takes of Vocal, 4 takes"}
+  - wait: {}
+  - wait: {}
+  - expect: {id: "Make a sound from Vocal", visible: true, within_ms: 3000}
+  - screenshot: {name: chip-on-first-lane}
+  - glide: {name: open-panel, do: {click: {id: "Make a sound from Vocal"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Play as grains", enabled: true, within_ms: 30000}
+  - screenshot: {name: panel-open}
+  - glide: {name: create-grains, do: {click: {id: "Create Play as grains"}}}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: grains-created}
+  - glide: {name: open-panel-again, do: {click: {id: "Make a sound from Vocal"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create Looped instrument", enabled: true, within_ms: 30000}
+  - glide: {name: create-looped, do: {click: {id: "Create Looped instrument"}}}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: tal-grains-created}
+  - screenshot: {name: looped-created}

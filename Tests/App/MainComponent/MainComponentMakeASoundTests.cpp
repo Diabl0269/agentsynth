@@ -9,13 +9,13 @@
 #include "MainComponent/MainComponentTypes.h"
 #include "MainComponentTestFixture.h"
 #include "Mixer/TrackChannelLink.h"
-#include "Modules/IOProcessor.h"
 #include "Modules/SamplerModule.h"
 #include "Modules/TimelineAudioSourceModule.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TakeComp.h"
 #include "Transport/BounceExporter.h"
 #include "UI/Chrome/StatusBarComponent.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/TakeLanes/TakeLaneParts.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
@@ -23,6 +23,7 @@
 #include <cmath>
 #include <cstdlib>
 
+using IOProcessor = juce::AudioProcessorGraph::AudioGraphIOProcessor;
 using synth::makeasound::Kind;
 using synth::test::readTakeWav;
 
