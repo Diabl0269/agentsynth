@@ -22,17 +22,18 @@ juce::StringArray clickSoundNames() {
 
 } // namespace
 
-MetronomeOptionsPanel::MetronomeOptionsPanel(const MetronomeOptions& initial)
+MetronomeOptionsPanel::MetronomeOptionsPanel(const MetronomeOptions& initial, int countInBars)
     : options_(initial)
-    , sound_("Click sound", clickSoundNames()) {
+    , sound_("Click sound", clickSoundNames())
+    , countIn_("Count-in", {"Off", "1 bar", "2 bars"}) {
     setTitle("Metronome options");
-    for (auto* label : {&title_, &volumeLabel_, &volumeValue_, &soundLabel_}) {
+    for (auto* label : {&title_, &volumeLabel_, &volumeValue_, &soundLabel_, &countInLabel_}) {
         label->setInterceptsMouseClicks(false, false);
         label->setWantsKeyboardFocus(false);
         addAndMakeVisible(*label);
     }
     title_.setFont(theme::AppLookAndFeel::uiSemiBoldFont(13.0f));
-    for (auto* label : {&volumeLabel_, &volumeValue_, &soundLabel_})
+    for (auto* label : {&volumeLabel_, &volumeValue_, &soundLabel_, &countInLabel_})
         label->setFont(theme::AppLookAndFeel::uiFont(kOptLabelFont));
     volumeValue_.setJustificationType(juce::Justification::centredRight);
 
@@ -58,6 +59,15 @@ MetronomeOptionsPanel::MetronomeOptionsPanel(const MetronomeOptions& initial)
     };
     addAndMakeVisible(sound_);
 
+    countIn_.setComponentID("metronomeCountIn");
+    countIn_.setTooltip("Bars of click before a take starts recording: Off, 1 bar or 2 bars");
+    countIn_.setSelectedIndex(juce::jlimit(0, 2, countInBars), juce::dontSendNotification);
+    countIn_.onChange = [this](int index) {
+        if (onCountInChange)
+            onCountInChange(index);
+    };
+    addAndMakeVisible(countIn_);
+
     addToggle(accent_, "metronomeAccent",
               "Beat 1 of each bar clicks higher and louder. Off: every beat sounds the same", options_.accentFirstBeat);
     accent_.onClick = [this] {
@@ -79,12 +89,16 @@ MetronomeOptionsPanel::MetronomeOptionsPanel(const MetronomeOptions& initial)
     };
 
     volumeValue_.setText(juce::String(juce::roundToInt(options_.volume * 100.0f)) + "%", juce::dontSendNotification);
-    setSize(kWidth, 2 * kOptPad + 18 + kOptGap + kOptLabelHeight + 4 + 18 + kOptGap + kOptLabelHeight + 4 + 24 +
+    setSize(kWidth, 2 * kOptPad + 18 + kOptGap + kOptLabelHeight + 4 + 18 + 2 * (kOptGap + kOptLabelHeight + 4 + 24) +
                         kOptGap + 3 * (theme::AppLookAndFeel::kTogglePillHeight + 6));
     applyColours();
 }
 
 MetronomeOptionsPanel::~MetronomeOptionsPanel() = default;
+
+void MetronomeOptionsPanel::setCountInBars(int bars) {
+    countIn_.setSelectedIndex(juce::jlimit(0, 2, bars), juce::dontSendNotification);
+}
 
 void MetronomeOptionsPanel::addToggle(juce::ToggleButton& toggle, const char* id, const char* tip, bool on) {
     toggle.setComponentID(id);
@@ -115,7 +129,7 @@ void MetronomeOptionsPanel::visibilityChanged() {
 void MetronomeOptionsPanel::applyColours() {
     const auto& c = theme::themeOf(*this).colors;
     title_.setColour(juce::Label::textColourId, c.textPrimary);
-    for (auto* label : {&volumeLabel_, &volumeValue_, &soundLabel_})
+    for (auto* label : {&volumeLabel_, &volumeValue_, &soundLabel_, &countInLabel_})
         label->setColour(juce::Label::textColourId, c.textMuted);
 }
 
@@ -136,6 +150,10 @@ void MetronomeOptionsPanel::resized() {
     soundLabel_.setBounds(area.removeFromTop(kOptLabelHeight));
     area.removeFromTop(4);
     sound_.setBounds(area.removeFromTop(24));
+    area.removeFromTop(kOptGap);
+    countInLabel_.setBounds(area.removeFromTop(kOptLabelHeight));
+    area.removeFromTop(4);
+    countIn_.setBounds(area.removeFromTop(24));
     area.removeFromTop(kOptGap);
     for (auto* toggle : {&accent_, &onlyRecording_, &halfBeat_}) {
         const int pillWidth = theme::AppLookAndFeel::togglePillWidth(toggle->getButtonText());

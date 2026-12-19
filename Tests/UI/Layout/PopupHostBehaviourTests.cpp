@@ -158,7 +158,7 @@ std::vector<ContentEntry> contentEntries() {
                                                              synth::MusicalScale{});
          },
          nullptr},
-        {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}); },
+        {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
          nullptr},
         {"MidiDestinationPicker",
          [] {
