@@ -493,6 +493,10 @@ void PianoRollComponent::timerCallback() {
         quantiseLengthFlash_ = false;
         repaint(quantiseLengthButtonBounds_);
     }
+    if (grooveFlash_) {
+        grooveFlash_ = false;
+        repaint(grooveButtonBounds_);
+    }
 }
 
 void PianoRollComponent::performQuantise() {
@@ -591,6 +595,7 @@ namespace {
 constexpr int kSwingBase = 1000; // menu ids: swing percent, drift percent, then an index into the feel clips
 constexpr int kDriftBase = 2000;
 constexpr int kFeelBase = 3000;
+constexpr int kGrooveFirstRowId = 500; // the Swing row; a submenu row never returns it
 constexpr int kSwingChoices[] = {20, 40, 60, 80, 100};
 constexpr int kDriftChoices[] = {25, 50, 100};
 
@@ -660,9 +665,19 @@ bool PianoRollComponent::performGroove(double swingPercent, double driftPercent,
 }
 
 // Async (a mouse-down is still unwinding) and guarded by a SafePointer, since the roll can go away while it is open.
-void PianoRollComponent::showGrooveMenu() {
-    if (!isQuantiseEnabled())
+void PianoRollComponent::showGrooveMenu(bool byKey) {
+    // The chip flashes like its siblings, even when there is nothing to groove, so a press is always acknowledged.
+    grooveFlash_ = true;
+    startTimer(kQuantiseFlashMs);
+    repaint(grooveButtonBounds_);
+    if (!isQuantiseEnabled()) {
+        if (onClipHeldBySection)
+            onClipHeldBySection(doc_ == nullptr || !clipId_.isValid() ? "Open a clip to groove it"
+                                : viewState_.divisionBeatsRaw(currentBeatsPerBar()) <= 0.0
+                                    ? "Groove needs a grid: pick a note division first"
+                                    : "Nothing to groove: this clip has no notes");
         return;
+    }
     juce::PopupMenu menu;
     juce::PopupMenu swing, drift, feel;
     for (const int percent : kSwingChoices)
@@ -672,7 +687,12 @@ void PianoRollComponent::showGrooveMenu() {
     const auto sources = feelSources(*doc_, clipId_);
     for (std::size_t i = 0; i < sources.size(); ++i)
         feel.addItem(kFeelBase + (int)i, sources[i].label);
-    menu.addSubMenu("Swing", swing);
+    menu.addSectionHeader("Groove");
+    // The first row carries an id so a key-opened menu starts with it highlighted, ready for the arrow keys.
+    juce::PopupMenu::Item swingRow("Swing");
+    swingRow.setID(kGrooveFirstRowId);
+    swingRow.subMenu = std::make_unique<juce::PopupMenu>(swing);
+    menu.addItem(swingRow);
     menu.addSubMenu("Timing drift", drift);
     menu.addSubMenu("Feel of another clip", feel, !sources.empty());
 
@@ -680,17 +700,24 @@ void PianoRollComponent::showGrooveMenu() {
     std::vector<synth::ClipId> ids;
     for (const auto& source : sources)
         ids.push_back(source.id);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(grooveButtonBounds_)),
-                       [safe, ids](int result) {
-                           if (safe == nullptr || result <= 0)
-                               return;
-                           if (result >= kFeelBase)
-                               safe->performGroove(0.0, 0.0, ids[(std::size_t)(result - kFeelBase)]);
-                           else if (result >= kDriftBase)
-                               safe->performGroove(0.0, result - kDriftBase);
-                           else
-                               safe->performGroove(result - kSwingBase, 0.0);
-                       });
+    const int selectedId = byKey ? kGrooveFirstRowId : 0;
+    if (grooveMenuHookForTest) {
+        grooveMenuHookForTest(menu, selectedId);
+        return;
+    }
+    auto options = juce::PopupMenu::Options().withTargetScreenArea(localAreaToGlobal(grooveButtonBounds_));
+    if (byKey)
+        options = options.withInitiallySelectedItem(selectedId);
+    menu.showMenuAsync(options, [safe, ids](int result) {
+        if (safe == nullptr || result <= 0)
+            return;
+        if (result >= kFeelBase)
+            safe->performGroove(0.0, 0.0, ids[(std::size_t)(result - kFeelBase)]);
+        else if (result >= kDriftBase)
+            safe->performGroove(0.0, result - kDriftBase);
+        else
+            safe->performGroove(result - kSwingBase, 0.0);
+    });
 }
 
 juce::String PianoRollComponent::getNoteStartsText() const {
