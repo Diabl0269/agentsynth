@@ -2,6 +2,7 @@
 #include "Transport/Metronome.h"
 #include "Transport/MetronomeOptions.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>

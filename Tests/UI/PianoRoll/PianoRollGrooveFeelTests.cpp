@@ -2,10 +2,15 @@
 // the Amount scales the move, and the small panel under the Groove chip previews the result with ghosts before Apply.
 
 #include "PianoRollTestHelpers.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollGrooveState.h"
 #include <set>
+
+// The launcher seam of PopupHost.h (UI/Layout), declared here so this file does not widen that header's reach.
+namespace synth::ui::test_hooks {
+using PopoverLauncher = std::function<juce::CallOutBox*(std::unique_ptr<juce::Component>, juce::Rectangle<int>)>;
+PopoverLauncher& popoverLauncherForTest();
+} // namespace synth::ui::test_hooks
 
 namespace {
 using synth::ClipId;

@@ -10,6 +10,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/FilterSpectrumAnalyser.h"
 #include "UI/Settings/AccountButtonStyle.h"

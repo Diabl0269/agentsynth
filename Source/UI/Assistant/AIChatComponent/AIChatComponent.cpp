@@ -21,6 +21,7 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TextLinkButton.h"
 #include <cmath>
