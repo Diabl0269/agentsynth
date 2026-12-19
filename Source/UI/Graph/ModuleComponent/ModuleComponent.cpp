@@ -41,6 +41,7 @@
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"

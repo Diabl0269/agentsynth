@@ -12,6 +12,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp
     Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp
     Source/UI/ModuleViews/MorphMap/MorphMapPalette.h
+    Source/UI/ModuleViews/WavetableDisplayFrames.cpp
     Source/UI/Layout/MotionFramePump.h
     Source/UI/Layout/MotionFramePump.cpp
 )

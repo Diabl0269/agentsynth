@@ -46,6 +46,7 @@ class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
+class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
 class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
@@ -272,6 +273,8 @@ public:
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
+    /** The ADSR graph's display-rate frames (null on other cards); tests step them. */
+    synth::ui::MotionFramePump* getEnvelopePump() const noexcept { return envelopePump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
@@ -586,6 +589,7 @@ private:
     bool envelopeCurveGestureActive = false;
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
+    std::unique_ptr<synth::ui::MotionFramePump> envelopePump; // display-rate frames while a stage moves
     int envelopeRestPolls = 0; // follow polls in a row with no stage modulated; enough of them drop the growth
 
     // --- LFO custom-waveform card -- see ModuleComponentLfoCard.cpp ---
@@ -913,7 +917,8 @@ private:
     void writeEnvelopeParamsFromCurve();
     // Reverse sync: hands envelopeCurveEditor a fresh model of the values the module plays; no-op mid-drag or without
     // a curve editor. With followModulation it redraws (gliding) only when a modulated value moved since last drawn.
-    void syncEnvelopeCurveFromParams(bool followModulation = false);
+    // True when it drew (always, outside the follow); `countsAsPoll` is false for the display-rate frames.
+    bool syncEnvelopeCurveFromParams(bool followModulation = false, bool countsAsPoll = true);
     // Polls ADSRModule's lock-free playhead accessors and maps EnvelopeStage -> the curve's segment/progress, and
     // redraws the graph at the modulated stage values; called from the existing gated 15 Hz timerCallback.
     void updateEnvelopePlayhead();
