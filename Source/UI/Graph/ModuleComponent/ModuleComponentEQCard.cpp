@@ -1,5 +1,5 @@
 // ModuleComponentEQCard.cpp -- the Parametric EQ card: its layout geometry (namespace eqCard): the curve with its two
-// icon toggles (Show Spectrum, Open EQ Window) in its top right corner, the band strip, then the Main lane (the
+// icon toggles (Show Spectrum, Open EQ Window) in a row above it, the band strip, then the Main lane (the
 // selected band's Freq, Gain and Q) and the Out lane (Mix, Pan, Output), both in ModuleComponentEQBandRow.cpp; the
 // pop-out EQ window, and the undo-gesture wiring for its curve editor.
 // ModuleComponent is declared in ModuleComponent.h; the rest of its implementation lives in the
@@ -20,8 +20,8 @@
 namespace eqCard {
 constexpr int kMargin = 12;
 constexpr int kCurveHeight = 150;
-constexpr int kZoneGap = 8;   // between the picture zone (curve, strip) and the lanes
-constexpr int kIconInset = 3; // the icon toggles' distance from the curve's top and right edges
+constexpr int kZoneGap = 8;     // between the picture zone (curve, strip) and the lanes
+constexpr int kChipRowTop = 36; // the icon toggles' row above the curve, clear of the header and of the plot
 constexpr int kIconGap = 4;
 constexpr int kNumVisibleInputs = 6;
 
@@ -67,17 +67,16 @@ void ModuleComponent::layoutParametricEQ() {
         const int curveW = getWidth() - kPortGutter * 2;
         if (curveW > 0)
             eqCurveComponent->setBounds(kPortGutter, kCurveTop, curveW, kCurveHeight);
-        // Show Spectrum and Open EQ Window: small icon toggles in the curve's top right corner.
+        // Show Spectrum and Open EQ Window: small icon toggles in a row above the curve, flush with its right edge,
+        // so they cover neither the plot, its labels nor a band's dot.
         constexpr int kSize = synth::ui::CardIconToggle::kSize;
-        const int right = kPortGutter + curveW - kIconInset;
+        const int right = kPortGutter + curveW;
         const auto room = synth::ui::kCardChipRoom;
         if (eqPopOutButton)
-            eqPopOutButton->setBounds(
-                juce::Rectangle<int>(right - kSize, kCurveTop + kIconInset, kSize, kSize).expanded(room));
+            eqPopOutButton->setBounds(juce::Rectangle<int>(right - kSize, kChipRowTop, kSize, kSize).expanded(room));
         if (spectrumToggle)
             spectrumToggle->setBounds(
-                juce::Rectangle<int>(right - 2 * kSize - kIconGap, kCurveTop + kIconInset, kSize, kSize)
-                    .expanded(room));
+                juce::Rectangle<int>(right - 2 * kSize - kIconGap, kChipRowTop, kSize, kSize).expanded(room));
     }
 
     int y = kContentTop;

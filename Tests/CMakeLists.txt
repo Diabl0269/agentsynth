@@ -858,6 +858,7 @@ add_executable(Tests
     UI/Graph/CardWidgets/CardFaderTests.cpp
     UI/Graph/CardWidgets/CardSegmentedSwitchTests.cpp
     UI/Graph/CardWidgets/CardStepperTests.cpp
+    UI/Graph/CardWidgets/PictureChipRowTests.cpp
     UI/Graph/CardLayoutEditor/CardLayoutEditorModelTests.cpp
     UI/Graph/CardLayoutEditor/CardLayoutEditorBuiltInTests.cpp
     UI/Graph/CardLayoutEditor/CardLayoutEditorKeyboardTests.cpp
