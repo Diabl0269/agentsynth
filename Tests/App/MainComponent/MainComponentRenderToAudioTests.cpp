@@ -483,10 +483,14 @@ void RenderToAudioTest::checkNullTest(double engineRate) {
         file.deleteFile();
         return wav;
     };
-    const auto peakDifference = [](const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
+    // The rendered clip fades its first and last 4 ms where the render is not silent there (the note at beat 0 sounds
+    // from the first sample), so those windows are the fade, not what the null compares.
+    const int fadeWindow = (int)std::lround(0.005 * renderedWav.sampleRate);
+    const auto peakDifference = [fadeWindow](const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
         float diff = 0.0f;
+        const int length = (int)std::min(a.lengthInSamples, b.lengthInSamples);
         for (int ch = 0; ch < 2; ++ch)
-            for (int i = 0; i < (int)std::min(a.lengthInSamples, b.lengthInSamples); ++i)
+            for (int i = fadeWindow; i < length - fadeWindow; ++i)
                 diff = std::max(diff, std::abs(a.audio.getSample(ch, i) - b.audio.getSample(ch, i)));
         return diff > 0.0f ? 20.0 * std::log10((double)diff) : -200.0;
     };
