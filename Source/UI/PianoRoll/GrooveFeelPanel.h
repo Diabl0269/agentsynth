@@ -6,6 +6,7 @@
 // edit itself on onApply, as one undo step. It is popover content (UI/Layout/PopupHost.h): it grows out of the Groove
 // chip, Escape and a click away close it without changing anything, and Return applies.
 
+#include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Layout/PopoverContent.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -63,7 +64,7 @@ private:
     std::vector<Source> sources_;
     juce::Label title_, fromLabel_, summary_, amountLabel_;
     juce::ComboBox sourceBox_;
-    juce::Slider amountSlider_;
+    FineDragSlider amountSlider_;
     juce::TextButton cancelButton_{"Cancel"}, applyButton_{"Apply"};
     bool settled_ = false; // no onChanged while the controls are being filled in
 };
