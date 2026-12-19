@@ -93,6 +93,9 @@ private:
     void restoreTransportAndEngine();
     void disarmAllTaps() noexcept;
     void unmuteRequestedStrips(juce::AudioProcessorGraph& graph);
+    int stepPreRoll(int maxBlocks);
+    bool loopedPreRoll() const noexcept;
+    double progressFraction() const noexcept;
 
     struct StemWriter {
         juce::AudioProcessorGraph::NodeID nodeId;
@@ -139,6 +142,8 @@ private:
     double nextBlockBpm_ = 120.0;
     bool firstBlockRendered_ = false;
     int rangeBlocksRemaining_ = 0;
+    int preRollBlocksRemaining_ = 0;
+    juce::int64 preRollSamples_ = 0; // played so far, unwritten: counted by the progress fraction only
 
     bool tailSetupDone_ = false;
     int tailBlocksRemaining_ = 0;

@@ -25,6 +25,13 @@ struct StemSessionOptions {
     bool tapStripInput = false;
     // These strips are un-muted for the render and put back afterwards, so a muted source renders what it plays.
     std::vector<juce::AudioProcessorGraph::NodeID> unmuteStrips;
+    // Plays this many whole blocks unwritten, starting at preRollStartBeat, before the first written block, so voice
+    // state (a glide's last pitch, an LFO phase, a tail) is what playback has there. 0 = none, the export default.
+    int preRollBlocks = 0;
+    double preRollStartBeat = 0.0;
+    // Where the pre-roll ends. At the render's start it just plays on; past it (a looped range) the transport's loop
+    // [BounceOptions::startBeat, preRollWrapBeat] is on for the pre-roll and wraps into the range as a live loop does.
+    double preRollWrapBeat = 0.0;
 };
 
 // Offline stem export (docs/mixer/stem-export.md): ONE render pass through the exact same offline
