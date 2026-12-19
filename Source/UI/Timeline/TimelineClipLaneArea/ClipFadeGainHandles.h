@@ -57,6 +57,14 @@ public:
     static constexpr double kCurvePerPixel = 0.01; // a drag of 100 px bends a fade all the way
     static constexpr double kCurveStep = 0.01;
     static constexpr double kKeyCurveStep = 0.1;
+    // The fade out's key chord when no shortcut manager is installed: ShortcutManager's default (Ctrl+Alt on the Mac,
+    // Ctrl+Alt+Shift elsewhere, where Cmd is Ctrl and Cmd+Alt+arrows stay free).
+    static constexpr int kFadeOutKeyMods =
+#if JUCE_MAC
+        juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier;
+#else
+        juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier;
+#endif
     static constexpr int kMinCurveDotFadePx = 30; // a fade narrower than this shows no dot (it would crowd the handle)
     static constexpr double kPreviewIntervalMs = 30.0; // the live sound follows a drag at most this often
 

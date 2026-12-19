@@ -385,7 +385,7 @@ bool ClipFadeGainHandles::handleKey(const juce::KeyPress& key) {
     };
     constexpr int kShift = juce::ModifierKeys::shiftModifier;
     constexpr int kShiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;
-    constexpr int kCtrlAlt = juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier;
+    constexpr int kCtrlAlt = kFadeOutKeyMods; // the fade out's chord on this platform
     const double step = host_.keyStepBeats();
     Values v = Values::of(*clip);
     if (!handleCurveKey(key, *clip, v)) {

@@ -1,5 +1,6 @@
 // TimelineClipLaneFadeCurveHandlesTests.cpp -- the round dot on each fade's slope that bends it, the keys that bend
 // it, and Shift as a fine, off-grid fade drag, all through the lane's real mouse and key paths.
+#include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/FadeCurve.h"
 #include "TimelineClipLaneTestFixture.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -129,6 +130,29 @@ TEST(ClipFadeCurveHandles, TheKeysBendEachFadeAndAGainNudgeKeepsTheCurves) {
     EXPECT_EQ(bed.stored().fadeInCurve, 1.0);
     EXPECT_NEAR(bed.stored().fadeOutCurve, -0.1, 1e-9);
     EXPECT_NEAR(bed.stored().gainDb, 0.5, 1e-9);
+}
+
+// Each platform's default chord bends the fade out, whichever platform runs the test: the lane reads the manager's
+// binding, and the fade out's chord is Ctrl+Alt on the Mac but Ctrl+Alt+Shift elsewhere.
+TEST(ClipFadeCurveHandles, TheFadeOutDefaultChordOfEachPlatformBendsTheFadeOut) {
+    using Platform = ShortcutManager::DefaultsPlatform;
+    for (const auto platform : {Platform::Mac, Platform::Other}) {
+        CurveBed bed;
+        ShortcutManager manager;
+        manager.setDefaultsPlatform(platform);
+        bed.lane.setShortcutManager(&manager);
+        const auto down = manager.getBinding("timelineClipFadeOutCurveDown");
+        const auto up = manager.getBinding("timelineClipFadeOutCurveUp");
+        const int mods = juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier |
+                         (platform == Platform::Mac ? 0 : juce::ModifierKeys::shiftModifier);
+        EXPECT_EQ(down.getModifiers().getRawFlags(), mods);
+        EXPECT_TRUE(bed.key(down.getKeyCode(), down.getModifiers().getRawFlags()));
+        EXPECT_NEAR(bed.stored().fadeOutCurve, -0.1, 1e-9);
+        EXPECT_TRUE(bed.key(up.getKeyCode(), up.getModifiers().getRawFlags()));
+        EXPECT_NEAR(bed.stored().fadeOutCurve, 0.0, 1e-9);
+        EXPECT_EQ(bed.stored().fadeInCurve, 0.0);
+        bed.lane.setShortcutManager(nullptr);
+    }
 }
 
 TEST(ClipFadeCurveHandles, TheDotsTooltipAndCursorNameTheDragAndTheKeys) {

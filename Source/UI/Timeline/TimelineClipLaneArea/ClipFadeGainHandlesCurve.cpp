@@ -41,7 +41,7 @@ bool ClipFadeGainHandles::handleCurveKey(const juce::KeyPress& key, const synth:
         return host_.keyMatches(key, action, juce::KeyPress(code, juce::ModifierKeys(mods), 0));
     };
     constexpr int kShiftAlt = juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier;
-    constexpr int kCtrlAlt = juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier;
+    constexpr int kCtrlAlt = kFadeOutKeyMods; // the fade out's chord on this platform
     if (is("timelineClipFadeInCurveUp", juce::KeyPress::upKey, kShiftAlt))
         v.fadeInCurve = clampCurve(v.fadeInCurve + kKeyCurveStep);
     else if (is("timelineClipFadeInCurveDown", juce::KeyPress::downKey, kShiftAlt))
