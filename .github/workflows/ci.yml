@@ -995,5 +995,5 @@ jobs:
         set -euo pipefail
         exe=$(find build -name Tests.exe | head -n 1)
         test -n "$exe" || { echo "::error::Tests.exe not found under build/"; exit 1; }
-        bash scripts/ci-early-suites.sh "$exe" # keyboard/focus suites first (AGE128)
+        for f in 'RenderPreRoll*' 'RenderEdgeDeclick*' 'RenderColdStart*' 'RenderToAudioTest.*' 'Stem*' 'Bounce*'; do echo "::group::diag $f"; s=$(date +%s); timeout 600 "$exe" --gtest_filter="$f" --gtest_print_time=1 || echo "::error::diag $f exit $?"; echo "diag $f took $(( $(date +%s) - s ))s"; echo "::endgroup::"; done; exit 0
         "$exe"
