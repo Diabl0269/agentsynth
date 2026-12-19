@@ -359,7 +359,8 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
 // previewProjectEdit/applyProjectEdit consume; a local "song" is expanded in readPlan. Same history contract as
 // sendMessage: the raw text is the user turn; the composed context exists only on the wire.
 AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::String& text,
-                                                               AIProvider::CompletionCallback callback) {
+                                                               AIProvider::CompletionCallback callback,
+                                                               bool refusedRetry) {
     chatHistory.push_back({"user", text});
     trimHistory();
 
@@ -376,8 +377,11 @@ AIProvider::RequestId AIIntegrationService::sendProjectMessage(const juce::Strin
 
     if (provider->isHosted()) {
         lastRequestMergeOnly_ = false;
-        return provider->sendCapabilityRequest("project.generate", buildProjectRequestBody(text),
-                                               wrapCompletionForHistory(std::move(callback)));
+        juce::var body = buildProjectRequestBody(text);
+        // The retry of a refused plan: the server does not count it as a use (up to its daily allowance).
+        if (refusedRetry)
+            body.getDynamicObject()->setProperty("refusedRetry", true);
+        return provider->sendCapabilityRequest("project.generate", body, wrapCompletionForHistory(std::move(callback)));
     }
 
     std::vector<AIProvider::Message> request = chatHistory;

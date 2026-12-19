@@ -102,7 +102,7 @@ the same card (the engine treats it as a plan with no ops).
   request goes out again at once on the same turn (no new request bubble, no second count in the usage statistics, the same
   card, word and selection context), with the engine's own reason added after the text for the model. While it waits the
   chat shows its usual spinner and Cancel and the status line reads "Trying again with the reason...". A second refusal ends
-  the turn as before. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
+  the turn as before. The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
   model's history holds both attempts; the saved chat and the export show one request and both answers;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
