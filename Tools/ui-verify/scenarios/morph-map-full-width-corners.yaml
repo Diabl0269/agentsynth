@@ -1,0 +1,237 @@
+# Feature: the Custom filter card's morph map uses the card's whole width, its dots and cursor never cross the border
+# at any corner, and a Square map setting makes the plot an exact square.
+#
+# What a user does: sets a Filter to Custom (the map shows from several shapes), puts the dots and the cursor in the four corners with
+# the arrow keys and gives the map the keyboard (its focus border shows: the dots, the cursor and their rings stay
+# clear of it), then opens a
+# dot's menu with Shift+F10 and chooses Square map (the map grows into a square with the card height gliding).
+motion: true
+pop_check: {off: "the map's height glides when Square map is chosen; nothing else changes"}
+record: true
+save_project: morph-map-full-width-corners
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}   # a Filter card at a known place
+  - wait: {settleMs: 600}
+  - key: {keys: "cmd+-"}   # zoom out so the whole Filter card, map included, is in the window for the marked clips
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: Show Morph Map, toggleState: true}
+  - screenshot: {id: morphMap, name: map-full-width-rest}
+  - key: {keys: shift+left, target: morphDot0}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+right, target: morphDot1}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+right, target: morphDot2}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+left, target: morphCursor}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - mark: {check: 1, name: corners-in-border}
+  - screenshot: {id: morphMap, name: four-corners-border}
+  - key: {keys: shift+left, target: morphCursor}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - screenshot: {id: morphMap, name: cursor-top-left-border}
+  - key: {keys: shift+right, target: morphCursor}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - screenshot: {id: morphMap, name: cursor-top-right-border}
+  - key: {keys: shift+right, target: morphCursor}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - screenshot: {id: morphMap, name: cursor-bottom-right-border}
+  - key: {keys: shift+left, target: morphCursor}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - screenshot: {id: morphMap, name: cursor-bottom-left-border}
+  # Square map: from a dot's menu (Square map is the second-last item, reached with Up twice from the bottom).
+  - key: {keys: "shift+f10", target: morphDot0}
+  - wait: {settleMs: 300}
+  - key: {keys: up}   # from nothing chosen, Up lands on the last item (Square map for all), then Square map
+  - key: {keys: up}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - key: {keys: "x", target: "Morph map"}   # the map itself has the keyboard: its border shows
+  - wait: {}
+  - key: {keys: "cmd+-"}   # one more zoom step so the taller square map fits in the window
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: square-map}
+  - screenshot: {id: "card:Filter", name: square-map-card}
+  - screenshot: {id: morphMap, name: square-map-border}
