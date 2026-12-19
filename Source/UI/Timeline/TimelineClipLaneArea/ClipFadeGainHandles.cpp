@@ -4,6 +4,7 @@
 // ClipFadeGainHandlesPaint.cpp.
 
 #include "ClipFadeGainHandles.h"
+#include "ClipFadeGainHandlesGlideState.h"
 #include "TimelineClipLaneArea.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
@@ -91,34 +92,41 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsFor(juce::Rectangle<int> cl
     const int fadeOutX = clipRect.getRight() - (int)std::lround(values.fadeOutBeats * pixelsPerBeat);
     rects.fadeIn = at(juce::jlimit(lo, hi, fadeInX));
     rects.fadeOut = at(juce::jlimit(lo, hi, fadeOutX));
-    // The gain handle sits in the middle of the flat, full-level part between the two fades, so it moves aside as a
-    // fade grows. Where that part is too narrow for it to clear a fade handle, it drops below the top row instead.
-    rects.gain = at(juce::jlimit(lo, hi, (fadeInX + fadeOutX) / 2));
-    if (rects.gain.intersects(rects.fadeIn) || rects.gain.intersects(rects.fadeOut))
-        rects.gain.setY(std::min(top + handleSize + 2, clipRect.getBottom() - handleSize - kEdgeMargin));
+    // The volume line runs the clip's whole width, so its band can be grabbed anywhere along it.
+    rects.gainLineY = gainLineY(clipRect, values.gainDb);
+    rects.gain = juce::Rectangle<int>(clipRect.getX() + 1, rects.gainLineY - kGainHitHeight / 2,
+                                      std::max(0, clipRect.getWidth() - 2), kGainHitHeight);
     return rects;
+}
+
+int ClipFadeGainHandles::gainLineY(juce::Rectangle<int> clipRect, double gainDb) {
+    const int top = clipRect.getY() + kGainHitHeight / 2;
+    const int bottom = clipRect.getBottom() - kGainHitHeight / 2;
+    const double fraction = (juce::jlimit(kMinGainDb, kMaxGainDb, gainDb) - kMinGainDb) / (kMaxGainDb - kMinGainDb);
+    return (int)std::lround((double)bottom - fraction * (double)(bottom - top));
+}
+
+double ClipFadeGainHandles::gainDragStepPx(double dyPx, bool fine) noexcept {
+    return fine ? dyPx * kFineDragFactor : dyPx;
 }
 
 ClipFadeGainHandles::Handle ClipFadeGainHandles::handleAt(const Rects& rects, juce::Point<int> pos) {
     if (!rects.shown)
         return Handle::None;
-    // Where handles share a point (a fade dragged over another), the one whose centre is nearest the pointer wins; a
-    // tie goes to the gain handle.
-    Handle best = Handle::None;
-    int bestDist = 0;
-    const auto consider = [&](Handle h, const juce::Rectangle<int>& r) {
-        if (!r.contains(pos))
-            return;
-        const int d = (int)pos.getDistanceSquaredFrom(r.getCentre());
-        if (best == Handle::None || d < bestDist) {
-            best = h;
-            bestDist = d;
-        }
-    };
-    consider(Handle::Gain, rects.gain);
-    consider(Handle::FadeIn, rects.fadeIn);
-    consider(Handle::FadeOut, rects.fadeOut);
-    return best;
+    // Where the two fade handles share a point (a fade dragged over the other), the one whose centre is nearest the
+    // pointer wins. Both sit on top of the volume line's band.
+    const bool inIn = rects.fadeIn.contains(pos);
+    const bool inOut = rects.fadeOut.contains(pos);
+    if (inIn && inOut)
+        return pos.getDistanceSquaredFrom(rects.fadeIn.getCentre()) <
+                       pos.getDistanceSquaredFrom(rects.fadeOut.getCentre())
+                   ? Handle::FadeIn
+                   : Handle::FadeOut;
+    if (inIn)
+        return Handle::FadeIn;
+    if (inOut)
+        return Handle::FadeOut;
+    return rects.gain.contains(pos) ? Handle::Gain : Handle::None;
 }
 
 double ClipFadeGainHandles::clampGainDb(double db) {
@@ -169,27 +177,23 @@ ClipFadeGainHandles::Rects ClipFadeGainHandles::rectsForClipForTest(synth::ClipI
     return clip != nullptr ? rectsFor(*clip, host_.clipRect(id)) : Rects{};
 }
 
-ClipFadeGainHandles::Values ClipFadeGainHandles::valuesFor(const synth::Clip& clip) const {
-    if (active_ != Handle::None && clip.id == clip_)
-        return preview_;
-    return {clip.fadeInBeats, clip.fadeOutBeats, clip.gainDb};
-}
-
 bool ClipFadeGainHandles::press(const juce::MouseEvent& e) {
-    if (host_.doc() == nullptr || !e.mods.isLeftButtonDown() || e.mods.isShiftDown() || e.mods.isCommandDown() ||
-        e.mods.isCtrlDown() || e.mods.isAltDown())
+    if (host_.doc() == nullptr || !e.mods.isLeftButtonDown() || e.mods.isCommandDown() || e.mods.isCtrlDown() ||
+        e.mods.isAltDown())
         return false;
     for (const auto id : host_.clipsWithHandles()) {
         const auto* clip = clipWithHandles(id);
         if (clip == nullptr)
             continue;
         const auto handle = handleAt(rectsFor(*clip, host_.clipRect(id)), e.getPosition());
-        if (handle == Handle::None)
-            continue;
+        if (handle == Handle::None || (e.mods.isShiftDown() && handle != Handle::Gain))
+            continue; // Shift only means a fine drag, and only the volume line has one
         active_ = handle;
         clip_ = id;
         start_ = preview_ = {clip->fadeInBeats, clip->fadeOutBeats, clip->gainDb};
-        pressY_ = e.getPosition().y;
+        pressY_ = lastY_ = e.getPosition().y;
+        effectivePx_ = 0.0;
+        pointer_ = e.getPosition();
         host_.dragStarted(id, e.getPosition());
         host_.surface().repaint();
         return true;
@@ -202,8 +206,13 @@ void ClipFadeGainHandles::drag(const juce::MouseEvent& e) {
     if (active_ == Handle::None || clip == nullptr)
         return;
     const double beat = host_.snappedBeatAtX(e.getPosition().x);
-    preview_ =
-        dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat, (double)(e.getPosition().y - pressY_));
+    // The gain counts each movement as it comes, so pressing or letting go of Shift mid-drag never makes it jump.
+    const int y = e.getPosition().y;
+    effectivePx_ += gainDragStepPx((double)(y - lastY_), e.mods.isShiftDown());
+    lastY_ = y;
+    pointer_ = e.getPosition();
+    preview_ = dragged(active_, start_, clip->startBeat, clip->lengthBeats, beat,
+                       active_ == Handle::Gain ? effectivePx_ : (double)(y - pressY_));
     host_.dragMoved(e.getPosition());
     host_.surface().repaint();
 }
@@ -269,7 +278,8 @@ juce::String ClipFadeGainHandles::tooltipAt(juce::Point<int> pos) const {
                    ": drag to set its length (Ctrl+Alt+Shift+Left / Right)";
 #endif
         case Handle::Gain:
-            return "Clip gain " + gainText(clip->gainDb) + ": drag up or down (Shift+Up / Down)";
+            return "Clip volume " + gainText(clip->gainDb) +
+                   ": drag the line up or down, hold Shift to fine tune (Shift+Up / Down)";
         case Handle::None:
             break;
         }

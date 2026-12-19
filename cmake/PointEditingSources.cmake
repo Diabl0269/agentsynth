@@ -15,6 +15,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Layout/KeyGlide/KeyedTween.cpp
     Source/UI/Layout/KeyGlide/RestoredColourGlide.cpp
     Source/UI/Layout/KeyGlide/KeyedColourTween.h
+    Source/UI/Layout/KeyGlide/KeyedLevelsTween.h
     Source/UI/Layout/KeyGlide/KeyedPointTween.h
     Source/UI/Layout/KeyGlide/RestoredColourGlide.h
     Source/UI/ModuleViews/EQCurveGlide.cpp

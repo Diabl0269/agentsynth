@@ -2,6 +2,8 @@
 // through the lane's real mouse path. Each drag keeps its values apart from the document, paints from them, and one
 // undo step commits exactly them on release.
 #include "TimelineClipLaneTestFixture.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/ClipAccessibilityText.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 
@@ -42,8 +44,12 @@ TEST(ClipFadeGainHandles, ASelectedAudioClipShowsThreeHandlesAndAMidiOrUnselecte
     HandleBed bed;
     const auto rects = bed.handles().rectsForClipForTest(bed.clip);
     EXPECT_TRUE(rects.shown);
-    EXPECT_LT(rects.fadeIn.getX(), rects.gain.getX());
-    EXPECT_LT(rects.gain.getX(), rects.fadeOut.getX());
+    EXPECT_LT(rects.fadeIn.getX(), rects.fadeOut.getX());
+    const auto clipRect = bed.lane.getClipRect(bed.clip);
+    EXPECT_GE(rects.gain.getX(), clipRect.getX()) << "the volume line's band runs the clip's whole width";
+    EXPECT_GE(rects.gain.getRight(), clipRect.getRight() - 2);
+    EXPECT_EQ(rects.gain.getHeight(), ClipFadeGainHandles::kGainHitHeight);
+    EXPECT_EQ(rects.gain.getCentreY(), rects.gainLineY);
 
     // Unselected: a press on the spot is a clip press (it selects), never a handle drag.
     bed.selection.clear();
@@ -121,42 +127,137 @@ TEST(ClipFadeGainHandles, DraggingTheGainHandleUpAndDownSetsTheGainWithinItsRang
     EXPECT_EQ(bed.handles().getPreviewForTest().gainDb, ClipFadeGainHandles::kMinGainDb);
 }
 
-TEST(ClipFadeGainHandles, TheGainHandleMovesAsideWhenAFadeReachesTheMiddleAndBothStayGrabbable) {
+TEST(ClipFadeGainHandles, AFadeHandleOverTheVolumeLineTakesThePressAndTheLineTakesTheRest) {
     HandleBed bed;
-    bed.doc.setClipFades(bed.clip, 4.0, 0.0); // fade in to the clip's middle, where the gain handle used to sit
+    bed.doc.setClipGainDb(bed.clip, ClipFadeGainHandles::kMaxGainDb); // the line at the clip's top, under the handles
     const auto rects = bed.handles().rectsForClipForTest(bed.clip);
-    EXPECT_FALSE(rects.gain.intersects(rects.fadeIn)) << "the handles never share a hit rect";
-    EXPECT_GT(rects.gain.getCentreX(), rects.fadeIn.getCentreX()) << "the gain sits in the flat part after the fade";
-
-    // The gain handle: a press on its painted position starts a gain drag.
-    const auto gainAt = bed.centreOfHandle(Handle::Gain);
-    bed.lane.mouseDown(leftClick(bed.lane, gainAt));
-    EXPECT_EQ(bed.handles().getActiveHandleForTest(), Handle::Gain);
-    bed.lane.mouseUp(leftClick(bed.lane, gainAt));
-
-    // The fade handle is still grabbable.
-    const auto fadeAt = bed.centreOfHandle(Handle::FadeIn);
-    bed.lane.mouseDown(leftClick(bed.lane, fadeAt));
-    EXPECT_EQ(bed.handles().getActiveHandleForTest(), Handle::FadeIn);
-    bed.lane.mouseUp(leftClick(bed.lane, fadeAt));
-}
-
-TEST(ClipFadeGainHandles, WhereTheFlatPartIsTooNarrowTheGainHandleDropsBelowAndTheNearestCentreWins) {
-    HandleBed bed;
-    bed.doc.setClipFades(bed.clip, 4.0, 4.0); // no flat part: every handle wants the middle
-    const auto rects = bed.handles().rectsForClipForTest(bed.clip);
-    EXPECT_FALSE(rects.gain.intersects(rects.fadeIn));
-    EXPECT_FALSE(rects.gain.intersects(rects.fadeOut));
-    EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, rects.gain.getCentre()), Handle::Gain);
     EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, rects.fadeIn.getCentre()), Handle::FadeIn);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, rects.fadeOut.getCentre()), Handle::FadeOut);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(rects, {rects.gain.getCentreX(), rects.gainLineY}), Handle::Gain);
 
-    // Overlapping rects: the handle whose centre is nearer the pointer wins.
+    // Two fade handles on one spot: the one whose centre is nearer the pointer wins.
     ClipFadeGainHandles::Rects over;
     over.shown = true;
     over.fadeIn = {0, 0, 10, 10};
-    over.gain = {6, 0, 10, 10};
+    over.fadeOut = {6, 0, 10, 10};
+    over.gain = {0, 0, 40, 16};
     EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {7, 5}), Handle::FadeIn);
-    EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {9, 5}), Handle::Gain);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {9, 5}), Handle::FadeOut);
+    EXPECT_EQ(ClipFadeGainHandles::handleAt(over, {30, 5}), Handle::Gain);
+}
+
+// Regression test for FRO2913: the clip volume line is a grab band along the whole clip, so a drag starting anywhere on
+// it changes the gain, and one undo restores it.
+TEST(ClipFadeGainHandles, ADragAnywhereAlongTheVolumeLineChangesTheGainAndOneUndoRestoresIt) {
+    HandleBed bed;
+    const auto rects = bed.handles().rectsForClipForTest(bed.clip);
+    const float lineY = (float)rects.gainLineY;
+    for (const int x : {rects.gain.getX() + 3, rects.gain.getCentreX(), rects.gain.getRight() - 3}) {
+        const int serial = bed.undo.getEditSerial();
+        const auto before = bed.stored().gainDb;
+        const juce::Point<float> from{(float)x, lineY + 6.0f}; // inside the 16 px band, off the 2 px line
+        bed.lane.mouseDown(leftClick(bed.lane, from));
+        ASSERT_EQ(bed.handles().getActiveHandleForTest(), Handle::Gain) << "x " << x;
+        const juce::Point<float> to{from.x, from.y - 12.0f};
+        bed.lane.mouseDrag(leftDrag(bed.lane, to, from));
+        bed.release(to, from);
+        EXPECT_NEAR(bed.stored().gainDb, before + 3.0, 1e-9) << "x " << x;
+        EXPECT_EQ(bed.undo.getEditSerial(), serial + 1);
+        EXPECT_TRUE(bed.undo.undo());
+        EXPECT_NEAR(bed.stored().gainDb, before, 1e-9) << "x " << x;
+    }
+    // Above and below the band is the clip itself, not the line.
+    const juce::Point<float> off{(float)rects.gain.getCentreX(), lineY + 12.0f};
+    bed.lane.mouseDown(leftClick(bed.lane, off));
+    EXPECT_FALSE(bed.handles().isDragging());
+    bed.lane.mouseUp(leftClick(bed.lane, off));
+}
+
+TEST(ClipFadeGainHandles, TheVolumeLineSitsHigherTheLouderTheClipAndTheRangeIsWide) {
+    const juce::Rectangle<int> clip{10, 20, 200, 80};
+    int previous = 1 << 20;
+    for (const double db : {-96.0, -60.0, -12.0, 0.0, 12.0, 36.0}) {
+        const int y = ClipFadeGainHandles::gainLineY(clip, db);
+        EXPECT_LT(y, previous) << db;
+        previous = y;
+        EXPECT_GE(y - ClipFadeGainHandles::kGainHitHeight / 2, clip.getY()) << "the band stays inside the clip";
+        EXPECT_LE(y + ClipFadeGainHandles::kGainHitHeight / 2, clip.getBottom());
+    }
+    EXPECT_EQ(ClipFadeGainHandles::gainLineY(clip, -500.0), ClipFadeGainHandles::gainLineY(clip, -96.0));
+    EXPECT_EQ(ClipFadeGainHandles::clampGainDb(-500.0), -96.0);
+    EXPECT_EQ(ClipFadeGainHandles::clampGainDb(500.0), 36.0);
+    EXPECT_EQ(ClipFadeGainHandles::clampGainDb(-60.04), -60.0) << "the old floor is no longer the limit";
+    EXPECT_EQ(ClipFadeGainHandles::clampGainDb(30.0), 30.0) << "past the old +12";
+    EXPECT_EQ(ClipFadeGainHandles::gainText(-96.0), "-96.0 dB");
+}
+
+TEST(ClipFadeGainHandles, ShiftMakesAGainDragAFineOneAndOtherHandlesRefuseShift) {
+    EXPECT_DOUBLE_EQ(ClipFadeGainHandles::gainDragStepPx(40.0, false), 40.0);
+    EXPECT_DOUBLE_EQ(ClipFadeGainHandles::gainDragStepPx(40.0, true), 40.0 * ClipFadeGainHandles::kFineDragFactor);
+
+    HandleBed bed;
+    constexpr int kShift = juce::ModifierKeys::shiftModifier;
+    const auto from = bed.centreOfHandle(Handle::Gain);
+    const juce::Point<float> to{from.x, from.y - 40.0f};
+    bed.lane.mouseDown(leftClick(bed.lane, from, kShift));
+    ASSERT_EQ(bed.handles().getActiveHandleForTest(), Handle::Gain);
+    bed.lane.mouseDrag(leftDrag(bed.lane, to, from, kShift));
+    EXPECT_NEAR(bed.handles().getPreviewForTest().gainDb, 1.0, 1e-9) << "40 px is 10 dB, a tenth of it fine";
+    // Letting go of Shift part way continues from where the line is: no jump.
+    const juce::Point<float> further{from.x, from.y - 44.0f};
+    bed.lane.mouseDrag(leftDrag(bed.lane, further, from));
+    EXPECT_NEAR(bed.handles().getPreviewForTest().gainDb, 2.0, 1e-9);
+    bed.lane.cancelDrag();
+
+    // A Shift press on a fade handle is not a drag.
+    const auto fade = bed.centreOfHandle(Handle::FadeIn);
+    bed.lane.mouseDown(leftClick(bed.lane, fade, kShift));
+    EXPECT_NE(bed.handles().getActiveHandleForTest(), Handle::FadeIn);
+    bed.lane.mouseUp(leftClick(bed.lane, fade, kShift));
+}
+
+// Regression test for FRO2913: an undo or redo of a fade or gain change glides the drawn values instead of jumping.
+TEST(ClipFadeGainHandles, UndoAndRedoGlideTheDrawnFadesAndGainFromTheOldValuesToTheNew) {
+    HandleBed bed;
+    bed.handles().forceGlideForTest(true);
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    synth::ui::setReducedMotionForTest(false);
+
+    const auto from = bed.centreOfHandle(Handle::Gain);
+    const juce::Point<float> to{from.x, from.y - 40.0f}; // +10 dB
+    bed.pressAndDrag(Handle::Gain, to);
+    bed.release(to, from);
+    bed.lane.refreshFromDoc();
+    ASSERT_NEAR(bed.stored().gainDb, 10.0, 1e-9);
+    EXPECT_FALSE(bed.handles().isGliding()) << "the drag's own commit lands at once";
+
+    ASSERT_TRUE(bed.undo.undo());
+    bed.lane.refreshFromDoc();
+    EXPECT_NEAR(bed.stored().gainDb, 0.0, 1e-9) << "the document is final at once";
+    EXPECT_TRUE(bed.handles().isGliding());
+    bed.handles().stepGlideForTest(40.0);
+    const double mid = bed.handles().valuesFor(bed.stored()).gainDb;
+    EXPECT_GT(mid, 0.0) << "mid-glide the drawn gain is between the old value and the new";
+    EXPECT_LT(mid, 10.0);
+    bed.handles().stepGlideForTest(400.0);
+    EXPECT_FALSE(bed.handles().isGliding());
+    EXPECT_NEAR(bed.handles().valuesFor(bed.stored()).gainDb, 0.0, 1e-9);
+
+    ASSERT_TRUE(bed.undo.redo());
+    bed.lane.refreshFromDoc();
+    bed.handles().stepGlideForTest(40.0);
+    const double up = bed.handles().valuesFor(bed.stored()).gainDb;
+    EXPECT_GT(up, 0.0);
+    EXPECT_LT(up, 10.0);
+    bed.handles().stepGlideForTest(400.0);
+    EXPECT_NEAR(bed.handles().valuesFor(bed.stored()).gainDb, 10.0, 1e-9);
+
+    // The fades glide with it, and an ordinary edit (a key nudge) never does.
+    EXPECT_TRUE(bed.lane.keyPressed(juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0)));
+    bed.lane.refreshFromDoc();
+    EXPECT_FALSE(bed.handles().isGliding());
+    bed.doc.setClipFades(bed.clip, 0.0, 0.0);
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
 }
 
 TEST(ClipFadeGainHandles, EscapeAbandonsAHandleDragAndAClickWithoutMovingAddsNoUndoStep) {
