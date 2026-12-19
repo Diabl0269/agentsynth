@@ -594,7 +594,7 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
   `"cardView"."morphMap"`); with no choice the map shows from two shapes up and is hidden with one. Show Curve is
   remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes up.
-- **Morph map** (252 x 159, under the pills) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
+- **Morph map** (the card's whole content width x 176, under the pills; an exact square of at most 400 px when **Square map** is on: right-click a dot or empty space for **Square map** (this module, saved as `cardView.squareMap`) and **Square map for all** (the app-wide default `squareMorphMaps`, which also clears the module's own choice; the module's choice beats the default). The height glides through `squareFade_`; the plot's dots stay inside its border at every corner, see [visualizers](../layout/visualizers.md)) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
   hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
   that one parameter (one host gesture and one undo step).
 - **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape

@@ -84,6 +84,26 @@ public:
      *  cursor itself is the selection). */
     int targetShapeIndex() const;
 
+    /** Whether a map is square: this module's own choice when it has one, else the app-wide default. */
+    static constexpr bool effectiveSquare(std::optional<bool> own, bool appDefault) noexcept {
+        return own.value_or(appDefault);
+    }
+    /** The widest a square map grows, px: a wider card keeps the map this wide, centred. */
+    static constexpr int kMaxSquareSide = 400;
+    /** The map's bounds in a content area `width` wide at `y`, at its full height (the fade scales it): its whole
+     *  width, or a square of at most kMaxSquareSide when `square`. */
+    static juce::Rectangle<int> mapBoundsFor(int x, int y, int width, bool square);
+    /** The default (not square) map's height, px. */
+    static int defaultMapHeight() noexcept;
+    /** The app-wide square-map default (all Filter and LFO morph maps); false before the user sets it. */
+    bool appSquareDefault() const;
+    /** This map is drawn square now: the module's choice, else the app default. */
+    bool isSquareMap() const;
+    /** Sets this module's choice, as one view-state write (undo-free, like the other card views). */
+    void setSquareMap(bool square);
+    /** Sets the app-wide default and clears this module's own choice, so every map without one follows it. */
+    void setSquareMapForAll(bool square);
+
     /** The map is on the card (shown or fading in). Its sliders are cursor handles only: the Morph X / Y knobs take
      *  the cables, mod dots and their gestures. */
     bool isMapShown() const;
@@ -117,6 +137,8 @@ private:
     /** A library shape dropped on the map: over a dot it stamps that dot, over empty space it adds a dot there. */
     void dropOnMap(const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at);
     void openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> screenArea);
+    void extendMapMenu(juce::PopupMenu& menu);
+    int mapFullHeight(bool settling) const;
     void pushStripModulation();
     // MorphShapesCardCurve.cpp
     void setUpCurveView();
@@ -141,6 +163,11 @@ private:
     synth::CardBlockFade editFade_;
     synth::CardBlockFade mapFade_;
     synth::CardBlockFade curveFade_;
+    /** The extra height of a square map over the default one: fades in and out with the choice, so the card glides. */
+    synth::CardBlockFade squareFade_;
+    juce::Component squareAnchor_; ///< what squareFade_ fades: invisible, no size, no part of the card's look
+    bool lastSquare_ = false;
+    int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
     ShapeDropCurveEditor curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};
     int curveShape_ = -1; ///< the shape the view edits; -1 while it shows the blend

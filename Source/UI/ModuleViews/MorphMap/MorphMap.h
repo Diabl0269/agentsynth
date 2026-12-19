@@ -35,7 +35,7 @@ class ReorderFramePump;
  * gesture bracket, like a drag.
  *
  *  Sliders: a thin Morph X slider hugs the bottom edge and a Morph Y slider the left edge, each with its thumb at
- *  the cursor; the right edge is left empty for a future third axis. They are the cursor's other handles (the same
+ *  the cursor; the plot runs to the right edge, less a small margin. They are the cursor's other handles (the same
  *  callbacks, one coordinate at a time); a cable never lands on them (the card's Morph X / Morph Y knobs take it).
  *  Their Tab stops follow the cursor's; the arrows move them.
  *  Tab and Shift+Tab (the region cycle's keys) on a stop walk the stops in order: the dots by index, the cursor, the
@@ -153,6 +153,9 @@ public:
     /** Shows a dot menu next to `screenArea` (screen coordinates); unset opens it as a real popup there. A test
      *  replaces it to inspect the menu and the area. */
     std::function<void(juce::PopupMenu&, juce::Rectangle<int> screenArea)> showMenu;
+    /** Adds the owner's own items under a separator at the end of every dot menu, and makes a right-click on empty
+     *  plot space open a menu of just those; unset leaves both as they were. */
+    std::function<void(juce::PopupMenu&)> extendMenu;
     /** A right-click (or Shift+F10 on a focused slider) on the slider of `axis`; `screenArea` is its landing dot, where
      *  the owner opens the slider's menu. Unset does nothing. */
     std::function<void(Axis, juce::Rectangle<int> screenArea)> onStripMenu;
@@ -160,7 +163,18 @@ public:
     std::function<bool()> canDeleteDot;
 
     // ---------- geometry and cables ----------
+    /** The bordered plot (the focus ring frames it). A dot or the cursor never leaves `getTravelArea()`, which sits
+     *  `kDotInset` inside it, so a dot with its selected ring stays inside the border at 0 and 1. */
     juce::Rectangle<float> getPlotArea() const;
+    juce::Rectangle<float> getTravelArea() const;
+    /** The margin kept above and right of the plot, px (room for the focus ring); the left and the bottom take the
+     *  sliders. */
+    static constexpr float kPlotMargin = 6.0f;
+    /** How far `getTravelArea` keeps a dot or the cursor from the plot's edge, px: the keyboard stop's focus ring
+     *  (11 px out from the centre) is the widest thing drawn round one, so it stays whole inside the border. */
+    static constexpr float kDotInset = 12.0f;
+    /** The height at which a map `width` wide has an exactly square plot. */
+    static constexpr int squareHeightFor(int width) noexcept { return width; }
     juce::Point<float> toPixels(float x, float y) const;
     juce::Point<float> toMap(juce::Point<float> pixels) const;
     juce::Point<float> getDotCentre(int index) const;
@@ -257,6 +271,8 @@ public:
     /** Opens the colour picker for dot `index` beside it. False when there is no such dot or no owner to record it. */
     bool showDotColour(int index);
     void showStripMenu(Axis axis);
+    /** The menu of empty plot space (`extendMenu`'s items), opened at the pointer. */
+    void showBackgroundMenu();
 
     // ---------- Component ----------
     void paint(juce::Graphics& g) override;
