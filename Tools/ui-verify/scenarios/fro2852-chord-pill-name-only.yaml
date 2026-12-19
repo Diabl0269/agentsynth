@@ -1,0 +1,90 @@
+# Feature: the Poly Sequencer chord pill shows the chord name alone (no roman numeral beside it) and keeps clear space
+# inside its rounded outline; the numeral is in the tooltip, in words.
+#
+# What a user does: opens a saved project in C major whose step 1 is the C major chord, then hovers the name.
+#   1. Step 1's pill reads "C" with nothing beside it.
+#   2. Hovering it: the tooltip says "C, chord I of C major".
+#   3. Opens a second project whose steps are F#m, G#m7 and C#dim and hovers each name, in Standard and then Compact
+#      (Cmd+K, Chord symbols): the names (F#m, G#-, C#o) sit clear of the pill's rounded outline.
+# Proof marks: check 1 pill-name-only; check 2 numeral-tooltip; check 3 standard-names-clear; check 4 compact-names-clear.
+record: true
+motion: true
+save_project: fro2852 chord pill
+skip_reopen_check: "the checks are a hover, its tooltip and a style change, which a saved project does not hold"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2852-poly-chord-pill.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - expect: {id: stepGrid, contains: {chordSymbolStyle: standard}}
+  - expect: {id: stepGrid, chordNamesShown: "C|Dm|Em|G7|Bø7|F|Am|C6|C|Dm|Em|G7|Bø7|F|Am|C6"}
+  - screenshot: {id: stepGrid, name: grid1}
+  - slow_motion: {factor: 8}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: pill-name-only}
+  - glide: {name: tip-appears, do: {hover: {id: stepGrid, x: 59, y: 83}}, frames: 24}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - expect: {id: tooltipWindow, contains: {tipText: "C, chord I of C major. Click to choose a chord"}, within_ms: 4000}
+  - mark: {check: 2, name: numeral-tooltip}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 1}
+  - openProject: {path: "${FIXTURES}/fro2852-poly-chord-sharps.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: stepGrid, showing: true, within_ms: 3000}
+  - expect: {id: stepGrid, chordNamesShown: "F#m|G#-|C#°|G#ø|F#m|C#°|G#-|C#-|F#m|G#-|C#°|G#ø|F#m|C#°|G#-|C#-"}
+  - screenshot: {id: stepGrid, name: grid2}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 300}
+  - glide: {name: to-f-sharp-minor, do: {hover: {id: stepGrid, x: 59, y: 101}}, frames: 8}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: standard-f-sharp-minor}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 500}
+  - hover: {id: stepGrid, x: 90, y: 86}
+  - expect: {id: stepGrid, hoveredChordStep: 2, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: standard-g-sharp-minor}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 500}
+  - hover: {id: stepGrid, x: 121, y: 134}
+  - expect: {id: stepGrid, hoveredChordStep: 3, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: standard-c-sharp-dim}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 300}
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: chord symbols}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: compact}
+  - wait: {}
+  - key: {keys: return}
+  - expect: {id: stepGrid, contains: {chordSymbolStyle: compact}, within_ms: 1000}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {count: {prefix: commandPalette, equals: 0}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: stepGrid, name: grid-compact}
+  - glide: {name: to-f-sharp-minor-compact, do: {hover: {id: stepGrid, x: 59, y: 101}}, frames: 8}
+  - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: compact-f-sharp-minor}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 500}
+  - hover: {id: stepGrid, x: 90, y: 86}
+  - expect: {id: stepGrid, hoveredChordStep: 2, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: compact-g-sharp-minor}
+  - hover: {id: stepGrid, x: 10, y: 200}
+  - wait: {settleMs: 500}
+  - hover: {id: stepGrid, x: 121, y: 134}
+  - expect: {id: stepGrid, hoveredChordStep: 3, within_ms: 1000}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: compact-c-sharp-dim}

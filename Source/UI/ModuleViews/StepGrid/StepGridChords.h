@@ -36,16 +36,19 @@ ChordPickerContent chordPickerContent(int rootPitch, const MusicalScale& scale);
  *  interval list. */
 juce::String styledChordName(const ScaleChord& chord, ChordSymbolStyle style = chordSymbolStyle());
 
-/** A step's label over its bar: the chord's name, and with a scale its roman numeral. A single note is just the note
+/** A step's label over its bar: the chord's name; with a scale also its roman numeral and the scale's name, which the
+ *  card does not draw (tooltip and screen reader only, see `spoken`). A single note is just the note
  *  name (octave numbering where middle C is C3). `shorter` holds the name's shorter forms, longest first, ending at
  *  the root's pitch class: G#m7b5 shortens to G# half-diminished 7 (the o-slash symbol), then G# o-slash, then "G#". */
 struct ChordLabel {
     juce::String name;
     juce::String numeral;
     std::vector<juce::String> shorter;
+    juce::String scaleName; ///< "C major": the key the numeral counts from, empty with no numeral.
     juce::String text() const { return numeral.isEmpty() ? name : name + " " + numeral; }
-    /** The full name and the numeral in brackets, for the tooltip and the screen reader: "Dm7 (ii7)". */
-    juce::String spoken() const { return numeral.isEmpty() ? name : name + " (" + numeral + ")"; }
+    /** The full name with what the numeral means, for the tooltip and the screen reader: "Dm7, chord ii7 of C major".
+     */
+    juce::String spoken() const { return numeral.isEmpty() ? name : name + ", chord " + numeral + " of " + scaleName; }
     bool operator==(const ChordLabel&) const = default;
 };
 

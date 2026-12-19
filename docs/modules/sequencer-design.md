@@ -224,10 +224,11 @@ numbering), widened to cover the pattern's notes; that seed is never saved.
 
 Built. A step stores a chord *type* (`SequencerChord`); its notes are built on the step's played pitch.
 
-- **The label** over each bar is the chord's name (`chordName`) with its roman numeral (`romanNumeral`) smaller and muted when
-  a scale is set and both fit the column, e.g. "Cmaj7" with "Imaj7"; a single note stays the note name. When a chord changes
+- **The label** over each bar is the chord's name (`chordName`) alone, e.g. "Cmaj7"; a single note stays the note name. The roman
+  numeral (`romanNumeral`) is not drawn (a lone "I" read as a stray stroke); it is in the tooltip and the screen-reader
+  text, worded so it explains itself: "C, chord I of C major" (`ChordLabel::spoken`). When a chord changes
   (a pick, undo, redo) the old and new label cross-fade in 120 ms (80 under Reduce Motion). The step's screen-reader text
-  gains ", chord <name> (<numeral>)", always the full name.
+  gains ", <name>, chord <numeral> of <key>" (", chord <name>" with no scale), always the full name.
 - **Chord symbol style** (Preferences > Panels & Windows > Chord symbols, also Cmd+K "Chord symbols"; `ChordSymbolStyle`
   in `StepGridChords`, saved as `chordSymbolStyle` by name, applied at once to every card, picker chip, tooltip and spoken
   name, no restart). Four styles, in menu order: Standard (default: Dmaj7, Am7, Bm7b5, Cdim); Spelled out (min for minor,
@@ -248,23 +249,26 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
   whole at every column width. A name with no shorter standard symbol goes straight to its triad (Bmadd9 to Bm); a major chord's triad is its
   root. A single note drops its octave ("G#3" to "G#"); "G#3 5ths" goes to "G# 5ths" then "G#", never the power-chord
   "G#5", which beside the grid's octave-numbered notes reads as a note. Each label picks its own rung, so a wide card
-  loses nothing. The numeral is dropped first. The tooltip and the screen reader always give the full name and numeral.
+  loses nothing. The tooltip and the screen reader always give the full name and, with a scale, the numeral in words.
 - **The label is a button.** Over a Poly label the cursor is a pointing hand, a pill outline eases from nothing to the
   accent (`FadeAmount`, 80 ms under Reduce Motion, none with Animations Off) and the tooltip reads "Click to choose a
-  chord (Enter on the keyboard)", led by the chord's full name and numeral ("G7 (V7). Click to choose a chord (Enter on
+  chord (Enter on the keyboard)", led by the chord's full name and what the numeral means ("G7, chord V7 of C major. Click to choose a chord (Enter on
   the keyboard)"). The pill (`chordPillBounds`) stands `chordLabelPad(ring)` in from its column's edges on all four sides:
   the ring's stand-off `kStepRingInset` (1 px), the theme's focus ring stroke (1.5 px dark, 2.5 px Daylight) and
   `kChordPillGap` (1 px), so the hover pill and the step's ring never touch and the pill never reaches the next column, at
   every column width and on every theme; the column's edges are rounded as the ring's cell is, and the hit area
   (`chordLabelBounds`) is the pill rounded inward. The note bar (`pitchBarRect`, and the written-note outline that shares
   its box) stands in by the same pad, so the ring never lies across the note, and the pill keeps `kChordPillNoteGap`
-  (2 px) of clear air above or below the bar (below it on the top row), on every row. A name is fitted inside the pill's 1 px outline
-  (`kChordPillTextInset`, `chordTextRoom`), so its letters never sit on the outline. Labels are drawn only where even the
-  narrowest column's pill holds the widest root ("G#", 13 px in Inter at 11 px) that way (`labelsShown`): from 22 px
-  columns on the dark themes (13 px of room) and from 24 px on Daylight, whose thicker ring leaves only 11 px at 22 px.
-  Below that the column shows no labels rather than a pill that meets the ring or a root cut short; the card's own
+  (2 px) of clear air above or below the bar (below it on the top row), on every row. The pill is `kChordLabelHeight` (13 px) tall with a
+  `kChordPillRadius` (3 px) corner, near the picker chips' 4 px, not a full round end whose curve cut into the name's
+  corners. A name is fitted inside the pill's 1.5 px inset (`kChordPillTextInset`, `chordTextRoom`), so its letters
+  never sit on the outline. Labels are drawn only where even the narrowest column's pill holds the widest root ("G#",
+  13 px in Inter at 11 px) that way (`labelsShown`): from a little over 22 px columns on the dark themes and a little more
+  on Daylight, whose thicker ring leaves less room. Below that the column shows no labels rather than a pill that meets the ring or a root cut short; the card's own
   columns are about 30 px, so in the app every theme shows them.
-  `StepGridFocusRing.EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAndEveryChordNameFitsIt` measures it. A key-focused step shows only the column's ring (one ring, drawn `reduced(kStepRingInset)`
+  `StepGridFocusRing.EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAndEveryChordNameFitsIt` measures it, and `StepGridChordNames.EveryChordNameStaysClear*` and `EveryChipName*` renders every chord name in all four styles, every theme and column
+  widths 22 to 80 (and the picker's chips) and asserts the ink, o-slash and degree sign included, stays 1 px inside the rounded
+  outline. A key-focused step shows only the column's ring (one ring, drawn `reduced(kStepRingInset)`
   inside its cell so it is whole inside the note area and the same weight on all four sides, even on step 1, the last
   column and a lane's edge), never a second outline on its label. The grid's help text says the same for a screen reader. The Mono card has no labels and none of this
   (`StepGridChordPicker.TheChordLabelShowsItIsClickableWhenHovered`).

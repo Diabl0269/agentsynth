@@ -334,8 +334,10 @@ juce::String StepGridComponent::describeFocus() const {
     const int step = focusStep_;
     const auto& entry = module_.getPattern().steps[(size_t)step];
     auto text = "Step " + juce::String(step + 1) + " of " + juce::String(steps) + ", " + noteName(playedPitchOf(step));
-    if (module_.isPoly() && entry.chord != SequencerChord::Unison)
-        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).spoken();
+    if (module_.isPoly() && entry.chord != SequencerChord::Unison) {
+        const auto label = labelOf(entry.chord, playedPitchOf(step), step);
+        text << (label.numeral.isEmpty() ? ", chord " : ", ") << label.spoken();
+    }
     text << (entry.on ? ", on" : ", off");
     if (focusLane_ != SequencerLane::Pitch)
         text << ", " << laneValueText(focusLane_, entry);
