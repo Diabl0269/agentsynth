@@ -41,6 +41,8 @@ public:
     std::function<TrackTakesButton*(synth::TrackId, bool create)> takesButtonFor;
     /** The display text of the show/hide action's current binding, for the button's tooltip. */
     std::function<juce::String()> toggleShortcutText;
+    /** The display text of the solo action's current binding, for the S's tooltip. */
+    std::function<juce::String()> soloShortcutText;
     /** Up from the first lane: the keyboard goes back up to the track's header (its Takes button). */
     std::function<void(synth::TrackId)> onFocusLeaveUp;
 
@@ -78,6 +80,11 @@ public:
     bool compBarFromActiveLane();
     /** One swipe: [from, to) now plays lane (set, take) of `track`. One undo step. */
     bool swipe(synth::TrackId track, int setId, int take, double from, double to);
+    /** Solos take `take` of set `setId` (it plays alone over its span), or, when it already is, plays the composite
+     *  again. One undo step, saved with the project. */
+    bool toggleSolo(synth::TrackId track, int setId, int take);
+    /** The active lane's S: the same as pressing it. False when no lane has been active. */
+    bool soloActiveTake();
     /** Keeps the composite of the track's newest set: its takes are forgotten, its clips stay. One undo step. */
     bool keepComposite(synth::TrackId track);
 

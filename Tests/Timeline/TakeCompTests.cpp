@@ -3,6 +3,7 @@
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Timeline/TimelineSnapshot.h"
 #include <gtest/gtest.h>
 
 using namespace synth;
@@ -185,4 +186,91 @@ TEST_F(TakeCompDocTest, KeepingTheCompositeForgetsTheTakesAndLeavesTheClips) {
     ASSERT_TRUE(keepTakeComposite(doc, track, id));
     EXPECT_TRUE(doc.getTrack(track)->takeSets.empty());
     EXPECT_EQ(clipCount(), 2);
+}
+
+// ---- Solo one take: it plays alone over its span in place of the composite, only on its own track. ----
+
+namespace {
+// What the snapshot plays on `track`: "assetRef@startBeat+length" per audio clip, in order.
+std::vector<std::string> played(const TimelineDoc& doc, TrackId track) {
+    const auto snapshot = TimelineSnapshot::buildFrom(doc);
+    std::vector<std::string> out;
+    for (const auto& info : snapshot->tracks)
+        if (info.trackId == track.value)
+            for (int i = 0; i < info.numAudioClips; ++i) {
+                const auto& c = snapshot->audioClips[(size_t)(info.firstAudioClip + i)];
+                out.push_back(std::string(c.assetRef) + "@" + std::to_string((int)c.startBeat) + "+" +
+                              std::to_string((int)c.lengthBeats));
+            }
+    return out;
+}
+} // namespace
+
+TEST_F(TakeCompDocTest, SoloingATakeSwapsTheCompClipsForThatTakeAloneAndASecondPressRestoresThem) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    ASSERT_TRUE(swipeTakeComp(doc, track, id, 2.0, 3.0, 0, 0.5));
+    const auto composite = played(doc, track);
+    ASSERT_GE(composite.size(), 3u);
+
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 1));
+    EXPECT_EQ(played(doc, track), (std::vector<std::string>{"Audio/take-2.wav@0+8"})) << "take 2 alone over its span";
+    EXPECT_EQ(doc.getTrack(track)->clips.size(), composite.size()) << "the comp clips stay in the document";
+
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 3));
+    EXPECT_EQ(played(doc, track), (std::vector<std::string>{"Audio/take-4.wav@0+8"})) << "another take replaces it";
+    EXPECT_EQ(doc.getTrack(track)->takeSets[0].soloTake, 3) << "one take soloed per set";
+
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 3));
+    EXPECT_EQ(played(doc, track), composite) << "pressing the soloed take again plays the composite";
+    EXPECT_EQ(doc.getTrack(track)->takeSets[0].soloTake, -1);
+    EXPECT_FALSE(toggleSoloTake(doc, track, id, 9)) << "no such take";
+}
+
+TEST_F(TakeCompDocTest, TheSoloedTakeKeepsTheCompsGainFadesAndTheClipsAroundTheSpanPlayAsUsual) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    const auto clipId = doc.getTrack(track)->clips[0].id;
+    ASSERT_TRUE(doc.setClipGainDb(clipId, -6.0));
+    const auto outside = doc.addClip(track, 20.0, 2.0, "later");
+    ASSERT_TRUE(doc.setClipAsset(outside, "Audio/other.wav", 0.0));
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 0));
+
+    const auto snapshot = TimelineSnapshot::buildFrom(doc);
+    const auto& info = snapshot->tracks[0];
+    ASSERT_EQ(info.numAudioClips, 2);
+    EXPECT_NEAR(snapshot->audioClips[(size_t)info.firstAudioClip].gainLinear, std::pow(10.0, -6.0 / 20.0), 1e-4);
+    EXPECT_STREQ(snapshot->audioClips[(size_t)info.firstAudioClip + 1].assetRef, "Audio/other.wav");
+    EXPECT_EQ(clipLabelOf(*doc.getTrack(track), doc.getTrack(track)->clips[0]), "Take 1 (solo)");
+}
+
+TEST_F(TakeCompDocTest, SoloOnOneTrackNeverReachesAnother) {
+    const auto other = doc.addTrack(TrackKind::Audio, "Gtr");
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    const auto clip = doc.addClip(other, 0.0, 8.0, "riff");
+    ASSERT_TRUE(doc.setClipAsset(clip, "Audio/take-2.wav", 0.0)); // the same file, on another track
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 0));
+    EXPECT_EQ(played(doc, other), (std::vector<std::string>{"Audio/take-2.wav@0+8"}));
+    EXPECT_EQ(played(doc, track), (std::vector<std::string>{"Audio/take-1.wav@0+8"}));
+}
+
+TEST_F(TakeCompDocTest, TheSoloedTakeIsSavedOnlyWhenSetAndItsRangeIsChecked) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    EXPECT_FALSE(juce::JSON::toString(doc.toVar()).contains("soloTake")) << "older files stay byte-identical";
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 2));
+    const auto text = juce::JSON::toString(doc.toVar());
+    EXPECT_TRUE(text.contains("soloTake"));
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(juce::JSON::parse(text)));
+    EXPECT_EQ(loaded.getTrack(track)->takeSets[0].soloTake, 2);
+    EXPECT_FALSE(TimelineDoc().fromVar(juce::JSON::parse(text.replace("\"soloTake\": 2", "\"soloTake\": 9"))));
+}
+
+TEST_F(TakeCompDocTest, ASwipeWhileSoloedKeepsTheSoloAndUndoRestoresThePreviousState) {
+    const int id = addTakeSet(doc, track, fourPasses(), 0.5);
+    const auto before = doc.toVar();
+    ASSERT_TRUE(toggleSoloTake(doc, track, id, 1));
+    ASSERT_TRUE(swipeTakeComp(doc, track, id, 2.0, 3.0, 0, 0.5));
+    EXPECT_EQ(doc.getTrack(track)->takeSets[0].soloTake, 1);
+    TimelineDoc undone;
+    ASSERT_TRUE(undone.fromVar(before));
+    EXPECT_EQ(undone.getTrack(track)->takeSets[0].soloTake, -1);
 }

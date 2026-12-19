@@ -12,8 +12,39 @@ namespace {
 constexpr double kMinSwipeBeats = 1.0 / 64.0;
 } // namespace
 
+TakeSoloButton::TakeSoloButton()
+    : juce::TextButton("S") {
+    setComponentID("takeSoloButton");
+    setClickingTogglesState(false); // the doc is the truth; the lane sets the state
+    setToggleable(true);            // so the screen reader says on or off
+    setWantsKeyboardFocus(true);
+    setMouseClickGrabsKeyboardFocus(false); // a click never pulls the keys off the row
+}
+
+// Return and Space press at once, like the Takes button: juce::Button posts Return's click to the message queue and
+// has no Space handling.
+bool TakeSoloButton::keyPressed(const juce::KeyPress& key) {
+    if (key.isKeyCode(juce::KeyPress::returnKey) || key.isKeyCode(juce::KeyPress::spaceKey)) {
+        if (isEnabled() && onClick)
+            onClick();
+        return true;
+    }
+    return juce::TextButton::keyPressed(key);
+}
+
+void TakeSoloButton::focusGained(FocusChangeType type) {
+    juce::TextButton::focusGained(type);
+    if (onFocused)
+        onFocused();
+}
+
 TakeHeader::TakeHeader() {
     setComponentID("takeLaneHeader");
+    addAndMakeVisible(solo_);
+    solo_.onClick = [this] {
+        if (onSolo)
+            onSolo();
+    };
     setWantsKeyboardFocus(false); // a lane's own stop is its row in the lanes region
     setMouseClickGrabsKeyboardFocus(false);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -29,6 +60,25 @@ void TakeHeader::setContent(const juce::String& label, const juce::String& title
     repaint();
 }
 
+void TakeHeader::setSolo(bool soloed, const juce::String& title, const juce::String& tooltip) {
+    lookAndFeelChanged(); // the lane may be built before it has a parent, so its colours are set whenever it is told
+    solo_.setToggleState(soloed, juce::dontSendNotification);
+    solo_.setTitle(title);
+    solo_.setTooltip(tooltip);
+}
+
+// The same on-fill and ink the track header's S takes from the theme.
+void TakeHeader::lookAndFeelChanged() {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    solo_.setColour(juce::TextButton::buttonOnColourId, colors.trackSoloOn);
+    solo_.setColour(juce::TextButton::textColourOnId, colors.bg0);
+}
+
+void TakeHeader::resized() {
+    const int h = std::min(18, std::max(0, getHeight() - 6));
+    solo_.setBounds(juce::Rectangle<int>(kSoloWidth, h).withCentre({getWidth() - 4 - kSoloWidth / 2, getHeight() / 2}));
+}
+
 void TakeHeader::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat();
@@ -41,8 +91,8 @@ void TakeHeader::paint(juce::Graphics& g) {
         juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
     g.setColour(playing_ ? colors.textPrimary : colors.textMuted);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(4), juce::Justification::centredLeft,
-               true);
+    g.drawText(label_, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(kSoloWidth + 8),
+               juce::Justification::centredLeft, true);
 }
 
 void TakeHeader::mouseDown(const juce::MouseEvent& e) {

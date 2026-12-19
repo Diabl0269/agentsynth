@@ -13,8 +13,19 @@
 // region. TimelineTakeLanes owns both and keeps them in step with the document.
 namespace synth::ui {
 
+/** The S on a take lane: the track header's solo look (a TextButton in the theme's solo colour, eased by the shared
+ *  button state), a Tab stop whose Return and Space press it at once, and that tells its lane when it takes focus. */
+class TakeSoloButton : public juce::TextButton {
+public:
+    TakeSoloButton();
+    std::function<void()> onFocused;
+    bool keyPressed(const juce::KeyPress& key) override;
+    void focusGained(FocusChangeType type) override;
+};
+
 /** A header-column cell: one take lane's name, with a bar in the track's colour that is lit while the composite plays
- *  something from that take. Pressing it hands the keyboard to the lane's row. */
+ *  something from that take, and its S at the right (lit while this take plays alone). Pressing the cell hands the
+ *  keyboard to the lane's row. */
 class TakeHeader
     : public juce::Component
     , public juce::SettableTooltipClient {
@@ -24,12 +35,22 @@ public:
     /** `playing` marks a lane that the comp plays somewhere. */
     void setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                     juce::Colour trackColour, bool playing);
+    /** The S: lit when `soloed`; `title` is its screen-reader name, `tooltip` its hover text. */
+    void setSolo(bool soloed, const juce::String& title, const juce::String& tooltip);
     std::function<void()> onPress; // click
+    std::function<void()> onSolo;  // the S was pressed (click, Space or Enter)
+    TakeSoloButton& soloButton() noexcept { return solo_; }
+    bool soloButtonHasFocus() const { return solo_.hasKeyboardFocus(false); }
+
+    static constexpr int kSoloWidth = 22;
 
     void paint(juce::Graphics& g) override;
+    void resized() override;
+    void lookAndFeelChanged() override;
     void mouseDown(const juce::MouseEvent& e) override;
 
 private:
+    TakeSoloButton solo_;
     juce::String label_;
     juce::Colour colour_;
     bool playing_ = false;

@@ -45,10 +45,14 @@ bool TimelineTakeLanes::hasTakes(synth::TrackId track) const {
 }
 
 bool TimelineTakeLanes::holdsFocus(synth::TrackId track) const {
-    for (const auto& key : rowsOf(track))
+    for (const auto& key : rowsOf(track)) {
         if (const auto* body = bodyFor(track, std::get<1>(key), std::get<2>(key));
             body != nullptr && body->hasKeyboardFocus(false))
             return true;
+        if (const auto* header = headerFor(track, std::get<1>(key), std::get<2>(key));
+            header != nullptr && header->soloButtonHasFocus())
+            return true;
+    }
     return false;
 }
 
@@ -101,6 +105,15 @@ void TimelineTakeLanes::makeLane(const Key& key) {
     const auto [trackValue, setId, take] = key;
     const synth::TrackId track{trackValue};
     lane.header->onPress = [body = lane.body.get()] { body->grabKeyboardFocus(); };
+    lane.header->onSolo = [this, key] {
+        toggleSolo(synth::TrackId{std::get<0>(key)}, std::get<1>(key), std::get<2>(key));
+    };
+    lane.header->soloButton().onFocused = [this, key] {
+        active_ = key;
+        hasActive_ = true;
+        if (onTrackFocused)
+            onTrackFocused(synth::TrackId{std::get<0>(key)});
+    };
     lane.body->onSwipe = [this, track, setId, take](double from, double to) { swipe(track, setId, take, from, to); };
     lane.body->onMoveFocus = [this, track](int dir) { moveFocus(track, dir); };
     lane.body->onFocused = [this, key] {
@@ -150,6 +163,11 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
                             name + ": the composite plays " + juce::String(playedBeats, 1) + " of its " +
                                 juce::String(take.lengthBeats, 1) + " beats",
                             model.colour, playedBeats > 0.0);
+    auto shortcut = soloShortcutText ? soloShortcutText() : juce::String();
+    if (shortcut.length() == 1)
+        shortcut = shortcut.toUpperCase(); // a bare letter reads as its key cap, "T"
+    lane.header->setSolo(set.soloTake == takeIndex, "Solo " + name + " of " + track.name,
+                         "Solo this take" + (shortcut.isNotEmpty() ? " (" + shortcut + ")" : juce::String()));
 }
 
 // Pools follow the doc: a cell and a row per take of every audio track that holds takes, gone with the take. The open
@@ -323,6 +341,20 @@ bool TimelineTakeLanes::compBarFromActiveLane() {
     const double at = playheadBeat ? playheadBeat() : 0.0;
     const double from = std::floor(at / bar) * bar;
     return swipe(synth::TrackId{std::get<0>(active_)}, std::get<1>(active_), std::get<2>(active_), from, from + bar);
+}
+
+bool TimelineTakeLanes::toggleSolo(synth::TrackId track, int setId, int take) {
+    if (doc_ == nullptr)
+        return false;
+    bool changed = false;
+    edit([&] { changed = synth::toggleSoloTake(*doc_, track, setId, take); });
+    return changed;
+}
+
+bool TimelineTakeLanes::soloActiveTake() {
+    if (!hasActive_)
+        return false;
+    return toggleSolo(synth::TrackId{std::get<0>(active_)}, std::get<1>(active_), std::get<2>(active_));
 }
 
 bool TimelineTakeLanes::keepComposite(synth::TrackId track) {
