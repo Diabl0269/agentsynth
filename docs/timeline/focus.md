@@ -210,7 +210,7 @@ target (it runs the chip's one action, the same function a click runs).
   focus gained/lost and on every selection change.
 - **Screen reader.** The grid has title "Piano roll" and a group-role handler whose text value is
   the focused note from `describeNoteForAccessibility` (`Source/UI/PianoRoll/NoteAccessibilityText.h`),
-  e.g. "C4, bar 2 beat 1, length 1/8, velocity 100" (bar and beat are 1-based timeline positions;
+  e.g. "C3, bar 2 beat 1, length 1/8, velocity 100" (bar and beat are 1-based timeline positions;
   length is a fraction of a whole note when exact, else "0.3 beats"). With no single note focused it
   reads the clip name and note count ("Lead, 12 notes", plus ", 3 selected" for a multi-selection). A
   value-changed event is posted only when the text changes.

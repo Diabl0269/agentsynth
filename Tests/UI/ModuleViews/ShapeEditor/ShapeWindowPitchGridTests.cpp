@@ -110,11 +110,11 @@ TEST(ShapeWindowPitchGrid, NotesLinesSitOnEveryEqualTemperedNoteAndTheCsAreNamed
     ASSERT_NE(a4, nullptr);
     EXPECT_EQ(a4->tier, GridLine::Tier::snap);
     EXPECT_EQ(a4->kind, GridLine::Kind::note);
-    EXPECT_EQ(a4->name, juce::String::fromUTF8("A4 \xc2\xb7 440 Hz"));
+    EXPECT_EQ(a4->name, juce::String::fromUTF8("A3 \xc2\xb7 440 Hz"));
     const auto* c4 = lineAt(*grid, pitchgrid::noteHz(60));
     ASSERT_NE(c4, nullptr);
     EXPECT_EQ(c4->tier, GridLine::Tier::landmark);
-    EXPECT_EQ(c4->label, "C4");
+    EXPECT_EQ(c4->label, "C3");
     for (const auto& line : grid->xLines) {
         const double midi = pitchgrid::midiOf(CustomFilterShapes::xToHz((float)line.x));
         EXPECT_NEAR(midi, std::round(midi), 1e-3) << "every line is a note";
@@ -128,8 +128,8 @@ TEST(ShapeWindowPitchGrid, NotesOutsideTheKeyAreDottedTierAndNeverSnappedTo) {
     context.key = kAMinor;
     const auto grid = pitchgrid::gridFor(choiceOf(pitchgrid::Kind::notes), context);
     ASSERT_TRUE(grid.has_value());
-    EXPECT_EQ(lineAt(*grid, pitchgrid::noteHz(61))->tier, GridLine::Tier::outOfKey) << "C#4 is not in A minor";
-    EXPECT_EQ(lineAt(*grid, pitchgrid::noteHz(60))->tier, GridLine::Tier::landmark) << "C4 is";
+    EXPECT_EQ(lineAt(*grid, pitchgrid::noteHz(61))->tier, GridLine::Tier::outOfKey) << "C#3 is not in A minor";
+    EXPECT_EQ(lineAt(*grid, pitchgrid::noteHz(60))->tier, GridLine::Tier::landmark) << "C3 is";
 
     ShapeRig rig;
     ShapeListEditor editor(rig.adapter, 0);
@@ -138,10 +138,10 @@ TEST(ShapeWindowPitchGrid, NotesOutsideTheKeyAreDottedTierAndNeverSnappedTo) {
     ASSERT_TRUE(rows.getKeyField().onPickOwn);
     rows.getKeyField().onPickOwn(kAMinor);
     auto& curve = editor.getCurveEditor();
-    // A hair above C#4: the nearest in-key note is C4 or D4, never the dotted C#4.
+    // A hair above C#3: the nearest in-key note is C3 or D3, never the dotted C#3.
     dragNode(curve, 3, CustomFilterShapes::hzToX((float)pitchgrid::noteHz(61) * 1.002f), 0.8f);
     EXPECT_EQ(nodeNear(curve, CustomFilterShapes::hzToX((float)pitchgrid::noteHz(61))), -1);
-    EXPECT_GE(nodeNear(curve, CustomFilterShapes::hzToX((float)pitchgrid::noteHz(62))), 0) << "lands on D4";
+    EXPECT_GE(nodeNear(curve, CustomFilterShapes::hzToX((float)pitchgrid::noteHz(62))), 0) << "lands on D3";
 }
 
 TEST(ShapeWindowPitchGrid, HarmonicsAreTheRootsMultiplesWithThePowersOfTwoAsLandmarks) {
