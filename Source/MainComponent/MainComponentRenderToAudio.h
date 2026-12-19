@@ -17,18 +17,23 @@ class TimelineDoc;
 class MainComponent;
 
 struct MainComponentRenderToAudio {
+    /** Says why an action was refused: a warning toast over the timeline (the status bar is easy to miss). Every
+     *  refusal of a freeze, an unfreeze, a render or an edit of a frozen track goes through here; success lines stay
+     *  on the status bar. */
+    static void refuse(MainComponent& mc, const juce::String& message);
+
     /** The tracks among `tracks` this can render: MIDI or Audio tracks whose sound reaches a mixer channel. */
     static std::vector<synth::TrackId> renderableTracks(MainComponent& mc, const std::vector<synth::TrackId>& tracks);
 
-    /** Starts the render of `spans` and returns true, or refuses with a status-bar message and returns false (a take
+    /** Starts the render of `spans` and returns true, or refuses with a warning toast and returns false (a take
      *  or an export is running, or no span has a mixer channel). The tracks are added when the render completes, so
      *  callers watch isExportAvailable() for the end. */
     static bool request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans, bool freeze = false);
 
     // ---- Freeze (docs/timeline/freeze.md): the same render, taken before the channel strip and kept on the track ----
-    /** Why `track` cannot freeze right now, or an empty string when it can: a plain sentence for the status bar. */
+    /** Why `track` cannot freeze right now, or an empty string when it can: a plain sentence for the toast. */
     static juce::String freezeProblem(MainComponent& mc, synth::TrackId track);
-    /** Starts rendering `track`'s whole span for a freeze, or refuses with `freezeProblem` in the status bar. */
+    /** Starts rendering `track`'s whole span for a freeze, or refuses with `freezeProblem` in a warning toast. */
     static bool freezeTrack(MainComponent& mc, synth::TrackId track);
     /** Unfreezes `track` as one undo step; the rendered file stays in the project. False when it was not frozen. */
     static bool unfreezeTrack(MainComponent& mc, synth::TrackId track);

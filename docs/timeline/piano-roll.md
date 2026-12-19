@@ -375,9 +375,9 @@ once, as with the Delete key; a velocity change repaints at once (the velocity s
 
 ## Groove: swing, timing drift and another clip's feel
 
-The **Groove** chip (Shift+Q, `pianoRollQuantiseGroove`) opens a menu of three submenus: **Swing** (20 to 100%),
+The **Groove** chip (Shift+Q, `pianoRollQuantiseGroove`) opens a menu headed **Groove** with three submenus: **Swing** (20 to 100%),
 **Timing drift** (25, 50, 100%) and **Feel of another clip** (every other clip that holds notes, as "track: clip";
-clips linked to the open one are left out because they share its notes). A pick snaps the selected notes (every note
+clips linked to the open one are left out because they share its notes). Shift+Q is only the key way to open this menu: it flashes the chip (the one-shot flash Q and Alt+Q's chips use, `grooveFlash_`) and opens the menu with its first row highlighted, ready for the arrow keys; a click on the chip opens the same menu with nothing highlighted. With nothing to groove (no open clip, no grid division, no notes) the chip still flashes and a toast says which (`onClipHeldBySection`, the roll's toast route), never a swallowed key. A pick snaps the selected notes (every note
 when none is selected) to the chosen grid and then applies the groove, as ONE undo step (`performGroove`, per-note
 `moveNote` in one `recordTimelineChange`; every new start is computed before the first move because a move syncs a
 linked clip).

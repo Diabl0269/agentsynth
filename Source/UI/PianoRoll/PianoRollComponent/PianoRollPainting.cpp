@@ -445,6 +445,10 @@ void PianoRollComponent::paintHeader(juce::Graphics& g) {
     // GROOVE: a word, like Scale and Humanize (a glyph for "swing" would be a guess); an action that opens its menu.
     const auto grooveFill =
         paintHeaderChip(grooveButtonBounds_, /*active=*/false, hoveredHeaderButton_ == HeaderButtonId::Groove);
+    if (grooveFlash_) {
+        g.setColour(c.textPrimary.withAlpha(0.25f));
+        g.fillRoundedRectangle(grooveButtonBounds_.toFloat(), cornerRadius);
+    }
     g.setColour(grooveFill.contrasting(0.9f).withMultipliedAlpha(isQuantiseEnabled() ? 1.0f : 0.45f));
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), buttonFontPx, juce::Font::plain));
     g.drawText("Groove", grooveButtonBounds_, juce::Justification::centred, false);

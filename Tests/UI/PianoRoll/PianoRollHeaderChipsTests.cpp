@@ -411,3 +411,76 @@ TEST(PianoRollGrooveTest, AClickOnTheChipOpensTheMenuAndShiftQDoesToo) {
     }
     SUCCEED();
 }
+
+namespace {
+struct GrooveMenuSpy {
+    int shown = 0;
+    int selectedId = -1;
+    juce::StringArray rows;
+    juce::String headerText;
+    bool firstRowIsSelectable = false;
+    explicit GrooveMenuSpy(PianoRollComponent& roll) {
+        roll.grooveMenuHookForTest = [this](const juce::PopupMenu& menu, int id) {
+            ++shown;
+            selectedId = id;
+            juce::PopupMenu::MenuItemIterator it(menu);
+            bool first = true;
+            while (it.next()) {
+                const auto& item = it.getItem();
+                if (item.isSectionHeader) {
+                    headerText = item.text;
+                    continue;
+                }
+                rows.add(item.text);
+                if (first)
+                    firstRowIsSelectable = item.itemID != 0 && item.subMenu != nullptr;
+                first = false;
+            }
+        };
+    }
+};
+} // namespace
+
+// Regression test for FRO2873: Shift+Q opened a bare menu with no sign of what the key did.
+TEST(PianoRollGrooveTest, ShiftQFlashesTheChipAndOpensAMenuHeadedGrooveWithItsFirstRowHighlighted) {
+    GrooveFixture f;
+    GrooveMenuSpy spy(f.roll);
+    EXPECT_FALSE(f.roll.isGrooveFlashingForTest());
+    EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_TRUE(f.roll.isGrooveFlashingForTest()) << "the chip lights briefly, like Q and Alt+Q's";
+    ASSERT_EQ(spy.shown, 1);
+    EXPECT_EQ(spy.headerText, "Groove");
+    ASSERT_GE(spy.rows.size(), 3);
+    EXPECT_EQ(spy.rows[0], "Swing");
+    EXPECT_TRUE(spy.firstRowIsSelectable);
+    EXPECT_NE(spy.selectedId, 0) << "opened by key: the first row is highlighted for the arrow keys";
+}
+
+TEST(PianoRollGrooveTest, AClickOnTheChipOpensTheSameMenuWithNothingHighlighted) {
+    GrooveFixture f;
+    GrooveMenuSpy spy(f.roll);
+    auto* chip = f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove);
+    ASSERT_NE(chip, nullptr);
+    ASSERT_TRUE(chip->onClick != nullptr);
+    chip->onClick();
+    ASSERT_EQ(spy.shown, 1);
+    EXPECT_EQ(spy.headerText, "Groove");
+    EXPECT_EQ(spy.selectedId, 0) << "a mouse press leaves the highlight to the pointer";
+    EXPECT_TRUE(f.roll.isGrooveFlashingForTest());
+}
+
+// Regression test for FRO2873: with nothing to groove the key was swallowed and nothing happened.
+TEST(PianoRollGrooveTest, WithNothingToGrooveTheKeySaysWhyInAToastInsteadOfDoingNothing) {
+    PianoRollFixture f;
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clip = f.doc.addClip(track, 0.0, 4.0, "Empty");
+    f.open(clip);
+    GrooveMenuSpy spy(f.roll);
+    juce::StringArray said;
+    f.roll.onClipHeldBySection = [&](const juce::String& message) { said.add(message); };
+    EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0)));
+    EXPECT_EQ(spy.shown, 0) << "no menu to open";
+    ASSERT_EQ(said.size(), 1);
+    EXPECT_TRUE(said[0].containsIgnoreCase("no notes")) << said[0];
+    EXPECT_TRUE(f.roll.isGrooveFlashingForTest());
+}

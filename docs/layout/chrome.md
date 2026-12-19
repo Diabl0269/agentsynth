@@ -688,7 +688,7 @@ warning or an error paints its border and a 4 px bar down its left edge in the t
 it reads in every theme; the text stays `textPrimary`. Every severity also leads with an icon (`paintSeverityDisc`,
 `Layout/ActionGlyphs.h`, the lit disc alert boxes draw at 64 px (an alert icon follows the Depth level through `AlertIconPainter`, [theming](theming.md#depth-levels); the toast's disc follows it through `IconTileDepth`, Soft's disc plus shadow and rim at Rich); 22 px and an 8 px gap, so the toast is that much wider and the text starts after it): a disc in the accent colour holding a rounded "i" for info, one in `warning` holding a triangle with "!", one in `error` holding an "x". The screen reader hears
 "Warning: <message>" or "Error: <message>"; an info toast reads as the bare message. A cable dropped on a jack that cannot take it shows its reason
-as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status messages stay on the status bar.
+as an error toast ([cables](cables.md#a-refused-drop-says-why)); a refused freeze, unfreeze or render, and an edit of a frozen track, show a warning toast over the timeline ([freeze](../timeline/freeze.md#locking)); other status messages stay on the status bar.
 
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
 playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to `toast_->show(message)`

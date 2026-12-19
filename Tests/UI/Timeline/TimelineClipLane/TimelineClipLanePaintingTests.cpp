@@ -4,6 +4,7 @@
 #include "../../../UniqueTempDir.h"
 #include "Timeline/PeaksFile.h"
 #include "TimelineClipLaneTestFixture.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 
 namespace {
 
@@ -506,4 +507,91 @@ TEST(TimelineClipLaneWaveformTest, PeaksWithoutRmsDrawAsAPlainOutline) {
     EXPECT_GT(col.inkRows, 0);
     EXPECT_GE(col.bodyRows, col.inkRows - 4)
         << "every inked row is the same single wash (bar two antialiased edge rows)";
+}
+
+namespace {
+
+// The lane painted as `strip`-wide vertical slices, each with its own clip region, into one image: what the
+// playhead's narrow repaints add up to.
+juce::Image paintLaneInStrips(TimelineClipLaneArea& lane, int strip) {
+    juce::Image image(juce::Image::ARGB, lane.getWidth(), lane.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    for (int x = 0; x < lane.getWidth(); x += strip) {
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(juce::Rectangle<int>(x, 0, strip, lane.getHeight()));
+        lane.paintEntireComponent(g, true);
+    }
+    return image;
+}
+
+enum class HatchKind { frozen, missing, plain };
+
+// A clip long enough to run past the strips at every zoom below.
+juce::Image paintHatchLane(HatchKind kind, double pixelsPerBeat, int strip, juce::Rectangle<int>& clipRect) {
+    ClipLaneFixture f;
+    f.state.pixelsPerBeat = pixelsPerBeat;
+    const auto trackId = f.doc.addTrack(kind == HatchKind::plain ? TrackKind::Midi : TrackKind::Audio, "Track");
+    const auto clipId = f.doc.addClip(trackId, 0.5, 30.0, "Clip");
+    EXPECT_TRUE(clipId.isValid());
+    if (kind == HatchKind::missing) {
+        EXPECT_TRUE(f.doc.setClipAsset(clipId, "Audio/ghost.wav", 0.0));
+        f.lane.setAssetExistsResolver([](const juce::String&) { return false; });
+    }
+    if (kind == HatchKind::frozen) {
+        synth::TrackFreeze freeze;
+        freeze.assetRef = "Audio/freeze-1.wav";
+        freeze.stripUuid = "strip";
+        freeze.lengthBeats = 30.0;
+        EXPECT_TRUE(f.doc.setTrackFreeze(trackId, freeze));
+    }
+    f.lane.setSize(1000, 200);
+    clipRect = f.lane.getClipRect(clipId);
+    return strip <= 0 ? paintLaneSoftware(f.lane) : paintLaneInStrips(f.lane, strip);
+}
+
+} // namespace
+
+// Regression test for FRO2874: the hatch of a frozen or missing-asset clip took its phase from the area being
+// repainted, so the playhead's narrow strips drew it shifted and it showed as upright bands behind the playhead.
+TEST(TimelineClipLaneHatchTest, RepaintingInNarrowStripsDrawsTheSamePixelsAsOnePaint) {
+    for (const auto kind : {HatchKind::frozen, HatchKind::missing, HatchKind::plain})
+        for (const double zoom : {4.0, 40.0, 400.0})
+            for (const int strip : {7, 13, 50}) {
+                juce::Rectangle<int> rect;
+                const auto whole = paintHatchLane(kind, zoom, 0, rect);
+                const auto pieces = paintHatchLane(kind, zoom, strip, rect);
+                // The clip's body, inside its outline: what the hatch is drawn over.
+                const auto body = rect.reduced(3).getIntersection(whole.getBounds());
+                ASSERT_FALSE(body.isEmpty());
+                juce::String where;
+                for (int y = body.getY(); y < body.getBottom() && where.isEmpty(); ++y)
+                    for (int x = body.getX(); x < body.getRight(); ++x)
+                        if (whole.getPixelAt(x, y) != pieces.getPixelAt(x, y)) {
+                            where = "first difference at " + juce::String(x) + "," + juce::String(y);
+                            break;
+                        }
+                EXPECT_TRUE(where.isEmpty())
+                    << "kind " << (int)kind << " zoom " << zoom << " strip " << strip << " " << where;
+            }
+}
+
+TEST(TimelineClipLaneHatchTest, TheHatchPhaseFollowsTheClipNotTheArea) {
+    // A hatch drawn only over the right part of an area has the stripes the whole area has there.
+    juce::Image a(juce::Image::ARGB, 60, 20, true, juce::SoftwareImageType());
+    juce::Image b(juce::Image::ARGB, 60, 20, true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(a);
+        g.setColour(juce::Colours::white);
+        synth::ui::paintAnchoredHatch(g, juce::Rectangle<float>(0, 0, 60, 20), 3.0, 7.0f);
+    }
+    {
+        juce::Graphics g(b);
+        g.setColour(juce::Colours::white);
+        juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(juce::Rectangle<int>(31, 0, 29, 20));
+        synth::ui::paintAnchoredHatch(g, juce::Rectangle<float>(31, 0, 29, 20), 3.0, 7.0f);
+    }
+    for (int y = 0; y < 20; ++y)
+        for (int x = 31; x < 60; ++x)
+            ASSERT_EQ(a.getPixelAt(x, y), b.getPixelAt(x, y)) << x << "," << y;
 }

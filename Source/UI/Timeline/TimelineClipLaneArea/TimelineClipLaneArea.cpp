@@ -570,7 +570,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
 
     g.setColour(selected ? base.brighter(0.6f) : base.darker(0.3f));
     g.drawRoundedRectangle(bodyBounds, 3.0f, selected ? 2.0f : 1.0f);
-    paintFrozenClipOverlay(g, bodyBounds, 3.0f, themeColours.textPrimary, frozen);
+    paintFrozenClipOverlay(g, bodyBounds, rect.toFloat().reduced(1.0f), 3.0f, themeColours.textPrimary, frozen);
 
     // assetRef is the MIDI-vs-audio discriminator (see synth::Clip's own comment) — an
     // audio clip gets a waveform instead of the note preview below (its notes vector is empty in
@@ -583,7 +583,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
             handles_->applyWaveformGain(g, clip, rect);
             paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
-            paintMissingAssetPlaceholder(g, clip, shown);
+            paintMissingAssetPlaceholder(g, clip, rect, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
         // Fixed white, not a theme token: these lines sit on `fill`, which is resolveTrackColour's
         // arbitrary per-track/per-user hue, not a theme colour — the contrast they need to read

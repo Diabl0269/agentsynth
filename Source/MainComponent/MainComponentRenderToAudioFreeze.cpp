@@ -7,6 +7,7 @@
 #include "MainComponentRenderToAudioPlan.h"
 #include "Mixer/FreezeChain.h"
 #include "Timeline/TrackFolders.h"
+#include "ToastHost.h"
 #include <algorithm>
 
 namespace {
@@ -58,9 +59,19 @@ juce::String MainComponentRenderToAudio::freezeProblem(MainComponent& mc, synth:
     return synth::resolveFreezeChain(mc.audioEngine.getGraph(), doc, trackId).problem;
 }
 
+// A refusal is a warning toast over the timeline, where the user is looking; before the toast exists (a component still
+// being built) the status bar keeps the line.
+void MainComponentRenderToAudio::refuse(MainComponent& mc, const juce::String& message) {
+    if (mc.toast_ == nullptr) {
+        mc.statusBar.showMessage(message);
+        return;
+    }
+    mc.toast_->show(synth::ToastSurface::timeline, message, {}, {}, {}, synth::ui::ToastComponent::Severity::warning);
+}
+
 bool MainComponentRenderToAudio::freezeTrack(MainComponent& mc, synth::TrackId trackId) {
     if (const auto problem = freezeProblem(mc, trackId); problem.isNotEmpty()) {
-        mc.statusBar.showMessage(problem);
+        refuse(mc, problem);
         return false;
     }
     synth::ui::RenderSpan span;
@@ -94,7 +105,7 @@ void MainComponentRenderToAudio::commitFreeze(Safe safe, std::shared_ptr<Plan> p
     if (!pushed) {
         item.file.wavFile.deleteFile();
         item.file.peaksFile.deleteFile();
-        mc->statusBar.showMessage("Could not freeze the track");
+        refuse(*mc, "Could not freeze the track");
         return;
     }
     mc->statusBar.showMessage("Froze " + item.sourceName);
@@ -105,7 +116,7 @@ bool MainComponentRenderToAudio::unfreezeTrack(MainComponent& mc, synth::TrackId
     if (track == nullptr || !track->freeze.active())
         return false;
     if (mc.isBounceInProgress_) {
-        mc.statusBar.showMessage("Can't unfreeze while an export or a render is running");
+        refuse(mc, "Can't unfreeze while an export or a render is running");
         return false;
     }
     const auto name = track->name;

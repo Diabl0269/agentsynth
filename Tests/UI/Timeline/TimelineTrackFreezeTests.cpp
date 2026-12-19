@@ -4,10 +4,12 @@
 // the render runs behind its timer exactly as it does in the app, with no progress window.
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../MidiRemote/MidiRemoteMockProvider.h"
+#include "../SourceScan.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "MainComponent/MainComponentRenderToAudio.h"
+#include "MainComponent/ToastHost.h"
 #include "ProjectBundle.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
@@ -22,7 +24,9 @@
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackFreezeUi.h"
+#include <algorithm>
 #include <gtest/gtest.h>
+#include <regex>
 
 using synth::TrackId;
 using synth::ui::TimelineClipLaneArea;
@@ -76,6 +80,11 @@ protected:
     synth::TimelineDoc& doc() { return mc->getTimelineDoc(); }
     const synth::Track* track(TrackId id) { return doc().getTrack(id); }
     juce::String status() { return mc->getStatusBar().getTransientMessageForTest(); }
+    // A refusal is a warning toast over the timeline, never a status-bar line (docs/timeline/freeze.md).
+    juce::String refusal() {
+        EXPECT_EQ(mc->getToastHostForTest().view().getSeverityForTest(), synth::ui::ToastComponent::Severity::warning);
+        return mc->getToastHostForTest().view().getMessageForTest();
+    }
     bool isFrozen(TrackId id) { return track(id)->freeze.active(); }
 
     // An Oscillator instrument track holding one clip over beats 0..8 with two notes, so the render has sound.
@@ -194,13 +203,13 @@ TEST_F(TrackFreezeUiTest, TheChipSaysWhatItDoesAndNamesTheShortcutTheMacWay) {
     EXPECT_EQ(chip.getTitle(), "Unfreeze " + track(lead)->name);
 }
 
-TEST_F(TrackFreezeUiTest, ATrackThatCannotFreezeShowsWhyInTheStatusBarAndStartsNothing) {
+TEST_F(TrackFreezeUiTest, ATrackThatCannotFreezeShowsWhyInAToastAndStartsNothing) {
     const auto lead = addLead();
     const auto name = track(lead)->name;
     ASSERT_TRUE(doc().setTrackMuted(lead, true));
     mc->getUndoManager().clearUndoHistory();
     clickChip(*header(lead));
-    EXPECT_EQ(status(), "Unmute " + name + " to freeze it");
+    EXPECT_EQ(refusal(), "Unmute " + name + " to freeze it");
     EXPECT_TRUE(MainComponentRenderToAudio::isIdleForTest(*mc)) << "no render was started";
     EXPECT_FALSE(isFrozen(lead));
     EXPECT_FALSE(mc->getUndoManager().canUndo());
@@ -286,7 +295,7 @@ TEST_F(TrackFreezeUiTest, AFrozenTracksClipsRefuseADragAResizeAndTheirKeysAndSay
     mc->getStatusBar().showMessage("");
     dragLane(rect.getCentre(), rect.getCentre() + juce::Point<int>(60, 0));
     EXPECT_EQ(docState(), before) << "a drag of a frozen clip moves nothing";
-    EXPECT_EQ(status(), "Unfreeze " + name + " to edit it");
+    EXPECT_EQ(refusal(), "Unfreeze " + name + " to edit it");
 
     panel->freezeUi().forgetRefusalForTest();
     mc->getStatusBar().showMessage("");
@@ -381,7 +390,7 @@ TEST_F(TrackFreezeUiTest, AFrozenClipsHandlesAndRangeEditsAreRefusedToo) {
     mc->getStatusBar().showMessage("");
     lane.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
     EXPECT_EQ(docState(), before) << "deleting a range over a frozen track leaves its clips";
-    EXPECT_EQ(status(), "Unfreeze " + track(lead)->name + " to edit it");
+    EXPECT_EQ(refusal(), "Unfreeze " + track(lead)->name + " to edit it");
     lane.setActiveTool(synth::ui::EditTool::Select);
 }
 
@@ -477,4 +486,38 @@ TEST(FrozenTrackLookTest, TheSharedHelpersMoveFromLiveToFrozenAndBack) {
     EXPECT_EQ(freezeChipTitle("Lead", false), "Freeze Lead");
     EXPECT_EQ(freezeChipTitle("Lead", true), "Unfreeze Lead");
     EXPECT_EQ(frozenEditMessage("Lead"), "Unfreeze Lead to edit it");
+}
+
+// Regression test for FRO2875: the freeze and render refusals said why in the status bar's corner, where nobody looks.
+// A refusal goes through MainComponentRenderToAudio::refuse (a warning toast over the timeline); the status bar keeps
+// only the success and cancel lines, so a new refusal cannot land there by a direct call.
+TEST(RefusalToastGuard, OnlySuccessAndCancelLinesGoToTheStatusBarInTheRenderAndFreezeFiles) {
+    const std::regex call(R"(statusBar\.showMessage\(\s*([^\n]{0,40}))");
+    const std::vector<std::string> allowed{"\"Froze \"",           "\"Unfroze \"",
+                                           "\"Rendered",           "target != nullptr ? \"Rendered",
+                                           "\"Render cancelled\"", "message)"};
+    int seen = 0;
+    for (const auto& [path, text] : synth::test::source_scan::sourceTexts()) {
+        if (path.find("MainComponentRenderToAudio") == std::string::npos)
+            continue;
+        for (std::sregex_iterator it(text.begin(), text.end(), call), end; it != end; ++it) {
+            const std::string rest = (*it)[1].str();
+            const bool ok = std::any_of(allowed.begin(), allowed.end(),
+                                        [&](const std::string& prefix) { return rest.rfind(prefix, 0) == 0; });
+            ++seen;
+            EXPECT_TRUE(ok) << path
+                            << ": a refusal must call MainComponentRenderToAudio::refuse, not the status bar: " << rest;
+        }
+    }
+    EXPECT_GT(seen, 3) << "the scan found the success lines it guards";
+}
+
+TEST(RefusalToastGuard, TheFrozenEditMessageRoutesThroughRefuse) {
+    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& setup = texts.at("Source/MainComponent/MainComponentSetupTimeline.cpp");
+    const auto at = setup.find("freezeUi().onMessage");
+    ASSERT_NE(at, std::string::npos);
+    const auto body = setup.substr(at, 200);
+    EXPECT_NE(body.find("MainComponentRenderToAudio::refuse"), std::string::npos);
+    EXPECT_EQ(body.find("statusBar"), std::string::npos);
 }

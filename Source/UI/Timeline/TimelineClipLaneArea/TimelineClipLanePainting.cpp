@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -192,8 +193,8 @@ bool TimelineClipLaneArea::assetExists(const juce::String& assetRef) {
 }
 
 void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip,
-                                                        juce::Rectangle<int> rect) {
-    const auto bounds = rect.reduced(1);
+                                                        juce::Rectangle<int> rect, juce::Rectangle<int> shown) {
+    const auto bounds = shown.reduced(1);
     if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
         return;
 
@@ -212,12 +213,8 @@ void TimelineClipLaneArea::paintMissingAssetPlaceholder(juce::Graphics& g, const
         juce::Graphics::ScopedSaveState clipGuard(g);
         g.reduceClipRegion(bounds);
         g.setColour(hatchColour.withAlpha(0.55f));
-        constexpr float kHatchSpacing = 8.0f;
-        const float maxOffset = (float)(bounds.getWidth() + bounds.getHeight());
-        for (float offset = -(float)bounds.getHeight(); offset < maxOffset; offset += kHatchSpacing) {
-            const float x0 = (float)bounds.getX() + offset;
-            g.drawLine(x0, (float)bounds.getBottom(), x0 + (float)bounds.getHeight(), (float)bounds.getY(), 1.0f);
-        }
+        // The phase follows the clip's own left edge, not the repainted span (see paintAnchoredHatch).
+        paintAnchoredHatch(g, bounds.toFloat(), (double)rect.getX() + 1.0, 8.0f);
     }
 
     // Same width threshold paintClip's own name label uses.

@@ -301,3 +301,59 @@ TEST(TimelineClipLaneSectionGlide, AnUndoneCopysClipsShrinkIntoTheOriginalsEdgeA
     EXPECT_NEAR(r.drawn(back.front()).getWidth(), rest.getWidth() * shrunk, 1.5)
         << "the redo grows from the size the shrink had reached, no jump";
 }
+
+namespace {
+
+// One plain clip (no section block anywhere), added as an undo step.
+struct BlocklessRig
+    : ClipLaneFixture
+    , TimelineDoc::Listener {
+    ClipId clip;
+    BlocklessRig() {
+        const auto track = doc.addTrack(TrackKind::Audio, "Take");
+        doc.addTrack(TrackKind::Audio, "Other");
+        lane.refreshFromDoc();
+        doc.addListener(this);
+        lane.getClipGlideForTest().forceAnimateForTest(true);
+        lane.getEnterExitForTest().forceAnimateForTest(true);
+        undo.recordTimelineChange(doc, [&] { clip = doc.addClip(track, 4.0, 8.0, "Take"); });
+    }
+    ~BlocklessRig() override { doc.removeListener(this); }
+    void timelineChanged(const TimelineDoc&) override { lane.refreshFromDoc(); }
+};
+
+} // namespace
+
+// Regression test for FRO2877: a clip with no section block shrank into its centre on undo but a redo grew it from its
+// left edge, so the redo was not the undo played backwards. The default origin of every block-less clip is its centre.
+TEST(TimelineClipLaneSectionGlide, ABlocklessClipGrowsOnRedoFromTheCentreItsUndoShrankInto) {
+    ModeGuard full(AnimationMode::full);
+    BlocklessRig r;
+    const auto rest = r.lane.getClipRect(r.clip);
+    ASSERT_GT(rest.getWidth(), 100);
+
+    ASSERT_TRUE(r.undo.undo());
+    ASSERT_EQ(r.lane.getEnterExitForTest().ghosts().size(), 1u);
+    const auto& ghost = r.lane.getEnterExitForTest().ghosts().front();
+    EXPECT_EQ(ghost.origin, synth::ui::MotionOrigin::Centre);
+    EXPECT_NEAR(ghost.anchor(), (float)rest.getCentreX(), 1.0f) << "the undo shrinks into the clip's own middle";
+    r.lane.getEnterExitForTest().stepForTest(600.0);
+
+    ASSERT_TRUE(r.undo.redo());
+    const auto restAgain = r.lane.getClipRect(r.clip);
+    ASSERT_TRUE(r.lane.getClipGlideForTest().isAnimating()) << "the redo grows the clip back in";
+    for (const double ms : {0.0, 30.0, 40.0, 40.0}) {
+        r.lane.getClipGlideForTest().stepForTest(ms);
+        const auto drawn = r.lane.getDrawnClipRectForTest(r.clip);
+        EXPECT_NEAR(drawn.getCentreX(), restAgain.getCentreX(), 1.5) << "the middle stays put on every frame";
+        EXPECT_NEAR(drawn.getCentreY(), restAgain.getCentreY(), 1.5);
+        if (drawn.getWidth() < restAgain.getWidth() - 2) {
+            EXPECT_LT(drawn.getHeight(), restAgain.getHeight())
+                << "a centre grow scales the height too, as the exit does";
+            EXPECT_NEAR((double)drawn.getWidth() / restAgain.getWidth(),
+                        (double)drawn.getHeight() / restAgain.getHeight(), 0.08);
+        }
+    }
+    r.lane.getClipGlideForTest().stepForTest(600.0);
+    EXPECT_EQ(r.lane.getDrawnClipRectForTest(r.clip), r.lane.getClipRect(r.clip));
+}

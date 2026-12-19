@@ -7,7 +7,7 @@
 #   2. Clicks the chip on "Oscillator 1": the status bar says "Froze Oscillator 1", the chip lights up and the clip dims
 #      under a cool tint with a hatch and a snowflake mark.
 #   3. Presses Space: the frozen track plays from its audio copy.
-#   4. Double-clicks the frozen clip: nothing opens, the status bar says "Unfreeze Oscillator 1 to edit it".
+#   4. Double-clicks the frozen clip: nothing opens, a warning toast over the timeline says "Unfreeze Oscillator 1 to edit it".
 #   5. Clicks the chip again: the status bar says "Unfroze Oscillator 1" and the clip is live again.
 record: true
 motion: true
@@ -33,9 +33,9 @@ steps:
   - key: {keys: space}
   - wait: {}
   - click: {id: timelineClipLaneArea, x: 60, y: 28, clicks: 2}
-  - expect: {id: statusBar, contains: {message: "Unfreeze Oscillator 1 to edit it"}, within_ms: 1000}
+  - expect: {id: toastState, contains: {severity: "warning", message: "Unfreeze Oscillator 1 to edit it"}, within_ms: 1000}
   - mark: {check: 4, name: frozen-clip-refuses-edit-and-says-why}
-  - glide: {name: unfreeze-click, frames: 14, do: {click: {id: "timelineTrackHeader > trackFreezeButton"}}}
+  - click: {id: "timelineTrackHeader > trackFreezeButton"}
   - expect: {id: statusBar, contains: {message: "Unfroze Oscillator 1"}, within_ms: 3000}
   - wait: {}
   - mark: {check: 5, name: unfrozen-clip-live-again}
