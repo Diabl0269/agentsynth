@@ -10,6 +10,7 @@
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/EdgeResizeHandle.h"
+#include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <utility>
@@ -18,8 +19,8 @@ namespace synth::ui {
 
 namespace {
 
-constexpr double kFadeInMs = 160.0;
-constexpr double kFadeOutMs = 110.0;
+constexpr double kGrowInMs = 230.0;
+constexpr double kGrowOutMs = 170.0;
 constexpr double kReducedFadeMs = 80.0;
 constexpr int kBarMargin = 8;
 constexpr int kAddGap = 4;
@@ -211,7 +212,7 @@ void CardLayoutOnCardEditor::updateMinimapRoom(bool wanted) {
 
 void CardLayoutOnCardEditor::playEntrance() {
     setAlpha(0.0f);
-    editTab_.setShown(prefersReducedMotion() ? 1.0f : 0.0f);
+    editTab_.setGrow(prefersReducedMotion() ? 1.0f : popup_motion::kGrowInStartScale);
     fadeTo(1.0f);
 }
 
@@ -466,35 +467,49 @@ void CardLayoutOnCardEditor::finishClose() {
         onClosed();
 }
 
-// The whole overlay (outlines, grips, bar) fades together, and the bar rises on the same progress: 160 ms out of
-// nothing, 110 ms back into it, 80 ms either way under Reduce Motion; with nothing on screen it is simply there or
-// gone.
+// The whole overlay (outlines, grips, bar) fades together, and the bar (with its glow) grows out of the card's top edge
+// on the shared grow of PopupMotion (scale from 40% with a soft overshoot in, down to 4% out; its own durations: 230 ms
+// in, 170 ms out); the fade runs as long. Reduce Motion is an 80 ms fade with no scale; with nothing on screen it is
+// simply there or gone.
 void CardLayoutOnCardEditor::fadeTo(float target, std::function<void()> done) {
     fadePump_.stop();
     const float from = getAlpha();
-    const double ms = prefersReducedMotion() ? kReducedFadeMs : (target > from ? kFadeInMs : kFadeOutMs);
+    const bool reduced = prefersReducedMotion();
+    const bool entering = target > from;
+    const auto phase = entering ? popup_motion::Phase::In : popup_motion::Phase::Out;
+    auto style = popup_motion::growStyle();
+    style.inMs = kGrowInMs;
+    style.outMs = kGrowOutMs;
+    const double ms = reduced ? kReducedFadeMs : popup_motion::durationMs(phase, false, style);
     fadeFrame_ = nullptr;
-    const bool rises = !prefersReducedMotion();
     if (!canAnimate() || animationsOff()) {
         setAlpha(target);
-        editTab_.setShown(target > 0.0f || !rises ? 1.0f : 0.0f);
+        editTab_.setGrow(target > 0.0f || reduced ? 1.0f : popup_motion::kGrowOutEndScale);
         if (done)
             done();
         return;
     }
-    const auto ease = target > from ? easeOutCubic : easeInCubic;
-    fadeFrame_ = [this, from, target, ms, ease, rises](double elapsed) {
+    const auto ease = entering ? easeOutCubic : easeInCubic;
+    const float scaleFrom = editTab_.getGrow();
+    fadeFrame_ = [this, from, target, ms, ease, reduced, phase, style, scaleFrom](double elapsed) {
         const auto t = (float)juce::jlimit(0.0, 1.0, elapsed / ms);
-        const float alpha = from + (target - from) * ease(t);
-        setAlpha(alpha);
-        editTab_.setShown(rises ? alpha : 1.0f);
+        setAlpha(from + (target - from) * ease(t));
+        if (reduced)
+            return;
+        // The shared curve's progress (0 to 1, a little over in the overshoot), from wherever the bar stands now.
+        const float scale =
+            popup_motion::frameAt(phase, popup_motion::ease(phase, t, style), {0, 0}, false, style, t).scale;
+        const float end = phase == popup_motion::Phase::In ? 1.0f : style.outEndScale;
+        const float start = phase == popup_motion::Phase::In ? style.inStartScale : 1.0f;
+        const float progress = (scale - start) / (end - start);
+        editTab_.setGrow(scaleFrom + (end - scaleFrom) * progress);
     };
     fadePump_.runElapsed(ms, fadeFrame_, std::move(done));
 }
 
 bool CardLayoutOnCardEditor::hitTest(int x, int y) {
     if (y < kTabRoom) // above the card only the bar takes the mouse
-        return editBar_.getBounds().translated(editTab_.getX(), editTab_.getY()).contains(x, y);
+        return getLocalArea(&editBar_, editBar_.getLocalBounds()).contains(x, y);
     for (auto* outline : outlines_)
         if (outline->isPassThrough() && outline->getHitArea()
                                             .translated((float)outline->getX(), (float)outline->getY())
