@@ -154,7 +154,7 @@ TEST_F(MidiRemotePanelControllersTest, ASavedControllerOnTheWrongPortIsOfferedTh
     saved.handshake.port = "DAW";
     ASSERT_TRUE(controller_->addProfile(saved));
     panel_.rebuildFromProfiles();
-    panel_.selectProfile("saved-lcxl3");
+    panel_.selectForTest("saved-lcxl3", {});
     EXPECT_TRUE(panel_.isPortFixOfferedForTest());
 
     panel_.clickPortFixForTest();
