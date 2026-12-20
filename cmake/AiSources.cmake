@@ -15,6 +15,8 @@ target_sources(Core PRIVATE
     Source/AI/ProjectGenerate/SongLayout.cpp
     Source/AI/ProjectGenerate/SongBarRepair.h
     Source/AI/ProjectGenerate/SongBarRepair.cpp
+    Source/AI/ProjectGenerate/SongBassRepair.h
+    Source/AI/ProjectGenerate/SongBassRepair.cpp
     Source/AI/ProjectGenerate/LocalProjectPrompt.h
     Source/AI/ProjectGenerate/LocalProjectPrompt.cpp
     Source/AI/ProjectGenerate/ParamNameRepair.h
