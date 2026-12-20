@@ -35,6 +35,10 @@ Two things bypass the patch step and must be kept in mind:
   Its `restore-keys` prefix can still restore an older entry whose tree carries a patch's previous revision, so
   `ApplyJucePatch.cmake` resets that patch's own files to the pinned tag and applies it again (the patches touch
   disjoint files; keep it that way).
+- **Long-lived build dirs.** FetchContent patches only a fresh clone, so a build dir kept for weeks (the nightly
+  scenario run's `build-ci-local`) keeps the revision of a patch it was first patched with.
+  `scripts/refresh-juce-patches.sh <juce-src>` re-runs `ApplyJucePatch.cmake` for every patch, and
+  `scripts/ci-local.sh` calls it on `build-ci-local/_deps/juce-src` before the script tests (FRO3042).
 - **`FETCHCONTENT_SOURCE_DIR_JUCE`.** A source dir given on the command line skips the patch step.
   `scripts/ci-local.sh`'s worktree reuse therefore reuses the main checkout's JUCE only when it already carries
   the worktree's patches ([`local-ci.md`](local-ci.md)). Every configure also runs
