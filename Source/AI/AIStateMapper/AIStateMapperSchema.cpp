@@ -292,16 +292,91 @@ juce::var AIStateMapper::getPatchSchemaWithTimelineOps() {
     return schema;
 }
 
+namespace {
+
+juce::var schemaObject(const char* type) {
+    auto* object = new juce::DynamicObject();
+    object->setProperty("type", type);
+    return juce::var(object);
+}
+
+juce::var textSchema() {
+    juce::var text = schemaObject("string");
+    text.getDynamicObject()->setProperty("minLength", 1);
+    text.getDynamicObject()->setProperty("maxLength", 40);
+    return text;
+}
+
+juce::var closedObjectSchema(juce::NamedValueSet properties, juce::StringArray required) {
+    juce::var object = schemaObject("object");
+    auto* dynamic = object.getDynamicObject();
+    auto* props = new juce::DynamicObject();
+    for (const auto& entry : properties)
+        props->setProperty(entry.name, entry.value);
+    dynamic->setProperty("properties", juce::var(props));
+    juce::Array<juce::var> names;
+    for (const auto& name : required)
+        names.add(name);
+    dynamic->setProperty("required", names);
+    dynamic->setProperty("additionalProperties", false);
+    return object;
+}
+
+juce::var arraySchema(const juce::var& items, int minItems, int maxItems) {
+    juce::var array = schemaObject("array");
+    array.getDynamicObject()->setProperty("items", items);
+    array.getDynamicObject()->setProperty("minItems", minItems);
+    if (maxItems > 0)
+        array.getDynamicObject()->setProperty("maxItems", maxItems);
+    return array;
+}
+
+// The edit plan's "module" key (Source/AI/ModuleRequest.h): the same closed shape the hosted server's schema has.
+juce::var moduleRequestSchema() {
+    juce::NamedValueSet item;
+    item.set("node", schemaObject("integer"));
+    item.set("param", schemaObject("string"));
+    juce::var widget = schemaObject("string");
+    juce::Array<juce::var> widgets;
+    for (const char* name : {"auto", "knob", "knobLarge", "faderV", "faderH", "toggle", "choice"})
+        widgets.add(name);
+    widget.getDynamicObject()->setProperty("enum", widgets);
+    item.set("widget", widget);
+    item.set("label", textSchema());
+
+    juce::NamedValueSet row;
+    row.set("title", textSchema());
+    row.set("items", arraySchema(closedObjectSchema(item, {"node", "param"}), 1, 0));
+
+    juce::NamedValueSet face;
+    juce::var width = schemaObject("number");
+    juce::Array<juce::var> widths;
+    for (const double step : {1.0, 1.5, 2.0, 2.5})
+        widths.add(step);
+    width.getDynamicObject()->setProperty("enum", widths);
+    face.set("width", width);
+    face.set("rows", arraySchema(closedObjectSchema(row, {"items"}), 1, 16));
+
+    juce::NamedValueSet module;
+    module.set("name", textSchema());
+    module.set("members", arraySchema(schemaObject("integer"), 2, 32));
+    module.set("face", closedObjectSchema(face, {"rows"}));
+    return closedObjectSchema(module, {"name", "members", "face"});
+}
+
+} // namespace
+
 juce::var AIStateMapper::getProjectEditSchema() {
     juce::var schema = getPatchSchemaWithTimelineOps();
     auto* properties = schema.getDynamicObject()->getProperty("properties").getDynamicObject();
     jassert(properties != nullptr);
     const juce::var song = juce::JSON::parse(juce::String(synth::generated::kSongPlanSchemaJson));
     jassert(!song.isVoid());
-    properties->setProperty("song", song); // not required: a plan without a song layout stays valid
+    properties->setProperty("song", song);                    // not required: a plan without a song layout stays valid
+    properties->setProperty("module", moduleRequestSchema()); // not required either: only a request for one module
     // The decoder writes keys in this order, so the modulations that name a new track's insert and envelope ids come
     // after the timelineOps that create them: a small model cannot write the ids first and invent a target.
-    for (const char* name : {"modulations", "removeModulations"})
+    for (const char* name : {"modulations", "removeModulations", "module"})
         if (properties->hasProperty(name)) {
             const juce::var value = properties->getProperty(name);
             properties->removeProperty(name);
@@ -330,6 +405,7 @@ juce::var AIStateMapper::getLocalSongSchema() {
             ops.add(op);
     opProperties->getProperty("op").getDynamicObject()->setProperty("enum", ops);
     opProperties->removeProperty("clips");
+    properties->removeProperty("module"); // a whole song is never one module
     juce::Array<juce::var> required = *schema.getProperty("required", {}).getArray();
     required.addIfNotAlreadyThere("timelineOps");
     required.addIfNotAlreadyThere("song");
