@@ -153,6 +153,10 @@ void ModuleComponent::EqBandRow::bind(int band) {
     if (!alive_)
         return;
     const int previous = boundBand_;
+    // The knobs showing another band moves every cable end on this card between a knob and a chip badge: record where
+    // they are drawn now, so each end glides there (the same hand-over a tab or a Drum Kit pad makes).
+    if (previous != band)
+        card_.glideCableEnds();
     boundBand_ = band;
     for (int f = 0; f < kFields; ++f) {
         auto* param = fieldParam(eq_, band, f);
@@ -189,6 +193,8 @@ void ModuleComponent::EqBandRow::bind(int band) {
     refreshText();
     card_.syncModDotButtons();
     card_.repaint();
+    if (previous != band)
+        card_.owner.notifyModuleContentChanged(); // the cables re-anchor to the knobs the band now shows
 }
 
 // The lane is titled after the band it shows (the type is the pill's glyph, never spelt out); the toggle's own word is
@@ -325,9 +331,13 @@ std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int chan
             if (ParametricEQModule::bandCvChannel(b, f) != channel)
                 continue;
             const auto* chip = strip_->getChip(b);
-            const auto local =
-                chip != nullptr ? chip->getBounds().getCentre() : juce::Point<int>(0, strip_->getHeight() / 2);
-            return (strip_->getPosition() + local).toFloat();
+            // A badge on the chip's top-right corner, so the band's number and curve glyph stay whole; the chip's
+            // drawn bounds glide with the strip, so the dot does too.
+            constexpr float kCornerInset = 1.5f;
+            const auto local = chip != nullptr ? chip->getBounds().toFloat().getTopRight() +
+                                                     juce::Point<float>(-kCornerInset, kCornerInset)
+                                               : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
+            return strip_->getPosition().toFloat() + local;
         }
     return std::nullopt;
 }

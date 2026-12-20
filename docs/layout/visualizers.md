@@ -173,7 +173,7 @@ rather than a dangling call.
   `ParametricEQAudio.MeasuredResponseTracksTheAnalyticCurve`. Sampled at 512 log-spaced points; the
   gradient fill hangs off the 0 dB line rather than the bottom edge, so a cut fills downward and a
   boost upward.
-- **Band handles**: one numbered ring per *enabled* band at (centre freq, band gain) — the parameter
+- **Band handles** (`bandPosition` keeps each centre `kDotEdgeClear` from every edge of the component, so a dot at 20 Hz, 20 kHz or +-24 dB is whole, ring and halo included): one numbered ring per *enabled* band at (centre freq, band gain) — the parameter
   pair, so a vertical drag maps 1:1 to gain. A shelf's handle sits at its corner frequency at the
   full shelf gain, which is above the curve there, because a shelf reaches its full gain only well
   past the corner.

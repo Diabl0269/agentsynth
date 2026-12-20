@@ -111,6 +111,43 @@ TEST_F(ModuleComponentTest, ClickingAStripChipRebindsTheKnobsToThatBand) {
     EXPECT_EQ(card.findMidiLearnableParamForTest(toggles[0])->paramID, "band9On");
 }
 
+// A cable to a band whose knobs are not shown lands as a badge on the chip's top-right corner (the glyph stays whole);
+// once the band is selected the cable moves to its Freq knob, and goes back to the chip when another band is picked.
+TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreShown) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ParametricEQModule eq;
+    turnBandsOn(eq, 4);
+    ModuleComponent card(&eq, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* curve = firstOfType<EQCurveComponent>(card);
+    auto* strip = stripOf(card);
+    ASSERT_NE(curve, nullptr);
+    ASSERT_NE(strip, nullptr);
+    curve->timerCallback();
+    strip->completeGlideForTest();
+    const int freqChannel = ParametricEQModule::bandCvChannel(1, 0);
+
+    strip->getChip(0)->onClick(); // band 1 selected: band 2's knobs are not shown
+    auto anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
+    EXPECT_NEAR(anchor->x, chip.getRight(), 2.0f) << "on the chip's right edge";
+    EXPECT_NEAR(anchor->y, chip.getY(), 2.0f) << "on the chip's top edge";
+
+    strip->getChip(1)->onClick(); // band 2 selected: the cable heads for its Freq knob
+    anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_FALSE(chip.expanded(6.0f).contains(*anchor)) << "off the chip";
+    const auto sliders = bandSliders(card);
+    ASSERT_EQ(sliders.size(), 3u);
+    EXPECT_TRUE(sliders[0]->getBounds().toFloat().expanded(20.0f).contains(*anchor)) << "beside the Freq knob";
+
+    strip->getChip(0)->onClick();
+    anchor = card.getModTargetKnobAnchor(freqChannel);
+    ASSERT_TRUE(anchor.has_value());
+    EXPECT_NEAR(anchor->x, chip.getRight(), 2.0f) << "back on the chip when another band is picked";
+}
+
 // Regression test for FRO1694: pressing a chip wrote the new band's frequency, gain and Q into the band the knobs had
 // just left (the old attachment was still alive when the slider took the new value).
 TEST_F(ModuleComponentTest, SelectingAnotherBandLeavesTheBandTheKnobsLeftUntouched) {
