@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AudioEngine/SilentAudioDeviceInputs.h"
@@ -28,7 +29,8 @@
 
 AudioEngine::AudioEngine(HostMode mode)
     : hostMode_(mode)
-    , directOuts_(std::make_unique<synth::DirectOutBus>()) {
+    , directOuts_(std::make_unique<synth::DirectOutBus>())
+    , midiClock_(std::make_unique<synth::MidiClockOut>()) {
     // Install the transport as the graph's playhead exactly once, here. JUCE's
     // AudioProcessorGraph re-applies graph.getPlayHead() to every node processor on every render
     // pass, so every module — including nodes re-created later by a preset load or an undo restore

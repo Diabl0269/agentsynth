@@ -952,6 +952,7 @@ set(UI_VERIFY_FIXTURES_DIR "${CMAKE_SOURCE_DIR}/Tools/ui-verify/fixtures")
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/TestPaths.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/TestPaths.h @ONLY)
 target_include_directories(Tests PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 # JUCE comes through Core's PUBLIC link to JuceModules (cmake/JuceModules.cmake): headers/definitions only; linking juce::juce_* here would compile a second copy.
+include(${CMAKE_CURRENT_SOURCE_DIR}/MidiClockTests.cmake) # the MIDI clock out tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/TestModeTests.cmake) # the in-app test mode
 include(${CMAKE_CURRENT_SOURCE_DIR}/ProjectLoadTests.cmake) # the project-load reveal tests
 include(${CMAKE_CURRENT_SOURCE_DIR}/ClickAuditTests.cmake) # the headless click audit of module edges

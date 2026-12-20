@@ -54,6 +54,11 @@ public:
     /** The outputs on offer; the one `enabled` is the chosen one (none = no MIDI output). */
     virtual std::vector<AudioMidiDevice> midiOutputs() = 0;
     virtual void setMidiOutput(const juce::String& identifier) = 0;
+    /** Every MIDI output with its "Send clock" switch (`enabled`); empty when this source sends no clock (a hosted
+     * plugin or a source without an engine). */
+    virtual std::vector<AudioMidiDevice> midiClockOutputs() { return {}; }
+    /** Sends the project's MIDI clock, Start and Stop to this output, or stops doing so. */
+    virtual void setMidiClockOutput(const juce::String& /*identifier*/, bool /*enabled*/) {}
 
     /** The Render cores setting (0 Auto, n cores); -1 when this source cannot render on several cores. */
     virtual int renderCores() { return -1; }

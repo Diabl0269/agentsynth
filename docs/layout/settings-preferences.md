@@ -171,7 +171,7 @@ and MIDI folded.
 | Remembered interfaces | every interface the app has seen | none |
 | Outputs | output channel ticks (at least one stays on) | none |
 | Recording | "WAV 32-bit float" and "latency fixed automatically (−4.1 ms)", read-only | the same line |
-| MIDI | input ticks, MIDI output, the "Controllers: ..." caption | none |
+| MIDI | input ticks, MIDI output, a "Send clock to <output>" tick per output ([MIDI clock out](../control/midi-clock.md)), the "Controllers: ..." caption | none |
 
 The Device section is built on `AudioDeviceManager` and `AudioDeviceSetup` directly (the stock
 `AudioDeviceSelectorComponent` cannot be split into sections). What the stock panel did that this does not: no

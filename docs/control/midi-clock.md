@@ -1,0 +1,43 @@
+# MIDI clock out
+
+The standalone app sends the project's tempo, Play and Stop to hardware MIDI outputs, so an outside synth's arpeggiator,
+sequencer or synced LFO follows the song. A hosted plugin sends nothing: its host owns the clock.
+
+## What is sent
+
+| Moment | Messages |
+|---|---|
+| Playing | Clock (`0xF8`), 24 per quarter note |
+| Play from the start of the song | Start (`0xFA`), then clocks |
+| Play from anywhere else | Song Position Pointer (`0xF2`, in sixteenths), Continue (`0xFB`), then clocks |
+| A locate during playback | Song Position Pointer + Continue (Start at the start of the song) |
+| A loop wrap | the same, for the loop start |
+| Stop | Stop (`0xFC`) |
+| A port is switched on mid-song | Song Position Pointer + Continue at the next block |
+| A port is switched off | Stop to that port |
+
+The clocks sit on every 1/24 of a beat of the transport's position, so tempo changes, tempo ramps and loops follow by
+construction. A position that is not a sixteenth note rounds up to the next clock; the synth is then up to five clocks
+early or late until the next announcement.
+
+## Which outputs
+
+Settings > Audio > MIDI has a "Send clock to <output>" switch per MIDI output. The choice is saved as the user setting
+`midiClockOutputs` (identifier plus name; a device that returns under a new identifier matches by name). It is
+independent of the "MIDI output" choice above it. When the device list changes the app reopens the saved outputs, so a
+synth switched on and plugged in later starts receiving.
+
+## Threading
+
+`MidiClockGenerator` (`Source/Transport/`) is pure: a transport block in, up to 96 timed events out, no allocation.
+`AudioEngine::renderPass` calls `MidiClockOut::onBlock` right after the tick, only during a live device block (never a
+bounce or hosted block), with the callback's wall time and the device's output latency. `onBlock` pushes each event with
+the wall-clock time it should leave into one `SpscRing`; it never locks, allocates or logs. A dedicated high-priority
+thread (`MidiClockOut::run`, started only while a port is open) pops events, sleeps until a message is due (spinning the
+last two milliseconds) and writes it to every open port. The message thread opens and closes ports (`setPorts`,
+`reopen`); the sender reads the port list through a shared pointer swapped under a lock it holds for a copy only.
+
+## Not built
+
+A per-port "clock offset (ms)" for devices whose own latency needs cancelling: the sender already delays by the output
+latency, so an earlier-than-audio offset has room to grow, but there is no control for it yet.

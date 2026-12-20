@@ -664,9 +664,9 @@ void MainComponent::wireMidiRemoteEngine() {
     audioEngine.onMidiDevicesChanged = [this] {
         midiLearnController_.refreshSources();
         bottomDock.getMidiRemotePanel().scheduleLiveRefresh();
-        // The device set changed, so any cached juce::MidiOutput/remembered-failure is stale, and
-        // every mapped parameter needs to re-announce its value to whatever is open now.
+        // Device set changed: cached MIDI outputs are stale, and every mapped parameter re-announces its value.
         remoteFeedbackOutputs_.closeAll();
+        audioSettingsSource_.applySavedMidiClock(true); // a synth that was off when saved may be back
         remoteEngine.resendFeedback();
         timelinePanel.getRoutingPane().refresh(); // its Input row says whether the track's device is connected
     };
@@ -821,7 +821,7 @@ bool MainComponent::initialiseAudioEngine() {
         synth::isMuteMetronomeRequested(juce::JUCEApplicationBase::getCommandLineParameterArray(),
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
-    audioSettingsSource_.applySavedRenderCores();
+    audioSettingsSource_.applySavedAudioSettings();
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiClockOut.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
@@ -148,6 +149,7 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
     // MIDI messages from collector are already in midiMessages.
 
+    callbackWallMs_ = juce::Time::getMillisecondCounterHiRes();
     renderingDeviceBlock_ = true;
     renderNextBlock(buffer, midiMessages);
     renderingDeviceBlock_ = false;
@@ -304,6 +306,14 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // setting too: disabling it mid-session simply freezes the transport in place.
     if (transportEnabled_.load(std::memory_order_relaxed))
         transport.tick(buffer.getNumSamples());
+
+    // The clock hardware synths follow: only a live device block sends it (never a bounce or a hosted block).
+    if (renderingDeviceBlock_ && transportEnabled_.load(std::memory_order_relaxed)) {
+        const auto& blockInfo = transport.getCurrentBlockInfo();
+        const double latencyMs =
+            blockInfo.sampleRate > 0.0 ? 1000.0 * getOutputLatencySamples() / blockInfo.sampleRate : 0.0;
+        midiClock_->onBlock(blockInfo, callbackWallMs_, inputSampleOffset, latencyMs);
+    }
 
     // Open this pass's timeline snapshot, exactly like the tick, and park it on the
     // transport so every node can reach it through the playhead it already has (see

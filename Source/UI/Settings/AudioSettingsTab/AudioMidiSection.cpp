@@ -41,7 +41,8 @@ int AudioMidiSection::captionHeight(int width) const {
 }
 
 int AudioMidiSection::preferredHeight(int width) const {
-    return kPad * 2 + juce::jmax(1, (int)ticks_.size()) * kRowHeight + kRowHeight + captionHeight(width);
+    return kPad * 2 + juce::jmax(1, (int)ticks_.size()) * kRowHeight + kRowHeight +
+           (int)clockTicks_.size() * kRowHeight + captionHeight(width);
 }
 
 juce::String AudioMidiSection::summary() const {
@@ -67,6 +68,20 @@ void AudioMidiSection::refresh() {
     }
     inputsNone_.setVisible(ticks_.empty());
 
+    clockTicks_.clear();
+    for (const auto& device : source_.midiClockOutputs()) {
+        auto tick = std::make_unique<juce::ToggleButton>("Send clock to " + device.name);
+        tick->setToggleState(device.enabled, juce::dontSendNotification);
+        tick->setTitle("Send clock to " + device.name);
+        tick->setTooltip("Send the project's MIDI clock, Start and Stop to " + device.name +
+                         " so it follows the tempo");
+        tick->onClick = [this, id = device.identifier, raw = tick.get()] {
+            source_.setMidiClockOutput(id, raw->getToggleState());
+        };
+        addAndMakeVisible(*tick);
+        clockTicks_.push_back(std::move(tick));
+    }
+
     outputs_ = source_.midiOutputs();
     output_.clear(juce::dontSendNotification);
     output_.addItem("No MIDI output", 1000000);
@@ -88,6 +103,8 @@ void AudioMidiSection::resized() {
     auto row = area.removeFromTop(kRowHeight);
     row.removeFromLeft(kLabelWidth);
     output_.setBounds(row.reduced(0, 2));
+    for (auto& tick : clockTicks_)
+        tick->setBounds(area.removeFromTop(kRowHeight));
     if (caption_.isVisible())
         caption_.setBounds(area.removeFromTop(captionHeight(getWidth())).reduced(0, 4));
 }

@@ -3,6 +3,7 @@
 
 #include "AudioEngine/AudioBluetooth.h"
 #include "AudioEngine/AudioEngine.h"
+#include "AudioEngine/MidiClockPorts.h"
 #include "AudioEngine/RenderCores.h"
 
 namespace synth::maincomponent {
@@ -66,6 +67,46 @@ void EngineSettingsSource::setRenderCores(int renderCores) {
 void EngineSettingsSource::applySavedRenderCores() {
     if (const int saved = renderCores(); saved >= 0)
         engine_.setTrackWorkerCount(synth::trackWorkersFor(saved, machineCores()));
+}
+
+std::vector<synth::MidiClockPort> EngineSettingsSource::savedClockPorts() const {
+    auto* settings = props_.getUserSettings();
+    return settings != nullptr ? synth::parseMidiClockPorts(settings->getValue(synth::kMidiClockPortsKey))
+                               : std::vector<synth::MidiClockPort>{};
+}
+
+// A plugin's host owns the clock, so a hosted engine lists no outputs and the tab shows no switches.
+std::vector<AudioMidiDevice> EngineSettingsSource::midiClockOutputs() {
+    std::vector<AudioMidiDevice> devices;
+    if (engine_.isHosted())
+        return devices;
+    const auto saved = savedClockPorts();
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        devices.push_back(
+            {device.identifier, device.name, synth::midiClockPortOn(saved, device.identifier, device.name)});
+    return devices;
+}
+
+void EngineSettingsSource::setMidiClockOutput(const juce::String& identifier, bool enabled) {
+    if (engine_.isHosted())
+        return;
+    juce::String name;
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+        if (device.identifier == identifier)
+            name = device.name;
+    const auto saved = synth::withMidiClockPort(savedClockPorts(), identifier, name, enabled);
+    if (auto* settings = props_.getUserSettings())
+        settings->setValue(synth::kMidiClockPortsKey, synth::formatMidiClockPorts(saved));
+    engine_.getMidiClock().setPorts(saved);
+}
+
+void EngineSettingsSource::applySavedMidiClock(bool devicesChanged) {
+    if (engine_.isHosted())
+        return;
+    const auto saved = savedClockPorts();
+    engine_.getMidiClock().setPorts(saved);
+    if (devicesChanged)
+        engine_.getMidiClock().reopen(); // an output may have come back, or sit on a device that went
 }
 
 } // namespace synth::maincomponent

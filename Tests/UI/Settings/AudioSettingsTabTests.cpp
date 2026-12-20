@@ -52,6 +52,13 @@ public:
     void setMidiInputEnabled(const juce::String&, bool) override {}
     std::vector<AudioMidiDevice> midiOutputs() override { return {}; }
     void setMidiOutput(const juce::String&) override {}
+    std::vector<AudioMidiDevice> midiClockOutputs() override { return clockOutputs; }
+    void setMidiClockOutput(const juce::String& id, bool on) override {
+        clockCalls.push_back({id, on});
+        for (auto& device : clockOutputs)
+            if (device.identifier == id)
+                device.enabled = on;
+    }
     int renderCores() override { return 0; } // the Render cores row shows, so the layout checks cover it
 
     AudioInterfaceInfo info;
@@ -60,6 +67,8 @@ public:
     std::array<float, 8> peaks{};
     std::vector<UsedCall> usedCalls;
     std::vector<AudioMidiDevice> midiIn{{"a", "Keystation 49", true}, {"b", "nanoKONTROL2", false}};
+    std::vector<AudioMidiDevice> clockOutputs{{"p", "PolyBrute 12", false}, {"q", "IAC Driver Bus 1", true}};
+    std::vector<std::pair<juce::String, bool>> clockCalls;
 };
 
 // A press and release on the middle of `component`, delivered to its own mouse callbacks as the live mouse would
@@ -464,6 +473,23 @@ TEST_F(AudioSettingsTabTest, TheMidiSectionKeepsTheControllersCaptionAndOneTickP
     auto tab = makeTab();
     EXPECT_TRUE(tab->getCaptionTextForTest().startsWith("Controllers: nanoKONTROL2."));
     EXPECT_EQ(tab->getMidiForTest().getNumInputTicksForTest(), 2);
+}
+
+TEST_F(AudioSettingsTabTest, EachMidiOutputHasASendClockSwitchThatReachesTheSourceThroughItsMouseCallbacks) {
+    auto tab = makeTab();
+    auto& midi = tab->getMidiForTest();
+    ASSERT_EQ(midi.getNumClockTicksForTest(), 2);
+    auto* polybrute = midi.getClockTickForTest(0);
+    EXPECT_EQ(polybrute->getTitle(), "Send clock to PolyBrute 12");
+    EXPECT_FALSE(polybrute->getToggleState());
+    EXPECT_TRUE(midi.getClockTickForTest(1)->getToggleState());
+    EXPECT_TRUE(polybrute->getWantsKeyboardFocus());
+    tab->setSectionOpen(Section::Midi, true);
+    tab->setSize(SettingsWindow::kMinWidth, SettingsWindow::kMinHeight);
+    ASSERT_GT(polybrute->getWidth(), 0);
+    clickThroughMouse(*polybrute);
+    ASSERT_EQ(source.clockCalls.size(), 1u);
+    EXPECT_EQ(source.clockCalls[0], (std::pair<juce::String, bool>{"p", true}));
 }
 
 TEST_F(AudioSettingsTabTest, NoVisibleControlsOverlapAtTheTabsSmallestSizeUnderEveryTheme) {

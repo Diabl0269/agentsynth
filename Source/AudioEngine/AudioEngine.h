@@ -42,6 +42,7 @@ class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerR
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MidiClockOut;      // Forward declaration (Source/AudioEngine/MidiClockOut.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
 
 namespace midi {
@@ -301,6 +302,9 @@ public:
     // setForcedOn/isEnabled/isForcedOn; the audio thread only ever calls renderClicks(), from inside
     // renderPass.
     synth::Metronome& getMetronome() noexcept { return metronome_; }
+    // The MIDI clock sent to hardware outputs (docs/control/midi-clock.md). Message thread: setPorts/reopen; the audio
+    // thread only calls onBlock, from renderPass during a live device block.
+    synth::MidiClockOut& getMidiClock() noexcept { return *midiClock_; }
     const synth::Metronome& getMetronome() const noexcept { return metronome_; }
 
     // The Sounds view's preview, summed after the master at the end of renderNextBlock (see the class comment
@@ -662,6 +666,8 @@ private:
 
     void timerCallback() override;
     std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null
+    std::unique_ptr<synth::MidiClockOut> midiClock_;  // made in the constructor, never null
+    double callbackWallMs_ = 0.0;                     // audio thread: wall time at the start of this device callback
     int deviceOutputNames_ = 0;                       // message thread: the device's physical outputs, active or not
     juce::BigInteger deviceActiveOutputs_; // message thread: the ones open now, in the order the callback gets them
     std::uint64_t outputRoutingSignature_ = 0;
