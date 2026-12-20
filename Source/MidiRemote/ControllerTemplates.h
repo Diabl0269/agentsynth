@@ -65,6 +65,8 @@ struct TemplateApplyResult {
     // docs/control/midi-remote-ui.md#templates-and-importexport).
     int actionsAdded = 0;
     int actionsSkippedDuplicates = 0;
+    // The profile's input was re-pointed at the handshake's port (see applyControllerTemplate).
+    bool inputRetargeted = false;
 };
 
 /** Merges `tmpl`'s controls into `profile`: a control whose MessageSpec already exists on the
@@ -84,7 +86,12 @@ struct TemplateApplyResult {
  *  Also copies `tmpl.handshake` into `profile.handshake`, but only when `profile` doesn't
  *  already have one -- unlike controls/actions this isn't keyed on a MessageSpec (there is only
  *  ever one handshake per profile), so "existing wins" here means "a profile that already
- *  declares a handshake keeps it" rather than a per-item dedup. */
-TemplateApplyResult applyControllerTemplate(ControllerProfile& profile, const ControllerProfile& tmpl);
+ *  declares a handshake keeps it" rather than a per-item dedup.
+ *
+ *  Finally, a profile whose handshake names a port (the LCXL3's "DAW") is re-pointed at that port's
+ *  input from `availableInputs` (retargetInputToHandshakePort), because the handshake moves the device
+ *  there and a profile left on the sibling port hears nothing (`inputRetargeted`). */
+TemplateApplyResult applyControllerTemplate(ControllerProfile& profile, const ControllerProfile& tmpl,
+                                            const std::vector<ControllerProfile::Input>& availableInputs = {});
 
 } // namespace synth::midi

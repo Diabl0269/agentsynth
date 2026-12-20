@@ -43,6 +43,11 @@ public:
      * docs/control/midi-remote-device-handshake.md#device-handshake). */
     void setPortHint(const juce::String& text);
     juce::String getPortHint() const { return portFade_.isShown() ? portHintLabel_.getText() : juce::String(); }
+    /** Shows the "Switch port" button at the end of the port-hint row (the fix is one click away: the right
+     *  port is plugged in); hidden when the row has no fix to offer. */
+    void setPortFixAvailable(bool available);
+    bool isPortFixAvailable() const { return portFixAvailable_; }
+    std::function<void()> onPortFixRequested;
 
     /** Height this toolbar wants right now: each hint row adds its height times its fade's progress, so the
      *  rows below slide while a hint fades in or out. */
@@ -61,6 +66,7 @@ public:
 
     static constexpr int kRowHeight = 30;
     static constexpr int kHintHeight = 34;
+    static constexpr int kPortFixWidth = 96;
 
 private:
     void relayoutForHintFade();
@@ -73,6 +79,8 @@ private:
     juce::Label hintLabel_;
     juce::Label undoHintLabel_;
     juce::Label portHintLabel_;
+    juce::TextButton portFixButton_;
+    bool portFixAvailable_ = false;
     // The hint rows fade (FadeVisibility, docs/layout/animation.md#fading-things-in-and-out); the two full-width
     // rows also tween their height with the fade.
     FadeVisibility detectHintFade_{&hintLabel_};

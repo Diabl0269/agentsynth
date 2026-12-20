@@ -114,8 +114,8 @@ TEST(ControllerTemplatesVendorTest, ArturiaMiniLab3HasTheDocumentedSurface) {
 TEST(ControllerTemplatesVendorTest, NovationLaunchControlXL3HasTheDocumentedSurface) {
     ControllerProfile p;
     ASSERT_TRUE(loadControllerTemplate("template-novation-launch-control-xl-3", p));
-    // +2 controls (Play/Record) over the previous 48.
-    EXPECT_EQ(p.controls.size(), 50u);
+    // 48 surface controls + Play/Record + Page/Track pairs + the two row toggles.
+    EXPECT_EQ(p.controls.size(), 56u);
     int encoders = 0, faders = 0, buttons = 0;
     for (const auto& c : p.controls) {
         switch (c.kind) {
@@ -132,9 +132,9 @@ TEST(ControllerTemplatesVendorTest, NovationLaunchControlXL3HasTheDocumentedSurf
         case ControlKind::button:
             ++buttons;
             EXPECT_EQ(c.message.type, MessageType::cc);
-            // The Mode-16 grid buttons stay on channel 16 (p.9's own table); Play/Record (DAW mode,
-            // only live once the handshake enables it) are channel 1.
-            EXPECT_TRUE(c.message.channel == 16 || c.message.channel == 1) << c.id.toStdString();
+            // Regression test for FRO2957: in DAW mode every button is on channel 1 (guide p.9); only
+            // encoders and faders are on 16. The template once put the button rows on 16 and heard nothing.
+            EXPECT_EQ(c.message.channel, 1) << c.id.toStdString();
             break;
         default:
             ADD_FAILURE() << "unexpected kind for " << c.id.toStdString();
@@ -142,7 +142,7 @@ TEST(ControllerTemplatesVendorTest, NovationLaunchControlXL3HasTheDocumentedSurf
     }
     EXPECT_EQ(encoders, 24);
     EXPECT_EQ(faders, 8);
-    EXPECT_EQ(buttons, 18);
+    EXPECT_EQ(buttons, 24);
     // Verify specific CC numbers
     auto findControl = [&p](const juce::String& id) -> const Control* {
         for (const auto& c : p.controls)
@@ -159,6 +159,21 @@ TEST(ControllerTemplatesVendorTest, NovationLaunchControlXL3HasTheDocumentedSurf
     const auto* btnBottom8 = findControl("btnBottom8");
     ASSERT_NE(btnBottom8, nullptr);
     EXPECT_EQ(btnBottom8->message.number, 52);
+
+    for (const auto& [id, number] : std::vector<std::pair<const char*, int>>{{"btnTop1", 37},
+                                                                             {"btnTop8", 44},
+                                                                             {"btnBottom1", 45},
+                                                                             {"pageUp", 106},
+                                                                             {"pageDown", 107},
+                                                                             {"trackLeft", 103},
+                                                                             {"trackRight", 102},
+                                                                             {"soloArmToggle", 65},
+                                                                             {"muteSelectToggle", 66}}) {
+        const auto* c = findControl(id);
+        ASSERT_NE(c, nullptr) << id;
+        EXPECT_EQ(c->message.number, number) << id;
+        EXPECT_EQ(c->message.channel, 1) << id;
+    }
 
     // The DAW-mode enable/disable SysEx, and the two new transport controls with their actions[]
     // bindings -- same "loads verbatim, applyControllerTemplate re-points the placeholder ids"
@@ -324,4 +339,32 @@ TEST(ControllerTemplatesVendorTest, AllTemplateIdsAreUniqueAcrossTheWholeLibrary
     std::set<juce::String> ids;
     for (const auto& info : listControllerTemplates())
         EXPECT_TRUE(ids.insert(info.id).second) << info.id.toStdString();
+}
+
+// Regression test for FRO2957: applying the LCXL3 template left the controller on 'LCXL3 1 MIDI Out'
+// (the handshake moves the device to the DAW port, so it heard nothing); every apply path now retargets.
+TEST(ControllerTemplatesVendorTest, ApplyingTheLaunchControlXL3TemplateRetargetsTheInputToItsDawPort) {
+    ControllerProfile tmpl;
+    ASSERT_TRUE(loadControllerTemplate("template-novation-launch-control-xl-3", tmpl));
+    const std::vector<ControllerProfile::Input> inputs{{"id-midi", "LCXL3 1 MIDI Out"}, {"id-daw", "LCXL3 1 DAW Out"}};
+
+    ControllerProfile fresh;
+    fresh.input = inputs[0];
+    const auto result = applyControllerTemplate(fresh, tmpl, inputs);
+    EXPECT_TRUE(result.inputRetargeted);
+    EXPECT_EQ(fresh.input.identifier, "id-daw");
+    EXPECT_EQ(fresh.input.name, "LCXL3 1 DAW Out");
+
+    // An existing controller keeps its own handshake, and the template still moves it.
+    ControllerProfile existing;
+    existing.input = inputs[0];
+    existing.handshake = tmpl.handshake;
+    EXPECT_TRUE(applyControllerTemplate(existing, tmpl, inputs).inputRetargeted);
+    EXPECT_EQ(existing.input.name, "LCXL3 1 DAW Out");
+
+    // No device list (or the port not plugged in): the input is untouched.
+    ControllerProfile offline;
+    offline.input = inputs[0];
+    EXPECT_FALSE(applyControllerTemplate(offline, tmpl).inputRetargeted);
+    EXPECT_EQ(offline.input.name, "LCXL3 1 MIDI Out");
 }

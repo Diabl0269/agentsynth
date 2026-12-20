@@ -111,6 +111,65 @@ TEST_F(MidiRemotePanelControllersTest, ATemplateAppliesToAnEmptyProfile) {
     EXPECT_EQ(synth::ControllerProfileStore(root_).loadAll().profiles[0].controls.size(), 8u);
 }
 
+// Regression test for FRO2957: the LCXL3 template left the controller on its MIDI port, where the DAW-mode
+// device sends nothing. Adding it, applying it to an existing controller and the Switch port button all move it.
+TEST_F(MidiRemotePanelControllersTest, TheLaunchControlTemplateMovesTheControllerToItsDawPortOnEveryPath) {
+    panel_.setAvailableInputsProviderForTest([] {
+        return std::vector<synth::ControllerProfile::Input>{{"id-midi", "LCXL3 1 MIDI Out"},
+                                                            {"id-daw", "LCXL3 1 DAW Out"}};
+    });
+    AddControllerPopover::Choice choice;
+    choice.deviceIdentifier = "id-midi";
+    choice.deviceName = "LCXL3 1 MIDI Out";
+    choice.profileName = "LCXL3";
+    choice.startWith = AddControllerPopover::StartWith::templateLayout;
+    choice.templateId = "template-novation-launch-control-xl-3";
+    const auto added = panel_.createControllerFromChoice(choice);
+    ASSERT_NE(find(added), nullptr);
+    EXPECT_EQ(find(added)->input.identifier, "id-daw") << "Add controller > Template";
+    EXPECT_EQ(find(added)->input.name, "LCXL3 1 DAW Out");
+
+    // A controller already created on the MIDI port, then given the template from the Templates menu.
+    AddControllerPopover::Choice plain = choice;
+    plain.startWith = AddControllerPopover::StartWith::empty;
+    plain.templateId = {};
+    plain.profileName = "LCXL3 b";
+    const auto existing = panel_.createControllerFromChoice(plain);
+    ASSERT_NE(find(existing), nullptr);
+    EXPECT_EQ(find(existing)->input.identifier, "id-midi");
+    EXPECT_GT(panel_.applyTemplateToSelectedProfile("template-novation-launch-control-xl-3"), 0);
+    EXPECT_EQ(find(existing)->input.identifier, "id-daw") << "Templates menu on an existing controller";
+}
+
+TEST_F(MidiRemotePanelControllersTest, ASavedControllerOnTheWrongPortIsOfferedTheSwitchAndTheButtonMovesIt) {
+    panel_.setAvailableInputsProviderForTest([] {
+        return std::vector<synth::ControllerProfile::Input>{{"id-midi", "LCXL3 1 MIDI Out"},
+                                                            {"id-daw", "LCXL3 1 DAW Out"}};
+    });
+    synth::ControllerProfile saved;
+    saved.id = "saved-lcxl3";
+    saved.name = "LCXL3";
+    saved.input = {"id-midi", "LCXL3 1 MIDI Out"};
+    saved.handshake.openMessage = {0xF0, 0x7F, 0xF7};
+    saved.handshake.port = "DAW";
+    ASSERT_TRUE(controller_->addProfile(saved));
+    panel_.rebuildFromProfiles();
+    panel_.selectProfile("saved-lcxl3");
+    EXPECT_TRUE(panel_.isPortFixOfferedForTest());
+
+    panel_.clickPortFixForTest();
+    EXPECT_EQ(find("saved-lcxl3")->input.identifier, "id-daw");
+    EXPECT_FALSE(panel_.isPortFixOfferedForTest()) << "nothing left to switch";
+
+    panel_.setAvailableInputsProviderForTest(
+        [] { return std::vector<synth::ControllerProfile::Input>{{"id-midi", "LCXL3 1 MIDI Out"}}; });
+    auto back = *find("saved-lcxl3");
+    back.input = {"id-midi", "LCXL3 1 MIDI Out"};
+    ASSERT_TRUE(controller_->updateProfile(back, "test"));
+    panel_.rebuildFromProfiles();
+    EXPECT_FALSE(panel_.isPortFixOfferedForTest()) << "the DAW port is not plugged in";
+}
+
 TEST_F(MidiRemotePanelControllersTest, ATemplateMergesIntoANonEmptyProfileExistingMessageKeysWin) {
     const auto id = create(AddControllerPopover::StartWith::detect);
     remoteEngine_.handleMessage(hostSourceKey(), juce::MidiMessage::controllerEvent(1, 21, 10));
