@@ -368,3 +368,24 @@ TEST(ControllerTemplatesVendorTest, ApplyingTheLaunchControlXL3TemplateRetargets
     EXPECT_FALSE(applyControllerTemplate(offline, tmpl).inputRetargeted);
     EXPECT_EQ(offline.input.name, "LCXL3 1 MIDI Out");
 }
+
+// Guard for the template-disagrees-with-device kind: every shipped template that names a handshake
+// port lands on that port's input on every apply path, whatever sibling port the controller started on.
+TEST(ControllerTemplatesVendorTest, EveryTemplateWithAHandshakePortRetargetsTheInputToIt) {
+    int checked = 0;
+    for (const auto& info : listControllerTemplates()) {
+        if (info.handshakePort.isEmpty())
+            continue;
+        ControllerProfile tmpl;
+        ASSERT_TRUE(loadControllerTemplate(info.id, tmpl)) << info.id.toStdString();
+        const juce::String stem = "Device 1 ";
+        const std::vector<ControllerProfile::Input> inputs{{"id-other", stem + "MIDI Out"},
+                                                           {"id-port", stem + info.handshakePort + " Out"}};
+        ControllerProfile fresh;
+        fresh.input = inputs[0];
+        EXPECT_TRUE(applyControllerTemplate(fresh, tmpl, inputs).inputRetargeted) << info.id.toStdString();
+        EXPECT_EQ(fresh.input.identifier, "id-port") << info.id.toStdString();
+        ++checked;
+    }
+    EXPECT_GE(checked, 1);
+}
