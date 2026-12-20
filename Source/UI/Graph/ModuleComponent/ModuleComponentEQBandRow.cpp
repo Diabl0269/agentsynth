@@ -153,6 +153,10 @@ void ModuleComponent::EqBandRow::bind(int band) {
     if (!alive_)
         return;
     const int previous = boundBand_;
+    // The knobs showing another band moves every cable end on this card between a knob and a chip badge: record where
+    // they are drawn now, so each end glides there (the same hand-over a tab or a Drum Kit pad makes).
+    if (previous != band)
+        card_.glideCableEnds();
     boundBand_ = band;
     for (int f = 0; f < kFields; ++f) {
         auto* param = fieldParam(eq_, band, f);
@@ -189,6 +193,8 @@ void ModuleComponent::EqBandRow::bind(int band) {
     refreshText();
     card_.syncModDotButtons();
     card_.repaint();
+    if (previous != band)
+        card_.owner.notifyModuleContentChanged(); // the cables re-anchor to the knobs the band now shows
 }
 
 // The lane is titled after the band it shows (the type is the pill's glyph, never spelt out); the toggle's own word is
