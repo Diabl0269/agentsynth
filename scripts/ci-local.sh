@@ -408,6 +408,10 @@ if ! fast_skip "the trial merge"; then
     rm -rf "$trial_dir" "$trial_dir.objects"
 fi
 
+# FetchContent patches only a fresh JUCE clone, so a long-lived build dir (the nightly scenario run's) keeps an older
+# revision of a patch that later changed (FRO3042: the nightly died at juce-patch.test.sh). Bring it up to date first.
+bash scripts/refresh-juce-patches.sh "$BUILD_DIR/_deps/juce-src" || fail "could not bring $BUILD_DIR/_deps/juce-src up to date with cmake/patches (see above); delete $BUILD_DIR/_deps/juce-src to fetch it again."
+
 # --- 7. Every scripts/tests/*.test.sh ----------------------------------------------------------
 step "scripts/tests/*.test.sh"
 shopt -s nullglob

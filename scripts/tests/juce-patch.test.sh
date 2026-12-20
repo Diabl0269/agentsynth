@@ -132,6 +132,22 @@ if [ -n "$juce_src" ]; then
     fi
 fi
 
+# FRO3042: scripts/refresh-juce-patches.sh repairs a long-lived checkout (FetchContent never re-patches one), and
+# ci-local.sh runs it before the script tests, so the nightly's build dir cannot keep an older revision of a patch.
+REFRESH="$ROOT/scripts/refresh-juce-patches.sh"
+check "ci-local.sh refreshes the build dir's JUCE patches before the script tests" \
+    awk '/refresh-juce-patches.sh/{r=NR} /^step "scripts\/tests/{t=NR} END{exit !(r && t && r<t)}' "$ROOT/scripts/ci-local.sh"
+mkdir -p "$WORK/rpatches" "$WORK/rsrc/modules/juce_gui_basics"
+cp "$WORK/p2.patch" "$WORK/rpatches/p.patch"
+(cd "$WORK/rsrc" && git init -q && echo "unpatched" >f.txt && git add . && git -c user.email=t@t -c user.name=t commit -qm pin &&
+    echo "patched" >f.txt) # checkout patched by an older revision, like the nightly's juce-src
+JUCE_PATCH_DIR="$WORK/rpatches" bash "$REFRESH" "$WORK/rsrc" >/dev/null 2>&1
+check "refresh brings a checkout patched by an older revision up to date" content_is "$WORK/rsrc/f.txt" "patched again"
+JUCE_PATCH_DIR="$WORK/rpatches" bash "$REFRESH" "$WORK/rsrc" >/dev/null 2>&1
+check "refresh is idempotent" [ $? -eq 0 ]
+bash "$REFRESH" "$WORK/no-such-dir" >/dev/null 2>&1
+check "refresh of an absent checkout is a no-op" [ $? -eq 0 ]
+
 # --- cmake/CheckJuceSourceDir.cmake: a source dir must already carry every patch -----------------
 source_dir_check() { cmake -DJUCE_SRC="$1" -DPATCH_DIR="$2" -P "$ROOT/cmake/CheckJuceSourceDir.cmake" 2>&1; }
 mkdir -p "$WORK/patches" "$WORK/src-old" "$WORK/src-new"
