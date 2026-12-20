@@ -14,6 +14,7 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
+#include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
 #include "UserSettings.h"
@@ -165,7 +166,12 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
 // The actual bundle load (graph + timeline from `<bundleDir>/project.json`), extracted out of
 // openFromFile's bundle branch so the autosave-recovery continuation below can also reach it on
 // the Discard arm without duplicating the load/reconcile/markDocumentClean sequence.
-bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
+//
+// `asTemplate` opens the bundle as a new, untitled project (New from Template): it is read from the template folder
+// but never becomes the open bundle, so a save asks where to go and autosave never writes into the template; it is not
+// a recent project, and the audio of kept clips is copied to the unsaved-project Recordings/ so it plays and the
+// first save adopts it.
+bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTemplate) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // "Open without it" covers this load only
     // On screen the open comes to life as it loads: the audio gate closes, samples and wavetables decode off the
@@ -216,6 +222,12 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
     // previously open document happened to have.
+    if (asTemplate) {
+        synth::ProjectTemplates::stageClipAudio(
+            timelineDoc, bundleDir, synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName));
+        currentBundleDir_ = juce::File();
+        refreshAssetRoots();
+    }
     audioEngine.setMixerPanLaw(loadedPanLaw);
     // Likewise the mixer's pinned / hidden channels: absent means every column scrolling and shown. The
     // mixer is rebuilt from this by reconcileTimelineAfterGraphChange() below.
@@ -244,10 +256,13 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();
-    recentProjects.addProject(bundleDir);
-    saveRecentProjects();
-    setCurrentPatchName(bundleDir.getFileNameWithoutExtension());
-    statusBar.showMessage("Loaded: " + bundleDir.getFileNameWithoutExtension());
+    if (!asTemplate) {
+        recentProjects.addProject(bundleDir);
+        saveRecentProjects();
+    }
+    setCurrentPatchName(asTemplate ? juce::String("Untitled") : bundleDir.getFileNameWithoutExtension());
+    statusBar.showMessage(asTemplate ? "New project from template: " + bundleDir.getFileNameWithoutExtension()
+                                     : "Loaded: " + bundleDir.getFileNameWithoutExtension());
     // Covers both the welcome screen's "Open an existing project" bundle path AND its
     // recent-project rows (both go through openFromFile -> here).
     hideWelcomeScreen();

@@ -2,6 +2,7 @@
 // time it opens (a module added since shows up), ranked by CommandPaletteRows, and every pick runs the code the same
 // thing runs elsewhere: an action its command, a view its toggle, a "+" row the Add list's own pick.
 #include "MainComponentCommandPalette.h"
+#include "MainComponentProjectTemplates.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
@@ -660,6 +661,19 @@ void MainComponentCommandPalette::addSettingEntries() {
 }
 
 void MainComponentCommandPalette::addFileEntries() {
+    if (MainComponentProjectTemplates::available(mc_)) {
+        for (const auto& info :
+             synth::ProjectTemplates::list(synth::ProjectTemplates::getDefaultTemplatesDirectory())) {
+            PaletteEntry entry;
+            entry.kind = PaletteKind::Project;
+            entry.key = "template:" + info.name;
+            entry.text = "New from template: " + info.name;
+            entry.detail = "Template";
+            entry.keywords = "new project start template";
+            entries_.push_back(entry);
+            runners_.push_back([this, dir = info.dir] { MainComponentProjectTemplates::newFromTemplate(mc_, dir); });
+        }
+    }
     for (const auto& file : mc_.getRecentProjects().getEntries()) {
         PaletteEntry entry;
         entry.kind = PaletteKind::Project;

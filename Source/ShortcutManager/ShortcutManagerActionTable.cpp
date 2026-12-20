@@ -166,6 +166,15 @@ void spliceUndoHistoryRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"toggleUndoHistory", ShortcutCategory::General});
 }
 
+// The two template actions follow New Patch, the other way a project starts.
+template <class Entry>
+void spliceTemplateRows(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "newPatch"; });
+    rows.insert(at + 1, {Entry{"newFromTemplate", ShortcutCategory::General},
+                         Entry{"saveProjectAsTemplate", ShortcutCategory::General}});
+}
+
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
 template <class Entry>
 void spliceFocusTransportRow(std::vector<Entry>& rows) {
@@ -292,6 +301,7 @@ void spliceRows(std::vector<Entry>& rows) {
     appendShapeEditorRows(rows);
     spliceCardEditorRow(rows);
     spliceUndoHistoryRow(rows);
+    spliceTemplateRows(rows);
 }
 
 } // namespace
