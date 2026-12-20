@@ -1,6 +1,7 @@
 // MixerColumnHeader.cpp -- the constructor and destructor of MixerColumnHeader.h, out of line so the header does not
 // pull RestoredColourGlide.h into every file that shows a mixer column.
 #include "UI/Mixer/MixerColumnHeader.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Theme/IconGlyphs.h"
@@ -56,8 +57,22 @@ MixerColumnHeader::MixerColumnHeader() {
             onHeaderClicked();
     };
 
+    // The lit link chip (docs/mixer/channel-link.md): present only while this strip is in a link group; a Tab stop that
+    // unlinks on Return or Space. Its tooltip is a helper tip (it says what nothing else on screen says).
+    linkChip_ = std::make_unique<IconButton>("mixerLinkChip", synth::theme::Glyph::Link, IconButton::Style::Pill);
+    linkFade_ = std::make_unique<FadeVisibility>(std::vector<juce::Component*>{linkChip_.get()});
+    addChildComponent(*linkChip_);
+    linkChip_->setComponentID("mixerLinkChip");
+    linkChip_->setToggleState(true, juce::dontSendNotification);
+    synth::ui::markHelperTooltip(*linkChip_);
+    linkFade_->setShown(false);
+    linkChip_->onClick = [this] {
+        if (onLinkChipClicked)
+            onLinkChipClicked();
+    };
+
     addChildComponent(receivesBadge_);
-    sourcesFade_.onFrame = receivesFade_.onFrame = [this] {
+    sourcesFade_.onFrame = receivesFade_.onFrame = linkFade_->onFrame = [this] {
         resized();
         repaint();
     };
@@ -83,8 +98,8 @@ MixerColumnHeader::MixerColumnHeader() {
     int order = 0;
     for (juce::Component* part :
          {static_cast<juce::Component*>(&colourDot_), static_cast<juce::Component*>(&nameLabel_),
-          static_cast<juce::Component*>(&editOnCanvasButton_), static_cast<juce::Component*>(&pluginOffBadge_),
-          static_cast<juce::Component*>(&sourcesButton_)})
+          static_cast<juce::Component*>(&editOnCanvasButton_), static_cast<juce::Component*>(linkChip_.get()),
+          static_cast<juce::Component*>(&pluginOffBadge_), static_cast<juce::Component*>(&sourcesButton_)})
         part->setExplicitFocusOrder(++order);
 
     nameLabel_.onTextChange = [this] {
@@ -128,7 +143,8 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
     const int receivesWidth = opened(kReceivesBadgeWidth, receivesFade_.progress());
     const int sourcesWidth = opened(kSourcesBadgeWidth, sourcesFade_.progress());
     const int pluginOffWidth = opened(kSourcesBadgeWidth, pluginOffBadge_.progress());
-    const bool hasBadges = receivesWidth > 0 || sourcesWidth > 0 || pluginOffWidth > 0;
+    const int linkWidth = opened(kLinkChipWidth, linkFade_->progress());
+    const bool hasBadges = receivesWidth > 0 || sourcesWidth > 0 || pluginOffWidth > 0 || linkWidth > 0;
     if (canEdit && hasBadges)
         bounds.removeFromRight(kPartGap);
     if (receivesWidth > 0)
@@ -137,6 +153,8 @@ MixerColumnHeader::Slots MixerColumnHeader::layoutSlots() const {
         slots.sources = bounds.removeFromRight(sourcesWidth);
     if (pluginOffWidth > 0)
         slots.pluginOff = bounds.removeFromRight(pluginOffWidth);
+    if (linkWidth > 0)
+        slots.link = bounds.removeFromRight(linkWidth);
 
     // The name keeps off the dot (a part gap: the dot's click target is wider than the 10 px it paints) and
     // a caption gap off the first thing to its right.
@@ -160,15 +178,46 @@ void MixerReceivesBadge::paint(juce::Graphics& g) {
 // A send change rebuilds the column, so the header that holds the new badges was never on screen with the old ones:
 // each fade is first put where the replaced header was, then run to what this one holds. FadeVisibility lands at once
 // under Animations Off.
-void MixerColumnHeader::fadeBadgesFrom(bool hadSources, int receivesCount) {
+void MixerColumnHeader::fadeBadgesFrom(bool hadSources, int receivesCount, bool hadLink) {
     if (receivesFrom_.isEmpty())
         receivesBadge_.count = receivesCount;
     sourcesFade_.snapTo(hadSources);
     sourcesFade_.setShown(sources_.isNotEmpty());
     receivesFade_.snapTo(receivesCount > 0);
     receivesFade_.setShown(!receivesFrom_.isEmpty());
+    linkFade_->snapTo(hadLink);
+    linkFade_->setShown(!linkedWith_.isEmpty());
     resized();
     repaint();
+}
+
+// The words stay while the chip fades out, so the last tooltip never flashes empty.
+void MixerColumnHeader::setLinkedWith(const juce::StringArray& otherNames) {
+    if (linkedWith_ == otherNames)
+        return;
+    linkedWith_ = otherNames;
+    if (!otherNames.isEmpty())
+        refreshLinkChipTexts();
+    linkFade_->setShown(!otherNames.isEmpty());
+    resized();
+    repaint();
+}
+
+void MixerColumnHeader::setLinkShortcutText(const juce::String& keys) {
+    if (linkShortcut_ == keys)
+        return;
+    linkShortcut_ = keys;
+    if (!linkedWith_.isEmpty())
+        refreshLinkChipTexts();
+}
+
+void MixerColumnHeader::refreshLinkChipTexts() {
+    const auto name = name_.isNotEmpty() ? name_ : juce::String("channel");
+    const auto others = linkedWith_.joinIntoString(", ");
+    const auto words = "Linked with " + others + ": faders, mute and solo move together. Press to unlink " + name;
+    linkChip_->setTitle(name + " linked with " + others);
+    linkChip_->setDescription(words);
+    linkChip_->setTooltip(formatShortcutHint(words, linkShortcut_));
 }
 
 void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
@@ -213,5 +262,18 @@ void MixerColumnHeader::setMuteDimmed(bool dimmed) {
     colourDot_.setColour(getDrawnColour());
     repaint();
 }
+
+void MixerColumnHeader::resized() {
+    const auto slots = layoutSlots();
+    colourDot_.setBounds(slots.dot);
+    sourcesButton_.setBounds(slots.sources);
+    receivesBadge_.setBounds(slots.receives);
+    pluginOffBadge_.setBounds(slots.pluginOff);
+    linkChip_->setBounds(slots.link);
+    editOnCanvasButton_.setBounds(slots.editOnCanvas);
+    nameLabel_.setBounds(slots.name);
+}
+
+IconButton& MixerColumnHeader::getLinkChipForTest() noexcept { return *linkChip_; }
 
 } // namespace synth::ui

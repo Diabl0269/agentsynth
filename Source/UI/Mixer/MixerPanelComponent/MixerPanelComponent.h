@@ -134,6 +134,14 @@ public:
      * tracks via onMoveTrack and buses in the saved bus order. */
     void moveChannelWithinZone(const juce::String& channelId, const juce::String& targetId);
     void setChannelHidden(const juce::String& channelId, bool hidden);
+    /** Channel link (docs/mixer/channel-link.md, MixerPanelLink.cpp). Links the selected strips, `channelId` among
+     *  them, so their faders, mute and solo move together: one undo step. False (nothing changed) when fewer than two
+     *  strips are selected or `channelId` is not one of them. */
+    bool linkSelectedChannels(const juce::String& channelId);
+    /** Takes `channelId` out of its link group, one undo step; false when it was in none. */
+    bool unlinkChannel(const juce::String& channelId);
+    /** The ids of the shown strips whose track is selected in the mixer, in column order. */
+    std::vector<juce::String> selectedStripIds() const;
     void showAllChannels();
     /** Shows only this channel, or restores the previous hidden set when it already is the only one. */
     void soloShowChannel(const juce::String& channelId);
@@ -521,7 +529,8 @@ private:
     struct StripColumnState {
         bool colourEditable = false;
         synth::MixerZone zone = synth::MixerZone::Scrolling;
-        bool unbound = false; // released by unbindColumnsFor(): rebuilt, never kept
+        bool unbound = false;         // released by unbindColumnsFor(): rebuilt, never kept
+        juce::StringArray linkedWith; // the other strips in this one's link group (the header's chip)
     };
     using StripColumnsByUuid = std::map<juce::String, std::unique_ptr<MixerColumnComponent>>;
     /** Moves every strip column out of stripColumns_, keyed by uuid, for rebuild() to take back. */
@@ -550,6 +559,9 @@ private:
     /** The dB step the fader nudge keys give `key`: +-1 dB, +-0.1 dB with Alt added, else 0. */
     float faderNudgeFor(const juce::KeyPress& key) const;
     bool selectFocusedOnCanvas();
+    bool toggleFocusedLink(); // the link key: unlinks the focused strip, or links it with the selected strips
+    juce::StringArray linkedNamesFor(const juce::String& channelId) const;
+    juce::String linkShortcutText() const;
     bool toggleFocusedMuted();
     bool toggleFocusedSoloed();
     bool armFocusedTrack();

@@ -12,6 +12,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "ToastHost.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -63,6 +64,10 @@ void MainComponent::wireTimelinePanel() {
     };
     selectionHost.select = [this](synth::TrackId id, const juce::ModifierKeys& mods) {
         timelinePanel.selectTrackFromMixer(id, mods);
+    };
+    selectionHost.hint = [this](const juce::String& message) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, message);
     };
     selectionHost.deleteTracks = [this](synth::TrackId id, bool fromMenu) {
         if (fromMenu && tracksActedOnBy(id).size() < 2)

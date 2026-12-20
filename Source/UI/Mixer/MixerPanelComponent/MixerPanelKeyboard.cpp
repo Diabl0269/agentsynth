@@ -118,6 +118,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return true;
     if (matchesAction(key, "mixerToggleChannelHidden", juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0)))
         return hideFocusedChannel();
+    if (matchesAction(key, "mixerToggleChannelLink", juce::KeyPress('g', juce::ModifierKeys::noModifiers, 0)))
+        return toggleFocusedLink();
     if (const float delta = faderNudgeFor(key); delta != 0.0f)
         return nudgeFocusedFader(delta);
     // Rebindable, Mixer category: into the focused column's insert, send, EQ and Output rows (Down by default; with

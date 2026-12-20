@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AudioEngine/NodeUuidCache.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "MixerColumnHeader.h"
@@ -151,6 +152,16 @@ public:
     void setShowOutputMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
         showOutputMenuHook_ = std::move(hook);
     }
+    /** Channel link (docs/mixer/channel-link.md). The uuids of every strip in this one's link group, this one included
+     *  (empty: not linked), read live from the project's mixer view document when a fader gesture, Mute or Solo starts.
+     */
+    std::function<std::vector<juce::String>()> linkGroupProvider;
+    /** The names of the other strips this one is linked with (empty: not linked): the header's link chip. */
+    void setLinkedWith(const juce::StringArray& otherNames) { header_.setLinkedWith(otherNames); }
+    void setLinkShortcutText(const juce::String& keys) { header_.setLinkShortcutText(keys); }
+    /** The header's chip, pressed to unlink this strip. */
+    std::function<void()> onLinkChipClicked;
+
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -376,6 +387,12 @@ public:
     void setLift(float lift);
 
 private:
+    /** The strips linked with this one (not itself), found in the graph by uuid, so a hidden strip follows too. */
+    std::vector<juce::AudioProcessorGraph::Node*> linkedPeerNodes();
+    std::vector<juce::AudioParameterFloat*> linkedPeerGains();
+    void setLinkedMuted(bool muted);
+    void setLinkedSoloed(bool soloed);
+    synth::NodeUuidCache uuidLookup_;
     ChannelStripModule* stereoStrip() const;
     ChannelStripModule* outputStrip() const;
     void setUpOutputButton();

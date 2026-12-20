@@ -716,6 +716,9 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerPanLeft"] = juce::KeyPress(juce::KeyPress::leftKey, mixerPanMods, 0);
     bindings["mixerPanRight"] = juce::KeyPress(juce::KeyPress::rightKey, mixerPanMods, 0);
     bindings["mixerToggleChannelHidden"] = juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0);
+    // Bare G links the focused strip with the selected strips (their faders, mute and solo then move together), or
+    // unlinks it when it is already linked.
+    bindings["mixerToggleChannelLink"] = juce::KeyPress('g', juce::ModifierKeys::noModifiers, 0);
     // Bare B bypasses the focused send or insert row; it is only read while a row holds the panel's row focus.
     bindings["mixerToggleRowBypass"] = juce::KeyPress('b', juce::ModifierKeys::noModifiers, 0);
     // Shift+B -- the focused strip's EQ bypass, from the column itself (B belongs to the focused row).

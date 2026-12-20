@@ -67,6 +67,11 @@ MixerColumnComponent::MixerColumnComponent() {
             onColumnClicked();
     };
     header_.onNameEdited = [this](const juce::String& newName) { commitHeaderRename(newName); };
+    header_.onLinkChipClicked = [this] {
+        if (onLinkChipClicked)
+            onLinkChipClicked();
+    };
+    fader_.linkedPeers = [this] { return linkedPeerGains(); };
     header_.onColourClicked = [this](juce::Rectangle<int> dotScreenBounds) {
         if (onColourPickRequested)
             onColourPickRequested(dotScreenBounds);
@@ -421,7 +426,9 @@ void MixerColumnComponent::toggleMuted() {
     if (m == nullptr)
         return;
     undoManager_->captureBeforeState(*graph_);
-    m->setMuted(!m->isMuted());
+    const bool muted = !m->isMuted();
+    m->setMuted(muted);
+    setLinkedMuted(muted); // the strips linked with this one follow, inside the same undo step
     undoManager_->pushSnapshotFromCapture(*graph_);
     refreshMuteSoloAccessibility(m, dynamic_cast<ChannelStripModule*>(n->getProcessor()));
     repaint();
@@ -439,7 +446,9 @@ void MixerColumnComponent::toggleSoloed() {
     undoManager_->captureBeforeState(*graph_);
     // Never strip->setSoloed() directly -- the engine's soloed-strip count would go stale (root
     // CLAUDE.md / Source/CLAUDE.md).
-    audioEngine_->setChannelStripSoloed(nodeId_, !strip->isSoloed());
+    const bool soloed = !strip->isSoloed();
+    audioEngine_->setChannelStripSoloed(nodeId_, soloed);
+    setLinkedSoloed(soloed); // the strips linked with this one follow, inside the same undo step
     undoManager_->pushSnapshotFromCapture(*graph_);
     refreshMuteSoloAccessibility(dynamic_cast<ModuleBase*>(n->getProcessor()), strip);
     repaint();
@@ -791,6 +800,7 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
     snapshot.name = header_.getDisplayName();
     snapshot.sourcesBadge = header_.getSources().isNotEmpty();
     snapshot.receivesCount = header_.getReceivesCount();
+    snapshot.linked = header_.isLinkChipShown();
     snapshot.eqUuid = eqNodeUuid_;
     snapshot.eqDim = eqThumbnail_.getDimAmount();
     return snapshot;
@@ -818,7 +828,7 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
         insertList_.startLookGlide(before.insertLooks, !restored);
     if (!sendsPlayed)
         sendList_.startLookGlide(before.sendLooks, !restored);
-    header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount);
+    header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount, before.linked);
     if (!restored)
         return;
     header_.forceNameGlideForTest(MixerRowsMotion::lookGlideForced());
@@ -884,6 +894,48 @@ void MixerColumnComponent::refreshSwitchedOffPlugins(bool force, bool snap) {
     const auto plugins = synth::switchedOffPluginsFeeding(*graph_, nodeId_);
     pluginOffUuid_ = plugins.empty() ? juce::String() : plugins.front().nodeUuid;
     header_.setPluginsOff(synth::titlesOf(plugins), snap);
+}
+
+// ---- Channel link (docs/mixer/channel-link.md): finding the strips linked with this one, and making Mute and Solo
+// follow. The faders follow inside MixerFader (a gesture's peers). ----
+
+std::vector<juce::AudioProcessorGraph::Node*> MixerColumnComponent::linkedPeerNodes() {
+    std::vector<juce::AudioProcessorGraph::Node*> out;
+    if (!linkGroupProvider || graph_ == nullptr)
+        return out;
+    for (const auto& uuid : linkGroupProvider()) {
+        if (uuid == uuid_)
+            continue;
+        auto* node = uuidLookup_.find(*graph_, uuid);
+        if (node != nullptr && dynamic_cast<ChannelStripModule*>(node->getProcessor()) != nullptr)
+            out.push_back(node);
+    }
+    return out;
+}
+
+std::vector<juce::AudioParameterFloat*> MixerColumnComponent::linkedPeerGains() {
+    std::vector<juce::AudioParameterFloat*> out;
+    for (auto* node : linkedPeerNodes())
+        for (auto* param : node->getProcessor()->getParameters())
+            if (auto* gain = dynamic_cast<juce::AudioParameterFloat*>(param);
+                gain != nullptr && gain->paramID == "gain")
+                out.push_back(gain);
+    return out;
+}
+
+// Mute and Solo set the linked strips to the state this one just took (never flip each: strips that were already
+// apart end up together). The caller holds the undo bracket, so the whole press is one step.
+void MixerColumnComponent::setLinkedMuted(bool muted) {
+    for (auto* node : linkedPeerNodes())
+        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
+            module->setMuted(muted);
+}
+
+void MixerColumnComponent::setLinkedSoloed(bool soloed) {
+    if (audioEngine_ == nullptr)
+        return;
+    for (auto* node : linkedPeerNodes())
+        audioEngine_->setChannelStripSoloed(node->nodeID, soloed);
 }
 
 } // namespace synth::ui
