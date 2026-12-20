@@ -1,26 +1,32 @@
 # Reverse and Normalize in an audio clip's menu and on the keys.
 #
-# What a user does: opens a project with one 4-beat audio clip, right-clicks it (the menu lists Reverse and Normalize
+# What a user does: opens a project with one 4-beat audio clip (a quiet decaying noise burst, loud at its start and fading out), right-clicks it (the menu lists Reverse and Normalize
 # below Relink audio, each with its key), picks nothing yet and closes the menu, then presses Shift+Opt+R: the waveform
 # fades into its backwards shape in place and the clip now points at a "-reversed" copy. Shift+Opt+N sets the clip gain so
 # the loudest peak reaches -1 dBFS (the waveform grows, no new file). Cmd+Z undoes each in one step and the old waveform
 # fades back. The probes: `clipAudio` reads `name:assetRef,...`, `clipMix` reads `name:fadeIn=,fadeOut=,gainDb=`.
 # Checks: 1 the menu, 2 Reverse, 3 Normalize, 4 Undo.
+motion: true
 record: true
 save_project: fro2755 reverse normalize
 pop_check: {ignore: [statusBarStrip]}
 steps:
-  - copyFixture: {name: stretch-from-original.agsproj}
-  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - copyFixture: {name: reverse-hit.agsproj}
+  - openProject: {path: "${SCRATCH}/reverse-hit.agsproj"}
   - wait: {}
-  - key: {keys: cmd+j}
+  - key: {keys: cmd+j, instant: "set-up: opening the panel"}
   - wait: {}
-  - click: {id: Show Timeline in the main area}
+  - click: {id: Show Timeline in the main area, instant: "set-up: showing the panel"}
   - wait: {}
   - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
-  - click: {id: timelineClipLaneArea, x: 50, y: 40}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, instant: "selecting the clip is set-up"}
   - wait: {settleMs: 300}
-  - click: {id: timelineClipLaneArea, x: 50, y: 40, button: right}
+  - key: {keys: z, instant: "the view jumps to the clip; this is set-up, not the proof"}
+  - key: {keys: "cmd+shift+=", instant: "view zoom set-up, not the proof"}
+  - key: {keys: "cmd+shift+=", instant: "view zoom set-up, not the proof"}
+  - key: {keys: "cmd+shift+=", instant: "view zoom set-up, not the proof"}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 300, y: 60, button: right}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: clip-menu-lists-reverse-and-normalize}
   - key: {keys: escape, instant: "closing a menu"}
@@ -29,13 +35,21 @@ steps:
   - expect: {id: timelineClipPitches, contains: {clipAudio: "-reversed.wav"}, within_ms: 10000}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: reversed-waveform}
-  - glide: {name: normalize-grows, frames: 16, do: {key: {keys: "shift+alt+n"}}}
+  - click: {id: timelineClipLaneArea, x: 300, y: 60, instant: "puts the key focus back on the clip lane"}
+  - wait: {settleMs: 300}
+  - slow_motion: {factor: 4}
+  - glide: {name: normalize-grows, frames: 50, do: {key: {keys: "shift+alt+n"}}}
+  - slow_motion: {factor: 1}
   - wait: {settleMs: 600}
   - expect: {id: timelineClipPitches, contains: {clipMix: "gainDb="}, within_ms: 3000}
   - mark: {check: 3, name: normalized-waveform}
+  - click: {id: timelineClipLaneArea, x: 300, y: 60, instant: "puts the key focus back on the clip lane"}
+  - wait: {settleMs: 300}
   - glide: {name: undo-normalize, frames: 16, do: {key: {keys: "cmd+z"}}}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=0.000,fadeOut=0.000,gainDb=0.0", within_ms: 3000}
   - wait: {settleMs: 600}
+  - click: {id: timelineClipLaneArea, x: 300, y: 60, instant: "puts the key focus back on the clip lane"}
+  - wait: {settleMs: 300}
   - glide: {name: undo-reverse, frames: 16, do: {key: {keys: "cmd+z"}}}
   - wait: {settleMs: 600}
   - mark: {check: 4, name: undone}
