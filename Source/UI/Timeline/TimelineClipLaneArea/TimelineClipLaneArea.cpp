@@ -26,6 +26,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "WaveformSampleCache.h"
@@ -67,6 +68,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , clipGlide_(std::make_unique<KeyedRectTween>(*this))
     , enterExit_(std::make_unique<ClipLaneEnterExit>(*this))
     , clipColours_(std::make_unique<ClipColourGlide>(*this))
+    , process_(std::make_unique<ClipProcess>(*this))
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
     limitHint_ = std::make_unique<SectionLimitHint>(*this);
@@ -153,6 +155,8 @@ void TimelineClipLaneArea::refreshFromDoc() {
     assetExistsCache_.clear();
     sampleCache_->clear();
     glideRestoredClips();
+    if (doc_ != nullptr)
+        process_->sync();
     repaint();
 }
 
@@ -575,9 +579,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            juce::Graphics::ScopedSaveState gainState(g); // the waveform is as tall as the clip's gain makes it
-            handles_->applyWaveformGain(g, clip, rect);
-            paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
             paintMissingAssetPlaceholder(g, clip, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {

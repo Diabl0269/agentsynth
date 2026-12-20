@@ -456,6 +456,10 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
+    if (actionId == "timelineClipReverse")
+        return "Reverse Selected Audio Clips";
+    if (actionId == "timelineClipNormalize")
+        return "Normalize Selected Audio Clips";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
     return {};

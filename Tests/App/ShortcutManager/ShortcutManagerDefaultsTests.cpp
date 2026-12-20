@@ -184,6 +184,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
+        "timelineClipReverse",
+        "timelineClipNormalize",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
         // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneUp",
