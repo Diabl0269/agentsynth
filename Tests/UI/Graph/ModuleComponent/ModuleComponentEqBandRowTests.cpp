@@ -130,7 +130,7 @@ TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreSho
     strip->getChip(0)->onClick(); // band 1 selected: band 2's knobs are not shown
     auto anchor = card.getModTargetKnobAnchor(freqChannel);
     ASSERT_TRUE(anchor.has_value());
-    const auto chip = strip->getChip(1)->getBounds().toFloat().translated(strip->getPosition().toFloat());
+    const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
     EXPECT_NEAR(anchor->x, chip.getRight(), 2.0f) << "on the chip's right edge";
     EXPECT_NEAR(anchor->y, chip.getY(), 2.0f) << "on the chip's top edge";
 
