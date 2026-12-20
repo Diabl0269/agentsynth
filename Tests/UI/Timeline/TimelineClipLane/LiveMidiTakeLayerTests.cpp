@@ -15,6 +15,13 @@ synth::TakeClip takeOn(synth::TrackId track, double heldLength) {
     return synth::takeClip(track, take.notes, 1.0 / 32.0);
 }
 
+// The take as the recorder's preview makes it with the playhead at `playhead`.
+synth::TakeClip takeAt(synth::TrackId track, double playhead) {
+    auto take = takeOn(track, std::max(playhead - 2.0, 0.05));
+    take.liveEnd = playhead;
+    return take;
+}
+
 juce::Image paintSoftware(juce::Component& c) {
     juce::Image image(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
     juce::Graphics g(image);
@@ -66,6 +73,37 @@ TEST(LiveMidiTakeLayerTest, AHeldNoteGrowingRepaintsOnlyTheSliverItGrewBy) {
 
     layer.show({takeOn(track, 0.6)});
     EXPECT_EQ(layer.getRepaintCountForTest(), repaintsBefore + 1) << "an unchanged take repaints nothing";
+}
+
+// The box's right edge is the playhead, not the next whole beat: it moves with every frame and repaints the strip it
+// grew by.
+TEST(LiveMidiTakeLayerTest, TheBoxEdgeFollowsThePlayheadAndRepaintsOnlyWhatItGrewBy) {
+    ClipLaneFixture f;
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Keys");
+    auto& layer = f.lane.getLiveMidiTakes();
+    layer.show({takeAt(track, 2.3)});
+    const auto row = f.lane.getRowLayout();
+    const auto boxAt = [&](double end) {
+        return TimelineClipLaneArea::computeClipRect(f.state, row, 0, 1.0, end - 1.0);
+    };
+    EXPECT_EQ(layer.getTakes()[0].liveEnd, 2.3);
+    const int before = layer.getRepaintCountForTest();
+
+    layer.show({takeAt(track, 2.4)}); // 0.1 beat = 4 px; still inside the whole beat the old box rounded up to
+    ASSERT_EQ(layer.getRepaintCountForTest(), before + 1) << "the edge moved without waiting for a beat line";
+    const auto dirty = layer.getLastDirtyForTest();
+    EXPECT_EQ(dirty.getRight() - 1, boxAt(2.4).getRight()) << "the repaint reaches the new edge";
+    EXPECT_LE(dirty.getWidth(), 4 + 4 + 2) << "only the strip it grew by, not the 60 px body";
+    EXPECT_GE(dirty.getX(), boxAt(2.3).getRight() - 5);
+
+    // Drawn: pixels up to the new edge, none past it.
+    const auto image = paintSoftware(layer);
+    const auto edge = boxAt(2.4);
+    EXPECT_GT(litPixelsInColumn(image, edge.getRight() - 1, edge.getY(), edge.getBottom()), 0);
+    EXPECT_EQ(litPixelsInColumn(image, edge.getRight() + 3, edge.getY(), edge.getBottom()), 0);
+
+    layer.show({takeAt(track, 3.9)});
+    EXPECT_GE(layer.getLastDirtyForTest().getRight(), boxAt(3.9).getRight()) << "a long jump repaints what it covered";
 }
 
 TEST(LiveMidiTakeLayerTest, ClearAtCommitRepaintsTheBodyAndDrawsNothing) {

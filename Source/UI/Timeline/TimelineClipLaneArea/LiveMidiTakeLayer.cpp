@@ -22,6 +22,8 @@ namespace {
 
 // A note line is drawn 1.2 px thick; its repaint area covers the anti-aliased edge and the rounded end.
 constexpr int kNoteMargin = 2;
+// The box's rounded outline sits inside its right edge; a growing box repaints this much of the old edge too.
+constexpr int kBodyMargin = 4;
 
 // The row a take's track is drawn in, or -1 when it has none (deleted mid-take, folded away).
 int rowOf(const synth::TimelineDoc& doc, const TimelineRowLayout& layout, synth::TrackId track) {
@@ -30,6 +32,17 @@ int rowOf(const synth::TimelineDoc& doc, const TimelineRowLayout& layout, synth:
         if (tracks[(size_t)i].id == track)
             return layout.trackRowHeight(i) > 0 ? i : -1;
     return -1;
+}
+
+// Where the take's box ends: the playhead, so it grows smoothly like the held note line (never short of a note's end,
+// which is further on after a loop wrap). A clip with no playhead (liveEnd 0) ends at its own length.
+double bodyEnd(const synth::TakeClip& take) {
+    if (take.liveEnd <= 0.0)
+        return take.start + take.length;
+    double end = take.liveEnd;
+    for (const auto& n : take.notes)
+        end = std::max(end, n.startBeat + n.lengthBeats);
+    return end;
 }
 
 synth::Clip asClip(const synth::TakeClip& take) {
@@ -203,7 +216,8 @@ std::vector<LiveMidiTakeLayer::Shape> LiveMidiTakeLayer::shapesFor(const std::ve
         Shape shape;
         const int row = rowOf(*doc, layout, take.track);
         if (row >= 0) {
-            shape.body = TimelineClipLaneArea::computeClipRect(lane_.viewState_, layout, row, take.start, take.length);
+            shape.body = TimelineClipLaneArea::computeClipRect(lane_.viewState_, layout, row, take.start,
+                                                               bodyEnd(take) - take.start);
             const auto& track = doc->getTracks()[(size_t)row];
             const auto kitRows = lane_.noteRowsFor(track, asClip(take));
             const int rowHeight = shape.body.getHeight();
@@ -235,9 +249,9 @@ std::vector<LiveMidiTakeLayer::Shape> LiveMidiTakeLayer::shapesFor(const std::ve
     return shapes;
 }
 
-// The dirty area is per shape: a body that moved (the first note of a take, a note crossing a whole beat) repaints the
-// old and new body; otherwise each note whose area changed repaints its old and new area, so a held note costs the
-// sliver it grew by. A take that came or went repaints its whole body.
+// The dirty area is per shape: a body that moved otherwise (the first note of a take) repaints the old and new body;
+// otherwise each note whose area changed repaints its old and new area, so a held note costs the sliver it grew by. A
+// take that came or went repaints its whole body.
 void LiveMidiTakeLayer::show(std::vector<synth::TakeClip> takes) {
     followLaneBounds();
     auto next = shapesFor(takes);
@@ -250,7 +264,13 @@ void LiveMidiTakeLayer::show(std::vector<synth::TakeClip> takes) {
         const Shape* before = i < shapes_.size() ? &shapes_[i] : nullptr;
         const Shape* after = i < next.size() ? &next[i] : nullptr;
         const bool sameTake = before != nullptr && after != nullptr && takes_[i].track == takes[i].track;
-        if (!sameTake || before->body != after->body) {
+        // The box's right edge follows the playhead: only the strip it grew by repaints, not the whole body.
+        const bool grewRight =
+            sameTake && before->body.getX() == after->body.getX() && before->body.getY() == after->body.getY() &&
+            before->body.getHeight() == after->body.getHeight() && after->body.getRight() >= before->body.getRight();
+        if (grewRight && before->body != after->body)
+            add(after->body.withLeft(before->body.getRight() - kBodyMargin).expanded(1, 0));
+        else if (!sameTake || before->body != after->body) {
             add(before != nullptr ? before->body : juce::Rectangle<int>());
             add(after != nullptr ? after->body : juce::Rectangle<int>());
             continue;

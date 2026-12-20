@@ -162,8 +162,10 @@ std::vector<TakeClip> MidiRecorder::livePreview() const {
         std::copy_if(events.begin(), events.end(), std::back_inserter(own),
                      [t](const MidiTakeEvent& e) { return e.target == t; });
         auto notes = pairNotes(own, take_->now(), kMinNoteLengthBeats);
-        if (!notes.empty())
-            clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
+        if (notes.empty())
+            continue;
+        clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
+        clips.back().liveEnd = take_->now().beat; // the preview's box follows the playhead; the commit rounds up
     }
     return clips;
 }

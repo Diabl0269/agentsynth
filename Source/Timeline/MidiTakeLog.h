@@ -34,6 +34,7 @@ struct TakeClip {
     double start = 0.0;
     double length = 0.0;
     std::vector<RecordedNote> notes;
+    double liveEnd = 0.0; // a live preview only: where the take is now (its playhead), 0 for a committed clip
 };
 
 /** Where a take is now: a beat and the loop pass it is in. */
