@@ -136,6 +136,44 @@ TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwenty
     }
 }
 
+// Opening a chip can push its row's last chips onto the next row; no two chips ever cross on the way, on any frame, at
+// any width.
+TEST(EQBandStripOffBand, NoTwoChipsEverOverlapWhileAPickReflowsTheRows) {
+    ParametricEQModule eq;
+    for (int b = 0; b < 9; ++b) {
+        eq.setBandFreq(b, 40.0f * std::pow(1.6f, (float)b));
+        eq.setBandEnabled(b, true);
+    }
+    EQCurveComponent curve(eq);
+    curve.setBounds(0, 0, 480, 200);
+    curve.timerCallback();
+    synth::ui::EQBandStrip strip(curve);
+    strip.forceAnimateForTest(true);
+    for (int width = 200; width <= 700; width += 9) {
+        curve.setSelectedBand(-1);
+        curve.timerCallback();
+        strip.setBounds(0, 0, width, 400);
+        strip.completeGlideForTest();
+        for (int b = 0; b < 9; ++b) {
+            curve.setSelectedBand(b);
+            curve.timerCallback();
+            for (int frame = 0; frame < 40; ++frame) {
+                strip.stepGlideForTest(10.0);
+                const auto bands = strip.getChipBands();
+                for (size_t i = 0; i < bands.size(); ++i)
+                    for (size_t j = i + 1; j < bands.size(); ++j)
+                        ASSERT_FALSE(
+                            strip.getChip(bands[i])->getBounds().intersects(strip.getChip(bands[j])->getBounds()))
+                            << "width " << width << ", picking band " << b + 1 << ", frame " << frame << ": band "
+                            << bands[i] + 1 << " crosses band " << bands[j] + 1 << " ("
+                            << strip.getChip(bands[i])->getBounds().toString() << " / "
+                            << strip.getChip(bands[j])->getBounds().toString() << ")";
+            }
+            strip.completeGlideForTest();
+        }
+    }
+}
+
 // A band whose cable lands on its chip: the strip marks that chip, and the chip cuts a card-coloured gap in its outline
 // around the dot, closed, open or off.
 TEST(EQBandStripOffBand, ABadgedChipCutsAGapInItsOutlineAroundTheDot) {

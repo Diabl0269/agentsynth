@@ -15,6 +15,7 @@ class EQChipIconButton : public midilearn::RightClickSafeButton<juce::Button> {
 public:
     explicit EQChipIconButton(const juce::String& name);
     void paintButton(juce::Graphics& g, bool over, bool down) override;
+    bool keyPressed(const juce::KeyPress& key) override;
     /** Asked at hover time, so a tooltip that names a key follows a rebind. */
     std::function<juce::String()> liveTooltip;
     juce::String getTooltip() override;
@@ -88,6 +89,8 @@ public:
     void paintButton(juce::Graphics& g, bool over, bool down) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
+    /** The next key that reaches this chip goes on to its parents untouched (one a hosted button does not use). */
+    void passNextKeyOn() noexcept { passKeyOn_ = true; }
     bool keyStateChanged(bool isKeyDown) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
@@ -121,6 +124,8 @@ private:
     juce::Rectangle<float> bodyArea() const;
     juce::Point<int> pressAt_;
     bool pressedByPointer_ = false;
+    bool pressedByReturn_ = false;
+    bool passKeyOn_ = false;
     juce::Component* power_ = nullptr;
     juce::Component* solo_ = nullptr;
 };

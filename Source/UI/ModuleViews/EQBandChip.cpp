@@ -5,8 +5,10 @@
 #include "EQBandKinds.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -37,6 +39,17 @@ EQChipIconButton::EQChipIconButton(const juce::String& name)
     : RightClickSafeButton<juce::Button>(name) {
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+// Option+arrows step on from here like from any control. The chip under it would hand them to the curve, where
+// Option+arrows move the band's dot, so the chip is told to let this one pass on to the card or window above it.
+bool EQChipIconButton::keyPressed(const juce::KeyPress& key) {
+    if (synth::ui::optionStepDirection(key, this) != 0) {
+        if (auto* chip = dynamic_cast<EQBandChip*>(getParentComponent()))
+            chip->passNextKeyOn();
+        return false;
+    }
+    return RightClickSafeButton<juce::Button>::keyPressed(key);
 }
 
 // A set tooltip (which a MIDI mapping extends) wins over the live one.
@@ -306,10 +319,13 @@ void EQBandChip::mouseDoubleClick(const juce::MouseEvent& e) {
 juce::String EQBandChip::getTooltip() { return liveTooltip ? liveTooltip() : juce::Button::getTooltip(); }
 
 // Every press (a click, Space, the screen reader's press) lands here; onClick is never set on a chip, so a press does
-// one thing: an Alt-click switches the band, a click on an open chip's glyph opens the type menu, anything else
-// selects.
+// one thing: Return on a band's chip is the curve's Return (on/off), an Alt-click switches the band, a click on an open
+// chip's glyph opens the type menu, anything else selects.
 void EQBandChip::clicked(const juce::ModifierKeys& mods) {
-    if (band_ >= 0 && mods.isAltDown() && onAltClick)
+    const bool byReturn = std::exchange(pressedByReturn_, false);
+    if (band_ >= 0 && byReturn && onOtherKey)
+        onOtherKey(juce::KeyPress(juce::KeyPress::returnKey));
+    else if (band_ >= 0 && mods.isAltDown() && onAltClick)
         onAltClick();
     else if (band_ >= 0 && pressedByPointer_ && getToggleState() && openness() >= 1.0f && onGlyphClick &&
              typeSegment().contains(pressAt_.toFloat()))
@@ -319,9 +335,12 @@ void EQBandChip::clicked(const juce::ModifierKeys& mods) {
     pressedByPointer_ = false;
 }
 
-// Left/Right walk the chips; Up/Down are the strip's ArrowKeyNavigation. Return on a band's chip is the curve's
-// (on/off), on the + chip it presses; Space presses.
+// Left/Right walk the chips; Up/Down are the strip's ArrowKeyNavigation. Return is a click like any button's, so
+// whatever watches the click sees it; clicked() turns it into the curve's Return (on/off) on a band's chip. Space
+// presses.
 bool EQBandChip::keyPressed(const juce::KeyPress& key) {
+    if (std::exchange(passKeyOn_, false))
+        return false;
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey) {
         if (onArrow)
             onArrow(key == juce::KeyPress::rightKey);
@@ -334,9 +353,12 @@ bool EQBandChip::keyPressed(const juce::KeyPress& key) {
             onDelete();
         return true;
     }
-    if (key == juce::KeyPress::returnKey && band_ < 0) {
-        if (onPress)
-            onPress();
+    if (key == juce::KeyPress::returnKey && key.getModifiers().withoutMouseButtons() == juce::ModifierKeys()) {
+        // At once, not Button::triggerClick's posted click, so the key's effect is there when the key returns.
+        pressedByReturn_ = true;
+        clicked(juce::ModifierKeys());
+        if (onClick)
+            onClick();
         return true;
     }
     if (onOtherKey && onOtherKey(key))

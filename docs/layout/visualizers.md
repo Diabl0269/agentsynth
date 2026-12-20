@@ -98,8 +98,11 @@ A new chip grows out of its own middle at the end of the row; a chip whose band 
 come a thin divider, a power icon and a headphones icon, both 12 px and centred optically on the chip's midline with
 the number and glyph (their weight sits low, so they are drawn 0.6 px above their box's centre). Hovering or pressing one
 thickens its stroke; nothing is filled behind it, so no disc or ring appears. Selecting another band closes the old chip and opens the new one in the strip's one glide (the chips between
-glide to their new places, across rows if the row re-wraps; `openness()` follows the drawn width, so the icons fade
-with the edge). The strip owns one power and one headphones button (`EQChipIconButton`, `getPowerButton` /
+slide along the row; when the pick re-wraps the rows, every chip that changes place grows in at its new place from
+that place's right edge instead, so no chip ever crosses another, guard `NoTwoChipsEverOverlapWhileAPickReflowsTheRows`;
+`openness()` follows the drawn width, so the icons fade with the edge). Option+arrows on the power or headphones
+button step on to the next control (the chip lets them pass instead of handing them to the curve, where they move the
+dot), and Return on a chip is a click, so it reaches the chip's click path like any button's. The strip owns one power and one headphones button (`EQChipIconButton`, `getPowerButton` /
 `getSoloButton`), hosted by whichever chip is selected, so the card binds MIDI Learn of the band's On parameter to the
 same button however the selection moves. Power switches the band off and keeps it (`EQCurveComponent::toggleBandOn`),
 headphones solo it (lit in `trackSoloOn`, no ring); both are Tab stops after their chip. The open chip is three click targets:

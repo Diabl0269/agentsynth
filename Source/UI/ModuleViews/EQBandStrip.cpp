@@ -115,12 +115,21 @@ void EQBandStrip::stepChipFocus(int fromKey, bool right) {
 // A key a focused chip does not own acts on the chip's band exactly as it does from the curve (Alt+arrows, width, S, T,
 // Cmd+D, +, held glides, ...): the chip and its dot are the same band. A selection that already holds the band (several
 // selected) is kept; otherwise the band becomes the selection. When the key moved the selection to another band (a
-// digit, Shift+arrows, a duplicate), focus follows it to that band's chip.
+// digit, Shift+arrows, a duplicate), focus follows it to that band's chip. A key the curve does not use (Option+Down
+// stepping on to the next control) puts the selection back, so passing over a chip never opens it.
 bool EQBandStrip::forwardKeyToCurve(int band, const juce::KeyPress& key) {
     const auto selected = curve_.getSelectedBands();
-    if (std::find(selected.begin(), selected.end(), band) == selected.end())
+    const int cursor = curve_.getSelectedBand();
+    const bool picked = std::find(selected.begin(), selected.end(), band) == selected.end();
+    if (picked)
         curve_.setSelectedBand(band);
     const bool used = curve_.keyPressed(key);
+    if (!used && picked) {
+        if (selected.size() > 1)
+            curve_.setSelection(selected, cursor, cursor);
+        else
+            curve_.setSelectedBand(cursor);
+    }
     const int now = curve_.getSelectedBand();
     if (used && now >= 0 && now != band)
         if (auto* chip = chipForKey(now))
@@ -375,10 +384,8 @@ void EQBandStrip::refresh() {
             chip->onHover = [this, b](bool over) { curve_.setChipHoveredBand(over ? b : -1); };
             chip->liveTooltip = [this, b] {
                 const auto& now = curve_.getBands()[(size_t)b];
-                const bool open = curve_.getSelectedBand() == b;
                 return describeEqBand(b, eqBandTypeName(now.type), now.enabled, now.freqHz, now.gainDb, now.q) +
-                       (open ? ". Click its curve glyph for the type; " : ". Press to select; ") +
-                       "Alt-click to switch " + (now.enabled ? "off" : "on") + "; double-click to delete";
+                       ". Alt-click: " + (now.enabled ? "off" : "on") + ", double-click: delete";
             };
             addAndMakeVisible(*chip);
         }
@@ -424,6 +431,10 @@ void EQBandStrip::pruneLeaving() {
 // chip grows out of its own middle.
 void EQBandStrip::placeChips(bool animate) {
     const auto places = layoutFor(getWidth() > 0 ? getWidth() : 1000);
+    const bool reflow = std::any_of(places.begin(), places.end(), [this](const Place& place) {
+        const auto old = resting_.find(place.key);
+        return old != resting_.end() && old->second.getY() != place.bounds.getY();
+    });
     for (const auto& place : places) {
         auto* chip = chipForKey(place.key);
         if (chip == nullptr)
@@ -436,6 +447,13 @@ void EQBandStrip::placeChips(bool animate) {
                 glide_->at(place.key).retarget(
                     place.key, juce::Rectangle<float>(centre.x, target.getY(), 0.0f, target.getHeight()), target);
             }
+        } else if (animate && reflow && oldRest != resting_.end() &&
+                   oldRest->second.getPosition() != place.bounds.getPosition()) {
+            // A pick that moves a chip to another row: every chip that changes place grows in at its new place from
+            // that place's right edge, and the rest only change width. Places never overlap and widths change
+            // linearly, so no chip crosses another on any frame (gliding, a wrapping chip would cross both rows).
+            glide_->at(place.key).retarget(
+                place.key, juce::Rectangle<float>(target.getRight(), target.getY(), 0.0f, target.getHeight()), target);
         } else if (animate && oldRest != resting_.end() && oldRest->second != place.bounds) {
             glide_->at(place.key).retarget(place.key, glide_->drawnAt(place.key, oldRest->second.toFloat()), target);
         } else if (!animate) {
