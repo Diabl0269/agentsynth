@@ -51,6 +51,9 @@ adds a case there, and asserts the macro border holds until the card moves and l
   cables, and on the way back the cables first, then the card (the cables are diffed after the Scope closes,
   [cables after their card](animation.md#motion-rules)). The registry of such
   entry points is `structuralEdits()` in `Tests/UI/Layout/UndoGlideSurfacesTests.cpp`; a new structural click adds a row.
+- **A mute fades forward too.** A forward mute edit (a track's, a folder's or a clip's M, or a solo elsewhere) fades
+  every surface that colours by mute on the same 160 ms tween its undo uses: one rule decides what is drawn muted and
+  `noteTrackColour` eases any change of it ([muted looks](../timeline/tracks.md#muted-looks)).
 - **Edit Layout controls.** While the on-card layout editor is open, the card an undo or redo rebuilds gives the
   editor's controls the same treatment: `CardLayoutOnCardEditor` remembers each cell's rect before the re-sync and
   glides every control whose rect changed from there to the restored place (`startGlide`, 160 ms `easeOutCubic`, the

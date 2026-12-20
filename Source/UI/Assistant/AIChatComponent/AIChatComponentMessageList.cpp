@@ -25,6 +25,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TrackColour.h"
 #include <thread>
 
@@ -850,7 +851,8 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
         const auto& tracks = doc->getTracks();
         for (int row = 0; row < (int)tracks.size(); ++row)
             if (const auto& track = tracks[(size_t)row]; track.name == name)
-                return synth::ui::resolveTrackColour(track.colourArgb, row, track.muted);
+                return synth::ui::drawnTrackColour(
+                    track, row, synth::ui::DrawnMuteStates::read(*doc, nullptr).trackMuted(track.id));
         return std::nullopt;
     };
     // The session is held by the message, not the card, so the closures hold it too and read the open project each

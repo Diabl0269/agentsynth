@@ -444,7 +444,7 @@ void TimelineAutomationLanes::refreshModulatorAmounts(int visibleTop, int visibl
     const auto unassigned = unassignedColour();
     const double beat = std::max(0.0, lastReadoutBeat_);
     for (auto& [laneId, entry] : modulators_) {
-        const auto colour = laneColourFor(*doc_, laneId, unassigned);
+        const auto colour = laneColourFor(*doc_, laneId, unassigned, host_);
         for (size_t i = 0; i < entry.rows.size(); ++i) {
             auto& row = *entry.rows[i];
             const auto b = row.getBounds();

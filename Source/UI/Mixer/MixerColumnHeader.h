@@ -59,6 +59,8 @@ public:
     /** An unset (default-constructed, alpha 0) colour shows no dot -- Master and Direct have no colour of their own
      *  and show their kind mark in its place instead (docs/mixer/panel.md#what-the-mixer-shows). */
     void setColour(juce::Colour colour, bool restored = false);
+    /** Dims the dot and stripe while the column's M is lit or ringed; the change eases. */
+    void setMuteDimmed(bool dimmed);
 
     /** What a header with no colour shows in the dot's place: a speaker on Master, a cable on Direct. A painted label
      *  in text grey, not a button: no click, no Tab stop; the column's own name already says what it is. */
@@ -430,6 +432,8 @@ private:
     bool kindMarkShown() const noexcept { return kindMark_ != KindMark::None && colour_.getAlpha() == 0; }
 
     juce::Colour colour_; // alpha 0 by default -- see setColour()
+    bool muteDimmed_ = false;
+    juce::Colour shownColour() const;
     KindMark kindMark_ = KindMark::None;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     juce::String name_;

@@ -21,6 +21,8 @@ constexpr double kQuietMs = 100.0;
 // lets it rest).
 constexpr double kQuietGiveUpMs = 500.0;
 constexpr int kFewPixels = 4;
+// The share of the changed pixels that switching colour in one frame, with none between, makes a pop.
+constexpr double kJumpShare = 0.8;
 
 bool pixelsDiffer(juce::Colour a, juce::Colour b, int tolerance) {
     return std::abs((int)a.getRed() - (int)b.getRed()) > tolerance ||
@@ -66,10 +68,24 @@ PopVerdict classifyPop(const juce::Image& before, const std::vector<juce::Image>
 
     const int shownAt = std::min(kFewPixels, verdict.regionPixels / 2);
     const int closeEnough = std::max(kFewPixels, verdict.regionPixels / 100);
+    // Per pixel of the change: the first frame that no longer shows the old colour, and whether any frame showed a
+    // colour between the old and the new one. A colour fade passes through such colours; a colour that switches in one
+    // frame (a dimmed track, a swapped accent) never does, however the pixels around it move.
+    std::vector<int> leftAt(region.size(), -1);
+    std::vector<bool> passedThrough(region.size(), false);
     for (int i = 0; i < (int)frames.size(); ++i) {
         if (!sameSize(frames[(size_t)i], final))
             continue;
         const juce::Image::BitmapData shown(frames[(size_t)i], juce::Image::BitmapData::readOnly);
+        for (size_t k = 0; k < region.size(); ++k) {
+            const auto colour = shown.getPixelColour(region[k].x, region[k].y);
+            const bool isOld = !pixelsDiffer(colour, was.getPixelColour(region[k].x, region[k].y), tolerance);
+            const bool isNew = !pixelsDiffer(colour, now.getPixelColour(region[k].x, region[k].y), tolerance);
+            if (!isOld && leftAt[k] < 0)
+                leftAt[k] = i;
+            if (!isOld && !isNew)
+                passedThrough[k] = true;
+        }
         if (countDiffering(shown, was, region, tolerance) <= shownAt)
             continue; // still the old picture
         const int stillWrong = countDiffering(shown, now, region, tolerance);
@@ -80,6 +96,14 @@ PopVerdict classifyPop(const juce::Image& before, const std::vector<juce::Image>
         if (stillWrong > closeEnough)
             ++verdict.intermediateFrames;
     }
+    // Most of the change jumped from the old colour to the new one in one frame, with no colour between, whatever else
+    // moved in other frames.
+    std::vector<int> jumpedIn(frames.size(), 0);
+    for (size_t k = 0; k < region.size(); ++k)
+        if (leftAt[k] >= 0 && !passedThrough[k])
+            ++jumpedIn[(size_t)leftAt[k]];
+    const int mostJumpedTogether = jumpedIn.empty() ? 0 : *std::max_element(jumpedIn.begin(), jumpedIn.end());
+    verdict.pop = verdict.pop || mostJumpedTogether >= (int)(kJumpShare * verdict.regionPixels);
     verdict.pop = verdict.pop || verdict.firstFrame < 0; // a change in a paint no frame caught
     return verdict;
 }

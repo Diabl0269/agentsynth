@@ -5,6 +5,7 @@
 #include "UI/Timeline/TimelineViewState.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -12,6 +13,8 @@
 // The two parts of a track's take lanes (docs/timeline/take-comping.md): a cell in the header column and a row in the
 // lanes region. TimelineTakeLanes owns both and keeps them in step with the document.
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 /** A header-column cell: the "N takes" strip under a track (a chevron that folds its lanes out), or one take lane's
  *  name. Focusable for the keyboard; Enter and Space press it. */
@@ -22,12 +25,16 @@ public:
     enum class Kind { Summary, Lane };
 
     explicit TakeHeader(Kind kind);
+    ~TakeHeader() override;
 
     /** `openness` is the fold's, 0 to 1 (the chevron turns with it). `playing` marks a lane that the comp plays
      *  somewhere. */
     void setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                     juce::Colour trackColour, float openness, bool playing);
     void setOpenness(float openness);
+    /** The track colour as drawn now: it eases on a mute (DrawnMuted.h). */
+    juce::Colour drawnColour() const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     std::function<void()> onPress;        // click, Enter or Space
     std::function<void(int)> onMoveFocus; // Up / Down: -1 or +1
 
@@ -41,6 +48,7 @@ private:
     Kind kind_;
     juce::String label_;
     juce::Colour colour_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_;
     float openness_ = 0.0f;
     bool playing_ = false;
 };
@@ -59,9 +67,13 @@ class TakeBody
     , public juce::SettableTooltipClient {
 public:
     TakeBody(TimelineViewState& view, std::function<double()> beatsPerBar, std::function<double()> secondsPerBeat);
+    ~TakeBody() override;
 
     void setModel(TakeLaneModel model, const juce::String& title);
     const TakeLaneModel& getModel() const noexcept { return model_; }
+    /** The model's colour as drawn now: it eases on a mute (DrawnMuted.h). */
+    juce::Colour drawnColour() const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** (beat range, then repaint) the swipe in progress, for tests and the keyboard preview. */
     std::optional<std::pair<double, double>> pendingRange() const noexcept { return pending_; }
 
@@ -91,6 +103,7 @@ private:
     std::function<double()> beatsPerBar_;
     std::function<double()> secondsPerBeat_;
     TakeLaneModel model_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_;
     std::optional<std::pair<double, double>> pending_;
     double anchor_ = 0.0;
     bool dragging_ = false;

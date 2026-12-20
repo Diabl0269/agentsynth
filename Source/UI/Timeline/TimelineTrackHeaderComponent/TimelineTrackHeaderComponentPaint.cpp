@@ -108,9 +108,7 @@ void TimelineTrackHeaderComponent::applyThemeDerivedColours() {
     // Active-state fill for each of M/S/R, with a dark contrasting label so the button text still
     // reads once the fill turns bright orange/yellow/red — the same buttonOnColourId/bg0 pairing
     // AppLookAndFeel's own defaults use for the accent-coloured "on" state everywhere else.
-    const bool byFolder = muteButton_.getProperties().getWithDefault(mutedByFolderProperty(), false);
-    muteButton_.setColour(juce::TextButton::buttonOnColourId,
-                          byFolder ? mutedByFolderColour(colours.muteOn) : colours.muteOn);
+    muteButton_.setColour(juce::TextButton::buttonOnColourId, colours.muteOn); // the ringed M's ink too
     muteButton_.setColour(juce::TextButton::textColourOnId, colours.bg0);
     soloButton_.setColour(juce::TextButton::buttonOnColourId, colours.soloOn);
     soloButton_.setColour(juce::TextButton::textColourOnId, colours.bg0);

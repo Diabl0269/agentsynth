@@ -13,6 +13,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include <cmath>
@@ -509,7 +510,7 @@ void ModulatorRow::setTrackColour(juce::Colour colour) {
     const bool restored = colourGlide_->takeRestore(); // every sync, so a changed colour is told apart from a restore
     if (trackColour_ == colour)
         return;
-    colourGlide_->note(0, trackColour_.value_or(colour), colour, restored);
+    noteTrackColour(*colourGlide_, 0, trackColour_.value_or(colour), colour, restored);
     trackColour_ = colour;
     repaint();
 }

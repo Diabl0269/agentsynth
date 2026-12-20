@@ -4,6 +4,7 @@
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Theme/IconGlyphs.h"
+#include "UI/Timeline/TrackColour.h"
 
 namespace synth::ui {
 
@@ -176,9 +177,10 @@ void MixerColumnHeader::setColour(juce::Colour colour, bool restored) {
     // The dot's slot is always held (layoutSlots()), but a kind mark gives way to a colour, so lay out and
     // repaint. An undo or redo (`restored`) eases a colour change between two visible colours; any other
     // change lands at once.
-    const auto was = colour_;
+    const auto was = shownColour();
     colour_ = colour;
-    colourGlide_->note(0, was, colour, restored && was.getAlpha() > 0 && colour.getAlpha() > 0);
+    const auto now = shownColour();
+    colourGlide_->note(0, was, now, restored && was.getAlpha() > 0 && now.getAlpha() > 0);
     colourDot_.setColour(getDrawnColour());
     colourDotFade_.setShown(colour.getAlpha() > 0);
     resized();
@@ -192,8 +194,24 @@ void MixerColumnHeader::paintKindMark(juce::Graphics& g, juce::Rectangle<int> ar
                              area.toFloat(), ink);
 }
 
-juce::Colour MixerColumnHeader::getDrawnColour() const { return colourGlide_->drawn(0, colour_); }
+juce::Colour MixerColumnHeader::getDrawnColour() const { return colourGlide_->drawn(0, shownColour()); }
 
-void MixerColumnHeader::glideColourFrom(juce::Colour from) { colourGlide_->glideFrom(0, from, colour_); }
+void MixerColumnHeader::glideColourFrom(juce::Colour from) { colourGlide_->glideFrom(0, from, shownColour()); }
+
+// The track rows' mute treatment (TrackColour.h), so a muted channel reads as its muted track does. A mute always
+// eases (DrawnMuted.h): it is never a one-frame switch.
+juce::Colour MixerColumnHeader::shownColour() const {
+    return muteDimmed_ && colour_.getAlpha() > 0 ? synth::ui::dimmedForMute(colour_) : colour_;
+}
+
+void MixerColumnHeader::setMuteDimmed(bool dimmed) {
+    if (muteDimmed_ == dimmed)
+        return;
+    const auto was = shownColour();
+    muteDimmed_ = dimmed;
+    colourGlide_->note(0, was, shownColour(), colour_.getAlpha() > 0);
+    colourDot_.setColour(getDrawnColour());
+    repaint();
+}
 
 } // namespace synth::ui
