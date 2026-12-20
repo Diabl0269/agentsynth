@@ -185,7 +185,12 @@ enum CommandIDs {
     // The same flip for the Y axis of the focused Macros XY pad.
     toggleMacroPolarityY,
     // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
-    toggleUndoHistory
+    toggleUndoHistory,
+    // Punch in and out: switch it on or off, set its range from the loop or the selection, forget it.
+    transportTogglePunch,
+    transportPunchToLoop,
+    transportPunchToSelection,
+    transportClearPunch
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

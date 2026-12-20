@@ -22,6 +22,8 @@ struct TempoChange {
 };
 
 constexpr int kMaxTempoChanges = 64;
+/** The shortest punch range: a 1/16 beat, like the loop's shortest. */
+constexpr double kMinPunchLengthBeats = 1.0 / 16.0;
 constexpr int kMaxTempoChangeBar = 100000;
 
 /** The song's changes, ascending by bar, one per bar. Fixed size so it crosses to the audio thread without
@@ -68,8 +70,8 @@ struct TempoChangeList {
 /** True when every change is in range, on its own bar from bar 2 on, ascending, and changes something. */
 bool isValidTempoChangeList(const TempoChangeList& changes) noexcept;
 
-/** The transport state a project persists: tempo, time signature, their changes, loop and the song key. Play state and
- * position are deliberately not part of it. */
+/** The transport state a project persists: tempo, time signature, their changes, loop, punch range and the song key.
+ * Play state and position are deliberately not part of it. */
 struct TransportDoc {
     double bpm = 120.0;
     int timeSigNumerator = 4;
@@ -77,6 +79,12 @@ struct TransportDoc {
     double loopStartBeat = 0.0;
     double loopEndBeat = 4.0;
     bool loopEnabled = false;
+    /** The punch range: while `punchEnabled`, a take records only inside [punchStartBeat, punchEndBeat) and replaces
+     *  what the clips there held. The range is kept while punch is off (like the loop's locators); a range of zero
+     *  length means none is set. Message thread only: no audio thread reads it (a take freezes it at record-on). */
+    double punchStartBeat = 0.0;
+    double punchEndBeat = 0.0;
+    bool punchEnabled = false;
     /** No value = the song has no key. */
     std::optional<MusicalScale> songKey;
     /** Tempo and time-signature changes along the song; bpm and timeSig* above are what bar 1 starts with. */
@@ -86,6 +94,11 @@ struct TransportDoc {
 
     /** All-or-nothing: returns false and leaves `*this` untouched unless `v` is a fully valid document. */
     bool fromVar(const juce::var& v);
+
+    /** True when a punch range exists (kept even while punch is off). */
+    bool hasPunchRange() const noexcept { return punchEndBeat - punchStartBeat >= kMinPunchLengthBeats; }
+    /** True when a take should punch: switched on and a range exists. */
+    bool punching() const noexcept { return punchEnabled && hasPunchRange(); }
 
     bool operator==(const TransportDoc& other) const noexcept;
     bool operator!=(const TransportDoc& other) const noexcept { return !(*this == other); }

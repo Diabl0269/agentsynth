@@ -32,6 +32,14 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Set Song Key";
     if (actionId == "transportMetronomeOptions")
         return "Metronome Options";
+    if (actionId == "transportTogglePunch")
+        return "Toggle Punch In/Out";
+    if (actionId == "transportPunchToLoop")
+        return "Set Punch Range to Loop";
+    if (actionId == "transportPunchToSelection")
+        return "Set Punch Range to Selection";
+    if (actionId == "transportClearPunch")
+        return "Clear Punch Range";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";

@@ -245,6 +245,10 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportStop",
         "transportToggleLoop",
         "transportReturnToStart",
+        // Punch In/Out: only the toggle has a key; the range-setting verbs wait for the user to bind one.
+        "transportPunchToLoop",
+        "transportPunchToSelection",
+        "transportClearPunch",
         // Cursor moves and loop-locator jumps.
         "transportNudgeBackBeat",
         "transportNudgeForwardBeat",
