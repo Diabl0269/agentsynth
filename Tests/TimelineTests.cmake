@@ -46,6 +46,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelineRulerDragPastEdgeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineRulerTempoTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoMapTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoRampTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TempoChangePlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelZoomSnapScrollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelinePanel/TimelinePanelDeepZoomTests.cpp

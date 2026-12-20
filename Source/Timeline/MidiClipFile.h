@@ -9,6 +9,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 /**
  * @brief Standard MIDI File (SMF) import/export for timeline clips.
  *
@@ -107,6 +109,7 @@ public:
             double bpm = 120.0;
             int numerator = 4;
             int denominator = 4;
+            bool tempoOnly = false; // a step inside a ramp: no time signature written with it
         };
         std::vector<TempoEvent> tempoEvents;
         // Absolute beats [start, end). When set, the file is TRIMMED to it: notes wholly outside are
@@ -119,6 +122,9 @@ public:
     // (audio and automation tracks are skipped). Muted tracks, clips and notes contribute no notes,
     // matching playback; a muted track is still emitted, empty. Returns false on a non-finite or
     // non-positive bpm or time signature, a range with end <= start, or a failed stream write.
+    /** Fills the tempo, signature and tempoEvents from the song's map; a ramp becomes a tempo step every sixteenth. */
+    static void setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map);
+
     static bool exportArrangement(const TimelineDoc& doc, const ArrangementExportOptions& options,
                                   juce::OutputStream& stream);
     static bool exportArrangementToFile(const TimelineDoc& doc, const ArrangementExportOptions& options,

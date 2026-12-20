@@ -64,7 +64,7 @@ TimelineViewFit& TimelinePanelComponent::viewFit() {
     host.refreshCeiling = [this](double beat) {
         synth::ConstantTempoMap tempo;
         if (transport_ != nullptr) {
-            const double bpm = transport_->getTempoMap().segmentAtBeat(beat).bpm;
+            const double bpm = transport_->getTempoMap().bpmAtBeat(beat);
             if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
                 tempo = {bpm, snap.sampleRate};
         }

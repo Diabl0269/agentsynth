@@ -63,3 +63,27 @@ TEST(TimelineRulerTempoTest, BarOneSetsTheSongsOwnTempoAndBadTextChangesNothing)
     EXPECT_FALSE(second.errorTextForTest().isEmpty());
     EXPECT_EQ(rig.transport.getDocumentState().changes.count, 0);
 }
+
+TEST(TimelineRulerTempoTest, TheRampSwitchMakesTheChangeGlideInAndNeedsATempo) {
+    Rig rig;
+    TempoChangeEditor editor(rig.transport, 4);
+    EXPECT_FALSE(editor.rampToggleForTest().getToggleState());
+    editor.tempoFieldForTest().setText("60", false);
+    editor.rampToggleForTest().setToggleState(true, juce::dontSendNotification);
+    ASSERT_TRUE(editor.apply());
+    const auto* change = rig.transport.getDocumentState().changes.atBar(4);
+    ASSERT_NE(change, nullptr);
+    EXPECT_TRUE(change->ramp);
+    EXPECT_NEAR(rig.transport.getTempoMap().bpmAtBeat(8.0), 90.0, 1e-9);
+
+    TempoChangeEditor reopened(rig.transport, 4);
+    EXPECT_TRUE(reopened.rampToggleForTest().getToggleState());
+    TempoChangeEditor meterOnly(rig.transport, 6);
+    meterOnly.signatureFieldForTest().setText("3/4", false);
+    meterOnly.rampToggleForTest().setToggleState(true, juce::dontSendNotification);
+    EXPECT_FALSE(meterOnly.apply());
+    EXPECT_EQ(rig.transport.getDocumentState().changes.count, 1);
+
+    TempoChangeEditor first(rig.transport, 0);
+    EXPECT_FALSE(first.rampToggleForTest().isEnabled());
+}

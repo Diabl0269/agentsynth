@@ -355,7 +355,7 @@ void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX
     // The ceiling is a number of pixels per sample, so it follows the tempo under the anchor and the rate in force.
     synth::ConstantTempoMap tempo;
     if (transport_ != nullptr) {
-        const double bpm = transport_->getTempoMap().segmentAtBeat(viewState_.xToBeat(anchorX)).bpm;
+        const double bpm = transport_->getTempoMap().bpmAtBeat(viewState_.xToBeat(anchorX));
         if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
             tempo = {bpm, snap.sampleRate};
     }
