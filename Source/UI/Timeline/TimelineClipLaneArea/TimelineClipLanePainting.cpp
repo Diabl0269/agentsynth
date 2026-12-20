@@ -15,8 +15,10 @@
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
+#include "UI/Timeline/TimelineClipLaneArea/FolderRowPreview.h"
 #include "UI/Timeline/TrackColour.h"
 #include "WaveformDraw.h"
+#include "WaveformSampleCache.h"
 #include <algorithm>
 #include <cmath>
 
@@ -342,24 +344,29 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
             g.setColour(sectionBg);
             g.fillRect(row);
         } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
-            // A folder row holds no clips of its own: it shows where its members play, one thin bar per clip, so a
-            // collapsed folder still reads as music. Muted-by-the-folder members dim like muted clips do.
+            // A folder row holds no clips of its own: it shows its members' content, a lane each in its own colour
+            // (FolderRowPreview.h), with the clips' drawn colours so a member's mute dims and fades its lane.
             g.setColour(sectionBg);
             g.fillRect(row);
-            const auto bar = synth::ui::resolveTrackColour(tracks[(size_t)i].colourArgb, i, tracks[(size_t)i].muted);
-            g.setColour(bar.withAlpha(0.7f));
-            for (const auto& member : tracks) {
-                if (member.folder != tracks[(size_t)i].id)
-                    continue;
-                for (const auto& clip : member.clips) {
-                    const auto rect = computeClipRect(viewState_, layout, i, clip.startBeat, clip.lengthBeats);
-                    if (rect.expanded(2).intersects(g.getClipBounds()))
-                        g.fillRoundedRectangle(paintableRect(rect, g.getClipBounds())
-                                                   .toFloat()
-                                                   .reduced(0.5f, (float)row.getHeight() * 0.3f),
-                                               2.0f);
-                }
-            }
+            FolderPreviewSource source;
+            source.xSpan = [&](double start, double length) {
+                return computeClipRect(viewState_, layout, i, start, length).getHorizontalRange();
+            };
+            source.clipColour = [this](const synth::Track& t, int index, const synth::Clip& c) {
+                return drawnClipColour(t, index, c);
+            };
+            source.waveform = [this](juce::Graphics& wg, const synth::Clip& c, juce::Rectangle<int> r,
+                                     juce::Colour ink) {
+                const WaveformInk flat{ink, ink, ink};
+                const auto lanesOwn = lastWaveformSource_; // the readout tells of the clips' own waveforms
+                paintWaveform(wg, c, r, ink, &flat);
+                const bool drawn = lastWaveformSource_ != WaveformSource::None;
+                lastWaveformSource_ = lanesOwn;
+                return drawn;
+            };
+            source.labelInk = synth::theme::themeOf(*this).colors.textMuted;
+            source.labelFill = laneBg;
+            paintFolderRowPreview(g, *doc_, i, row, source);
         }
         if (const int extra = layout.trackExtraHeight(i); extra > 0) {
             g.setColour(laneBg);

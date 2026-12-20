@@ -795,9 +795,9 @@ private:
     void paintMarquee(juce::Graphics& g);
     void paintLinkMark(juce::Graphics& g, juce::Rectangle<int> clipRect, bool dimmed) const;
 
-    // ---- Waveform + live-recording-strip painting ----
-    // Paints a committed audio clip's waveform in `rect`, inked for the clip colour `onLane`; no-op if unresolved.
-    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
+    // Paints a committed audio clip's waveform in `rect`, inked for `onLane` (or in `ink`); no-op if unresolved.
+    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane,
+                       const WaveformInk* ink = nullptr);
     static void paintWaveformColumns(juce::Graphics& g, juce::Rectangle<int> rect,
                                      const std::vector<std::pair<float, float>>& buckets, const std::vector<float>& rms,
                                      int numChannels, int firstBucket, int bucketCount, const WaveformInk& ink);

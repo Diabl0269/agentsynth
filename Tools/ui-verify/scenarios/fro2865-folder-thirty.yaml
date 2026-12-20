@@ -1,0 +1,23 @@
+# A 30-track folder stays readable: 8 lanes on the 32 px row, the last one carrying 23 more, marked +23.
+#
+# What a user does: opens a 30-track project, groups every track (Cmd+A, Cmd+G) and collapses the folder (Left).
+record: true
+motion: true
+save_project: fro2865 folder thirty
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: folder-thirty.agsproj}
+  - openProject: {path: "${SCRATCH}/folder-thirty.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineTrackHeader, instant: "a click selects the row: the selection wash is instant"}
+  - key: {keys: cmd+a, instant: "selecting every track repaints the selection"}
+  - key: {keys: cmd+g}
+  - wait: {settleMs: 600}
+  - click: {id: "Folder folder", x: 150, y: 16}
+  - glide: {name: collapse, frames: 16, do: {key: {keys: left}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 5, name: thirty-members-eight-lanes-plus-n}
