@@ -22,7 +22,6 @@ ReplyQuoteStrip::ReplyQuoteStrip()
     // No glyph on the left, so a small inset there leaves the words the same room on both sides.
     chip_.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetLeftProperty, 4);
     chip_.getProperties().set(synth::theme::AppLookAndFeel::kTextInsetRightProperty, kHeight - 4);
-    chip_.setTooltip("The card your next message builds on");
     addAndMakeVisible(chip_);
 
     close_->setComponentID("aiReplyQuoteClose");
@@ -50,6 +49,8 @@ void ReplyQuoteStrip::show(const juce::String& cardTitle) {
     const juce::String text = "Replying to " + cardTitle;
     const bool wasShown = isShown();
     text_ = text;
+    title_ = cardTitle;
+    chip_.setTooltip(text + ": your next message builds on this card");
     chip_.setButtonText(text);
     chip_.setTitle(text);
     applyColours();
@@ -87,8 +88,11 @@ void ReplyQuoteStrip::resized() {
     const int chipWidth = juce::jmin(getWidth(), preferredWidth());
     chip_.setBounds(0, -slide, juce::jmax(0, chipWidth), kHeight);
     close_->setBounds(chipRemoveBounds(chip_.getBounds()));
-    chip_.setButtonText(synth::ui::cardactions::fitText(
-        chip_, text_, synth::theme::AppLookAndFeel::textButtonLabelArea(chip_).getWidth()));
+    const int room = synth::theme::AppLookAndFeel::textButtonLabelArea(chip_).getWidth();
+    auto label = synth::ui::cardactions::fitText(chip_, text_, room);
+    if (label != text_ && title_.isNotEmpty())
+        label = synth::ui::cardactions::fitText(chip_, title_, room); // cut: the card's name, not "Replying to ..."
+    chip_.setButtonText(label);
 }
 
 void ReplyQuoteStrip::applyColours() { synth::theme::applyChipStyle(chip_, synth::theme::themeOf(*this).colors); }
