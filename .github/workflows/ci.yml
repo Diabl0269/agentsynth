@@ -163,7 +163,8 @@ jobs:
       # scripts/dev-sign-app.sh itself only ever does anything on a macOS runner with an Apple
       # Development identity installed (neither is true here), but its identity-selection logic
       # is still worth testing -- via fake uname/security/codesign shims -- on every platform.
-      run: bash scripts/tests/dev-sign-app.test.sh
+      # write-build-commit's test skips without PlistBuddy (macOS only).
+      run: bash scripts/tests/dev-sign-app.test.sh && bash scripts/tests/write-build-commit.test.sh
     - name: Test ci-local worktree dependency-source reuse
       # FRO92: ci-local's worktree FetchContent reuse (scripts/lib/deps-reuse.sh) runs against fixture
       # trees here, no compiler involved; then the JUCE patch script (cmake/ApplyJucePatch.cmake).

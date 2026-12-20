@@ -2,7 +2,8 @@
 #
 # What a user does: opens the Parametric EQ window and double-clicks the curve six times: the + chip stays at the right
 # edge of the strip however many bands there are. Double-clicking a chip deletes its band (the chip shrinks away) and
-# Cmd+Z brings it back; right-clicking a chip opens a one-item menu, "Delete band".
+# Cmd+Z brings it back; Delete on a focused chip deletes its band too (right-click opens the type menu, whose last row
+# deletes).
 motion: true
 pop_check: {off: "the gestures are checked by values and by the EQBandStrip unit tests; the strip's glides are filmed by eq-bands-strip"}
 record: true
@@ -36,10 +37,9 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: eqWindowStrip, bandCount: 6, within_ms: 2000}
   - mark: {check: 3, name: undo-restored}
-  - click: {id: "eqWindowStrip > eqChip2", button: right}
+  - click: {id: "eqWindowStrip > eqChip2"}
   - wait: {settleMs: 500}
-  - key: {keys: down}      # arrow keys reach the native popup: the one item, Delete band
-  - key: {keys: return}
+  - key: {keys: delete, target: "eqWindowStrip > eqChip2"}
   - wait: {settleMs: 800}
   - expect: {id: eqWindowStrip, bandCount: 5, within_ms: 2000}
-  - mark: {check: 4, name: right-click-deleted}
+  - mark: {check: 4, name: delete-key-deleted}

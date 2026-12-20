@@ -1,6 +1,7 @@
-// ModuleComponentEQBandRow.cpp -- see ModuleComponentEQBandRow.h. The card's Freq / Gain / Q sliders and its on/off
-// toggle are bound to one band's parameters at a time, so every card feature that finds a knob through
-// `sliders` / `sliderParams` (mod dots, rings, automation, MIDI Learn) sees the selected band's parameter.
+// ModuleComponentEQBandRow.cpp -- see ModuleComponentEQBandRow.h. The card's Freq / Gain / Q sliders (and the MIDI
+// Learn entry of the selected chip's power button) are bound to one band's parameters at a time, so every card feature
+// that finds a knob through `sliders` / `sliderParams` (mod dots, rings, automation, MIDI Learn) sees the selected
+// band's parameter.
 #include "ModuleComponentEQBandRow.h"
 #include "ModuleComponentInternal.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
@@ -17,11 +18,7 @@ constexpr int kKnobWidth = 84;
 constexpr int kRowKnobHeight = 84;
 constexpr int kTextBoxWidth = 64;
 constexpr int kTextBoxHeight = 20;
-constexpr int kRowGap = 6;
-constexpr int kControlHeight = 26;
 constexpr double kKnobGlideMs = 120.0;
-constexpr int kPillWidth = 110;
-constexpr int kOnWidth = 64;
 constexpr const char* kFieldSuffix[3] = {"Freq", "Gain", "Q"};
 
 juce::RangedAudioParameter* fieldParam(ParametricEQModule& eq, int band, int field) {
@@ -83,23 +80,11 @@ ModuleComponent::EqBandRow::EqBandRow(ModuleComponent& card, ParametricEQModule&
         card_.addAndMakeVisible(label);
     }
 
-    toggle_ = card_.adoptBespokeWidget(new detail::MidiLearnableToggleButton());
-    card_.toggles.add(toggle_);
-    card_.addAndMakeVisible(toggle_);
-    toggle_->addMouseListener(&card_, false);
-
-    pill_ = std::make_unique<synth::ui::EQBandTypePill>(curve_);
-    pill_->setFallbackBand([this] { return boundBand_; });
-    card_.addAndMakeVisible(pill_.get());
-
-    solo_ = std::make_unique<synth::ui::EQSoloButton>(curve_);
-    solo_->setComponentID("eqCardSolo");
-    card_.addAndMakeVisible(solo_.get());
-
     title_ = card_.adoptBespokeWidget(new juce::Label("eqLaneTitle", "Band"));
     synth::cardbody::styleLaneTitle(*title_);
     outTitle_ = card_.adoptBespokeWidget(new juce::Label("eqOutTitle", "Out"));
     synth::cardbody::styleLaneTitle(*outTitle_);
+    outTitle_->setJustificationType(juce::Justification::centred); // over its three dials
     titleRule_ = card_.adoptBespokeWidget(new synth::cardbody::LaneHairline());
     outTitleRule_ = card_.adoptBespokeWidget(new synth::cardbody::LaneHairline());
     laneDivider_ = card_.adoptBespokeWidget(new synth::cardbody::LaneHairline());
@@ -132,9 +117,6 @@ void ModuleComponent::EqBandRow::shutdown(bool processorAlive) {
             (void)attachment.release(); // its parameter may already be freed
         attachment.reset();
     }
-    if (!processorAlive)
-        (void)onAttachment_.release();
-    onAttachment_.reset();
 }
 
 // The selection follows the curve both ways; the knobs only move for a band, never for "no selection".
@@ -146,9 +128,10 @@ void ModuleComponent::EqBandRow::eqCurveChanged() {
         refreshText();
 }
 
-// Moves the three knobs and the toggle onto `band`. Each slider keeps its place in the card's parallel arrays: only
-// the parameter its slot names changes, so mod dots, rings, MIDI Learn and automation answer for the new band. The
-// knobs ease from the value they showed to the new band's, with nothing written to a parameter.
+// Moves the three knobs, and the power button's MIDI Learn entry, onto `band`. Each slider keeps its place in the
+// card's parallel arrays: only the parameter its slot names changes, so mod dots, rings, MIDI Learn and automation
+// answer for the new band. The knobs ease from the value they showed to the new band's, with nothing written to a
+// parameter.
 void ModuleComponent::EqBandRow::bind(int band) {
     if (!alive_)
         return;
@@ -182,14 +165,10 @@ void ModuleComponent::EqBandRow::bind(int band) {
             applyGlideFrame();
         }
     }
-    if (auto* on = onParam(eq_, band)) {
-        onAttachment_.reset();
-        onAttachment_ = std::make_unique<juce::ButtonParameterAttachment>(*on, *toggle_);
-        toggle_->setComponentID(on->getName(100));
-        toggle_->setTooltip("Switch band " + juce::String(band + 1) + " on or off");
-        toggle_->setTitle("Band " + juce::String(band + 1) + " on");
-        card_.rebindMidiLearnable(*toggle_, on);
-    }
+    // The power button is a press, not an attachment: switching off through the curve keeps the band's chip, which
+    // writing the parameter alone would not.
+    if (auto* on = onParam(eq_, band))
+        card_.rebindMidiLearnable(strip_->getPowerButton(), on);
     refreshText();
     card_.syncModDotButtons();
     card_.repaint();
@@ -197,10 +176,8 @@ void ModuleComponent::EqBandRow::bind(int band) {
         card_.owner.notifyModuleContentChanged(); // the cables re-anchor to the knobs the band now shows
 }
 
-// The lane is titled after the band it shows (the type is the pill's glyph, never spelt out); the toggle's own word is
-// "On".
+// The lane is titled after the band it shows (the type is the chip's glyph, never spelt out).
 void ModuleComponent::EqBandRow::refreshText() {
-    toggle_->setButtonText("On");
     title_->setText("Band " + juce::String(boundBand_ + 1), juce::dontSendNotification);
 }
 
@@ -265,39 +242,36 @@ void ModuleComponent::EqBandRow::layoutLanes(int x, int y, int width) {
     const int outSlotX = x + width - kOutLaneWidth;
     const int mainRight = outSlotX - cb::kLaneRuleWidth;
     const int bandTop = y + cb::kLaneTitleBand;
-    const int bandBottom = bandTop + cb::kLaneBandHeight;
 
-    // Main: the title and its rule over the usable width (kLaneClear off the hairline), the on / solo / type row at
-    // the top of the band, the three knobs spread evenly and sitting on its bottom.
+    // Main: the title and its rule over the usable width (kLaneClear off the hairline), then the three knobs spread
+    // evenly right under it: the band's on/off, solo and type live on its chip in the strip above.
     const int mainX = x;
     const int mainW = mainRight - cb::kLaneClear - mainX;
     title_->setBounds(mainX, y, mainW, cb::kLaneTitleHeight);
     titleRule_->setBounds(mainX, y + cb::kLaneTitleHeight, mainW, cb::kLaneRuleWidth);
-    const int rowY = bandTop;
-    toggle_->setBounds(mainX, rowY, kOnWidth, kControlHeight);
-    solo_->setBounds(mainX + kOnWidth + kRowGap, rowY, kControlHeight, kControlHeight);
-    pill_->setBounds(mainX + kOnWidth + kControlHeight + 2 * kRowGap, rowY, kPillWidth, kControlHeight);
     const int colW = mainW / kFields;
-    const int knobsTop = bandBottom - (kKnobLabelHeight + kRowKnobHeight);
     for (int f = 0; f < kFields; ++f) {
         const int colX = mainX + f * colW;
-        labels_[(size_t)f]->setBounds(colX, knobsTop, colW, kKnobLabelHeight);
+        labels_[(size_t)f]->setBounds(colX, bandTop, colW, kKnobLabelHeight);
         knobs_[(size_t)f]->setTextBoxStyle(juce::Slider::TextBoxBelow, false, kTextBoxWidth, kTextBoxHeight);
-        knobs_[(size_t)f]->setBounds(colX + (colW - kKnobWidth) / 2, knobsTop + kKnobLabelHeight, kKnobWidth,
+        knobs_[(size_t)f]->setBounds(colX + (colW - kKnobWidth) / 2, bandTop + kKnobLabelHeight, kKnobWidth,
                                      kRowKnobHeight);
     }
 
-    // The hairline between the lanes, then Out: its title and rule, Mix on top, Pan, Output on the bottom.
-    laneDivider_->setBounds(mainRight, y, cb::kLaneRuleWidth, cb::kLaneTitleBand + cb::kLaneBandHeight);
+    // The hairline between the lanes, then Out: its title centred over its rule and Mix, Pan, Output in one row, their
+    // dials on the same centre line as Freq, Gain and Q (so the row sits in the middle of the lane, not at its top).
+    laneDivider_->setBounds(mainRight, y, cb::kLaneRuleWidth, kLaneZoneHeight);
     const int outX = outSlotX + cb::kLaneClear;
     const int outW = kOutLaneWidth - cb::kLaneClear;
     outTitle_->setBounds(outX, y, outW, cb::kLaneTitleHeight);
     outTitleRule_->setBounds(outX, y + cb::kLaneTitleHeight, outW, cb::kLaneRuleWidth);
-    const int cellX = outX + (outW - cb::kSmallKnobCellWidth) / 2;
-    int cellY = bandTop;
+    const int dialCentreY = bandTop + kKnobLabelHeight + (kRowKnobHeight - kTextBoxHeight) / 2;
+    const int outDialTop = dialCentreY - (cb::kSmallKnobWidgetHeight - cb::kSmallKnobTextBoxHeight) / 2;
+    const int outTop = outDialTop - cb::kSmallKnobCaptionGap - cb::kSmallKnobCaptionHeight;
+    int cellX = outX;
     for (const char* name : {"Mix", "Pan", "Output"}) {
-        layoutOutKnob(name, cellX, cellY);
-        cellY += cb::kSmallKnobCellHeight + cb::kLaneCellGap;
+        layoutOutKnob(name, cellX, outTop);
+        cellX += cb::kSmallKnobCellWidth + kOutCellGap;
     }
 }
 
@@ -312,17 +286,24 @@ int ModuleComponent::EqBandRow::laneRankOf(const juce::Component* stop) const {
             if (id == "Output")
                 return 102;
         }
-    // Main's controls in reading order, column first: the row, then Freq, Gain, Q.
-    if (stop == toggle_)
-        return 0;
-    if (stop == static_cast<const juce::Component*>(solo_.get()))
-        return 1;
-    if (stop == static_cast<const juce::Component*>(pill_.get()))
-        return 2;
     for (int f = 0; f < kFields; ++f)
         if (stop == knobs_[(size_t)f])
-            return 3 + f;
+            return f;
     return -1;
+}
+
+static_assert(synth::ui::EQBandChip::kBadgeDotDiameter == ModuleComponent::kKnobLandingDotDiameter,
+              "the chip cuts its gap for the dot the cable layer draws");
+
+void ModuleComponent::EqBandRow::setBadgedChannels(const std::vector<int>& channels) {
+    std::vector<int> bands;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
+        for (int f = 0; f < kFields; ++f)
+            if (std::find(channels.begin(), channels.end(), ParametricEQModule::bandCvChannel(b, f)) !=
+                    channels.end() &&
+                std::find(bands.begin(), bands.end(), b) == bands.end())
+                bands.push_back(b);
+    strip_->setBadgedBands(std::move(bands));
 }
 
 std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int channel) const {
@@ -331,12 +312,11 @@ std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int chan
             if (ParametricEQModule::bandCvChannel(b, f) != channel)
                 continue;
             const auto* chip = strip_->getChip(b);
-            // A badge on the chip's top-right corner, so the band's number and curve glyph stay whole; the chip's
-            // drawn bounds glide with the strip, so the dot does too.
-            constexpr float kCornerInset = 1.5f;
-            const auto local = chip != nullptr ? chip->getBounds().toFloat().getTopRight() +
-                                                     juce::Point<float>(-kCornerInset, kCornerInset)
-                                               : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
+            // A badge on the chip's outline at its top-right corner, so the band's number and curve glyph stay whole;
+            // the chip's drawn bounds glide with the strip, so the dot does too.
+            const auto* eqChip = dynamic_cast<const synth::ui::EQBandChip*>(chip);
+            const auto local = eqChip != nullptr ? eqChip->getPosition().toFloat() + eqChip->badgeCentre()
+                                                 : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
             return strip_->getPosition().toFloat() + local;
         }
     return std::nullopt;
