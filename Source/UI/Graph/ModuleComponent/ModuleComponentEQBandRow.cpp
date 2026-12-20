@@ -325,9 +325,13 @@ std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int chan
             if (ParametricEQModule::bandCvChannel(b, f) != channel)
                 continue;
             const auto* chip = strip_->getChip(b);
-            const auto local =
-                chip != nullptr ? chip->getBounds().getCentre() : juce::Point<int>(0, strip_->getHeight() / 2);
-            return (strip_->getPosition() + local).toFloat();
+            // A badge on the chip's top-right corner, so the band's number and curve glyph stay whole; the chip's
+            // drawn bounds glide with the strip, so the dot does too.
+            constexpr float kCornerInset = 1.5f;
+            const auto local = chip != nullptr ? chip->getBounds().toFloat().getTopRight() +
+                                                     juce::Point<float>(-kCornerInset, kCornerInset)
+                                               : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
+            return strip_->getPosition().toFloat() + local;
         }
     return std::nullopt;
 }
