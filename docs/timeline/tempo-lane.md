@@ -7,8 +7,9 @@ itself (jumps, ramps, saving) is in [`transport.md`](transport.md#tempo-and-time
 ## Opening and folding
 
 - **The Tempo button** sits on the Add row of the header column, at the left of Add, with the same chip size, height
-  and corner radius as Add (both are `ToolbarButton`s in the Inline layout, so they line up exactly in every theme). It
-  is lit while the lane is open. A click, Return or Space on it, or the rebindable "Show / Hide Tempo Lane" action (no
+  and corner radius as Add (both are `ToolbarButton`s in the Inline layout, so they line up exactly in every theme), 4 px apart so the chips never touch. It
+  is lit while the lane is open. Left from Add reaches it (Right goes back; Up and Down from it go where they go from
+  Add). A click, Return or Space on it, or the rebindable "Show / Hide Tempo Lane" action (no
   default key; command palette) opens or folds the lane.
 - **The lane grows from under the button's row.** Its top edge is the ruler's bottom edge, the bottom of the button's
   row, on every frame; only its bottom edge moves, and the tracks below slide with it. The motion is the lane blocks'
@@ -37,8 +38,14 @@ removes it, the segment menu (right-click a line, or the menu key) sets its curv
   project load reach the lane through the panel's tempo-revision poll.
 - **Meter changes are kept.** Removing a tempo point at a bar that also changes the time signature clears only its
   tempo.
-- **The range** fits the song: every tempo in it with 20 bpm of room, in steps of 10 (`tempoLaneRange`), shown at the
-  top and bottom of the lane's header.
+- **The range** is 40 to 200 bpm, widened in steps of 20 only for a tempo outside it (with 20 bpm of room;
+  `tempoLaneRange`), shown at the top and bottom of the lane's header. A fixed scale is what lets every edit, undo and
+  redo glide the points (the editor's own restore glide, its restore source being the app's undo) instead of
+  rescaling the curve under them.
+- **Reloads keep what the eye already has.** After the curve's own edit the editor takes the reloaded points as its
+  drawn state, so the undo after it glides from them; the last point keeps the curve it is drawn with (no segment
+  follows it), so an undo that takes away a ramp added from the ruler is a removal the editor glides, not a re-shape
+  that lands at once. The ruler's flag for a ramp carries a slope glyph ([`transport.md`](transport.md)).
 
 ## Code
 

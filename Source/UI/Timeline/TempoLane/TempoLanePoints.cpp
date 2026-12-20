@@ -12,7 +12,11 @@ namespace {
 constexpr int kHold = static_cast<int>(synth::BreakpointCurve::Hold);
 constexpr int kLinear = static_cast<int>(synth::BreakpointCurve::Linear);
 constexpr double kRangeRoomBpm = 20.0;
-constexpr double kRangeStepBpm = 10.0;
+constexpr double kRangeStepBpm = 20.0;
+// The range most songs never leave. It stays put while tempos are edited and undone inside it, so the curve's scale
+// never jumps and every undo and redo glides the points (the lane is rebuilt only when its range changes).
+constexpr double kUsualLowBpm = 40.0;
+constexpr double kUsualHighBpm = 200.0;
 
 // The bar line nearest `beat`; bar lines move only with the meter, so a tempo edit never moves them.
 int nearestBar(const synth::TempoMapData& map, double beat) {
@@ -96,8 +100,8 @@ std::pair<double, double> tempoLaneRange(const synth::TransportDoc& doc) {
             lo = std::min(lo, bpm);
             hi = std::max(hi, bpm);
         }
-    const double low = std::floor((lo - kRangeRoomBpm) / kRangeStepBpm) * kRangeStepBpm;
-    const double high = std::ceil((hi + kRangeRoomBpm) / kRangeStepBpm) * kRangeStepBpm;
+    const double low = std::min(kUsualLowBpm, std::floor((lo - kRangeRoomBpm) / kRangeStepBpm) * kRangeStepBpm);
+    const double high = std::max(kUsualHighBpm, std::ceil((hi + kRangeRoomBpm) / kRangeStepBpm) * kRangeStepBpm);
     return {std::max(TransportService::kMinBpm, low), std::min(TransportService::kMaxBpm, high)};
 }
 

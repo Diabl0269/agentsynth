@@ -26,7 +26,7 @@ std::optional<synth::TransportDoc> tempoFromLanePoints(const std::vector<synth::
                                                        const synth::TransportDoc& current,
                                                        const synth::TempoMapData& map);
 
-/** The bpm range the lane shows for `doc`: every tempo in it with room above and below, in steps of 10. */
+/** The bpm range the lane shows for `doc`: 40 to 200, widened in steps of 20 to hold every tempo with room. */
 std::pair<double, double> tempoLaneRange(const synth::TransportDoc& doc);
 
 } // namespace synth::ui

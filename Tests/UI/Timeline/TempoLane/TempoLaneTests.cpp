@@ -45,7 +45,7 @@ void expectJoined(synth::ui::TimelinePanelComponent& panel, const synth::theme::
     const auto addChip = synth::theme::toolbarChipBounds(add).translated(0.0f, (float)add.getY());
     EXPECT_FLOAT_EQ(tempoChip.getY(), addChip.getY()) << where;
     EXPECT_FLOAT_EQ(tempoChip.getHeight(), addChip.getHeight()) << where;
-    EXPECT_EQ(button.getX(), add.getX() - button.getWidth()) << where << ": Tempo sits flush left of Add";
+    EXPECT_EQ(add.getX() - button.getRight(), 4) << where << ": Tempo sits left of Add, 4 px apart";
     if (lane.getHeight() < 2)
         return;
     const auto image = snapshotOf(panel);
@@ -188,4 +188,16 @@ TEST(TempoLaneTest, WhetherItIsOpenIsKeptAndComesBackWithoutMotion) {
     EXPECT_TRUE(again.isOpen());
     EXPECT_EQ(again.drawnHeight(), TempoLane::kOpenHeight);
     file.deleteFile();
+}
+
+// Regression test for FRO2871: the closed lane's curve stayed a keyboard stop that showed nothing.
+TEST(TempoLaneTest, AClosedLaneIsNoKeyboardStopAndAnOpenOneIs) {
+    synth::ui::TimelineViewState view;
+    TempoLane lane(view);
+    lane.setSize(700, TempoLane::kOpenHeight);
+    EXPECT_FALSE(lane.curveEditor().isVisible()) << "closed: the curve cannot take focus";
+    lane.setOpen(true, false);
+    EXPECT_TRUE(lane.curveEditor().isVisible());
+    lane.setOpen(false, false);
+    EXPECT_FALSE(lane.curveEditor().isVisible());
 }

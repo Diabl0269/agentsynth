@@ -4,8 +4,9 @@
 # button left of Add. Clicks bar 5 in the ruler, opens "Tempo / Time Signature Change at Playhead" from the command
 # palette, types 60, turns on "Ramp into this tempo" and presses Return: the lane draws a slope from 120 at bar 1 down
 # to 60 at bar 5. A click at bar 3, halfway, reads 90 in the BPM label. With the metronome on, Play from bar 1 runs
-# through the ramp on the silent device and the label follows it down to 60. One Cmd+Z takes the ramp away again
-# (bar 3 reads 120).
+# through the ramp on the silent device and the label follows it down to 60. The ruler's flag at bar 5 carries a
+# falling slope, so it reads as a ramp. One Cmd+Z takes the ramp away again: the curve glides back to a flat 120 and
+# the flag fades out (bar 3 reads 120).
 record: true
 motion: true
 save_project: tempo ramp 120 to 60
@@ -52,6 +53,10 @@ steps:
   - wait: {}
   - click: {id: timelineRuler, x: 198, y: 23}
   - expect: {id: timelineTransportBpmLabel, contains: {text: "90.0"}, within_ms: 2000}
-  - key: {keys: cmd+z}
+  - slowMotion: {factor: 6}                                  # the 160 ms glide, slowed so the frames show it
+  - glide: {name: undo-glides-the-curve-back, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1200}
+  - slowMotion: {factor: 1}
   - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 3000}
+  - wait: {settleMs: 600}
   - mark: {check: 4, name: one-undo-takes-the-ramp}

@@ -87,9 +87,9 @@ TEST(TempoLanePointsTest, ABentOrJumpCurveIsReadAsTheTempoCanPlayIt) {
     EXPECT_EQ(reloaded[1].curve, kHold);
 }
 
-TEST(TempoLanePointsTest, TheRangeHoldsEveryTempoWithRoom) {
-    const auto doc = songWith({rampTo(4, 60.0), {8, 140.0, 0, 0}});
-    const auto range = synth::ui::tempoLaneRange(doc);
-    EXPECT_DOUBLE_EQ(range.first, 40.0);
-    EXPECT_DOUBLE_EQ(range.second, 160.0);
+TEST(TempoLanePointsTest, TheRangeStaysPutForUsualTemposAndWidensForOthers) {
+    // Adding or undoing a ramp to 60 leaves the scale where it was, so the curve glides instead of rescaling.
+    EXPECT_EQ(synth::ui::tempoLaneRange(songWith({})), std::make_pair(40.0, 200.0));
+    EXPECT_EQ(synth::ui::tempoLaneRange(songWith({rampTo(4, 60.0), {8, 140.0, 0, 0}})), std::make_pair(40.0, 200.0));
+    EXPECT_EQ(synth::ui::tempoLaneRange(songWith({{8, 250.0, 0, 0}, {12, 30.0, 0, 0}})), std::make_pair(5.0, 280.0));
 }

@@ -492,7 +492,9 @@ project without them, or one saved before ramps, saves byte-for-byte and plays e
 anything out of range is dropped on load.
 
 **Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
-([`tempo-lane.md`](tempo-lane.md)); time signature changes stay flags on the ruler.
+([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
+small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
+widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
 
 **Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
 it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,

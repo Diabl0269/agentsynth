@@ -29,6 +29,19 @@ bool samePoints(const std::vector<synth::AutomationLane::Breakpoint>& a,
                return std::abs(x.beat - y.beat) < 1e-9 && std::abs(x.value - y.value) < 1e-6 && x.curve == y.curve;
            });
 }
+
+// The last point's curve draws nothing (no segment follows it), so it keeps the one it is drawn with: an undo that
+// takes a ramp's end point away is then a removal only, which the editor glides, not a removal plus a re-shape.
+void keepLastPointsCurve(std::vector<synth::AutomationLane::Breakpoint>& wanted,
+                         const std::vector<synth::AutomationLane::Breakpoint>& shown) {
+    if (wanted.empty())
+        return;
+    for (const auto& p : shown)
+        if (std::abs(p.beat - wanted.back().beat) < 1e-9) {
+            wanted.back().curve = p.curve;
+            wanted.back().tension = p.tension;
+        }
+}
 } // namespace
 
 TempoLane::TempoLane(TimelineViewState& panelView)
@@ -63,7 +76,7 @@ TempoLane::TempoLane(TimelineViewState& panelView)
         if (onViewScrolled)
             onViewScrolled();
     };
-    addAndMakeVisible(*editor_);
+    addChildComponent(*editor_); // shown while the lane is open or moving, so a closed lane is no keyboard stop
 
     toggle_->setComponentID("timelineTempoLaneButton");
     toggle_->setIcon(synth::theme::Icon::TrackAutomation, ToolbarGroup::View);
@@ -143,10 +156,14 @@ void TempoLane::loadFromTransport() {
         rebuildScratchLane(range.first, range.second);
         editor_->setActiveLane(scratchLane_);
     }
-    const auto wanted = tempoLanePoints(doc, transport_->getTempoMap());
+    auto wanted = tempoLanePoints(doc, transport_->getTempoMap());
     const auto* lane = scratch_.getLane(scratchLane_);
+    if (lane != nullptr)
+        keepLastPointsCurve(wanted, lane->points);
     if (lane == nullptr || samePoints(lane->points, wanted)) {
-        editor_->repaint();
+        // The curve's own edit already holds the song's points: the editor takes them as its drawn state now, so the
+        // undo that follows glides from them (it compares against what it last synced).
+        editor_->laneDocChanged();
         return;
     }
     std::vector<double> remove;
@@ -199,6 +216,8 @@ void TempoLane::setOpen(bool open, bool animate) {
         settings_->setValue(kOpenSetting, open);
     if (onOpenChanged)
         onOpenChanged(open);
+    if (open)
+        editor_->setVisible(true);
     if (!animate || !FadeVisibility::canAnimateIn(toggle_.get()) || prefersReducedMotion()) {
         landMotion();
         return;
@@ -217,6 +236,7 @@ void TempoLane::motionFrame(float t) {
 void TempoLane::landMotion() {
     motion_.stop(updater_);
     openness_ = open_ ? 1.0f : 0.0f;
+    editor_->setVisible(open_);
     if (onHeightChanged)
         onHeightChanged();
 }

@@ -563,7 +563,8 @@ public:
     void focusAddTrackButton();
     /** True while "Add Track" holds keyboard focus (or, in test mode, was last focused through this panel). */
     bool isAddTrackButtonFocused() const;
-    /** Keys for "Add Track" while it holds focus; false for any other focus owner or an unclaimed key. */
+    /** Keys for the Add row (Tempo, "Add Track") while one holds focus; false for any other owner or an unclaimed key.
+     */
     bool handleAddTrackButtonKey(const juce::KeyPress& key);
     /** The "Add Track" picker's close callback (rationale beside the definition). */
     void finishAddTrackMenu(int result, bool openedFromKeyboard);
