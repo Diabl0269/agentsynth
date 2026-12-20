@@ -207,6 +207,10 @@ StepLabel clipLabel(const juce::var& before, const juce::var& after, const juce:
         return {"Resize clip", track, kMove};
     if (before.getProperty("name", {}) != after.getProperty("name", {}))
         return {"Rename clip", track, kItem};
+    if (before.getProperty("assetRef", {}) != after.getProperty("assetRef", {})) // Reverse, Relink audio
+        return {"Change clip audio", track, kItem};
+    if (before.getProperty("gainDb", {}) != after.getProperty("gainDb", {})) // the gain handle, keys, Normalize
+        return {"Change clip gain", track, kValue};
     return {"Edit clip", track, kValue};
 }
 

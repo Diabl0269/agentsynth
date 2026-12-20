@@ -22,6 +22,7 @@
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -383,6 +384,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRelinkAudioRequested = [this](synth::ClipId id) { promptRelinkClipAsset(id); };
     timelinePanel.getClipLaneArea().onConvertToMelodyRequested = [this](synth::ClipId id, bool snapToKey) {
         MainComponentConvertToMelody::request(*this, id, snapToKey);
+    };
+    // Reverse and Normalize: the lane area picks the audio clips; the render and the measuring are the host's.
+    timelinePanel.getClipLaneArea().clipProcess().onReverse = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::reverseAudioClips(*this, ids);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.

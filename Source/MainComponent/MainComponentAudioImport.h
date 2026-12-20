@@ -6,6 +6,7 @@
 #include "SoundBrowser/LoopStretch.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <juce_core/juce_core.h>
+#include <vector>
 
 class MainComponent;
 namespace synth::shapes {
@@ -36,6 +37,12 @@ struct MainComponentAudioImport {
     /** A Stretch edge drag's drop on audio clip `id`: renders its audio at the new span and points the clip at the
      * copy, one undo step; a plain resize, with a status-bar message, when the audio cannot be stretched. */
     static void stretchAudioClip(MainComponent& mc, synth::ClipId id, double newStartBeat, double newLengthBeats);
+    /** Reverse on the audio clips among `ids`: each plays its audio backwards from a rendered copy, all as one undo
+     *  step; a status-bar message when a clip cannot be reversed. Non-audio ids are ignored. */
+    static void reverseAudioClips(MainComponent& mc, const std::vector<synth::ClipId>& ids);
+    /** Normalize on the audio clips among `ids`: each clip's gain is set so its loudest peak reaches
+     *  synth::kNormalizeTargetDb (no audio is written), all as one undo step. */
+    static void normalizeAudioClips(MainComponent& mc, const std::vector<synth::ClipId>& ids);
     /** Loads `sound` into the selected Sampler, else the selected audio track at the playhead, else a new Sampler. */
     /** `loop` is how the sound fits the song (the Sounds view's loopTargetFor); an audio track takes the fitted copy,
      *  as a drop does. */
