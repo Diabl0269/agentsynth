@@ -707,7 +707,7 @@ void MainComponent::automateParameter(juce::AudioProcessorGraph::NodeID nodeId, 
     synth::AutomationLane::RangeSnapshot range;
     range.minValue = param->getNormalisableRange().start;
     range.maxValue = param->getNormalisableRange().end;
-    range.defaultValue = param->convertFrom0to1(param->getDefaultValue());
+    range.defaultValue = param->convertFrom0to1(param->getValue());
     const synth::LaneId laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
     if (!laneId.isValid())
         return;
