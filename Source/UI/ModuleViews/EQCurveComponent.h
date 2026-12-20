@@ -199,7 +199,7 @@ public:
     /** Adds a Bell at 0 dB in the widest gap between the bands that are on (the strip's + chip). -1 when full. */
     int addBandInLargestGap();
 
-    /** Switches a band off; it keeps its settings. */
+    /** Deletes a band: it is switched off and its chip and slot are freed (an off band's too). */
     void removeBand(int band);
 
     /** Moves a band's handle to `p`: x sets frequency, y sets gain. */
@@ -219,7 +219,8 @@ public:
 
     /** The band the module is auditioning alone, or -1. */
     int getSoloBand() const noexcept { return eqModule.getSoloBand(); }
-    /** Solos the selected band, or ends the solo when it already is. False when no enabled band is selected. */
+    /** Solos the selected band, or ends the solo when it already is. False when no enabled band is selected. The solo
+     *  lasts while that band stays selected: selecting another band ends it. */
     bool toggleSoloSelectedBand();
     /** Whether this curve started the solo now playing (it ends it when it is destroyed). */
     bool ownsSolo() const noexcept { return ownsSolo_; }
@@ -254,10 +255,10 @@ public:
      *  undo step; the dots ease to their new places. */
     bool nudgeSelectedBand(float octaves, float dbDelta);
 
-    /** Selects band `band`, switching it on first if it is off. */
+    /** Selects band `band`, switching a free slot on first (a band switched off but kept stays off). */
     void selectBand(int band);
 
-    /** The bands as the chips show them: the bands that are on, plus the selected band while it is off, in
+    /** The bands as the chips show them: the bands that are on or switched off but kept, plus the selected band, in
      *  creation order (the band number, ascending). */
     std::vector<int> shownBandsInOrder() const;
 
@@ -268,8 +269,11 @@ public:
     /** Called when selectBandRelative runs past the last shown band: the host puts focus on its + chip. */
     std::function<void()> onSelectPastLast;
 
-    /** Switches the selected band on or off, keeping it selected. False when none is selected. */
+    /** Switches the selected band on or off (off keeps its chip), keeping it selected. False when none is selected. */
     bool toggleSelectedBand();
+    /** Switches band `band` on or off (off keeps its chip) as one undo step, leaving the selection alone. False for a
+     *  free slot. */
+    bool toggleBandOn(int band);
 
     /** The selected band as spoken, e.g. "Band 7, Bell, 2.4 kHz, +3.0 dB, Q 0.7"; a summary when none is. */
     juce::String getAccessibilityValueText() const;

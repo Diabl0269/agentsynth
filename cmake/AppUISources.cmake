@@ -692,13 +692,11 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp
     Source/UI/ModuleViews/EQBandStrip.h
+    Source/UI/ModuleViews/EQBandChip.h
+    Source/UI/ModuleViews/EQBandChip.cpp
     Source/UI/ModuleViews/EQBandStrip.cpp
     Source/UI/ModuleViews/EQBandTypeMenu.h
     Source/UI/ModuleViews/EQBandTypeMenu.cpp
-    Source/UI/ModuleViews/EQBandTypePill.h
-    Source/UI/ModuleViews/EQBandTypePill.cpp
-    Source/UI/ModuleViews/EQSoloButton.h
-    Source/UI/ModuleViews/EQSoloButton.cpp
     Source/UI/ModuleViews/ModuleViewAccessibility.h
     Source/UI/ModuleViews/EQWindow.h
     Source/UI/ModuleViews/SampleWaveformComponent.h

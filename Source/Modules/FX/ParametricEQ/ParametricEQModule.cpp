@@ -174,6 +174,7 @@ ParametricEQModule::BandSnapshots ParametricEQModule::getBandSnapshots() const {
         snap.type = typeOf(b);
         snap.slopeDbPerOct = slopeOf(b);
         snap.enabled = band.on->get();
+        snap.shown = snap.enabled || kept[(size_t)b].load(std::memory_order_relaxed);
         snap.freqHz = freqCVActive[(size_t)b].load(std::memory_order_relaxed)
                           ? resolvedFreq[(size_t)b].load(std::memory_order_relaxed)
                           : band.freq->get();
@@ -212,9 +213,46 @@ int ParametricEQModule::getBandSlope(int band) const {
     return isValidBand(band) ? slopeOf(band) : synth::eq::slopeDbFor(synth::eq::kDefaultSlopeIndex);
 }
 
+// Switching a band on or deleting it both end its "kept" mark: only setBandSwitchedOff keeps an off band shown.
 void ParametricEQModule::setBandEnabled(int band, bool enabled) {
-    if (isValidBand(band))
-        bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    if (!isValidBand(band))
+        return;
+    kept[(size_t)band].store(false, std::memory_order_relaxed);
+    bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+}
+
+void ParametricEQModule::setBandSwitchedOff(int band) {
+    if (!isValidBand(band))
+        return;
+    kept[(size_t)band].store(true, std::memory_order_relaxed);
+    bands[(size_t)band].on->setValueNotifyingHost(0.0f);
+}
+
+bool ParametricEQModule::isBandShown(int band) const {
+    return isValidBand(band) && (bands[(size_t)band].on->get() || kept[(size_t)band].load(std::memory_order_relaxed));
+}
+
+// Only an off band's mark is saved: an on band is shown by its parameter, and a fresh or older EQ saves nothing. The
+// band numbers are 1-based, as the parameter ids are.
+juce::var ParametricEQModule::getExtraState() const {
+    juce::Array<juce::var> off;
+    for (int b = 0; b < kMaxBands; ++b)
+        if (kept[(size_t)b].load(std::memory_order_relaxed) && !bands[(size_t)b].on->get())
+            off.add(b + 1);
+    if (off.isEmpty())
+        return {};
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty("keptOff", off);
+    return juce::var(obj);
+}
+
+void ParametricEQModule::setExtraState(const juce::var& state) {
+    for (auto& k : kept)
+        k.store(false, std::memory_order_relaxed);
+    if (const auto* list = state.getProperty("keptOff", {}).getArray())
+        for (const auto& v : *list)
+            if (const int b = (int)v - 1; isValidBand(b) && (v.isInt() || v.isInt64() || v.isDouble()))
+                kept[(size_t)b].store(true, std::memory_order_relaxed);
 }
 
 void ParametricEQModule::setBandFreq(int band, float freqHz) {
@@ -255,7 +293,7 @@ int ParametricEQModule::findBandForNewPoint(float freqHz) const {
     float bestDistance = 0.0f;
     const float target = std::log(juce::jlimit(kMinFreq, kMaxFreq, freqHz));
     for (int b = 0; b < kOriginalBands; ++b) {
-        if (bands[(size_t)b].on->get())
+        if (isBandShown(b))
             continue;
         const float distance = std::abs(target - std::log(defaultFreqFor(b)));
         if (best < 0 || distance < bestDistance) {
@@ -268,7 +306,7 @@ int ParametricEQModule::findBandForNewPoint(float freqHz) const {
 
 int ParametricEQModule::findFreeBand() const {
     for (int b = 0; b < kMaxBands; ++b)
-        if (!bands[(size_t)b].on->get())
+        if (!isBandShown(b))
             return b;
     return -1;
 }

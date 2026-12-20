@@ -1,10 +1,9 @@
 // EQBandTypeGlyphSurfacesTests.cpp -- a Parametric EQ band's type is a response-curve glyph on every surface that shows
-// it (strip chip, readout, type pill, type menu); its name is for tooltips and screen readers. These tests fail when
+// it (strip chip, readout, type menu); its name is for tooltips and screen readers. These tests fail when
 // a surface starts drawing the type's name again, and check the chip's glyph in every built-in theme.
 #include "../SourceScan.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/ModuleViews/EQBandStrip.h"
-#include "UI/ModuleViews/EQBandTypePill.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
@@ -21,7 +20,6 @@ const std::map<std::string, std::pair<int, const char*>>& allowedCallSites() {
     static const std::map<std::string, std::pair<int, const char*>> sites = {
         {"Source/UI/ModuleViews/EQBandKinds.h", {1, "the declaration"}},
         {"Source/UI/ModuleViews/EQBandKinds.cpp", {1, "the definition"}},
-        {"Source/UI/ModuleViews/EQBandTypePill.cpp", {1, "the accessible title and the tooltip's first words"}},
         {"Source/UI/ModuleViews/EQBandStrip.cpp",
          {2, "the chip's tooltip, its test-mode label and screen-reader title"}},
         {"Source/UI/ModuleViews/EQBandTypeMenu.cpp", {2, "the menu row's name beside its glyph, and its tooltip"}},
@@ -124,13 +122,4 @@ TEST(EQBandTypeGlyphSurfaces, TheChipGlyphHasInkAgainstItsFillInEveryTheme) {
         EXPECT_GT(widest, 0.6f) << theme.id << ": the glyph ink does not stand out from the chip fill";
         rig.strip->setLookAndFeel(nullptr);
     }
-}
-
-TEST(EQBandTypeGlyphSurfaces, TheTypePillTooltipAndTitleNameTheType) {
-    Rig rig(2);
-    synth::ui::EQBandTypePill pill(*rig.curve);
-    rig.curve->setSelectedBand(0);
-    rig.curve->setBandTypeAndSlope(0, BandType::HighCut);
-    EXPECT_EQ(pill.getTitle(), "Band 1 type, High Cut");
-    EXPECT_TRUE(pill.getTooltip().startsWith("High Cut. "));
 }

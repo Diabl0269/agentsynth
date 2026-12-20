@@ -5,6 +5,7 @@
 // EVERY cable kind lands on the knob now, not just AttenuverterChain; only a hidden-page knob keeps
 // the jack.
 
+#include "../../ModuleViews/EQChipTestSupport.h"
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditorTestHelpers.h"
 #include "Modules/ADSRModule.h"
@@ -275,7 +276,8 @@ TEST_F(GraphEditorTest, AnEqBandCablesEndFollowsTheBandSelectionBetweenItsKnobAn
     }();
     ASSERT_NE(strip, nullptr);
     strip->completeGlideForTest();
-    strip->getChip(1)->onClick(); // band 2: its knobs are shown
+    synth::test::pressEqChip(*strip, 1); // band 2: its knobs are shown
+    strip->completeGlideForTest();
     juce::Slider* freqKnob = nullptr;
     for (auto* c : eqComp->getChildren())
         if (auto* sl = dynamic_cast<juce::Slider*>(c))
@@ -300,11 +302,13 @@ TEST_F(GraphEditorTest, AnEqBandCablesEndFollowsTheBandSelectionBetweenItsKnobAn
     EXPECT_LT(endOnCanvas().getDistanceFrom(knobCentre), (float)freqKnob->getWidth())
         << "on the knob while band 2 shows";
 
-    strip->getChip(0)->onClick();
+    synth::test::pressEqChip(*strip, 0);
+    strip->completeGlideForTest();
     const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
     EXPECT_NEAR(endOnCanvas().x, chip.getRight(), 2.0f) << "on the chip's corner once band 1 is picked";
     EXPECT_NEAR(endOnCanvas().y, chip.getY(), 2.0f);
 
-    strip->getChip(1)->onClick();
+    synth::test::pressEqChip(*strip, 1);
+    strip->completeGlideForTest();
     EXPECT_LT(endOnCanvas().getDistanceFrom(knobCentre), (float)freqKnob->getWidth()) << "back on the knob";
 }

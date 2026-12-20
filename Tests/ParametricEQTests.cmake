@@ -13,6 +13,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveStackOrderTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQDotNumberCentringTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQBandTypeGlyphSurfacesTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQBandStripOffBandTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveShortcutTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveDeleteSelectionTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQChipKeysTests.cpp

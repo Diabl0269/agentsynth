@@ -1,0 +1,290 @@
+// EQBandChip.cpp -- see EQBandChip.h.
+
+#include "EQBandChip.h"
+
+#include "EQBandKinds.h"
+#include "UI/Layout/ActionGlyphs.h"
+#include "UI/Layout/FocusRing.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/Theme.h"
+
+namespace synth::ui {
+
+namespace {
+constexpr int kChipPad = 10;
+constexpr float kOffAlpha = 0.4f;
+constexpr float kGlyphW = 14.0f;
+constexpr float kGlyphH = 10.0f;
+constexpr int kNumberGap = 4;
+constexpr float kChipFont = 11.0f;
+// The open part: a divider kDividerGap after the glyph, then the power and headphones slots, each kSlot wide, and the
+// chip's right edge kOpenPad after them. Both icons are kIcon square and centred on the chip's midline, as the number
+// and the glyph are.
+constexpr int kDividerGap = 7;
+constexpr int kSlot = 18;
+constexpr int kSlotGap = 2;
+constexpr int kOpenPad = 5;
+constexpr float kIcon = 12.0f;
+} // namespace
+
+EQChipIconButton::EQChipIconButton(const juce::String& name)
+    : RightClickSafeButton<juce::Button>(name) {
+    setWantsKeyboardFocus(true);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+}
+
+// A set tooltip (which a MIDI mapping extends) wins over the live one.
+juce::String EQChipIconButton::getTooltip() {
+    const auto set = juce::Button::getTooltip();
+    return set.isNotEmpty() || !liveTooltip ? set : liveTooltip();
+}
+
+// The chip under it paints the icon; this adds only the hover wash and the ring, so nothing shifts when it moves on.
+void EQChipIconButton::paintButton(juce::Graphics& g, bool over, bool down) {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto area = getLocalBounds().toFloat().reduced(1.0f);
+    if (over || down) {
+        g.setColour(eqBandKindInk(colors).withAlpha(down ? 0.22f : 0.12f));
+        g.fillEllipse(area);
+    }
+    paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
+}
+
+EQBandChip::EQBandChip(int band)
+    : juce::Button("Band")
+    , band_(band) {
+    setWantsKeyboardFocus(true);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    glyphFade_.snapTo(true);
+}
+
+void EQBandChip::setContent(const juce::String& label, synth::eq::BandType type, bool on, bool selected, bool soloed) {
+    if (label == label_ && type == type_ && on == on_ && selected == getToggleState() && soloed == soloed_)
+        return;
+    if (type != type_ && !label_.isEmpty()) { // the old glyph fades out as the new one fades in
+        fromType_ = type_;
+        glyphFade_.snapTo(false);
+        glyphFade_.setShown(true);
+    }
+    label_ = label;
+    type_ = type;
+    on_ = on;
+    soloed_ = soloed;
+    setToggleState(selected, juce::dontSendNotification);
+    repaint();
+}
+
+float EQBandChip::numberWidth() const {
+    return (float)juce::GlyphArrangement::getStringWidthInt(juce::Font(kChipFont), numberText());
+}
+
+int EQBandChip::closedWidth() const {
+    if (band_ < 0)
+        return juce::GlyphArrangement::getStringWidthInt(juce::Font(kChipFont), label_) + 2 * kChipPad;
+    return (int)numberWidth() + kNumberGap + (int)kGlyphW + 2 * kChipPad;
+}
+
+int EQBandChip::openWidth() const {
+    if (band_ < 0)
+        return closedWidth();
+    return closedWidth() - kChipPad + kDividerGap + 1 + 2 * kSlot + kSlotGap + kOpenPad;
+}
+
+int EQBandChip::idealWidth() const { return getToggleState() ? openWidth() : closedWidth(); }
+
+float EQBandChip::openness() const {
+    const int closed = closedWidth();
+    const int open = openWidth();
+    if (open <= closed)
+        return 0.0f;
+    return juce::jlimit(0.0f, 1.0f, (float)(getWidth() - closed) / (float)(open - closed));
+}
+
+// The number and glyph keep their place from the left edge whether the chip is open or not, so opening only adds to
+// the right; closed, that place is the chip's centre.
+juce::Rectangle<float> EQBandChip::glyphArea() const {
+    const float x = (float)kChipPad + numberWidth() + (float)kNumberGap;
+    return juce::Rectangle<float>(kGlyphW, kGlyphH).withCentre({x + kGlyphW * 0.5f, (float)getHeight() * 0.5f});
+}
+
+juce::Rectangle<int> EQBandChip::powerSlot() const {
+    const int x = closedWidth() - kChipPad + kDividerGap + 1 + kSlotGap;
+    return {x, (getHeight() - kSlot) / 2, kSlot, kSlot};
+}
+
+juce::Rectangle<int> EQBandChip::soloSlot() const { return powerSlot().translated(kSlot + kSlotGap, 0); }
+
+juce::Rectangle<float> EQBandChip::powerIconArea() const {
+    return juce::Rectangle<float>(kIcon, kIcon).withCentre(powerSlot().toFloat().getCentre());
+}
+
+juce::Rectangle<float> EQBandChip::soloIconArea() const {
+    return juce::Rectangle<float>(kIcon, kIcon).withCentre(soloSlot().toFloat().getCentre());
+}
+
+void EQBandChip::host(juce::Component* power, juce::Component* solo) {
+    for (auto* c : {power_, solo_})
+        if (c != nullptr && c != power && c != solo && c->getParentComponent() == this)
+            removeChildComponent(c);
+    power_ = power;
+    solo_ = solo;
+    for (auto* c : {power_, solo_})
+        if (c != nullptr && c->getParentComponent() != this)
+            addAndMakeVisible(c);
+    resized();
+}
+
+void EQBandChip::resized() {
+    if (power_ != nullptr)
+        power_->setBounds(powerSlot());
+    if (solo_ != nullptr)
+        solo_->setBounds(soloSlot());
+}
+
+// Off: the body at kOffAlpha with a dashed outline, selected or not, so an off band reads as off wherever it is.
+void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto& colors = theme.colors;
+    const bool selected = getToggleState();
+    // A selected chip's accent edge would swallow the ring: while the ring shows, the chip steps in from it.
+    const float inset = selected ? focusFillInset(*this, theme) : 0.0f;
+    const auto area = getLocalBounds().toFloat().reduced(juce::jmax(1.0f, inset));
+    const float radius = area.getHeight() * 0.5f;
+    const auto tint = band_ < 0 ? colors.textMuted : eqBandKindColour(colors, eqBandKindOf(type_));
+    g.setColour(tint.withAlpha((selected ? 1.0f : over ? 0.34f : 0.22f) * alpha));
+    g.fillRoundedRectangle(area, radius);
+    const auto edge = (selected ? colors.accent : tint.withAlpha(0.7f)).withMultipliedAlpha(on_ ? 1.0f : 0.9f);
+    const float thickness = selected ? 2.0f : 1.0f;
+    g.setColour(edge);
+    if (on_ || band_ < 0) {
+        g.drawRoundedRectangle(area, radius, thickness);
+        return;
+    }
+    juce::Path outline;
+    outline.addRoundedRectangle(area, radius);
+    juce::Path dashed;
+    const float dashes[] = {3.0f, 2.5f};
+    juce::PathStrokeType(thickness).createDashedStroke(dashed, outline, dashes, 2);
+    g.fillPath(dashed);
+}
+
+// The power icon is lit while the band is on; the headphones take the solo colour while the band is soloed, over a
+// stroke of the chip's ink so the yellow reads on every kind colour.
+void EQBandChip::paintIcons(juce::Graphics& g, juce::Colour ink) {
+    const float open = openness();
+    if (open <= 0.0f)
+        return;
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const float fade = juce::jlimit(0.0f, 1.0f, (open - 0.35f) / 0.65f); // the icons follow the edge in
+    const auto glyph = glyphArea();
+    const float dividerX = glyph.getRight() + (float)kDividerGap;
+    g.setColour(ink.withMultipliedAlpha(0.35f * fade));
+    g.drawLine(dividerX, (float)getHeight() * 0.5f - 6.0f, dividerX, (float)getHeight() * 0.5f + 6.0f, 1.0f);
+    paintPowerGlyph(g, powerIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.75f)));
+    if (soloed_) {
+        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade), 2.4f);
+        paintHeadphonesGlyph(g, soloIconArea(), colors.trackSoloOn.withMultipliedAlpha(fade));
+    } else {
+        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.5f)));
+    }
+}
+
+void EQBandChip::paintButton(juce::Graphics& g, bool over, bool) {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const bool selected = getToggleState();
+    const float alpha = on_ || band_ < 0 ? 1.0f : kOffAlpha;
+    paintBody(g, over, alpha);
+    // An off chip that is selected keeps full-strength ink, so its open buttons stay readable.
+    const auto ink = (selected ? eqBandKindInk(colors) : colors.textPrimary)
+                         .withMultipliedAlpha(on_ || band_ < 0 ? 1.0f
+                                              : selected       ? 0.8f
+                                                               : 0.55f);
+    g.setColour(ink);
+    g.setFont(juce::Font(kChipFont));
+    if (band_ < 0) {
+        g.drawText(label_, getLocalBounds(), juce::Justification::centred, false);
+    } else {
+        g.drawText(numberText(), juce::Rectangle<float>((float)kChipPad, 0.0f, numberWidth(), (float)getHeight()),
+                   juce::Justification::centredLeft, false);
+        const float fade = glyphFade_.value();
+        if (fade < 1.0f)
+            paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(1.0f - fade), fromType_);
+        paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(fade), type_);
+        paintIcons(g, ink);
+    }
+    paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
+}
+
+void EQBandChip::mouseEnter(const juce::MouseEvent& e) {
+    juce::Button::mouseEnter(e);
+    if (onHover)
+        onHover(true);
+}
+
+void EQBandChip::mouseExit(const juce::MouseEvent& e) {
+    juce::Button::mouseExit(e);
+    if (onHover)
+        onHover(false);
+}
+
+void EQBandChip::mouseDown(const juce::MouseEvent& e) {
+    pressAt_ = e.getPosition();
+    pressedByPointer_ = !e.mods.isPopupMenu();
+    juce::Button::mouseDown(e);
+    if (e.mods.isPopupMenu() && onContextMenu)
+        onContextMenu();
+}
+
+void EQBandChip::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu() && onDoubleClick)
+        onDoubleClick();
+}
+
+juce::String EQBandChip::getTooltip() { return liveTooltip ? liveTooltip() : juce::Button::getTooltip(); }
+
+// Every press (a click, Space, the screen reader's press) lands here; onClick is never set on a chip, so a press does
+// one thing: an Alt-click switches the band, a click on an open chip's glyph opens the type menu, anything else
+// selects.
+void EQBandChip::clicked(const juce::ModifierKeys& mods) {
+    if (band_ >= 0 && mods.isAltDown() && onAltClick)
+        onAltClick();
+    else if (band_ >= 0 && pressedByPointer_ && getToggleState() && openness() >= 1.0f && onGlyphClick &&
+             glyphArea().expanded(3.0f, 6.0f).contains(pressAt_.toFloat()))
+        onGlyphClick();
+    else if (onPress)
+        onPress();
+    pressedByPointer_ = false;
+}
+
+// Left/Right walk the chips; Up/Down are the strip's ArrowKeyNavigation. Return on a band's chip is the curve's
+// (on/off), on the + chip it presses; Space presses.
+bool EQBandChip::keyPressed(const juce::KeyPress& key) {
+    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey) {
+        if (onArrow)
+            onArrow(key == juce::KeyPress::rightKey);
+        else
+            moveKeyboardFocusToSibling(key == juce::KeyPress::rightKey);
+        return true;
+    }
+    if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
+        if (onDelete)
+            onDelete();
+        return true;
+    }
+    if (key == juce::KeyPress::returnKey && band_ < 0) {
+        if (onPress)
+            onPress();
+        return true;
+    }
+    if (onOtherKey && onOtherKey(key))
+        return true;
+    return juce::Button::keyPressed(key);
+}
+
+bool EQBandChip::keyStateChanged(bool isKeyDown) {
+    if (onKeyState)
+        onKeyState(isKeyDown);
+    return juce::Button::keyStateChanged(isKeyDown);
+}
+
+} // namespace synth::ui

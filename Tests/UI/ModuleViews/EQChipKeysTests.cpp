@@ -208,8 +208,9 @@ TEST(EQChipKeys, PlainArrowsOnAChipStillWalkTheChips) {
     EXPECT_EQ(rig.curve().getSelectedBands().size(), 1u);
 }
 
-// Return still selects; Delete and Backspace delete the band and focus goes on to the next chip.
-TEST(EQChipKeys, ReturnSelectsAndDeleteAndBackspaceRemoveTheBandAndMoveFocusToTheNextChip) {
+// Return selects the band and switches it off but keeps it; Delete and Backspace delete the band (even an off one) and
+// focus goes on to the next chip.
+TEST(EQChipKeys, ReturnSwitchesOffAndKeepsAndDeleteAndBackspaceRemoveTheBandAndMoveFocusToTheNextChip) {
     for (const int code : {(int)juce::KeyPress::deleteKey, (int)juce::KeyPress::backspaceKey}) {
         WindowRig rig;
         if (rig.skip != nullptr)
@@ -217,6 +218,9 @@ TEST(EQChipKeys, ReturnSelectsAndDeleteAndBackspaceRemoveTheBandAndMoveFocusToTh
         rig.curve().setSelectedBand(3);
         ASSERT_TRUE(rig.press(*rig.chip(1), keyOf(juce::KeyPress::returnKey)));
         EXPECT_EQ(rig.curve().getSelectedBand(), 1) << "Return on a chip selects its band";
+        EXPECT_FALSE(rig.eq->isBandEnabled(1)) << "and switches it off";
+        EXPECT_TRUE(rig.eq->isBandShown(1)) << "but keeps it";
+        ASSERT_NE(rig.chip(1), nullptr);
         ASSERT_TRUE(rig.press(*rig.chip(1), keyOf(code)));
         EXPECT_FALSE(rig.eq->isBandEnabled(1));
         EXPECT_EQ(rig.curve().getSelectedBand(), 2) << "the next chip takes the selection";

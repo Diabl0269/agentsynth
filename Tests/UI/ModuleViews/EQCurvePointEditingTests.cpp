@@ -565,7 +565,9 @@ TEST_F(EqWindowNative, AClickOnTheBandStripsEmptyAreaClearsTheSelectionAndOneOnA
     auto& toggle = window->getSpectrumToggle();
     click(toggle, toggle.getLocalBounds().getCentre());
     EXPECT_EQ(selected().size(), 3u) << "a press on a button is that button's own";
-    auto& solo = window->getSoloButton();
+    window->getStrip().completeGlideForTest(); // the selected chip has opened round its buttons
+    auto& solo = window->getStrip().getSoloButton();
+    ASSERT_TRUE(solo.isShowing()) << "a band is selected, so the chip hosts the solo button";
     juce::String error;
     ASSERT_TRUE(synth::testmode::sendMouse({&solo, solo.getLocalBounds().getCentre(), {}, true}, error)) << error;
     ASSERT_TRUE(synth::testmode::sendMouse({&solo, solo.getLocalBounds().getCentre(), {}, false}, error)) << error;

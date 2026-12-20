@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EQBandChip.h"
 #include "EQCurveComponent.h"
 #include "UI/Layout/ArrowKeyNavigation.h"
 #include <functional>
@@ -13,13 +14,14 @@ namespace synth::ui {
 template <typename T>
 class KeyedTween;
 
-/** The chips under an EQ curve: one per band that is on (plus the selected band when it is off, dimmed) in frequency
- *  order, and a + chip pinned at the right edge of the first row that adds a band (it never moves as chips are added;
- *  keyboard order still ends on it). Left/Right between chips also select that band; double-click or right-click >
- *  Delete band on a chip removes it. A chip is tinted by the band's kind; pressing it selects the band on
- *  the curve, and the selection follows the curve both ways. Chips glide to their new places when bands pass each other
- *  in frequency, and wrap to further rows when the width asks for it. Slot identity stays the band index: the order is
- *  for display only. Units: EQBandStrip.cpp. */
+/** The chips under an EQ curve: one per band that is on or switched off and kept (dimmed, dashed), in band order, and a
+ * + chip pinned at the right edge of the first row that adds a band (it never moves as chips are added; keyboard order
+ * still ends on it). Left/Right between chips also select that band; double-click or right-click > Delete band on a
+ * chip removes it. A chip is tinted by the band's kind; pressing it selects the band on the curve, and the selection
+ * follows the curve both ways. Chips glide to their new places when bands pass each other in frequency, and wrap to
+ * further rows when the width asks for it. Slot identity stays the band index: the order is for display only. The
+ * selected chip opens to hold the power and headphones buttons (getPowerButton, getSoloButton); Alt-click on any chip
+ * switches it on or off. Units: EQBandStrip.cpp, EQBandChip.cpp. */
 class EQBandStrip
     : public juce::Component
     , private EQCurveComponent::Listener {
@@ -39,6 +41,9 @@ public:
     /** Chip of band `band`, or null; the + chip is addChip(). */
     juce::Button* getChip(int band) const;
     juce::Button* getAddChip() const;
+    /** The power and headphones buttons; they sit in the selected chip and stay the same objects as it changes. */
+    juce::Button& getPowerButton() const;
+    juce::Button& getSoloButton() const;
     /** Tests: each chip glides on its own tween (key: band index, kAddKey for the + chip, 1000 + band for a leaving
      * chip). */
     KeyedTween<juce::Rectangle<float>>* getGlideForTest(int key) const noexcept;
@@ -56,7 +61,7 @@ public:
     void addTestModeState(juce::DynamicObject& into) const;
 
 private:
-    class Chip;
+    using Chip = EQBandChip;
     struct Place {
         int key; // band index, or kAddKey
         juce::Rectangle<int> bounds;
@@ -68,6 +73,8 @@ private:
     std::vector<int> shownBandsInOrder() const;
     void stepChipFocus(int fromKey, bool right);
     void showChipMenu(int band);
+    void makeIconButtons();
+    void hostIconButtons();
     void deleteFromChip(int band);
     bool forwardKeyToCurve(int band, const juce::KeyPress& key);
     std::vector<Place> layoutFor(int width) const;
@@ -81,6 +88,8 @@ private:
     EQCurveComponent& curve_;
     std::map<int, std::unique_ptr<Chip>> chips_;
     std::unique_ptr<Chip> addChip_;
+    std::unique_ptr<EQChipIconButton> power_;
+    std::unique_ptr<EQChipIconButton> solo_;
     std::map<int, std::unique_ptr<Chip>> leaving_;
     std::map<int, juce::Rectangle<float>> leavingRest_;
     std::map<int, juce::Rectangle<int>> resting_;
