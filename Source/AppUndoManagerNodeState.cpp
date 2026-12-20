@@ -56,12 +56,13 @@ private:
 
 void AppUndoManager::recordNodeExtraStateChange(juce::AudioProcessorGraph& graph,
                                                 juce::AudioProcessorGraph::NodeID nodeId,
-                                                const juce::var& beforeExtraState, const juce::var& afterExtraState) {
+                                                const juce::var& beforeExtraState, const juce::var& afterExtraState,
+                                                const juce::String& stepName) {
     // Same no-op rule as recordTimelineChange: an edit that left the state as it was is not an undo step.
     if (synth::sameJson(beforeExtraState, afterExtraState))
         return;
 
-    beginTransaction();
+    beginTransaction(stepName);
     performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState));
 }
 

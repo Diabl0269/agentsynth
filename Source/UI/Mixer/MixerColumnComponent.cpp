@@ -168,6 +168,7 @@ MixerColumnComponent::MixerColumnComponent() {
     addAndMakeVisible(soloButton_);
     soloButton_.setClickingTogglesState(false);
     soloButton_.setWantsKeyboardFocus(false);
+    setUpOutputButton();
 }
 
 void MixerColumnComponent::configure(juce::AudioProcessorGraph& graph, AppUndoManager& undoManager,
@@ -382,6 +383,7 @@ void MixerColumnComponent::rebindControls() {
         registerSoloMidiLearnable();
     refreshMuteSoloAccessibility(module, dynamic_cast<ChannelStripModule*>(processor));
     juce::ignoreUnused(module);
+    refreshOutputButton();
 }
 
 void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip) {
@@ -504,6 +506,7 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     refreshAutomatedMarkers();
     refreshSwitchedOffPlugins(false, false);
     refreshPanTooltipIfModeChanged();
+    refreshOutputButton(); // a device change or an undo moves the output without this column
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
@@ -639,9 +642,13 @@ void MixerColumnComponent::resized() {
     panValueText_.setBounds(pan.field);
     panValueText_.setVisible(!pan.isEmpty());
 
+    // M, S and the Output chip share the bottom row in thirds, so M sits where Master's M does.
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
-    muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));
-    soloButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
+    const int slot = outputButton_.isVisible() ? msRow.getWidth() / 3 : msRow.getWidth() / 2;
+    muteButton_.setBounds(msRow.removeFromLeft(slot).reduced(MixerSectionLayout::kMsButtonInset));
+    soloButton_.setBounds(
+        (outputButton_.isVisible() ? msRow.removeFromLeft(slot) : msRow).reduced(MixerSectionLayout::kMsButtonInset));
+    outputButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
 
     // One readout line sits directly above the fader and meter: the fader's level field over the slider (inside
     // fader_, whose bounds start at the line) and the peak field over the meter, exactly its width (Cubase's own

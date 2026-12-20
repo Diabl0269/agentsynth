@@ -320,15 +320,20 @@ system default), so the Input box, the Bluetooth microphone warning and the inpu
 answers how a device is connected from this list and never asks CoreAudio. A silent launch also skips the
 microphone permission request when inputs are turned on (`Source/AudioEngine/SilentAudioDeviceInputs.*`, `Tools/ui-verify/scenarios/bluetooth-mic-warning.yaml`).
 
+`settings: {audio: {outputs: 4}}` gives the silent device that many outputs (1 to 32; default 2, named "Left" and
+"Right", more are "Output N"), so a mixer channel can be sent to 3/4 ([output-pairs](../mixer/output-pairs.md),
+`Tools/ui-verify/scenarios/mixer-output-pair.yaml`).
+
 `audioDevice` changes it while the app runs, so a bug at 48 kHz, with a small buffer, with latency or after a device
 restart can be tested (`Tools/ui-verify/scenarios/silent-device-48k-restart.yaml`, `silent-device-latency-readout.yaml`):
 
 - `rate: Hz`, `block: N`: the Audio settings tab's own path (`AudioDeviceManager::setAudioDeviceSetup`), which reopens and restarts the device.
 - `latency: N`: output latency in samples (0 to 96000), set on the open device and on the device type so a later device keeps it. Like a driver's number, the engine reads it at the next start, so the command restarts the device.
+- `outputs: N`: how many outputs the device has (1 to 32), set on the device type and applied by a restart; a channel on a pair the smaller device lacks falls back to Main.
 - `restart: true`: `closeAudioDevice` then `restartLastAudioDevice`, JUCE's path for a device that went away and came back.
-- `require: {rate?, block?, latency?}`: fails, naming the numbers, unless the open device and the engine (graph rate and block size, `getOutputLatencySamples()`) both have them.
+- `require: {rate?, block?, latency?, outputs?, openOutputs?}`: fails, naming the numbers, unless the open device and the engine (graph rate and block size, `getOutputLatencySamples()`) both have them; `outputs` and `openOutputs` are the device's output count and how many of them are open.
 
-It always replies the device's and the engine's numbers, the device's block counter and how many restarts this process made
+It always replies the device's and the engine's numbers (with `outputs`, the device's output count, and `openOutputs`), the device's block counter and how many restarts this process made
 (`Source/TestMode/TestModeAudioDevice.cpp`). An unknown argument, a rate or block that is not positive, or a launch with no
 silent device fails. The status bar's `getState` has `roundTrip`, the drawn "RT x ms" text, which follows the latency.
 

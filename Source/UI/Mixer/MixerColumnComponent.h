@@ -35,7 +35,8 @@ class ModuleBase;
 class ChannelStripModule;
 namespace synth {
 enum class StereoPanMode; // Mixer/StereoPanMode.h
-}
+struct OutputPair;        // Mixer/OutputPair.h
+} // namespace synth
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -134,6 +135,22 @@ public:
     void appendStereoPanModeItems(juce::PopupMenu& menu);
     /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
     bool setStereoPanMode(synth::StereoPanMode mode);
+    /** The Output chip in the bottom row (docs/mixer/output-pairs.md): shown on a strip in the app, never in the
+     *  plugin. The panel's row walk reaches it as the strip's last row. */
+    juce::TextButton& getOutputButton() noexcept { return outputButton_; }
+    bool hasOutputButton() const noexcept { return outputButton_.isVisible(); }
+    /** Opens the Output menu beside the chip (its click, or Return on its row). */
+    void showOutputMenu();
+    /** The Output menu's pair items, for the channel menu's Output submenu; adds nothing in the plugin. */
+    void appendOutputItems(juce::PopupMenu& menu);
+    /** Sets the strip's output pair as one named undo step; false when unchanged or unbound. */
+    bool setOutputPair(const synth::OutputPair& pair);
+    /** What the chip's row reads out: "Bass output, 3/4", plus the fallback when 3/4 is not playing. */
+    juce::String describeOutput() const;
+    /** juce::PopupMenu never runs in a test process: a hook receives the built menu instead. Null restores it. */
+    void setShowOutputMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
+        showOutputMenuHook_ = std::move(hook);
+    }
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -360,6 +377,9 @@ public:
 
 private:
     ChannelStripModule* stereoStrip() const;
+    ChannelStripModule* outputStrip() const;
+    void setUpOutputButton();
+    void refreshOutputButton();
     void refreshPanTooltip();
     void refreshPanTooltipIfModeChanged();
     void rebindControls();
@@ -501,6 +521,9 @@ private:
     // is engine state, Source/Modules/ChannelStripModule.h) -- see MixerColumnMidiLearn.cpp.
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> muteButton_{"M"};
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> soloButton_{"S"};
+    juce::TextButton outputButton_;
+    juce::String shownOutputKey_; // what the chip last showed, so the 10 Hz tick relabels it only on a change
+    std::function<void(juce::PopupMenu&)> showOutputMenuHook_;
     bool keyboardFocused_ = false;
     bool trackSelected_ = false;
     FadeAmount trackWash_{*this}; // the wash fades in and out with the selection
