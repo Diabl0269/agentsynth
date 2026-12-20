@@ -190,6 +190,36 @@ the preference changes nothing.
 the per-device copy below. See `Tests/Timeline/MidiRecorderTests.cpp` for the model-level coverage and
 `Tests/UI/Timeline/TimelineTransportBarTests.cpp` for the button-to-commit path.
 
+### Notes appear while a MIDI take records
+
+While a take records, its notes are drawn on the lane as you play and a held note grows with the playhead; the
+document is still written once, at Stop, in one undo step.
+
+- **One event list.** The message thread moves the audio thread's ring into the take's event list
+  (`MidiRecorder::drainLive`, `Timeline/MidiTakeLog.h`) on every 10 Hz poll, whether or not the timeline is shown, and
+  on every playhead display frame. `stopAndCommit` drains the rest into the same list and pairs it with the same
+  `pairNotes`/`takeClip` that `livePreview()` uses, so the notes drawn are the notes committed (pairing, clip bounds,
+  loop passes). Draining during the take also means the ring only has to hold the events between two drains, so a long
+  take no longer runs into `kRingCapacity`.
+- **A held note.** The audio thread adds a position mark to the ring after every block (where the take is and which
+  loop pass it is in; a full ring drops a mark without the overrun warning). A note still held ends at the newest mark
+  in the preview and, at Stop, in the clip, so a note held through Stop keeps the length it was drawn with. A note
+  whose release (or the take's position) is in a later loop pass than its start ends at the loop end it was struck in,
+  so a note held across the wrap is never cut short or negative, wherever in the next pass it is let go (a note let go after a locate back gets the floor); every loop
+  pass adds its notes to the one clip. A played note keeps its exact length; only a held or loop-closed one is floored
+  at `kMinNoteLengthBeats`.
+- **Drawing.** `LiveMidiTakeLayer` (a mouse-transparent child of the clip lane) draws each target's clip in the live
+  audio strip's look (accent, translucent), the body spanning the whole beats the clip will get, with the notes placed
+  as a committed MIDI clip places them (pitch down the row, or a Drum Kit's shown pads). It refreshes from the playhead's
+  display frames (`TimelinePlayheadOverlay::onDrawnBeat`) and repaints only what changed: a held note costs the sliver it
+  grew by. When the piano roll's open clip is on a track the take records into, the roll draws the same notes as boxes
+  on its grid. `commitMidiRecording` clears the layer in the tick the clip lands.
+- **Tests.** `Tests/Timeline/MidiRecorderLivePreviewTests.cpp` (preview equals commit, held note, loop wrap and passes,
+  one undo step, the ring cap, and an audio-thread / message-thread run meant for `-fsanitize=thread`) and
+  `Tests/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp` (what it draws, the sliver repaint, clear, the piano roll drawing only its open clip's track). In test
+  mode, `Tools/ui-verify/scenarios/live-midi-take-notes.yaml` records `midiInject` notes and reads the
+  `timelineLiveMidi` state (`liveNotes`, `liveNoteCount`, `liveLongestHeld`, `liveRollNotes`, `liveRepaints`).
+
 ### Recording from one input
 
 Each MIDI track has an input ([the Input row](tracks.md#the-input-row)): a device (or all MIDI inputs)

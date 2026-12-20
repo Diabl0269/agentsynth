@@ -72,6 +72,7 @@ class ClipLaneEnterExit;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
+class LiveMidiTakeLayer;
 class ClipFadeGainHandles;
 class ClipRenderDrop;
 class RestoreWatch;
@@ -464,16 +465,15 @@ public:
         int numChannels = 2; // channels per peak bucket in the source
     };
 
-    // THE 10 Hz update for every in-flight take, one strip each — call every tick, even with nothing
-    // recording (an empty list clears the strips).
+    // THE 10 Hz update for every in-flight audio take, one strip each; call every tick (an empty list clears them).
     void updateLiveRecordings(const std::vector<LiveRecordingInfo>& takes);
     // A single take (or none, when `info.active` is false); same as a one-entry updateLiveRecordings().
     void updateLiveRecording(const LiveRecordingInfo& info);
 
-    // Test hook: how many times updateLiveRecording() has actually issued a repaint (as opposed to
-    // being called) — the same idiom TimelineTransportBar::getReadoutRepaintCountForTest() uses.
+    // Test hook: how many times updateLiveRecording() actually issued a repaint (not merely was called).
     int getLiveStripRepaintCountForTest() const noexcept { return liveStripRepaintCount_; }
     int getClipsPaintedForTest() const noexcept { return clipsPainted_; } // clips drawn since construction
+    LiveMidiTakeLayer& getLiveMidiTakes();                                // a recording MIDI take
     /** Tests/test mode: "none", "summary" or "columns" - the waveform `id` is drawn with right now. */
     juce::String getWaveformShapeForTest(synth::ClipId id);
 
@@ -648,6 +648,7 @@ private:
     enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range, Handle };
     friend class ClipFadeGainHandles;
     friend class ClipRenderDrop;
+    friend class LiveMidiTakeLayer;
 
     synth::ClipSizingMode dragSizingMode() const noexcept;
     juce::String sizingReadout() const;
@@ -917,6 +918,7 @@ private:
     std::unique_ptr<FadeAmount> copyGhostFade_;    // the copy ghosts' fade
     std::unique_ptr<ClipRenderDrop> renderDrop_;   // a MIDI drag over an audio track renders there
     std::unique_ptr<ClipFadeGainHandles> handles_; // an audio clip's fade and gain handles
+    std::unique_ptr<juce::Component> liveMidi_;    // the LiveMidiTakeLayer, created at first use
 
     // ---- Edit tool ----
     EditTool activeTool_ = EditTool::Select;

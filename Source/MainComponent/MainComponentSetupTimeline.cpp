@@ -20,6 +20,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -427,6 +428,14 @@ void MainComponent::wireTimelineRecordToggle() {
     // fifth entry) — this component owns the one live MidiRecorder, since it is the only thing
     // that can see both the armed tracks (timelineDoc) and the transport bar's record button.
     audioEngine.setMidiCaptureSink(&midiRecorder);
+    // While a MIDI take records, every playhead frame drains it and draws the notes it has so far (the same pairing
+    // the commit uses); with nothing recording the layer gets an empty list and changes nothing.
+    timelinePanel.getClipLaneArea().getLiveMidiTakes().setFeed([this] {
+        if (!midiRecorder.isRecording())
+            return std::vector<synth::TakeClip>{};
+        midiRecorder.drainLive();
+        return midiRecorder.livePreview();
+    });
     timelinePanel.getTransportBar().onRecordToggled = [this](bool wantRecording) { handleRecordToggle(wantRecording); };
     // Return to Start runs the command itself, so the button shares its locate-and-track-nudge behaviour.
     timelinePanel.getTransportBar().onReturnToStart = [this] {

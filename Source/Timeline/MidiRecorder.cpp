@@ -1,14 +1,22 @@
 #include "MidiRecorder.h"
 #include "../AppUndoManager.h"
+#include "MidiTakeLog.h"
 #include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-#include <map>
 #include <utility>
 #include <vector>
 
 namespace synth {
+
+// The take's event list lives behind a pointer so MidiRecorder.h, which the app's main header includes, stays free of
+// the pairing types. drainLive() fills it while a take records (the live preview reads it, MidiRecorder::livePreview),
+// and stopAndCommit() pairs the very same list, so what was drawn is what is committed.
+MidiRecorder::MidiRecorder()
+    : take_(std::make_unique<MidiTakeLog>()) {}
+
+MidiRecorder::~MidiRecorder() = default;
 
 void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info,
                                 const SourcedNotes& sourced) noexcept {
@@ -40,6 +48,30 @@ void MidiRecorder::captureBlock(const juce::MidiBuffer& midi, const BlockTimeInf
         if (position >= 0 && position < sourced.length)
             captureNote(event.source, event.bytes, position, info, punchInBeat);
     }
+    pushPosition(info);
+}
+
+// One position event per block (target -1, no note): where the take is at the block's end and in which loop pass. It
+// rides the same ring as the notes, so the message thread always sees it in order with them: a note still held ends
+// there, and a note struck in an earlier pass ends at its own loop end (pairNotes). Then the pass count moves on for
+// a block that wrapped, a wrap on the block's last sample included.
+void MidiRecorder::pushPosition(const BlockTimeInfo& info) noexcept {
+    const int pass = pass_.load(std::memory_order_relaxed);
+    Event position;
+    position.target = -1;
+    position.loopEndBeat = info.looping ? info.loopEndPpq : 0.0;
+    if (info.loopWrapSample >= 0) {
+        position.beat =
+            info.loopStartPpq + (double)(info.numSamples - info.loopWrapSample) * info.beatsPerSampleAfterWrap();
+        position.pass = pass + 1;
+    } else {
+        position.beat = info.wrapsAtBlockEnd ? info.loopEndPpq : info.endPpq;
+        position.pass = pass;
+    }
+    // A full ring drops the mark without an overrun warning: no note was lost, the next block's mark replaces it.
+    juce::ignoreUnused(ring.push(position));
+    if (info.loopWrapSample >= 0 || info.wrapsAtBlockEnd)
+        pass_.store(pass + 1, std::memory_order_relaxed);
 }
 
 // Every target whose source and channel match gets its own copy of the note, so two targets on the same input (say
@@ -54,7 +86,8 @@ void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int sample
 
     const double beatsPerSample = info.beatsPerSample();
     double beat;
-    if (info.loopWrapSample >= 0 && samplePosition >= info.loopWrapSample)
+    const bool afterWrap = info.loopWrapSample >= 0 && samplePosition >= info.loopWrapSample;
+    if (afterWrap)
         beat = info.loopStartPpq + (double)(samplePosition - info.loopWrapSample) * info.beatsPerSampleAfterWrap();
     else
         beat = info.startPpq + (double)samplePosition * beatsPerSample;
@@ -67,6 +100,8 @@ void MidiRecorder::captureNote(int source, const std::uint8_t* bytes, int sample
     event.velocity = isOn ? (bytes[2] & 0x7f) : 0;
     event.channel = (bytes[0] & 0x0f) + 1;
     event.isNoteOn = isOn;
+    event.loopEndBeat = info.looping ? info.loopEndPpq : 0.0; // where a note held across the wrap is closed
+    event.pass = pass_.load(std::memory_order_relaxed) + (afterWrap ? 1 : 0);
 
     const int count = targetCount_.load(std::memory_order_relaxed);
     for (int t = 0; t < count; ++t) {
@@ -95,6 +130,8 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
     // reset (captureBlock checks `recording` before touching the ring at all).
     recording.store(false, std::memory_order_relaxed);
     ring.reset();
+    take_->clear();
+    pass_.store(0, std::memory_order_relaxed);
     overrunFlag.store(false, std::memory_order_relaxed);
     const int count = std::min((int)targets.size(), kMaxTargets);
     for (int t = 0; t < count; ++t) {
@@ -108,93 +145,53 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
     recording.store(true, std::memory_order_relaxed);
 }
 
-namespace {
+// The ring's events join the take's list in the order they were played, position marks included (pushPosition).
+void MidiRecorder::drainLive() {
+    ring.drain([this](const Event& e) {
+        take_->append({e.target, e.beat, e.loopEndBeat, e.pass, e.pitch, e.velocity, e.channel, e.isNoteOn});
+    });
+}
 
-struct RecordedNote {
-    double startBeat;
-    double lengthBeats;
-    int pitch;
-    int velocity;
-    int channel;
-};
-
-// One take's clip: its notes and the whole beats they span.
-struct RecordedClip {
-    TrackId track;
-    double start = 0.0;
-    double length = 0.0;
-    std::vector<RecordedNote> notes;
-};
-
-} // namespace
-
-// FIFO per (pitch, channel): an off closes the earliest still-open on for that key, so overlapping same-pitch
-// retriggers pair up in the order they were struck. Anything still open never got a note-off and is closed at
-// `stopBeat`; a stray off with no on is ignored.
-template <typename EventT>
-static std::vector<RecordedNote> pairNotes(const std::vector<EventT>& events, double stopBeat, double minLength) {
-    std::vector<RecordedNote> notes;
-    notes.reserve(events.size() / 2 + 1);
-    std::map<std::pair<int, int>, std::vector<EventT>> open;
-    for (const auto& e : events) {
-        const auto key = std::make_pair(e.pitch, e.channel);
-        if (e.isNoteOn) {
-            open[key].push_back(e);
-            continue;
-        }
-        auto it = open.find(key);
-        if (it == open.end() || it->second.empty())
-            continue;
-        const EventT on = it->second.front();
-        it->second.erase(it->second.begin());
-        notes.push_back({on.beat, e.beat - on.beat, on.pitch, on.velocity, on.channel});
+// The same per-target pairing stopAndCommit runs, closed at the same latest position.
+std::vector<TakeClip> MidiRecorder::livePreview() const {
+    std::vector<TakeClip> clips;
+    const auto& events = take_->events();
+    const int targetCount = targetCount_.load(std::memory_order_relaxed);
+    for (int t = 0; t < targetCount && !events.empty(); ++t) {
+        std::vector<MidiTakeEvent> own;
+        std::copy_if(events.begin(), events.end(), std::back_inserter(own),
+                     [t](const MidiTakeEvent& e) { return e.target == t; });
+        auto notes = pairNotes(own, take_->now(), kMinNoteLengthBeats);
+        if (!notes.empty())
+            clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
     }
-    for (auto& [key, opens] : open) {
-        juce::ignoreUnused(key);
-        for (const auto& on : opens)
-            notes.push_back({on.beat, std::max(stopBeat - on.beat, minLength), on.pitch, on.velocity, on.channel});
-    }
-    return notes;
+    return clips;
 }
 
 bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
     recording.store(false, std::memory_order_relaxed);
 
-    // Drain the whole ring into a local buffer. Message thread only — allocation here is fine.
-    std::vector<Event> events;
-    events.reserve((size_t)ring.getNumReady());
-    ring.drain([&events](const Event& event) { events.push_back(event); });
+    // The rest of the ring joins the very list the live preview drew from. Message thread only.
+    drainLive();
+    const auto& events = take_->events();
 
     if (events.empty())
         return false;
 
-    // The best available proxy for "the position recording stopped at": this class shares no
-    // timing state with the audio thread beyond the ring, so the latest beat actually captured (by
-    // any target) is used to close out a still-held note.
-    double stopBeat = events.front().beat;
-    for (const auto& e : events)
-        stopBeat = std::max(stopBeat, e.beat);
+    // A still-held note closes where the take is now (its last position mark), as the preview drew it.
+    const TakePosition stopAt = take_->now();
 
-    std::vector<RecordedClip> clips;
+    std::vector<TakeClip> clips;
     const int targetCount = targetCount_.load(std::memory_order_relaxed);
     for (int t = 0; t < targetCount; ++t) {
-        std::vector<Event> own;
+        std::vector<MidiTakeEvent> own;
         std::copy_if(events.begin(), events.end(), std::back_inserter(own),
-                     [t](const Event& e) { return e.target == t; });
-        auto notes = pairNotes(own, stopBeat, kMinNoteLengthBeats);
+                     [t](const MidiTakeEvent& e) { return e.target == t; });
+        auto notes = pairNotes(own, stopAt, kMinNoteLengthBeats);
         if (notes.empty())
             continue; // nothing captured for this target, or only stray note-offs
 
-        double clipStart = notes.front().startBeat;
-        double clipEnd = notes.front().startBeat + notes.front().lengthBeats;
-        for (const auto& n : notes) {
-            clipStart = std::min(clipStart, n.startBeat);
-            clipEnd = std::max(clipEnd, n.startBeat + n.lengthBeats);
-        }
-        clipStart = std::floor(clipStart);
-        clipEnd = std::ceil(clipEnd);
-        clips.push_back({targetTracks_[(size_t)t], clipStart, std::max(clipEnd - clipStart, kMinNoteLengthBeats),
-                         std::move(notes)});
+        clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
     }
     if (clips.empty())
         return false;
