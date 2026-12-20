@@ -194,9 +194,12 @@ TEST(EQBandStripOffBand, ABadgedChipCutsAGapInItsOutlineAroundTheDot) {
         auto* chip = rig.chip(band);
         const auto centre = chip->badgeCentre();
         EXPECT_TRUE(chip->getLocalBounds().toFloat().contains(centre)) << "the dot's centre is on the chip";
-        juce::Image image(juce::Image::ARGB, chip->getWidth(), chip->getHeight(), true);
-        juce::Graphics g(image);
-        chip->paintEntireComponent(g, true);
+        // A software image: Windows' native one is Direct2D-backed and holds its pixels until the Graphics ends.
+        juce::Image image(juce::Image::ARGB, chip->getWidth(), chip->getHeight(), true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            chip->paintEntireComponent(g, true);
+        }
         const auto at = image.getPixelAt(juce::roundToInt(centre.x), juce::roundToInt(centre.y));
         const auto surface = synth::theme::themeOf(*chip).colors.surface;
         EXPECT_EQ(at.getARGB(), surface.getARGB()) << "band " << band << ": the outline is cut around the dot";
