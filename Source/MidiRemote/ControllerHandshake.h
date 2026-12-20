@@ -23,6 +23,15 @@ juce::String applyHandshakePortHint(const juce::String& deviceName, const juce::
 std::optional<ControllerProfile::Input>
 resolveHandshakeOutput(const ControllerProfile::Input& input, const juce::String& portHint,
                        const std::vector<ControllerProfile::Input>& availableOutputs);
+/** The available input `profile` should listen on so its handshake's port hint is honoured -- e.g. the
+ *  LCXL3's "LCXL3 1 DAW Out" for a profile still on "LCXL3 1 MIDI Out" -- or nullopt when there is
+ *  nothing to do: no hint, a device-less (virtual) profile, an input that already names the port, or
+ *  no such input plugged in. */
+std::optional<ControllerProfile::Input>
+findHandshakePortInput(const ControllerProfile& profile, const std::vector<ControllerProfile::Input>& availableInputs);
+/** Points `profile.input` at findHandshakePortInput()'s result; true when it changed. */
+bool retargetInputToHandshakePort(ControllerProfile& profile,
+                                  const std::vector<ControllerProfile::Input>& availableInputs);
 juce::String describeHandshakeIssue(const ControllerProfile::Input& input, const juce::String& portHint, bool resolved);
 
 /** Tracks which profiles currently have their handshake "open" sent. MESSAGE THREAD ONLY -- see

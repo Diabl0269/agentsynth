@@ -422,7 +422,7 @@ profile or **merges** it into a non-empty one
 (existing message keys win; the additions get fresh ids and are stacked below the existing rows).
 The menu groups templates by vendor (**Generic** first, then one section per manufacturer,
 alphabetically — `synth::midi::groupControllerTemplatesByVendor`), so picking e.g. Korg →
-nanoKONTROL2 draws that device's knobs/sliders/buttons correctly without running Detect. Hardware templates shipped: Arturia BeatStep and MiniLab 3, Korg nanoKONTROL2, Novation Launch Control XL 3 (its fixed default Mode 16). Devices whose vendor publishes no default CC/note chart (e.g. Novation Launchkey Mini MK3, Akai MPK Mini MK3) have no template; set them up with Detect.
+nanoKONTROL2 draws that device's knobs/sliders/buttons correctly without running Detect. Hardware templates shipped: Arturia BeatStep and MiniLab 3, Korg nanoKONTROL2, Novation Launch Control XL 3 (its DAW mode: encoders and faders on channel 16, every button on channel 1). Devices whose vendor publishes no default CC/note chart (e.g. Novation Launchkey Mini MK3, Akai MPK Mini MK3) have no template; set them up with Detect.
 
 FRO330: a template can also ship pre-wired **actions**, so applying it needs no MIDI Learn for
 those controls — see [Templates can ship actions too](midi-remote.md#templates-can-ship-actions-too).
