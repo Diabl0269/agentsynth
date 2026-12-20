@@ -817,7 +817,10 @@ private:
     bool assetExists(const juce::String& assetRef);
     // The diagonal-hatch / dimmed-fill treatment for a clip whose assetRef does not resolve, plus a
     // "missing: <name>" label when the clip is wide enough.
-    void paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect);
+    // `rect` is the clip's true rectangle and `shown` the span of it being painted: the fill covers `shown`, the hatch
+    // phase and the label follow `rect`.
+    void paintMissingAssetPlaceholder(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                      juce::Rectangle<int> shown);
     struct LiveStrip {
         LiveRecordingInfo info;
         std::vector<std::pair<float, float>> peaks;

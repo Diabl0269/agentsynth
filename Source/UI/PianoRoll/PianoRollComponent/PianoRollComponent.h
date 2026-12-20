@@ -311,8 +311,8 @@ public:
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
-    std::function<void(const juce::String&)>
-        onClipHeldBySection; // a toast: the clip could not grow past its section's end (SectionCapMessages.h)
+    std::function<void(const juce::String&)> onClipHeldBySection; // a toast: the clip could not grow past its section's
+                                                                  // end (SectionCapMessages.h), or nothing to groove
 
     std::function<void()> onSnapToggled; // after toggleSnap() flips the shared snap flag (ClipboardAndKeys.cpp)
     std::function<void(bool enabled)> onSnapKeyToggled; // J only (not the Q button), after onSnapToggled
@@ -410,6 +410,8 @@ public:
     int getGridLineCountForTest(double spacingBeats) const noexcept;
 
     bool isQuantiseFlashingForTest() const noexcept;
+    bool isGrooveFlashingForTest() const noexcept { return grooveFlash_; }
+    std::function<void(const juce::PopupMenu&, int selectedId)> grooveMenuHookForTest; // takes the menu, not shown
     bool isQuantiseEnabled() const;
     juce::String getNoteStartsText() const;
     /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
@@ -645,8 +647,9 @@ private:
 
     void performQuantise();
     void performQuantiseLength();
-    void showGrooveMenu();
-    void showFunctionsMenu(); // PianoRollMidiFunctions.cpp
+    void
+    showGrooveMenu(bool byKey = false); // the key opens it on its first row; with nothing to groove, a toast says why
+    void showFunctionsMenu();           // PianoRollMidiFunctions.cpp
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
     juce::String grooveTooltipText() const;
@@ -895,8 +898,7 @@ private:
     // back" respectively -- see setPlayheadBeat's follow branch in PianoRollPainting.cpp.
     bool followSuspended_ = false;
 
-    bool quantiseFlash_ = false;
-    bool quantiseLengthFlash_ = false;
+    bool quantiseFlash_ = false, quantiseLengthFlash_ = false, grooveFlash_ = false; // the chips' one-shot press flash
 
     // ---- Scale assist panel ----
     //
