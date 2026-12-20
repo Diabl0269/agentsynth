@@ -120,8 +120,8 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
         return hideFocusedChannel();
     if (const float delta = faderNudgeFor(key); delta != 0.0f)
         return nudgeFocusedFader(delta);
-    // Rebindable, Mixer category: into the focused column's insert, send and EQ rows (Down by default; with nothing to
-    // enter it is left unhandled). See MixerPanelRowKeyboard.cpp.
+    // Rebindable, Mixer category: into the focused column's insert, send, EQ and Output rows (Down by default; with
+    // nothing to enter it is left unhandled). See MixerPanelRowKeyboard.cpp.
     if (matchesAction(key, "mixerEnterRows",
                       juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::noModifiers, 0)))
         return enterRows();

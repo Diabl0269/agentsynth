@@ -2,6 +2,7 @@
 // gate it keeps honest.
 
 #include "AudioEngine.h"
+#include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/OscillatorSleepProof.h"
 #include "AudioEngine/SamplerMidiWiring.h"
 #include "AudioEngine/SidechainConnections.h"
@@ -33,6 +34,7 @@ void AudioEngine::publishTimeline(const synth::TimelineDoc& doc) {
     refreshMidiWiring();
     refreshAudioInputGate();
     refreshFrozenTracks(doc);
+    refreshOutputRouting();
 
     // The bar length sizes a drum clip's swing steps (TimelineSnapshot::buildFrom). It comes from the requested time
     // signature, not the audio-side snapshot, which lags a tick and never moves without a device.
@@ -295,6 +297,10 @@ void AudioEngine::timerCallback() {
     if (synth::silentSourcesSignature(mainProcessorGraph) != silentSourcesSignature_)
         refreshNormalling();
     synth::collectOscillatorSleepCones(mainProcessorGraph); // a replaced cone keeps removed nodes alive until here
+    directOuts_->tick();
+    openOutputsTheStripsChose();
+    if (currentOutputRoutingSignature() != outputRoutingSignature_)
+        refreshOutputRouting();
 }
 
 // The one call a UI should make: it flips the strip's own flag and recounts, ordered so no render

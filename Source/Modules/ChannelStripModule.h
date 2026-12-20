@@ -10,6 +10,10 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace synth {
+struct OutputPair; // Mixer/OutputPair.h
+}
+
+namespace synth {
 enum class StereoPanMode; // Mixer/StereoPanMode.h
 class FrozenPlayback;     // Modules/FrozenPlayback.h
 } // namespace synth
@@ -574,6 +578,20 @@ public:
     }
     juce::AudioBuffer<float>* getInputTapBuffer() const noexcept { return inputTap_.load(std::memory_order_acquire); }
 
+    // ---- Output pair (docs/mixer/output-pairs.md). The wanted pair is saved; the engine decides whether the device
+    // has it and, while it does, arms the direct out and diverts. Message thread writes, audio thread reads.
+    void setOutputPair(const synth::OutputPair& pair) noexcept;
+    synth::OutputPair getOutputPair() const noexcept;
+    /** Bumped by every setOutputPair() that changed a pair, on any strip; the engine re-routes when it moves. */
+    static juce::uint32 outputRoutingSerial() noexcept;
+    /** The engine's two-channel buffer (never freed while this strip lives) this strip writes into; null disarms. */
+    void setDirectOutBuffer(juce::AudioBuffer<float>* buffer) noexcept {
+        directOut_.store(buffer, std::memory_order_release);
+    }
+    /** True: the main legs go to the direct out instead of Master (glided). Needs an armed direct out. */
+    void setDiverted(bool diverted) noexcept { diverted_.store(diverted, std::memory_order_relaxed); }
+    bool isDiverted() const noexcept { return diverted_.load(std::memory_order_relaxed); }
+
     /** Message thread: plays (or stops playing) the frozen track's rendered copy into this strip's input. */
     void setFrozenPlaybackEnabled(bool on);
     bool isFrozenPlaybackEnabled() const noexcept { return frozenPlayback_.load(std::memory_order_acquire) != nullptr; }
@@ -595,6 +613,7 @@ public:
         obj->setProperty("isBus", isBus());
         obj->setProperty("name", stripName_);
         obj->setProperty("panMode", stereoPanModeText());
+        writeOutputPairState(*obj);
         juce::Array<juce::var> sends;
         for (int slot = 0; slot < kMaxSends; ++slot) {
             if (!isSendActive(slot))
@@ -624,6 +643,7 @@ public:
             if (obj->hasProperty("sends"))
                 readSendsState(obj->getProperty("sends"));
             readStereoPanMode(obj->getProperty("panMode"));
+            readOutputPairState(*obj);
         }
     }
 
@@ -867,7 +887,7 @@ private:
     // armed, copies this block's FINAL output into it. `buffer` at this point is exactly what the
     // strip hands to Master, in every branch (dry-bypassed, muted, solo-gated silent, or normal) —
     // see the class comment. Main legs only: a send leg is the bus's stem, never this strip's.
-    void finishBlock(const juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
+    void finishBlock(juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
         meterLatches_[0].storeBlockPeak(buffer.getMagnitude(0, 0, numSamples));
         meterLatches_[1].storeBlockPeak(buffer.getMagnitude(kRightBase, 0, numSamples));
 
@@ -879,7 +899,11 @@ private:
                 tap->copyFrom(1, 0, buffer, kRightBase, 0, numSamples);
             }
         }
+        divertToDirectOut(buffer, numSamples);
     }
+    void divertToDirectOut(juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
+    void writeOutputPairState(juce::DynamicObject& state) const;
+    void readOutputPairState(const juce::DynamicObject& state);
 
     juce::AudioParameterFloat* gainParam_ = nullptr;
     juce::AudioParameterFloat* panParam_ = nullptr;
@@ -929,6 +953,10 @@ private:
     // running when it is switched off reads live memory. The atomic is the switch.
     std::shared_ptr<synth::FrozenPlayback> frozenOwner_;
     std::atomic<synth::FrozenPlayback*> frozenPlayback_{nullptr};
+    std::atomic<int> outputPair_{0};                            // packed first * 4 + width; 0 is Main
+    std::atomic<juce::AudioBuffer<float>*> directOut_{nullptr}; // non-owning, see setDirectOutBuffer()
+    std::atomic<bool> diverted_{false};
+    float directGain_ = 0.0f; // audio thread: 0 all to Master, 1 all to the direct out
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelStripModule)
 };

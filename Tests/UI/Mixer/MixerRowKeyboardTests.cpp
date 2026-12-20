@@ -7,6 +7,7 @@
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
+#include "Mixer/OutputPair.h"
 #include "MixerKeyWalk.h"
 #include "MixerNativeHost.h"
 #include "MixerZonesTestRig.h"
@@ -155,20 +156,23 @@ TEST(MixerRowKeyboardTest, TabNeverEntersTheRowsSoTheRegionCycleAlwaysGetsIt) {
     EXPECT_FALSE(rig.panel().getFocusedRowForTest().has_value());
 }
 
-TEST(MixerRowKeyboardTest, DownFallsThroughWhenTheSectionsHoldingRowsAreHidden) {
+// The Output chip is in no hideable section, so with every section hidden Down still has the Output row to enter.
+TEST(MixerRowKeyboardTest, WithTheSectionsHoldingRowsHiddenDownEntersTheOutputRow) {
     RowRig rig;
     rig.panel().keyPressed(rightKey());
     for (const auto section :
          {synth::ui::MixerSection::Inserts, synth::ui::MixerSection::Sends, synth::ui::MixerSection::Eq})
         rig.panel().getSectionLayout().setHidden(section, true);
-    EXPECT_FALSE(rig.panel().keyPressed(downKey()));
+    EXPECT_TRUE(rig.panel().keyPressed(downKey()));
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0}));
+    rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
 
     rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Sends, false);
     EXPECT_TRUE(rig.panel().keyPressed(downKey())) << "a shown section with rows is enough";
     EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Send, 0}));
 }
 
-TEST(MixerRowKeyboardTest, DownFallsThroughOnAColumnWithNoRows) {
+TEST(MixerRowKeyboardTest, AColumnWithNoListRowsStillHasItsOutputRow) {
     RowRig rig;
     rig.panel().keyPressed(rightKey());
     rig.panel().keyPressed(rightKey()); // the second track: inserts, but no sends
@@ -176,10 +180,12 @@ TEST(MixerRowKeyboardTest, DownFallsThroughOnAColumnWithNoRows) {
     ASSERT_EQ(rig.panel().getStripColumnForTest(1)->getSendList().getRowCount(), 0);
     rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Inserts, true);
     rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Eq, true);
-    EXPECT_FALSE(rig.panel().keyPressed(downKey()));
+    EXPECT_TRUE(rig.panel().keyPressed(downKey()));
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0}));
+    EXPECT_TRUE(rig.panel().getFocusedRowDescriptionForTest().contains("output, Main 1/2"));
 }
 
-TEST(MixerRowKeyboardTest, UpAndDownStepInsertsThenSendsThenTheEqAndUpAtTheTopLeaves) {
+TEST(MixerRowKeyboardTest, UpAndDownStepInsertsThenSendsThenTheEqThenTheOutputAndUpAtTheTopLeaves) {
     RowRig rig;
     ASSERT_FALSE(rig.firstColumn().getEqNodeUuid().isEmpty()) << "a default track has an EQ insert";
     rig.enterFirstColumnRows();
@@ -198,7 +204,12 @@ TEST(MixerRowKeyboardTest, UpAndDownStepInsertsThenSendsThenTheEqAndUpAtTheTopLe
     EXPECT_TRUE(rig.panel().getFocusedRowDescriptionForTest().contains("EQ curve"));
     EXPECT_FALSE(rig.panel().getFocusedRowBoundsForTest().isEmpty()) << "the EQ row gets the focus ring";
     EXPECT_TRUE(rig.panel().keyPressed(downKey()));
-    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Eq, 0})) << "clamped at the bottom";
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0})) << "then the Output chip";
+    EXPECT_FALSE(rig.panel().getFocusedRowBoundsForTest().isEmpty()) << "the Output row gets the focus ring";
+    EXPECT_TRUE(rig.panel().keyPressed(downKey()));
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0})) << "clamped at the bottom";
+    EXPECT_TRUE(rig.panel().keyPressed(upKey()));
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Eq, 0}));
     EXPECT_TRUE(rig.panel().keyPressed(upKey()));
     EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Send, 0})) << "and back the same way";
     EXPECT_EQ(rig.panel().getFocusedColumnIndexForTest(), 0) << "stepping rows never walks columns";
@@ -412,7 +423,8 @@ TEST(MixerRowKeyboardTest, HidingTheFocusedRowsSectionMovesTheFocusToTheOtherSec
     rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Sends, true);
     EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Eq, 0})) << "the EQ row is still shown";
     rig.panel().getSectionLayout().setHidden(synth::ui::MixerSection::Eq, true);
-    EXPECT_FALSE(rig.panel().getFocusedRowForTest().has_value());
+    EXPECT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0}))
+        << "the Output row is in no section";
 }
 
 TEST(MixerRowKeyboardTest, LosingFocusLeavesRowMode) {
@@ -723,7 +735,7 @@ TEST(MixerKeyboardReachTest, EveryMixerControlIsReachedWithTheRegionsOwnKeysThro
 }
 
 // Every row kind is a stop of the walk, in drawing order, and Up retraces it back to the column.
-TEST(MixerKeyboardReachTest, DownWalksInsertsThenSendsThenTheEqAndUpWalksBackToTheColumn) {
+TEST(MixerKeyboardReachTest, DownWalksInsertsThenSendsThenTheEqThenTheOutputAndUpWalksBackToTheColumn) {
     if (nativeWindowsUnavailable())
         GTEST_SKIP() << "needs a display for a native window";
     ReachRig rig;
@@ -746,7 +758,8 @@ TEST(MixerKeyboardReachTest, DownWalksInsertsThenSendsThenTheEqAndUpWalksBackToT
         if (panel.getFocusedRowForTest() == row)
             break;
     }
-    EXPECT_EQ(kinds, (std::vector<MixerRowKind>{MixerRowKind::Insert, MixerRowKind::Send, MixerRowKind::Eq}));
+    EXPECT_EQ(kinds, (std::vector<MixerRowKind>{MixerRowKind::Insert, MixerRowKind::Send, MixerRowKind::Eq,
+                                                MixerRowKind::Output}));
 
     for (int guard = 0; guard < 64 && panel.getFocusedRowForTest().has_value(); ++guard)
         press(walkKey(juce::KeyPress::upKey));
@@ -855,4 +868,78 @@ TEST(MixerRowKeyboardTest, TheNewInsertRowTakesDeleteAndUndoReconciles) {
     rig.panel().rebuild();
     ASSERT_EQ(rig.insertCount(), before + 1);
     EXPECT_TRUE(rig.panel().getFocusedRowForTest().has_value()) << "undo keeps a valid row focus";
+}
+
+// The Output chip is the strip's last row: Return opens its menu, every item can be picked, and a pick is one named
+// undo step. A pair the device does not have stays chosen and the menu says the channel plays on Main.
+TEST(MixerOutputChipTest, ReturnOnTheOutputRowOpensItsMenuAndAPickIsOneNamedUndoStep) {
+    RowRig rig;
+    auto& column = rig.firstColumn();
+    ASSERT_TRUE(column.hasOutputButton()) << "the app shows the chip on a track strip";
+    EXPECT_EQ(column.getOutputButton().getButtonText(), "Main");
+    EXPECT_EQ(column.getOutputButton().getTitle(), "Output");
+    EXPECT_TRUE(column.getOutputButton().getTooltip().startsWith("Output: Main 1/2"));
+
+    int opened = 0;
+    std::vector<juce::PopupMenu::Item> items;
+    column.setShowOutputMenuHookForTest([&](juce::PopupMenu& menu) {
+        ++opened;
+        items.clear();
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            items.push_back(it.getItem());
+    });
+    rig.panel().keyPressed(rightKey());
+    for (int i = 0; i < 40; ++i)
+        rig.panel().keyPressed(downKey());
+    ASSERT_EQ(rig.panel().getFocusedRowForTest(), (MixerRowRef{MixerRowKind::Output, 0}));
+    EXPECT_TRUE(rig.panel().getFocusedRowDescriptionForTest().contains("output, Main 1/2"));
+    EXPECT_TRUE(rig.panel().keyPressed(returnKey()));
+    ASSERT_EQ(opened, 1);
+    const auto main =
+        std::find_if(items.begin(), items.end(), [](const auto& item) { return item.text == "Main 1/2"; });
+    ASSERT_NE(main, items.end());
+    EXPECT_TRUE(main->isTicked);
+    EXPECT_TRUE(main->isEnabled && main->itemID != 0) << "a Return on the item must reach it";
+
+    const auto name = column.stripName();
+    column.setOutputPair(synth::OutputPair{2, 2});
+    // The Undo History row reads the step's label ("Set <channel> output to 3/4"), not the generic "Edit module".
+    const auto history = rig.mc.getUndoManager().getHistory();
+    ASSERT_FALSE(history.done.empty());
+    EXPECT_EQ(history.done.back().label, "Set " + name + " output to 3/4");
+    auto& after = rig.firstColumn(); // the pick rebuilds the mixer
+    EXPECT_TRUE(after.describeOutput().contains("output, 3/4"));
+    ASSERT_FALSE(rig.mc.getAudioEngine().isOutputPairLive(synth::OutputPair{2, 2})) << "the test app has no 3/4";
+    after.setShowOutputMenuHookForTest([&](juce::PopupMenu& menu) {
+        items.clear();
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            items.push_back(it.getItem());
+    });
+    after.showOutputMenu();
+    const auto kept =
+        std::find_if(items.begin(), items.end(), [](const auto& item) { return item.text.startsWith("3/4 ("); });
+    ASSERT_NE(kept, items.end()) << "the chosen pair stays listed with the reason";
+    EXPECT_TRUE(kept->isTicked);
+    EXPECT_TRUE(kept->text.contains("playing on Main 1/2"));
+    EXPECT_TRUE(after.describeOutput().contains("playing on Main 1/2"));
+    EXPECT_TRUE(after.getOutputButton().getTooltip().contains("not available"));
+
+    // The channel menu (Shift+F10) carries the same items as an Output submenu, each one a pick a Return reaches.
+    juce::PopupMenu channelMenu;
+    rig.panel().setShowZoneMenuHookForTest([&](juce::PopupMenu& menu) { channelMenu = menu; });
+    ASSERT_TRUE(rig.panel().showContextMenuForKeyboardFocus());
+    const juce::PopupMenu* outputSubMenu = nullptr;
+    for (juce::PopupMenu::MenuItemIterator it(channelMenu); it.next();)
+        if (it.getItem().text == "Output")
+            outputSubMenu = it.getItem().subMenu.get();
+    ASSERT_NE(outputSubMenu, nullptr);
+    int pickable = 0;
+    for (juce::PopupMenu::MenuItemIterator it(*outputSubMenu); it.next();)
+        if (it.getItem().isEnabled && it.getItem().itemID != 0)
+            ++pickable;
+    EXPECT_GE(pickable, 1) << "Main 1/2 at least";
+    rig.panel().setShowZoneMenuHookForTest(nullptr);
+
+    ASSERT_TRUE(rig.mc.getUndoManager().getUndoManager().undo());
+    EXPECT_TRUE(rig.firstColumn().describeOutput().contains("output, Main 1/2"));
 }

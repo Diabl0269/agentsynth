@@ -57,14 +57,17 @@ private:
 
 void AppUndoManager::recordNodeExtraStateChange(juce::AudioProcessorGraph& graph,
                                                 juce::AudioProcessorGraph::NodeID nodeId,
-                                                const juce::var& beforeExtraState, const juce::var& afterExtraState) {
+                                                const juce::var& beforeExtraState, const juce::var& afterExtraState,
+                                                const juce::String& stepName) {
     // Same no-op rule as recordTimelineChange: an edit that left the state as it was is not an undo step.
     if (synth::sameJson(beforeExtraState, afterExtraState))
         return;
 
+    // A caller's own readable name ("Set Bass output to 3/4") outranks the generic "Edit module" label.
     beginTransaction();
     performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState),
-                  undo_label::forNodeState(graph, nodeId));
+                  stepName.isNotEmpty() ? undo_label::fixed(stepName, undo_label::kNamed)
+                                        : undo_label::forNodeState(graph, nodeId));
 }
 
 void AppUndoManager::recordNodeExtraStateAndParameterChange(

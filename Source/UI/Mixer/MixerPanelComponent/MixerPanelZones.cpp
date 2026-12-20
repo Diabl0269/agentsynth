@@ -358,6 +358,11 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
             menu.addSeparator();
             column->appendStereoPanModeItems(menu);
         }
+        // The Output chip's menu, as a submenu, so the channel menu reaches every strip setting.
+        juce::PopupMenu outputItems;
+        column->appendOutputItems(outputItems);
+        if (outputItems.getNumItems() > 0)
+            menu.addSubMenu("Output", outputItems);
     }
     appendAskSynthyItem(menu, channelId);
     if (showZoneMenuHook_) {

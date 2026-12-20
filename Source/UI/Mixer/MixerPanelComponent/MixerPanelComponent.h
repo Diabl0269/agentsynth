@@ -584,6 +584,7 @@ private:
     /** The focused column's rows in walk order: its inserts, then its sends. */
     std::vector<MixerRowRef> focusedRows() const;
     MixerColumnComponent* focusedEqColumn() const;
+    MixerColumnComponent* focusedOutputColumn() const;
     bool enterRows();
     void exitRows();
     bool handleRowKey(const juce::KeyPress& key);
