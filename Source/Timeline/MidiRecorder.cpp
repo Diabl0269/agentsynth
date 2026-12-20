@@ -68,8 +68,11 @@ void MidiRecorder::pushPosition(const BlockTimeInfo& info) noexcept {
         position.beat = info.wrapsAtBlockEnd ? info.loopEndPpq : info.endPpq;
         position.pass = pass;
     }
-    // A full ring drops the mark without an overrun warning: no note was lost, the next block's mark replaces it.
-    juce::ignoreUnused(ring.push(position));
+    // Marks may take only the ring's first half, so a drain that falls behind (a busy message thread, a test that
+    // never drains) can fill it with marks but never crowd out the notes. A dropped mark loses no note and raises no
+    // overrun warning: the next block's mark replaces it.
+    if (ring.getNumReady() < kRingCapacity / 2)
+        juce::ignoreUnused(ring.push(position));
     if (info.loopWrapSample >= 0 || info.wrapsAtBlockEnd)
         pass_.store(pass + 1, std::memory_order_relaxed);
 }
