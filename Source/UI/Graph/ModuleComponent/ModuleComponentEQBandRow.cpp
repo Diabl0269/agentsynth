@@ -259,15 +259,18 @@ void ModuleComponent::EqBandRow::layoutLanes(int x, int y, int width) {
     }
 
     // The hairline between the lanes, then Out: its title centred over its rule and Mix, Pan, Output in one row, their
-    // captions level with Freq, Gain and Q.
+    // dials on the same centre line as Freq, Gain and Q (so the row sits in the middle of the lane, not at its top).
     laneDivider_->setBounds(mainRight, y, cb::kLaneRuleWidth, kLaneZoneHeight);
     const int outX = outSlotX + cb::kLaneClear;
     const int outW = kOutLaneWidth - cb::kLaneClear;
     outTitle_->setBounds(outX, y, outW, cb::kLaneTitleHeight);
     outTitleRule_->setBounds(outX, y + cb::kLaneTitleHeight, outW, cb::kLaneRuleWidth);
+    const int dialCentreY = bandTop + kKnobLabelHeight + (kRowKnobHeight - kTextBoxHeight) / 2;
+    const int outDialTop = dialCentreY - (cb::kSmallKnobWidgetHeight - cb::kSmallKnobTextBoxHeight) / 2;
+    const int outTop = outDialTop - cb::kSmallKnobCaptionGap - cb::kSmallKnobCaptionHeight;
     int cellX = outX;
     for (const char* name : {"Mix", "Pan", "Output"}) {
-        layoutOutKnob(name, cellX, bandTop);
+        layoutOutKnob(name, cellX, outTop);
         cellX += cb::kSmallKnobCellWidth + kOutCellGap;
     }
 }
@@ -289,18 +292,31 @@ int ModuleComponent::EqBandRow::laneRankOf(const juce::Component* stop) const {
     return -1;
 }
 
+static_assert(synth::ui::EQBandChip::kBadgeDotDiameter == ModuleComponent::kKnobLandingDotDiameter,
+              "the chip cuts its gap for the dot the cable layer draws");
+
+void ModuleComponent::EqBandRow::setBadgedChannels(const std::vector<int>& channels) {
+    std::vector<int> bands;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
+        for (int f = 0; f < kFields; ++f)
+            if (std::find(channels.begin(), channels.end(), ParametricEQModule::bandCvChannel(b, f)) !=
+                    channels.end() &&
+                std::find(bands.begin(), bands.end(), b) == bands.end())
+                bands.push_back(b);
+    strip_->setBadgedBands(std::move(bands));
+}
+
 std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int channel) const {
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
         for (int f = 0; f < kFields; ++f) {
             if (ParametricEQModule::bandCvChannel(b, f) != channel)
                 continue;
             const auto* chip = strip_->getChip(b);
-            // A badge on the chip's top-right corner, so the band's number and curve glyph stay whole; the chip's
-            // drawn bounds glide with the strip, so the dot does too.
-            constexpr float kCornerInset = 1.5f;
-            const auto local = chip != nullptr ? chip->getBounds().toFloat().getTopRight() +
-                                                     juce::Point<float>(-kCornerInset, kCornerInset)
-                                               : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
+            // A badge on the chip's outline at its top-right corner, so the band's number and curve glyph stay whole;
+            // the chip's drawn bounds glide with the strip, so the dot does too.
+            const auto* eqChip = dynamic_cast<const synth::ui::EQBandChip*>(chip);
+            const auto local = eqChip != nullptr ? eqChip->getPosition().toFloat() + eqChip->badgeCentre()
+                                                 : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
             return strip_->getPosition().toFloat() + local;
         }
     return std::nullopt;

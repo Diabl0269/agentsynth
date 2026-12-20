@@ -42,6 +42,8 @@ public:
     /** Chip of band `band`, or null; the + chip is addChip(). */
     juce::Button* getChip(int band) const;
     juce::Button* getAddChip() const;
+    /** The bands a cable's dot sits on (their chips cut a gap for it); kept for chips made later. */
+    void setBadgedBands(std::vector<int> bands);
     /** The power and headphones buttons; they sit in the selected chip and stay the same objects as it changes. */
     juce::Button& getPowerButton() const;
     juce::Button& getSoloButton() const;
@@ -90,6 +92,7 @@ private:
     EQCurveComponent& curve_;
     std::map<int, std::unique_ptr<Chip>> chips_;
     std::unique_ptr<Chip> addChip_;
+    std::vector<int> badged_;
     std::unique_ptr<EQChipIconButton> power_;
     std::unique_ptr<EQChipIconButton> solo_;
     std::map<int, std::unique_ptr<Chip>> leaving_;

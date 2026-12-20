@@ -9,8 +9,8 @@
 namespace synth::ui {
 
 /** The power or headphones button inside the selected EQ band chip. The chip paints the icon; this paints only its
- *  hover wash and focus ring, so the button can move from chip to chip as the selection does. A right click is left to
- *  the card (MIDI Learn) and never presses it. */
+ *  focus ring (hover thickens the chip's icon), so the button can move from chip to chip as the selection does. A right
+ * click is left to the card (MIDI Learn) and never presses it. */
 class EQChipIconButton : public midilearn::RightClickSafeButton<juce::Button> {
 public:
     explicit EQChipIconButton(const juce::String& name);
@@ -65,6 +65,17 @@ public:
     /** How far the chip is drawn open now (0 closed, 1 open), from its drawn width. */
     float openness() const;
 
+    /** Whether a cable's dot sits on this chip's corner: the chip then cuts a gap in its outline around it. */
+    void setCornerBadge(bool badge);
+    bool hasCornerBadge() const noexcept { return badge_; }
+    /** True while the pointer is over the open chip's number and glyph, the type menu's click target. */
+    bool isTypeHovered() const noexcept { return typeHover_; }
+    /** Where a cable's dot sits on this chip, in its own coordinates: on its outline at the top-right corner's 45
+     * degree point. */
+    juce::Point<float> badgeCentre() const;
+    /** The diameter of the dot the cable layer draws there (the card's knob-landing dot). */
+    static constexpr float kBadgeDotDiameter = 7.0f;
+
     /** Puts `power` and `solo` (null to release them) over this chip's icons; they follow its width. */
     void host(juce::Component* power, juce::Component* solo);
 
@@ -80,6 +91,7 @@ public:
     bool keyStateChanged(bool isKeyDown) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
     juce::String getTooltip() override;
@@ -102,6 +114,11 @@ private:
     FadeAmount glyphFade_{*this};
     bool on_ = true;
     bool soloed_ = false;
+    bool badge_ = false;
+    bool typeHover_ = false; // the pointer is over the open chip's number and glyph (the type menu's target)
+    juce::Rectangle<float> typeSegment() const;
+    void setTypeHover(bool hover);
+    juce::Rectangle<float> bodyArea() const;
     juce::Point<int> pressAt_;
     bool pressedByPointer_ = false;
     juce::Component* power_ = nullptr;

@@ -66,6 +66,8 @@ public:
     /** Where a cable to band-parameter channel `channel` lands while its knob is not shown: the band's chip (the
      * strip's start when the band has none), in card coordinates. Null for a channel that is no band's. */
     std::optional<juce::Point<float>> anchorFor(int channel) const;
+    /** The band-parameter channels whose cables land on a chip now: those chips cut a gap for the dot. */
+    void setBadgedChannels(const std::vector<int>& channels);
 
     synth::ui::EQBandStrip& strip() noexcept { return *strip_; }
     juce::Slider& knob(int field) noexcept { return *knobs_[(size_t)field]; }

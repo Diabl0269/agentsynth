@@ -277,6 +277,12 @@ juce::Button* EQBandStrip::getChip(int band) const {
 
 juce::Button* EQBandStrip::getAddChip() const { return addChip_.get(); }
 
+void EQBandStrip::setBadgedBands(std::vector<int> bands) {
+    badged_ = std::move(bands);
+    for (const auto& [band, chip] : chips_)
+        chip->setCornerBadge(std::find(badged_.begin(), badged_.end(), band) != badged_.end());
+}
+
 EQBandStrip::Chip* EQBandStrip::chipForKey(int key) const {
     if (key == kAddKey)
         return addChip_.get();
@@ -380,6 +386,7 @@ void EQBandStrip::refresh() {
         const auto typeName = eqBandTypeName(band.type);
         chip->setContent(juce::String(b + 1) + " " + typeName, band.type, band.enabled, b == curve_.getSelectedBand(),
                          b == curve_.getSoloBand());
+        chip->setCornerBadge(std::find(badged_.begin(), badged_.end(), b) != badged_.end());
         const auto title = describeEqBandChip(b, typeName, band.freqHz);
         if (chip->getTitle() != title)
             chip->setTitle(title);

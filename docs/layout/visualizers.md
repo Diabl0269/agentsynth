@@ -78,11 +78,11 @@ above a dot shows while the pointer is over the dot or its chip, while it is dra
 | Double-click a point | Removes it (disables that band; its settings are kept) |
 | Overlapping points | The band touched last (press, drag, key or wheel edit, selection by mouse, keys or chip) is drawn on top, with its halo and readout; bands never touched keep slot order. A press grabs the topmost dot drawn under the pointer (`getStackOrder`, `hitTestBand`). The order belongs to the view: the card and the window each keep their own, and it is not saved |
 | Drag a point | Sets frequency (x) and gain (y); dragging one of several selected bands moves them all by the same octaves and dB (each stops at its own limit) |
-| Drag a box on empty space | Selects the bands inside it (Shift, Cmd or Ctrl adds); a bare click on empty space clears the selection; Shift- or Cmd-click on a dot adds or removes it |
+| Drag a box on empty space | Selects the bands inside it (Shift, Cmd or Ctrl adds); a bare click on empty space ends a group, keeping the selected band; Shift- or Cmd-click on a dot adds or removes it |
 | Scroll over a point | Widens or narrows it (Q), multiplicatively |
 | Right-click a point | Opens the type menu (`EQBandTypeMenu`, through `launchPopover`, growing from the dot): the eight types, and for a cut the nine slopes, with "Delete band" under the types (the same removal as Backspace, one undo step). A choice is one undo step |
 | Hover | Halos the handle and shows its floating readout; hovering the band's chip does the same to its dot |
-| Click elsewhere in the card or window | Clears the selection (a press on a control or the curve is theirs) |
+| Click elsewhere in the card or window | Ends a group selection, keeping the selected band (its chip stays open; a press on a control or the curve is theirs). A click on the canvas or another card changes nothing: the open chip follows the selected band, never focus |
 
 **Band strip.** `EQBandStrip` sits under the curve on the card and in the pop-out window: one chip (`EQBandChip`) per
 band that is on or switched off and kept (`ParametricEQModule::isBandShown`; an off chip is dimmed with a dashed
@@ -95,15 +95,16 @@ A new chip grows out of its own middle at the end of the row; a chip whose band 
 (`retireChip`, `pruneLeaving`). Scenarios: `eq-bands-strip.yaml` (add, type, remove, undo of each) and
 `eq-bands-card-mixer.yaml` (the card's knobs follow the selected chip; the Mixer thumbnail's count badge and tooltip).
 **The open chip.** The selected chip is laid out at its open width (`EQBandChip::openWidth`): after the number and glyph
-come a thin divider, a power icon and a headphones icon, both 12 px and centred on the chip's midline with the number
-and glyph. Selecting another band closes the old chip and opens the new one in the strip's one glide (the chips between
+come a thin divider, a power icon and a headphones icon, both 12 px and centred optically on the chip's midline with
+the number and glyph (their weight sits low, so they are drawn 0.6 px above their box's centre). Hovering or pressing one
+thickens its stroke; nothing is filled behind it, so no disc or ring appears. Selecting another band closes the old chip and opens the new one in the strip's one glide (the chips between
 glide to their new places, across rows if the row re-wraps; `openness()` follows the drawn width, so the icons fade
 with the edge). The strip owns one power and one headphones button (`EQChipIconButton`, `getPowerButton` /
 `getSoloButton`), hosted by whichever chip is selected, so the card binds MIDI Learn of the band's On parameter to the
 same button however the selection moves. Power switches the band off and keeps it (`EQCurveComponent::toggleBandOn`),
-headphones solo it (lit in `trackSoloOn`, no ring); both are Tab stops after their chip. A click on the open chip's
-glyph opens the type menu, as T and a right-click on any chip do. Alt-click any chip switches its band on or off
-without selecting it. The corner badge (a cable's mod dot) stays on the chip's top-right corner as it opens.
+headphones solo it (lit in `trackSoloOn`, no ring); both are Tab stops after their chip. The open chip is three click targets:
+its number and glyph open the type menu (hover thickens the glyph, as it thickens the power and headphones icons), as T and a right-click on any chip do. Alt-click any chip switches its band on or off
+without selecting it. The corner badge (a cable's mod dot) sits on the chip's outline at its top-right corner's 45 degree point (`EQBandChip::badgeCentre`), half over the chip, and the chip cuts a gap of the card's colour (1.2 px) in its outline around it (`setCornerBadge`, set from the card's mod-dot sync); it stays there as the chip opens, closed, open or off.
 
 **Type glyphs.** A band's type is never written out where it is shown: every surface (the chip, the readout pill over the dot, the type menu's rows) draws the one shared `synth::ui::paintEqBandTypeGlyph` (`Layout/ActionGlyphs.h`), a tiny stroked drawing of that type's response curve. The name stays in tooltips, screen-reader titles and beside the glyph in the type menu. When a band's type changes, the readout glyph cross-fades with the dot's colour morph and the chip's glyph fades with a local `FadeAmount` (80 ms under Reduce Motion, none with Animations Off). `EQBandTypeGlyphSurfaces.*` fails when a new place calls `eqBandTypeName(` without being listed with a reason. Scenario: `eq-type-icons.yaml`.
 

@@ -136,8 +136,9 @@ TEST_F(ModuleComponentTest, TheCardRegistersTheSelectedBandsOnParameterForMidiLe
     }
 }
 
-// A cable to a band whose knobs are not shown lands as a badge on the chip's top-right corner (the glyph stays whole);
-// once the band is selected the cable moves to its Freq knob, and goes back to the chip when another band is picked.
+// A cable to a band whose knobs are not shown lands as a badge on the chip's outline at its top-right corner's 45
+// degree point (the glyph stays whole); once the band is selected the cable moves to its Freq knob, and goes back to
+// the chip when another band is picked.
 TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreShown) {
     AudioEngine engine;
     GraphEditor editor(engine);
@@ -157,8 +158,12 @@ TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreSho
     auto anchor = card.getModTargetKnobAnchor(freqChannel);
     ASSERT_TRUE(anchor.has_value());
     const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
-    EXPECT_NEAR(anchor->x, chip.getRight(), 2.0f) << "on the chip's right edge";
-    EXPECT_NEAR(anchor->y, chip.getY(), 2.0f) << "on the chip's top edge";
+    // The pill's corner is a quarter circle of radius half its (1 px inset) height: the dot's centre is on it at 45
+    // deg.
+    const float radius = (chip.getHeight() - 2.0f) * 0.5f;
+    const juce::Point<float> arcCentre{chip.getRight() - 1.0f - radius, chip.getY() + 1.0f + radius};
+    EXPECT_NEAR(anchor->getDistanceFrom(arcCentre), radius, 0.01f) << "on the chip's outline";
+    EXPECT_NEAR(anchor->x - arcCentre.x, arcCentre.y - anchor->y, 0.01f) << "at the corner's 45 degree point";
 
     synth::test::pressEqChip(*strip, 1); // band 2 selected: the cable heads for its Freq knob
     strip->completeGlideForTest();
@@ -174,7 +179,7 @@ TEST_F(ModuleComponentTest, ABandCablesDotSitsOnTheChipCornerUntilItsKnobsAreSho
     const auto closedChip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
     anchor = card.getModTargetKnobAnchor(freqChannel);
     ASSERT_TRUE(anchor.has_value());
-    EXPECT_NEAR(anchor->x, closedChip.getRight(), 2.0f) << "back on the chip when another band is picked";
+    EXPECT_NEAR(anchor->x, closedChip.getRight() - 4.0f, 1.0f) << "back on the chip when another band is picked";
 }
 
 // Regression test for FRO1694: pressing a chip wrote the new band's frequency, gain and Q into the band the knobs had
@@ -589,7 +594,7 @@ TEST_F(ModuleComponentTest, TheEqCardsWindowIconOpensTheEqWindowAndOnAHeadlessHo
 }
 
 // The Out lane: Mix, Pan, Output in one row at the right, a title centred over them and a hairline between it and the
-// Main lane that keep the shared clear space; their captions sit level with Freq, Gain and Q.
+// Main lane that keep the shared clear space; their dials sit on Freq, Gain and Q's centre line.
 TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputInOneRowAtTheRight) {
     namespace cb = synth::cardbody;
     constexpr int kOutCellGap = 4;                            // the card's gap between the three dial cells
@@ -624,12 +629,15 @@ TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputInOneRowAtTheRi
     EXPECT_NEAR(outTitle->getBounds().getCentreX(), (spanLeft + spanRight) / 2, 1)
         << "the title is centred over the cells";
 
-    auto* freqCaption = captionLabel(card, "Freq");
-    ASSERT_NE(freqCaption, nullptr);
-    for (const char* name : {"Mix", "Pan", "Output"}) {
-        auto* caption = captionLabel(card, name);
-        ASSERT_NE(caption, nullptr) << name;
-        EXPECT_EQ(caption->getY(), freqCaption->getY()) << name << "'s caption is level with Freq's";
+    // A dial's centre is the middle of its slider above the value box.
+    auto* freq = sliderById(card, "B1 Freq");
+    ASSERT_NE(freq, nullptr);
+    const int freqDial = freq->getY() + (freq->getHeight() - freq->getTextBoxHeight()) / 2;
+    for (auto* dial : {mix, pan, output}) {
+        const int centre = dial->getY() + (dial->getHeight() - dial->getTextBoxHeight()) / 2;
+        EXPECT_NEAR(centre, freqDial, 1) << dial->getComponentID().toStdString() << "'s dial is level with Freq's";
+        ASSERT_NE(captionLabel(card, dial->getComponentID()), nullptr);
+        EXPECT_GE(captionLabel(card, dial->getComponentID())->getY(), outTitle->getBottom());
     }
     // Nothing of the Out lane's controls comes near the hairline between the lanes.
     juce::Component* divider = nullptr;

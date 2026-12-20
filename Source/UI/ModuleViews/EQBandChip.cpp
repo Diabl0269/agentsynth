@@ -25,6 +25,12 @@ constexpr int kSlot = 18;
 constexpr int kSlotGap = 2;
 constexpr int kOpenPad = 5;
 constexpr float kIcon = 12.0f;
+// Both icons carry their weight low (the power ring's bottom, the headphone cups), so centred by their box they read as
+// sitting low: they are drawn this much higher, which balances their mass on the midline at 1x and 2x.
+constexpr float kIconLift = 0.6f;
+// Hover and press thicken the icon's stroke instead of filling a circle behind it, so no ring or disc appears.
+constexpr float kHoverStroke = 1.2f;
+constexpr float kDownStroke = 1.35f;
 } // namespace
 
 EQChipIconButton::EQChipIconButton(const juce::String& name)
@@ -39,14 +45,9 @@ juce::String EQChipIconButton::getTooltip() {
     return set.isNotEmpty() || !liveTooltip ? set : liveTooltip();
 }
 
-// The chip under it paints the icon; this adds only the hover wash and the ring, so nothing shifts when it moves on.
-void EQChipIconButton::paintButton(juce::Graphics& g, bool over, bool down) {
-    const auto& colors = synth::theme::themeOf(*this).colors;
-    const auto area = getLocalBounds().toFloat().reduced(1.0f);
-    if (over || down) {
-        g.setColour(eqBandKindInk(colors).withAlpha(down ? 0.22f : 0.12f));
-        g.fillEllipse(area);
-    }
+// The chip under it paints the icon (thicker while this is hovered or pressed); this adds only the focus ring, so
+// nothing shifts when it moves on.
+void EQChipIconButton::paintButton(juce::Graphics& g, bool, bool) {
     paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
 }
 
@@ -115,11 +116,15 @@ juce::Rectangle<int> EQBandChip::powerSlot() const {
 juce::Rectangle<int> EQBandChip::soloSlot() const { return powerSlot().translated(kSlot + kSlotGap, 0); }
 
 juce::Rectangle<float> EQBandChip::powerIconArea() const {
-    return juce::Rectangle<float>(kIcon, kIcon).withCentre(powerSlot().toFloat().getCentre());
+    return juce::Rectangle<float>(kIcon, kIcon)
+        .withCentre(powerSlot().toFloat().getCentre())
+        .translated(0.0f, -kIconLift);
 }
 
 juce::Rectangle<float> EQBandChip::soloIconArea() const {
-    return juce::Rectangle<float>(kIcon, kIcon).withCentre(soloSlot().toFloat().getCentre());
+    return juce::Rectangle<float>(kIcon, kIcon)
+        .withCentre(soloSlot().toFloat().getCentre())
+        .translated(0.0f, -kIconLift);
 }
 
 void EQBandChip::host(juce::Component* power, juce::Component* solo) {
@@ -141,14 +146,35 @@ void EQBandChip::resized() {
         solo_->setBounds(soloSlot());
 }
 
+void EQBandChip::setCornerBadge(bool badge) {
+    if (badge == badge_)
+        return;
+    badge_ = badge;
+    repaint();
+}
+
+// A selected chip's accent edge would swallow the ring: while the ring shows, the chip steps in from it.
+juce::Rectangle<float> EQBandChip::bodyArea() const {
+    const float inset = getToggleState() ? focusFillInset(*this, synth::theme::themeOf(*this)) : 0.0f;
+    return getLocalBounds().toFloat().reduced(juce::jmax(1.0f, inset));
+}
+
+// The pill's top-right corner is a quarter circle of radius half its height; its 45 degree point is on the outline, so
+// half the dot lies over the chip and half over the card.
+juce::Point<float> EQBandChip::badgeCentre() const {
+    const auto area = bodyArea();
+    const float radius = area.getHeight() * 0.5f;
+    const juce::Point<float> corner{area.getRight() - radius, area.getY() + radius};
+    constexpr float kDiagonal = 0.70710678f;
+    return corner + juce::Point<float>(radius * kDiagonal, -radius * kDiagonal);
+}
+
 // Off: the body at kOffAlpha with a dashed outline, selected or not, so an off band reads as off wherever it is.
 void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto& colors = theme.colors;
     const bool selected = getToggleState();
-    // A selected chip's accent edge would swallow the ring: while the ring shows, the chip steps in from it.
-    const float inset = selected ? focusFillInset(*this, theme) : 0.0f;
-    const auto area = getLocalBounds().toFloat().reduced(juce::jmax(1.0f, inset));
+    const auto area = bodyArea();
     const float radius = area.getHeight() * 0.5f;
     const auto tint = band_ < 0 ? colors.textMuted : eqBandKindColour(colors, eqBandKindOf(type_));
     g.setColour(tint.withAlpha((selected ? 1.0f : over ? 0.34f : 0.22f) * alpha));
@@ -158,14 +184,22 @@ void EQBandChip::paintBody(juce::Graphics& g, bool over, float alpha) {
     g.setColour(edge);
     if (on_ || band_ < 0) {
         g.drawRoundedRectangle(area, radius, thickness);
-        return;
+    } else {
+        juce::Path outline;
+        outline.addRoundedRectangle(area, radius);
+        juce::Path dashed;
+        const float dashes[] = {3.0f, 2.5f};
+        juce::PathStrokeType(thickness).createDashedStroke(dashed, outline, dashes, 2);
+        g.fillPath(dashed);
     }
-    juce::Path outline;
-    outline.addRoundedRectangle(area, radius);
-    juce::Path dashed;
-    const float dashes[] = {3.0f, 2.5f};
-    juce::PathStrokeType(thickness).createDashedStroke(dashed, outline, dashes, 2);
-    g.fillPath(dashed);
+    // A cable's dot lands on the corner (the cable layer draws it over this): a disc of the card's colour, a little
+    // wider than the dot, cuts a clean gap in the outline around it.
+    if (badge_) {
+        constexpr float kGap = 1.2f;
+        g.setColour(colors.surface);
+        g.fillEllipse(juce::Rectangle<float>(kBadgeDotDiameter + 2.0f * kGap, kBadgeDotDiameter + 2.0f * kGap)
+                          .withCentre(badgeCentre()));
+    }
 }
 
 // The power icon is lit while the band is on; the headphones take the solo colour while the band is soloed, over a
@@ -180,12 +214,19 @@ void EQBandChip::paintIcons(juce::Graphics& g, juce::Colour ink) {
     const float dividerX = glyph.getRight() + (float)kDividerGap;
     g.setColour(ink.withMultipliedAlpha(0.35f * fade));
     g.drawLine(dividerX, (float)getHeight() * 0.5f - 6.0f, dividerX, (float)getHeight() * 0.5f + 6.0f, 1.0f);
-    paintPowerGlyph(g, powerIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.75f)));
+    const auto stroke = [](const juce::Component* button) {
+        if (auto* b = dynamic_cast<const juce::Button*>(button))
+            return b->isDown() ? kDownStroke : b->isOver() ? kHoverStroke : 1.0f;
+        return 1.0f;
+    };
+    const float powerStroke = stroke(power_);
+    const float soloStroke = stroke(solo_);
+    paintPowerGlyph(g, powerIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.75f)), powerStroke);
     if (soloed_) {
-        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade), 2.4f);
-        paintHeadphonesGlyph(g, soloIconArea(), colors.trackSoloOn.withMultipliedAlpha(fade));
+        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade), 2.4f * soloStroke);
+        paintHeadphonesGlyph(g, soloIconArea(), colors.trackSoloOn.withMultipliedAlpha(fade), soloStroke);
     } else {
-        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.5f)));
+        paintHeadphonesGlyph(g, soloIconArea(), ink.withMultipliedAlpha(fade * (on_ ? 1.0f : 0.5f)), soloStroke);
     }
 }
 
@@ -207,9 +248,11 @@ void EQBandChip::paintButton(juce::Graphics& g, bool over, bool) {
         g.drawText(numberText(), juce::Rectangle<float>((float)kChipPad, 0.0f, numberWidth(), (float)getHeight()),
                    juce::Justification::centredLeft, false);
         const float fade = glyphFade_.value();
+        const bool typeOpen = typeHover_ && getToggleState();
+        const float typeStroke = !typeOpen ? 1.0f : isDown() ? kDownStroke : kHoverStroke;
         if (fade < 1.0f)
-            paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(1.0f - fade), fromType_);
-        paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(fade), type_);
+            paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(1.0f - fade), fromType_, typeStroke);
+        paintEqBandTypeGlyph(g, glyphArea(), ink.withMultipliedAlpha(fade), type_, typeStroke);
         paintIcons(g, ink);
     }
     paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
@@ -223,8 +266,28 @@ void EQBandChip::mouseEnter(const juce::MouseEvent& e) {
 
 void EQBandChip::mouseExit(const juce::MouseEvent& e) {
     juce::Button::mouseExit(e);
+    setTypeHover(false);
     if (onHover)
         onHover(false);
+}
+
+// The open chip is three click targets: its number and glyph (the type menu), power and headphones. The first shows its
+// hover the way the two buttons do, by thickening its glyph; a closed chip keeps its whole-chip hover.
+void EQBandChip::mouseMove(const juce::MouseEvent& e) {
+    juce::Button::mouseMove(e);
+    setTypeHover(band_ >= 0 && getToggleState() && openness() >= 1.0f && typeSegment().contains(e.position));
+}
+
+void EQBandChip::setTypeHover(bool hover) {
+    if (hover == typeHover_)
+        return;
+    typeHover_ = hover;
+    repaint();
+}
+
+// The open chip's left part, up to the divider: the number and the glyph.
+juce::Rectangle<float> EQBandChip::typeSegment() const {
+    return {0.0f, 0.0f, glyphArea().getRight() + (float)kDividerGap, (float)getHeight()};
 }
 
 void EQBandChip::mouseDown(const juce::MouseEvent& e) {
@@ -249,7 +312,7 @@ void EQBandChip::clicked(const juce::ModifierKeys& mods) {
     if (band_ >= 0 && mods.isAltDown() && onAltClick)
         onAltClick();
     else if (band_ >= 0 && pressedByPointer_ && getToggleState() && openness() >= 1.0f && onGlyphClick &&
-             glyphArea().expanded(3.0f, 6.0f).contains(pressAt_.toFloat()))
+             typeSegment().contains(pressAt_.toFloat()))
         onGlyphClick();
     else if (onPress)
         onPress();

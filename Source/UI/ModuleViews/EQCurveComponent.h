@@ -133,9 +133,13 @@ public:
     ParametricEQModule& getModule() noexcept { return eqModule; }
 
     /** A press that lands inside `scope` (the card or window this curve sits in) on something that is not a control
-     *  clears the selection, as an empty press inside the curve does; a press on the curve, a chip, a button or a knob
-     *  keeps it. `scope` must outlive the curve or be destroyed with it. One scope per curve. */
+     *  ends a group selection, keeping the selected band (collapseToSelectedBand), as an empty press inside the curve
+     *  does; a press on the curve, a chip, a button or a knob keeps the group. `scope` must outlive the curve or be
+     *  destroyed with it. One scope per curve. */
     void deselectOnPressOutside(juce::Component& scope);
+    /** Ends a group selection, keeping only the selected band: a click never leaves no band selected, so the selected
+     *  band's chip stays open until another band is picked or the band is removed. */
+    void collapseToSelectedBand();
 
     /** Selects band `band` (-1 for none) alone, without switching it on; tells the listeners. */
     void setSelectedBand(int band);

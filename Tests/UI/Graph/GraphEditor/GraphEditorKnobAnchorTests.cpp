@@ -305,8 +305,8 @@ TEST_F(GraphEditorTest, AnEqBandCablesEndFollowsTheBandSelectionBetweenItsKnobAn
     synth::test::pressEqChip(*strip, 0);
     strip->completeGlideForTest();
     const auto chip = strip->getChip(1)->getBounds().toFloat() + strip->getPosition().toFloat();
-    EXPECT_NEAR(endOnCanvas().x, chip.getRight(), 2.0f) << "on the chip's corner once band 1 is picked";
-    EXPECT_NEAR(endOnCanvas().y, chip.getY(), 2.0f);
+    EXPECT_NEAR(endOnCanvas().x, chip.getRight() - 4.0f, 1.0f) << "on the chip's corner once band 1 is picked";
+    EXPECT_NEAR(endOnCanvas().y, chip.getY() + 4.0f, 1.0f);
 
     synth::test::pressEqChip(*strip, 1);
     strip->completeGlideForTest();

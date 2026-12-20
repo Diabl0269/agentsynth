@@ -111,7 +111,7 @@ Cmd+A/C/V/D to the app's commands and Escape and Delete only act without modifie
 | Drag a box on empty space (lanes and curve editor) | Select the dots inside it, replacing the selection; the box is drawn in the accent colour while you drag |
 | Shift-, Cmd- or Ctrl-drag a box | Add the dots inside it to the selection |
 | A box over several dots | The cursor (the dot the keys, the solo and the status follow) is the dot the box took in last, from whichever side it grew (`PointBoxSelect::lastEntered`, set by `LanePointSelection::dragTo` in a lane); no single-dot value readout stays on a group (the EQ shows one only for a hovered dot or chip, a dragged dot, or a single band changed in the last second, never for a selection alone, and fades it; the matrix cell `readout-visibility`) |
-| Click elsewhere in the editor's card or window (EQ) | A press that is not on the curve or a control (button, chip, knob) clears the selection, so keys never move bands nobody is looking at |
+| Click elsewhere in the editor's card or window (EQ) | A press that is not on the curve or a control (button, chip, knob) ends a group selection but keeps the selected band, whose chip stays open: the open chip follows the selected band, never focus or a stray click |
 | Click empty space without dragging | Clear the selection |
 | Drag the line between two dots (lane; the curve editor's bend handle) | Bend the segment so the curve follows the pointer; a lane segment dragged all the way toward its start value and 12 px more becomes a Hold ([`timeline/automation-points.md`](../timeline/automation-points.md#bending-a-segment)) |
 

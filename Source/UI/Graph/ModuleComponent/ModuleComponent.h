@@ -898,6 +898,8 @@ private:
     void layoutParametricEQ();
     int parametricEQHeight() const;
     std::optional<std::pair<juce::Point<int>, int>> eqLaneStop(const juce::Component* stop) const;
+    /** Tells a Parametric EQ card which band channels' cables land on a chip now; no-op on any other card. */
+    void setEqChipBadges(const std::vector<int>& channels);
     // Brackets a curve's edits in one undo step. Uses a SafePointer, so a pop-out window that
     // outlives this component becomes a no-op rather than a dangling call.
     void wireEqGestureCallbacks(EQCurveComponent& curve);

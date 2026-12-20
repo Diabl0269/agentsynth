@@ -240,7 +240,7 @@ public:
         for (auto* c = e.originalComponent; c != nullptr && c != scope_.getComponent(); c = c->getParentComponent())
             if (c == &curve_ || isControl(*c))
                 return;
-        curve_.setSelectedBand(-1);
+        curve_.collapseToSelectedBand();
     }
 
 private:
@@ -253,6 +253,13 @@ private:
     EQCurveComponent& curve_;
     juce::Component::SafePointer<juce::Component> scope_;
 };
+
+// The open chip follows the selected band, never focus or a stray click: an empty click only ends a group, so the band
+// keeps its chip open.
+void EQCurveComponent::collapseToSelectedBand() {
+    if (getSelectedBands().size() > 1)
+        setSelectedBand(selectedBand);
+}
 
 void EQCurveComponent::deselectOnPressOutside(juce::Component& scope) {
     outsidePress_.reset();
@@ -372,7 +379,7 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
     dragStart_.clear();
     dragBand = -1;
     if (hold_->box.release() == synth::ui::PointBoxGesture::Release::click)
-        setSelectedBand(-1);
+        collapseToSelectedBand();
     syncReadouts();
 }
 

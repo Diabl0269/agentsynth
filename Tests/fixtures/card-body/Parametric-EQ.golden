@@ -18,12 +18,12 @@ type Parametric EQ size 560x386
   child 16 drawableButton id="" at 477,0 28x28 visible=1 title="Mute" tip="Mute" focusOrder=0 wantsFocus=1
   child 17 drawableButton id="" at 525,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 18 drawableButton id="" at 453,0 28x28 visible=1 title="Dual I/O" tip="Dual I/O off - one Audio jack (Left + Right)" focusOrder=0 wantsFocus=1
-  child 19 knob id="Output" at 496,288 52x50 visible=1 title="Output" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
-  child 20 label id="" at 496,270 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 21 knob id="Mix" at 384,288 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
-  child 22 label id="" at 384,270 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 23 knob id="Pan" at 440,288 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
-  child 24 label id="" at 440,270 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 19 knob id="Output" at 496,303 52x50 visible=1 title="Output" tip="Output. Output, Gain, Makeup and Level do the same job here: the module's final volume." focusOrder=0 wantsFocus=1
+  child 20 label id="" at 496,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 21 knob id="Mix" at 384,303 52x50 visible=1 title="Mix" tip="Mix" focusOrder=0 wantsFocus=1
+  child 22 label id="" at 384,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 23 knob id="Pan" at 440,303 52x50 visible=1 title="Pan" tip="Pan" focusOrder=0 wantsFocus=1
+  child 24 label id="" at 440,285 52x15 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
   child 25 component id="" at 8,52 12x12 visible=1 title="Audio input" tip="" focusOrder=0 wantsFocus=1
   child 26 component id="" at 540,52 12x12 visible=1 title="Audio output" tip="" focusOrder=0 wantsFocus=1
   in 0 14, 58
@@ -39,7 +39,7 @@ type Parametric EQ size 560x386
   in 10 12, 229
   in 11 12, 229
   in 12 12, 229
-  in 13 507, 322
-  in 14 395, 322
-  in 15 451, 322
+  in 13 507, 337
+  in 14 395, 337
+  in 15 451, 337
   out 0 546, 58

@@ -5,6 +5,8 @@
 #include "UI/ModuleViews/EQBandChip.h"
 #include "UI/ModuleViews/EQBandStrip.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/Theme.h"
 #include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
@@ -132,4 +134,81 @@ TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwenty
             ASSERT_LE(bottom, height) << "width " << width << ", band " << b + 1 << ": every chip fits the height";
         }
     }
+}
+
+// A band whose cable lands on its chip: the strip marks that chip, and the chip cuts a card-coloured gap in its outline
+// around the dot, closed, open or off.
+TEST(EQBandStripOffBand, ABadgedChipCutsAGapInItsOutlineAroundTheDot) {
+    OffRig rig;
+    rig.strip->setBadgedBands({3, 5});
+    ASSERT_NE(rig.chip(3), nullptr);
+    EXPECT_TRUE(rig.chip(3)->hasCornerBadge());
+    EXPECT_FALSE(rig.chip(2)->hasCornerBadge());
+    rig.curve->setSelectedBand(5);
+    rig.curve->timerCallback();
+    rig.strip->completeGlideForTest();
+    EXPECT_TRUE(rig.chip(5)->hasCornerBadge()) << "kept through a refresh";
+    rig.curve->toggleBandOn(3); // band 4 off: a dashed chip
+    rig.strip->completeGlideForTest();
+    ASSERT_FALSE(rig.chip(3)->isOn());
+
+    for (int band : {3, 5}) {
+        auto* chip = rig.chip(band);
+        const auto centre = chip->badgeCentre();
+        EXPECT_TRUE(chip->getLocalBounds().toFloat().contains(centre)) << "the dot's centre is on the chip";
+        juce::Image image(juce::Image::ARGB, chip->getWidth(), chip->getHeight(), true);
+        juce::Graphics g(image);
+        chip->paintEntireComponent(g, true);
+        const auto at = image.getPixelAt(juce::roundToInt(centre.x), juce::roundToInt(centre.y));
+        const auto surface = synth::theme::themeOf(*chip).colors.surface;
+        EXPECT_EQ(at.getARGB(), surface.getARGB()) << "band " << band << ": the outline is cut around the dot";
+    }
+    rig.strip->setBadgedBands({});
+    EXPECT_FALSE(rig.chip(3)->hasCornerBadge());
+}
+
+namespace {
+juce::MouseEvent moveAt(juce::Component& on, juce::Point<float> at) {
+    const auto now = juce::Time::getCurrentTime();
+    return {juce::Desktop::getInstance().getMainMouseSource(),
+            at,
+            {},
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            0.0f,
+            &on,
+            &on,
+            now,
+            at,
+            now,
+            0,
+            false};
+}
+} // namespace
+
+// The open chip reads as three click targets: its number and glyph (the type menu) show a hover of their own, as the
+// power and headphones buttons do; a closed chip keeps its whole-chip hover only.
+TEST(EQBandStripOffBand, TheOpenChipsNumberAndGlyphShowTheirOwnHover) {
+    OffRig rig;
+    rig.curve->setSelectedBand(2);
+    rig.curve->timerCallback();
+    rig.strip->completeGlideForTest();
+    auto* chip = rig.chip(2);
+    ASSERT_NE(chip, nullptr);
+    ASSERT_GE(chip->openness(), 1.0f);
+    const float mid = (float)chip->getHeight() * 0.5f;
+    chip->mouseMove(moveAt(*chip, {12.0f, mid})); // over the number
+    EXPECT_TRUE(chip->isTypeHovered());
+    const auto power = rig.strip->getPowerButton().getBounds().getCentre().toFloat();
+    chip->mouseMove(moveAt(*chip, power));
+    EXPECT_FALSE(chip->isTypeHovered()) << "the power slot is its own target";
+    chip->mouseMove(moveAt(*chip, {12.0f, mid}));
+    chip->mouseExit(moveAt(*chip, {-5.0f, mid}));
+    EXPECT_FALSE(chip->isTypeHovered());
+
+    auto* closed = rig.chip(4);
+    closed->mouseMove(moveAt(*closed, {12.0f, mid}));
+    EXPECT_FALSE(closed->isTypeHovered()) << "a closed chip keeps its whole-chip hover";
 }
