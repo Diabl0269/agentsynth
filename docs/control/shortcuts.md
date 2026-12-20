@@ -12,8 +12,7 @@ finds every Cmd shortcut, "transpose" finds the piano-roll block) and a top stri
 the shared collapsible-list pattern it mirrors. Which sections are folded is remembered across Settings windows and launches (user setting `shortcutsFolded`). The whole tab works from the keyboard: Tab visits the search box, the strip, each
 section header and each row's binding button (named "<Action> shortcut"), and while a row is listening
 that button keeps focus and takes every key, Space and Return included. Export/import round-trip every binding as JSON;
-Reset restores the defaults below. A native macOS menu bar (File + Edit) provides Undo/Redo via
-`ApplicationCommandManager`.
+Reset restores the defaults below. A native macOS menu bar (File + Edit) provides Undo/Redo via `ApplicationCommandManager`.
 
 Not every action reaches the settings tab's rows the same way it reaches a keypress — see
 [**Command vs surface actions**](#command-vs-surface-actions) below, the split that matters for a key that "does nothing."
@@ -310,6 +309,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportNudgeBackBar` / `transportNudgeForwardBar` | Move Cursor Back (Bar) / Move Cursor Forward (Bar) | As above, by one bar of the current time signature (`numerator × 4 / denominator` beats — 4 in 4/4, 3 in 3/4, 3 in 6/8) |
 | `transportJumpToLoopStart` / `transportJumpToLoopEnd` | Jump to Loop Start / Jump to Loop End | Relocates to the left / right loop locator. A no-op when the locators span no range (end at or before start) |
 | `transportEditTempoAtPlayhead` | Tempo / Time Signature Change at Playhead | Unbound by default. Opens the ruler's editor for the playhead's bar ([`transport.md`](../timeline/transport.md#tempo-and-time-signature-changes)) |
+| `transportToggleTempoLane` | Show / Hide Tempo Lane | Unbound by default. Opens or folds the tempo lane under the ruler ([`tempo-lane.md`](../timeline/tempo-lane.md)); the Tempo button on the Add row does the same |
 | `transportJumpToNextMarker` / `transportJumpToPreviousMarker` | Jump to Next Marker / Jump to Previous Marker | Relocates to the nearest `TimelineDoc` marker strictly ahead of / behind the current position. A no-op past the last marker (next) or before the first (previous) — it never wraps |
 
 The label "Play / Stop" is shared by `togglePlayback` and its alias so the toggle sits next to

@@ -65,6 +65,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineViewStateMeter.cpp
     Source/UI/Timeline/TempoChangeEditor.h
     Source/UI/Timeline/TempoChangeEditor.cpp
+    Source/UI/Timeline/TempoLane/TempoLane.cpp
+    Source/UI/Timeline/TempoLane/TempoLanePoints.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripKeys.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripSelection.cpp
     Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStripMotion.cpp

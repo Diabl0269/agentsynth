@@ -5,6 +5,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
 #include "Transport/MarkerJump.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -49,20 +50,22 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
 // Appended LAST in commandTable() (never interleaved -- see the snapSet id comment in
 // AppCommands.h for why that is always safe) so MainComponentCommandTableTests.cpp's
 // kExpectedOrder only gains a suffix.
-std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
-    // A command that points a popover or editor at a control of the timeline: it has no place until the show slide
-    // lands, and a slide closed again before it landed leaves nothing to point at.
-    const auto openOnceShown = [](std::function<void(MainComponent&)> open) {
-        return [open](MainComponent& m) {
-            m.focusRegions_.focusRegionById("timeline");
-            m.timelineSlide_.whenSettled(
-                [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
-                    if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
-                        open(*safe);
-                });
-            return true;
-        };
+// A command that points a popover or editor at a control of the timeline: it has no place until the show slide
+// lands, and a slide closed again before it landed leaves nothing to point at.
+std::function<bool(MainComponent&)> MainComponent::openOnceTimelineShown(std::function<void(MainComponent&)> open) {
+    return [open](MainComponent& m) {
+        m.focusRegions_.focusRegionById("timeline");
+        m.timelineSlide_.whenSettled(
+            [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
+                if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
+                    open(*safe);
+            });
+        return true;
     };
+}
+
+std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
+    const auto openOnceShown = openOnceTimelineShown;
     std::vector<MainComponent::CommandSpec> rows = {
         {AppCommands::transportPlay,
          "Play",
@@ -243,6 +246,13 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportMetronomeOptions",
          {},
          openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTransportBar().openMetronomeOptions(); })},
+        {AppCommands::toggleTempoLane,
+         "Show / Hide Tempo Lane",
+         "Open or fold the tempo lane under the ruler, where tempo jumps and ramps are drawn",
+         "Transport",
+         "transportToggleTempoLane",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTempoLane().toggleOpen(); })},
     };
     return rows;
 }

@@ -155,6 +155,8 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
         return transportMetronomeOptions;
     if (actionId == "toggleUndoHistory")
         return toggleUndoHistory;
+    if (actionId == "transportToggleTempoLane")
+        return toggleTempoLane;
     return kNoCommand;
 }
 

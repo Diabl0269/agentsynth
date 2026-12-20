@@ -1,0 +1,57 @@
+# Gap: a tempo change could only jump; a song could not slow down or speed up over some bars.
+#
+# What a user does: starts a new project, shows the timeline in the main area and opens the tempo lane with the Tempo
+# button left of Add. Clicks bar 5 in the ruler, opens "Tempo / Time Signature Change at Playhead" from the command
+# palette, types 60, turns on "Ramp into this tempo" and presses Return: the lane draws a slope from 120 at bar 1 down
+# to 60 at bar 5. A click at bar 3, halfway, reads 90 in the BPM label. With the metronome on, Play from bar 1 runs
+# through the ramp on the silent device and the label follows it down to 60. One Cmd+Z takes the ramp away again
+# (bar 3 reads 120).
+record: true
+motion: true
+save_project: tempo ramp 120 to 60
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - glide: {name: lane-opens, do: {click: {id: timelineTempoLaneButton}}}
+  - expect: {id: timelineTempoLaneButton, toggleState: true}
+  - expect: {id: timelineTempoCurve, showing: true, within_ms: 2000}
+  - click: {id: timelineRuler, x: 390, y: 23}
+  - wait: {}
+  - key: {keys: cmd+k}
+  - wait: {}
+  - type: {text: tempo / time}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - type: {text: "60", target: "Tempo from this bar, in beats per minute"}
+  - click: {id: "Ramp into this tempo"}
+  - wait: {}
+  - screenshot: {id: Tempo and time signature change, name: 1-ramp-switch-on}
+  - key: {keys: return, target: "Tempo from this bar, in beats per minute"}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: ramp-in-the-lane}
+  - click: {id: timelineRuler, x: 198, y: 23}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "90.0"}, within_ms: 2000}
+  - mark: {check: 2, name: mid-ramp-reads-90}
+  - key: {keys: ctrl+m}
+  - expect: {id: timelineTransportMetronome, toggleState: true, within_ms: 2000}
+  - click: {id: timelineRuler, x: 6, y: 23}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 4000}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "10"}, within_ms: 6000}
+  - mark: {check: 2, name: playing-through-the-ramp}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "60.0"}, within_ms: 15000}
+  - mark: {check: 2, name: arrived-at-60}
+  - key: {keys: space}
+  - wait: {}
+  - click: {id: timelineRuler, x: 198, y: 23}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "90.0"}, within_ms: 2000}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineTransportBpmLabel, contains: {text: "120.0"}, within_ms: 3000}
+  - mark: {check: 4, name: one-undo-takes-the-ramp}
