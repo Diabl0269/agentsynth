@@ -70,7 +70,14 @@ ParametricEQModule::ParametricEQModule()
         addBandParameters(b);
     for (int b = 0; b < kMaxBands; ++b)
         addTypeAndSlopeParameters(b);
+    for (auto& band : bands)
+        band.on->addListener(this);
     enableVisualBuffer(true);
+}
+
+ParametricEQModule::~ParametricEQModule() {
+    for (auto& band : bands)
+        band.on->removeListener(this);
 }
 
 // The on/off parameter's display name doubles as the card's row label ("1 Low Shelf", not "Band 1 On").
@@ -213,12 +220,13 @@ int ParametricEQModule::getBandSlope(int band) const {
     return isValidBand(band) ? slopeOf(band) : synth::eq::slopeDbFor(synth::eq::kDefaultSlopeIndex);
 }
 
-// Switching a band on or deleting it both end its "kept" mark: only setBandSwitchedOff keeps an off band shown.
+// Switching a band on or deleting it both end its "kept" mark. The mark is cleared after the write: the write's own
+// listener call (parameterValueChanged) marks a band going off as kept, which a delete then undoes.
 void ParametricEQModule::setBandEnabled(int band, bool enabled) {
     if (!isValidBand(band))
         return;
-    kept[(size_t)band].store(false, std::memory_order_relaxed);
     bands[(size_t)band].on->setValueNotifyingHost(enabled ? 1.0f : 0.0f);
+    kept[(size_t)band].store(false, std::memory_order_relaxed);
 }
 
 void ParametricEQModule::setBandSwitchedOff(int band) {
@@ -226,6 +234,21 @@ void ParametricEQModule::setBandSwitchedOff(int band) {
         return;
     kept[(size_t)band].store(true, std::memory_order_relaxed);
     bands[(size_t)band].on->setValueNotifyingHost(0.0f);
+}
+
+// Every way a band's On goes to off (the power button, an automation lane, a MIDI controller, the host, a patch) only
+// switches it off: the band stays shown and its slot is not reused. Deleting is setBandEnabled(band, false) alone. May
+// run on the audio thread (automation): atomic stores, nothing else. Only a band that was on is marked: loading a
+// project or a patch writes every band's On, and a free slot written off must stay free.
+void ParametricEQModule::parameterValueChanged(int parameterIndex, float newValue) {
+    for (size_t b = 0; b < bands.size(); ++b)
+        if (bands[b].on != nullptr && bands[b].on->getParameterIndex() == parameterIndex) {
+            const bool on = newValue >= 0.5f;
+            if (!on && wasOn[b].exchange(on, std::memory_order_relaxed))
+                kept[b].store(true, std::memory_order_relaxed);
+            wasOn[b].store(on, std::memory_order_relaxed);
+            return;
+        }
 }
 
 bool ParametricEQModule::isBandShown(int band) const {

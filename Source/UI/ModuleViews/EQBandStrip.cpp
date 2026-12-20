@@ -284,8 +284,9 @@ EQBandStrip::Chip* EQBandStrip::chipForKey(int key) const {
     return it == chips_.end() ? nullptr : it->second.get();
 }
 
-// Chips fill a row left to right and wrap to the next when the next one would pass the edge.
-std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width) const {
+// Chips fill a row left to right and wrap to the next when the next one would pass the edge. With `openKey` the chip
+// of that key is laid out open and every other closed, whatever is selected now (heightForWidth's worst case).
+std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width, int openKey) const {
     std::vector<Place> places;
     int x = 0;
     int y = 0;
@@ -295,7 +296,10 @@ std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width) const {
     const int flowW = std::max(width - addW - kGap, 1);
     for (const int key : shownBandsInOrder()) {
         const auto* chip = chipForKey(key);
-        const int w = chip != nullptr ? chip->idealWidth() : 40;
+        const int w = chip == nullptr          ? 40
+                      : openKey == kLiveWidths ? chip->idealWidth()
+                      : key == openKey         ? chip->openWidth()
+                                               : chip->closedWidth();
         if (x > 0 && x + w > flowW) {
             x = 0;
             y += kChipH + kGap;
@@ -307,11 +311,18 @@ std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width) const {
     return places;
 }
 
+// The tallest of the layouts with each chip open in turn (and none open): opening a chip can push the last chip of
+// its row onto a new one, and a card that grew or shrank on a click would pop, so that row is kept from the start.
 int EQBandStrip::heightForWidth(int width) const {
-    const auto places = layoutFor(std::max(width, 1));
+    width = std::max(width, 1);
     int bottom = kChipH;
-    for (const auto& place : places)
-        bottom = std::max(bottom, place.bounds.getBottom());
+    auto tallest = [&bottom](const std::vector<Place>& places) {
+        for (const auto& place : places)
+            bottom = std::max(bottom, place.bounds.getBottom());
+    };
+    tallest(layoutFor(width, kAddKey));
+    for (const int key : shownBandsInOrder())
+        tallest(layoutFor(width, key));
     return bottom;
 }
 

@@ -29,7 +29,8 @@ public:
     explicit EQBandStrip(EQCurveComponent& curve);
     ~EQBandStrip() override;
 
-    /** The height the chips need at `width` (one row, or more when they wrap). */
+    /** The height the chips need at `width` with any one of them open (one row, or more when they wrap): picking a
+     *  band never changes it. */
     int heightForWidth(int width) const;
     /** Called when the chips now need a different height at the current width, so the host can re-lay itself out. */
     std::function<void()> onPreferredHeightChanged;
@@ -77,7 +78,8 @@ private:
     void hostIconButtons();
     void deleteFromChip(int band);
     bool forwardKeyToCurve(int band, const juce::KeyPress& key);
-    std::vector<Place> layoutFor(int width) const;
+    static constexpr int kLiveWidths = -1;
+    std::vector<Place> layoutFor(int width, int openKey = kLiveWidths) const;
     Chip* chipForKey(int key) const;
     void refresh();
     void placeChips(bool animate);

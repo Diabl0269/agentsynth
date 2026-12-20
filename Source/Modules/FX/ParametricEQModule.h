@@ -13,7 +13,9 @@
  *  Every band starts off, so a fresh EQ is a straight wire. Saved ids, the append order of the
  *  parameters and the slope set: docs/modules/fx-modules.md#parametric-eq-module.
  */
-class ParametricEQModule : public ModuleBase {
+class ParametricEQModule
+    : public ModuleBase
+    , private juce::AudioProcessorParameter::Listener {
 public:
     using BandType = synth::eq::BandType;
 
@@ -51,6 +53,7 @@ public:
     using BandSnapshots = std::array<BandSnapshot, kMaxBands>;
 
     ParametricEQModule();
+    ~ParametricEQModule() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override;
@@ -80,7 +83,8 @@ public:
     int getBandSlope(int band) const;
 
     // Setters take real-world units and notify the host; an out-of-range band is ignored.
-    /** On, or off as a deletion: either way the band is no longer kept (true plays it, false frees its slot). */
+    /** On, or off as a deletion: either way the band is no longer kept (true plays it, false frees its slot). Any other
+     *  write of a band's On parameter to off (automation, MIDI, a patch) keeps the band, as setBandSwitchedOff does. */
     void setBandEnabled(int band, bool enabled);
     /** Off but kept: the band stays shown (dimmed) with its settings and its slot is not reused. */
     void setBandSwitchedOff(int band);
@@ -157,6 +161,8 @@ private:
     };
 
     static bool isValidBand(int band) noexcept { return band >= 0 && band < kMaxBands; }
+    void parameterValueChanged(int parameterIndex, float newValue) override;
+    void parameterGestureChanged(int, bool) override {}
     void addBandParameters(int band);
     void addTypeAndSlopeParameters(int band);
     BandType typeOf(int band) const noexcept;
@@ -201,6 +207,7 @@ private:
 
     std::array<BandParams, kMaxBands> bands{};
     std::array<std::atomic<bool>, kMaxBands> kept{};
+    std::array<std::atomic<bool>, kMaxBands> wasOn{};
     juce::AudioParameterFloat* outputGainParam = nullptr;
 
     // Written by the audio thread each block, read by getBandSnapshots on the message thread.

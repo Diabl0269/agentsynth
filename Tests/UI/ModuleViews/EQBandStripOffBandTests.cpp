@@ -103,3 +103,33 @@ TEST(EQBandStripOffBand, TheSoloLatchesToItsBandAndEndsWhenAnotherIsSelected) {
     rig.curve->setSelectedBand(3);
     EXPECT_EQ(rig.curve->getSoloBand(), -1);
 }
+
+// Picking a band never resizes the strip (so never the card): its height already holds any one chip open, at every
+// width, even with all 24 bands and the open chip pushing its row's last chip onto the next row.
+TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwentyFourBands) {
+    ParametricEQModule eq;
+    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+        eq.setBandFreq(b, 30.0f * std::pow(1.3f, (float)b));
+        eq.setBandEnabled(b, true);
+    }
+    EQCurveComponent curve(eq);
+    curve.setBounds(0, 0, 480, 200);
+    curve.timerCallback();
+    synth::ui::EQBandStrip strip(curve);
+    for (int width = 200; width <= 700; width += 7) {
+        curve.setSelectedBand(-1);
+        strip.setBounds(0, 0, width, 400);
+        strip.completeGlideForTest();
+        const int height = strip.heightForWidth(width);
+        for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+            curve.setSelectedBand(b);
+            curve.timerCallback();
+            strip.completeGlideForTest();
+            ASSERT_EQ(strip.heightForWidth(width), height) << "width " << width << ", band " << b + 1;
+            int bottom = 0;
+            for (const int band : strip.getChipBands())
+                bottom = std::max(bottom, strip.getChip(band)->getBottom());
+            ASSERT_LE(bottom, height) << "width " << width << ", band " << b + 1 << ": every chip fits the height";
+        }
+    }
+}

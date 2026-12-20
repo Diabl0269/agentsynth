@@ -643,7 +643,7 @@ TEST_F(ModuleComponentTest, TheEqCardsOutLaneHoldsMixPanAndOutputInOneRowAtTheRi
 
 // The card's own Tab order: the curve's icons, the strip, the Main lane column first (Freq, Gain, Q),
 // then Out (Mix, Pan, Output).
-TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripMainLaneThenOut) {
+TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripOpenChipButtonsMainLaneThenOut) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -682,4 +682,14 @@ TEST_F(ModuleComponentTest, TheEqCardsTabOrderIsIconsStripMainLaneThenOut) {
         chipBetween =
             chipBetween || dynamic_cast<synth::ui::EQBandStrip*>(stops[(size_t)i]->getParentComponent()) != nullptr;
     EXPECT_TRUE(chipBetween);
+    // The open chip's power then headphones buttons follow that chip, before the next chip and the lanes.
+    const int power = indexOf("eqChipPower");
+    const int solo = indexOf("eqChipSolo");
+    ASSERT_GE(power, 0) << "Tab reaches the power button";
+    ASSERT_GE(solo, 0) << "Tab reaches the headphones button";
+    auto* strip = firstOfType<synth::ui::EQBandStrip>(card);
+    ASSERT_NE(strip, nullptr);
+    EXPECT_EQ(stops[(size_t)power - 1], strip->getPowerButton().getParentComponent()) << "power follows its chip";
+    EXPECT_EQ(solo, power + 1);
+    EXPECT_LT(solo, freq);
 }
