@@ -150,6 +150,30 @@ TEST_F(SongStepsServiceTest, PlanThenBuildHappyPathAppliesTheEnvelopeAndKeepsThe
     EXPECT_EQ(service->getHistory().back().role, juce::String("assistant"));
 }
 
+TEST_F(SongStepsServiceTest, PlanAndBuildBodiesCarryTheKnowledgeLinesAsTasteProfile) {
+    service->setKnowledgeSource([] { return juce::StringArray{"Slow, dark pads", "No distortion"}; });
+    service->planSong("dark drum and bass", "", "", {}, [](const auto&) {});
+    const auto* planList = provider->lastPlanBody["tasteProfile"].getArray();
+    ASSERT_NE(planList, nullptr);
+    ASSERT_EQ(planList->size(), 2);
+    EXPECT_EQ((*planList)[0].toString(), juce::String("Slow, dark pads"));
+    provider->lines = {doneLine()};
+    build();
+    const auto* buildList = provider->lastBuildBody["tasteProfile"].getArray();
+    ASSERT_NE(buildList, nullptr);
+    ASSERT_EQ(buildList->size(), 2);
+    EXPECT_EQ((*buildList)[1].toString(), juce::String("No distortion"));
+}
+
+TEST_F(SongStepsServiceTest, PlanAndBuildBodiesOmitTasteProfileWithNoLines) {
+    service->setKnowledgeSource([] { return juce::StringArray(); });
+    service->planSong("dark drum and bass", "", "", {}, [](const auto&) {});
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("tasteProfile"));
+    provider->lines = {doneLine()};
+    build();
+    EXPECT_FALSE(provider->lastBuildBody.hasProperty("tasteProfile"));
+}
+
 TEST_F(SongStepsServiceTest, ARePlanSendsThePreviousPlanAsAChangeRequest) {
     service->planSong("fewer tracks", "", "light", plan().plan.raw, [](const auto&) {});
     EXPECT_TRUE(provider->lastPlanBody["previousPlan"].isObject());
