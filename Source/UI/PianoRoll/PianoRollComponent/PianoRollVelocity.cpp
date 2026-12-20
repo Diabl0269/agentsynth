@@ -112,6 +112,13 @@ void PianoRollComponent::initVelocityControls() {
             onHorizontalViewChanged();
         repaint();
     };
+    host.onLanesChanged = [this](const ControllerLaneSet& set) {
+        if (propertiesFile_ == nullptr)
+            return;
+        propertiesFile_->setValue(controllerLanesKey(), set.toString());
+        propertiesFile_->saveIfNeeded();
+    };
+    host.onHideRequested = [this] { setVelocityLaneVisible(false); };
     velocityLane_->setHost(std::move(host));
 
     addAndMakeVisible(velocityBox_);
