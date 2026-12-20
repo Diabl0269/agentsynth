@@ -66,6 +66,8 @@ public:
     void setReadoutBeat(double beat);
     /** The stripe's undo glide: drawn colour, running state and (tests) the clock. */
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
+    /** The stripe's colour as drawn now (before its stripe alpha). */
+    juce::Colour getDrawnColour() const;
     /** The value text at the playhead, whatever the slot is showing. */
     juce::String getValueText() const { return valueText_; }
     /** The selected point's value text in the accent colour, or an empty optional for the playhead

@@ -1,0 +1,62 @@
+# Feature FRO2756: the Undo History lists every step by name, newest on top, and a click on a row jumps there in one
+# go; the later steps stay listed, dimmed, and Redo still brings them back.
+#
+# What a user does (fixture cross-track-lanes.agsproj, three audio tracks):
+#   1. Opens the bottom panel (Cmd+J) and makes five edits with the track buttons: mutes Audio 1, solos Audio 2, mutes
+#      Audio 2, solos Audio 1, unmutes Audio 1.
+#   2. Presses Opt+Cmd+Z: the Undo History slides in at the right of the canvas, the newest step ticked on top.
+#   3. Clicks the third row (Mute channel, Audio 2): Audio 1 is muted again and unsoloed in one go; the two rows above it
+#      turn dimmed and the tick moves to the clicked row.
+#   4. Presses Cmd+Shift+Z: the step above comes back (Audio 1 soloed), one dimmed row left.
+#   5. Clicks Audio 2's S (a new edit): a new step grows in on top and the dimmed row fades out.
+#   6. Presses Opt+Cmd+Z: the panel slides away.
+# Proof marks: 1 undo-history-opens, 2 third-row-dims-later-steps, 3 redo-after-jump, 4 new-edit-drops-dimmed-row.
+pop_check: {undo: false}   # undo off: the scenario tests undo itself and needs the undo history untouched
+record: true
+motion: true
+save_project: fro2756 undo history
+steps:
+  - copyFixture: {name: cross-track-lanes.agsproj}
+  - openProject: {path: "${SCRATCH}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: "Audio 1 > trackMuteButton"}
+  - wait: {settleMs: 200}
+  - click: {id: "Audio 2 > trackSoloButton"}
+  - wait: {settleMs: 200}
+  - click: {id: "Audio 2 > trackMuteButton"}
+  - wait: {settleMs: 200}
+  - click: {id: "Audio 1 > trackSoloButton"}
+  - wait: {settleMs: 200}
+  - click: {id: "Audio 1 > trackMuteButton"}
+  - wait: {settleMs: 400}
+  - glide: {name: undo-history-slides-in, frames: 16, do: {key: {keys: "alt+cmd+z"}}}
+  - mark: {check: 1, name: undo-history-opens}
+  - wait: {settleMs: 300}
+  - expect: {id: undoHistoryPanel, open: true, rowCount: 6, currentRow: 0, dimmedCount: 0,
+             rows: "Unmute channel|Solo channel|Mute channel|Solo channel|Mute channel|Start"}
+  - glide: {name: third-row-jump, frames: 16, do: {click: {id: "undoHistoryList > Mute channel, Audio 2"}}}
+  - mark: {check: 2, name: third-row-dims-later-steps}
+  - wait: {settleMs: 400}
+  - expect: {id: undoHistoryPanel, currentRow: 2, dimmedCount: 2, dimmedRows: "Unmute channel|Solo channel"}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: undoHistoryPanel, name: undo-history-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 300}
+  - screenshot: {id: undoHistoryPanel, name: undo-history-neon}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 300}
+  - key: {keys: "cmd+shift+z"}
+  - mark: {check: 3, name: redo-after-jump}
+  - wait: {settleMs: 400}
+  - expect: {id: undoHistoryPanel, currentRow: 1, dimmedCount: 1, dimmedRows: "Unmute channel"}
+  - glide: {name: new-edit-grows-in, frames: 16, do: {click: {id: "Audio 2 > trackSoloButton"}}}
+  - mark: {check: 4, name: new-edit-drops-dimmed-row}
+  - wait: {settleMs: 400}
+  - expect: {id: undoHistoryPanel, currentRow: 0, dimmedCount: 0,
+             rows: "Unsolo channel|Solo channel|Mute channel|Solo channel|Mute channel|Start"}
+  - glide: {name: undo-history-slides-out, frames: 16, do: {key: {keys: "alt+cmd+z"}}}
+  - wait: {settleMs: 300}
+  - expect: {id: undoHistoryPanel, open: false}

@@ -98,7 +98,7 @@ class TimelineViewFit;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
-    , private synth::TimelineDoc::Listener
+    , public synth::TimelineDoc::Listener // public: a channel strip's M re-runs it (MainComponentSetupTimeline.cpp)
     , private juce::ChangeListener
     // ONE shared timer for the header column's channel-chip meters -- see timerCallback() below.
     , private juce::Timer {

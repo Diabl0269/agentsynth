@@ -28,6 +28,17 @@ juce::Image withBar(int width, int x = 10) {
     return image;
 }
 
+// A black picture with a bar of `colour` (the shape stays, only the colour changes) and a second bar that slides.
+juce::Image withColouredBar(juce::Colour colour, int slideWidth = 0) {
+    auto image = blank();
+    juce::Graphics g(image);
+    g.setColour(colour);
+    g.fillRect(10, 10, 60, 20);
+    g.setColour(juce::Colours::white);
+    g.fillRect(75, 10, slideWidth, 20);
+    return image;
+}
+
 } // namespace
 
 TEST(TestModePopWatch, AFadeShowsPartOfTheChangeInItsFirstFrame) {
@@ -116,4 +127,36 @@ TEST(TestModePopWatch, ALateRealPopStillFailsBecauseItsOneFrameIsTheFinalPicture
     const auto v = classifyPop(blank(), kept, withBar(80), {});
     EXPECT_EQ(kept.size(), 1u);
     EXPECT_TRUE(v.pop);
+}
+
+// Regression test for FRO2866: a track dimmed from full colour to a muted one in one frame (same shapes, only the
+// colour changed) went unreported.
+TEST(TestModePopWatch, AColourThatSwitchesInOneFrameIsAPop) {
+    const auto full = juce::Colour(0xff40c0ff);
+    const auto dimmed = full.withMultipliedSaturation(0.4f).withMultipliedBrightness(0.55f);
+    const auto v = classifyPop(withColouredBar(full), {withColouredBar(dimmed), withColouredBar(dimmed)},
+                               withColouredBar(dimmed), {});
+    EXPECT_TRUE(v.changed);
+    EXPECT_TRUE(v.pop);
+}
+
+TEST(TestModePopWatch, AColourStepIsAPopEvenWhenAnotherPartOfTheChangeAnimates) {
+    // The first changed frame has only the sliding bar part way; the colour is already final in it.
+    const auto full = juce::Colour(0xff40c0ff);
+    const auto dimmed = full.withMultipliedSaturation(0.4f).withMultipliedBrightness(0.55f);
+    const auto v = classifyPop(withColouredBar(full), {withColouredBar(dimmed, 5), withColouredBar(dimmed, 10)},
+                               withColouredBar(dimmed, 10), {});
+    EXPECT_TRUE(v.pop);
+}
+
+TEST(TestModePopWatch, AColourThatPassesThroughColoursBetweenIsAFade) {
+    const auto full = juce::Colour(0xff40c0ff);
+    const auto dimmed = full.withMultipliedSaturation(0.4f).withMultipliedBrightness(0.55f);
+    const auto v = classifyPop(withColouredBar(full),
+                               {withColouredBar(full.interpolatedWith(dimmed, 0.3f)),
+                                withColouredBar(full.interpolatedWith(dimmed, 0.7f)), withColouredBar(dimmed)},
+                               withColouredBar(dimmed), {});
+    EXPECT_TRUE(v.changed);
+    EXPECT_FALSE(v.pop);
+    EXPECT_EQ(v.intermediateFrames, 2);
 }

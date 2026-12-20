@@ -34,7 +34,7 @@ Not every action reaches the settings tab's rows the same way it reaches a keypr
 | (menu only) | Open Patch - a plain `.json` preset (graph only). A menu-only `AppCommands::openPreset` (the Load icon's **Patches** submenu and the top-bar **File** menu), with no default shortcut, like `checkForUpdates` |
 | (menu only) | Help build Agent Synth... — **Help** menu (macOS and Windows; the app has no menu on the plugin path). `AppCommands::contribute` opens `branding::kContributeUrl` (agentsynth.app/contribute) in the default browser: no dialog, no startup prompt, no analytics event, no shortcut. Always enabled; a test replaces the browser launch via `MainComponent::setUrlOpenerForTest`. Join the Discord... follows it (`AppCommands::joinDiscord`, opens `branding::kDiscordUrl`, the site redirect agentsynth.app/discord): same treatment. On macOS each Help item with a description also shows it as the system menu's hover hint and its accessibility help (`UI/Layout/MainMenuTooltips.h`); Windows menus carry none, so the text stays on the Welcome button and the Cmd+K row. |
 | Cmd+Z | Undo — the project history, or the controller edit history while the Controllers panel holds focus (see [`midi-remote.md`](midi-remote.md#undo)) |
-| Cmd+Shift+Z | Redo — routed the same way as Undo |
+| Cmd+Shift+Z | Redo — routed the same way as Undo. Opt+Cmd+Z is Show Undo History (`toggleUndoHistory`, Edit menu, command palette, rebindable): the [Undo History](../layout/undo-history.md) panel, every step newest on top; Up/Down and Return jump to one, Escape closes it |
 | Cmd+M (macOS) / Ctrl+Alt+M (Windows, Linux) | Toggle Mod Matrix — off the Mac Cmd is Ctrl, and Ctrl+M belongs to Toggle Metronome |
 | Cmd+K | Search Everything (`openCommandPalette`) — opens the [command palette](../layout/command-palette.md), one search over every action, view, module, track, marker, on/off setting, recent project and preset; type + to add a track, module or preset. A second press closes it. The top bar's Search button runs the same action |
 | Opt+Cmd+K | Toggle Minimap — moved off Cmd+K for the palette; a saved Cmd+K moves here once (`migrateMinimapOptCmdK`, only while it still holds exactly Cmd+K and nothing else holds Opt+Cmd+K; a user's own key stays) |
@@ -103,7 +103,7 @@ selection AND always inactive on the Graph surface.
 ### Focus regions
 
 Tab and Shift+Tab move between the open focus regions (Toolbar, Library, Canvas toolbar, Canvas, Dock tabs, Timeline,
-routing pane, scale pane, Mixer, Controllers, AI Panel, Mod Matrix). How the regions are registered, nested and outlined, and
+routing pane, scale pane, Mixer, Controllers, AI Panel, Undo History, Mod Matrix). How the regions are registered, nested and outlined, and
 what the keys do inside each one, is in [`focus-regions.md`](focus-regions.md). While a toast with an action shows, Tab and
 Shift+Tab from any region first land on its button (not a region: a transient stop), and Tab from the button goes on after
 the region it came from ([toast](../layout/chrome.md#toast)).

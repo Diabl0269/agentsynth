@@ -2,7 +2,9 @@
 #include "UI/Timeline/TakeLanes/TakeLaneParts.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include <algorithm>
 #include <cmath>
 
@@ -14,7 +16,8 @@ constexpr double kMinSwipeBeats = 1.0 / 64.0;
 } // namespace
 
 TakeHeader::TakeHeader(Kind kind)
-    : kind_(kind) {
+    : kind_(kind)
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setComponentID(kind == Kind::Summary ? "takeSummaryHeader" : "takeLaneHeader");
     setWantsKeyboardFocus(kind == Kind::Summary); // a lane's own stop is its row in the lanes region
     setMouseClickGrabsKeyboardFocus(false);
@@ -31,6 +34,7 @@ void TakeHeader::setOpenness(float openness) {
 void TakeHeader::setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                             juce::Colour trackColour, float openness, bool playing) {
     label_ = label;
+    noteTrackColour(*colourGlide_, 0, colour_, trackColour, false); // a mute eases, any other change lands
     colour_ = trackColour;
     openness_ = openness;
     playing_ = playing;
@@ -52,7 +56,7 @@ void TakeHeader::paint(juce::Graphics& g) {
             g, juce::Rectangle<float>(kChevronSize, kChevronSize).withCentre({14.0f, bounds.getCentreY()}), openness_,
             theme, isMouseOver() || hasKeyboardFocus(false));
     } else {
-        g.setColour(colour_.withAlpha(playing_ ? 1.0f : 0.35f));
+        g.setColour(drawnColour().withAlpha(playing_ ? 1.0f : 0.35f));
         g.fillRoundedRectangle(
             juce::Rectangle<float>(4.0f, bounds.getHeight() - 10.0f).withCentre({16.0f, bounds.getCentreY()}), 2.0f);
     }
@@ -85,13 +89,23 @@ bool TakeHeader::keyPressed(const juce::KeyPress& key) {
 TakeBody::TakeBody(TimelineViewState& view, std::function<double()> beatsPerBar, std::function<double()> secondsPerBeat)
     : view_(view)
     , beatsPerBar_(std::move(beatsPerBar))
-    , secondsPerBeat_(std::move(secondsPerBeat)) {
+    , secondsPerBeat_(std::move(secondsPerBeat))
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setComponentID("takeLaneBody");
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::IBeamCursor);
 }
 
+TakeHeader::~TakeHeader() = default;
+
+juce::Colour TakeHeader::drawnColour() const { return colourGlide_->drawn(0, colour_); }
+
+TakeBody::~TakeBody() = default;
+
+juce::Colour TakeBody::drawnColour() const { return colourGlide_->drawn(0, model_.colour); }
+
 void TakeBody::setModel(TakeLaneModel model, const juce::String& title) {
+    noteTrackColour(*colourGlide_, 0, model_.colour, model.colour, false); // a mute eases, any other change lands
     model_ = std::move(model);
     setTitle(title);
     repaint();
@@ -117,7 +131,7 @@ void TakeBody::paint(juce::Graphics& g) {
     const int x2 = (int)std::ceil(view_.beatToX(take.endBeat()));
     const auto span = juce::Rectangle<int>(x1, 1, x2 - x1, getHeight() - 2).getIntersection(bounds);
     if (!span.isEmpty()) {
-        g.setColour(model_.colour.withAlpha(0.22f));
+        g.setColour(drawnColour().withAlpha(0.22f));
         g.fillRect(span);
         if (paintWaveform) {
             Clip clip;
@@ -128,7 +142,7 @@ void TakeBody::paint(juce::Graphics& g) {
             clip.lengthBeats = std::max(0.0, last - first);
             clip.sourceStartSeconds =
                 take.sourceStartSeconds + (first - take.startBeat) * (secondsPerBeat_ ? secondsPerBeat_() : 0.5);
-            paintWaveform(g, clip, span.reduced(0, 2), model_.colour);
+            paintWaveform(g, clip, span.reduced(0, 2), drawnColour());
         }
         // What the comp does not play from this take is dimmed, so the played stretches read as lit.
         {

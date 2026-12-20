@@ -76,4 +76,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/SectionColours.h
     Source/UI/Timeline/ListSelectionModel.h
     Source/UI/Timeline/TrackSelectionModel.h
+    Source/UI/Timeline/DrawnMuted.h
+    Source/UI/Timeline/DrawnMuted.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/FolderRowPreview.h
+    Source/UI/Timeline/TimelineClipLaneArea/FolderRowPreview.cpp
 )

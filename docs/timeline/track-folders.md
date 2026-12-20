@@ -54,9 +54,31 @@ only by its folder as muted by the folder (`isMutedByFolderOnly`) with one look 
 ## On the timeline
 
 A folder row is one short line (32 px): swatch, chevron, folder glyph, name, S and M. It has no binding, channel, arm
-or monitor, and no Duplicate; its menu is Collapse/Expand and Ungroup. The clip lane shows a thin bar per clip of its
-tracks on the folder's row, so a collapsed folder still reads as music. A track muted only by its folder shows its M
-lit but dimmer, with a tooltip naming the folder (`FolderMuteLook.h`); the mixer strip uses the same look.
+or monitor, and no Duplicate; its menu is Collapse/Expand and Ungroup. The clip lane shows a preview of its members on
+the folder's row, so a collapsed folder still reads as music ([the folder row's preview](#the-folder-rows-preview)). A track muted by its folder shows the ringed M
+(a lit edge and M, the middle empty; solid stays the track's own mute) with a tooltip naming the folder
+(`FolderMuteLook.h`); the mixer strip uses the same look. Its swatch, clips and mixer strip dim and fade like a muted
+track's ([tracks.md](tracks.md#muted-looks)).
+
+### The folder row's preview
+
+`FolderRowPreview.h` paints it, called from the clip lane's folder-row fill. The row stays 32 px; inside it each member
+gets one thin lane, top to bottom in track order, in the member's own colour: its clip spans at 0.22 alpha, and on them
+its notes as 2 px ticks (the clip's own pitch range fills the lane) or its audio as a mini waveform, at full colour. The
+colour is the clip's drawn colour (the [drawn-muted rule](tracks.md#muted-looks) and its fade), so a member muted by
+its M, its folder or a solo elsewhere drops to 0.1 for the span and 0.3 for the content, and fades there and back.
+
+**Many members.** Up to 8 lanes (`kFolderPreviewMaxLanes`), each at least 3 px. With more, the first 7 keep a lane
+each and the last lane carries all the others, every clip still in its own track's colour, and a small "+N" pill (N:
+the members in that last lane) is pinned at the row's visible left edge so it reads wherever the song is scrolled.
+**Nested folders.** A member that is itself a folder draws its own members (and theirs) in its lane. The model is one
+level today (`foldersNest` refuses a folder in a folder), so this only matters once nesting lands. The preview does not
+depend on the fold's openness, so it stays on the row through every collapse and expand frame.
+
+**Making a folder.** Group Tracks into Folder (`timelineGroupTracks`, Cmd+G by default, rebindable) is on a track row's
+menu and in the Add list (the timeline's + button), where it is greyed with "Select the tracks to put in the folder
+first" until tracks are picked; the search also finds it by "stack" (Logic's Track Stack) and "new folder" (Cubase's
+Move Selected Tracks to New Folder).
 
 The header column stays index-parallel with the doc: a collapsed folder's members keep their header, with no height and
 no visibility (`TimelineRowLayout` takes a negative row height as "hidden"). Keys and drags skip them.

@@ -8,3 +8,4 @@ target_sources(AppUI PRIVATE
 include(cmake/UsageStatsCardSources.cmake)
 include(cmake/CanvasWindowSources.cmake) # chained for the same reason
 include(cmake/SnippetShareSources.cmake)  # chained for the same reason
+include(cmake/UndoHistorySources.cmake)   # chained for the same reason

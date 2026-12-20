@@ -5,6 +5,7 @@
 #include "Timeline/AutomationKernel.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
@@ -165,15 +166,17 @@ double laneValueAt(const synth::AutomationLane& lane, double beat) {
                                       (double)lane.range.defaultValue, cursor);
 }
 
-// The same resolveTrackColour the track's header swatch and clips use, mute dimming included, so a
-// lane reads as part of its track. The Automation track has no colour of its own to lend.
-juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned) {
+// The same colour the track's header swatch and clips use, by the same drawn-muted rule (DrawnMuted.h), so a lane
+// reads as part of its track. The Automation track has no colour of its own to lend.
+juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned,
+                           TrackHeaderHost* host) {
     const auto* owner = doc.getTrackForLane(lane);
     if (owner == nullptr || owner->kind == synth::TrackKind::Automation)
         return unassigned;
     const auto& tracks = doc.getTracks();
     const int index = (int)(owner - tracks.data());
-    return resolveTrackColour(owner->colourArgb, index, owner->muted);
+    auto* link = host != nullptr ? host->getChannelLinkSurface() : nullptr;
+    return drawnTrackColour(*owner, index, DrawnMuteStates::read(doc, link).trackMuted(owner->id));
 }
 
 juce::String laneValueText(const synth::AutomationLane& lane, double value, TrackHeaderHost* host) {

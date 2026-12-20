@@ -5,9 +5,11 @@
 // sibling MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
@@ -419,6 +421,11 @@ void MainComponent::resized() {
 
     if (aiW > 0 || aiChatComponent.isVisible())
         aiChatComponent.setBounds(bounds.removeFromRight(aiW));
+    // The Undo History sits between the canvas and the AI panel, on the shared slide (docs/layout/undo-history.md).
+    if (auto* history = MainComponentUndoHistory::panelOf(*this);
+        history != nullptr && (history->slide().getProgress() > 0.0f || history->isVisible()))
+        history->setBounds(
+            bounds.removeFromRight(history->slide().sizeBetween(0, synth::ui::UndoHistoryPanel::kWidth)));
     if (libW > 0 || librarySidebar_->isVisible())
         librarySidebar_->setBounds(bounds.removeFromLeft(libW));
 
@@ -596,6 +603,9 @@ void MainComponent::beginPanelSlide() {
         aiChatComponent.setVisible(true);
     if (isBottomDockVisible)
         bottomDock.setVisible(true);
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr && history->wantsOpen())
+        history->setVisible(true);
 
     // No VBlank reaches an off-screen component, so an off-screen toggle has to land NOW rather
     // than wait for frames that will never arrive (headless tests; a restore before the window
@@ -611,8 +621,10 @@ void MainComponent::beginPanelSlide() {
     if (isBottomDockVisible && timelineSlide_.getProgress() < 1.0f)
         fitMixerAfterDockSlide_ = true;
     const bool timelineTweening = timelineSlide_.retarget(isBottomDockVisible ? 1.0f : 0.0f, canAnimate);
+    const bool historyTweening =
+        history != nullptr && history->slide().retarget(history->wantsOpen() ? 1.0f : 0.0f, canAnimate);
 
-    if (!(libTweening || aiTweening || timelineTweening)) {
+    if (!(libTweening || aiTweening || timelineTweening || historyTweening)) {
         finishPanelSlide();
         return;
     }
@@ -631,6 +643,8 @@ void MainComponent::applyPanelSlideFrame(float t) {
     librarySlide_.applyTweenAt(t);
     aiPanelSlide_.applyTweenAt(t);
     timelineSlide_.applyTweenAt(t);
+    if (auto* history = MainComponentUndoHistory::panelOf(*this))
+        history->slide().applyTweenAt(t);
     // The single geometry authority: every panel's size comes back out of the fractions, and the
     // canvas gets whatever is left. No repaint() call — moving a child's bounds already
     // invalidates both the region it left and the one it arrived at, and a full-window repaint per
@@ -647,6 +661,9 @@ void MainComponent::finishPanelSlide() {
     librarySlide_.finish(); // pin the EXACT end fractions — the last frame need not be t == 1
     aiPanelSlide_.finish();
     timelineSlide_.finish();
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr)
+        history->slide().finish();
 
     // Closed at rest: hidden only once the slide is actually done, and BEFORE the final layout so
     // a fully-closed panel keeps its bounds out of the canvas carve entirely.
@@ -656,6 +673,8 @@ void MainComponent::finishPanelSlide() {
         aiChatComponent.setVisible(false);
     if (!isBottomDockVisible)
         bottomDock.setVisible(false);
+    if (history != nullptr && !history->wantsOpen())
+        history->setVisible(false);
 
     resized();
 
@@ -882,3 +901,57 @@ juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& ac
            (mixer.getSectionLayout().isHidden(section) ? " hidden" : " shown");
 }
 } // namespace synth::ui
+
+// ---- The Undo History panel (MainComponentUndoHistory.h) ----
+// Built once, toggled by its command, slid with the other side panels (one driver, beginPanelSlide), refreshed when
+// the undo stack changes, and given the keys when it opens. Session-only: the history it lists is the session's, so it
+// starts closed every launch. Here rather than in a unit of its own: one more .cpp including MainComponent.h widens
+// every header it reaches.
+
+MainComponentUndoHistory::MainComponentUndoHistory(MainComponent& owner)
+    : mc(owner)
+    , panel(std::make_unique<synth::ui::UndoHistoryPanel>(owner.undoManager)) {}
+
+MainComponentUndoHistory::~MainComponentUndoHistory() = default;
+
+void MainComponentUndoHistory::install(MainComponent& mc) {
+    mc.undoHistory_ = std::make_unique<MainComponentUndoHistory>(mc);
+    auto& panel = *mc.undoHistory_->panel;
+    mc.addChildComponent(panel);
+    panel.onCloseRequested = [&mc] {
+        if (auto* p = panelOf(mc); p != nullptr && p->wantsOpen())
+            toggle(mc);
+    };
+    panel.onJumped = [&mc] {
+        mc.undoButton.setEnabled(mc.undoManager.canUndo());
+        mc.redoButton.setEnabled(mc.undoManager.canRedo());
+    };
+    panel.setShortcutText(ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+}
+
+synth::ui::UndoHistoryPanel* MainComponentUndoHistory::panelOf(MainComponent& mc) {
+    return mc.undoHistory_ != nullptr ? mc.undoHistory_->panel.get() : nullptr;
+}
+
+juce::Component* MainComponentUndoHistory::hintTarget(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    return panel != nullptr ? &panel->getCloseButton() : nullptr;
+}
+
+void MainComponentUndoHistory::toggle(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    if (panel == nullptr)
+        return;
+    const bool open = !panel->wantsOpen();
+    const bool hadKeys = panel->hasKeyboardFocus(true);
+    panel->setWantsOpen(open);
+    panel->setShortcutText(
+        ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+    if (open)
+        panel->refresh();
+    mc.beginPanelSlide();
+    if (open)
+        panel->focusList();
+    else if (hadKeys)
+        mc.focusMainView(); // the keys never stay on a panel that is going away
+}

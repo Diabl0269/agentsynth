@@ -2,6 +2,7 @@
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
 #include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
 #include "MidiRemote/Surface/SurfaceController.h" // controlSurfaces_ is destroyed here
@@ -247,7 +248,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
     wireTimelinePanel();
     wireCanvasWindow(); // ORDER: after wireTimelinePanel() set the dock's main-view and detach hooks, which it wraps
     addToolbarToggleButtons();
-    assembleToolbar();        // ORDER: setButtons() before setSize()
+    MainComponentUndoHistory::install(*this); // ORDER: before assembleToolbar (its close button gets a key-cap bubble)
+    assembleToolbar();                        // ORDER: setButtons() before setSize()
     fitMixerHostToSections(); // ORDER: after the first layout, so an open Mixer at launch fits its sections
     wireStatusBar();
     // ORDER: after the canvas, the dock and the status bar exist; its overlays sit above both.

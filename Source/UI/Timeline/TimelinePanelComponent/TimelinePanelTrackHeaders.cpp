@@ -18,6 +18,7 @@
 #include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -52,6 +53,7 @@ void TimelinePanelComponent::setTrackHeaderHost(TrackHeaderHost* host) {
     };
     clipLaneArea_.kitsExistProvider = [this] { return trackHeaderHost_ == nullptr || trackHeaderHost_->anyDrumKit(); };
     clipLaneArea_.refreshKitRows();
+    clipLaneArea_.setChannelLinkSurface(host != nullptr ? host->getChannelLinkSurface() : nullptr);
     routingPane_.setHost(host);
     automationLanes_.setHost(host); // lane headers name their parameter and module through it
     // Headers are constructed with the host, so any that already exist have to be rebuilt against
@@ -96,6 +98,10 @@ void TimelinePanelComponent::applyAddTrackMenuChoice(int menuId) {
     // with no graph node behind it), so it must not be gated on the host check below.
     if (menuId == kAddMarkerMenuId) {
         addMarkerAtPlayhead();
+        return;
+    }
+    if (menuId == kAddFolderMenuId) {
+        groupSelectedTracks(); // the row menu's Group: one undo step, the row grows in, focus lands on it
         return;
     }
 
@@ -294,6 +300,18 @@ juce::PopupMenu TimelinePanelComponent::buildAddTrackMenu() {
         menu.addSubMenu("Bus from Preset", busPresetMenu);
     }
     menu.addItem(kInsertTrackPresetFromFileMenuId, "Insert Track Preset from File...");
+
+    // A folder gathers tracks that exist, so the Add list offers the row menu's Group under its name and key, and while
+    // no track is picked it stays listed, greyed, with what to do first (AddTrackPicker's disabled detail).
+    menu.addSeparator();
+    juce::PopupMenu::Item folder("Group Tracks into Folder");
+    folder.itemID = kAddFolderMenuId;
+    folder.isEnabled = !selectedTracks().empty();
+    const auto groupKey = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineGroupTracks")
+                                                : juce::KeyPress('g', juce::ModifierKeys::commandModifier, 0);
+    if (groupKey.isValid())
+        folder.shortcutKeyDescription = groupKey.getTextDescriptionWithIcons();
+    menu.addItem(std::move(folder));
 
     // Separated because it is not a track at all: a marker adds no row to the header column and
     // nothing to the graph, it drops a flag on the ruler.

@@ -183,7 +183,9 @@ enum CommandIDs {
     // Opens the metronome's options popover (click volume, sound, accent, only while recording, half beats).
     transportMetronomeOptions,
     // The same flip for the Y axis of the focused Macros XY pad.
-    toggleMacroPolarityY
+    toggleMacroPolarityY,
+    // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
+    toggleUndoHistory
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

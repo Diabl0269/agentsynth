@@ -229,7 +229,7 @@ paint of the window and, from the same presented frame the [stale-pixel check](#
 frame the window presents afterwards. `popWatchCheck` waits until `ms` have passed and animations have stopped, paints the
 window afresh, and takes the pixels that differ from the "before" picture (outside `ignore`) as the change. A change
 **pops** when the first presented frame that shows any of it already equals the final picture there (all but 4 pixels or
-1%), or when no presented frame shows it at all. A fade or slide has frames in between (`intermediateFrames`). The check
+1%), or when no presented frame shows it at all. A fade or slide has frames in between (`intermediateFrames`). A colour that changes in one frame (a track dimmed when muted) is a pop too, even when other parts of the change animate: it is one when at least 80% of the changed pixels went from the old colour to the new one in the same frame, with no frame showing a colour between; a real colour fade shows such colours. The check
 answers either way; the runner decides.
 
 The 600 ms of frames start at the first changed frame, not at `popWatchStart`: on a loaded machine the input is answered late, and a window counted from the start had closed before the motion was presented (`framesSeen` 0 to 2). A real pop is still one frame equal to the final picture, so it fails at any speed. Guard: `TestModePopWatch.AStepWhoseFramesArriveLateStillKeepsThem` and `ALateRealPopStillFailsBecauseItsOneFrameIsTheFinalPicture` (`Tests/TestMode/TestModePopWatchTests.cpp`).

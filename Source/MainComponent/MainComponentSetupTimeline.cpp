@@ -339,6 +339,16 @@ void MainComponent::wireTimelineHookInventory() {
 }
 
 void MainComponent::wireTimelineClipLaneCallbacks() {
+    // A channel strip's M or S is module state, not a doc edit, so the timeline hears of it here and redraws every
+    // surface the drawn-muted rule dims (an in-place refresh: the doc is unchanged).
+    const auto refreshMuteLooks = [this] {
+        static_cast<synth::TimelineDoc::Listener&>(getTimelinePanel()).timelineChanged(timelineDoc);
+    };
+    trackChannelLink_.setLinkedStateHook([this, refreshMuteLooks] {
+        refreshMuteLooks();
+        bottomDock.getMixerPanel().refreshLiveMixerVisuals(); // the strip's M and dot, written from the timeline
+    });
+    bottomDock.onMixerMuteSoloChanged = refreshMuteLooks;
     // The SAME resolution the audio streamer uses (AudioClipStreamer::resolveAssetRef),
     // re-targeted at the peaks sidecar via peaksRefForAssetRef() — see that function's comment.
     // One shared resolver: the clip-lane area never re-derives bundle-vs-Recordings root logic.

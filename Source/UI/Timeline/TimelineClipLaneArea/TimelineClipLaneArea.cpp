@@ -556,11 +556,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // is.
     const float frozen = TrackFreezeUi::amountOf(freezeUi_, track);
     const auto& themeColours = synth::theme::themeOf(*this).colors;
-    const juce::Colour base = frozenClipColour(
-        clipColours_->glide.drawn(clip.id.value,
-                                  synth::ui::resolveTrackColour(track.colourArgb, trackIndex,
-                                                                synth::isMutedWithFolder(*doc_, track) || clip.muted)),
-        themeColours.accent, frozen);
+    const juce::Colour base = frozenClipColour(drawnClipColour(track, trackIndex, clip), themeColours.accent, frozen);
     const juce::Colour fill = selected ? base.brighter(0.15f) : base; // "slight fill lift" when selected
 
     const auto bodyBounds = shown.toFloat().reduced(1.0f);
@@ -630,7 +626,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
-        paintLinkMark(g, rect, synth::isMutedWithFolder(*doc_, track) || clip.muted);
+        paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));
     handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
         paintSizingReadout(g, shown);
