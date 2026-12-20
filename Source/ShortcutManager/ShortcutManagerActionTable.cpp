@@ -172,8 +172,9 @@ void spliceMixerColumnRows(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "mixerOpenEq"; });
     std::vector<Entry> columnRows;
-    for (const char* id : {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight",
-                           "mixerToggleChannelHidden", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
+    for (const char* id :
+         {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
+          "mixerToggleChannelLink", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
         columnRows.push_back({id, ShortcutCategory::Mixer});
     rows.insert(at + 1, columnRows.begin(), columnRows.end());
 }

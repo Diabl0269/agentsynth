@@ -87,6 +87,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/macros/custom-module-design.md`](macros/custom-module-design.md) — a folded macro with a designed face, saved to the library, buildable by the AI
 - [`docs/mixer/mixer.md`](mixer/mixer.md) — hub: what a channel is, node types, channels follow audio not tracks, solo as a render-time gate, mono/stereo, bypass/mute, inserts, building a channel, AI authorability
 - [`docs/mixer/output-pairs.md`](mixer/output-pairs.md) — the strip's Output chip: a channel on interface outputs 3/4, 5/6, ... straight past Master, the fallback to Main, app only
+- [`docs/mixer/channel-link.md`](mixer/channel-link.md) — linking strips so faders, mute and solo move together: the view-doc model, the one-undo-step follow, the G key, the link chip
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
 - [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
 - [`docs/mixer/meters.md`](mixer/meters.md) — the per-reader peak latch, dB scale and taper, ballistics, colour zones, user-editable meter colours, the clip readout, the track header chip

@@ -21,6 +21,9 @@ struct MixerTrackSelectionHost {
     std::function<void(const std::vector<synth::TrackId>&)> reorderTracks;
     /** Every selected track, in timeline order. */
     std::function<std::vector<synth::TrackId>()> selected;
+    /** A short sentence for a key that had nothing to act on (the link key with fewer than two strips selected),
+     *  shown on the surface the mixer sits with. */
+    std::function<void(const juce::String&)> hint;
 };
 
 } // namespace synth::ui

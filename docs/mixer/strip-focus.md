@@ -104,6 +104,12 @@ right-hand neighbour, or the left one at the end (`MixerPanelComponent::hideFocu
 In the side pane's list the same key shows or hides the cursor row, as Space does. The pan knob's and the eyes' tooltips
 name the keys and follow a rebind.
 
+## Link
+
+**G** (`mixerToggleChannelLink`) links the selected strips, or unlinks the focused one when it is already linked; the
+fader nudge keys, M and S then move the whole link ([`channel-link.md`](channel-link.md)). The strip's link chip is a Tab
+stop that unlinks on Return or Space.
+
 ## Test mode
 
 `getState` on `mixerFocusedColumn` (a hidden child of the panel) reports `focusedColumn`, the title of the column whose outline shows (empty when none), and `focusedRow` / `focusedRowIndex`, the focused row's screen-reader text and index (empty and -1 in column mode), and `zonesCursor`, the channel the side pane's list cursor is on while the list holds the keys.

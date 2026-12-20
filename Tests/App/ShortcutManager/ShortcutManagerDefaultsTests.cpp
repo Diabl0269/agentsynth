@@ -83,6 +83,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerPanLeft",
         "mixerPanRight",
         "mixerToggleChannelHidden",
+        "mixerToggleChannelLink",
         "mixerToggleRowBypass",
         "mixerToggleEqBypass",
         "mixerMoveRowUp",

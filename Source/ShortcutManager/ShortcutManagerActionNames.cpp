@@ -147,6 +147,8 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Pan Mixer Channel Right";
     if (actionId == "mixerToggleChannelHidden")
         return "Hide or Show Mixer Channel";
+    if (actionId == "mixerToggleChannelLink")
+        return "Link or Unlink Mixer Channels";
     if (actionId == "mixerToggleRowBypass")
         return "Bypass Mixer Send or Insert";
     if (actionId == "mixerToggleEqBypass")
