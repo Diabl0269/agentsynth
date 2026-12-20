@@ -231,7 +231,7 @@ void MixerMasterColumn::toggleMuted() {
 // menu pick (setPanLaw(), below), and from refreshLiveVisuals() when a sibling live view (the mixer
 // mirror, docs/mixer/panel.md) reports its own pan-law change via onLiveStateChanged. An undo/redo
 // of the setting still only reaches this button the next time refreshMeter()'s tick or a rebuild
-// calls it -- see MixerPanLawAction in AppUndoManager.cpp, which has no restore-notification hook
+// calls it -- see MixerPanLawAction in AppUndoManagerDeltaSteps.cpp, which has no restore-notification hook
 // at all (see docs/mixer/mixer.md#pan-law).
 void MixerMasterColumn::refreshPanLawButton() {
     if (audioEngine_ == nullptr)

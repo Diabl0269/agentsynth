@@ -150,6 +150,14 @@ void spliceKnowledgeRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
 }
 
+// Show Undo History follows Redo, the key it shares.
+template <class Entry>
+void spliceUndoHistoryRow(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "redo"; });
+    rows.insert(at + 1, Entry{"toggleUndoHistory", ShortcutCategory::General});
+}
+
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
 template <class Entry>
 void spliceFocusTransportRow(std::vector<Entry>& rows) {
@@ -274,6 +282,7 @@ void spliceRows(std::vector<Entry>& rows) {
     appendAIChatRows(rows);
     appendShapeEditorRows(rows);
     spliceCardEditorRow(rows);
+    spliceUndoHistoryRow(rows);
 }
 
 } // namespace

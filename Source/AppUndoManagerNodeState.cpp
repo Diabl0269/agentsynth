@@ -1,6 +1,7 @@
 // Concern: AppUndoManager's module-state edits: a module's extra state alone, or together with one parameter in the
 // same undo step.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "Modules/ModuleBase.h"
 
 /**
@@ -62,8 +63,11 @@ void AppUndoManager::recordNodeExtraStateChange(juce::AudioProcessorGraph& graph
     if (synth::sameJson(beforeExtraState, afterExtraState))
         return;
 
-    beginTransaction(stepName);
-    performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState));
+    // A caller's own readable name ("Set Bass output to 3/4") outranks the generic "Edit module" label.
+    beginTransaction();
+    performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState),
+                  stepName.isNotEmpty() ? undo_label::fixed(stepName, undo_label::kNamed)
+                                        : undo_label::forNodeState(graph, nodeId));
 }
 
 void AppUndoManager::recordNodeExtraStateAndParameterChange(
@@ -72,6 +76,7 @@ void AppUndoManager::recordNodeExtraStateAndParameterChange(
     // One transaction for both halves: undo reverts the parameter and the state together.
     beginTransaction();
     if (!synth::sameJson(beforeExtraState, afterExtraState))
-        performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState));
+        performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState),
+                      undo_label::forNodeState(graph, nodeId));
     recordParameterChange(graph, nodeId, paramId, oldValue, newValue);
 }

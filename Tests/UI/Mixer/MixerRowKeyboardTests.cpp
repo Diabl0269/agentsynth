@@ -903,8 +903,10 @@ TEST(MixerOutputChipTest, ReturnOnTheOutputRowOpensItsMenuAndAPickIsOneNamedUndo
 
     const auto name = column.stripName();
     column.setOutputPair(synth::OutputPair{2, 2});
-    auto& undo = rig.mc.getUndoManager().getUndoManager();
-    EXPECT_EQ(undo.getUndoDescription(), "Set " + name + " output to 3/4");
+    // The Undo History row reads the step's label ("Set <channel> output to 3/4"), not the generic "Edit module".
+    const auto history = rig.mc.getUndoManager().getHistory();
+    ASSERT_FALSE(history.done.empty());
+    EXPECT_EQ(history.done.back().label, "Set " + name + " output to 3/4");
     auto& after = rig.firstColumn(); // the pick rebuilds the mixer
     EXPECT_TRUE(after.describeOutput().contains("output, 3/4"));
     ASSERT_FALSE(rig.mc.getAudioEngine().isOutputPairLive(synth::OutputPair{2, 2})) << "the test app has no 3/4";
@@ -938,6 +940,6 @@ TEST(MixerOutputChipTest, ReturnOnTheOutputRowOpensItsMenuAndAPickIsOneNamedUndo
     EXPECT_GE(pickable, 1) << "Main 1/2 at least";
     rig.panel().setShowZoneMenuHookForTest(nullptr);
 
-    ASSERT_TRUE(undo.undo());
+    ASSERT_TRUE(rig.mc.getUndoManager().getUndoManager().undo());
     EXPECT_TRUE(rig.firstColumn().describeOutput().contains("output, Main 1/2"));
 }

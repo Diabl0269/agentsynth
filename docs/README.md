@@ -67,6 +67,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/macro-fold-motion.md`](layout/macro-fold-motion.md) — a macro folding and unfolding: module flights, the border, crossing cables that slide, pushed neighbours that glide, nested macros
 - [`docs/layout/glyph-morph.md`](layout/glyph-morph.md) — the mod curve chips and glyphs morph through one store keyed by the curve, follow a drag, and the curve editor's bend handles travel or fade
 - [`docs/layout/undo-glide.md`](layout/undo-glide.md) — what glides on Cmd+Z / Cmd+Shift+Z, `KeyedTween`/`RestoreWatch`, the `UndoGlideSurfaces` checklist, and the drag-surface and popup-user registries
+- [`docs/layout/undo-history.md`](layout/undo-history.md) — the Undo History panel (Opt+Cmd+Z): every step by name, newest on top, a click jumps there in one restore, later steps dimmed and still redoable
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
 - [`docs/layout/draw-count-glide.md`](layout/draw-count-glide.md) — a Draw preview easing between cycle counts (shape window pen, timeline lane Draw box): `DrawCountGlide`, gating, guard

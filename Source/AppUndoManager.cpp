@@ -1,9 +1,11 @@
 #include "AppUndoManager.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManagerSnapshotSize.h"
+#include "AppUndoManagerStepLabels.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MacroSet.h"
 #include "MidiRemote/RemoteModel.h"
+#include "Mixer/ChannelMacroLookup.h"
 #include "Modules/ModuleBase.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -382,174 +384,12 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GraphAndMacroSnapshotAction)
 };
 
-/**
- * @class ParameterChangeAction
- * @brief Undoable action for individual parameter value changes.
- */
-class ParameterChangeAction : public juce::UndoableAction {
-public:
-    ParameterChangeAction(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                          const juce::String& paramId, float oldValue, float newValue)
-        : graph(graph)
-        , nodeId(nodeId)
-        , paramId(paramId)
-        , oldValue(oldValue)
-        , newValue(newValue) {}
-
-    bool perform() override {
-        if (firstPerform) {
-            firstPerform = false;
-            return true;
-        }
-        if (auto* p = findParameter())
-            p->setValueNotifyingHost(newValue);
-        return true; // Always return true — node may not exist after structural undo
-    }
-
-    bool undo() override {
-        if (auto* p = findParameter())
-            p->setValueNotifyingHost(oldValue);
-        return true;
-    }
-
-    int getSizeInUnits() override { return 1; }
-
-    UndoableAction* createCoalescedAction(UndoableAction* nextAction) override {
-        if (auto* next = dynamic_cast<ParameterChangeAction*>(nextAction)) {
-            if (next->nodeId == nodeId && next->paramId == paramId) {
-                return new ParameterChangeAction(graph, nodeId, paramId, oldValue, next->newValue);
-            }
-        }
-        return nullptr;
-    }
-
-    juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
-    const juce::String& getParamId() const { return paramId; }
-
-private:
-    juce::RangedAudioParameter* findParameter() const {
-        if (auto* node = graph.getNodeForId(nodeId)) {
-            for (auto* param : node->getProcessor()->getParameters()) {
-                if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-                    if (p->paramID == paramId)
-                        return dynamic_cast<juce::RangedAudioParameter*>(param);
-                }
-            }
-        }
-        return nullptr;
-    }
-
-    juce::AudioProcessorGraph& graph;
-    juce::AudioProcessorGraph::NodeID nodeId;
-    juce::String paramId;
-    float oldValue;
-    float newValue;
-    bool firstPerform = true;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ParameterChangeAction)
-};
-
-/**
- * @class MixerPanLawAction
- * @brief Undoable action for the project's mixer-pan-law setting (docs/mixer/mixer.md#pan-law).
- *
- * Same firstPerform-skips-the-already-applied-edit shape as ParameterChangeAction, but the payload
- * is a plain enum written through a caller-supplied setter rather than a graph parameter -- there is
- * no node to look up, so perform()/undo() can never fail to find their target.
- */
-class MixerPanLawAction : public juce::UndoableAction {
-public:
-    MixerPanLawAction(std::function<void(synth::MixerPanLaw)> apply, synth::MixerPanLaw before,
-                      synth::MixerPanLaw after)
-        : apply(std::move(apply))
-        , before(before)
-        , after(after) {}
-
-    bool perform() override {
-        if (firstPerform) {
-            firstPerform = false;
-            return true;
-        }
-        apply(after);
-        return true;
-    }
-
-    bool undo() override {
-        apply(before);
-        return true;
-    }
-
-    int getSizeInUnits() override { return 1; }
-
-private:
-    std::function<void(synth::MixerPanLaw)> apply;
-    synth::MixerPanLaw before;
-    synth::MixerPanLaw after;
-    bool firstPerform = true;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerPanLawAction)
-};
-
-/**
- * @class PositionChangeAction
- * @brief Undoable action for module position changes on the canvas.
- */
-class PositionChangeAction : public juce::UndoableAction {
-public:
-    PositionChangeAction(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId, int oldX, int oldY,
-                         int newX, int newY, std::function<void()> postRestore)
-        : graph(graph)
-        , nodeId(nodeId)
-        , oldX(oldX)
-        , oldY(oldY)
-        , newX(newX)
-        , newY(newY)
-        , postRestore(postRestore) {}
-
-    bool perform() override {
-        // Skip the first perform() since the position was already changed
-        // by the user dragging on the canvas.
-        if (firstPerform) {
-            firstPerform = false;
-            return true;
-        }
-
-        // On redo: apply new position
-        return applyPosition(newX, newY);
-    }
-
-    bool undo() override {
-        // On undo: apply old position
-        return applyPosition(oldX, oldY);
-    }
-
-    int getSizeInUnits() override {
-        return 64; // Small fixed size for position changes
-    }
-
-private:
-    bool applyPosition(int x, int y) {
-        if (auto* node = graph.getNodeForId(nodeId)) {
-            node->properties.set("x", x);
-            node->properties.set("y", y);
-        }
-        if (postRestore)
-            postRestore();
-        return true; // Always return true — node may not exist after structural undo
-    }
-
-    juce::AudioProcessorGraph& graph;
-    juce::AudioProcessorGraph::NodeID nodeId;
-    int oldX, oldY, newX, newY;
-    std::function<void()> postRestore;
-    bool firstPerform = true;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PositionChangeAction)
-};
-
 // =============================================================================
 
 namespace {
+// The label of a step that changed two domains: the one that says more (a module added beats its macro's members).
+undo_label::StepLabel heavier(undo_label::StepLabel a, undo_label::StepLabel b) { return b.weight > a.weight ? b : a; }
+
 // Every restore that replaces graph or macro state lands here: the module cards' make-room records describe the
 // arrangement that was just replaced (the macro ones are lost with the MacroSet), so they go before the rebuild.
 void refreshCanvasAfterRestore(GraphEditor& ge, const std::set<juce::AudioProcessorGraph::NodeID>& idsBeforeRestore) {
@@ -582,10 +422,39 @@ bool AppUndoManager::recordUiAction(std::unique_ptr<juce::UndoableAction> action
     return performAction(action.release());
 }
 
-bool AppUndoManager::performAction(juce::UndoableAction* action) {
+// Every step is named here, as it is pushed, so the Undo History never shows a nameless row whichever entry point
+// recorded it. The name lives on JUCE's own transaction (it travels with it through undo, redo and the history limit)
+// and carries the step's id, so a list can tell a new step from one it already shows. A transaction built from several
+// actions keeps the label that says most (undo_label::Weight); a name the caller gave the transaction (an AI patch)
+// wins over any of them.
+bool AppUndoManager::performAction(juce::UndoableAction* action) { return performAction(action, {}); }
+
+bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_label::StepLabel& label) {
     ++editSerial_;
     const undo_size::KnownSizes known([this](const void* id) { return graphSnapshots_.knownSize(id); });
-    return undoManager.perform(action);
+    if (!undoManager.perform(action))
+        return false;
+    undo_label::StepLabel current;
+    int id = 0;
+    const auto name = undoManager.getCurrentTransactionName();
+    const bool ours = undo_label::decode(name, current, id);
+    if (!ours) {
+        id = ++stepSerial_;
+        current = name.isNotEmpty() ? undo_label::fixed(name, undo_label::kNamed) : undo_label::fixed("Edit");
+        current.weight = name.isNotEmpty() ? undo_label::kNamed : -1;
+    }
+    if (label.text.isNotEmpty() && label.weight > current.weight) {
+        current = label;
+        // A channel's mute or solo says the channel's name, which is its macro's ("Audio 1"), not the strip's own.
+        if (label.channelUuid.isNotEmpty() && graphEditor.getComponent() != nullptr)
+            if (const auto* channel = synth::nearestChannelMacro(graphEditor->getAudioEngine().getGraph(),
+                                                                 graphEditor->getMacros(), label.channelUuid))
+                current.detail = channel->name;
+    }
+    if (current.weight < 0)
+        current.weight = undo_label::kFallback;
+    undoManager.setCurrentTransactionName(undo_label::encode(current, id));
+    return true;
 }
 
 juce::UndoableAction* AppUndoManager::createGraphSnapshotAction(juce::AudioProcessorGraph& graph,
@@ -618,32 +487,8 @@ void AppUndoManager::recordStructuralChange(juce::AudioProcessorGraph& graph, st
 
     auto afterState = captureGraph(graph);
 
-    performAction(createGraphSnapshotAction(graph, beforeState, afterState));
-}
-
-void AppUndoManager::recordParameterChange(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                                           const juce::String& paramId, float oldValue, float newValue) {
-    // The firstPerform flag will skip the first perform() since the parameter
-    // was already changed by the user.
-    performAction(new ParameterChangeAction(graph, nodeId, paramId, oldValue, newValue));
-}
-
-void AppUndoManager::recordMixerPanLawChange(std::function<void(synth::MixerPanLaw)> apply, synth::MixerPanLaw before,
-                                             synth::MixerPanLaw after) {
-    if (before == after)
-        return;
-    // Same firstPerform convention as recordParameterChange above -- the caller already applied
-    // `after` before calling this.
-    performAction(new MixerPanLawAction(std::move(apply), before, after));
-}
-
-void AppUndoManager::recordPositionChange(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                                          int oldX, int oldY, int newX, int newY, std::function<void()> postRestore) {
-    beginTransaction();
-
-    // The firstPerform flag will skip the first perform() since the position
-    // was already changed by the user dragging on the canvas.
-    performAction(new PositionChangeAction(graph, nodeId, oldX, oldY, newX, newY, postRestore));
+    performAction(createGraphSnapshotAction(graph, beforeState, afterState),
+                  undo_label::forGraph(beforeState, afterState, &graph));
 }
 
 bool AppUndoManager::recordAIPatch(juce::AudioProcessorGraph& graph, const juce::String& actionName,
@@ -717,7 +562,8 @@ void AppUndoManager::pushSnapshotFromCapture(juce::AudioProcessorGraph& graph) {
 
     if (!synth::sameJson(capturedBeforeState, afterState)) {
         beginTransaction();
-        performAction(createGraphSnapshotAction(graph, capturedBeforeState, afterState));
+        performAction(createGraphSnapshotAction(graph, capturedBeforeState, afterState),
+                      undo_label::forGraph(capturedBeforeState, afterState, &graph));
     }
 
     capturedBeforeState = juce::var();
@@ -733,7 +579,8 @@ bool AppUndoManager::recordGraphChangeSince(juce::AudioProcessorGraph& graph, co
     if (synth::sameJson(beforeState, afterState))
         return false;
     beginTransaction();
-    performAction(createGraphSnapshotAction(graph, beforeState, afterState));
+    performAction(createGraphSnapshotAction(graph, beforeState, afterState),
+                  undo_label::forGraph(beforeState, afterState, &graph));
     return true;
 }
 
@@ -770,8 +617,9 @@ bool AppUndoManager::recordTimelineChange(synth::TimelineDoc& doc, const std::fu
 
     beginTransaction();
     performAction(new TimelineSnapshotAction(
-        doc, beforeState, afterState, [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
-        [this] { fireTracksLeaving(); }));
+                      doc, beforeState, afterState, [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
+                      [this] { fireTracksLeaving(); }),
+                  undo_label::forTimeline(beforeState, afterState));
     return true;
 }
 
@@ -785,7 +633,8 @@ bool AppUndoManager::recordMidiRemoteChange(synth::MidiRemoteProjectDoc& doc, co
         return false; // no-op edit: don't create an undo step
 
     beginTransaction();
-    performAction(new MidiRemoteSnapshotAction(doc, beforeJson, afterJson, std::move(postRestore)));
+    performAction(new MidiRemoteSnapshotAction(doc, beforeJson, afterJson, std::move(postRestore)),
+                  undo_label::fixed("Edit MIDI Remote assignment", undo_label::kValue));
     return true;
 }
 
@@ -813,11 +662,13 @@ bool AppUndoManager::recordCombinedChange(juce::AudioProcessorGraph& graph, synt
     // Both perform() calls land in the same transaction (no beginNewTransaction between them), so a
     // single undo()/redo() reverts or re-applies whichever of the two actually changed, together.
     if (graphChanged)
-        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter));
+        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter),
+                      undo_label::forGraph(graphBefore, graphAfter, &graph));
     if (timelineChanged)
         performAction(new TimelineSnapshotAction(
-            doc, timelineBefore, timelineAfter, [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
-            [this] { fireTracksLeaving(); }));
+                          doc, timelineBefore, timelineAfter, [this] { fireBeforeRestore(); },
+                          [this] { fireAfterRestore(); }, [this] { fireTracksLeaving(); }),
+                      undo_label::forTimeline(timelineBefore, timelineAfter));
 
     return true;
 }
@@ -862,9 +713,11 @@ bool AppUndoManager::recordGraphAndMidiRemoteChange(juce::AudioProcessorGraph& g
         pushGraphAndMacroActions(graph, *macros, graphBefore, graphAfter, macrosBefore, macrosAfter, graphChanged,
                                  macrosChanged);
     else if (graphChanged)
-        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter));
+        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter),
+                      undo_label::forGraph(graphBefore, graphAfter, &graph));
     if (midiRemoteChanged)
-        performAction(new MidiRemoteSnapshotAction(doc, midiRemoteBefore, midiRemoteAfter, postRestore));
+        performAction(new MidiRemoteSnapshotAction(doc, midiRemoteBefore, midiRemoteAfter, postRestore),
+                      undo_label::fixed("Edit MIDI Remote assignment", undo_label::kValue));
 
     return true;
 }
@@ -882,27 +735,32 @@ void AppUndoManager::pushGraphAndMacroActions(juce::AudioProcessorGraph& graph, 
         // against live graph state. This is the case a Macro I/O port add/remove/shape-change
         // always hits: the port's node is a graph change, its name/order/kind is a macro change.
         performAction(new GraphAndMacroSnapshotAction(
-            graph, macros, graphBefore, graphAfter, macrosBefore, macrosAfter,
-            [ge] {
-                if (ge)
-                    ge->detachAllModuleComponents();
-            },
-            [this, ge] {
-                if (ge)
-                    refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
-            },
-            [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
-            [ge](const NodeIDs& doomed) {
-                if (ge)
-                    ge->detachModuleComponentsFor(doomed);
-            }));
+                          graph, macros, graphBefore, graphAfter, macrosBefore, macrosAfter,
+                          [ge] {
+                              if (ge)
+                                  ge->detachAllModuleComponents();
+                          },
+                          [this, ge] {
+                              if (ge)
+                                  refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
+                          },
+                          [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
+                          [ge](const NodeIDs& doomed) {
+                              if (ge)
+                                  ge->detachModuleComponentsFor(doomed);
+                          }),
+                      heavier(undo_label::forGraph(graphBefore, graphAfter, &graph),
+                              undo_label::forMacros(macrosBefore, macrosAfter)));
     } else if (graphChanged) {
-        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter));
+        performAction(createGraphSnapshotAction(graph, graphBefore, graphAfter),
+                      undo_label::forGraph(graphBefore, graphAfter, &graph));
     } else if (macrosChanged) {
-        performAction(new MacroSnapshotAction(macros, macrosBefore, macrosAfter, [this, ge] {
-            if (ge)
-                refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
-        }));
+        performAction(new MacroSnapshotAction(macros, macrosBefore, macrosAfter,
+                                              [this, ge] {
+                                                  if (ge)
+                                                      refreshCanvasAfterRestore(*ge, idsBeforeRestore_);
+                                              }),
+                      undo_label::forMacros(macrosBefore, macrosAfter));
     }
 }
 
@@ -981,11 +839,13 @@ bool AppUndoManager::recordGraphTimelineAndMacroChange(juce::AudioProcessorGraph
                                  macrosChanged);
     if (timelineChanged)
         performAction(new TimelineSnapshotAction(
-            doc, timelineBefore, timelineAfter, [this] { fireBeforeRestore(); }, [this] { fireAfterRestore(); },
-            [this] { fireTracksLeaving(); }));
+                          doc, timelineBefore, timelineAfter, [this] { fireBeforeRestore(); },
+                          [this] { fireAfterRestore(); }, [this] { fireTracksLeaving(); }),
+                      undo_label::forTimeline(timelineBefore, timelineAfter));
     if (midiRemoteChanged)
         performAction(
-            new MidiRemoteSnapshotAction(*midiRemoteDoc, midiRemoteBefore, midiRemoteAfter, midiRemotePostRestore));
+            new MidiRemoteSnapshotAction(*midiRemoteDoc, midiRemoteBefore, midiRemoteAfter, midiRemotePostRestore),
+            undo_label::fixed("Edit MIDI Remote assignment", undo_label::kValue));
 
     return true;
 }

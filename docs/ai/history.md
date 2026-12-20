@@ -58,6 +58,13 @@ lazily sets or clears a grace-period deletion date on every call
 (`ListConversationsResult::deletionScheduledAt`, empty when null), so it must never be polled or
 called speculatively — only in response to an explicit user action.
 
+**Paging.** The server returns the chat list 50 at a time (`data.nextCursor`) and a chat's messages 200 at a
+time (`conversation.nextMessagesCursor`, oldest first); `null` marks the last page. `AuthClient::listConversations()`
+and `getConversation()` follow the cursor until it is null (at most 100 pages, and a repeated cursor stops the loop),
+so callers still get the whole list or chat. A failure on a later page fails the call as a whole rather than showing
+a silently shortened history. A server that sends no cursor field (before the paging release) reads as one page, and
+the first request carries no query at all.
+
 ## Local history
 
 `Source/AI/LocalHistoryStore.h/.cpp` writes one JSON file per conversation, following

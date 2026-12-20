@@ -153,6 +153,8 @@ static juce::CommandID cardCommandFor(const juce::String& actionId) {
 static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
     if (actionId == "transportMetronomeOptions")
         return transportMetronomeOptions;
+    if (actionId == "toggleUndoHistory")
+        return toggleUndoHistory;
     return kNoCommand;
 }
 

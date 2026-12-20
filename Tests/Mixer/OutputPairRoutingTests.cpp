@@ -258,7 +258,9 @@ TEST(OutputPairRouting, UndoPutsThePairBackUnderAReadableName) {
     rig.engine.setStripOutputPair(rig.strip, {2, 2});
     undo.recordNodeExtraStateChange(rig.engine.getGraph(), rig.strip, before, strip.getExtraState(),
                                     "Set Bass output to 3/4");
-    EXPECT_EQ(undo.getUndoManager().getUndoDescription(), "Set Bass output to 3/4");
+    // The Undo History row reads the step label, not the generic "Edit module".
+    ASSERT_FALSE(undo.getHistory().done.empty());
+    EXPECT_EQ(undo.getHistory().done.back().label, "Set Bass output to 3/4");
 
     ASSERT_TRUE(undo.getUndoManager().undo());
     EXPECT_TRUE(rig.stripModule().getOutputPair().isMain());
