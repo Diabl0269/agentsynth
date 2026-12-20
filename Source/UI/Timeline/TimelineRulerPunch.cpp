@@ -17,24 +17,24 @@ namespace synth::ui {
 namespace {
 // A flag's level: 0 gone (no range), 1 greyed (punch off), 2 lit. The glide eases between them, so a range appearing
 // fades in greyed-then-lit, and switching punch on or off fades the colour.
-constexpr float kGone = 0.0f;
-constexpr float kGreyed = 1.0f;
-constexpr float kLit = 2.0f;
-constexpr float kWashAlpha = 0.10f;
-constexpr float kStemAlpha = 0.75f;
-constexpr float kGreyedAlpha = 0.7f;
-constexpr float kHoverBrighten = 0.25f;
+constexpr float kPunchGone = 0.0f;
+constexpr float kPunchGreyed = 1.0f;
+constexpr float kPunchLit = 2.0f;
+constexpr float kPunchWashAlpha = 0.10f;
+constexpr float kPunchStemAlpha = 0.75f;
+constexpr float kPunchGreyedAlpha = 0.7f;
+constexpr float kPunchHoverBrighten = 0.25f;
 
-juce::String edgeText(TimelineRulerComponent::PunchEdge edge) {
+juce::String punchEdgeText(TimelineRulerComponent::PunchEdge edge) {
     return edge == TimelineRulerComponent::PunchEdge::In ? "In" : "Out";
 }
 
-int keyOf(TimelineRulerComponent::PunchEdge edge) { return edge == TimelineRulerComponent::PunchEdge::In ? 0 : 1; }
+int punchKeyOf(TimelineRulerComponent::PunchEdge edge) { return edge == TimelineRulerComponent::PunchEdge::In ? 0 : 1; }
 } // namespace
 
 juce::Rectangle<float> TimelineRulerComponent::punchTabBounds(PunchEdge edge, double beat) const {
     const float top = std::max(0.0f, rulerLabelRowHeight(getHeight()));
-    const float width = markerFlagWidthFor(edgeText(edge).length());
+    const float width = markerFlagWidthFor(punchEdgeText(edge).length());
     const float x = (float)mapBeatToX(beat);
     // In runs right of its line and Out left of its, so the pair brackets the range from inside.
     return {edge == PunchEdge::In ? x : x - width, top, width, std::min(kMarkerFlagHeight, (float)getHeight() - top)};
@@ -47,13 +47,13 @@ std::vector<TimelineRulerComponent::PunchFlag> TimelineRulerComponent::buildPunc
     const auto& doc = transport_->getDocumentState();
     if (!doc.hasPunchRange())
         return flags;
-    const float level = doc.punchEnabled ? kLit : kGreyed;
+    const float level = doc.punchEnabled ? kPunchLit : kPunchGreyed;
     for (const auto edge : {PunchEdge::In, PunchEdge::Out}) {
         const double beat = edge == PunchEdge::In ? doc.punchStartBeat : doc.punchEndBeat;
         const auto bounds = punchTabBounds(edge, beat);
         if (bounds.getRight() < 0.0f || bounds.getX() > (float)getWidth())
             continue;
-        flags.push_back({edge, beat, bounds, edgeText(edge), level});
+        flags.push_back({edge, beat, bounds, punchEdgeText(edge), level});
     }
     return flags;
 }
@@ -97,11 +97,11 @@ void TimelineRulerComponent::adoptPunchState() {
     const auto& doc = transport_->getDocumentState();
     punchKnown_ = {doc.punchStartBeat, doc.punchEndBeat, doc.punching()};
     if (doc.hasPunchRange()) {
-        const float level = doc.punchEnabled ? kLit : kGreyed;
+        const float level = doc.punchEnabled ? kPunchLit : kPunchGreyed;
         punchResting_[0] = {(float)doc.punchStartBeat, level};
         punchResting_[1] = {(float)doc.punchEndBeat, level};
     } else {
-        punchResting_[0].y = punchResting_[1].y = kGone;
+        punchResting_[0].y = punchResting_[1].y = kPunchGone;
     }
     punchTween_->clear();
     repaint();
@@ -114,17 +114,18 @@ void TimelineRulerComponent::syncPunchFlags() {
     const PunchState now{doc.hasPunchRange() ? doc.punchStartBeat : 0.0, doc.hasPunchRange() ? doc.punchEndBeat : 0.0,
                          doc.punching()};
     const bool ranged = doc.hasPunchRange();
-    if (now == punchKnown_ && (ranged || punchResting_[0].y == kGone))
+    if (now == punchKnown_ && (ranged || punchResting_[0].y == kPunchGone))
         return;
     punchKnown_ = now;
     for (const auto edge : {PunchEdge::In, PunchEdge::Out}) {
-        const int key = keyOf(edge);
+        const int key = punchKeyOf(edge);
         const float beat = (float)(edge == PunchEdge::In ? doc.punchStartBeat : doc.punchEndBeat);
         const juce::Point<float> from = punchTween_->drawnAt(key, punchResting_[key]);
         // A range that goes keeps its last place while it fades out; one that comes fades in where it lands.
         const juce::Point<float> to{ranged ? beat : punchResting_[key].x,
-                                    ranged ? (doc.punchEnabled ? kLit : kGreyed) : kGone};
-        const juce::Point<float> start = punchResting_[key].y == kGone ? juce::Point<float>{to.x, kGone} : from;
+                                    ranged ? (doc.punchEnabled ? kPunchLit : kPunchGreyed) : kPunchGone};
+        const juce::Point<float> start =
+            punchResting_[key].y == kPunchGone ? juce::Point<float>{to.x, kPunchGone} : from;
         punchResting_[key] = to;
         punchTween_->retarget(key, start, to, true);
     }
@@ -135,12 +136,12 @@ void TimelineRulerComponent::syncPunchFlags() {
 void TimelineRulerComponent::paintPunchWash(juce::Graphics& g) const {
     const auto drawn0 = punchTween_->drawnAt(0, punchResting_[0]);
     const auto drawn1 = punchTween_->drawnAt(1, punchResting_[1]);
-    const float lit = juce::jlimit(0.0f, 1.0f, std::min(drawn0.y, drawn1.y) - kGreyed);
+    const float lit = juce::jlimit(0.0f, 1.0f, std::min(drawn0.y, drawn1.y) - kPunchGreyed);
     if (lit <= 0.0f)
         return;
     const float x0 = (float)mapBeatToX(drawn0.x);
     const float x1 = (float)mapBeatToX(drawn1.x);
-    g.setColour(juce::Colour(TimelineTransportBar::kRecordRedArgb).withAlpha(kWashAlpha * lit));
+    g.setColour(juce::Colour(TimelineTransportBar::kRecordRedArgb).withAlpha(kPunchWashAlpha * lit));
     g.fillRect(std::max(0.0f, x0), 0.0f, std::max(0.0f, std::min((float)getWidth(), x1) - std::max(0.0f, x0)),
                (float)getHeight());
 }
@@ -154,23 +155,23 @@ void TimelineRulerComponent::paintPunch(juce::Graphics& g) const {
     const juce::Font font{juce::FontOptions(kMarkerFlagFontHeight)};
     g.setFont(font);
     for (const auto edge : {PunchEdge::In, PunchEdge::Out}) {
-        const int key = keyOf(edge);
+        const int key = punchKeyOf(edge);
         const auto drawn = punchTween_->drawnAt(key, punchResting_[key]);
         const float opacity = juce::jlimit(0.0f, 1.0f, drawn.y);
         if (opacity <= 0.0f)
             continue;
-        const float lit = juce::jlimit(0.0f, 1.0f, drawn.y - kGreyed);
+        const float lit = juce::jlimit(0.0f, 1.0f, drawn.y - kPunchGreyed);
         const bool hot = hoveredPunch_ == edge || draggingPunch_ == edge;
-        auto fill = colors.textMuted.withAlpha(kGreyedAlpha).interpolatedWith(red, lit);
+        auto fill = colors.textMuted.withAlpha(kPunchGreyedAlpha).interpolatedWith(red, lit);
         if (hot)
-            fill = fill.brighter(kHoverBrighten);
+            fill = fill.brighter(kPunchHoverBrighten);
         const auto bounds = punchTabBounds(edge, drawn.x);
         if (bounds.getRight() < 0.0f || bounds.getX() > (float)getWidth())
             continue;
         const float stemX = edge == PunchEdge::In ? bounds.getX() : bounds.getRight() - kMarkerStemWidth;
 
         // The stem names the exact beat, as a marker's does: faded across the numbers, solid across the tab.
-        g.setColour(fill.withAlpha(kStemAlpha * opacity));
+        g.setColour(fill.withAlpha(kPunchStemAlpha * opacity));
         g.fillRect(stemX, 0.0f, kMarkerStemWidth, bounds.getY());
         g.setColour(fill.withAlpha(opacity));
         g.fillRect(stemX, bounds.getY(), kMarkerStemWidth, bounds.getHeight());
@@ -178,8 +179,8 @@ void TimelineRulerComponent::paintPunch(juce::Graphics& g) const {
         g.setColour(fill.darker(0.5f).withAlpha(opacity));
         g.drawRect(bounds, 1.0f);
         g.setColour(markerLabelColourFor(fill).withAlpha(opacity));
-        g.drawText(edgeText(edge), bounds.reduced(kMarkerFlagPadX, 0.0f).toNearestInt(), juce::Justification::centred,
-                   false);
+        g.drawText(punchEdgeText(edge), bounds.reduced(kMarkerFlagPadX, 0.0f).toNearestInt(),
+                   juce::Justification::centred, false);
     }
 }
 
