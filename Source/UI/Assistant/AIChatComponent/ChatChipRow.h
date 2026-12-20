@@ -41,10 +41,13 @@ public:
         std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
     };
     /** What a chip shows: its words, its screen-reader name and its tooltip; a `badge` above 0 is a number drawn as a
-     *  round accent token where the row's glyph would be. */
+     *  round accent token where the row's glyph would be. `shortText` is the words without their type prefix ("Filter,
+     *  Reverb" for "Selected: Filter, Reverb"; empty: the same as `text`): a chip that has to be cut shows these, so
+     *  what is left of a narrow chip is its content. */
     struct Entry {
         juce::String text, title, tooltip;
         int badge = 0;
+        juce::String shortText;
     };
 
     explicit ChatChipRow(Look look);

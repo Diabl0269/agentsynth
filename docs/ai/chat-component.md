@@ -296,7 +296,11 @@ copies the quoted words.
 - **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
   chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
-  px) of words; past that the last ones are counted by one "+n". `slotHeight(width)` eases the second row in and out
+  px) of words; past that the last ones are counted by one "+n". A chip that has to be cut shows its content, not its
+  type prefix: `ChatChipRow::Entry::shortText` ("Filter, Reverb" for "Selected: Filter, Reverb", from
+  `selectionctx::chipShortText`; the card quote chip shows the card title for "Replying to <title>") replaces the whole
+  words only when they do not fit, while the width a chip asks for is still measured on the whole words. The tooltip
+  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the second row in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
   `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a

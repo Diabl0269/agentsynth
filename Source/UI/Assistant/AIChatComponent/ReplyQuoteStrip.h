@@ -55,7 +55,8 @@ private:
     void applyColours();
 
     juce::TextButton chip_;
-    juce::String text_; // the whole quote; the chip shows it cut to fit
+    juce::String text_;  // the whole quote; the chip shows it cut to fit
+    juce::String title_; // the card's title: what the chip shows when "Replying to <title>" has to be cut
     std::unique_ptr<juce::Button> close_;
     ChipRemoveKeys removeKeys_{[this] {
         if (onRemoveKey)

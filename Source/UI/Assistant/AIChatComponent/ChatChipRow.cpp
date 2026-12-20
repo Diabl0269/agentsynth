@@ -74,7 +74,8 @@ struct ChatChipRow::Chip {
     explicit Chip(std::function<void()> remove)
         : keys(std::move(remove)) {}
     ChipButton button;
-    juce::String full; // the whole words; the button shows them cut to fit
+    juce::String full;  // the whole words; the button shows them cut to fit
+    juce::String brief; // the words without their type prefix, shown instead of `full` when it has to be cut
     std::unique_ptr<juce::Button> close = makeWordReplyButton(WordReplyButtonKind::Remove);
     ChipRemoveKeys keys;
     bool closeOver = false;
@@ -131,6 +132,7 @@ void ChatChipRow::dropChips() {
 
 void ChatChipRow::apply(Chip& chip, const Entry& entry) {
     chip.full = entry.text;
+    chip.brief = entry.shortText;
     chip.button.setButtonText(entry.text);
     chip.button.setTitle(entry.title);
     chip.button.setTooltip(entry.tooltip);
@@ -430,8 +432,11 @@ void ChatChipRow::resized() {
         chip.button.setAlpha(alpha);
         chip.button.setBounds(chip.at(moved()).translated(0, -rise));
         chip.close->setBounds(chipRemoveBounds(chip.button.getLocalBounds()));
-        chip.button.setButtonText(synth::ui::cardactions::fitText(
-            chip.button, chip.full, synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth()));
+        const int room = synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth();
+        auto label = synth::ui::cardactions::fitText(chip.button, chip.full, room);
+        if (label != chip.full && chip.brief.isNotEmpty())
+            label = synth::ui::cardactions::fitText(chip.button, chip.brief, room);
+        chip.button.setButtonText(label);
     }
     if (hidden_ > 0)
         more_.setText("+" + juce::String(hidden_), juce::dontSendNotification);
