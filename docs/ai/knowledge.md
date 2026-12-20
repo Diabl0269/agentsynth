@@ -17,7 +17,7 @@ array entry (`KnowledgeStoreTests`).
 UTF-16 units (the server's own limit). Nothing is sent when the master switch ("Use my Knowledge") is off or the song's
 "Use Knowledge" switch is off, whatever the other says. The lines ride as a `tasteProfile` array on `patch.generate`
 (`RemoteProvider::setTasteProfile`, set by `AIIntegrationService` just before `sendPrompt`) and `project.generate`
-(`buildProjectRequestBody`); the field is omitted when there are no lines. It is additive and sent only by the app's own
+(`buildProjectRequestBody`), and on the song steps' `/v1/song/plan` and `/v1/song/build` bodies; the field is omitted when there are no lines. It is additive and sent only by the app's own
 client.
 
 ## Where notes live

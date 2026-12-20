@@ -312,12 +312,8 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
     // The user's Knowledge notes (docs/ai/knowledge.md): up to 8 lines, omitted when there are none.
-    if (const auto lines = knowledgeLines(); !lines.isEmpty()) {
-        juce::Array<juce::var> list;
-        for (const auto& line : lines)
-            list.add(line);
-        body.getDynamicObject()->setProperty("tasteProfile", juce::var(list));
-    }
+    if (const auto taste = tasteProfileVar(); !taste.isVoid())
+        body.getDynamicObject()->setProperty("tasteProfile", taste);
     // Pins the server prompt this build understands: version 2 teaches addInstrumentTrack's "envelope" and
     // "instrumentParams", 3 adds the whole-track rules, 4 the song layout the server expands into ordinary
     // clips, 5 the tempo and markers (setTempo and addMarker ops), 6 the Drum Kit track, 7 a sequencer's
@@ -351,6 +347,16 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
     sections.add("Automation targets:\n```json\n" + juce::JSON::toString(body["paramTargets"], true) + "\n```");
     sections.add(body["userPrompt"].toString());
     return sections.joinIntoString("\n\n");
+}
+
+juce::var AIIntegrationService::tasteProfileVar() const {
+    const auto lines = knowledgeLines();
+    if (lines.isEmpty())
+        return {};
+    juce::Array<juce::var> list;
+    for (const auto& line : lines)
+        list.add(line);
+    return juce::var(list);
 }
 
 // ONE intent, two transports: hosted -> the project.generate capability
