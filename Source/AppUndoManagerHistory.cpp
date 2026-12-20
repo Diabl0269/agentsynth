@@ -1,17 +1,21 @@
-// Concern: AppUndoManager's undo and redo of one history step: the restore bracket and hooks around it, and the
-// canvas animation it triggers.
+// Concern: AppUndoManager's undo and redo of history steps (one, or a jump of several as one restore): the restore
+// bracket and hooks around it, the canvas animation it triggers, and the named steps the Undo History lists.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include <algorithm>
+#include <cstdlib>
 
 // Undo and redo bump the edit serial for the same reason a fresh edit does: after a save, an undo moves the
 // document AWAY from what is on disk, so it has to read as modified. A cable the step takes away retracts on
 // the canvas rather than vanishing and one it brings back grows out of its source jack
 // (GraphEditor::retractCablesGoneSince).
-bool AppUndoManager::applyHistoryStep(bool redoStep) {
+int AppUndoManager::applyHistorySteps(int count) {
+    if (count == 0)
+        return 0;
     juce::Component::SafePointer<GraphEditor> ge(graphEditor);
     const auto cablesBefore =
         ge != nullptr ? ge->snapshotCablesForRetract() : std::vector<graph_editor_types::VisibleCable>();
@@ -22,7 +26,16 @@ bool AppUndoManager::applyHistoryStep(bool redoStep) {
     const auto macrosSelectedBefore =
         ge != nullptr ? ge->getMacroController().selectedMacroIds() : std::vector<juce::String>();
     beginRestore();
-    const bool did = redoStep ? undoManager.redo() : undoManager.undo();
+    int moved = 0;
+    // One restore bracket for every step: the before/after hooks, the glide scope and the edit serial each run once.
+    // JUCE's undo() clears the whole history when a step fails to undo, so the loop stops on anything but a clean step.
+    for (int left = std::abs(count); left > 0; --left) {
+        const bool can = count > 0 ? undoManager.canRedo() : undoManager.canUndo();
+        if (!can || !(count > 0 ? undoManager.redo() : undoManager.undo()))
+            break;
+        ++moved;
+    }
+    const bool did = moved > 0;
     endRestore(did);
     if (did && ge != nullptr) {
         ge->retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
@@ -41,12 +54,35 @@ bool AppUndoManager::applyHistoryStep(bool redoStep) {
             (*hook)();
     if (trackListSettled_)
         trackListSettled_(); // a track the step removed shrinks away and one it brought back grows in
-    return did;
+    return moved;
 }
 
-bool AppUndoManager::undo() { return applyHistoryStep(false); }
+bool AppUndoManager::undo() { return applyHistorySteps(-1) > 0; }
 
-bool AppUndoManager::redo() { return applyHistoryStep(true); }
+bool AppUndoManager::redo() { return applyHistorySteps(1) > 0; }
+
+// The Undo History's jump (docs/layout/undo-history.md): a click on a row several steps away is one restore, not that
+// many single undos, so the canvas glides once from where it was to where it lands and the document turns dirty once.
+int AppUndoManager::jumpBy(int steps) { return restoring_ ? 0 : applyHistorySteps(steps); }
+
+// Read off JUCE's own transaction names (performAction wrote them), newest undo first there, oldest first here.
+AppUndoManager::History AppUndoManager::getHistory() const {
+    History history;
+    const auto toStep = [](const juce::String& name) {
+        undo_label::StepLabel label;
+        HistoryStep step;
+        undo_label::decode(name, label, step.id);
+        step.label = label.text.isNotEmpty() ? label.text : juce::String("Edit");
+        step.detail = label.detail;
+        return step;
+    };
+    const auto done = undoManager.getUndoDescriptions();
+    for (int i = done.size(); --i >= 0;)
+        history.done.push_back(toStep(done[i]));
+    for (const auto& name : undoManager.getRedoDescriptions())
+        history.undone.push_back(toStep(name));
+    return history;
+}
 
 // Both undo() and redo() land here (docs/layout/animation.md "Undo and redo glide"). isRestoring() lets views glide
 // rather than snap while it runs. The glide scope captures the cards' bounds before the restore and arms a slide from

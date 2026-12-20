@@ -340,10 +340,13 @@ void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings
 
 // Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
 // Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
-// without Cmd.
+// without Cmd (Undo, Redo and Show Undo History hold it with Cmd).
 void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
     const auto shift = juce::ModifierKeys::shiftModifier;
     const auto alt = juce::ModifierKeys::altModifier;
+    // Option+Cmd+Z is the Undo History panel (General), on Undo's and Redo's key: Logic opens its Undo History with
+    // Option+Z, which here is Zoom to Loop. Filed here with the other 'z' keys.
+    bindings["toggleUndoHistory"] = juce::KeyPress('z', juce::ModifierKeys::commandModifier | alt, 0);
     bindings["timelineZoomToSelection"] = juce::KeyPress('z', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineZoomToSong"] = juce::KeyPress('z', shift, 0);
     bindings["timelineZoomToLoop"] = juce::KeyPress('z', alt, 0);

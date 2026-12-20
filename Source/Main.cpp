@@ -426,6 +426,7 @@ private:
                 } else if (menuIndex == 1) {
                     menu.addCommandItem(&cm, AppCommands::undo);
                     menu.addCommandItem(&cm, AppCommands::redo);
+                    menu.addCommandItem(&cm, AppCommands::toggleUndoHistory);
                 } else if (menuIndex == 2) {
                     menu.addCommandItem(&cm, AppCommands::showWelcomeScreen);
                     menu.addCommandItem(&cm, AppCommands::whatsNew);
