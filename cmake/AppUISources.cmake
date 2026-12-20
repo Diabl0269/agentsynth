@@ -197,6 +197,8 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneInternal.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKitRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLanePainting.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
