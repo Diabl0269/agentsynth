@@ -464,7 +464,7 @@ the Add list, `ModMatrixPicker::nextPickable`; the Key picker follows it) is a s
 Up on the first row goes to the last and Down on the last to the first. Research (from using them, not re-measured in
 a harness): macOS menus, VS Code quick-open and Raycast wrap; Spotlight is the one launcher that may stop at the top
 row, and the three that wrap agree with the app's other lists. One function, so no picker re-implements it; disabled
-rows are skipped across the wrap and headings are never stops. Guard: `ModMatrixPickerWrapTests.cpp`.
+rows are skipped across the wrap and headings are never stops. Guard: the `ModMatrixPickerWrap` tests in `ModMatrixPickerTests.cpp`.
 
 Every other key, and an arrow with any other modifier, passes through untouched. Scrolling the newly focused
 control into view is the owner's `ScrollIntoViewOnFocus`.

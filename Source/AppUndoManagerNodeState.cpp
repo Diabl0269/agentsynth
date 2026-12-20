@@ -1,6 +1,7 @@
 // Concern: AppUndoManager's module-state edits: a module's extra state alone, or together with one parameter in the
 // same undo step.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "Modules/ModuleBase.h"
 
 /**
@@ -62,7 +63,8 @@ void AppUndoManager::recordNodeExtraStateChange(juce::AudioProcessorGraph& graph
         return;
 
     beginTransaction();
-    performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState));
+    performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState),
+                  undo_label::forNodeState(graph, nodeId));
 }
 
 void AppUndoManager::recordNodeExtraStateAndParameterChange(
@@ -71,6 +73,7 @@ void AppUndoManager::recordNodeExtraStateAndParameterChange(
     // One transaction for both halves: undo reverts the parameter and the state together.
     beginTransaction();
     if (!synth::sameJson(beforeExtraState, afterExtraState))
-        performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState));
+        performAction(new NodeExtraStateAction(graph, nodeId, beforeExtraState, afterExtraState),
+                      undo_label::forNodeState(graph, nodeId));
     recordParameterChange(graph, nodeId, paramId, oldValue, newValue);
 }
