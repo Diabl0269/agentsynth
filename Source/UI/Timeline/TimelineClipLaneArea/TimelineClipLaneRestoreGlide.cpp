@@ -71,6 +71,16 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
 // delete with its bars) and a repeat stamp move the clips they changed: glideChangedClips. Any other change lands at
 // once. A refresh between the steps of a section edit keeps the last sync, so the edit's last step is compared with
 // the state before its first and a moved clip glides instead of leaving and coming back.
+void TimelineClipLaneArea::setChannelLinkSurface(TrackChannelLinkSurface* link) noexcept { clipColours_->link = link; }
+
+// A clip's body colour as drawn now: its track's, dimmed by the drawn-muted rule, along its glide. The audio clip
+// editor paints through it too, so both show one colour and one fade.
+juce::Colour TimelineClipLaneArea::drawnClipColour(const synth::Track& track, int trackIndex,
+                                                   const synth::Clip& clip) const {
+    return clipColours_->glide.drawn(
+        clip.id.value, drawnTrackColour(track, trackIndex, clipColours_->muteStates.clipMuted(track.id, clip)));
+}
+
 void TimelineClipLaneArea::glideRestoredClips() {
     bool restored = false;
     if (undoManager_ != watchedUndo_) {

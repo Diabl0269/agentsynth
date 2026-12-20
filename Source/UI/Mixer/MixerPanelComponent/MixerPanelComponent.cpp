@@ -311,8 +311,11 @@ void MixerPanelComponent::revealModuleOnCanvas(const juce::String& moduleUuid) {
 namespace {
 std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
     std::vector<juce::uint32> colours;
-    for (const auto& track : doc.getTracks())
+    for (const auto& track : doc.getTracks()) {
         colours.push_back(track.colourArgb);
+        if (track.kind == synth::TrackKind::Folder)
+            colours.push_back(track.muted ? 1u : 0u); // a folder's M rings and dims its tracks' strips too
+    }
     return colours;
 }
 } // namespace
@@ -337,8 +340,11 @@ void MixerPanelComponent::refreshTrackColours() {
             widgetOf.emplace(entry.nodeId.uid, static_cast<MixerColumnComponent*>(entry.component));
     const auto snapshot = synth::buildMixerSnapshot(*graph_, *doc_, *macros_);
     for (const auto& column : snapshot.columns)
-        if (const auto it = widgetOf.find(column.nodeId.uid); it != widgetOf.end())
+        if (const auto it = widgetOf.find(column.nodeId.uid); it != widgetOf.end()) {
             it->second->setHeaderColour(column.colour, restored);
+            it->second->setMutedByFolder(mutedByFolderFor(column)); // eases the ring and the dot (DrawnMuted.h)
+            it->second->refreshMuteSoloVisual();
+        }
 }
 
 // The snapshot is the one source both the columns and the side pane read, so ordering it here keeps them

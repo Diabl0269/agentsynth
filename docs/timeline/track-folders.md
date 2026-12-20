@@ -55,8 +55,10 @@ only by its folder as muted by the folder (`isMutedByFolderOnly`) with one look 
 
 A folder row is one short line (32 px): swatch, chevron, folder glyph, name, S and M. It has no binding, channel, arm
 or monitor, and no Duplicate; its menu is Collapse/Expand and Ungroup. The clip lane shows a thin bar per clip of its
-tracks on the folder's row, so a collapsed folder still reads as music. A track muted only by its folder shows its M
-lit but dimmer, with a tooltip naming the folder (`FolderMuteLook.h`); the mixer strip uses the same look.
+tracks on the folder's row, so a collapsed folder still reads as music. A track muted by its folder shows the ringed M
+(a lit edge and M, the middle empty; solid stays the track's own mute) with a tooltip naming the folder
+(`FolderMuteLook.h`); the mixer strip uses the same look. Its swatch, clips and mixer strip dim and fade like a muted
+track's ([tracks.md](tracks.md#muted-looks)).
 
 The header column stays index-parallel with the doc: a collapsed folder's members keep their header, with no height and
 no visibility (`TimelineRowLayout` takes a negative row height as "hidden"). Keys and drags skip them.

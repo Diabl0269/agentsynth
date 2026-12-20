@@ -42,6 +42,19 @@ juce::Rectangle<float> steppedInFill(const juce::Button& button, juce::Rectangle
 }
 } // namespace
 
+namespace {
+// The ringed state (ButtonStateEase::kRingProperty): a 2 px edge in the lit colour over the border, the middle left
+// empty, so "held by something else" reads apart from both lit and a disabled control. A lit fill eases in over it.
+void paintStateRing(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour ink, float radius) {
+    if (ink.getAlpha() == 0)
+        return;
+    constexpr float kRingWidth = 2.0f;
+    g.setColour(ink);
+    g.drawRoundedRectangle(bounds.reduced(kRingWidth * 0.5f - 0.5f), juce::jmax(0.0f, radius - kRingWidth * 0.5f),
+                           kRingWidth);
+}
+} // namespace
+
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
                                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) {
     const auto& c = theme.colors;
@@ -88,6 +101,7 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
                             : c.border;
     g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+    paintStateRing(g, bounds, onFill.withMultipliedAlpha(dim * amounts.ring), m.pillRadius);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);
 }
 
@@ -104,7 +118,11 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     const auto textOff = button.findColour(juce::TextButton::textColourOffId);
     const auto textOn = button.findColour(juce::TextButton::textColourOnId);
     const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
-    g.setColour(ButtonStateEase::mix(textOff, textOn, ButtonStateEase::current(button).on).withMultipliedAlpha(alpha));
+    // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
+    const auto amounts = ButtonStateEase::current(button);
+    const auto restInk =
+        ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
+    g.setColour(ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha));
 
     g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
 }

@@ -52,6 +52,7 @@ void TimelinePanelComponent::setTrackHeaderHost(TrackHeaderHost* host) {
     };
     clipLaneArea_.kitsExistProvider = [this] { return trackHeaderHost_ == nullptr || trackHeaderHost_->anyDrumKit(); };
     clipLaneArea_.refreshKitRows();
+    clipLaneArea_.setChannelLinkSurface(host != nullptr ? host->getChannelLinkSurface() : nullptr);
     routingPane_.setHost(host);
     automationLanes_.setHost(host); // lane headers name their parameter and module through it
     // Headers are constructed with the host, so any that already exist have to be rebuilt against

@@ -89,7 +89,11 @@ BottomDockComponent::BottomDockComponent(TimelinePanelComponent& timelinePanel, 
     // in MixerMirrorController::open() (mirror_->onLiveMixerStateChanged), which points back at
     // mixer_.refreshLiveMixerVisuals(). Safe unconditionally: refreshLiveVisualsIfOpen() is a no-op
     // while the mirror is closed.
-    mixer_->onLiveMixerStateChanged = [this] { mixerMirror_.refreshLiveVisualsIfOpen(); };
+    mixer_->onLiveMixerStateChanged = [this] {
+        mixerMirror_.refreshLiveVisualsIfOpen();
+        if (onMixerMuteSoloChanged)
+            onMixerMuteSoloChanged();
+    };
     // A pin / hide edit (or its undo) rebuilds the docked mixer and, if open, the mirror.
     mixer_->onMixerViewChanged = [this] { rebuildMixer(); };
 

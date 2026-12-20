@@ -14,6 +14,7 @@
 #include "Modules/RecordTapModule.h"
 #include "Transport/TransportService.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TrackColour.h"
 #include "WaveformDraw.h"
 #include <algorithm>
@@ -101,7 +102,7 @@ void TimelineClipLaneArea::paintDragGhosts(juce::Graphics& g) {
         juce::Colour base = juce::Colours::white;
         if (juce::isPositiveAndBelow(origin.trackIndex, (int)tracks.size())) {
             const auto& track = tracks[(std::size_t)origin.trackIndex];
-            base = synth::ui::resolveTrackColour(track.colourArgb, origin.trackIndex, track.muted);
+            base = drawnTrackColour(track, origin.trackIndex, clipColours_->muteStates.trackMuted(track.id));
         }
 
         const auto body = paintableRect(rect, g.getClipBounds()).toFloat().reduced(1.0f);

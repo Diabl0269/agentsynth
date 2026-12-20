@@ -346,7 +346,7 @@ void TimelineAutomationLanes::refreshPooled() {
         header->setReadoutBeat(std::max(0.0, lastReadoutBeat_));
     }
     for (auto& [id, editor] : editors_) {
-        editor->setCurveColour(laneColourFor(*doc_, id, unassigned));
+        editor->setCurveColour(laneColourFor(*doc_, id, unassigned, host_));
         editor->laneDocChanged();
     }
     for (const auto& [id, header] : headers_)

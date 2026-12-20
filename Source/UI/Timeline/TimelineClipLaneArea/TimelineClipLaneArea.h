@@ -77,6 +77,7 @@ class ClipRenderDrop;
 class RestoreWatch;
 class TrackFreezeUi;
 struct ClipColourGlide;
+struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
 class WaveformSampleCache;
@@ -394,6 +395,8 @@ public:
     // undo stack — the same degrade-gracefully contract TimelineTrackHeaderComponent::performEdit
     // uses when built without a host).
     void setUndoManager(AppUndoManager* undoManager) noexcept { undoManager_ = undoManager; }
+    void setChannelLinkSurface(TrackChannelLinkSurface* link) noexcept; ///< a linked track's mute is its channel's
+    juce::Colour drawnClipColour(const synth::Track& track, int trackIndex, const synth::Clip& clip) const;
     AppUndoManager* getUndoManager() const noexcept { return undoManager_; }
 
     // Non-owning; may be null. Consulted for its current time signature (beatsPerBar, for
@@ -857,7 +860,7 @@ private:
     std::unique_ptr<KeyedRectTween> clipGlide_;
     std::unique_ptr<ClipLaneEnterExit> enterExit_; // clips a section edit, stamp or restore brings or takes away
     std::unique_ptr<RestoreWatch> restoreWatch_;
-    std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id, restore only
+    std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id: restore and mute
     const AppUndoManager* watchedUndo_ = nullptr;
     // Screen area the real clip menu opens at while showContextMenuForKeyboardFocus() runs; empty = at the mouse.
     std::optional<juce::Rectangle<int>> keyboardMenuAnchor_;
