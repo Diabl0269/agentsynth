@@ -372,6 +372,7 @@ and a test fails for any tag the code can set that does.
 | Marker | Sources |
 | Action | Sequencing |
 | Project | Utility |
+| Template | Utility |
 | View | Utility |
 | Setting | Utility |
 | New | text (`textPrimary`) |
