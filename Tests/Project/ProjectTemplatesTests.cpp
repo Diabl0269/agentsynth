@@ -219,7 +219,7 @@ TEST_F(ProjectTemplatesTest, NamesAreCleanedRefusedOrAskedAboutWhenTaken) {
     EXPECT_FALSE(root.getChildFile("escape.agsproj").exists());
     EXPECT_EQ(ProjectTemplates::fileForName(templates, "../escape").getParentDirectory(), templates);
 
-    const juce::String longName(200, 'x');
+    const juce::String longName = juce::String::repeatedString("x", 200);
     ASSERT_TRUE(save(project, longName, false).ok());
     EXPECT_EQ(ProjectTemplates::sanitiseName(longName).length(), ProjectTemplates::kMaxNameLength);
 

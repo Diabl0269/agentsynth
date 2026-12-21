@@ -3,6 +3,7 @@
 // thing runs elsewhere: an action its command, a view its toggle, a "+" row the Add list's own pick.
 #include "MainComponentCommandPalette.h"
 #include "MainComponentProjectTemplates.h"
+#include "Project/ProjectTemplates.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 

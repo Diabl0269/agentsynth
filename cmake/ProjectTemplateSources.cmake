@@ -8,5 +8,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Chrome/SaveTemplateDialog.h
     Source/UI/Chrome/SaveTemplateDialog.cpp
     Source/MainComponent/MainComponentProjectTemplates.h
-    Source/MainComponent/MainComponentProjectTemplates.cpp
 )

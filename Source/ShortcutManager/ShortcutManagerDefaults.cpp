@@ -83,6 +83,8 @@ void ShortcutManager::addGeneralDefaultBindings() {
         bindings[showDockTabIds[i]] = juce::KeyPress('1' + i, juce::ModifierKeys::commandModifier, 0);
     bindings["focusMainView"] = juce::KeyPress('0', juce::ModifierKeys::commandModifier, 0);
     bindings["toggleTimelinePanel"] = juce::KeyPress();
+    bindings["newFromTemplate"] = juce::KeyPress();
+    bindings["saveProjectAsTemplate"] = juce::KeyPress();
     bindings["toggleMixerPanel"] = juce::KeyPress();
     // The platform-standard Select All chord (Cubase, and every text field, read Cmd+A this
     // way); it routes per focused editor. The AI panel moved to Cmd+Shift+A to free it (above).
