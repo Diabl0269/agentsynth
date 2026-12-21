@@ -181,7 +181,10 @@ TEST(TempoChangeTransportTest, EditsWhileTheTransportTicksStayConsistent) {
             EXPECT_GE(transport.getPositionSnapshot().barIndex, 0);
     });
     for (int i = 1; i <= 400; ++i) {
-        transport.setTempoChanges(changesOf({{1 + i % 5, 60.0 + i % 90, 3, 4}}));
+        // Every other list ramps into its tempo, so the audio thread also rebuilds and reads ramping maps.
+        TempoChange change{1 + i % 5, 60.0 + i % 90, 3, 4};
+        change.ramp = i % 2 == 0;
+        transport.setTempoChanges(changesOf({change}));
         EXPECT_EQ(transport.getTempoMap().segmentCount(), 2);
         std::this_thread::yield();
     }

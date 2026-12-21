@@ -185,7 +185,9 @@ enum CommandIDs {
     // The same flip for the Y axis of the focused Macros XY pad.
     toggleMacroPolarityY,
     // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
-    toggleUndoHistory
+    toggleUndoHistory,
+    // Opens or folds the timeline's tempo lane; unbound by default.
+    toggleTempoLane
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

@@ -10,9 +10,10 @@ class TransportService;
 
 namespace synth::ui {
 
-// The popover that sets the tempo and time signature from one bar on: a bar number, a tempo and a signature field,
-// Apply and Remove. An empty field keeps the value in force before that bar. Bar 1 is the song's own tempo and
-// signature, so it cannot be removed. Each Apply or Remove is one edit of the song.
+// The popover that sets the tempo and time signature from one bar on: a bar number, a tempo and a signature field, a
+// Ramp switch (glide into the tempo from the one before instead of jumping), Apply and Remove. An empty field keeps
+// the value in force before that bar. Bar 1 is the song's own tempo and signature, so it cannot be removed. Each Apply
+// or Remove is one edit of the song.
 class TempoChangeEditor
     : public juce::Component
     , public AppUndoAware {
@@ -37,6 +38,7 @@ public:
     juce::TextEditor& barFieldForTest() noexcept { return barField_; }
     juce::TextEditor& tempoFieldForTest() noexcept { return tempoField_; }
     juce::TextEditor& signatureFieldForTest() noexcept { return signatureField_; }
+    juce::ToggleButton& rampToggleForTest() noexcept { return rampToggle_; }
     juce::String errorTextForTest() const { return error_.getText(); }
 
 private:
@@ -47,6 +49,7 @@ private:
     synth::TransportService& transport_;
     juce::Label barCaption_, tempoCaption_, signatureCaption_, error_;
     juce::TextEditor barField_, tempoField_, signatureField_;
+    juce::ToggleButton rampToggle_{"Ramp into this tempo"};
     juce::TextButton applyButton_{"Apply"}, removeButton_{"Remove"};
     bool focusGiven_ = false;
 
