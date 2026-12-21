@@ -11,6 +11,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 add_executable(Tests
     TestMain.cpp
+    WindowsCrashReportTests.cpp
     UI/Layout/LayoutUtilTests.cpp
     UI/Layout/LayoutUtilDisplacementTests.cpp
     UI/Layout/LayoutUtilOutputDockTests.cpp
