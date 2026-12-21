@@ -78,6 +78,7 @@ class ClipRenderDrop;
 class RestoreWatch;
 class TrackFreezeUi;
 struct ClipColourGlide;
+class ClipProcess;
 struct TrackChannelLinkSurface;
 struct ClipLaneChange;
 struct WaveformInk;
@@ -609,6 +610,7 @@ public:
     double getDrawnNoteXForTest(synth::ClipId id, int index) const;
     KeyedRectTween& getClipGlideForTest() noexcept { return *clipGlide_; }
     ClipFadeGainHandles& getHandlesForTest() noexcept { return *handles_; }
+    ClipProcess& clipProcess() noexcept { return *process_; } // Reverse and Normalize
     // The audio clip editor draws its clip large with the lane's painter and caches; false when no waveform resolves.
     bool paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
     ClipLaneEnterExit& getEnterExitForTest() noexcept { return *enterExit_; }
@@ -649,6 +651,7 @@ public:
 private:
     enum class DragMode { None, Move, ResizeLeft, ResizeRight, Marquee, Draw, Range, Handle };
     friend class ClipFadeGainHandles;
+    friend class ClipProcess;
     friend class ClipRenderDrop;
     friend class LiveMidiTakeLayer;
 
@@ -856,6 +859,7 @@ private:
     std::unique_ptr<ClipLaneEnterExit> enterExit_; // clips a section edit, stamp or restore brings or takes away
     std::unique_ptr<RestoreWatch> restoreWatch_;
     std::unique_ptr<ClipColourGlide> clipColours_; // clip body colours by clip id: restore and mute
+    std::unique_ptr<ClipProcess> process_;
     const AppUndoManager* watchedUndo_ = nullptr;
     // Screen area the real clip menu opens at while showContextMenuForKeyboardFocus() runs; empty = at the mouse.
     std::optional<juce::Rectangle<int>> keyboardMenuAnchor_;

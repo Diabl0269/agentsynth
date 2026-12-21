@@ -163,6 +163,8 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
         return transportPunchToSelection;
     if (actionId == "transportClearPunch")
         return transportClearPunch;
+    if (actionId == "transportToggleTempoLane")
+        return toggleTempoLane;
     return kNoCommand;
 }
 

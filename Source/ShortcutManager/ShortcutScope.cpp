@@ -94,6 +94,8 @@ const std::vector<Row>& rows() {
              "timelineClipDuplicateLinked",
              "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",
+             "timelineClipReverse",
+             "timelineClipNormalize",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",
              "timelineClipFadeInShorter",

@@ -104,6 +104,9 @@ std::unique_ptr<Surface> makeLaneBend();
 std::unique_ptr<Surface> makeLaneHold();
 std::unique_ptr<Surface> makeLaneMoveAndBend();
 std::unique_ptr<Surface> makeLaneDragRelease();
+/** The tempo lane's curve when a jump becomes a ramp, through the song's undo (UndoGlideSurfacesTempoLane.cpp). */
+std::unique_ptr<Surface> makeTempoLaneRamp();
+std::unique_ptr<Surface> makeTempoLaneRampAdded();
 /** The mod curve box: a dot added by a double-click on empty space, the line easing and the dot growing on undo/redo.
  */
 std::unique_ptr<Surface> makeModCurveAddedDot();

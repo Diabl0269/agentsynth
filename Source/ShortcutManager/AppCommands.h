@@ -190,7 +190,9 @@ enum CommandIDs {
     transportTogglePunch,
     transportPunchToLoop,
     transportPunchToSelection,
-    transportClearPunch
+    transportClearPunch,
+    // Opens or folds the timeline's tempo lane; unbound by default.
+    toggleTempoLane
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

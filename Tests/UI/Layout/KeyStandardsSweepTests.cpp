@@ -485,7 +485,7 @@ const std::set<std::string> kPlainTransportMoves = {
     // Each says what it did in its own sentence ("Punch on: bars 3 to 4"); PunchCommandsTest pins the wording.
     "transportTogglePunch", "transportPunchToLoop", "transportPunchToSelection", "transportClearPunch",
     // Opens the timeline itself, like setSongKey.
-    "transportEditTempoAtPlayhead"};
+    "transportEditTempoAtPlayhead", "transportToggleTempoLane"};
 
 bool isTimelineOnly(const std::string& category, const std::string& actionId) {
     return category == "Timeline" || actionId == "selectNextTrack" || actionId == "selectPreviousTrack";

@@ -22,7 +22,9 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -49,6 +51,13 @@ void MainComponent::wireTimelinePanel() {
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
     wireTimelineRecordToggle();
+    // A tempo lane gesture is recorded at once, not by the transport's debounced poll: two quick edits stay two steps.
+    timelinePanel.getTempoLane().onEdit = [this](const synth::TransportDoc& doc) {
+        if (!audioEngine.getTransport().applyDocumentState(doc))
+            return;
+        recordTransportStep(doc);
+        pendingTransport_ = doc;
+    };
     // The mixer strips share the timeline's track selection (one model) and its delete: the delete key and the header
     // menu's Delete ask through deleteTrackAfterConfirm / deleteTrackFromMenu (the selected set when the strip's track
     // is one of several, one undo step), and Option+Left/Right reorders the set in one undo step like a column drop.
@@ -104,9 +113,6 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
         beginPanelSlide();
     };
 
-    // Bottom-docked timeline panel toggle. Mirrors the AI-panel handler above exactly (flip +
-    // persist BEFORE the slide, applyToolbarIcons, then beginPanelSlide) — the axis it slides on
-    // is resized()'s business, not the toggle's.
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
     audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
@@ -385,6 +391,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRelinkAudioRequested = [this](synth::ClipId id) { promptRelinkClipAsset(id); };
     timelinePanel.getClipLaneArea().onConvertToMelodyRequested = [this](synth::ClipId id, bool snapToKey) {
         MainComponentConvertToMelody::request(*this, id, snapToKey);
+    };
+    // Reverse and Normalize: the lane area picks the audio clips; the render and the measuring are the host's.
+    timelinePanel.getClipLaneArea().clipProcess().onReverse = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::reverseAudioClips(*this, ids);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.

@@ -16,6 +16,8 @@ void spliceRenderRow(std::vector<Entry>& rows) {
         return std::string_view(row.id) == "timelineClipDuplicateLinked";
     });
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
+                         Entry{"timelineClipReverse", ShortcutCategory::Timeline},
+                         Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
@@ -132,7 +134,8 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key, Metronome Options and the four punch rows follow Return to Start, the last of the transport verbs.
+// Set Song Key, Metronome Options and the four punch rows follow Return to Start, the last of the transport verbs;
+// Show / Hide Tempo Lane follows the tempo change editor.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
@@ -144,6 +147,11 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
                                       Entry{"transportPunchToSelection", ShortcutCategory::General},
                                       Entry{"transportClearPunch", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
+    rows.insert(
+        std::find_if(rows.begin(), rows.end(),
+                     [](const Entry& row) { return std::string_view(row.id) == "transportEditTempoAtPlayhead"; }) +
+            1,
+        Entry{"transportToggleTempoLane", ShortcutCategory::General});
 }
 
 // Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.

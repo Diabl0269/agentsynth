@@ -27,7 +27,7 @@ const std::vector<std::pair<juce::String, size_t>> kExpected = {
     {"template-arturia-minilab-3", 20u},
     {"template-korg-nanokontrol2", 51u},
     // +2 controls (Play/Record, CC) over the previous 48.
-    {"template-novation-launch-control-xl-3", 50u},
+    {"template-novation-launch-control-xl-3", 56u},
 };
 
 ControllerProfile loadOrFail(const juce::String& id) {

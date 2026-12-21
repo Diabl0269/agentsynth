@@ -23,6 +23,10 @@ constexpr float kChipNumberGap = 4.0f;
 constexpr float kBarNumberCharWidth = 6.5f;
 constexpr float kChipWashAlpha = 0.18f;
 constexpr float kChipHoverWashAlpha = 0.34f;
+// A ramp's flag starts with a slope glyph, so it reads apart from a jump at a glance.
+constexpr float kRampGlyphWidth = 10.0f;
+constexpr float kRampGlyphInset = 3.0f;
+constexpr std::int64_t kRampGlyphKey = std::int64_t(1) << 32; // the glyph's own fade, beside its flag's
 // Opacity travels in the colour tween's alpha channel.
 constexpr TweenColour kShown{0.0f, 0.0f, 0.0f, 1.0f};
 constexpr TweenColour kGone{};
@@ -39,15 +43,25 @@ juce::String chipText(const synth::TempoChange& change) {
         text += (text.isEmpty() ? "" : "  ") + juce::String(change.numerator) + "/" + juce::String(change.denominator);
     return text;
 }
+
+// +1 when a ramp speeds up into `change`, -1 when it slows down, 0 for a jump or a meter-only change.
+int rampSlope(const synth::TransportService& transport, const synth::TempoChange& change) {
+    if (!change.ramp || change.bpm <= 0.0)
+        return 0;
+    const auto& map = transport.getTempoMap();
+    const double from = map.segmentAtBeat(std::max(0.0, map.beatOfBar(change.bar) - 1e-6)).bpm;
+    return change.bpm > from ? 1 : (change.bpm < from ? -1 : 0);
+}
 } // namespace
 
-juce::Rectangle<float> TimelineRulerComponent::tempoChipBounds(int bar, const juce::String& text) const {
+juce::Rectangle<float> TimelineRulerComponent::tempoChipBounds(int bar, const juce::String& text, float glyph) const {
     const double beat = transport_->getTempoMap().beatOfBar(bar);
     // After the bar's own number, so the two read side by side.
     const float numberWidth = (float)juce::String(bar + 1).length() * kBarNumberCharWidth;
     const float x = (float)mapBeatToX(beat) + 3.0f + numberWidth + kChipNumberGap;
     const float height = rulerLabelRowHeight(getHeight()) - kChipTop;
-    return {x, kChipTop, 2.0f * kChipPadX + (float)text.length() * kChipCharWidth, height};
+    const float width = 2.0f * kChipPadX + (float)text.length() * kChipCharWidth + glyph * kRampGlyphWidth;
+    return {x, kChipTop, width, height};
 }
 
 std::vector<TimelineRulerComponent::TempoChip> TimelineRulerComponent::buildTempoChips() const {
@@ -58,9 +72,13 @@ std::vector<TimelineRulerComponent::TempoChip> TimelineRulerComponent::buildTemp
     for (int i = 0; i < changes.count; ++i) {
         const auto& change = changes.items[(size_t)i];
         const auto text = chipText(change);
-        const auto bounds = tempoChipBounds(change.bar, text);
+        const bool ramp = rampSlopes_.count(change.bar) > 0;
+        const float glyph = chipFade_->drawnAt(kRampGlyphKey + change.bar, ramp ? kShown : kGone).a;
+        const auto fading = fadingSlopes_.find(change.bar);
+        const int slope = ramp ? rampSlopes_.at(change.bar) : (fading != fadingSlopes_.end() ? fading->second : 0);
+        const auto bounds = tempoChipBounds(change.bar, text, slope != 0 ? glyph : 0.0f);
         if (bounds.getRight() >= 0.0f && bounds.getX() <= (float)getWidth())
-            chips.push_back({change.bar, bounds, text});
+            chips.push_back({change.bar, bounds, text, slope, slope != 0 ? glyph : 0.0f});
     }
     return chips;
 }
@@ -94,7 +112,37 @@ void TimelineRulerComponent::syncTempoChips() {
             chipFade_->retarget(bar, kShown, kGone);
         }
     knownChips_ = std::move(now);
+    syncRampGlyphs();
     repaint();
+}
+
+// A ramp's glyph fades in when a change starts to ramp and out when it stops, the flag widening and narrowing with it.
+void TimelineRulerComponent::syncRampGlyphs() {
+    std::map<int, int> ramps;
+    if (transport_ != nullptr) {
+        const auto& changes = transport_->getDocumentState().changes;
+        for (int i = 0; i < changes.count; ++i)
+            if (const int slope = rampSlope(*transport_, changes.items[(size_t)i]); slope != 0)
+                ramps[changes.items[(size_t)i].bar] = slope;
+    }
+    if (!chipFade_->isAnimating())
+        fadingSlopes_.clear();
+    for (const auto& [bar, slope] : ramps)
+        if (rampSlopes_.count(bar) == 0) {
+            fadingSlopes_.erase(bar);
+            chipFade_->retarget(kRampGlyphKey + bar, chipFade_->drawnAt(kRampGlyphKey + bar, kGone), kShown);
+        }
+    for (const auto& [bar, slope] : rampSlopes_)
+        if (ramps.count(bar) == 0) {
+            fadingSlopes_[bar] = slope;
+            chipFade_->retarget(kRampGlyphKey + bar, chipFade_->drawnAt(kRampGlyphKey + bar, kShown), kGone);
+        }
+    rampSlopes_ = std::move(ramps);
+}
+
+void TimelineRulerComponent::stepTempoChipFadesForTest(double ms) {
+    chipFade_->forceAnimateForTest(true);
+    chipFade_->stepForTest(ms);
 }
 
 void TimelineRulerComponent::paintTempoChips(juce::Graphics& g) const {
@@ -105,19 +153,34 @@ void TimelineRulerComponent::paintTempoChips(juce::Graphics& g) const {
         colour = lf->getTheme().colors.hueViolet;
     g.setFont(juce::Font(juce::FontOptions(kChipFontHeight)));
 
-    const auto draw = [&](juce::Rectangle<float> bounds, const juce::String& text, float alpha, bool lit) {
+    const auto draw = [&](juce::Rectangle<float> bounds, const juce::String& text, float alpha, bool lit, int slope,
+                          float glyph) {
         if (alpha <= 0.0f)
             return;
         g.setColour(colour.withAlpha(alpha * (lit ? kChipHoverWashAlpha : kChipWashAlpha)));
         g.fillRoundedRectangle(bounds, 3.0f);
         g.setColour(colour.withAlpha(alpha));
         g.drawRoundedRectangle(bounds.reduced(0.5f), 3.0f, 1.0f);
-        g.drawText(text, bounds.toNearestInt(), juce::Justification::centred, false);
+        if (slope != 0 && kRampGlyphWidth * glyph > kRampGlyphInset) {
+            // The ramp's slope, the same way the lane draws it: down for slowing, up for speeding up.
+            const auto area = bounds.withWidth(kRampGlyphWidth * glyph + kRampGlyphInset).reduced(kRampGlyphInset);
+            const float top = area.getY(), bottom = area.getBottom();
+            g.setColour(colour.withAlpha(alpha * glyph));
+            g.drawLine(area.getX(), slope < 0 ? top : bottom, area.getRight(), slope < 0 ? bottom : top, 1.5f);
+        }
+        g.setColour(colour.withAlpha(alpha));
+        g.drawText(text, bounds.withTrimmedLeft(kRampGlyphWidth * glyph).toNearestInt(), juce::Justification::centred,
+                   false);
     };
     for (const auto& chip : buildTempoChips())
-        draw(chip.bounds, chip.text, chipFade_->drawnAt(chip.bar, kShown).a, chip.bar == hoveredTempoBar_);
-    for (const auto& [bar, text] : leavingChips_)
-        draw(tempoChipBounds(bar, text), text, chipFade_->drawnAt(bar, kGone).a, false);
+        draw(chip.bounds, chip.text, chipFade_->drawnAt(chip.bar, kShown).a, chip.bar == hoveredTempoBar_, chip.slope,
+             chip.glyph);
+    for (const auto& [bar, text] : leavingChips_) {
+        const auto fading = fadingSlopes_.find(bar);
+        const int slope = fading != fadingSlopes_.end() ? fading->second : 0;
+        const float glyph = slope != 0 ? chipFade_->drawnAt(kRampGlyphKey + bar, kGone).a : 0.0f;
+        draw(tempoChipBounds(bar, text, glyph), text, chipFade_->drawnAt(bar, kGone).a, false, slope, glyph);
+    }
 }
 
 void TimelineRulerComponent::setHoveredTempoBar(int bar) {
