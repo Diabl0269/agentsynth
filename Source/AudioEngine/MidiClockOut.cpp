@@ -7,6 +7,7 @@ namespace synth {
 
 namespace {
 constexpr int kRingCapacity = 2048;
+constexpr double kStaleMs = 1000.0;
 constexpr std::uint8_t kStopByte = 0xFC;
 } // namespace
 
@@ -107,10 +108,12 @@ void MidiClockOut::onBlock(const BlockTimeInfo& block, double wallMs, int sample
 void MidiClockOut::run() {
     std::vector<Slot> pending;
     pending.reserve((std::size_t)kRingCapacity);
-    ring_.drain([](const Slot&) {}); // what an earlier run left behind is stale
     while (!threadShouldExit()) {
+        // What an earlier run left behind is long past due; a message the audio thread queued before this thread got
+        // going is not, so staleness is judged by the clock and never by when the thread started.
+        const double staleBefore = juce::Time::getMillisecondCounterHiRes() - kStaleMs;
         ring_.drain([&](const Slot& slot) {
-            if (pending.size() < pending.capacity())
+            if (slot.dueMs >= staleBefore && pending.size() < pending.capacity())
                 pending.push_back(slot);
         });
         std::shared_ptr<const SinkList> sinks;
