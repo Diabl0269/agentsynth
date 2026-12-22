@@ -457,11 +457,14 @@ void EQBandStrip::refresh() {
         if (std::find(shown.begin(), shown.end(), it->first) == shown.end()) {
             if (curve_.getChipHoveredBand() == it->first)
                 curve_.setChipHoveredBand(-1); // the chip under the pointer is going: its readout goes with it
-            retireChip(it->first, std::move(it->second));
-            glide_->erase(it->first);
-            resting_.erase(it->first);
+            // Out of the map before it is retired: retargeting repaints, and updateCross must not find a null chip.
+            const int band = it->first;
+            auto gone = std::move(it->second);
             it = chips_.erase(it);
             focusBand_ = hoverBand_ = -1;
+            retireChip(band, std::move(gone));
+            glide_->erase(band);
+            resting_.erase(band);
         } else {
             ++it;
         }

@@ -154,7 +154,7 @@ TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwenty
     synth::ui::EQBandStrip strip(curve);
     for (int width = 200; width <= 700; width += 7) {
         curve.setSelectedBand(-1);
-        strip.setBounds(0, 0, width, 400);
+        strip.setRowsBounds({0, 0, width, 400});
         strip.completeGlideForTest();
         const int height = strip.heightForWidth(width);
         for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
@@ -165,7 +165,9 @@ TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwenty
             int bottom = 0;
             for (const int band : strip.getChipBands())
                 bottom = std::max(bottom, strip.getChip(band)->getBottom());
-            ASSERT_LE(bottom, height) << "width " << width << ", band " << b + 1 << ": every chip fits the height";
+            // Chip bounds are the strip's, whose rows start kCrossOverhang down.
+            ASSERT_LE(bottom - synth::ui::EQBandStrip::kCrossOverhang, height)
+                << "width " << width << ", band " << b + 1 << ": every chip fits the height";
         }
     }
 }
