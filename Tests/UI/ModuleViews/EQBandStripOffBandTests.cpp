@@ -1,5 +1,6 @@
 // EQBandStripOffBandTests.cpp -- the band strip's chips for a band that is switched off but kept, Alt-click, the open
 // chip's width and the buttons it hosts, and the solo that latches to its band.
+#include "../../TestWait.h"
 #include "EQChipTestSupport.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "UI/ModuleViews/EQBandChip.h"
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 #include <memory>
 
 namespace {
@@ -38,6 +40,38 @@ struct OffRig {
 bool hasBand(const std::vector<int>& bands, int band) {
     return std::find(bands.begin(), bands.end(), band) != bands.end();
 }
+
+// `bands` bands on, a strip placed at the card's width, nothing selected.
+struct CrossRig {
+    explicit CrossRig(int bands, int width = 536) {
+        for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
+            eq.setBandFreq(b, 30.0f * std::pow(1.3f, (float)b));
+            eq.setBandEnabled(b, b < bands);
+        }
+        curve = std::make_unique<EQCurveComponent>(eq);
+        curve->setBounds(0, 0, 480, 200);
+        curve->setSelectedBand(-1);
+        curve->timerCallback();
+        strip = std::make_unique<synth::ui::EQBandStrip>(*curve);
+        strip->setRowsBounds({10, 10, width, strip->heightForWidth(width)});
+        strip->completeGlideForTest();
+    }
+    void select(int band) {
+        curve->setSelectedBand(band);
+        curve->timerCallback();
+        strip->completeGlideForTest();
+    }
+    synth::ui::EQBandChip* chip(int band) const { return synth::test::eqChipOf(*strip, band); }
+    void hover(int band) {
+        const auto at = chip(band)->getBounds().getCentre().toFloat();
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        strip->mouseMove(juce::MouseEvent(source, at, juce::ModifierKeys(), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, strip.get(),
+                                          strip.get(), juce::Time(), at, juce::Time(), 1, false));
+    }
+    ParametricEQModule eq;
+    std::unique_ptr<EQCurveComponent> curve;
+    std::unique_ptr<synth::ui::EQBandStrip> strip;
+};
 
 } // namespace
 
@@ -252,4 +286,98 @@ TEST(EQBandStripOffBand, TheOpenChipsNumberAndGlyphShowTheirOwnHover) {
     auto* closed = rig.chip(4);
     closed->mouseMove(moveAt(*closed, {12.0f, mid}));
     EXPECT_FALSE(closed->isTypeHovered()) << "a closed chip keeps its whole-chip hover";
+}
+
+// Regression test for FRO3079: opening a chip sent another chip up or down a row
+TEST(EQBandStripRows, NoChipChangesRowWhicheverChipIsOpen) {
+    for (const int bands : {9, 10, 11, 24})
+        for (int width = 200; width <= 700; width += 7) {
+            CrossRig rig(bands, width);
+            std::map<int, int> rows;
+            for (int b = 0; b < bands; ++b)
+                rows[b] = rig.chip(b)->getY();
+            const int height = rig.strip->heightForWidth(width);
+            for (int open = 0; open < bands; ++open) {
+                rig.select(open);
+                EXPECT_EQ(rig.strip->heightForWidth(width), height);
+                for (int b = 0; b < bands; ++b)
+                    ASSERT_EQ(rig.chip(b)->getY(), rows[b])
+                        << bands << " bands, width " << width << ", band " << open + 1 << " open, chip " << b + 1;
+                ASSERT_LE(rig.chip(open)->getRight(), rig.strip->getWidth()) << "the open chip stays inside";
+            }
+        }
+}
+
+TEST(EQBandStripRows, NineBandsStillSitOnOneRowAtTheCardsWidth) {
+    CrossRig rig(9);
+    for (int b = 0; b < 9; ++b) {
+        rig.select(b);
+        EXPECT_EQ(rig.strip->heightForWidth(536), 22);
+        EXPECT_LT(rig.chip(b)->getRight(), rig.strip->getAddChip()->getX());
+    }
+}
+
+TEST(EQBandStripCross, ShowsOnTheHoveredChipWholeAndNeverOnThePlusChip) {
+    CrossRig rig(5);
+    auto& cross = rig.strip->getDeleteCross();
+    EXPECT_FALSE(cross.isVisible());
+    rig.hover(0);
+    ASSERT_TRUE(cross.isVisible());
+    EXPECT_EQ(cross.getPosition(), rig.chip(0)->getPosition().translated(-4, -4));
+    EXPECT_TRUE(rig.strip->getLocalBounds().contains(cross.getBounds())) << "not clipped, even on the first chip";
+    rig.hover(-1);
+    EXPECT_FALSE(cross.isVisible());
+}
+
+TEST(EQBandStripCross, AClickDeletesExactlyThatBandAsOneUndoStep) {
+    CrossRig rig(5);
+    int steps = 0;
+    rig.curve->onGestureStart = [&steps] { ++steps; };
+    rig.select(1);
+    rig.hover(3);
+    rig.strip->getDeleteCross().triggerClick();
+    synth::test::waitUntil([&] { return !rig.eq.isBandEnabled(3); });
+    EXPECT_FALSE(rig.eq.isBandShown(3));
+    EXPECT_EQ(rig.eq.getEnabledBandCount(), 4);
+    EXPECT_EQ(rig.curve->getSelectedBand(), 1) << "the selection stays";
+    EXPECT_EQ(steps, 1);
+}
+
+TEST(EQBandStripCross, StaysAwayWhileTheChipsSlideSoADoubleClickDeletesOneBand) {
+    CrossRig rig(5);
+    rig.strip->forceAnimateForTest(true);
+    rig.hover(2);
+    rig.strip->getDeleteCross().triggerClick();
+    synth::test::waitUntil([&] { return !rig.eq.isBandEnabled(2); });
+    rig.curve->timerCallback();
+    ASSERT_TRUE(rig.strip->isGlideAnimatingForTest());
+    EXPECT_FALSE(rig.strip->getDeleteCross().isVisible());
+}
+
+TEST(EQBandStripCross, ADoubleClickOnAChipDoesNotDeleteIt) {
+    CrossRig rig(5);
+    auto* chip = rig.chip(2);
+    const auto source = juce::Desktop::getInstance().getMainMouseSource();
+    static_cast<juce::Component*>(chip)->mouseDoubleClick(
+        juce::MouseEvent(source, {20.0f, 10.0f}, juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                         chip, chip, juce::Time(), {20.0f, 10.0f}, juce::Time(), 2, false));
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(rig.eq.isBandEnabled(2));
+}
+
+TEST(EQBandStripCross, FocusOnAChipShowsItsCross) {
+    CrossRig rig(5);
+    juce::Component parent;
+    parent.setBounds(0, 0, 600, 200);
+    parent.addAndMakeVisible(*rig.strip);
+    parent.addToDesktop(0);
+    parent.setVisible(true);
+    rig.chip(3)->grabKeyboardFocus();
+    if (rig.chip(3)->hasKeyboardFocus(false)) {
+        auto& cross = rig.strip->getDeleteCross();
+        EXPECT_TRUE(cross.isVisible());
+        EXPECT_EQ(cross.getTitle(), "Delete band 4");
+        EXPECT_FALSE(cross.getWantsKeyboardFocus()) << "Delete on the chip is the keyboard path";
+    }
+    parent.removeFromDesktop();
 }

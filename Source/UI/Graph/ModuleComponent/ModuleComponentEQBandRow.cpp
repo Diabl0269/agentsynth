@@ -196,7 +196,7 @@ void ModuleComponent::EqBandRow::applyGlideFrame() {
 
 int ModuleComponent::EqBandRow::layoutStrip(int x, int y, int width) {
     const int h = strip_->heightForWidth(width);
-    strip_->setBounds(x, y, width, h);
+    strip_->setRowsBounds({x, y, width, h});
     // A row more or fewer under the chips: the lanes stay drawn where they were and ease to their place with the card.
     if (lastStripHeight_ > 0 && h != lastStripHeight_ &&
         synth::ui::FadeVisibility::canAnimateIn(card_.getParentComponent()))

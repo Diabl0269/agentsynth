@@ -87,7 +87,7 @@ public:
         reservedToolbarSlot = footer.removeFromLeft(std::clamp(footer.getWidth(), 0, kReservedToolbarSlotWidth));
         area.removeFromBottom(6);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
-        strip->setBounds(area.removeFromBottom(stripHeight));
+        strip->setRowsBounds(area.removeFromBottom(stripHeight));
         area.removeFromBottom(kHintGap);
         hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
         area.removeFromBottom(kHintGap);
