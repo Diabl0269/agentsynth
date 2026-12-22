@@ -406,8 +406,8 @@ two rows (see [Chips](#reply-on-words)):
   Tab stop before the field) opens a menu of seven items: Selection, Point at something, Track or clip, Preset, Sound or
   sample, Earlier AI card and Whole project; see [Context from anywhere](#context-from-anywhere). Selection and Point show
   their live keys, so a rebound key shows at once; the tooltip names the Point key.
-- **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 3) in the selection group, after
-  the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
+- **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 9) in the selection group, after
+  the other chips; unlike the other kinds a message holds up to nine, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
 - **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
   Reduce Motion), like the word chips. A chip whose words change glides to the new width over 160 ms while
@@ -452,7 +452,7 @@ in the accent; the user's own messages and notices have none. Matching is on thi
   the project: only that text takes the mouse and the rest of the row stays click-through; it is mouse only (the card's
   Tab order is its buttons). The pointer anywhere on the row (the setting, the values) lights the part too, heard through
   a mouse listener on the row's parent, so the row never takes the mouse for it.
-- **Numbers of points.** While the outlines of [Point](#point) are up, a lone digit 1 to 3 that names one of them is a link
+- **Numbers of points.** While the outlines of [Point](#point) are up, a lone digit 1 to 9 that names one of them is a link
   of `PartKind::point` (`ChatPointLinks.cpp`, not `find`, which drops names under two characters), as are "Point 2" and
   "box 3" whole. The digit must have no letter, digit, hyphen, slash, colon or percent sign right next to it and no dot
   with a digit beyond it ("bars 1-48", "1/4", "1.5", "1%" never link; "1." at a sentence end and "(1)" do), and one right
@@ -484,7 +484,7 @@ travels as a `Point N:` line of the selection block, no request field, route or 
   whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
   ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
-  point at" for 1.5 s (no beep, no dialog). A fourth point is refused ("Up to three per message"), replacing nothing.
+  point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
   follows scroll and zoom on a 10 Hz timer that runs only while an outline exists and repaints only when an area changed;
   a control keeps the box it was pointed at) and a 20 px accent badge with its number on the top-right corner. An outline
@@ -521,7 +521,7 @@ result: a chip above the request field and a line in the block that goes with th
 
 | Item | Does |
 |------|------|
-| Selection | Ask About Selection (shows its key) |
+| Selection | the same toggle as the Ask About Selection key (shows its key); ticked while the selection goes with the message, greyed as "Selection (nothing selected)" when there is none |
 | Point at something | starts [Point](#point) (shows its key) |
 | Track or clip | submenu of the project's tracks, then clips (a separator between), at most 30 of each; a pick pins it ("About: Bass"); "No tracks or clips yet" when empty |
 | Preset | submenu of categories, each a submenu of its presets (a preset's category, "Other" when none); a pick adds a preset chip; "No presets" when empty |

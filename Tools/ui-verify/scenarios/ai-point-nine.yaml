@@ -1,0 +1,66 @@
+# Nine boxes for one message (the Point limit is nine). With the canvas and the timeline in view the user picks
+# "Point at something" and clicks nine parts: each gets a numbered chip and outline. A tenth is refused with "Up to
+# nine per message". The answer names points 1, 4 and 9; each is a link, "4/4" and "bars 5-8" are not.
+# Check 4: nine points, the tenth refused, and the answer's links.
+#
+# `aiServer` stands in for the hosted service (no network). Click points are read from the window layout (1600 wide,
+# the AI panel from x 1300).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the frame, the dashed outlines and the lit part"}
+save_project: fro3095 nine points
+skip_reopen_check: "points and chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'In 1 the pattern starts, 4 shapes it and 9 plays it, in 4/4 over bars 5-8.'}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiPoint, contains: {active: "true"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - click: {id: aiPointOverlay, x: 600, y: 170}
+  - expect: {id: aiPoint, contains: {outlines: "1"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 1080, y: 170}
+  - expect: {id: aiPoint, contains: {outlines: "2"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 400, y: 650}
+  - expect: {id: aiPoint, contains: {outlines: "3"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 552, y: 618}
+  - expect: {id: aiPoint, contains: {outlines: "4"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 627, y: 664}
+  - expect: {id: aiPoint, contains: {outlines: "5"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 707, y: 664}
+  - expect: {id: aiPoint, contains: {outlines: "6"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 800, y: 645}
+  - expect: {id: aiPoint, contains: {outlines: "7"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 330, y: 912}
+  - expect: {id: aiPoint, contains: {outlines: "8"}, within_ms: 2000}
+  - click: {id: aiPointOverlay, x: 80, y: 898}
+  - expect: {id: aiPoint, contains: {outlines: "9"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: nine-points}
+  - click: {id: aiPointOverlay, x: 800, y: 210}
+  - wait: {settleMs: 300}
+  - mark: {check: 4, name: tenth-refused}
+  - expect: {id: aiPoint, contains: {outlines: "9"}}
+  - key: {keys: escape}
+  - expect: {id: aiPoint, contains: {active: "false"}, within_ms: 2000}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "how do 1, 4 and 9 work together?"}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {lastRequest: "Point 9: "}, within_ms: 8000}
+  - expect: {id: "Assistant: In 1 the pattern starts, 4 shapes it and 9 plays it, in 4/4 over bars 5-8. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: nine-links}

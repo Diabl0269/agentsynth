@@ -331,6 +331,28 @@ TEST_F(AIChatComponentTest, ThePlusMenuSelectionItemIsTheSameToggleAsTheKey) {
     EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb");
 }
 
+TEST_F(AIChatComponentTest, ThePlusMenuSelectionItemIsGreyedWithItsReasonAndTickedWhenOn) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    const auto selectionLine = [&] {
+        auto menu = rig.chips().addContext->buildMenu();
+        juce::PopupMenu::MenuItemIterator it(menu);
+        it.next();
+        return it.getItem();
+    };
+    auto line = selectionLine();
+    EXPECT_EQ(line.text, "Selection (nothing selected)");
+    EXPECT_FALSE(line.isEnabled);
+    EXPECT_FALSE(line.isTicked);
+    rig.selected = kFilterReverb; // no read yet: opening the menu reads
+    line = selectionLine();
+    EXPECT_EQ(line.text, "Selection");
+    EXPECT_TRUE(line.isEnabled);
+    EXPECT_TRUE(line.isTicked);
+    line.action();
+    EXPECT_FALSE(selectionLine().isTicked);
+}
+
 TEST_F(AIChatComponentTest, RoutingReadsOnlyTheTypedWordsNeverTheSelectedNames) {
     SelectionRig rig(/*hosted=*/false);
     ASSERT_TRUE(
@@ -618,8 +640,8 @@ TEST_F(AIChatComponentTest, ThePlusSitsLeftOfTheFieldBeforeItInTheTabOrderAndIts
     EXPECT_FALSE(pointKey.isEmpty()) << "the Point action has a default key";
     EXPECT_TRUE(button.getTooltip().contains(pointKey)) << button.getTooltip();
     auto menu = button.buildMenu();
-    ASSERT_EQ(labelsOf(menu), juce::StringArray({"Selection", "Point at something", "Track or clip", "Preset",
-                                                 "Sound or sample", "Earlier AI card", "Whole project"}));
+    ASSERT_EQ(labelsOf(menu), juce::StringArray({"Selection (nothing selected)", "Point at something", "Track or clip",
+                                                 "Preset", "Sound or sample", "Earlier AI card", "Whole project"}));
     juce::PopupMenu::MenuItemIterator it(menu);
     it.next();
     EXPECT_EQ(it.getItem().shortcutKeyDescription, askKey);
@@ -684,7 +706,7 @@ TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensAfterTheSelectionChipsInO
     ASSERT_TRUE(rig.chips().addPoint(2, "Bass, bars 33-48"));
     ASSERT_TRUE(rig.chips().addPoint(1, "Filter, Reverb, cable"));
     EXPECT_FALSE(rig.chips().addPoint(1, "twice")) << "a number is held by one chip";
-    EXPECT_FALSE(rig.chips().addPoint(4, "too many"));
+    EXPECT_FALSE(rig.chips().addPoint(10, "too many"));
 
     auto& row = *rig.chips().chipRow;
     ASSERT_EQ(row.count(), 3) << "the selection's chip, then the points by number, all in the one row";
@@ -698,17 +720,19 @@ TEST_F(AIChatComponentTest, PointChipsAreNumberedTokensAfterTheSelectionChipsInO
     EXPECT_EQ(row.chip(0).getHeight(), row.chip(1).getHeight()) << "the same chip, the same height";
 }
 
-TEST_F(AIChatComponentTest, TheNextPointNumberIsTheLowestFreeOneAndThreeFillTheField) {
+TEST_F(AIChatComponentTest, TheNextPointNumberIsTheLowestFreeOneAndNineFillTheField) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PointChipRig rig;
     EXPECT_EQ(rig.chips().nextPointNumber(), 1);
     rig.chips().addPoint(1, "A");
     rig.chips().addPoint(2, "B");
-    rig.chips().addPoint(3, "C");
+    for (int number = 3; number <= 9; ++number)
+        EXPECT_TRUE(rig.chips().addPoint(number, "C"));
     EXPECT_EQ(rig.chips().nextPointNumber(), 0);
+    EXPECT_FALSE(rig.chips().addPoint(10, "J"));
     rig.chips().removePoint(2);
     EXPECT_EQ(rig.chips().nextPointNumber(), 2);
-    EXPECT_EQ(rig.chips().pointCount(), 2);
+    EXPECT_EQ(rig.chips().pointCount(), 8);
 }
 
 TEST_F(AIChatComponentTest, TheXRemovesAPointAndTellsTheApp) {
@@ -815,4 +839,34 @@ TEST_F(AIChatComponentTest, ARetriedRequestKeepsThePointsItCarried) {
     rig.chips().arm(snapshot);
     rig.chips().beginRequest();
     EXPECT_TRUE(rig.chips().wrap("again").contains("Point 1: Filter"));
+}
+
+TEST_F(AIChatComponentTest, NinePointChipsStayInTwoRowsWithoutOverlapAndCountTheRest) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PointChipRig rig;
+    for (int number = 1; number <= 9; ++number)
+        ASSERT_TRUE(rig.chips().addPoint(number, "Filter"));
+    auto& row = *rig.chips().chipRow;
+    ASSERT_EQ(row.count(), 9);
+    for (const int width : {280, 340, 520}) {
+        rig.chat->setSize(width, 700);
+        rig.chat->resized();
+        std::set<int> rows;
+        std::vector<juce::Rectangle<int>> drawn;
+        for (int i = 0; i < row.count(); ++i) {
+            auto& chip = row.chip(i);
+            if (!chip.isVisible() || chip.getBounds().isEmpty())
+                continue;
+            for (const auto& other : drawn)
+                EXPECT_FALSE(chip.getBounds().intersects(other)) << width << " chip " << i;
+            EXPECT_GE(chip.getX(), 0);
+            EXPECT_LE(row.removeButton(i).getRight(), row.getWidth()) << width << " chip " << i;
+            drawn.push_back(chip.getBounds());
+            rows.insert(chip.getY());
+        }
+        EXPECT_EQ((int)drawn.size(), row.shownCount()) << width;
+        EXPECT_LE(rows.size(), 2u) << width;
+        EXPECT_GT(row.shownCount(), 0) << width;
+        std::printf("[nine chips] width %d: %d shown, +%d\n", width, row.shownCount(), 9 - row.shownCount());
+    }
 }

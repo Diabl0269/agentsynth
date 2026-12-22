@@ -21,7 +21,7 @@ enum class ChipGroup { card, words, selection };
  * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
  * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
  * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
- * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 3;
+ * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 9;
  * the app owns what each box covers and its outline, and hears of a chip's x, its hover and the send through `points`.
  */
 struct AIChatComponent::SelectionChips : private juce::Timer {
@@ -87,11 +87,11 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
         std::function<void()> cleared;      ///< A new or restored chat: every point is gone.
     };
     PointHooks points;
-    /** The lowest number (1 to 3) no chip holds, or 0 when all three are taken. */
+    /** The lowest number (1 to 9) no chip holds, or 0 when all nine are taken. */
     int nextPointNumber() const;
     /** How many point chips the field holds. */
     int pointCount() const noexcept { return (int)points_.size(); }
-    /** Puts a point chip (`number` 1 to 3, `full` its words) with the selection chips; false when it cannot be one. */
+    /** Puts a point chip (`number` 1 to 9, `full` its words) with the selection chips; false when it cannot be one. */
     bool addPoint(int number, const juce::String& full);
     /** Takes the chip of point `number` away (the app removed it); the keys move on as for an x. */
     void removePoint(int number);

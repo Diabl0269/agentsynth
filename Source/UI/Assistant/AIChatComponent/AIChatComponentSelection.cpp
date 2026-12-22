@@ -508,7 +508,15 @@ void AIChatComponent::SelectionChips::installContextMenu() {
     addContext->setItems(
         {{"Selection",
           [this] { return chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String(); },
-          [this] { toggleSelection(true); }},
+          [this] { toggleSelection(true); },
+          {},
+          true,
+          false,
+          [this] {
+              poll(); // the tick and the pick are about what is selected now
+              return live_.empty() ? juce::String("nothing selected") : juce::String();
+          },
+          [this] { return selectionOn(); }},
          {"Point at something",
           [this] { return chat.titleBar != nullptr ? chat.titleBar->pointKeyText() : juce::String(); },
           [this] {
