@@ -82,6 +82,24 @@ TEST(AppTooltipWindowTest, ATipThatGoesFadesOutOnAGhostThenIsGone) {
     EXPECT_EQ(h.childCount(), before);
 }
 
+TEST(AppTooltipWindowTest, TheFadingCopyKeepsItsOwnTextWhenTheNextControlWasAlreadyAsked) {
+    // juce asks the next control for its tip before it hides the one showing.
+    ReducedMotionGuard motion(false);
+    Hosted h;
+    h.window->setLastTipForTest("Remove this send");
+    h.window->displayTip({100, 100}, "Remove this send");
+    h.window->applyFadeInFrameForTest(1.0f);
+    h.window->createComponentSnapshot(h.window->getLocalBounds()); // the frame the user saw
+    const auto seenAt = h.window->getBounds();
+    juce::TextButton next("next");
+    next.setTooltip("Add a send to a bus");
+    ASSERT_EQ(h.window->getTipFor(next), "Add a send to a bus");
+    h.window->setBounds(seenAt.translated(-120, 60).withWidth(seenAt.getWidth() + 100)); // juce places the next tip
+    h.window->hideTip();
+    EXPECT_EQ(h.window->leavingTipTextForTest(), "Remove this send");
+    EXPECT_EQ(h.window->leavingTipBoundsForTest(), seenAt) << "it fades where the user saw it";
+}
+
 TEST(AppTooltipWindowTest, ATipThatIsAlreadyHiddenStillFadesOutWhenItsWindowIsOnScreen) {
     // The real app: juce hides the tip first, so the tip itself is no longer "showing" when the fade-out is asked
     // for. Asking the tip instead of its window made every tooltip vanish in one frame.

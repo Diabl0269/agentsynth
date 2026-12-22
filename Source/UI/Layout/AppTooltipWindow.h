@@ -85,7 +85,11 @@ public:
     void setHostShowingForTest(bool showing) noexcept { hostShowingForTest_ = showing; }
     void applyFadeInFrameForTest(float eased);
     bool hasLeavingGhostForTest() const noexcept;
-    /** Stands in for the tip getTipFor last returned, which is the text the leaving ghost paints. */
+    /** The text the leaving ghost paints, empty with none. */
+    juce::String leavingTipTextForTest() const;
+    /** Where the leaving ghost stands, empty with none. */
+    juce::Rectangle<int> leavingTipBoundsForTest() const;
+    /** Stands in for the tip getTipFor last returned (the leaving ghost paints it when no frame was painted). */
     void setLastTipForTest(const juce::String& tip) { lastTip_ = tip; }
     /** Stands in for the component under the pointer that getTipFor last asked about (the one whose anchor places the
      *  tip). */
@@ -95,6 +99,7 @@ private:
     class Ghost;
     class StateChild;
 
+    void paintOverChildren(juce::Graphics& g) override; // juce's paint() is private: this runs right after it
     void visibilityChanged() override;
     void moved() override;
     void placeAtSyntheticPointer();
@@ -105,7 +110,9 @@ private:
 
     juce::ApplicationProperties* appProperties_ = nullptr;
     juce::Component::SafePointer<juce::Component> tipComponent_; // the component the last getTipFor asked about
-    juce::String lastTip_; // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String lastTip_;  // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String shownTip_; // the text of the last painted frame: juce asks for the next tip before it hides this one
+    juce::Rectangle<int> shownBounds_; // and where that frame was: juce has moved the window for the next tip by then
     bool animateOffScreen_ = false;
     bool hostShowingForTest_ = false;
     bool fadingIn_ = false;

@@ -549,6 +549,21 @@ TEST(MixerTrackSelection, OptionArrowGlidesTheStripsThroughTheColumnDragMotion) 
     synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
+TEST(MixerTrackSelection, UndoAndRedoOfAStripMoveGlideTheStripsToo) {
+    SelRig rig;
+    synth::ui::setReducedMotionForTest(true); // the move itself lands at once
+    rig.mixer().forceColumnMotionForTest(true);
+    rig.press(0);
+    ASSERT_TRUE(rig.key(juce::KeyPress::rightKey, kAlt));
+    ASSERT_FALSE(rig.mixer().isColumnReorderActiveForTest());
+    synth::ui::setReducedMotionForTest(false);
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide back";
+    synth::ui::setReducedMotionForTest(true);
+    ASSERT_TRUE(rig.undo().redo());
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
 // ---- Shift+arrows, body presses, and the timeline's own pick ----
 
 TEST(MixerTrackSelection, ShiftArrowsExtendTheSelectionAcrossStripsAndTheOtherWayShrinksIt) {

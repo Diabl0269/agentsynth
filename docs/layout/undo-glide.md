@@ -190,6 +190,14 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
   bars` and `Sequencer step bars` (a note dragged in the Pitch lane) entries in `UndoGlideSurfaces`
   (`shortGlideUnderReduceMotion`); the grid repaints itself whole each frame, so the step bars entry sets
   `repaintsWholeComponent` and the frame check counts the whole grid as repainted. Steps never changes the pitch range, so changing it moves no bar.
+- **Mixer strips.** When a restore only puts the scrolling strips in another order (the same channels and the same
+  buses), `MixerPanelComponent::glideReorderedStrips` glides each strip from where it was drawn to its new place on the
+  column drag's animator (`ReorderDragAnimator`). At once under Reduce Motion, during a column drag and on a mixer
+  that is not showing. Guard: `MixerTrackSelection.UndoAndRedoOfAStripMoveGlideTheStripsToo`.
+- **A split clip.** A clip cut in two (the remembered one now shorter, the rest a new clip on the same track ending
+  where it ended) leaves a picture of the whole old clip over the two halves that fades out, so the seam and the second
+  name appear gradually (`ClipLaneEnterExit::coverSplitClips`); it is a plain fade, the same under Reduce Motion. A
+  restore that rejoins them is not this path. Guards: `TimelineClipLaneSectionGlideTests.cpp` (the two `split` tests).
 - **Mixer insert and send rows, and the strip name.** A rebuild while `AppUndoManager::isRestoring()` is true takes the
   old column's drawn row looks (`MixerRowsMotion::Snapshot`: each row's top, dim and name) and the new column's lists
   ease from them (`MixerRowLookGlide`, one `KeyedRectTween` per list): rows that moved (a move, a reorder, a send move)

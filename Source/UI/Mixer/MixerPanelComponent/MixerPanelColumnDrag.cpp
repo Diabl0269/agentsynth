@@ -557,4 +557,45 @@ void MixerPanelComponent::settleColumnsAfterMove(const std::vector<juce::String>
     content_.repaint();
 }
 
+std::vector<MixerPanelComponent::StripPlace> MixerPanelComponent::stripPlaces() const {
+    std::vector<StripPlace> places;
+    for (const auto& entry : columnEntries_)
+        if (entry.kind == ColumnEntry::Kind::Strip && entry.zone == synth::MixerZone::Scrolling)
+            places.push_back(
+                {entry.uuid, static_cast<float>(entry.zoneIndex * kColumnPitch), entry.feedingTracks.empty()});
+    return places;
+}
+
+// The same strips in another order glide from where they stood, like a keyboard move. Strips that came or went are the
+// column motion's (MixerPanelColumnMotion.cpp) and are left to it.
+void MixerPanelComponent::glideReorderedStrips(const std::vector<StripPlace>& before) {
+    if (before.empty() || prefersReducedMotion() || columnReorder_.isDragging())
+        return;
+    const auto after = stripPlaces();
+    for (const bool buses : {false, true}) {
+        std::vector<juce::String> was, now;
+        std::vector<ReorderDragAnimator::Slot> slots;
+        for (const auto& place : before)
+            if (place.trackless == buses) {
+                was.push_back(place.uuid);
+                slots.push_back({place.x, static_cast<float>(kMixerColumnWidth)});
+            }
+        for (const auto& place : after)
+            if (place.trackless == buses)
+                now.push_back(place.uuid);
+        if (was.size() < 2 || was == now || !std::is_permutation(was.begin(), was.end(), now.begin(), now.end()))
+            continue;
+        columnFrames_.stop();
+        columnReorder_.cancel();
+        liftedUuid_ = {};
+        reorderingBuses_ = buses;
+        reorderUuids_ = was;
+        reorderFirstTracks_.clear();
+        columnReorder_.begin(slots, 0, 0.0f, slots[0].start - 2.0f * ReorderDragAnimator::kDragThresholdPx, true);
+        columnReorder_.dragTo(slots[0].start); // nothing is lifted
+        settleColumnsAfterMove(was);
+        return;
+    }
+}
+
 } // namespace synth::ui

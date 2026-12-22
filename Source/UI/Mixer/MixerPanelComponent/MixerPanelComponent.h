@@ -579,6 +579,14 @@ private:
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
     std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
+    // An undo or redo that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
+    struct StripPlace {
+        juce::String uuid;
+        float x = 0.0f;
+        bool trackless = false;
+    };
+    std::vector<StripPlace> stripPlaces() const;
+    void glideReorderedStrips(const std::vector<StripPlace>& before);
     void selectFromStripPress(const juce::MouseEvent& e, int index);
     bool extendStripSelection(int direction);       // Shift+Left / Shift+Right
     void claimTrackSelection(synth::TrackId track); // the strip's track becomes the mixer's own selection if not yet

@@ -5,12 +5,25 @@
 #include "TestMode/TestModePopWatch.h"
 #include "MainComponent/MainComponent.h"
 #include "TestMode/TestModeComponents.h"
+#include "UI/Layout/FocusRing.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
 
 namespace synth::testmode {
+
+void ignoreMovedFocusRing(juce::RectangleList<int>& ignore, juce::Rectangle<int> before, juce::Rectangle<int> after) {
+    if (before == after)
+        return;
+    for (const auto area : {before, after}) {
+        if (area.isEmpty())
+            continue;
+        juce::RectangleList<int> band(area);
+        band.subtract(area.reduced(kFocusRingBandPx));
+        ignore.add(band);
+    }
+}
 
 namespace {
 
@@ -147,6 +160,7 @@ struct Watch {
     double startMs = 0.0;
     double lastChangeMs = 0.0; ///< when the window last presented a frame that differed from the one before it
     std::optional<int> undoSerial;
+    juce::Rectangle<int> focusRing; ///< where the keyboard focus was drawn when the watch was armed
 };
 
 Watch& watch() {
@@ -194,6 +208,17 @@ void captureFrame(const juce::Image& presented) {
         w.frames.push_back(w.lastPresented);
 }
 
+// Where the focused component's ring is drawn, in the window's coordinates; empty when the window holds no focus.
+juce::Rectangle<int> focusedRingArea(juce::Component& window) {
+    auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    if (focused == nullptr || !window.isParentOf(focused))
+        return {};
+    const auto named = focused->getProperties()[synth::ui::kFocusRingAreaProperty].toString();
+    if (named.isNotEmpty() && focused->getParentComponent() != nullptr)
+        return window.getLocalArea(focused->getParentComponent(), juce::Rectangle<int>::fromString(named));
+    return window.getLocalArea(focused, focused->getLocalBounds());
+}
+
 StepResult cmdPopWatchStart(const juce::var&, Scratch&, int) {
     auto* window = findMainWindow();
     if (window == nullptr)
@@ -204,6 +229,7 @@ StepResult cmdPopWatchStart(const juce::var&, Scratch&, int) {
     auto& w = watch();
     w = {};
     w.before = PresentedFrame::paintFullRepaint(*window);
+    w.focusRing = focusedRingArea(*window); // after the paint: a component names its ring's area as it draws it
     if (auto* undo = appUndoManager())
         w.undoSerial = undo->getEditSerial();
     w.startMs = juce::Time::getMillisecondCounterHiRes();
@@ -277,7 +303,8 @@ StepResult cmdPopWatchCheck(const juce::var& args, Scratch& s, int attempt) {
     PresentedFrame::shared().setPaintObserver({});
     w.armed = false;
     const auto final = PresentedFrame::paintFullRepaint(*window);
-    const auto ignore = ignoredAreas(args, *window);
+    auto ignore = ignoredAreas(args, *window);
+    ignoreMovedFocusRing(ignore, w.focusRing, focusedRingArea(*window));
     const auto v = classifyPop(w.before, w.frames, final, ignore, tolerance);
     const auto dir = args.getProperty("dir", {}).toString();
     if (v.pop && dir.isNotEmpty() && juce::File::isAbsolutePath(dir))
