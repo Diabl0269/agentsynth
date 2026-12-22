@@ -366,6 +366,10 @@ public:
     static constexpr const char* kStripSegmentProperty = "stripSegment";
     // The rectangle `button` draws its label in (its own insets taken off), for the paint and for a test.
     static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button);
+    /** The same area once the button is `width` wide. */
+    static juce::Rectangle<int> textButtonLabelArea(const juce::TextButton& button, int width);
+    /** The colour a text button's label is drawn in now (its on, ring and dimmed states, mid-ease included). */
+    static juce::Colour textButtonInk(const juce::TextButton& button);
     // True when `component` paints greyed out: disabled, or it or its parent carries kDimmedProperty.
     static bool paintsDimmed(const juce::Component& component);
     static constexpr float kTogglePillFontHeight = 12.0f;

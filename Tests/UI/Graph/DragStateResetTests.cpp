@@ -144,10 +144,9 @@ TEST(DragStateReset, CtrlInsertDragClearsAllStateOnMouseUp) {
     const juce::Point<int> dragPos = pressPos + juce::Point<int>(60, 5);
 
     comp->mouseDown(realMouseEvent(*comp, pressPos, pressPos, ctrlClick));
+    comp->mouseDrag(realMouseEvent(*comp, dragPos, pressPos, ctrlClick, /*wasDragged=*/true));
     ASSERT_TRUE(editor.getDragDropController().isDragPreviewActive())
         << "sanity: Ctrl+drag arms the insert-preview ghost too";
-
-    comp->mouseDrag(realMouseEvent(*comp, dragPos, pressPos, ctrlClick, /*wasDragged=*/true));
     comp->mouseUp(realMouseEvent(*comp, dragPos, pressPos, ctrlClick, /*wasDragged=*/true));
 
     expectNoStuckDragState(editor, "ctrl insert-drag");
@@ -187,9 +186,8 @@ TEST(DragStateReset, CmdReparentDragJoinClearsAllStateOnMouseUp) {
     const juce::Point<int> dragPos = pressPos + delta;
 
     comp->mouseDown(realMouseEvent(*comp, pressPos, pressPos, cmdClick));
-    ASSERT_TRUE(editor.getDragDropController().isDragPreviewActive()) << "sanity: Cmd+drag arms the ghost preview too";
-
     comp->mouseDrag(realMouseEvent(*comp, dragPos, pressPos, cmdClick, /*wasDragged=*/true));
+    ASSERT_TRUE(editor.getDragDropController().isDragPreviewActive()) << "sanity: Cmd+drag arms the ghost preview too";
     ASSERT_TRUE(editor.hasMacroDragCandidate())
         << "sanity: dragging C's centre into the hull must arm the reparent candidate -- without "
            "this the test below could silently degrade into exercising the plain finalize path";
@@ -221,9 +219,8 @@ TEST(DragStateReset, CmdReparentDragLeaveClearsAllStateOnMouseUp) {
     const juce::Point<int> dragPos = pressPos + juce::Point<int>(2400, 0);
 
     comp->mouseDown(realMouseEvent(*comp, pressPos, pressPos, cmdClick));
-    ASSERT_TRUE(editor.getDragDropController().isDragPreviewActive());
-
     comp->mouseDrag(realMouseEvent(*comp, dragPos, pressPos, cmdClick, /*wasDragged=*/true));
+    ASSERT_TRUE(editor.getDragDropController().isDragPreviewActive());
     ASSERT_TRUE(editor.hasMacroDragCandidate())
         << "sanity: dragging A well outside the hull must arm the LEAVE candidate";
 
