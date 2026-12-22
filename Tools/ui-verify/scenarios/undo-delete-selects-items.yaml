@@ -44,7 +44,7 @@ steps:
   - wait: {settleMs: 400}
   - key: {keys: escape}   # back to the clip lanes
   - wait: {settleMs: 800}
-  - click: {id: timelineClipLaneArea, x: 60, y: 28}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28, instant: "a click selects the clip: the selection highlight is instant"}
   - wait: {}
   - expect: {id: timelineClipPitches, selectedClips: "Beat 1"}
   - key: {keys: delete}

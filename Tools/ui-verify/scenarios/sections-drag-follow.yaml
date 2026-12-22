@@ -65,7 +65,7 @@ steps:
   - wait: {settleMs: 1500}
   # The Range drag is filmed step by step so the clip shows the bars being picked, then the key making the section.
   - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 484, fromY: 28, toX: 670, toY: 28, steps: 14}
-  - glide: {name: strip-focused, do: {click: {id: timelineSectionStrip, x: 1000, y: 12}}, frames: 4}
+  - glide: {name: strip-focused, do: {click: {id: timelineSectionStrip, x: 1000, y: 12}}, frames: 4, instant: "the focus ring moves to the section strip"}
   - expect: {id: timelineSectionStrip, contains: {tooltip: "to make one from the selected bars"}, within_ms: 3000}
   - glide: {name: key-makes-section, do: {key: {keys: cmd+shift+j}}, frames: 6}
   - mark: {check: 4, name: made-from-the-range}
