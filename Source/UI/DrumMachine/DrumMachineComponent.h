@@ -15,6 +15,7 @@
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -260,7 +261,7 @@ public:
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
     juce::Button& getIdeasButton() noexcept { return ideasButton_; }
     void openIdeasPanel();
-    /** Fills the clip with `style`'s pattern, as one undo step (the grid becomes 16 steps per bar, 32 for Trap). */
+    /** Fills the clip with `style`'s pattern, as one undo step (a grid that cannot hold it becomes a straight one). */
     void fillWithStarter(drumideas::Style style);
     void randomizePattern(double density, bool keepKickAndSnare, int seed);
     /** Replaces the last beat (snare roll) or two (tom fill) of the clip's last bar, or of every 4th bar, as one step.
@@ -282,7 +283,7 @@ public:
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
     /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
     juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
-    juce::ComboBox& getStepsCombo() noexcept { return stepsCombo_; }
+    NoteLengthBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }
     bool isHitMotionActive(int row, int step) const;
@@ -403,7 +404,8 @@ private:
     // DrumMachineComponent.cpp
     const synth::Clip* clip() const;
     double beatsPerBar() const;
-    int stepsPerBar() const;
+    int wholeStepsPerBar() const; ///< the cells nearest one bar, at least one
+    void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
@@ -435,7 +437,7 @@ private:
     void setCellVelocity(int pitch, int step, int velocity);
     void toggleAccent(int pitch, int step);
     void toggleHit(int pitch, int step, bool accent);
-    void setStepsPerBar(int stepsPerBar);
+    void setDrumStep(const juce::String& name);
     void setMuted(int pitch, bool muted);
     void setSoloed(int pitch, bool soloed);
     void audition(int pitch, int velocity);
@@ -477,7 +479,6 @@ private:
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
-    const char* stepsCaption() const; ///< the words drawn before the Steps per bar dropdown
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp
@@ -531,8 +532,8 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps, const juce::String& announcement,
-                        int drumStyle = -1);
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+                        const juce::String& announcement, int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
     float changedAmount(drumgrid::CellKey key) const;
@@ -643,7 +644,7 @@ private:
 
     ClipsBackButton backButton_{"Close the drum machine and go back to the clips (Esc)"};
     CardSegmentedSwitch viewSwitch_;
-    juce::ComboBox stepsCombo_;
+    NoteLengthBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
     juce::TextButton ideasButton_{"Ideas"};
     std::unique_ptr<ClipLoopPreview> clipLoop_;
@@ -656,7 +657,6 @@ private:
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;
-    bool shortStepsCaption_ = false; ///< the header is too narrow to say "Steps per bar"
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMachineComponent)
 };

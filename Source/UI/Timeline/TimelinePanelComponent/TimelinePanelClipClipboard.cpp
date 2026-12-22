@@ -82,6 +82,7 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
         entry.stepsPerBar = clip->stepsPerBar;
+        entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
         entry.humanise = clip->humanise;
         entry.drumStyle = clip->drumStyle;
@@ -174,6 +175,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
             doc_->setClipMuted(newId, entry.muted);
             if (entry.stepsPerBar != synth::Clip::kDefaultStepsPerBar)
                 doc_->setClipStepsPerBar(newId, entry.stepsPerBar);
+            if (entry.drumStep.isSet())
+                doc_->setClipDrumStep(newId, entry.drumStep);
             if (entry.swing != synth::Clip::kStraightSwing)
                 doc_->setClipSwing(newId, entry.swing);
             if (entry.humanise != 0.0)
@@ -385,6 +388,7 @@ bool TimelinePanelComponent::copyRange() {
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
             entry.stepsPerBar = fragment->stepsPerBar;
+            entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
             entry.humanise = fragment->humanise;
             entry.drumStyle = fragment->drumStyle;
