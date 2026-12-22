@@ -376,7 +376,7 @@ juce::String readPlan(const juce::var& rawRoot, const std::set<juce::uint32>& li
         }
     }
     repairFilterModulationDest(*rootObj, liveIds, out);
-    repairOrphanLanes(*rootObj, liveIds, out);
+    repairOrphanLanes(*rootObj, liveIds, rawRoot.hasProperty("song"), out);
     out.hasTrackOps = !trackOps.isEmpty();
     out.trackOps = envelopeOf(trackOps);
     out.otherOps = envelopeOf(otherOps);
