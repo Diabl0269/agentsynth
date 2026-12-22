@@ -35,6 +35,7 @@ constexpr float kPlayheadLineWidth = TimelinePlayheadOverlay::kLineWidth;
 constexpr int kPlayheadStripHalfWidth = TimelinePlayheadOverlay::kStripHalfWidth;
 constexpr double kMaxLineXMagnitude = 1.0e6;
 constexpr const char* kGridCaption = "Grid";
+constexpr int kCompactGridBoxPad = 6; // each side of the compact Grid box's text, inside its rounded ends
 
 // The font the toolbar captions are drawn in; their rects are measured with it so no caption touches its field at any
 // type size.
@@ -68,6 +69,13 @@ int DrumMachineComponent::swingFieldWidth() const { return swingField_.getIdealW
 
 int DrumMachineComponent::humaniseFieldWidth() const { return humaniseField_.getIdealWidth(kSwingFieldHeight); }
 
+// Sets the Grid box full size or compact and returns the width its longest choice needs.
+int DrumMachineComponent::gridBoxWidth(bool compact) {
+    if (stepsCombo_.isCompact() != compact)
+        stepsCombo_.setCompact(compact);
+    return theme::AppLookAndFeel::comboBoxWidthToFitItems(stepsCombo_) + (compact ? 2 * kCompactGridBoxPad : 0);
+}
+
 void DrumMachineComponent::layoutToolbar() {
     auto header = getLocalBounds().removeFromTop(kToolbarHeight).reduced(kToolbarPad, 1);
     const auto& theme = synth::theme::themeOf(*this);
@@ -75,18 +83,23 @@ void DrumMachineComponent::layoutToolbar() {
     const int swingCaptionW = captionWidth(theme, "Swing");
     const int humaniseCaptionW = captionWidth(theme, "Humanise");
     const int showAllWidth = theme::AppLookAndFeel::togglePillWidth(showAllButton_.getButtonText());
-    const int stepsBoxW = theme::AppLookAndFeel::comboBoxWidthToFitItems(stepsCombo_);
+    int stepsBoxW = gridBoxWidth(false);
     // What the three groups and the Ideas button need with a given gap; the name's share (which gives way first)
     // and the four buttons' pads come off the header before them.
     // A header too narrow for every group with the whole Clips chip keeps the chip's triangle alone; one still too
-    // narrow (wider system fonts) takes the chip's remaining room from Play clip, so no field is lost to the chip.
-    const int groupsNeeded = stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW +
-                             humaniseFieldWidth() + 3 * kToolbarPad + kLastButtonMinWidth;
+    // narrow (wider system fonts) takes the chip's remaining room from Play clip, and then the Grid box turns compact
+    // (no chevron, smaller text), so no field is lost to either.
+    const auto groupsNeeded = [&] {
+        return stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() + humaniseCaptionW + humaniseFieldWidth() +
+               3 * kToolbarPad + kLastButtonMinWidth;
+    };
     const int fixedWidth = kSwitchWidth + kPlayClipSlotWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
-    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded;
+    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - fixedWidth < groupsNeeded();
     const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
-    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded;
+    const bool tight = header.getWidth() - backSlot - fixedWidth < groupsNeeded();
     const int playWidth = kPlayClipSlotWidth - (tight ? kClipsBackCompactSlotWidth - 2 * kToolbarPad : 0);
+    if (header.getWidth() - backSlot - fixedWidth + kPlayClipSlotWidth - playWidth < groupsNeeded())
+        stepsBoxW = gridBoxWidth(true);
     const int beforeGroups = backSlot + kSwitchWidth + playWidth + kDrumHearNotesWidth + showAllWidth + 5 * kToolbarPad;
     const int gap = groupGap(theme, [&](int g) {
         return header.getWidth() - beforeGroups >= stepsCaptionW + stepsBoxW + swingCaptionW + swingFieldWidth() +

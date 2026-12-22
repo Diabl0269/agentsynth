@@ -479,6 +479,7 @@ private:
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
+    int gridBoxWidth(bool compact);
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp

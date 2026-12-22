@@ -855,6 +855,8 @@ TEST(DrumMachineHeaderTest, NarrowHeaderShrinksItsGroupGapsBeforeAnyFieldIsDropp
                     << what << ": gap " << gap;
                 if (captions[2].rect.isEmpty() || f.grid.getIdeasButton().getBounds().isEmpty()) {
                     EXPECT_EQ(gap, kFloorGap) << what << ": a field was dropped while a gap could still shrink";
+                    EXPECT_TRUE(f.grid.getStepsCombo().isCompact())
+                        << what << ": a field was dropped while the Grid box could still shrink";
                     ++squeezed;
                 }
             }
