@@ -243,14 +243,19 @@ void KnowledgeCard::layoutRows() {
     if (layingOut_)
         return;
     const juce::ScopedValueSetter<bool> guard(layingOut_, true);
-    const int width = viewport_.getMaximumVisibleWidth();
-    int y = 0;
-    for (auto* row : rows_) {
-        row->layoutAt(width, true);
-        row->setBounds(0, y, width, row->currentHeight());
-        y += row->getHeight();
+    int width = 0;
+    // The scrollbar comes or goes with the list's height and takes its width from the rows, so that needs a second
+    // pass.
+    for (int pass = 0; pass < 2 && width != viewport_.getMaximumVisibleWidth(); ++pass) {
+        width = viewport_.getMaximumVisibleWidth();
+        int y = 0;
+        for (auto* row : rows_) {
+            row->layoutAt(width, true);
+            row->setBounds(0, y, width, row->currentHeight());
+            y += row->getHeight();
+        }
+        content_.setSize(width, std::max(y, viewport_.getHeight()));
     }
-    content_.setSize(width, std::max(y, viewport_.getHeight()));
     emptyMessage_.setBounds(viewport_.getX(), viewport_.getY(), width,
                             std::min(viewport_.getHeight(), 3 * KnowledgeCardRow::kHeight));
 }

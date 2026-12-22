@@ -100,6 +100,22 @@ TEST(KnowledgeCardReason, ALongReasonStopsAtTwoLinesAndTheTooltipHoldsAllOfIt) {
     EXPECT_TRUE(one->getTooltip().isEmpty());
 }
 
+TEST(KnowledgeCardReason, AReasonThatJustFitsOneLineLeavesNoEmptyLineUnderIt) {
+    juce::MessageManager::getInstance();
+    Rig rig;
+    const auto oneId = rig.importOne("a", "one line");
+    const auto& label = rig.card.rowForIdForTest(oneId)->whyLabelForTest();
+    const int oneLine = label.getHeight();
+    const float room = (float)label.getBorderSize().subtractedFrom(label.getLocalBounds()).getWidth();
+    const float dot = juce::GlyphArrangement::getStringWidth(label.getFont(), "..........") / 10.0f;
+    juce::String why;
+    while (juce::GlyphArrangement::getStringWidth(label.getFont(), why + ".") <= room - 1.0f)
+        why << ".";
+    ASSERT_GT(juce::GlyphArrangement::getStringWidth(label.getFont(), why), room - 1.0f - 2.0f * dot);
+    const auto id = rig.importOne("b", why);
+    EXPECT_EQ(rig.card.rowForIdForTest(id)->whyLabelForTest().getHeight(), oneLine);
+}
+
 TEST(KnowledgeCardReason, EditingAnImportedNoteTakesTheReasonAway) {
     juce::MessageManager::getInstance();
     Rig rig;
@@ -206,6 +222,17 @@ TEST(KnowledgeCardImport, AnImportedSetStartsAtTheTopOfTheList) {
     auto* row = rig.card.rowForIdForTest(outcome.addedIds[0]);
     ASSERT_NE(row, nullptr);
     EXPECT_EQ(rig.card.listViewportForTest().getViewPositionY(), row->getY());
+}
+
+// The scrollbar appears because of the import itself, and must not cover the rows' right side (and their focus ring).
+TEST(KnowledgeCardImport, RowsEndWhereTheScrollbarBegins) {
+    juce::MessageManager::getInstance();
+    Rig rig;
+    auto& list = rig.card.listViewportForTest();
+    const int before = list.getMaximumVisibleWidth();
+    const auto outcome = rig.importText(listOf(12));
+    ASSERT_LT(list.getMaximumVisibleWidth(), before);
+    EXPECT_EQ(rig.card.rowForIdForTest(outcome.addedIds[0])->getWidth(), list.getMaximumVisibleWidth());
 }
 
 // Notes arriving in an empty list grow in like any other, and undo and redo of the set move too.

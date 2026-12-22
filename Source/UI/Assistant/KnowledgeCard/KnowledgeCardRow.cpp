@@ -44,14 +44,19 @@ int textWidthFor(int rowWidth) {
 int editorWidthFor(int rowWidth) { return rowWidth - 2 * kSidePad - SwitchGlide::kWidth - kSwitchGap - kSaveWidth - 6; }
 int textBlockHeight(int lines) { return juce::jmax(kMinTextHeight, lines * NoteTextEditor::lineHeight() + 2); }
 int whyBlockHeight(int lines) { return lines == 0 ? 0 : lines * kWhyLineHeight + 2; }
+// The slack keeps a wrapped text from being measured shorter than it is drawn. A text the label draws on one line needs
+// none: with it, a line that only just fits would leave an empty line under it.
+int labelLines(const juce::Font& font, const juce::String& text, int rowWidth) {
+    const float width = (float)textWidthFor(rowWidth) - kTextInset;
+    if (!text.containsChar('\n') && juce::GlyphArrangement::getStringWidth(font, text) <= width - 1.0f)
+        return 1;
+    return wrappedLineCount(font, text, width - 4.0f);
+}
 int uncappedWhyLines(const juce::String& why, int rowWidth) {
-    return why.isEmpty() ? 0
-                         : wrappedLineCount(synth::theme::AppLookAndFeel::uiFont(kWhyFontSize), why,
-                                            (float)textWidthFor(rowWidth) - kTextInset - 4.0f);
+    return why.isEmpty() ? 0 : labelLines(synth::theme::AppLookAndFeel::uiFont(kWhyFontSize), why, rowWidth);
 }
 int uncappedLines(const juce::String& text, int rowWidth) {
-    return wrappedLineCount(synth::theme::AppLookAndFeel::uiFont(kTextFontSize), text,
-                            (float)textWidthFor(rowWidth) - kTextInset - 4.0f);
+    return labelLines(synth::theme::AppLookAndFeel::uiFont(kTextFontSize), text, rowWidth);
 }
 
 BadgeKind sourceKind(Source s) {
