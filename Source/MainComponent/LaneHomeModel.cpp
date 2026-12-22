@@ -41,7 +41,9 @@ void addNodes(juce::AudioProcessorGraph& graph, OwnershipGraph& input, std::map<
     }
 }
 
-// A group is a track's when the track's own channel strip is its member (the rule TrackChannelLinkController uses).
+// A group is a track's when it holds the channel strip of exactly one track. Not the mixer's link rule: another track
+// playing into a module of that chain leaves the group this track's (its lanes stay, marked shared), while a strip two
+// tracks use as their own channel makes the group nobody's.
 void addGroups(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros,
                OwnershipGraph& input) {
     if (macros.getAll().empty())
@@ -49,15 +51,18 @@ void addGroups(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const M
     const TrackChannelLinkMap links(graph);
     std::vector<std::pair<TrackId, juce::String>> strips;
     for (const auto& track : doc.getTracks())
-        if (const auto info = links.resolve(doc, track.id); info.linked)
+        if (const auto info = links.resolve(doc, track.id); info.hasChannel)
             strips.push_back({track.id, info.stripUuid});
     for (const auto& macro : macros.getAll()) {
         OwnershipGraph::Group group{macro.id, macro.parentId, macro.members, {}};
+        int owners = 0;
         for (const auto& [track, strip] : strips)
             if (macro.hasMember(strip)) {
                 group.track = track;
-                break;
+                ++owners;
             }
+        if (owners != 1)
+            group.track = {};
         input.groups.push_back(std::move(group));
     }
 }

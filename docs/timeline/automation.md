@@ -863,8 +863,9 @@ A lane sits where its module sits: on the track that plays the module, else on t
 `synth::resolveLaneHomes` (`Source/Timeline/TrackOwnership.{h,cpp}`, pure), and `synth::LaneHomeModel`
 (`Source/MainComponent/`) feeds it from the live graph, macros and doc. In order:
 
-1. **Group.** A module in a group that belongs to a track (the track's channel strip is a member; nested
-   groups count, the nearest track's wins) belongs to that track, whatever the cables say.
+1. **Group.** A module in a group that belongs to a track (it holds exactly one track's channel strip; nested
+   groups count, the nearest track's wins) belongs to that track, whatever the cables say. A second track playing
+   into that chain does not take the group away: the lane is marked shared instead.
 2. **Cables.** Else a module one track plays belongs to it: what its start node (Track In / Track Audio)
    reaches, plus feeders whose owned cable neighbours all belong to it, never through a sink (Master, Audio
    Output, bus strip). What a note source no track reaches plays on its own is not adopted as a feeder.

@@ -144,3 +144,32 @@ TEST(AutomationLaneHomeTest, ALaneUnderATrackNamesTheOtherTracksThatUseItsModule
     EXPECT_EQ(header->getDescription().fromFirstOccurrenceOf(". ", false, false), "Shared with " + second.name);
     EXPECT_FALSE(header->getSharedMarkArea().isEmpty());
 }
+
+TEST(AutomationLaneHomeTest, ASecondTrackPlayingIntoATracksChainLeavesTheLaneOnThatTrack) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    const auto second = s.doc().getTracks()[1];
+    auto& graph = s.mc.getAudioEngine().getGraph();
+    NodePtr secondIn;
+    for (auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == second.bindingUuid)
+            secondIn = node;
+    ASSERT_NE(secondIn, nullptr);
+    const auto midi = juce::AudioProcessorGraph::midiChannelIndex;
+    auto secondOscillator = s.add("Oscillator");
+    auto secondStrip = s.add("Channel Strip");
+    ASSERT_TRUE(graph.addConnection({{secondIn->nodeID, midi}, {secondOscillator->nodeID, midi}}));
+    ASSERT_TRUE(graph.addConnection({{secondOscillator->nodeID, 0}, {secondStrip->nodeID, 0}}));
+    ASSERT_TRUE(graph.addConnection({{secondOscillator->nodeID, 0}, {s.filter->nodeID, 0}}));
+    ASSERT_TRUE(graph.addConnection({{s.filter->nodeID, 0}, {s.strip->nodeID, 0}}));
+    s.mc.getGraphEditor().updateComponents();
+
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track) << "the group is still the first track's";
+
+    auto& panel = s.mc.getTimelinePanel();
+    panel.setTrackAutomationExpanded(s.track, true);
+    auto* header = panel.laneHeaderForTest(s.laneOfFilter());
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getDescription().fromFirstOccurrenceOf(". ", false, false), "Shared with " + second.name);
+}

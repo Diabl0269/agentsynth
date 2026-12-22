@@ -1,7 +1,8 @@
 // Tools/ui-verify/fixtures/patch-lanes.agsproj: a "Bass" track whose strip sits in a group with a nested group inside,
-// a Sequencer voice no track plays (cutoff, resonance and delay mix lanes) and a collapsed group of spare modules, for
-// the patch-section scenario. One test proves the committed fixture still loads that way; a disabled one regenerates it
-// through the app's real save path:
+// a "Lead" track with its own group that also plays the Bass filter (the shared mark), a Sequencer voice no track plays
+// (cutoff, resonance and delay mix lanes) and a collapsed group of spare modules, for the patch-section scenario. One
+// test proves the committed fixture still loads that way; a disabled one regenerates it through the app's real save
+// path:
 //   build-ci-local/Tests/Tests --gtest_also_run_disabled_tests
 //   --gtest_filter=UiVerifyPatchLanesFixture.DISABLED_WritesPatchLanesProject
 
@@ -76,6 +77,21 @@ TEST(UiVerifyPatchLanesFixture, DISABLED_WritesPatchLanesProject) {
     ASSERT_TRUE(graph.addConnection({{sequencer->nodeID, midi}, {voiceOsc->nodeID, midi}}));
     ASSERT_TRUE(graph.addConnection({{voiceOsc->nodeID, 0}, {voiceFilter->nodeID, 0}}));
     ASSERT_TRUE(graph.addConnection({{voiceFilter->nodeID, 0}, {delay->nodeID, 0}}));
+    mc.simulateAddMidiTrackClick();
+    const auto lead = doc.getTracks()[1].id;
+    doc.setTrackName(lead, "Lead");
+    NodePtr leadIn;
+    for (auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == doc.getTrack(lead)->bindingUuid)
+            leadIn = node;
+    ASSERT_NE(leadIn, nullptr);
+    leadIn->properties.set("x", 40);
+    leadIn->properties.set("y", 260);
+    auto leadOsc = add(graph, "Oscillator", 280, 260);
+    auto leadStrip = add(graph, "Channel Strip", 560, 260);
+    ASSERT_TRUE(graph.addConnection({{leadIn->nodeID, midi}, {leadOsc->nodeID, midi}}));
+    ASSERT_TRUE(graph.addConnection({{leadOsc->nodeID, 0}, {leadStrip->nodeID, 0}}));
+    ASSERT_TRUE(graph.addConnection({{leadOsc->nodeID, 0}, {bassFilter->nodeID, 0}})); // the Bass filter, used by both
     mc.getGraphEditor().updateComponents();
 
     auto& macros = mc.getGraphEditor().getMacroController();
@@ -90,6 +106,7 @@ TEST(UiVerifyPatchLanesFixture, DISABLED_WritesPatchLanesProject) {
     };
     ASSERT_TRUE(group({bassOsc, bassFilter, strip}, "Bass group").isNotEmpty());
     ASSERT_TRUE(group({bassOsc, bassFilter}, "Tone").isNotEmpty());
+    ASSERT_TRUE(group({leadOsc, leadStrip}, "Lead group").isNotEmpty());
     const auto spares = group({lfo, adsr}, "Spares");
     ASSERT_TRUE(spares.isNotEmpty());
     macros.setMacroCollapsed(spares, true);
@@ -120,9 +137,9 @@ TEST(UiVerifyPatchLanesFixture, TheCommittedProjectHoldsAVoiceUnderPatchAndALane
     const auto result = synth::ProjectBundle::load(bundle, engine.getGraph(), timeline, editor.getPatchDocument(),
                                                    editor.getMacros(), midiRemote, nullptr, nullptr, nullptr, nullptr);
     ASSERT_TRUE(result.ok) << result.message;
-    ASSERT_EQ(timeline.getTracks().size(), 2u);
+    ASSERT_EQ(timeline.getTracks().size(), 3u);
     EXPECT_EQ(timeline.getTracks().front().lanes.size(), 1u);
     EXPECT_EQ(timeline.getTracks().back().kind, synth::TrackKind::Automation);
     EXPECT_EQ(timeline.getTracks().back().lanes.size(), 3u);
-    EXPECT_EQ(editor.getMacros().getAll().size(), 3u);
+    EXPECT_EQ(editor.getMacros().getAll().size(), 4u);
 }

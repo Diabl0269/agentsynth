@@ -217,7 +217,7 @@ void AutomationLaneHeaderComponent::mouseMove(const juce::MouseEvent& e) {
 void AutomationLaneHeaderComponent::mouseExit(const juce::MouseEvent&) { nameButton_.setHovered(false); }
 
 juce::String AutomationLaneHeaderComponent::getTooltip() {
-    if (sharedArea_.contains(getMouseXYRelative()))
+    if (sharedArea_.contains(pointerIn(*this)))
         return "Shared with " + sharedWith_;
     if (nameArea_.contains(synth::ui::pointerIn(*this)))
         return nameButton_.getTooltip();

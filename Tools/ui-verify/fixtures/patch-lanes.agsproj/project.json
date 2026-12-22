@@ -4,7 +4,7 @@
     {
       "id": 16,
       "type": "Track In",
-      "uuid": "2b64a2b5-ecbc-441e-b0b5-b8b34ad9f102",
+      "uuid": "74100baf-37d2-46ca-ab12-048ffae12c8f",
       "params": {
         "bypassed": false
       },
@@ -16,7 +16,7 @@
     {
       "id": 17,
       "type": "Oscillator",
-      "uuid": "51dfbb49-edfe-4021-ade1-1ad74334a50d",
+      "uuid": "34c053aa-b751-4acc-8d8f-f5900f8d2088",
       "params": {
         "bypassed": false,
         "dualIO": true,
@@ -50,7 +50,7 @@
     {
       "id": 18,
       "type": "Filter",
-      "uuid": "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3",
+      "uuid": "44534710-4a97-4e3d-8443-758563c933b3",
       "params": {
         "bypassed": false,
         "dualIO": true,
@@ -78,7 +78,7 @@
     {
       "id": 19,
       "type": "Channel Strip",
-      "uuid": "f962b8a9-ed59-4ac1-b6b8-48e1bedb4aaf",
+      "uuid": "8c533b13-fe20-4de5-a87d-3e38fbeb85c8",
       "params": {
         "bypassed": false,
         "dualIO": true,
@@ -111,7 +111,7 @@
     {
       "id": 20,
       "type": "Sequencer",
-      "uuid": "bc949725-f0bc-4c53-9ffe-dd2283243525",
+      "uuid": "4ebe39d6-3363-4bc4-8a68-1b412df7ca30",
       "params": {
         "bypassed": false,
         "run": false,
@@ -129,18 +129,18 @@
       },
       "state": {
         "version": 1,
-        "seed": 1478327406,
+        "seed": 3669660686,
         "steps": []
       },
       "position": {
         "x": 40,
-        "y": 276
+        "y": 1252
       }
     },
     {
       "id": 21,
       "type": "Oscillator",
-      "uuid": "765f5791-5fec-469c-96a9-6046a582ad23",
+      "uuid": "014f018d-10a3-41df-9026-f3d107b9f942",
       "params": {
         "bypassed": false,
         "dualIO": true,
@@ -167,14 +167,14 @@
         "fixedRate": 49.999977111816406
       },
       "position": {
-        "x": 612,
-        "y": 460
+        "x": 380,
+        "y": 820
       }
     },
     {
       "id": 22,
       "type": "Filter",
-      "uuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+      "uuid": "26ffecca-1a3c-49bd-96c3-bf88425e935a",
       "params": {
         "bypassed": false,
         "dualIO": true,
@@ -195,14 +195,14 @@
         "pan": 0.0
       },
       "position": {
-        "x": 1076,
-        "y": 460
+        "x": 660,
+        "y": 1252
       }
     },
     {
       "id": 23,
       "type": "Delay",
-      "uuid": "07a337ec-443a-4812-9206-f52aa41a0f0f",
+      "uuid": "81759c75-2c0a-4cf9-8a25-39d2ef4da473",
       "params": {
         "bypassed": false,
         "dualIO": false,
@@ -217,14 +217,14 @@
         "pan": 0.0
       },
       "position": {
-        "x": 1428,
+        "x": 940,
         "y": 460
       }
     },
     {
       "id": 24,
       "type": "LFO",
-      "uuid": "6997f593-2ffc-4090-9cf3-6f62cfdcc7d1",
+      "uuid": "0a8737c9-a20c-4c70-8fe8-cd0282b925ea",
       "params": {
         "bypassed": false,
         "shape": "Sine",
@@ -249,7 +249,7 @@
     {
       "id": 25,
       "type": "Envelope",
-      "uuid": "87355eda-cf59-4a3f-8e76-963047c5957e",
+      "uuid": "0a801a34-b0b2-4a3d-a62c-f3bbb5131606",
       "params": {
         "bypassed": false,
         "attack": 0.001000000047497,
@@ -273,7 +273,86 @@
       },
       "position": {
         "x": 340,
-        "y": 900
+        "y": 2348
+      }
+    },
+    {
+      "id": 26,
+      "type": "Track In",
+      "uuid": "df2379e9-7ed3-4112-a9dc-df8392c4fcd5",
+      "params": {
+        "bypassed": false
+      },
+      "position": {
+        "x": 40,
+        "y": 276
+      }
+    },
+    {
+      "id": 27,
+      "type": "Oscillator",
+      "uuid": "5aa03c30-f697-4ed8-9702-74834c68bc7b",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "waveform": "Sine",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 1.0,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 35.000003814697266,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 100.0,
+        "blend": 0.75,
+        "width": 1.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Follow notes",
+        "fixedRate": 49.999977111816406
+      },
+      "position": {
+        "x": 280,
+        "y": 388
+      }
+    },
+    {
+      "id": 28,
+      "type": "Channel Strip",
+      "uuid": "62c3c136-5f62-48d4-a07a-17520edfcd35",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "gain": -1.430511474609375e-6,
+        "pan": 0.0,
+        "send1Level": -1.430511474609375e-6,
+        "send2Level": -1.430511474609375e-6,
+        "send3Level": -1.430511474609375e-6,
+        "send4Level": -1.430511474609375e-6,
+        "muted": false,
+        "send1Pan": 0.0,
+        "send2Pan": 0.0,
+        "send3Pan": 0.0,
+        "send4Pan": 0.0
+      },
+      "state": {
+        "shape": "stereo",
+        "solo": false,
+        "isBus": false,
+        "name": "",
+        "panMode": "balance",
+        "output": "main",
+        "sends": []
+      },
+      "position": {
+        "x": 560,
+        "y": 1876
       }
     }
   ],
@@ -319,12 +398,33 @@
       "dst": 23,
       "dstPort": 0,
       "isMidi": false
+    },
+    {
+      "src": 26,
+      "srcPort": -1,
+      "dst": 27,
+      "dstPort": -1,
+      "isMidi": true
+    },
+    {
+      "src": 27,
+      "srcPort": 0,
+      "dst": 18,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 27,
+      "srcPort": 0,
+      "dst": 28,
+      "dstPort": 0,
+      "isMidi": false
     }
   ],
   "modulations": [],
   "timeline": {
     "version": 1,
-    "nextTrackId": 3,
+    "nextTrackId": 4,
     "nextClipId": 1,
     "nextLaneId": 5,
     "nextNoteId": 1,
@@ -333,17 +433,17 @@
       {
         "id": 1,
         "kind": 0,
-        "name": "Bass group",
+        "name": "Bass",
         "colourArgb": 4283417087,
         "muted": false,
         "soloed": false,
         "armed": false,
-        "bindingUuid": "2b64a2b5-ecbc-441e-b0b5-b8b34ad9f102",
+        "bindingUuid": "74100baf-37d2-46ca-ab12-048ffae12c8f",
         "clips": [],
         "lanes": [
           {
             "id": 1,
-            "nodeUuid": "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3",
+            "nodeUuid": "44534710-4a97-4e3d-8443-758563c933b3",
             "paramId": "cutoff",
             "recordMode": 1,
             "paramIndexHint": -1,
@@ -358,6 +458,18 @@
       },
       {
         "id": 2,
+        "kind": 0,
+        "name": "Lead group",
+        "colourArgb": 4286568802,
+        "muted": false,
+        "soloed": false,
+        "armed": false,
+        "bindingUuid": "df2379e9-7ed3-4112-a9dc-df8392c4fcd5",
+        "clips": [],
+        "lanes": []
+      },
+      {
+        "id": 3,
         "kind": 2,
         "name": "Automation",
         "colourArgb": 4286611584,
@@ -369,7 +481,7 @@
         "lanes": [
           {
             "id": 2,
-            "nodeUuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+            "nodeUuid": "26ffecca-1a3c-49bd-96c3-bf88425e935a",
             "paramId": "cutoff",
             "recordMode": 1,
             "paramIndexHint": -1,
@@ -382,7 +494,7 @@
           },
           {
             "id": 3,
-            "nodeUuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+            "nodeUuid": "26ffecca-1a3c-49bd-96c3-bf88425e935a",
             "paramId": "resonance",
             "recordMode": 1,
             "paramIndexHint": -1,
@@ -395,7 +507,7 @@
           },
           {
             "id": 4,
-            "nodeUuid": "07a337ec-443a-4812-9206-f52aa41a0f0f",
+            "nodeUuid": "81759c75-2c0a-4cf9-8a25-39d2ef4da473",
             "paramId": "mix",
             "recordMode": 1,
             "paramIndexHint": -1,
@@ -413,7 +525,7 @@
   },
   "macros": [
     {
-      "id": "18cbd2b2-eb03-4f17-9d45-1834d81a80b6",
+      "id": "ee8d737d-c275-4f18-a560-2228458a5f81",
       "name": "Bass group",
       "colour": "ff4fc1ff",
       "collapsed": true,
@@ -424,16 +536,16 @@
         "h": 90
       },
       "members": [
-        "f962b8a9-ed59-4ac1-b6b8-48e1bedb4aaf"
+        "8c533b13-fe20-4de5-a87d-3e38fbeb85c8"
       ],
       "ports": []
     },
     {
-      "id": "42f97714-ddbf-4556-a9d7-a7fec6e59efe",
+      "id": "4852aa7b-f034-4c21-8ea7-0a936272bbeb",
       "name": "Tone",
       "colour": "ff5a7dff",
       "collapsed": true,
-      "parent": "18cbd2b2-eb03-4f17-9d45-1834d81a80b6",
+      "parent": "ee8d737d-c275-4f18-a560-2228458a5f81",
       "bounds": {
         "x": 280,
         "y": 60,
@@ -441,13 +553,30 @@
         "h": 90
       },
       "members": [
-        "51dfbb49-edfe-4021-ade1-1ad74334a50d",
-        "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3"
+        "34c053aa-b751-4acc-8d8f-f5900f8d2088",
+        "44534710-4a97-4e3d-8443-758563c933b3"
       ],
       "ports": []
     },
     {
-      "id": "800d88f0-fcdc-437a-bb13-eb682b873ac1",
+      "id": "4e6fef1d-7966-4b47-b470-de2688bc75b5",
+      "name": "Lead group",
+      "colour": "ff7fd962",
+      "collapsed": true,
+      "bounds": {
+        "x": 280,
+        "y": 388,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        "5aa03c30-f697-4ed8-9702-74834c68bc7b",
+        "62c3c136-5f62-48d4-a07a-17520edfcd35"
+      ],
+      "ports": []
+    },
+    {
+      "id": "f2712e4d-dcaa-4788-8e16-b71040accf9e",
       "name": "Spares",
       "colour": "ff5a7dff",
       "collapsed": true,
@@ -458,8 +587,8 @@
         "h": 90
       },
       "members": [
-        "6997f593-2ffc-4090-9cf3-6f62cfdcc7d1",
-        "87355eda-cf59-4a3f-8e76-963047c5957e"
+        "0a8737c9-a20c-4c70-8fe8-cd0282b925ea",
+        "0a801a34-b0b2-4a3d-a62c-f3bbb5131606"
       ],
       "ports": []
     }
