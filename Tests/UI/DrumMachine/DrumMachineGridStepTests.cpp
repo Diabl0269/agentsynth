@@ -161,7 +161,8 @@ TEST(DrumMachineGridStepTest, AnOldGridThatIsNoNoteLengthSaysHowItDividesTheBar)
     f.grid.setTransport(&transport);
     f.grid.refreshFromDoc();
     EXPECT_NEAR(f.grid.getStepBeats(), 3.5 / 16.0, 1e-9) << "the cells stay where they were";
-    EXPECT_EQ(f.box().getText(), "16/bar");
+    EXPECT_EQ(f.box().getTextWhenNothingSelected(), "16/bar");
+    EXPECT_TRUE(f.box().getText().isEmpty()) << "no length is selected, so that text is what shows";
     EXPECT_EQ(f.box().getSelectedId(), 0);
     f.pick("1/16");
     EXPECT_NEAR(f.grid.getStepBeats(), 0.25, 1e-9);
