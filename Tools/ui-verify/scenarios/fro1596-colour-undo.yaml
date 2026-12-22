@@ -55,9 +55,9 @@ steps:
   - getState: {id: morphDot0}
   - screenshot: {id: window, name: 1-dot-wears-green}
   - mark: {check: 1, name: colour-undo}                         # the clip runs from here: undo fades to the palette colour, redo back to green
-  - glide: {name: colour-undo, frames: 12, crop: {x: 196, y: 78, w: 160, h: 160}, do: {key: {keys: cmd+z}}}
+  - glide: {name: colour-undo, frames: 12, crop: {x: 543, y: 548, w: 160, h: 160}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: 2-dot-back-to-palette}
-  - glide: {name: colour-redo, frames: 12, crop: {x: 196, y: 78, w: 160, h: 160}, do: {key: {keys: cmd+shift+z}}}
+  - glide: {name: colour-redo, frames: 12, crop: {x: 543, y: 548, w: 160, h: 160}, do: {key: {keys: cmd+shift+z}}}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: 3-dot-green-again}
