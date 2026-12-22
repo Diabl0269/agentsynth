@@ -2,15 +2,20 @@
 
 // KnowledgeCard.h -- the Knowledge card: the popover that opens out of the AI panel's Knowledge button. It lists the
 // notes the assistant reads with each request (a switch, the words, a reach badge, a source badge, edit and remove),
-// has the master "Use my Knowledge" switch, an add field with a reach choice, and a live last line saying what is sent.
+// has the master "Use my Knowledge" switch, a search field with Import... beside it, an add field with a reach choice,
+// and a live last line saying what is sent.
 // Changes go through the KnowledgeStore, so each is one undo step. docs/ai/knowledge.md.
 #include "AI/KnowledgeStore.h"
 #include "UI/Assistant/KnowledgeCard/HeightGlide.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCardRow.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeSwitch.h"
 #include "UI/Assistant/KnowledgeCard/NoteTextEditor.h"
+#include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Layout/ExitEnterList/ExitEnterListMotion.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/PopoverContent.h"
+#include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/SearchPillField.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -45,6 +50,12 @@ public:
     /** Puts keyboard focus on the master switch, where the card's Tab order starts. */
     void focusFirstControl();
 
+    /** Import... was pressed: the opener asks for a file, imports it and calls showImportOutcome(). */
+    std::function<void()> onImport;
+    /** Says what an import did in a toast over the list (with Undo when notes came in) and takes the view and the
+     *  keyboard to the first new note. */
+    void showImportOutcome(const KnowledgeImportOutcome& outcome);
+
     // ---- Test seams ----
     int rowCountForTest() const noexcept { return rows_.size(); }
     KnowledgeCardRow* rowForTest(int index) { return rows_[index]; }
@@ -59,7 +70,10 @@ public:
     juce::String summaryTextForTest() const { return summary_.getText(); }
     juce::String subtitleTextForTest() const { return subtitle_.getText(); }
     juce::String titleTextForTest() const { return title_.getText(); }
-    bool emptyMessageShownForTest() const { return emptyMessage_.isVisible(); }
+    bool emptyMessageShownForTest() const { return emptyFade_.isShown(); }
+    juce::Button& importButtonForTest() noexcept { return importButton_; }
+    ToastComponent& toastForTest() noexcept { return toast_; }
+    ScrollTweenRunner& scrollFlyForTest() noexcept { return scrollFly_; }
     ExitEnterListMotion* rowMotionForTest() { return motion_.get(); }
     void forceRowMotionForTest(bool on) noexcept { motionForced_ = on; }
     juce::Viewport& listViewportForTest() noexcept { return viewport_; }
@@ -85,6 +99,8 @@ private:
     void playRowMotion(juce::Image before, float beforeScale, const std::vector<ExitEnterListRow>& beforeRows,
                        const std::vector<juce::String>& startKeys, bool notesChanged);
     std::vector<ExitEnterListRow> rowRects() const;
+    juce::Image listPicture(float& scaleOut);
+    void revealRow(const juce::String& id);
     bool matchesSearch(const knowledge::Note& note) const;
 
     KnowledgeStore& store_;
@@ -92,9 +108,12 @@ private:
     KnowledgeSwitch master_;
     juce::Label subtitle_;
     SearchPillField search_;
+    juce::TextButton importButton_{"Import..."};
     juce::Viewport viewport_;
     juce::Component content_;
     juce::Label emptyMessage_;
+    FadeVisibility emptyFade_{&emptyMessage_};
+    ScrollTweenRunner scrollFly_;
     juce::OwnedArray<KnowledgeCardRow> rows_;
     NoteTextEditor addField_;
     HeightGlide addGlide_{*this};
@@ -106,6 +125,7 @@ private:
     juce::String activeId_;
     std::unique_ptr<ExitEnterListMotion> motion_;
     bool motionForced_ = false;
+    ToastComponent toast_;
     ExitEnterListArrivals arrivals_; // the notes added while the card is open
 };
 

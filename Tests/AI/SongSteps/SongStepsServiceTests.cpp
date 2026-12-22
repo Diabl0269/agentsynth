@@ -2,6 +2,7 @@
 // applied as the existing edit plan, plus the silent fallback when the service has no song routes.
 #include "../AIIntegrationService/PlanFakeHost.h"
 #include "AI/AIIntegrationService/AIIntegrationService.h"
+#include "AI/KnowledgeStore.h"
 #include "AI/PatchEval.h"
 #include "Music/SongKey.h"
 #include <gtest/gtest.h>
@@ -354,6 +355,24 @@ TEST_F(SongStepsServiceTest, ALocalProviderDoesNotOfferSongSteps) {
     };
     service->setProvider(std::make_unique<Local>());
     EXPECT_FALSE(service->canPlanSongs());
+}
+
+// A Knowledge note's words ride on the plan and the build; the reason it rests on never does.
+TEST_F(SongStepsServiceTest, KnowledgeReasonsAreNeverInThePlanOrBuildBody) {
+    KnowledgeStore store;
+    knowledge::Note note;
+    note.text = "Slow, dark pads";
+    note.why = "SECRET reason";
+    store.importNotes({note});
+    service->setKnowledgeSource([&store] { return store.linesToSend(); });
+    provider->lines = {doneLine()};
+    service->planSong("dark drum and bass", {}, {}, {}, [](const auto&) {});
+    build();
+    for (const auto& body : {provider->lastPlanBody, provider->lastBuildBody}) {
+        const auto json = juce::JSON::toString(body);
+        EXPECT_TRUE(json.contains("Slow, dark pads")) << json;
+        EXPECT_FALSE(json.contains("SECRET")) << json;
+    }
 }
 
 } // namespace synth

@@ -33,6 +33,8 @@ constexpr int kButtonsWidth = kButtonSize * 2 + 2;
 constexpr int kTextRightGap = 6;
 constexpr float kTextFontSize = 13.0f;
 constexpr float kHintFontSize = 11.0f;
+constexpr float kWhyFontSize = 11.5f;
+constexpr int kWhyLineHeight = 14;
 constexpr float kDimAlpha = 0.5f;
 constexpr float kTextInset = 10.0f; // the label's own left and right border
 
@@ -41,18 +43,32 @@ int textWidthFor(int rowWidth) {
 }
 int editorWidthFor(int rowWidth) { return rowWidth - 2 * kSidePad - SwitchGlide::kWidth - kSwitchGap - kSaveWidth - 6; }
 int textBlockHeight(int lines) { return juce::jmax(kMinTextHeight, lines * NoteTextEditor::lineHeight() + 2); }
+int whyBlockHeight(int lines) { return lines == 0 ? 0 : lines * kWhyLineHeight + 2; }
+int uncappedWhyLines(const juce::String& why, int rowWidth) {
+    return why.isEmpty() ? 0
+                         : wrappedLineCount(synth::theme::AppLookAndFeel::uiFont(kWhyFontSize), why,
+                                            (float)textWidthFor(rowWidth) - kTextInset - 4.0f);
+}
 int uncappedLines(const juce::String& text, int rowWidth) {
     return wrappedLineCount(synth::theme::AppLookAndFeel::uiFont(kTextFontSize), text,
                             (float)textWidthFor(rowWidth) - kTextInset - 4.0f);
 }
 
+BadgeKind sourceKind(Source s) {
+    switch (s) {
+    case Source::Learned:
+        return BadgeKind::Learned;
+    case Source::Imported:
+        return BadgeKind::Imported;
+    case Source::FromYou:
+        break;
+    }
+    return BadgeKind::FromYou;
+}
+
 BadgeKind reachKind(Reach r) { return r == Reach::Everywhere ? BadgeKind::Everywhere : BadgeKind::ThisSong; }
 const char* reachWord(Reach r) { return r == Reach::Everywhere ? "Everywhere" : "This song"; }
 
-std::vector<juce::Component*> displayTargets(juce::Component* a, juce::Component* b, juce::Component* c,
-                                             juce::Component* d, juce::Component* e) {
-    return {a, b, c, d, e};
-}
 } // namespace
 
 // ---- KnowledgeGlyphButton ----------------------------------------------------------------------------------------
@@ -81,7 +97,8 @@ KnowledgeCardRow::KnowledgeCardRow(KnowledgeStore& store, const juce::String& no
     , noteId_(noteId)
     , editButton_(&paintPencilGlyph)
     , deleteButton_(&paintCrossGlyph)
-    , displayFade_(displayTargets(&text_, &reachBadge_, &sourceBadge_, &editButton_, &deleteButton_))
+    , displayFade_(
+          std::vector<juce::Component*>{&text_, &why_, &reachBadge_, &sourceBadge_, &editButton_, &deleteButton_})
     , editFade_(std::vector<juce::Component*>{&editor_, &reachChip_, &saveButton_, &hint_})
     , counterFade_(std::initializer_list<juce::Component*>{&counter_}) {
     setWantsKeyboardFocus(true);
@@ -103,6 +120,13 @@ KnowledgeCardRow::KnowledgeCardRow(KnowledgeStore& store, const juce::String& no
     text_.setJustificationType(juce::Justification::topLeft);
     text_.setComponentID("knowledgeRowText");
     addAndMakeVisible(text_);
+    why_.setInterceptsMouseClicks(false, false);
+    why_.setFont(synth::theme::AppLookAndFeel::uiFont(kWhyFontSize));
+    why_.setMinimumHorizontalScale(1.0f);
+    why_.setJustificationType(juce::Justification::topLeft);
+    why_.setBorderSize(juce::BorderSize<int>(0, text_.getBorderSize().getLeft(), 0, text_.getBorderSize().getRight()));
+    why_.setComponentID("knowledgeRowWhy");
+    addAndMakeVisible(why_);
     addAndMakeVisible(reachBadge_);
     addAndMakeVisible(sourceBadge_);
     reachBadge_.setInterceptsMouseClicks(false, false);
@@ -173,6 +197,7 @@ void KnowledgeCardRow::applyTheme() {
     text_.setColour(juce::Label::textColourId, c.textPrimary);
     text_.setColour(juce::Label::backgroundColourId, juce::Colours::transparentBlack);
     hint_.setColour(juce::Label::textColourId, c.textMuted);
+    why_.setColour(juce::Label::textColourId, c.textMuted);
     editor_.setColour(juce::TextEditor::textColourId, c.textPrimary);
     editor_.setColour(juce::TextEditor::backgroundColourId, c.bg1);
     editor_.setColour(juce::TextEditor::outlineColourId, c.border);
@@ -188,22 +213,22 @@ void KnowledgeCardRow::bind(const Note& note, bool animate) {
     shown_ = note;
     noteId_ = note.id;
     text_.setText(note.text, juce::dontSendNotification);
+    why_.setText(note.why, juce::dontSendNotification);
     reachBadge_.setKind(reachKind(note.reach));
-    sourceBadge_.setKind(note.source == Source::FromYou ? BadgeKind::FromYou : BadgeKind::Learned);
+    sourceBadge_.setKind(sourceKind(note.source));
     switch_.setOn(note.enabled, animate);
     dimmed_ = !note.enabled;
     const juce::String reachName = reachWord(note.reach);
-    const juce::String sourceName = note.source == Source::FromYou ? "from you" : "learned";
+    const juce::String sourceName = juce::String(badgeText(sourceKind(note.source))).toLowerCase();
     const juce::String state = note.enabled ? "on" : "off";
     setTitle("Note: " + note.text.replace("\n", ", ") + ". " + reachName + ", " + sourceName + ", " + state);
-    setDescription("Space switches it " + juce::String(note.enabled ? "off" : "on") +
-                   ", Enter edits it, Delete removes it.");
+    setDescription((note.why.isNotEmpty() ? "Why: " + note.why + ". " : juce::String()) + "Space switches it " +
+                   juce::String(note.enabled ? "off" : "on") + ", Enter edits it, Delete removes it.");
     switch_.setTitle("Use this note");
     switch_.setTooltip("Switch this note on or off (Space)");
     editButton_.setTitle("Edit note");
     deleteButton_.setTitle("Remove note");
-    // The whole note is the tooltip when the row cannot show every line of it.
-    setTooltip(uncappedLines(note.text, width_) > kMaxDisplayLines ? note.text : juce::String());
+    setTooltip(wholeTextTooltip());
     if (!editing_) {
         editReach_ = note.reach;
         reachChip_.setButtonText(reachWord(note.reach));
@@ -217,8 +242,21 @@ int KnowledgeCardRow::displayLines() const {
     return juce::jlimit(1, kMaxDisplayLines, uncappedLines(shown_.text, width_));
 }
 
-int KnowledgeCardRow::displayHeightFor(int lines) const {
-    return kLineOneTop + textBlockHeight(lines) + kBadgeGap + kBadgeHeight + kDisplayBottom;
+int KnowledgeCardRow::whyLines() const { return juce::jmin(kMaxWhyLines, uncappedWhyLines(shown_.why, width_)); }
+
+int KnowledgeCardRow::displayHeight() const {
+    return kLineOneTop + textBlockHeight(displayLines()) + whyBlockHeight(whyLines()) + kBadgeGap + kBadgeHeight +
+           kDisplayBottom;
+}
+
+// The whole note, or the whole reason, when the row cannot show every line of it.
+juce::String KnowledgeCardRow::wholeTextTooltip() const {
+    juce::StringArray parts;
+    if (uncappedLines(shown_.text, width_) > kMaxDisplayLines)
+        parts.add(shown_.text);
+    if (uncappedWhyLines(shown_.why, width_) > kMaxWhyLines)
+        parts.add(shown_.why);
+    return parts.joinIntoString("\n");
 }
 
 int KnowledgeCardRow::editHeight() const {
@@ -228,7 +266,7 @@ int KnowledgeCardRow::editHeight() const {
 
 // Where the row is heading: the height its text needs (one to three lines), or its editor's (one to four lines).
 void KnowledgeCardRow::retarget(bool animate) {
-    const int target = editing_ ? editHeight() : displayHeightFor(displayLines());
+    const int target = editing_ ? editHeight() : displayHeight();
     if (animate)
         height_.glideTo(target);
     else
@@ -240,7 +278,7 @@ void KnowledgeCardRow::layoutAt(int width, bool animate) {
     if (width == width_ && !first)
         return;
     width_ = width;
-    setTooltip(uncappedLines(shown_.text, width_) > kMaxDisplayLines ? shown_.text : juce::String());
+    setTooltip(wholeTextTooltip());
     retarget(animate && !first);
 }
 
@@ -251,7 +289,9 @@ void KnowledgeCardRow::layoutDisplay(juce::Rectangle<int> content, int textHeigh
     editButton_.setBounds(buttons.getX(), kSwitchTop, kButtonSize, kButtonSize);
     content.removeFromRight(kTextRightGap);
     text_.setBounds(content.getX(), kLineOneTop, content.getWidth(), textHeight);
-    const int badgeTop = kLineOneTop + textHeight + kBadgeGap;
+    const int whyHeight = whyBlockHeight(whyLines());
+    why_.setBounds(content.getX(), text_.getBottom(), content.getWidth(), whyHeight);
+    const int badgeTop = kLineOneTop + textHeight + whyHeight + kBadgeGap;
     int x = content.getX();
     reachBadge_.setBounds(x, badgeTop, badgeWidth(reachBadge_.getKind()), kBadgeHeight);
     x = reachBadge_.getRight() + 6;

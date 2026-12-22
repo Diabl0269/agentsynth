@@ -28,6 +28,8 @@ juce::Colour hueOf(const synth::theme::Colors& c, BadgeKind kind) {
         return c.accent;
     case BadgeKind::Learned:
         return c.success;
+    case BadgeKind::Imported:
+        return c.hueRose; // violet is This song, which sits beside it
     case BadgeKind::ThisSong:
         return c.hueViolet;
     case BadgeKind::Factory:
@@ -52,6 +54,8 @@ const char* badgeText(BadgeKind kind) {
         return "From you";
     case BadgeKind::Learned:
         return "Learned";
+    case BadgeKind::Imported:
+        return "Imported";
     case BadgeKind::Everywhere:
         return "Everywhere";
     case BadgeKind::ThisSong:
