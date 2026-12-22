@@ -23,6 +23,9 @@ constexpr double kQuietGiveUpMs = 500.0;
 constexpr int kFewPixels = 4;
 // The share of the changed pixels that switching colour in one frame, with none between, makes a pop.
 constexpr double kJumpShare = 0.8;
+// A pixel counts towards that share only when its two colours are more than this many tolerances apart. A fade between
+// two close colours has no frame that differs from both by more than the tolerance, so it would read as a jump.
+constexpr int kJumpContrast = 4;
 
 bool pixelsDiffer(juce::Colour a, juce::Colour b, int tolerance) {
     return std::abs((int)a.getRed() - (int)b.getRed()) > tolerance ||
@@ -40,6 +43,22 @@ int countDiffering(const juce::Image::BitmapData& a, const juce::Image::BitmapDa
 }
 
 bool sameSize(const juce::Image& a, const juce::Image& b) { return a.isValid() && a.getBounds() == b.getBounds(); }
+
+// Keeps the pixels that sit in some 3 x 3 block which all jumped in the same frame; thinner shapes drop out.
+std::vector<int> filledJumps(const std::vector<int>& jumpFrame, int width, int height) {
+    std::vector<int> filled(jumpFrame.size(), -1);
+    const auto at = [width](int x, int y) { return (size_t)(y * width + x); };
+    for (int y = 0; y + 2 < height; ++y)
+        for (int x = 0; x + 2 < width; ++x) {
+            const int frame = jumpFrame[at(x, y)];
+            bool whole = frame >= 0;
+            for (int i = 0; whole && i < 9; ++i)
+                whole = jumpFrame[at(x + i % 3, y + i / 3)] == frame;
+            for (int i = 0; whole && i < 9; ++i)
+                filled[at(x + i % 3, y + i / 3)] = frame;
+        }
+    return filled;
+}
 
 } // namespace
 
@@ -98,10 +117,18 @@ PopVerdict classifyPop(const juce::Image& before, const std::vector<juce::Image>
     }
     // Most of the change jumped from the old colour to the new one in one frame, with no colour between, whatever else
     // moved in other frames.
-    std::vector<int> jumpedIn(frames.size(), 0);
+    // A one-or-two pixel line is left out: a focus ring is never eased in the app, and it arrives and leaves while the
+    // rest of the change animates. A recoloured control or track is a filled area.
+    std::vector<int> jumpFrame((size_t)(was.width * was.height), -1);
     for (size_t k = 0; k < region.size(); ++k)
-        if (leftAt[k] >= 0 && !passedThrough[k])
-            ++jumpedIn[(size_t)leftAt[k]];
+        if (leftAt[k] >= 0 && !passedThrough[k] &&
+            pixelsDiffer(was.getPixelColour(region[k].x, region[k].y), now.getPixelColour(region[k].x, region[k].y),
+                         kJumpContrast * tolerance))
+            jumpFrame[(size_t)(region[k].y * was.width + region[k].x)] = leftAt[k];
+    std::vector<int> jumpedIn(frames.size(), 0);
+    for (const auto frame : filledJumps(jumpFrame, was.width, was.height))
+        if (frame >= 0)
+            ++jumpedIn[(size_t)frame];
     const int mostJumpedTogether = jumpedIn.empty() ? 0 : *std::max_element(jumpedIn.begin(), jumpedIn.end());
     verdict.pop = verdict.pop || mostJumpedTogether >= (int)(kJumpShare * verdict.regionPixels);
     verdict.pop = verdict.pop || verdict.firstFrame < 0; // a change in a paint no frame caught
