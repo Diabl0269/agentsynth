@@ -1,0 +1,496 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 16,
+      "type": "Track In",
+      "uuid": "2b64a2b5-ecbc-441e-b0b5-b8b34ad9f102",
+      "params": {
+        "bypassed": false
+      },
+      "position": {
+        "x": 40,
+        "y": 164
+      }
+    },
+    {
+      "id": 17,
+      "type": "Oscillator",
+      "uuid": "51dfbb49-edfe-4021-ade1-1ad74334a50d",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "waveform": "Sine",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 1.0,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 35.000003814697266,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 100.0,
+        "blend": 0.75,
+        "width": 1.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Follow notes",
+        "fixedRate": 49.999977111816406
+      },
+      "position": {
+        "x": 280,
+        "y": 60
+      }
+    },
+    {
+      "id": 18,
+      "type": "Filter",
+      "uuid": "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "cutoff": 440.000030517578125,
+        "resonance": 0.100000001490116,
+        "drive": 1.0,
+        "filterType": "LPF24",
+        "poly": false,
+        "keyTrack": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "shift": 0.0,
+        "depth": 1.0,
+        "resonanceMode": "Whole Shape",
+        "outputLevel": 1.0,
+        "muted": false,
+        "mix": 1.0,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 560,
+        "y": 60
+      }
+    },
+    {
+      "id": 19,
+      "type": "Channel Strip",
+      "uuid": "f962b8a9-ed59-4ac1-b6b8-48e1bedb4aaf",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "gain": -1.430511474609375e-6,
+        "pan": 0.0,
+        "send1Level": -1.430511474609375e-6,
+        "send2Level": -1.430511474609375e-6,
+        "send3Level": -1.430511474609375e-6,
+        "send4Level": -1.430511474609375e-6,
+        "muted": false,
+        "send1Pan": 0.0,
+        "send2Pan": 0.0,
+        "send3Pan": 0.0,
+        "send4Pan": 0.0
+      },
+      "state": {
+        "shape": "stereo",
+        "solo": false,
+        "isBus": false,
+        "name": "",
+        "panMode": "balance",
+        "output": "main",
+        "sends": []
+      },
+      "position": {
+        "x": 840,
+        "y": 60
+      }
+    },
+    {
+      "id": 20,
+      "type": "Sequencer",
+      "uuid": "bc949725-f0bc-4c53-9ffe-dd2283243525",
+      "params": {
+        "bypassed": false,
+        "run": false,
+        "bpm": 120.0,
+        "syncToTransport": false,
+        "steps": 8.0,
+        "rate": "1/4",
+        "transpose": 0.0,
+        "gate": 1.0,
+        "velocity": 1.0,
+        "chance": 1.0,
+        "scaleRoot": "C",
+        "scale": "No scale",
+        "followSongKey": true
+      },
+      "state": {
+        "version": 1,
+        "seed": 1478327406,
+        "steps": []
+      },
+      "position": {
+        "x": 40,
+        "y": 276
+      }
+    },
+    {
+      "id": 21,
+      "type": "Oscillator",
+      "uuid": "765f5791-5fec-469c-96a9-6046a582ad23",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "waveform": "Sine",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 1.0,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 35.000003814697266,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 100.0,
+        "blend": 0.75,
+        "width": 1.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Follow notes",
+        "fixedRate": 49.999977111816406
+      },
+      "position": {
+        "x": 612,
+        "y": 460
+      }
+    },
+    {
+      "id": 22,
+      "type": "Filter",
+      "uuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+      "params": {
+        "bypassed": false,
+        "dualIO": true,
+        "cutoff": 440.000030517578125,
+        "resonance": 0.100000001490116,
+        "drive": 1.0,
+        "filterType": "LPF24",
+        "poly": false,
+        "keyTrack": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "shift": 0.0,
+        "depth": 1.0,
+        "resonanceMode": "Whole Shape",
+        "outputLevel": 1.0,
+        "muted": false,
+        "mix": 1.0,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 1076,
+        "y": 460
+      }
+    },
+    {
+      "id": 23,
+      "type": "Delay",
+      "uuid": "07a337ec-443a-4812-9206-f52aa41a0f0f",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "time": 250.0,
+        "feedback": 0.5,
+        "mix": 0.300000011920929,
+        "tempoSync": false,
+        "timeDiv": "1/4",
+        "pingPong": false,
+        "outputLevel": 1.0,
+        "muted": false,
+        "pan": 0.0
+      },
+      "position": {
+        "x": 1428,
+        "y": 460
+      }
+    },
+    {
+      "id": 24,
+      "type": "LFO",
+      "uuid": "6997f593-2ffc-4090-9cf3-6f62cfdcc7d1",
+      "params": {
+        "bypassed": false,
+        "shape": "Sine",
+        "mode": true,
+        "bipolar": true,
+        "rateHz": 1.0,
+        "rateSync": "1/4",
+        "retrig": false,
+        "level": 1.0,
+        "glide": 0.0,
+        "phase": 0.0,
+        "fadeIn": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "muted": false
+      },
+      "position": {
+        "x": 40,
+        "y": 900
+      }
+    },
+    {
+      "id": 25,
+      "type": "Envelope",
+      "uuid": "87355eda-cf59-4a3f-8e76-963047c5957e",
+      "params": {
+        "bypassed": false,
+        "attack": 0.001000000047497,
+        "decay": 1.0,
+        "sustain": 1.0,
+        "release": 0.015000000596046,
+        "hold": 0.0,
+        "attackCurve": 0.0,
+        "decayCurve": 0.649999976158142,
+        "releaseCurve": 0.649999976158142,
+        "tempoSync": false,
+        "attackDiv": "1/32",
+        "holdDiv": "1/32",
+        "decayDiv": "1/2",
+        "releaseDiv": "1/32",
+        "gateThreshold": 0.100000001490116,
+        "poly": false,
+        "velocity": 50.0,
+        "muted": false,
+        "legato": false
+      },
+      "position": {
+        "x": 340,
+        "y": 900
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": 16,
+      "srcPort": -1,
+      "dst": 17,
+      "dstPort": -1,
+      "isMidi": true
+    },
+    {
+      "src": 17,
+      "srcPort": 0,
+      "dst": 18,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 18,
+      "srcPort": 0,
+      "dst": 19,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 20,
+      "srcPort": -1,
+      "dst": 21,
+      "dstPort": -1,
+      "isMidi": true
+    },
+    {
+      "src": 21,
+      "srcPort": 0,
+      "dst": 22,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 22,
+      "srcPort": 0,
+      "dst": 23,
+      "dstPort": 0,
+      "isMidi": false
+    }
+  ],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 3,
+    "nextClipId": 1,
+    "nextLaneId": 5,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [
+      {
+        "id": 1,
+        "kind": 0,
+        "name": "Bass group",
+        "colourArgb": 4283417087,
+        "muted": false,
+        "soloed": false,
+        "armed": false,
+        "bindingUuid": "2b64a2b5-ecbc-441e-b0b5-b8b34ad9f102",
+        "clips": [],
+        "lanes": [
+          {
+            "id": 1,
+            "nodeUuid": "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3",
+            "paramId": "cutoff",
+            "recordMode": 1,
+            "paramIndexHint": -1,
+            "range": {
+              "minValue": 20.0,
+              "maxValue": 20000.0,
+              "defaultValue": 440.0
+            },
+            "points": []
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "kind": 2,
+        "name": "Automation",
+        "colourArgb": 4286611584,
+        "muted": false,
+        "soloed": false,
+        "armed": false,
+        "bindingUuid": "",
+        "clips": [],
+        "lanes": [
+          {
+            "id": 2,
+            "nodeUuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+            "paramId": "cutoff",
+            "recordMode": 1,
+            "paramIndexHint": -1,
+            "range": {
+              "minValue": 20.0,
+              "maxValue": 20000.0,
+              "defaultValue": 440.0
+            },
+            "points": []
+          },
+          {
+            "id": 3,
+            "nodeUuid": "0af18f27-f4ee-424c-a4a0-36b54fb389a0",
+            "paramId": "resonance",
+            "recordMode": 1,
+            "paramIndexHint": -1,
+            "range": {
+              "minValue": 0.0,
+              "maxValue": 1.0,
+              "defaultValue": 0.100000001490116
+            },
+            "points": []
+          },
+          {
+            "id": 4,
+            "nodeUuid": "07a337ec-443a-4812-9206-f52aa41a0f0f",
+            "paramId": "mix",
+            "recordMode": 1,
+            "paramIndexHint": -1,
+            "range": {
+              "minValue": 0.0,
+              "maxValue": 1.0,
+              "defaultValue": 0.300000011920929
+            },
+            "points": []
+          }
+        ]
+      }
+    ],
+    "markers": []
+  },
+  "macros": [
+    {
+      "id": "18cbd2b2-eb03-4f17-9d45-1834d81a80b6",
+      "name": "Bass group",
+      "colour": "ff4fc1ff",
+      "collapsed": true,
+      "bounds": {
+        "x": 280,
+        "y": 60,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        "f962b8a9-ed59-4ac1-b6b8-48e1bedb4aaf"
+      ],
+      "ports": []
+    },
+    {
+      "id": "42f97714-ddbf-4556-a9d7-a7fec6e59efe",
+      "name": "Tone",
+      "colour": "ff5a7dff",
+      "collapsed": true,
+      "parent": "18cbd2b2-eb03-4f17-9d45-1834d81a80b6",
+      "bounds": {
+        "x": 280,
+        "y": 60,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        "51dfbb49-edfe-4021-ade1-1ad74334a50d",
+        "9c6ee45b-a5e1-4f10-928f-6d64daf1e1c3"
+      ],
+      "ports": []
+    },
+    {
+      "id": "800d88f0-fcdc-437a-bb13-eb682b873ac1",
+      "name": "Spares",
+      "colour": "ff5a7dff",
+      "collapsed": true,
+      "bounds": {
+        "x": 40,
+        "y": 900,
+        "w": 280,
+        "h": 90
+      },
+      "members": [
+        "6997f593-2ffc-4090-9cf3-6f62cfdcc7d1",
+        "87355eda-cf59-4a3f-8e76-963047c5957e"
+      ],
+      "ports": []
+    }
+  ],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  },
+  "knowledge": {
+    "songOn": true,
+    "notes": []
+  }
+}
