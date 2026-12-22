@@ -3,6 +3,7 @@
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeProtocolTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeLaunchTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeParentWatchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeComponentsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/PointerStateTests.cpp
