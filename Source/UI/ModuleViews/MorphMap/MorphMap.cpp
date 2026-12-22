@@ -553,34 +553,38 @@ int MorphMap::getNumLeavingDots() const noexcept {
 
 bool MorphMap::isMoving() const noexcept { return !motions_.empty(); }
 
-/** Called with the dots as they were just before `setDots`. Exactly one dot more or fewer is a motion; any other
-    change (a rename, a move, a whole new list, the first fill) lands at once. A running motion carries on from where
-    each dot is (an interrupted shrink does not restart). */
+/** Called with the dots as they were just before `setDots`. One dot more or fewer anywhere, or several at the end of
+    the list, is a motion; any other change (a rename, a move, a whole new list, the first fill) lands at once. A
+    running motion carries on from where each dot is (an interrupted shrink does not restart). */
 void MorphMap::startDotMotion(const std::vector<Dot>& before) {
     if (animationsOff() || (!isShowing() && !animateOffScreen()))
         return endMotion();
-    const bool added = dots_.size() == before.size() + 1;
-    const bool removed = before.size() == dots_.size() + 1;
-    if (before.empty() || (!added && !removed))
+    if (before.empty() || dots_.size() == before.size())
         return;
+    const bool added = dots_.size() > before.size();
     const auto& larger = added ? dots_ : before;
     const auto& smaller = added ? before : dots_;
+    const size_t extra = larger.size() - smaller.size();
     size_t at = 0;
     while (at < smaller.size() && larger[at].name == smaller[at].name)
         ++at;
+    if (extra > 1 && at != smaller.size())
+        return;
     for (size_t i = at; i < smaller.size(); ++i)
-        if (larger[i + 1].name != smaller[i].name)
+        if (larger[i + extra].name != smaller[i].name)
             return;
 
     motionReduced_ = prefersReducedMotion();
-    const auto& dot = larger[at];
-    std::erase_if(motions_, [&](const auto& m) { return m.id == dot.name; });
-    DotMotion motion;
-    motion.id = dot.name;
-    motion.leaving = removed;
-    motion.dot = dot;
-    motion.colourIndex = morphColourSlot(dot.colourSlot, (int)at);
-    motions_.push_back(std::move(motion));
+    for (size_t n = at; n < at + extra; ++n) {
+        const auto& dot = larger[n];
+        std::erase_if(motions_, [&](const auto& m) { return m.id == dot.name; });
+        DotMotion motion;
+        motion.id = dot.name;
+        motion.leaving = !added;
+        motion.dot = dot;
+        motion.colourIndex = morphColourSlot(dot.colourSlot, (int)n);
+        motions_.push_back(std::move(motion));
+    }
 
     motionLastMs_ = 0.0;
     motionDriver_.start(

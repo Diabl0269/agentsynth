@@ -1,6 +1,7 @@
 // ShapeMapController.cpp -- map gestures as undoable shape-list edits.
 #include "ShapeMapController.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
@@ -8,6 +9,9 @@ namespace synth::ui {
 namespace {
 constexpr float kDuplicateOffset = 0.07f;
 constexpr int kNameLimit = 64;
+// Top left, top right, bottom left, bottom right: the order the first four shapes take.
+constexpr float kCorners[][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+constexpr int kNumCorners = 4;
 
 float clamp01(float v) { return juce::jlimit(0.0f, 1.0f, v); }
 
@@ -54,7 +58,10 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
         else
             adapter_.endEdit();
     };
-    map_.onCursorMoved = [this](float x, float y) { adapter_.setCursor({x, y}); };
+    map_.onCursorMoved = [this](float x, float y) {
+        staleReading_.reset();
+        adapter_.setCursor({x, y});
+    };
     map_.onDotMoved = [this](int index, float x, float y) {
         auto shapes = adapter_.getShapes();
         if (index < 0 || index >= (int)shapes.size())
@@ -98,12 +105,16 @@ bool ShapeMapController::restoreSince(RestoreWatch& watch) const {
 }
 
 void ShapeMapController::refresh() {
+    pushDots(restoreSince(shapesWatch_));
+    syncCursor();
+}
+
+void ShapeMapController::pushDots(bool glide) {
     std::vector<MorphMap::Dot> dots;
     for (const auto& shape : adapter_.getShapes())
         dots.push_back({shape.name, positionOf(shape, 0), positionOf(shape, 1), shape.colour, shape.colourIndex});
-    map_.setDots(std::move(dots), restoreSince(shapesWatch_));
+    map_.setDots(std::move(dots), glide);
     map_.setCursorVisible(adapter_.hasCursor());
-    syncCursor();
 }
 
 namespace {
@@ -112,12 +123,18 @@ bool cursorDiffers(juce::Point<float> a, juce::Point<float> b) {
 }
 } // namespace
 
+bool ShapeMapController::isStale(juce::Point<float> reading, bool restored) {
+    if (staleReading_.has_value() && (restored || cursorDiffers(*staleReading_, reading)))
+        staleReading_.reset();
+    return staleReading_.has_value();
+}
+
 bool ShapeMapController::syncCursor() {
     if (!adapter_.hasCursor())
         return false;
     const auto cursor = adapter_.getCursor();
     const bool restored = restoreSince(cursorWatch_);
-    if (!cursorDiffers(map_.getCursor(), cursor))
+    if (isStale(cursor, restored) || !cursorDiffers(map_.getCursor(), cursor))
         return false;
     map_.setCursor(cursor.x, cursor.y, restored);
     return true;
@@ -138,8 +155,9 @@ bool ShapeMapController::followFrame() {
     bool moved = false;
     if (adapter_.hasCursor()) {
         const auto cursor = adapter_.getCursor();
-        if (cursorDiffers(map_.getCursor(), cursor)) {
-            if (restoreSince(cursorWatch_))
+        const bool restored = restoreSince(cursorWatch_);
+        if (!isStale(cursor, restored) && cursorDiffers(map_.getCursor(), cursor)) {
+            if (restored)
                 map_.setCursor(cursor.x, cursor.y, true);
             else
                 map_.followCursor(cursor.x, cursor.y);
@@ -254,6 +272,41 @@ int ShapeMapController::insertShapeAfter(int index) {
     const auto& to = shapes[(size_t)index + 1];
     return addShapeAtIndex((positionOf(from, 0) + positionOf(to, 0)) * 0.5f,
                            (positionOf(from, 1) + positionOf(to, 1)) * 0.5f, index + 1);
+}
+
+/** The cursor gesture brackets the whole graph, so the shapes and the Morph X / Y knobs undo together. The map is
+    told to glide before the owner hears of the change: a second push of the same dots leaves the glide running. */
+void ShapeMapController::fourCorners() {
+    auto shapes = adapter_.getShapes();
+    keepColourSlots(shapes);
+    const auto readingBefore = adapter_.getCursor();
+    for (const auto& fill : adapter_.getCornerFills()) {
+        if ((int)shapes.size() >= juce::jmin(kNumCorners, adapter_.getMaxShapes()))
+            break;
+        const bool used = std::any_of(shapes.begin(), shapes.end(),
+                                      [&fill](const ShapeItem& shape) { return shape.curve == fill.curve; });
+        if (used)
+            continue;
+        ShapeItem item;
+        item.curve = fill.curve;
+        item.name = uniqueName(shapes, fill.name);
+        insertWithFreshSlot(shapes, (int)shapes.size(), std::move(item));
+    }
+    for (int i = 0; i < juce::jmin(kNumCorners, (int)shapes.size()); ++i)
+        setPosition(shapes[(size_t)i], kCorners[i][0], kCorners[i][1]);
+
+    adapter_.beginCursorGesture();
+    adapter_.setShapes(shapes);
+    adapter_.setCursor({0.5f, 0.5f});
+    adapter_.endCursorGesture();
+    // The modulated reading is a block behind the knobs: until it changes, it must not pull the ring back.
+    staleReading_ = readingBefore;
+
+    pushDots(true);
+    if (adapter_.hasCursor())
+        map_.setCursor(0.5f, 0.5f, true);
+    if (onChanged)
+        onChanged();
 }
 
 /** At least one shape always stays. */

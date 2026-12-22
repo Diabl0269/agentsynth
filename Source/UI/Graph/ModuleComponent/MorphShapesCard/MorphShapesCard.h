@@ -122,6 +122,8 @@ public:
     ShapeWindowMap& getMap() noexcept { return map_; }
     juce::TextButton& getEditButton() noexcept { return editButton_; }
     juce::TextButton& getPickButton() noexcept { return pickButton_; }
+    /** Puts four shapes in the map's corners (see ShapeMapController::fourCorners) and shows the map. */
+    void fourCorners();
     /** Opens the shape picker beside the Pick shape button (what a press of the button does). */
     void openPicker();
     /** Applies a library shape picked from the picker: the target shape takes its curve, as one undo step. */
@@ -138,6 +140,8 @@ private:
     void dropOnMap(const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at);
     void openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> screenArea);
     void extendMapMenu(juce::PopupMenu& menu);
+    void addFourCornersItem(juce::PopupMenu& menu);
+    void openEditButtonMenu(bool fromKeyboard);
     int mapFullHeight(bool settling) const;
     void pushStripModulation();
     // MorphShapesCardCurve.cpp

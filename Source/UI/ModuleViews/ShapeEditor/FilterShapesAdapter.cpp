@@ -1,6 +1,7 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "PitchGrid.h"
 #include <cmath>
 
@@ -102,6 +103,13 @@ std::vector<ShapeStartFrom> FilterShapesAdapter::getStartFrom() const {
         const auto preset = static_cast<CustomFilterShapes::Preset>(i);
         out.push_back({CustomFilterShapes::presetName(preset), CustomFilterShapes::presetCurve(preset)});
     }
+    return out;
+}
+
+std::vector<ShapeStartFrom> FilterShapesAdapter::getCornerFills() const {
+    std::vector<ShapeStartFrom> out;
+    for (const auto& shape : synth::shapes::ShapeLibrary::factoryShapes(synth::shapes::ShapeKind::Filter))
+        out.push_back({shape.name, shape.curve});
     return out;
 }
 

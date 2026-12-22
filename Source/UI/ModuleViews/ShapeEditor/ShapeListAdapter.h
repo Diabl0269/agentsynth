@@ -112,6 +112,8 @@ public:
      *  morph cursor, Shift, Depth, Cutoff and Resonance applied: the same curve as the card's Show response. */
     virtual std::vector<float> responseDb() const { return {}; }
     virtual std::vector<ShapeStartFrom> getStartFrom() const { return {}; }
+    /** The built-in shapes Four corners fills an empty corner with, most wanted first. */
+    virtual std::vector<ShapeStartFrom> getCornerFills() const { return {}; }
     virtual ShapeDrawRange getDrawRange() const { return {}; }
     virtual juce::String getWindowTitle() const = 0;
 

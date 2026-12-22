@@ -1,0 +1,50 @@
+# Four corners: the morph map's one-step setup. The shapes glide to the corners, empty corners get a built-in shape and
+# the ring moves to the middle.
+#
+# What a user does: opens a project with a Custom LFO of three shapes, right-clicks empty map space and picks Four
+# corners, undoes it once, then does it again from the keyboard (Shift+F10 on the focused ring). Last, on an LFO whose
+# Custom shape has one shape and so no map yet, right-clicks Edit shapes and picks Four corners.
+record: true
+save_project: fro1290 four corners
+steps:
+  - look: {motion: full}
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}                                        # zoom out so the whole card and its map are in the window
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - remember: {id: morphDot0, field: bounds, as: dotStart}
+  - remember: {id: morphCursor, field: bounds, as: ringStart}
+  - click: {id: morphMap, button: right, x: 60, y: 150}
+  - wait: {settleMs: 500}
+  - key: {keys: down}                                           # Four corners is the first item
+  - glide: {name: corners, frames: 16, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: morphDot3, showing: true}
+  - expect: {id: morphDot0, bounds: {differsFrom: dotStart}}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - mark: {check: 1, name: corners}
+  - screenshot: {id: "card:LFO 1", name: four-corners-obsidian}
+  - look: {theme: daylight}
+  - screenshot: {id: "card:LFO 1", name: four-corners-daylight}
+  - look: {theme: neon}
+  - screenshot: {id: "card:LFO 1", name: four-corners-neon}
+  - look: {theme: warm}
+  - screenshot: {id: "card:LFO 1", name: four-corners-warm}
+  - look: {theme: obsidian}
+  - glide: {name: undo, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - expect: {id: morphDot0, bounds: {remembered: dotStart}}
+  - expect: {id: morphCursor, bounds: {remembered: ringStart}}
+  - mark: {check: 2, name: undo}
+  - click: {id: morphCursor}
+  - expect: {id: morphCursor, hasFocus: true, within_ms: 2000}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 500}
+  - screenshot: {id: menu, name: keyboard-menu}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: morphDot3, showing: true}
+  - expect: {id: morphCursor, hasFocus: true, within_ms: 2000}
+  - mark: {check: 3, name: keyboard}

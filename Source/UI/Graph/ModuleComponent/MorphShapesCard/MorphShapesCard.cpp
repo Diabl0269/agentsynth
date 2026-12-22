@@ -5,6 +5,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
@@ -26,6 +27,39 @@ constexpr int kCurveHeight = 110;
 constexpr int kPickButtonWidth = 84; // "Pick shape", beside Edit shapes
 constexpr int kPickButtonGap = 4;
 
+/** The Edit shapes button: a right-click or the context-menu key opens its menu instead of the editor. */
+class EditShapesButton
+    : public CardEditorKeyButton<juce::TextButton>
+    , public KeyboardContextMenuProvider {
+public:
+    using CardEditorKeyButton<juce::TextButton>::CardEditorKeyButton;
+    std::function<void(bool fromKeyboard)> onMenu;
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        menuPress_ = e.mods.isPopupMenu();
+        if (!menuPress_)
+            CardEditorKeyButton<juce::TextButton>::mouseDown(e);
+        else if (onMenu)
+            onMenu(false);
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (!menuPress_)
+            CardEditorKeyButton<juce::TextButton>::mouseDrag(e);
+    }
+    void mouseUp(const juce::MouseEvent& e) override {
+        if (!menuPress_)
+            CardEditorKeyButton<juce::TextButton>::mouseUp(e);
+    }
+    bool showContextMenuForKeyboardFocus() override {
+        if (onMenu)
+            onMenu(true);
+        return onMenu != nullptr;
+    }
+
+private:
+    bool menuPress_ = false;
+};
+
 int blockHeight(const synth::CardBlockFade& block, bool settling, int full) {
     return block.isAttached() ? block.height(full, settling) : full;
 }
@@ -38,7 +72,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , adapter_(std::move(adapter))
     , morphXChannel_(morphXChannel)
     , morphYChannel_(morphYChannel)
-    , editButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Edit shapes"))
+    , editButtonOwned_(std::make_unique<EditShapesButton>("Edit shapes"))
     , editButton_(*editButtonOwned_) {
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
@@ -72,6 +106,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     editButton_.setTitle("Edit shapes");
     setButtonTooltip(editButton_, "Open the shape editor window");
     editButton_.onClick = [this] { openEditor(targetShapeIndex()); };
+    static_cast<EditShapesButton&>(editButton_).onMenu = [this](bool fromKeyboard) {
+        openEditButtonMenu(fromKeyboard);
+    };
     pickButton_.setTitle(actiontext::kPickShape);
     setButtonTooltip(pickButton_, actiontext::kPickShapeTip);
     pickButton_.onClick = [this] { openPicker(); };
@@ -414,6 +451,7 @@ void MorphShapesCard::extendMapMenu(juce::PopupMenu& menu) {
     const bool square = isSquareMap();
     const bool appSquare = appSquareDefault();
     const bool following = !module_.getCardViewState().squareMap.has_value();
+    addFourCornersItem(menu);
     menu.addItem(kSquareThisText, true, square, [this, alive, square] {
         if (alive != nullptr)
             setSquareMap(!square);
@@ -423,6 +461,32 @@ void MorphShapesCard::extendMapMenu(juce::PopupMenu& menu) {
         if (alive != nullptr)
             setSquareMapForAll(!allOn);
     });
+}
+
+void MorphShapesCard::addFourCornersItem(juce::PopupMenu& menu) {
+    juce::Component::SafePointer<juce::Component> alive(host_.card);
+    menu.addItem(ShapeMapController::kFourCornersText, [this, alive] {
+        if (alive != nullptr)
+            fourCorners();
+    });
+}
+
+void MorphShapesCard::openEditButtonMenu(bool fromKeyboard) {
+    juce::PopupMenu menu;
+    addFourCornersItem(menu);
+    if (fromKeyboard && host_.showMenuAt)
+        host_.showMenuAt(menu, editButton_.getScreenBounds());
+    else if (host_.showMenu)
+        host_.showMenu(menu);
+}
+
+/** The map is turned on only when the user had hidden it: with four shapes it shows by itself. */
+void MorphShapesCard::fourCorners() {
+    if (module_.getCardViewState().showMorphMap == false)
+        host_.rememberView([](synth::CardViewState& state) { state.showMorphMap = true; });
+    controller_->fourCorners();
+    if (host_.card != nullptr)
+        host_.card->repaint();
 }
 
 /** The map's full height now: the default plus the square's extra, which fades in with the choice. */

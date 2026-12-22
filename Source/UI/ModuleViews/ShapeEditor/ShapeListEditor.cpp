@@ -199,6 +199,13 @@ ShapeListEditor::ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int 
     };
     map_.setEditItemShown(false); // a press already selected the dot; there is no separate edit step here
     map_.showMenu = [this](juce::PopupMenu& menu, juce::Rectangle<int> area) { showMenuNow(menu, area); };
+    map_.extendMenu = [this](juce::PopupMenu& menu) {
+        juce::Component::SafePointer<ShapeListEditor> safe(this);
+        menu.addItem(ShapeMapController::kFourCornersText, [safe] {
+            if (safe != nullptr)
+                safe->controller_.fourCorners();
+        });
+    };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) {
         if (onStripMenu)
             onStripMenu(axis, area);

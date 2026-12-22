@@ -590,6 +590,14 @@ bigger one) and, held, glides it on (`MorphMapGlide`, the timeline cursor glide'
 second; two arrows are diagonal; one gesture for the whole hold; a refresh keeps the existing `Stop`s so the focused one
 survives), Return opens a dot's menu (Edit first), Delete removes it and focuses the next dot, F2 renames it, Shift+F10 opens its menu (a slider's too), Escape returns to the map.
 A press on a dot, the cursor or a slider (and a key step on any of them) shows a value readout beside the map (`MorphMapDragReadout.cpp`): the bare number ("0.42") for a slider, "X: 0.40, Y: 0.62" for the cursor and a dot, two decimals like the XY pad. It never covers the map: it is a `PointerChip` (a click-through child of the top-level component, so the map does not clip it) placed below the map under the X thumb, left of it level with the Y thumb, right of it level with a dot or the cursor, and on the opposite or another side when the window has no room or another control is there. It fades 160 ms in and 110 ms out, stays while the button is held, and after a key step lingers 1.2 s; hover tips are held off meanwhile. Test mode reports `dragReadout`, `dragReadoutAlpha`, `dragReadoutOverMap` and `topDot` (the dot painted on top) on `morphMapState`. Tests: `MorphMapNamesTests.cpp` (guard `TheReadoutNeverCoversTheMapAndStaysInTheWindow`), `scenarios/morph-map-drag-readout.yaml`.
+**Four corners** (`ShapeMapController::fourCorners`) is the map's one-step setup, on the right-click menu of a dot or of
+empty space, on the Edit shapes button's menu (right-click or Shift+F10; a map only shows from two shapes up) and on
+Shift+F10 from the focused map or cursor, with focus staying on the map. The first four shapes take top left, top right,
+bottom left and bottom right in list order, empty corners get a built-in shape not already used (LFO: soft sine,
+triangle, ramp up, square; Filter: the factory shapes), further shapes stay where they are and the cursor goes to the
+middle. It is one undo step (the cursor gesture brackets the whole graph) and turns a hidden map on. Dots and cursor
+glide there, new dots grow in, and the cursor ignores the modulated reading until audio has caught up.
+
 Overlapping dots stack by what was touched last (press, drag, key step, Tab or screen-reader focus, a pick by the
 owner): that dot is painted on top, and a press takes the topmost dot drawn under the pointer, else the nearest
 (`getStackOrder`, `dotAt`). Untouched dots keep list order; a rename keeps its level. Each map (card, shape window)

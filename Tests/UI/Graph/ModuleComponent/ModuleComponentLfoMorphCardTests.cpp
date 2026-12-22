@@ -17,11 +17,13 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <set>
 
 using namespace synth::ui;
 using namespace synth::ui::test;
@@ -825,4 +827,164 @@ TEST_F(ModuleComponentTest, LfoCustomPillSitsUnderEditShapesAndTheKnobsStayWithT
         EXPECT_TRUE(rig.widget("morphX")->isVisible());
         EXPECT_EQ(rig.bounds("morphX"), x);
     }
+}
+
+// Four corners: the morph map's one-step setup, from the card.
+
+namespace {
+
+const std::vector<float> kCorners[] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+
+/** Gives each shape its own curve, so no two shapes and no built-in match. */
+void distinctShapes(LfoCardRig& rig) {
+    auto list = rig.lfo->getCustomShapes();
+    for (size_t i = 0; i < list.shapes.size(); ++i) {
+        list.shapes[i].curve.points = {{0.0f, 0.05f * (float)i, 0.0f}, {0.5f, 0.9f, 0.0f}, {1.0f, 0.2f, 0.0f}};
+        list.shapes[i].curve.sanitise();
+    }
+    rig.lfo->setCustomShapes(list);
+}
+
+float morphParam(LfoCardRig& rig, const char* id) {
+    return dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.lfo, id))->get();
+}
+
+/** Runs the menu's "Four corners" item; false when it has none. */
+bool runFourCorners(juce::PopupMenu& menu) {
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "Four corners" && it.getItem().action != nullptr) {
+            it.getItem().action();
+            return true;
+        }
+    return false;
+}
+
+} // namespace
+
+TEST_F(ModuleComponentTest, FourCornersPlacesFourShapesFromAnyCount) {
+    for (const int count : {1, 3, 4, 6}) {
+        LfoCardRig rig(count);
+        distinctShapes(rig);
+        const auto start = rig.lfo->getCustomShapes().shapes;
+        rig.morph().fourCorners();
+        const auto shapes = rig.lfo->getCustomShapes().shapes;
+        ASSERT_EQ((int)shapes.size(), juce::jmax(4, count)) << count;
+        for (int i = 0; i < 4; ++i)
+            EXPECT_EQ(shapes[(size_t)i].position, kCorners[i]) << count << " shapes, corner " << i;
+        for (int i = 0; i < count; ++i) {
+            EXPECT_EQ(shapes[(size_t)i].name, "s" + juce::String(i));
+            if (i >= 4) {
+                EXPECT_EQ(shapes[(size_t)i].position, start[(size_t)i].position);
+            }
+        }
+        std::set<juce::String> names;
+        for (const auto& shape : shapes)
+            names.insert(shape.name);
+        EXPECT_EQ(names.size(), shapes.size());
+        EXPECT_FLOAT_EQ(morphParam(rig, "morphX"), 0.5f);
+        EXPECT_FLOAT_EQ(morphParam(rig, "morphY"), 0.5f);
+        EXPECT_TRUE(rig.morph().getMap().isVisible()) << count;
+    }
+}
+
+TEST_F(ModuleComponentTest, FourCornersFillsWithPlainShapesNotAlreadyUsed) {
+    LfoCardRig rig(1);
+    auto list = rig.lfo->getCustomShapes();
+    list.shapes[0].curve = synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle);
+    rig.lfo->setCustomShapes(list);
+    rig.morph().fourCorners();
+    const auto shapes = rig.lfo->getCustomShapes().shapes;
+    ASSERT_EQ(shapes.size(), 4u);
+    EXPECT_EQ(shapes[1].name, "Soft Sine");
+    EXPECT_EQ(shapes[2].name, "Ramp Up");
+    EXPECT_EQ(shapes[3].name, "Square");
+}
+
+TEST_F(ModuleComponentTest, FourCornersCornerGivesThatShapeAlone) {
+    LfoCardRig rig(3);
+    distinctShapes(rig);
+    rig.morph().fourCorners();
+    const auto shapes = rig.lfo->getCustomShapes();
+    for (int corner = 0; corner < 4; ++corner) {
+        const auto blend = synth::LfoShapeBlender::blendedTable(shapes, kCorners[corner][0], kCorners[corner][1]);
+        synth::LfoCustomShapes alone;
+        alone.shapes = {shapes.shapes[(size_t)corner]};
+        const auto only = synth::LfoShapeBlender::blendedTable(alone, 0.5f, 0.5f);
+        for (size_t i = 0; i < blend.size(); ++i)
+            ASSERT_NEAR(blend[i], only[i], 0.001f) << corner << " at " << i;
+    }
+}
+
+TEST_F(ModuleComponentTest, FourCornersIsOneUndoStepForShapesPlacesAndCursor) {
+    LfoCardRig rig(1);
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.lfo, "morphX")) = 0.2f;
+    const auto before = rig.lfo->getCustomShapes();
+    const int serial = rig.undo.getEditSerial();
+    rig.morph().fourCorners();
+    EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
+    rig.undo.undo();
+    EXPECT_TRUE(rig.lfo->getCustomShapes() == before);
+    EXPECT_NEAR(morphParam(rig, "morphX"), 0.2f, 1.0e-4f);
+    EXPECT_NEAR(morphParam(rig, "morphY"), 0.5f, 1.0e-4f);
+}
+
+TEST_F(ModuleComponentTest, FourCornersTurnsAHiddenMapOn) {
+    LfoCardRig rig(2);
+    rig.morph().getToggle().setToggleState(false, juce::sendNotificationSync);
+    rig.morph().fourCorners();
+    EXPECT_TRUE(rig.morph().getMap().isVisible());
+}
+
+TEST_F(ModuleComponentTest, FourCornersFromTheUntouchedShapeAddsNoTwin) {
+    LfoCardRig rig(1);
+    rig.lfo->setCustomShapes(synth::LfoCustomShapes{});
+    rig.morph().fourCorners();
+    const auto shapes = rig.lfo->getCustomShapes().shapes;
+    ASSERT_EQ(shapes.size(), 4u);
+    for (size_t a = 0; a < shapes.size(); ++a)
+        for (size_t b = a + 1; b < shapes.size(); ++b)
+            EXPECT_FALSE(shapes[a].curve == shapes[b].curve) << a << " and " << b;
+}
+
+TEST_F(ModuleComponentTest, FourCornersRingStaysInTheMiddleWhileTheReadingIsStale) {
+    LfoCardRig rig(3);
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.lfo, "morphX")) = 0.2f;
+    rig.card->timerCallback();
+    rig.morph().fourCorners();
+    EXPECT_FLOAT_EQ(rig.morph().getMap().getCursor().x, 0.5f);
+    rig.card->timerCallback();
+    EXPECT_FLOAT_EQ(rig.morph().getMap().getCursor().x, 0.5f);
+    rig.undo.undo();
+    rig.card->timerCallback();
+    EXPECT_NEAR(rig.morph().getMap().getCursor().x, 0.2f, 1.0e-3f);
+}
+
+TEST_F(ModuleComponentTest, FourCornersRightClickOnEditShapesOpensItsMenuNotTheEditor) {
+    LfoCardRig rig(1);
+    bool opened = false, offered = false;
+    test_hooks::shapeEditorWindowHookForTest() = [&opened](std::unique_ptr<ShapeListEditor>) { opened = true; };
+    rig.card->setShowContextMenuHookForTest([&offered](juce::PopupMenu& menu) { offered = runFourCorners(menu); });
+    auto& button = rig.morph().getEditButton();
+    const auto press = makeCurveMouseEvent(button, button.getLocalBounds().getCentre().toFloat(),
+                                           juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), false,
+                                           button.getLocalBounds().getCentre().toFloat());
+    static_cast<juce::Component&>(button).mouseDown(press);
+    static_cast<juce::Component&>(button).mouseUp(press);
+    test_hooks::shapeEditorWindowHookForTest() = nullptr;
+    EXPECT_TRUE(offered);
+    EXPECT_FALSE(opened);
+    EXPECT_EQ(rig.lfo->getCustomShapes().shapes.size(), 4u);
+}
+
+TEST_F(ModuleComponentTest, FourCornersIsInTheEditShapesKeyboardMenu) {
+    LfoCardRig rig(1);
+    juce::StringArray items;
+    rig.card->setShowContextMenuHookForTest([&items](juce::PopupMenu& menu) {
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+            items.add(it.getItem().text);
+    });
+    auto* provider = dynamic_cast<KeyboardContextMenuProvider*>(&rig.morph().getEditButton());
+    ASSERT_NE(provider, nullptr);
+    EXPECT_TRUE(provider->showContextMenuForKeyboardFocus());
+    EXPECT_TRUE(items.contains("Four corners"));
 }

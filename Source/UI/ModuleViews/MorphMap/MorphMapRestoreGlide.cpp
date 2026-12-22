@@ -25,25 +25,35 @@ juce::Colour MorphMap::getDrawnDotColour(int index) const {
 
 juce::Point<float> MorphMap::getDrawnCursor() const { return moveTween_.drawnAt(kCursorKey, cursor_); }
 
-/** Same count and a dot at a new place: the glide. Any other change (a count change, a first fill) drops the
-    running glides and lands at once. */
+/** An undo, redo or Four corners glides the dots both lists share (same count, or one list the start of the other).
+    Any other change (a first fill, a different list) drops the running glides and lands at once; a push that changes
+    nothing leaves them running. */
 void MorphMap::startMoveGlide(const std::vector<Dot>& before, bool glideMoved) {
-    if (!glideMoved || before.size() != dots_.size() || before.empty()) {
-        for (int i = 0; i < (int)std::max(before.size(), dots_.size()); ++i)
-            moveTween_.erase(i);
-        for (int i = 0; i < (int)std::max(before.size(), dots_.size()); ++i)
-            colourTween_.erase(i);
+    const auto same = [](const Dot& a, const Dot& b) {
+        return a.name == b.name && a.x == b.x && a.y == b.y && a.colour == b.colour && a.colourSlot == b.colourSlot;
+    };
+    if (before.size() == dots_.size() && std::equal(before.begin(), before.end(), dots_.begin(), same))
         return;
+    const int shared = (int)std::min(before.size(), dots_.size());
+    bool glide = glideMoved && !before.empty();
+    if (before.size() != dots_.size())
+        for (int i = 0; glide && i < shared; ++i)
+            glide = before[(size_t)i].name == dots_[(size_t)i].name;
+    for (int i = glide ? shared : 0; i < (int)std::max(before.size(), dots_.size()); ++i) {
+        moveTween_.erase(i);
+        colourTween_.erase(i);
     }
+    if (!glide)
+        return;
     moveTween_.forceAnimateForTest(animatesOffScreenForTest());
     colourTween_.forceAnimateForTest(animatesOffScreenForTest());
-    for (int i = 0; i < (int)dots_.size(); ++i) {
+    for (int i = 0; i < shared; ++i) {
         const auto was = TweenColour::from(resolvedDotColour(before[(size_t)i], i));
         const auto now = TweenColour::from(resolvedDotColour(dots_[(size_t)i], i));
         if (was != now)
             colourTween_.retarget(i, colourTween_.drawnAt(i, was), now);
     }
-    for (int i = 0; i < (int)dots_.size(); ++i) {
+    for (int i = 0; i < shared; ++i) {
         const auto& was = before[(size_t)i];
         const auto& now = dots_[(size_t)i];
         if (was.x == now.x && was.y == now.y)

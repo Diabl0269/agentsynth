@@ -271,8 +271,8 @@ public:
     /** Opens the colour picker for dot `index` beside it. False when there is no such dot or no owner to record it. */
     bool showDotColour(int index);
     void showStripMenu(Axis axis);
-    /** The menu of empty plot space (`extendMenu`'s items), opened at the pointer. */
-    void showBackgroundMenu();
+    /** The menu of empty plot space (`extendMenu`'s items), at the pointer, or at the cursor `fromKeyboard`. */
+    void showBackgroundMenu(bool fromKeyboard = false);
 
     // ---------- Component ----------
     void paint(juce::Graphics& g) override;

@@ -604,6 +604,8 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   `beginEdit` / `setShapes` / `endEdit`, so it is one undo step, the sound and the Edit shapes window follow, and
   double-clicking empty space opens the window. **With the cursor selected and between dots it shows the blend the cursor hears and is read-only**
   (no pointer or keyboard editing; its screen-reader name says so). The LFO card keeps its own in-card editor (`ModuleComponentLfoCard.cpp`).
+- **Four corners.** The map's and Edit shapes' menus lay four shapes into the corners in one step
+  ([visualizers](../layout/visualizers.md#morphmap)).
 - **Morph X / Y knobs own the cables.** The knobs show in Custom whether or not the map does; the map's sliders move
   the same parameters but never stand in for them. A cable for Morph X or Y lands on the knob's ring, its mod dot and
   every modulation gesture (amount drag, dot, cable pickup) are the knob's, and a drop on a slider lands nowhere.

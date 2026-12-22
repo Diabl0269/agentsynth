@@ -4,9 +4,12 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/AttenuverterModule.h"
+#include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/ModuleViews/MorphMap/MorphMap.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
@@ -43,6 +46,42 @@ struct LfoWindowRig {
 };
 
 void click(juce::Button& button) { button.onClick(); }
+
+const std::vector<float> kCorners[] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
+
+/** Runs the menu's "Four corners" item; false when it has none. */
+bool runFourCorners(juce::PopupMenu& menu) {
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == "Four corners" && it.getItem().action != nullptr) {
+            it.getItem().action();
+            return true;
+        }
+    return false;
+}
+
+/** Opens the card's shape window, picks Four corners from its map menu and ticks once. */
+void expectWindowFourCorners(ModuleComponent& card) {
+    std::unique_ptr<ShapeListEditor> window;
+    test_hooks::shapeEditorWindowHookForTest() = [&window](std::unique_ptr<ShapeListEditor> e) {
+        window = std::move(e);
+    };
+    card.getMorphCard()->getEditButton().onClick();
+    test_hooks::shapeEditorWindowHookForTest() = nullptr;
+    ASSERT_NE(window, nullptr);
+    ASSERT_TRUE(window->getMap().extendMenu != nullptr);
+    juce::PopupMenu menu;
+    window->getMap().extendMenu(menu);
+    ASSERT_TRUE(runFourCorners(menu));
+    EXPECT_EQ(window->getMap().getDots().size(), 4u);
+    EXPECT_FLOAT_EQ(window->getMap().getCursor().x, 0.5f);
+}
+
+std::vector<MorphMap::Dot> dots(std::initializer_list<std::pair<const char*, float>> list) {
+    std::vector<MorphMap::Dot> out;
+    for (const auto& [name, x] : list)
+        out.push_back({name, x, x, {}, -1});
+    return out;
+}
 
 } // namespace
 
@@ -130,4 +169,61 @@ TEST_F(ModuleComponentTest, ACopiedBlendKeepsOnlyThePointsItNeeds) {
     EXPECT_LT(item.curve.points.size(), (size_t)synth::LfoCustomWave::kMaxPoints);
     for (int i = 0; i <= 100; ++i)
         EXPECT_NEAR(item.curve.evaluate((float)i / 100.0f), list.shapes[0].curve.evaluate((float)i / 100.0f), 0.03f);
+}
+
+TEST_F(ModuleComponentTest, FourCornersWorksInTheLfoShapeWindow) {
+    LfoWindowRig rig;
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(rig.lfo, "shape")) = LFOModule::kCustomShapeIndex;
+    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.lfo, "morphX")) = 0.2f;
+    rig.card->timerCallback();
+    expectWindowFourCorners(*rig.card);
+    EXPECT_EQ(rig.lfo->getCustomShapes().shapes.size(), 4u);
+}
+
+TEST_F(ModuleComponentTest, FourCornersWorksOnTheFilterCardAndItsShapeWindow) {
+    for (const bool throughWindow : {false, true}) {
+        AudioEngine engine;
+        auto* filter = new FilterModule();
+        auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(filter));
+        GraphEditor editor{engine};
+        AppUndoManager undo;
+        auto shapes = synth::CustomFilterShapes::defaultShapes();
+        shapes.shapes.resize(1);
+        filter->setCustomShapes(shapes);
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter, "filterType")) =
+            FilterModule::kCustomTypeIndex;
+        ModuleComponent card(filter, node->nodeID, editor, &undo);
+        if (throughWindow)
+            expectWindowFourCorners(card);
+        else
+            card.getMorphCard()->fourCorners();
+        const auto after = filter->getCustomShapes().shapes;
+        ASSERT_EQ(after.size(), 4u) << throughWindow;
+        for (size_t i = 0; i < 4; ++i)
+            EXPECT_EQ(after[i].position, kCorners[i]) << throughWindow << " corner " << i;
+    }
+}
+
+TEST_F(ModuleComponentTest, FourCornersDotsGlideAndNewOnesGrowAndUndoGoesBack) {
+    MorphMap::setAnimateOffScreenForTest(true);
+    MorphMap map;
+    map.setBounds(0, 0, 300, 200);
+    map.setDots(dots({{"a", 0.5f}}));
+    const auto four = dots({{"a", 0.0f}, {"b", 1.0f}, {"c", 0.0f}, {"d", 1.0f}});
+    map.setDots(four, true);
+    EXPECT_TRUE(map.isMoveGliding());
+    EXPECT_TRUE(map.isMoving()) << "the three new dots grow in";
+    map.setDots(four, false);
+    EXPECT_TRUE(map.isMoveGliding()) << "the same dots again leave the glide running";
+    EXPECT_FLOAT_EQ(map.getDrawnDot(0).x, 0.5f);
+
+    map.stepMoveGlideForTest(1000.0);
+    map.stepMotionForTest(1000.0);
+    map.setDots(dots({{"a", 0.5f}}), true);
+    EXPECT_TRUE(map.isMoveGliding());
+    EXPECT_EQ(map.getNumLeavingDots(), 3);
+
+    map.setDots(dots({{"x", 0.1f}, {"y", 0.9f}}), true);
+    EXPECT_FALSE(map.isMoveGliding()) << "a different list lands at once";
+    MorphMap::setAnimateOffScreenForTest(false);
 }
