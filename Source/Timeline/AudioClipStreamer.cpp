@@ -374,6 +374,37 @@ int AudioClipStreamer::readFrames(const StreamHandle* handle, std::int64_t sourc
     return copyFromWindow(*handle, sourceFrame, left, right, numFrames).copied;
 }
 
+void AudioClipStreamer::setLoopReturnFrame(const StreamHandle* handle, std::int64_t sourceFrame) const noexcept {
+    if (handle != nullptr)
+        handle->loopReturnFrame.store(sourceFrame, std::memory_order_release);
+}
+
+// All of the request or nothing: a request the head holds only part of is left to the ring.
+bool AudioClipStreamer::copyFromLoopHead(const StreamHandle& handle, std::int64_t sourceFrame, float* left,
+                                         float* right, int numFrames) const noexcept {
+    const float* head = handle.headData.load(std::memory_order_acquire);
+    const std::int64_t start = handle.headStartFrame.load(std::memory_order_acquire);
+    if (head == nullptr || start < 0 || sourceFrame < start)
+        return false;
+
+    const std::int64_t end = handle.headEndFrame.load(std::memory_order_acquire);
+    const std::int64_t fileEnd = handle.playbackLengthFrames.load(std::memory_order_acquire);
+    const std::int64_t hi = std::min(sourceFrame + (std::int64_t)numFrames, std::min(end, fileEnd));
+    if (hi <= sourceFrame || (hi < sourceFrame + (std::int64_t)numFrames && hi < fileEnd))
+        return false;
+
+    const int count = (int)(hi - sourceFrame);
+    for (int i = 0; i < count; ++i) {
+        const std::size_t slot =
+            (std::size_t)((sourceFrame + i) & (std::int64_t)(kLoopHeadFrames - 1)) * (std::size_t)kNumChannels;
+        left[i] = head[slot];
+        right[i] = head[slot + 1];
+    }
+    zeroFrames(left + count, right + count, numFrames - count);
+    // Moved while it was copied: not served.
+    return handle.headStartFrame.load(std::memory_order_acquire) == start;
+}
+
 void AudioClipStreamer::zeroFrames(float* left, float* right, int numFrames) noexcept {
     if (left != nullptr)
         std::memset(left, 0, sizeof(float) * (std::size_t)numFrames);
@@ -399,6 +430,13 @@ AudioClipStreamer::WindowCopy AudioClipStreamer::copyFromWindow(const StreamHand
     float* ring = handle.ringData.load(std::memory_order_acquire);
     if (ring == nullptr || !handle.ready.load(std::memory_order_acquire))
         return zeroAll();
+
+    const std::int64_t ringEnd = handle.ringEndSourceFrame.load(std::memory_order_acquire);
+    const std::int64_t ringStart = handle.ringStartSourceFrame.load(std::memory_order_acquire);
+    const bool ringHoldsAll = sourceFrame >= std::max(ringStart, ringEnd - (std::int64_t)kRingFrames) &&
+                              sourceFrame + (std::int64_t)numFrames <= ringEnd;
+    if (!ringHoldsAll && copyFromLoopHead(handle, sourceFrame, left, right, numFrames))
+        return {numFrames, 0};
 
     const std::int64_t end0 = handle.ringEndSourceFrame.load(std::memory_order_acquire);
     const std::int64_t start0 = handle.ringStartSourceFrame.load(std::memory_order_acquire);
@@ -508,6 +546,7 @@ bool AudioClipStreamer::runOneSlice() {
                 // refill that follows the collapse is already at the new mapping.
                 applyRateMapping(stream);
                 prepareWarp(stream);
+                dropLoopHead(stream);
                 collapseWindow(stream, stream.handle.wantedFrame.load(std::memory_order_acquire));
             }
         forceInvalidate_.store(false, std::memory_order_release);
@@ -558,6 +597,8 @@ void AudioClipStreamer::retireStream(ClipStream& stream) {
     stream.handle.fileSampleRate.store(0.0, std::memory_order_release);
     stream.handle.playbackLengthFrames.store(0, std::memory_order_release);
     collapseWindow(stream, 0);
+    dropLoopHead(stream);
+    stream.handle.loopReturnFrame.store(-1, std::memory_order_release);
 
     // The reader is prefetch-thread-owned, so destroying it here needs no hand-off. (releaseAll()
     // is the one message-thread caller, and it stops the prefetch thread before calling this.)
@@ -645,10 +686,46 @@ void AudioClipStreamer::collapseWindow(ClipStream& stream, std::int64_t frame) {
     stream.handle.ringStartSourceFrame.store(frame, std::memory_order_release);
 }
 
+void AudioClipStreamer::dropLoopHead(ClipStream& stream) {
+    stream.headStart = -1;
+    stream.handle.headStartFrame.store(-1, std::memory_order_release);
+}
+
+// Holds the audio from the loop's return frame, a little early so a rounded position still lands inside. Filled when
+// that frame changes (the loop or the tempo moved), never per pass.
+bool AudioClipStreamer::serviceLoopHead(ClipStream& stream) {
+    constexpr std::int64_t kLeadInFrames = 64;
+    const std::int64_t target = stream.handle.loopReturnFrame.load(std::memory_order_acquire);
+    if (target < 0)
+        return false;
+
+    const std::int64_t start = std::max<std::int64_t>(0, target - kLeadInFrames);
+    const std::int64_t end = std::min<std::int64_t>(start + kLoopHeadFrames, stream.playbackLengthFrames);
+    if (start == stream.headStart || end <= start)
+        return false;
+
+    dropLoopHead(stream);
+    if (stream.headStorage == nullptr) {
+        stream.headStorage = std::make_unique<float[]>((std::size_t)kLoopHeadFrames * (std::size_t)kNumChannels);
+        stream.handle.headData.store(stream.headStorage.get(), std::memory_order_release);
+    }
+    float* dest = stream.headStorage.get();
+    for (std::int64_t from = start; from < end;) {
+        const int frames = (int)std::min<std::int64_t>(end - from, kFillChunkFrames);
+        from += stream.ratio == 1.0 ? fillDirect(stream, dest, kLoopHeadFrames - 1, from, frames)
+                                    : fillResampled(stream, dest, kLoopHeadFrames - 1, from, frames);
+    }
+    stream.headStart = start;
+    stream.handle.headEndFrame.store(end, std::memory_order_release);
+    stream.handle.headStartFrame.store(start, std::memory_order_release);
+    return true;
+}
+
 bool AudioClipStreamer::serviceStream(ClipStream& stream) {
     if (stream.reader == nullptr)
         return false;
     prepareWarp(stream);
+    const bool filledHead = serviceLoopHead(stream);
 
     std::int64_t wanted = stream.handle.wantedFrame.load(std::memory_order_acquire);
     if (wanted < 0)
@@ -661,21 +738,21 @@ bool AudioClipStreamer::serviceStream(ClipStream& stream) {
         collapseWindow(stream, wanted);
 
     if (stream.windowEnd >= stream.playbackLengthFrames)
-        return false; // the whole rest of this file is silence; nothing left to fetch
+        return filledHead; // the whole rest of this file is silence; nothing left to fetch
 
     const std::int64_t target = wanted + (std::int64_t)kPrefetchAheadFrames;
     if (stream.windowEnd >= target)
-        return false; // already a comfortable distance ahead of the playhead
+        return filledHead; // already a comfortable distance ahead of the playhead
 
     const std::int64_t roomToTarget = target - stream.windowEnd;
     const std::int64_t roomInFile = stream.playbackLengthFrames - stream.windowEnd;
     const int frames = (int)std::min<std::int64_t>(std::min(roomToTarget, roomInFile), kFillChunkFrames);
     if (frames <= 0)
-        return false;
+        return filledHead;
 
     float* ring = stream.handle.ringData.load(std::memory_order_relaxed);
     if (ring == nullptr)
-        return false;
+        return filledHead;
 
     // STEP 1 — shrink the window BEFORE overwriting a single slot, so a frame the audio thread may
     // still be reading is never clobbered while it is still advertised as valid. Because the fill
@@ -690,7 +767,8 @@ bool AudioClipStreamer::serviceStream(ClipStream& stream) {
 
     // STEP 2 — read into the de-interleaving scratch and write the ring slots. At equal rates a
     // plain copy; otherwise resampled (which may shrink the chunk to fit the scratch).
-    const int written = stream.ratio == 1.0 ? fillDirect(stream, ring, frames) : fillResampled(stream, ring, frames);
+    const int written = stream.ratio == 1.0 ? fillDirect(stream, ring, kRingFrames - 1, stream.windowEnd, frames)
+                                            : fillResampled(stream, ring, kRingFrames - 1, stream.windowEnd, frames);
 
     // STEP 3 — mark the new frames valid LAST. Release-paired with the audio thread's acquire load,
     // so seeing the new end guarantees seeing the samples behind it.
@@ -699,19 +777,18 @@ bool AudioClipStreamer::serviceStream(ClipStream& stream) {
     return true;
 }
 
-int AudioClipStreamer::fillDirect(ClipStream& stream, float* ring, int frames) {
+int AudioClipStreamer::fillDirect(ClipStream& stream, float* dest, std::int64_t mask, std::int64_t from, int frames) {
     // Both channel flags true means: a MONO file is duplicated into both channels, a file with more
     // than two channels contributes its first two, and an integer format is converted to float — all
     // of it inside juce::AudioFormatReader.
-    stream.reader->read(&fillScratch_, 0, frames, stream.windowEnd, true, true);
+    stream.reader->read(&fillScratch_, 0, frames, from, true, true);
 
     const float* sourceLeft = fillScratch_.getReadPointer(0);
     const float* sourceRight = fillScratch_.getReadPointer(1);
     for (int i = 0; i < frames; ++i) {
-        const std::size_t slot =
-            (std::size_t)((stream.windowEnd + i) & (std::int64_t)(kRingFrames - 1)) * (std::size_t)kNumChannels;
-        ring[slot] = sourceLeft[i];
-        ring[slot + 1] = sourceRight[i];
+        const std::size_t slot = (std::size_t)((from + i) & mask) * (std::size_t)kNumChannels;
+        dest[slot] = sourceLeft[i];
+        dest[slot + 1] = sourceRight[i];
     }
     return frames;
 }
@@ -719,13 +796,14 @@ int AudioClipStreamer::fillDirect(ClipStream& stream, float* ring, int frames) {
 // Resampling: an imported 44.1 kHz file plays at its true pitch and length on a 48 kHz device. The
 // ratio fileRate / engineRate is clamped to [1/kMaxRatio, kMaxRatio] (the fill scratch is sized for
 // it); outside that the file still plays, at the wrong speed. Equal rates never come here.
-int AudioClipStreamer::fillResampled(ClipStream& stream, float* ring, int frames) {
+int AudioClipStreamer::fillResampled(ClipStream& stream, float* dest, std::int64_t mask, std::int64_t from,
+                                     int frames) {
     // Playback frame n sits at file position p = n * ratio; its Hermite support is the file frames
     // floor(p) - 1 .. floor(p) + 2. For the playback frames [e, e + k) that is one contiguous file
     // span, read with ONE call (JUCE zero-fills positions before 0 and past the end, which is
     // exactly the silence the interpolator should see there).
     const double ratio = stream.ratio;
-    const std::int64_t e = stream.windowEnd;
+    const std::int64_t e = from;
     const int scratchFrames = fillScratch_.getNumSamples();
 
     const auto spanFor = [&](int k) {
@@ -747,9 +825,9 @@ int AudioClipStreamer::fillResampled(ClipStream& stream, float* ring, int frames
         const float frac = (float)(position - base);
         const int j = (int)((std::int64_t)base - start) - 1; // index of the frame before `base`
 
-        const std::size_t slot = (std::size_t)((e + i) & (std::int64_t)(kRingFrames - 1)) * (std::size_t)kNumChannels;
-        ring[slot] = hermite4(sourceLeft[j], sourceLeft[j + 1], sourceLeft[j + 2], sourceLeft[j + 3], frac);
-        ring[slot + 1] = hermite4(sourceRight[j], sourceRight[j + 1], sourceRight[j + 2], sourceRight[j + 3], frac);
+        const std::size_t slot = (std::size_t)((e + i) & mask) * (std::size_t)kNumChannels;
+        dest[slot] = hermite4(sourceLeft[j], sourceLeft[j + 1], sourceLeft[j + 2], sourceLeft[j + 3], frac);
+        dest[slot + 1] = hermite4(sourceRight[j], sourceRight[j + 1], sourceRight[j + 2], sourceRight[j + 3], frac);
     }
     return k;
 }
