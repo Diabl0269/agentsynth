@@ -5,6 +5,7 @@
 #include "../../TestWait.h"
 #include "DrumMachineGrooveFixture.h"
 #include "Modules/Envelope/NoteLength.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumIdeas.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
