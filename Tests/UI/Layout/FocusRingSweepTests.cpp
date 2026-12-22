@@ -416,7 +416,9 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     if (lit) {
         // In the middle of the band just inside the ring's stroke, at a quarter, the middle and three quarters of each
         // side, the pixel is the surface and not the accent fill. A glyph in the way hides a sample or two, never most.
-        const int depth = (int)std::floor(want + synth::ui::kFocusFillGap * 0.5f);
+        const float gap =
+            stop.getProperties()[synth::ui::kCardChipProperty] ? synth::ui::kCardChipFillGap : synth::ui::kFocusFillGap;
+        const int depth = (int)std::floor(want + gap * 0.5f);
         int hidden = 0, samples = 0;
         for (const float along : {0.25f, 0.5f, 0.75f}) {
             const int x = box.getX() + (int)((float)(box.getWidth() - 1) * along);

@@ -440,7 +440,7 @@ using namespace chipsweep;
 
 namespace {
 // A lit chip's accent fill in `image`, inside `chip`: it reaches the chip's edge while unfocused, and while focused the
-// ring is the edge and the fill steps in from it by the ring's stroke plus kFocusFillGap, the same on every side.
+// ring is the edge and the fill steps in from it by the ring's stroke plus kCardChipFillGap, the same on every side.
 void expectLitFillSteps(const juce::Image& image, juce::Rectangle<int> chip, const synth::theme::Theme& theme,
                         bool focused) {
     const float ring = synth::ui::focusRingThickness(theme);
@@ -456,9 +456,12 @@ void expectLitFillSteps(const juce::Image& image, juce::Rectangle<int> chip, con
     const int right = chip.getRight() - fill.getRight();
     const int bottom = chip.getBottom() - fill.getBottom();
     if (focused) {
-        const int step = (int)(ring + synth::ui::kFocusFillGap);
-        for (const int side : {left, top, right, bottom})
+        const int step = (int)(ring + synth::ui::kCardChipFillGap);
+        for (const int side : {left, top, right, bottom}) {
             EXPECT_GE(side, step) << "the lit fill steps in from the ring";
+            EXPECT_LE(side, (int)std::ceil(ring + synth::ui::kCardChipFillGap))
+                << "the lit fill stays large: only a thin band separates it from the ring";
+        }
         EXPECT_LE(std::abs(left - right), 1) << "the stepped fill stays centred";
         EXPECT_LE(std::abs(top - bottom), 1);
         // The ring itself is the chip's edge, in the accent.
@@ -591,6 +594,23 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                             if (focused)
                                 EXPECT_TRUE(chip.button->hasKeyboardFocus(false) ||
                                             synth::ui::showsFocusRing(*chip.button));
+                        }
+                        // Focused and lit (the last state), the glyph stays inside the stepped fill. The glyph is what
+                        // changes when the button's images are swapped for an empty one.
+                        auto* drawn = dynamic_cast<juce::DrawableButton*>(chip.button);
+                        if (state == State::KeyFocused && drawn != nullptr && drawn->getToggleState()) {
+                            juce::DrawableComposite noGlyph;
+                            drawn->setImages(&noGlyph, &noGlyph, &noGlyph, &noGlyph, &noGlyph, &noGlyph, &noGlyph,
+                                             &noGlyph);
+                            const auto bare = render(*card);
+                            const auto square = synth::ui::cardChipIn(area).toNearestInt();
+                            const auto glyph = boxOf(image, square, [&](int x, int y) {
+                                return channelDiff(image.getPixelAt(x, y), bare.getPixelAt(x, y)) > 40;
+                            });
+                            const int step = (int)(synth::ui::focusRingThickness(theme) + synth::ui::kCardChipFillGap);
+                            ASSERT_FALSE(glyph.isEmpty());
+                            EXPECT_TRUE(square.reduced(step).contains(glyph))
+                                << "the glyph overhangs the stepped fill: " << glyph.toString().toStdString();
                         }
                         ++checked;
                     }

@@ -39,9 +39,9 @@ bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme);
 // would hide the ring steps in.
 bool showsFocusFillStep(const juce::Component& comp);
 
-// How far a stepped-in fill stands in from the control's edge: the ring's stroke plus kFocusFillGap, or 0 while
-// showsFocusFillStep is false.
-float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme);
+// How far a stepped-in fill stands in from the control's edge: the ring's stroke plus `gap` (kFocusFillGap, or a
+// small control's own, kCardChipFillGap), or 0 while showsFocusFillStep is false.
+float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme, float gap = kFocusFillGap);
 
 // A fill that is the accent to the edge (a lit toggle pill, an icon toggle, a lit key) steps in from the ring: `fill`
 // limited to `ringArea` less the inset above, scaled by `amount` (0..1, how far the control has eased to its lit look),
@@ -51,7 +51,7 @@ float focusFillInset(const juce::Component& comp, const synth::theme::Theme& the
 // side only (a chip near its button's edge) trims the opposite side by as much, so the glyph on it stays centred.
 juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth::theme::Theme& theme,
                                         juce::Rectangle<float> fill, juce::Rectangle<float> ringArea,
-                                        float amount = 1.0f);
+                                        float amount = 1.0f, float gap = kFocusFillGap);
 
 // Tests: every stepped-in fill steps in as if its component showed the ring, without the ring itself, so the sweep
 // can paint the control's at-rest image with the band and take the ring out of the difference.

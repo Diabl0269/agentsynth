@@ -37,7 +37,7 @@ void paintCardChipSurface(juce::Graphics& g, const juce::Component& comp, const 
                 }).withMultipliedAlpha(alpha));
     g.drawRoundedRectangle(chip, kCardChipCorner, 1.0f);
     if (stepped && amounts.on > 0.0f) {
-        const auto fill = focusSteppedFill(comp, theme, chip, chip, amounts.on);
+        const auto fill = focusSteppedFill(comp, theme, chip, chip, amounts.on, kCardChipFillGap);
         const float corner = juce::jmax(1.5f, kCardChipCorner - (chip.getWidth() - fill.getWidth()) * 0.5f);
         g.setColour(colors.accent.withMultipliedAlpha(alpha * amounts.on));
         g.fillRoundedRectangle(fill, corner);

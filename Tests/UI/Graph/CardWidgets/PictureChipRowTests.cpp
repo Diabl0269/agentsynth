@@ -10,7 +10,6 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
-#include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -33,7 +32,7 @@ juce::Component* plotOf(ModuleComponent& card, const juce::String& type) {
     for (auto* child : card.getChildren()) {
         if (type == "Filter" && dynamic_cast<FrequencyResponseComponent*>(child) != nullptr)
             return child;
-        if (type == "Parametric EQ" && dynamic_cast<EQCurveComponent*>(child) != nullptr)
+        if (type == "Parametric EQ" && child->getComponentID() == "eqCardCurve")
             return child;
     }
     return nullptr;

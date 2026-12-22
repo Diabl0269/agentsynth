@@ -19,6 +19,9 @@ inline constexpr int kCardChipSide = 18;           ///< The chip's side, in card
 inline constexpr int kCardChipRoom = 5; ///< Band around the chip inside its component: hit area and tooltip anchor.
 inline constexpr int kCardChipComponentSide = kCardChipSide + 2 * kCardChipRoom;
 inline constexpr int kCardChipHitSide = 22; ///< The clickable square around the chip's centre (one header slot).
+/** The surface band between a focused chip's ring and its lit fill: narrower than kFocusFillGap, so the fill of an
+ *  18 px chip stays large around its glyph. */
+inline constexpr float kCardChipFillGap = 1.0f;
 
 /** The chip inside a chip component's `bounds`. */
 juce::Rectangle<float> cardChipIn(juce::Rectangle<int> bounds);
