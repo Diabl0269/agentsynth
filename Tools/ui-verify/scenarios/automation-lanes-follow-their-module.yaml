@@ -21,14 +21,20 @@ steps:
   - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
   - key: {keys: up, instant: "the menu highlight moves"}
   - key: {keys: up, instant: "the menu highlight moves"}
+  - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: into-bass, frames: 12, do: {key: {keys: return}}}
+  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}
   - waitForIdle: {}
   - screenshot: {id: window, name: in-bass}
   # out of every group: the Delay is still selected, so "Remove from Macro" is the Bass header menu row two up
   - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
   - key: {keys: up, instant: "the menu highlight moves"}
   - key: {keys: up, instant: "the menu highlight moves"}
+  - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: out-to-patch, frames: 12, do: {key: {keys: return}}}
+  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}
   - waitForIdle: {}
   - screenshot: {id: window, name: in-patch}
   # into the other track's group, its automation opened first so the lane is seen landing
@@ -38,9 +44,15 @@ steps:
   - click: {id: "macroCard:Lead group", button: right, instant: "a context menu opens at once"}
   - key: {keys: up, instant: "the menu highlight moves"}
   - key: {keys: up, instant: "the menu highlight moves"}
+  - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: into-lead, frames: 12, do: {key: {keys: return}}}
+  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}
   - waitForIdle: {}
   - screenshot: {id: window, name: in-lead}
+  - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: undo, frames: 12, do: {key: {keys: cmd+z}}}
+  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}
   - waitForIdle: {}
   - screenshot: {id: window, name: after-undo}
