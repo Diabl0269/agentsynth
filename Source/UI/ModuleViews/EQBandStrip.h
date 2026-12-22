@@ -45,6 +45,7 @@ public:
     std::function<void()> onPreferredHeightChanged;
 
     void resized() override;
+    bool hitTest(int x, int y) override;
     void mouseEnter(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
@@ -131,6 +132,7 @@ private:
     bool focusLeads_ = false;
     bool settling_ = false; // a cross delete is still moving chips
     bool deletePending_ = false;
+    bool closing_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQBandStrip)
 };

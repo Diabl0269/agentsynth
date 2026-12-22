@@ -66,7 +66,6 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
     , glide_(std::make_unique<Glide>(*this, [this] { applyDrawnBounds(); }))
     , arrows_(*this) {
     setTitle("EQ bands");
-    setInterceptsMouseClicks(false, true); // the overhang lies over the card and takes no click of its own
     synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) { addTestModeState(into); });
     addChip_ = std::make_unique<Chip>(-1);
     addChip_->setContent("+", synth::eq::BandType::Peak, true, false, false);
@@ -96,6 +95,7 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
 }
 
 EQBandStrip::~EQBandStrip() {
+    closing_ = true;
     curve_.onSelectPastLast = nullptr;
     curve_.removeListener(this);
 }
@@ -337,6 +337,12 @@ void EQBandStrip::followPointer(const juce::MouseEvent& e) {
     updateCross();
 }
 
+// The overhang lies over the card and takes no click of its own, except where the cross is.
+bool EQBandStrip::hitTest(int x, int y) {
+    return (x >= kCrossOverhang && y >= kCrossOverhang) ||
+           (cross_ != nullptr && cross_->isVisible() && cross_->getBounds().contains(x, y));
+}
+
 void EQBandStrip::mouseEnter(const juce::MouseEvent& e) { followPointer(e); }
 void EQBandStrip::mouseMove(const juce::MouseEvent& e) { followPointer(e); }
 void EQBandStrip::mouseExit(const juce::MouseEvent& e) { followPointer(e); }
@@ -355,7 +361,7 @@ void EQBandStrip::chipFocusChanged() {
 // Fades in on a chip, out when no chip asks for it. After a delete the chips slide under a still pointer: the cross
 // stays away until they have landed, so one click deletes one band.
 void EQBandStrip::updateCross() {
-    if (cross_ == nullptr)
+    if (closing_ || cross_ == nullptr) // destroying a child that holds focus moves focus mid-destructor
         return;
     if (settling_ && !deletePending_ && !isGlideAnimatingForTest())
         settling_ = false;
