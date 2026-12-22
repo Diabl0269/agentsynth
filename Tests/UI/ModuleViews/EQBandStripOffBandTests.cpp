@@ -141,7 +141,7 @@ TEST(EQBandStripOffBand, TheSoloLatchesToItsBandAndEndsWhenAnotherIsSelected) {
 }
 
 // Picking a band never resizes the strip (so never the card): its height already holds any one chip open, at every
-// width, even with all 24 bands and the open chip pushing its row's last chip onto the next row.
+// width, even with all 24 bands: every row keeps room for the open chip.
 TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwentyFourBands) {
     ParametricEQModule eq;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b) {
@@ -172,8 +172,7 @@ TEST(EQBandStripOffBand, PickingAnyBandNeverChangesTheStripsHeightEvenWithTwenty
     }
 }
 
-// Opening a chip can push its row's last chips onto the next row; no two chips ever cross on the way, on any frame, at
-// any width.
+// A pick opens one chip and closes another; no two chips ever cross on the way, on any frame, at any width.
 TEST(EQBandStripOffBand, NoTwoChipsEverOverlapWhileAPickReflowsTheRows) {
     ParametricEQModule eq;
     for (int b = 0; b < 9; ++b) {
