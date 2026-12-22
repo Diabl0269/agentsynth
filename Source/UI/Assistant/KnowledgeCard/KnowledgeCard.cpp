@@ -539,6 +539,8 @@ void KnowledgeCard::showImportOutcome(const KnowledgeImportOutcome& outcome) {
             refresh();
         }
         if (auto* row = rowForIdForTest(outcome.addedIds[0])) {
+            activeId_ = row->noteId();
+            syncRoving();
             row->grabKeyboardFocus();
             revealRow(row->noteId());
         }
