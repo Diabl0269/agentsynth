@@ -252,6 +252,85 @@ TEST_F(AIChatComponentTest, TheAskAboutSelectionKeyBringsTheChipsBackAndPutsTheK
     EXPECT_EQ(rig.chips().askCount(), 2);
 }
 
+const juce::KeyPress kAskKey('a', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0);
+
+TEST_F(AIChatComponentTest, TheAskKeyTakesAShownSelectionOffAndItStaysOffThroughThePoll) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    rig.select(kFilterReverb);
+    ASSERT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb");
+    const int focusBefore = rig.chat->getInputFocusRequestsForTesting();
+
+    ASSERT_TRUE(rig.chat->handleTitleBarShortcut(kAskKey));
+    EXPECT_TRUE(rig.chips().shown().empty()) << "what is already context comes off";
+    EXPECT_EQ(rig.chat->getInputFocusRequestsForTesting(), focusBefore) << "taking off leaves the keys where they are";
+    for (int i = 0; i < 3; ++i)
+        rig.chips().poll();
+    EXPECT_TRUE(rig.chips().shown().empty()) << "the 5 Hz read does not bring it back";
+    rig.typeAndSend("plain");
+    EXPECT_FALSE(rig.replies->prompts[rig.replies->prompts.size() - 1].contains("Cards:")) << "and it is not sent";
+
+    ASSERT_TRUE(rig.chat->pressKeyInInputForTesting(kAskKey));
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb") << "the next press puts it back";
+    ASSERT_TRUE(rig.chat->pressKeyInInputForTesting(kAskKey));
+    ASSERT_TRUE(rig.chips().shown().empty());
+    rig.select(snapshotOf({sc::cardsPart({"Filter"})}));
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter") << "a new selection is context again";
+}
+
+TEST_F(AIChatComponentTest, TheAskKeyAddsASelectionNobodyHasSeenAndOneFromAClosedPanel) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    rig.select(kFilterReverb);
+    rig.selected = snapshotOf({sc::cardsPart({"Delay"})}); // selected since the last read
+    ASSERT_TRUE(rig.chat->handleTitleBarShortcut(kAskKey));
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Delay") << "the press adds what had no chip yet";
+
+    rig.chips().toggle({}, /*panelWasOpen=*/false);
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Delay") << "a press that opened the panel never takes off";
+}
+
+TEST_F(AIChatComponentTest, ASecondPressTakesAFocusedControlsChipOffAgain) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    const auto knob = sc::pinnedPart("Cutoff on Filter");
+    rig.chips().toggle(knob, true);
+    ASSERT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
+    // The keys are in the field now, so the second press names no control.
+    ASSERT_TRUE(rig.chat->pressKeyInInputForTesting(kAskKey));
+    EXPECT_EQ(rig.chips().chipTexts(), "");
+    ASSERT_TRUE(rig.chat->pressKeyInInputForTesting(kAskKey));
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
+    rig.chips().toggle(knob, true); // the knob has the keys again
+    EXPECT_EQ(rig.chips().chipTexts(), "");
+
+    // Only that control leaves; the right-click item still only adds.
+    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chips().toggle(knob, true);
+    rig.chips().toggle(knob, true);
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
+    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
+}
+
+TEST_F(AIChatComponentTest, ThePlusMenuSelectionItemIsTheSameToggleAsTheKey) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    SelectionRig rig;
+    rig.select(kFilterReverb);
+    const auto pickSelection = [&] {
+        auto menu = rig.chips().addContext->buildMenu();
+        juce::PopupMenu::MenuItemIterator it(menu);
+        ASSERT_TRUE(it.next());
+        it.getItem().action();
+    };
+    pickSelection();
+    EXPECT_TRUE(rig.chips().shown().empty());
+    rig.chips().poll();
+    EXPECT_TRUE(rig.chips().shown().empty());
+    pickSelection();
+    EXPECT_EQ(rig.chips().chipTexts(), "Selected: Filter, Reverb");
+}
+
 TEST_F(AIChatComponentTest, RoutingReadsOnlyTheTypedWordsNeverTheSelectedNames) {
     SelectionRig rig(/*hosted=*/false);
     ASSERT_TRUE(

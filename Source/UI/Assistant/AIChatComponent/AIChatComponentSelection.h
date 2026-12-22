@@ -46,6 +46,14 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
      *  `pinned` part (Kind::pinned) joins the chips and stays until it is sent or removed. */
     void askAbout(const std::optional<selectionctx::Part>& pinned = {});
     int askCount() const noexcept { return asks_; }
+    /** The ask-about-selection key: adds what it names to the message, or takes it off when it is already there.
+     *  `control` is the control that had the keys (Kind::pinned); with none, the control the key named last, else the
+     *  selection. `panelWasOpen` false (the key had to open the panel) always adds. */
+    void toggle(const std::optional<selectionctx::Part>& control, bool panelWasOpen);
+    /** The selection half of toggle(), which the + menu's Selection item shares. */
+    void toggleSelection(bool panelWasOpen);
+    /** True when something is selected and every part of it is a chip. */
+    bool selectionOn() const;
     /** The keys were rebound: the chips' tooltips name the new key. */
     void refreshTooltips();
     /** A new or restored chat: nothing hidden, nothing armed or in flight. */
@@ -137,6 +145,8 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
 private:
     void timerCallback() override { poll(); }
     void sync();
+    void focusField();
+    bool liveWasShown() const; // false: a selection made since the last read has no chip yet
     void relightPoint(int index);
     void installContextMenu();
     void installFieldContext();
@@ -147,6 +157,7 @@ private:
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
     juce::StringArray pinned_;               // names asked about, shown as one chip
+    juce::String keyPin_;                    // the control the key named last: a second press takes it off again
     std::vector<selectionctx::Part> points_; // the boxes drawn, by number
     std::vector<selectionctx::Part> added_;  // presets, samples, the whole project: added from the + menu
     int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none

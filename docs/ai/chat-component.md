@@ -362,7 +362,10 @@ two rows (see [Chips](#reply-on-words)):
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
-  chat shows everything again. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
+  chat shows everything again. The Ask About Selection key and the + menu's Selection item are one toggle
+  (`SelectionChips::toggle`, `toggleSelection`): when every selected part already has its chip they take them all off,
+  and they stay off through the 5 Hz read until the selection changes; otherwise they put them back. A press that had to
+  open the panel, or that comes before the read has shown a new selection, always adds. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
   do not. The send rule is unchanged: an empty field with no word chips sends nothing.
 - **What is sent.** Routing reads the typed words only (a card named "Make a song" starts no song). The block from
   `SelectionContext.h` joins the text only where it goes to the model, inside the quotes block (`WordReplies::modelText`,
@@ -386,7 +389,7 @@ two rows (see [Chips](#reply-on-words)):
   Delete on any chip of the line (selection, word reply or the card quote's x) removes it and puts the keys on the next
   chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes the cards it names). Opt+Cmd+A
   (`aiAskAboutSelection`, [shortcuts](../control/shortcuts-ai-panel.md)) opens the panel, shows every kind again and
-  puts the caret in the field.
+  puts the caret in the field, or takes the chips off again (taking off leaves the keys where they are).
 - **Ask about one part.** "Ask Synthy about this" ends the right-click menu of a clip, a bar range, a track row, a
   card, a knob or other control (on a card, in the mixer, on the transport bar and on a macro's face), a mixer strip
   and a piano-roll note. One shared item (`UI/Assistant/AskSynthyMenu.h`; the app wires its one handler, so a build
@@ -396,7 +399,8 @@ two rows (see [Chips](#reply-on-words)):
   pinned chip, "About: Cutoff on Filter" (`Kind::pinned`, block head `About: `). Pins join in one chip, sit after the
   live parts, survive the 5 Hz read, and leave with an x or a Send (the sent line and the block carry them). Opt+Cmd+A
   with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
-  focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
+  focus before the panel takes it), and a second press takes that one chip off, also from the request field, where the
+  first press left the keys, until the selection changes. The menu item only ever adds. The piano roll's note menu
   also opens from the keyboard (Shift+F10 on the focused note).
 - **Add context (+).** The + at the left end of the request field (`AddContextButton`, id `aiAddContext`, "Add context", a
   Tab stop before the field) opens a menu of seven items: Selection, Point at something, Track or clip, Preset, Sound or
