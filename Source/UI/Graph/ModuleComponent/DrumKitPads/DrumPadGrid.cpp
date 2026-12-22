@@ -7,6 +7,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/MarkFade.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
@@ -679,7 +680,7 @@ void DrumPadGrid::paintOverChildren(juce::Graphics& g) {
         g.drawRoundedRectangle(ringRect_.reduced(1.0f), kCorner, 2.0f);
     }
     paintDropOutlines(g);
-    if (showsFocusRing(*this))
+    if (hasKeyboardFocus(false) && focusMarksShown())
         paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 

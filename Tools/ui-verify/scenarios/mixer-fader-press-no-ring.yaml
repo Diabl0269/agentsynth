@@ -3,7 +3,7 @@
 # What a user does: opens a project with three audio tracks and the Mixer, selects Audio 3 and presses its fader: the
 # strip has its selection wash and no ring, the other strips do not change. Presses M: Audio 3 mutes and its ring
 # shows. Presses Audio 3's fader again: the ring goes. Option+Right pans Audio 3 and the ring is back. Presses the
-# Master strip, then its fader: no ring either. Clicks the empty canvas, then tabs into the mixer: the ring shows.
+# Master fader: no ring either. Clicks the empty canvas, then tabs into the mixer: the ring shows.
 record: true
 save_project: mixer fader press no ring
 steps:
@@ -31,10 +31,15 @@ steps:
   - wait: {settleMs: 900}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3", focusRingShown: true}
   - mark: {check: 2, name: option-right-rings}
+  - click: {id: "Master fader"}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Master", focusRingShown: false}
+  - click: {id: "Audio 3 fader"}
   - click: {id: window, x: 1000, y: 420}                     # empty canvas
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "", focusRingShown: false}
   - key: {keys: tab}
   - key: {keys: tab}
   - wait: {settleMs: 300}
-  - screenshot: {name: after-tabs}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3", focusRingShown: true}
+  - mark: {check: 3, name: tab-into-mixer-rings}

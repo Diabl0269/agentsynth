@@ -3,6 +3,7 @@
 #include "LaneChipRow.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -69,7 +70,7 @@ void LaneChipRow::resized() {
 }
 
 void LaneChipRow::paintOverChildren(juce::Graphics& g) {
-    if (!showsFocusRing(*this))
+    if (!hasKeyboardFocus(false) || !focusMarksShown())
         return;
     if (const auto* chip = chips_[focused_])
         paintFocusRingAlways(g, chip->getBounds().toFloat(), *this, (float)chip->getHeight() * 0.5f);

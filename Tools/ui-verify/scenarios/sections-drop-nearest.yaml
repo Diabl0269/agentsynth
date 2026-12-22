@@ -3,10 +3,12 @@
 #
 # What a user does: makes Section 1 (bar 1), Section 2 (bar 2) and Section 3 (bars 3 and 4). Drags Section 1 right
 # until its left edge is just short of bar 2: it lands on bar 2, after Section 2. Undoes. Drags it so its left edge
-# passes bar 1 only a little: it goes back to bar 1. Drags Section 3 left the same two ways. Option-drags a copy past
+# passes bar 1 only a little: it goes back to bar 1. Drags Section 3 left to just past bar 2: it lands on bar 2. Option-drags a copy past
 # the end, just short of bar 6 and just past it: the copy lands on bar 6 both times.
 record: true
 save_project: sections-drop-nearest
+settings:
+  timelineSnap: 1   # Snap::Bar
 steps:
   - click: {id: New empty project}
   - wait: {}
@@ -19,18 +21,21 @@ steps:
   - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
   - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
-  - wait: {}
+  - wait: {settleMs: 400}
   - key: {keys: return}
+  - wait: {settleMs: 400}
   - mouseDown: {id: timelineSectionStrip, x: 101, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 186, y: 12}
   - mouseUp: {id: timelineSectionStrip, x: 186, y: 12}
-  - wait: {}
+  - wait: {settleMs: 400}
   - key: {keys: return}
+  - wait: {settleMs: 400}
   - mouseDown: {id: timelineSectionStrip, x: 197, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 378, y: 12}
   - mouseUp: {id: timelineSectionStrip, x: 378, y: 12}
-  - wait: {}
+  - wait: {settleMs: 400}
   - key: {keys: return}
+  - wait: {settleMs: 400}
   - wait: {}
   - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 2:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
   # Right, 60 px: the left edge is nearer bar 2 (96) than bar 1 (0), so it lands on bar 2.

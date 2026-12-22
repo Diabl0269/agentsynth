@@ -11,6 +11,8 @@
 #include "ReachSweepWalk.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include <algorithm>
 #include <typeindex>
 
 namespace synth::test::reach {
@@ -111,6 +113,19 @@ private:
         return hit != nullptr && (hit == &f || f.isParentOf(hit) || hit->isParentOf(&f));
     }
 
+    // The ring of these is drawn by something else, which a press does not turn on: a stop of a bar's own ring (the
+    // tempo and time signature readouts: the bar rings them as its keys walk it), and a clip lane, which rings its
+    // keyboard clip and has none to ring here.
+    static bool ringBelongsElsewhere(juce::Component& f, const std::vector<RingSource>& sources) {
+        for (const auto& source : sources) {
+            const auto stops = source.stops();
+            if (&f != source.owner && std::find(stops.begin(), stops.end(), &f) != stops.end())
+                return true;
+        }
+        const auto* lane = dynamic_cast<synth::ui::TimelineClipLaneArea*>(&f);
+        return lane != nullptr && !lane->getKeyboardClip().isValid();
+    }
+
     void putBack() {
         if (auto* modals = juce::ModalComponentManager::getInstanceWithoutCreating())
             modals->cancelAllModalComponents();
@@ -191,6 +206,8 @@ private:
         // A region's root shows a ring only while something inside it is ringed (a bar's button, a mixer strip).
         const auto sources = ringSourcesOf(*region);
         if (isRoot && std::none_of(sources.begin(), sources.end(), [](const auto& s) { return s.active(); }))
+            return;
+        if (ringBelongsElsewhere(*f, sources))
             return;
         const auto focusName = describe(*f);
         if (ringCame(pressed, pressedAgain, picture(mc_, area)))
