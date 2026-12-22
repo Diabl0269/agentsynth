@@ -279,6 +279,17 @@ bool sameColumns(const juce::Image& a, const juce::Image& b, int from, int to) {
                 return false;
     return true;
 }
+
+// How much ink the columns hold. The words settle by up to half a pixel as the chip glides (they are centred in a
+// whole-pixel width), which moves ink about but keeps its amount; a fade loses some.
+float inkIn(const juce::Image& image, int from, int to) {
+    const float ground = image.getPixelAt(image.getWidth() / 2, 3).getBrightness();
+    float ink = 0.0f;
+    for (int y = 4; y < image.getHeight() - 4; ++y)
+        for (int x = from; x < to; ++x)
+            ink += std::abs(image.getPixelAt(x, y).getBrightness() - ground);
+    return ink;
+}
 } // namespace
 
 // Regression test: the words swapped in one frame while the chip glided, and were cut anew at every width on the way.
@@ -294,12 +305,15 @@ TEST_F(AIChatComponentTest, AChipWhoseWordsChangeGlidesAndCrossFadesThem) {
 
     int last = one;
     float strength = 0.0f;
-    for (const float t : {0.2f, 0.5f, 0.8f, 1.0f}) {
+    const float sharedInk = inkIn(before, 26, one - 28);
+    ASSERT_GT(sharedInk, 0.0f);
+    for (const float t : {0.1f, 0.2f, 0.4f, 1.0f}) { // eased out, so most of the way is early
         rig.row->stepChangeForTesting(t);
         EXPECT_GT(rig.chip().getWidth(), last) << t;
         EXPECT_GT(rig.chip().strengthForTesting("Selected: LFO 1, LFO 2"), strength) << t;
         EXPECT_EQ(rig.chip().getButtonText(), "Selected: LFO 1, LFO 2") << "never cut on the way";
-        EXPECT_TRUE(sameColumns(before, rig.picture(), 26, one - 28)) << "the shared start never blinks, at " << t;
+        EXPECT_NEAR(inkIn(rig.picture(), 26, one - 28) / sharedInk, 1.0f, 0.08f)
+            << "the shared start never blinks, at " << t;
         last = rig.chip().getWidth();
         strength = rig.chip().strengthForTesting("Selected: LFO 1, LFO 2");
     }

@@ -188,6 +188,14 @@ static juce::ModifierKeys ctrlLeftClick() {
     return juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::leftButtonModifier);
 }
 
+/** Moves a pressed card a little way: a Ctrl press becomes a drag only once the pointer really moves. */
+static void dragPast(ModuleComponent& comp, juce::Point<int> pressPos, juce::ModifierKeys mods) {
+    comp.mouseDrag(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
+                                    (pressPos + juce::Point<int>(20, 0)).toFloat(), mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                    &comp, &comp, juce::Time::getCurrentTime(), pressPos.toFloat(),
+                                    juce::Time::getCurrentTime(), 1, true));
+}
+
 /** Reverb upstream (40/600) → Delay target (760/100) already cabled, plus a Chorus at (40/300) to
  *  drag. Real modules throughout, so the ghost is the actual processor (canvas-move path). */
 struct CtrlDragFixture {
@@ -237,6 +245,7 @@ TEST_F(GraphEditorTest, SmartConnectionCtrlHeldBeforePressStillArmsAnInsertDrag)
     ASSERT_FALSE(f.ghostComp->getPortForPoint(bodyPoint).has_value()) << "the press must land on the card BODY";
 
     f.ghostComp->mouseDown(makeModuleClickWithMods(*f.ghostComp, bodyPoint, ctrlLeftClick()));
+    dragPast(*f.ghostComp, bodyPoint, ctrlLeftClick());
     editor.getDragDropController().updateDragPreview({440, 100}); // drag it between upstream and target
 
     ASSERT_GT(editor.getSmartConnections().getSmartSuggestionCount(), 0)
@@ -323,13 +332,15 @@ TEST_F(GraphEditorTest, CtrlClickTogglesSelectionButCtrlDragDoesNot) {
     EXPECT_TRUE(editor.isNodeSelected(a->nodeID));
     EXPECT_TRUE(editor.isNodeSelected(b->nodeID));
 
-    // Now a Ctrl+DRAG: the press collapses onto C so the move is single-module (a group drag would
+    // Now a Ctrl+DRAG: it collapses onto C once it moves, so the move is single-module (a group drag would
     // suppress smart connections), it actually moves, and mouse-up must NOT run the toggle.
     editor.setSelectedNodes({a->nodeID, b->nodeID});
     compC->mouseDown(makeModuleClickWithMods(*compC, bodyPoint, ctrlLeftClick()));
-    EXPECT_EQ(editor.getSelectionCount(), 1) << "the press collapses onto the dragged card";
+    EXPECT_EQ(editor.getSelectionCount(), 2) << "the press alone changes nothing";
+    EXPECT_FALSE(editor.isNodeSelected(c->nodeID));
+    dragPast(*compC, bodyPoint, ctrlLeftClick());
+    EXPECT_EQ(editor.getSelectionCount(), 1) << "the drag collapses onto the dragged card";
     EXPECT_TRUE(editor.isNodeSelected(c->nodeID));
-    compC->setTopLeftPosition(compC->getPosition() + juce::Point<int>(120, 0)); // the drag moved it
     compC->mouseUp(makeModuleClickWithMods(*compC, bodyPoint, ctrlLeftClick()));
 
     EXPECT_TRUE(editor.isNodeSelected(c->nodeID)) << "a Ctrl+drag must not toggle the dragged card away";
@@ -508,6 +519,7 @@ TEST_F(GraphEditorTest, SmartConnectionReleasingCtrlMidDragDowngradesTheInsert) 
 
     const juce::Point<int> bodyPoint{f.ghostComp->getWidth() / 2, f.ghostComp->getHeight() / 2};
     f.ghostComp->mouseDown(makeModuleClickWithMods(*f.ghostComp, bodyPoint, ctrlLeftClick()));
+    dragPast(*f.ghostComp, bodyPoint, ctrlLeftClick());
     editor.getDragDropController().updateDragPreview({440, 100});
     ASSERT_GT(editor.getSmartConnections().getSmartSuggestionCount(), 0);
     for (const auto& s : editor.getSmartConnections().getSmartSuggestions())
