@@ -37,7 +37,7 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
  *  solo first), the All keys link, the band chips (the selected one's power and headphones), and the spectrum toggle;
  *  Escape closes the window. A
  *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
- *  a chip, a button or a knob) clears the band selection.
+ *  a chip, a button or a knob) ends a group selection (one band stays picked).
  */
 class EQWindow : public juce::Component {
 public:
