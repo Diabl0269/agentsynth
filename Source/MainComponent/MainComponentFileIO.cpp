@@ -235,6 +235,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     midiLearnController_.publishAssignments();
     // Every lane goes to where its module sits, before the
     // reconcile below so it republishes (and rebinds the recorder against) the final layout.
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
     laneHomes_->moveAllLanesHome();
     // A project saved with LFO sections plays them as amount lanes from now on (once, here, not an undo step).
     migrateSectionsToAmountLanes();
@@ -307,8 +308,9 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     remoteEngine.resetActivePages();
     // loadAutosave just replaced midiRemoteDoc wholesale, same as loadBundleFromFile above.
     midiLearnController_.publishAssignments();
-    laneHomes_->moveAllLanesHome(); // same load-time lane move as loadBundleFromFile
-    migrateSectionsToAmountLanes(); // same load-time migration as loadBundleFromFile
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
+    laneHomes_->moveAllLanesHome();                          // same load-time lane move as loadBundleFromFile
+    migrateSectionsToAmountLanes();                          // same load-time migration as loadBundleFromFile
     synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory(); // after the load mutations; the dirty flag below is set directly, not from the serial

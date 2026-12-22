@@ -41,6 +41,7 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentClipStretch.cpp
     Source/MainComponent/LaneHomeModel.h
     Source/MainComponent/LaneHomeModel.cpp
+    Source/MainComponent/LaneHomeSections.cpp
     Source/MainComponent/MainComponentAutomationLanes.cpp
     Source/MainComponent/MainComponentCustomLfo.cpp
     Source/MainComponent/MainComponentLaneSubtree.cpp
@@ -155,7 +156,11 @@ set(APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesCustomLfo.cpp
+    Source/UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h
+    Source/UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.cpp
+    Source/UI/Timeline/AutomationLanes/PatchSections/PatchSection.h
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesLayout.cpp
+    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesPatch.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesBlockMotion.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesHeight.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulators.cpp

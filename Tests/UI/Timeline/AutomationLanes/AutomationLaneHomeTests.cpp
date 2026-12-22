@@ -7,6 +7,8 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
+#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -115,4 +117,30 @@ TEST(AutomationLaneHomeTest, AGroupNoTrackOwnsMovesNothing) {
     ASSERT_TRUE(s.group({s.sequencer, s.filter}).isNotEmpty());
     EXPECT_EQ(s.kindHoldingLane(), synth::TrackKind::Automation);
     EXPECT_EQ(s.doc().getRevision(), revision);
+}
+
+TEST(AutomationLaneHomeTest, ALaneUnderATrackNamesTheOtherTracksThatUseItsModule) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    const auto second = s.doc().getTracks()[1];
+    auto& graph = s.mc.getAudioEngine().getGraph();
+    NodePtr secondIn;
+    for (auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == second.bindingUuid)
+            secondIn = node;
+    ASSERT_NE(secondIn, nullptr);
+    const auto midi = juce::AudioProcessorGraph::midiChannelIndex;
+    auto secondOscillator = s.add("Oscillator");
+    ASSERT_TRUE(graph.addConnection({{secondIn->nodeID, midi}, {secondOscillator->nodeID, midi}}));
+    ASSERT_TRUE(graph.addConnection({{secondOscillator->nodeID, 0}, {s.filter->nodeID, 0}}));
+    s.mc.getGraphEditor().updateComponents();
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    ASSERT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
+
+    auto& panel = s.mc.getTimelinePanel();
+    panel.setTrackAutomationExpanded(s.track, true);
+    auto* header = panel.laneHeaderForTest(s.laneOfFilter());
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getDescription().fromFirstOccurrenceOf(". ", false, false), "Shared with " + second.name);
+    EXPECT_FALSE(header->getSharedMarkArea().isEmpty());
 }

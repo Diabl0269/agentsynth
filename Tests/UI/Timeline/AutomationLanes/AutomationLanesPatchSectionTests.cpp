@@ -1,0 +1,168 @@
+// AutomationLanesPatchSectionTests.cpp -- the Patch section's headings: what they head, how they fold, and how a lane
+// glides when its home changes. The sections are a stub derived from the doc, so no graph is needed.
+
+#include "../../Layout/FadeVisibilityTestGuard.h"
+#include "AutomationLanesTestFixture.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
+#include <map>
+
+using namespace automation_lanes_test;
+using synth::TrackKind;
+using synth::ui::PatchSection;
+
+namespace {
+
+// "Bass" (open, with one lane) above a Patch section: `heads` says which heading each parameter sits under.
+struct PatchScene : LanesPanel {
+    std::map<juce::String, juce::String> heads; // parameter -> voice name
+    synth::TrackId bass, patch;
+    synth::LaneId own, cutoff, delay;
+
+    PatchScene() {
+        panel.setSize(1200, 900);
+        heads = {{"cutoff", "Acid"}, {"delay", "Zap"}};
+        lanes().patchSectionsSource = [this] { return derive(); };
+        bass = doc.addTrack(TrackKind::Midi, "Bass");
+        own = addLane(bass, "volume");
+        panel.setTrackAutomationExpanded(bass, true);
+        patch = doc.addTrack(TrackKind::Automation, "Automation");
+        cutoff = addLane(patch, "cutoff");
+        delay = addLane(patch, "delay");
+    }
+
+    synth::ui::TimelineAutomationLanes& lanes() { return panel.getAutomationLanes(); }
+
+    std::vector<PatchSection> derive() const {
+        std::map<juce::String, PatchSection> byName;
+        for (const auto& track : doc.getTracks())
+            if (track.kind == TrackKind::Automation)
+                for (const auto& lane : track.lanes)
+                    if (const auto head = heads.find(lane.paramId); head != heads.end()) {
+                        auto& section = byName[head->second];
+                        section.key = "voice:" + head->second;
+                        section.name = head->second;
+                        section.lanes.push_back(lane.id);
+                    }
+        std::vector<PatchSection> sections;
+        for (auto& [name, section] : byName)
+            sections.push_back(section);
+        return sections;
+    }
+
+    int extra(synth::TrackId track) { return panel.getClipLaneArea().getRowLayout().trackExtraHeight(indexOf(track)); }
+    int laneY(synth::LaneId lane) { return panel.laneHeaderForTest(lane)->getY(); }
+    int laneHeight(synth::LaneId lane) { return lanes().laneRowHeight(lane); }
+};
+
+} // namespace
+
+TEST(AutomationLanesPatchSectionTest, EachVoiceHeadsItsOwnLanesAndTheSectionCountsThem) {
+    PatchScene f;
+    auto* first = f.lanes().headingRow(0);
+    auto* second = f.lanes().headingRow(1);
+    ASSERT_NE(first, nullptr);
+    ASSERT_NE(second, nullptr);
+    EXPECT_EQ(first->getShownName(), "Acid");
+    EXPECT_EQ(second->getShownName(), "Zap");
+    EXPECT_EQ(f.lanes().voiceCountOf(f.patch), 2);
+    EXPECT_EQ(f.lanes().voiceCountOf(f.bass), 0);
+    EXPECT_GE(f.laneY(f.cutoff), first->getBottom());
+    EXPECT_GE(second->getY(), f.laneY(f.cutoff) + f.laneHeight(f.cutoff));
+    EXPECT_GE(f.laneY(f.delay), second->getBottom());
+}
+
+TEST(AutomationLanesPatchSectionTest, FoldingHeadingsHidesTheirLanesAndNothingOverlaps) {
+    PatchScene f;
+    const int open = f.extra(f.patch);
+    f.lanes().setSectionCollapsed("voice:Acid", true);
+    EXPECT_EQ(f.panel.laneHeaderForTest(f.cutoff), nullptr);
+    EXPECT_EQ(f.panel.laneEditorForTest(f.cutoff), nullptr);
+    EXPECT_NE(f.panel.laneHeaderForTest(f.delay), nullptr);
+    EXPECT_EQ(f.extra(f.patch), open - f.laneHeight(f.delay));
+
+    f.lanes().setSectionCollapsed("voice:Zap", true);
+    auto* first = f.lanes().headingRow(0);
+    auto* second = f.lanes().headingRow(1);
+    ASSERT_NE(second, nullptr);
+    EXPECT_GE(second->getY(), first->getBottom());
+    if (auto* add = f.lanes().addRowFor(f.patch)) {
+        EXPECT_GE(add->getY(), second->getBottom()) << "the add row sits under the last heading";
+    }
+
+    f.lanes().setSectionCollapsed("voice:Acid", false);
+    EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr);
+}
+
+TEST(AutomationLanesPatchSectionTest, ALaneNoHeadingClaimsIsListedAboveTheFirstHeading) {
+    PatchScene f;
+    const auto orphan = f.addLane(f.patch, "gone");
+    ASSERT_NE(f.lanes().headingRow(0), nullptr);
+    EXPECT_LT(f.laneY(orphan), f.lanes().headingRow(0)->getY());
+}
+
+TEST(AutomationLanesPatchSectionTest, ALaneMovedToATrackGlidesThereAndUndoGlidesItBack) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    f.lanes().stepBlockMotionForTest(1.0f);
+    const int from = f.laneY(f.cutoff);
+
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
+    ASSERT_TRUE(f.lanes().isLaneTravelAnimating());
+    const auto* header = f.panel.laneHeaderForTest(f.cutoff);
+    EXPECT_EQ(header->getY(), from) << "it starts from where it stood";
+    EXPECT_EQ(header->getHeight(), f.laneHeight(f.cutoff)) << "and is drawn whole on the way";
+    f.lanes().stepBlockMotionForTest(0.5f);
+    const int middle = f.laneY(f.cutoff);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    const int to = f.laneY(f.cutoff);
+    EXPECT_LT(to, from);
+    EXPECT_GT(middle, to);
+    EXPECT_LT(middle, from);
+
+    f.undo.undo();
+    ASSERT_TRUE(f.lanes().isLaneTravelAnimating());
+    EXPECT_EQ(f.laneY(f.cutoff), to);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(f.laneY(f.cutoff), from);
+}
+
+TEST(AutomationLanesPatchSectionTest, ASecondMoveMidGlideSetsOffFromWhereTheLaneIsDrawn) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    f.lanes().stepBlockMotionForTest(1.0f);
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
+    f.lanes().stepBlockMotionForTest(0.5f);
+    const int drawn = f.laneY(f.cutoff);
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.patch));
+    EXPECT_EQ(f.laneY(f.cutoff), drawn);
+}
+
+TEST(AutomationLanesPatchSectionTest, AHeadingAddedAboveDisplacesTheOthersWithoutShrinkingThem) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    f.lanes().stepBlockMotionForTest(1.0f);
+    f.heads["pan"] = "Acid";
+    f.heads["cutoff"] = "Mid";
+    const int from = f.laneY(f.delay);
+    f.addLane(f.patch, "pan");
+    f.lanes().stepBlockMotionForTest(0.5f);
+    EXPECT_EQ(f.panel.laneHeaderForTest(f.delay)->getHeight(), f.laneHeight(f.delay));
+    const int middle = f.laneY(f.delay);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_GT(middle, from);
+    EXPECT_LT(middle, f.laneY(f.delay));
+}
+
+TEST(AutomationLanesPatchSectionTest, AMoveAfterALoadIsDrawnInPlaceAndOpensNothing) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    f.lanes().stepBlockMotionForTest(1.0f);
+    f.panel.setTrackAutomationExpanded(f.bass, false);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    f.lanes().forgetPlacedBlocks();
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
+    EXPECT_FALSE(f.lanes().isLaneTravelAnimating());
+    EXPECT_FALSE(f.panel.isTrackAutomationExpandedForTest(f.bass));
+}

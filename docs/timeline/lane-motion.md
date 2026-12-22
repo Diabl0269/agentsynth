@@ -52,3 +52,12 @@ Cmd+Z and Cmd+Shift+Z of a reorder glide like the move itself did ([the rule](..
   restored slot, and `glideModulatorRows` then slides them there (160 ms `easeOutCubic`).
 - Both land at once under Reduce Motion, Animations Off or with the timeline not showing. Tests pin the lane glide's
   clock (`setLaneGlideClockForTest`) and step the row glide by hand (`AutomationLanesUndoGlideTests.cpp`).
+
+## Lanes that change home
+
+A lane or Patch heading whose place changes glides there (`TimelineAutomationLanesPatch.cpp`, the block clock's
+160 ms `easeOutCubic`). A lane that moves to another track leaves a closing gap behind, grows into its new slot
+and is drawn whole on the way. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
+height; a new heading grows from nothing. A second change mid-glide starts from where the block is drawn, and an
+undo or redo glides back. A plain lane reorder keeps [its own glide](../layout/animation.md#reorder-drag). A
+project load, Reduce Motion and Animations Off place everything at once.

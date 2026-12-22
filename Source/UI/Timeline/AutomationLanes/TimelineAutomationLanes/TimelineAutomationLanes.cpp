@@ -6,6 +6,8 @@
 #include "AppUndoManager.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 
 namespace synth::ui {
 
@@ -53,6 +55,7 @@ TimelineAutomationLanes::~TimelineAutomationLanes() {
     heightHandles_.clear();
     headers_.clear();
     editors_.clear();
+    headingRows_.clear();
 }
 
 juce::Component& TimelineAutomationLanes::getBodies() noexcept { return *bodies_; }
@@ -86,6 +89,10 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     shownBlocks_.clear();
     placedBlockHeights_.clear();
     laneRange_.clear();
+    headingRows_.clear();
+    collapsedSections_.clear();
+    forgetPlacedBlocks();
+    patchSections_.reset();
     doc_ = doc;
     sync();
 }
@@ -102,7 +109,7 @@ void TimelineAutomationLanes::setHost(TrackHeaderHost* host) {
 void TimelineAutomationLanes::setUndoManager(AppUndoManager* undo) {
     undo_ = undo;
     heightHandles_.clear();
-    restoreHook_ = undo_ != nullptr ? undo_->addRestoreSettledHook([this] { releaseHeldModulators(); }) : nullptr;
+    restoreHook_ = undo_ != nullptr ? undo_->addRestoreSettledHook([this] { settleRestore(); }) : nullptr;
     headers_.clear();
     for (auto& [id, editor] : editors_)
         editor->setUndoManager(undo);
@@ -206,6 +213,9 @@ void TimelineAutomationLanes::sync() {
         heightHandles_.clear();
         headers_.clear();
         editors_.clear();
+        headingRows_.clear();
+        patchSections_.reset();
+        forgetPlacedBlocks();
         return;
     }
     const auto prune = [this](std::set<synth::TrackId>& ids) {
@@ -222,7 +232,10 @@ void TimelineAutomationLanes::sync() {
     if (!held)
         deriveRoutings();
     const auto before = shownBlocks_;
+    refreshPatchSections();
+    const auto movers = prepareTravel();
     syncPools();
+    startTravel(movers);
     if (restoring)
         glideLanesReorderedByRestore(before);
     if (!held)
@@ -241,16 +254,18 @@ void TimelineAutomationLanes::syncPools() {
     for (const auto& track : doc_->getTracks())
         if (isVisibleLane(track)) {
             auto& blocks = shown[track.id];
-            for (const auto& lane : track.lanes)
-                if (!isAmountLane(lane.id)) {
-                    wanted.insert(lane.id);
-                    blocks.push_back(lane.id);
+            for (const auto* lane : displayLanes(track))
+                if (!isAmountLane(lane->id)) {
+                    wanted.insert(lane->id);
+                    blocks.push_back(lane->id);
                 }
         }
     noteLaneBlockChanges(shown); // before the headers of lanes that went are dropped: their pictures are taken here
 
     // A lane that leaves the screen mid-drag takes its header (and the gesture) with it.
-    if (laneDrag_.isReordering() && wanted.count(liftedLane_) == 0 && doc_->getLane(liftedLane_) == nullptr)
+    // An undo's glide lifts no lane, so a later sync leaves it running.
+    if (laneDrag_.isReordering() && liftedLane_.isValid() && wanted.count(liftedLane_) == 0 &&
+        doc_->getLane(liftedLane_) == nullptr)
         discardLaneDrag();
     for (auto it = editors_.begin(); it != editors_.end();)
         it = wanted.count(it->first) == 0 ? editors_.erase(it) : std::next(it);
@@ -262,6 +277,7 @@ void TimelineAutomationLanes::syncPools() {
     for (auto it = placedBlockHeights_.begin(); it != placedBlockHeights_.end();)
         it = wanted.count(it->first) == 0 ? placedBlockHeights_.erase(it) : std::next(it);
     syncAddRows();
+    syncHeadingRows();
     for (const auto id : wanted) {
         if (editors_.count(id) == 0) {
             auto editor = std::make_unique<AutomationLaneEditor>(viewState_);
@@ -341,8 +357,11 @@ void TimelineAutomationLanes::refreshPooled() {
         if (const auto* track = doc_->getTrack(id))
             row->setTrackName(track->name);
     const auto unassigned = unassignedColour();
+    syncHeadingRows(); // the lane counts follow amount lanes, which the routings decide
+    auto users = sharedUsersSource ? sharedUsersSource() : std::map<synth::LaneId, juce::String>();
     for (auto& [id, header] : headers_) {
         header->refreshFromDoc();
+        header->setSharedWith(users[id]);
         header->setReadoutBeat(std::max(0.0, lastReadoutBeat_));
     }
     for (auto& [id, editor] : editors_) {

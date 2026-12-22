@@ -154,6 +154,8 @@ void LaneHomeModel::moveLanes(const std::function<bool(const juce::String&)>& sh
             moves.push_back({lane.id, home->second});
             sources.push_back(track.id);
         }
+    // One notification for the whole move, so the lanes are never laid out half moved.
+    const TimelineDoc::NotificationBatch batch(doc_);
     for (const auto& [lane, dest] : moves)
         if (const auto target = dest.isValid() ? dest : automationTrack(); target.isValid())
             doc_.moveLaneToTrack(lane, target);

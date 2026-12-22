@@ -6,11 +6,11 @@ both at the same y. There is no separate automation strip.
 
 ## Lane rows
 
-Every track shows a fold arrow in its header (the Unassigned section only while it holds lanes) ([tracks](tracks.md#the-automation-fold-arrow));
+Every track shows a fold arrow in its header (the Patch section only while it holds lanes) ([tracks](tracks.md#the-automation-fold-arrow));
 pressing it (or Return/Space on it, or the rebindable "Show/Hide Track Automation" key on the
 focused header) folds the track's lanes open or closed. Fold state is runtime-only, per `TrackId`,
 owned by the panel and never saved: a track starts folded, except that `showAutomationLane()`
-opens the track of the lane it shows, and the Unassigned section starts open.
+opens the track of the lane it shows, and the Patch section starts open.
 
 Each open lane is a row of `Metrics::timelineAutomationLaneRowHeight` (40 px) times the same
 vertical-zoom scale the clip rows use. The rows enter the one row layout as the track's extra area
@@ -100,17 +100,12 @@ user's, one per lane kind, kept in the user settings; the rest are listed in the
 under the header to show, hide and reorder them. Everything about them is in
 [`lane-controls.md`](lane-controls.md); the right-click menu is unchanged.
 
-### Unassigned automation
+### The Patch section
 
-The `TrackKind::Automation` track holds lanes no single track owns
-([below](#which-track-a-lane-lands-on)). `TimelineDoc` keeps it **after every other track** on
-every path: `addTrack` appends other tracks above it, `moveTrack` never moves it nor places a track
-below it, and `fromVar` re-orders an older file. Its header row is a 26 px **section header**
-(a per-track row-height override in the layout) spanning the header column and the lanes region in
-surface-hi: fold arrow, "Unassigned automation" and the lane count, with no swatch, M/S/R, chips or
-clip row. Its lanes are ordinary lane rows with the curve in text-muted. The reorder drag treats
-it as no slot. When a Move or Delete takes its last lane, `TimelineDoc::removeEmptyAutomationTracks()`
-removes it inside the same undo step; opening a project already drops an emptied one.
+The `TrackKind::Automation` track holds the lanes of modules no track plays
+([below](#which-track-a-lane-lands-on)), shown as the "Patch" section with one heading per voice:
+[`patch-section.md`](patch-section.md) covers the section, its headings, the shared mark on a track's lanes
+and how a lane glides to a new home.
 
 ## Panel API
 
@@ -137,7 +132,7 @@ picker of **that track's** parameters:
   fold arrow is how the timeline starts automation, and the lanes region behind it takes no click. Once the track has a
   lane the button is compact (`setCompact`): a `kCompactSize` (14 px) "+" in the gutter left of the last lane header's
   stripe, centred on that lane's row, adding no height; it moves with the lanes in the reorder drag. It exists exactly
-  while the track is open: any open ordinary track, and the Unassigned section while it holds lanes.
+  while the track is open: any open ordinary track, and the Patch section while it holds lanes.
 - the track header's right-click **"Add automation..."** ([tracks](tracks.md#row-context-menu)).  Once the
   lane lands the track opens and shows it, and the "+" moves to the new last lane.
 
@@ -159,7 +154,7 @@ has a lane.
 [the track plays](#which-track-a-lane-lands-on), grouped by module title, plus that module set's hosted-plugin
 parameters and active Channel Strip send slots (the existing "Add lane..." sources, filtered to those
 nodes). Hidden plumbing is never offered: Attenuverter, macro port nodes, and the Track In / Track Audio
-sources. A parameter that already has a lane is left out. For the Unassigned section the list is the
+sources. A parameter that already has a lane is left out. For the Patch section the list is the
 modules **no** single track plays (a shared effect, the master bus, an unconnected module).
 
 **What a pick does**: `TrackHeaderHost::addAutomationLane(TrackId, AutomatableParameter)` creates the lane
@@ -573,7 +568,7 @@ same text as its tooltip. Test hooks: `refreshModulators`, `modulatorRowForTest`
 `Source/UI/Timeline/AutomationLaneEditor.h/.cpp` (`synth::ui::AutomationLaneEditor`) edits ONE
 `synth::AutomationLane`: one editor per open lane row. Its curve **and its points** are drawn in the owning
 track's colour (`laneColourFor` -> `setCurveColour`, refreshed on every doc change, so recolouring or muting
-the track recolours its lanes at once; text-muted on the Unassigned section). The colour is drawn through
+the track recolours its lanes at once; text-muted on the Patch section). The colour is drawn through
 `readableOn(colour, laneBackground)` (`TrackColour.h`): a palette colour too pale for the light theme's lane
 background (amber, green) is darkened toward black, and on a dark theme lightened, until it reaches a 3:1
 contrast ratio, keeping its hue. A point being dragged is accent, one the eraser has touched is error, and
@@ -943,7 +938,7 @@ hand-built-`juce::MouseEvent` idiom against a bare `TimelineDoc` + `AppUndoManag
 lane rows in brief, and `MainComponent` integration tests for the knob entry point and which track
 a lane lands on. `Tests/UI/Timeline/AutomationLanes/` covers the lane rows in depth: the fold arrow
 by mouse and keyboard, what a click at each y hits, the curve tools through the timeline's edit
-tool, the lane header's record mode, move and delete with undo, the value readout, the Unassigned
+tool, the lane header's record mode, move and delete with undo, the value readout, the Patch
 section (order, 26 px row, reorder, removal in the same undo step), the zoom anchor with lane rows,
 and a saved project with lanes and a macro LFO reopening, and the "+ Add automation..." row and header menu
 entry (`AutomationLanesAddRowTests.cpp`, with the MainComponent side, what each track offers and where a

@@ -101,7 +101,7 @@ Duplicate Track copies, `MainComponent::nodesAttachedToTrack`; `AutomatableParam
 "Oscillator · shared" for one the track only feeds from or adopts, such as the default project's free-standing starter
 patch (`Shared`); a lane on a shared module is not copied by Duplicate Track. The track's own groups come first, shared
 ones after, each set in its usual order. Search still matches parameter and module names, and the headings and rows read
-the same wording to a screen reader (`ModMatrixPicker::Item::accessibleName`). The Unassigned section's list has no labels.
+the same wording to a screen reader (`ModMatrixPicker::Item::accessibleName`). The Patch section's list has no labels.
 
 ## Left/right jacks preference
 

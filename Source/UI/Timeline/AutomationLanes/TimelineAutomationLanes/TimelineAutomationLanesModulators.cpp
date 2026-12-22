@@ -7,6 +7,8 @@
 #include "AppUndoManager.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <algorithm>
 #include <cmath>
@@ -157,7 +159,8 @@ bool TimelineAutomationLanes::syncModulators() {
     for (const auto& track : doc_->getTracks()) {
         if (!isVisibleLane(track))
             continue;
-        for (const auto& lane : track.lanes) {
+        for (const auto* shown : displayLanes(track)) {
+            const auto& lane = *shown;
             if (isAmountLane(lane.id))
                 continue;
             visible.insert(lane.id);
@@ -386,6 +389,13 @@ void TimelineAutomationLanes::refreshModulators() {
         restoredWhileHeld_ = restoredWhileHeld_ || (undo_ != nullptr && undo_->isRestoring());
         return;
     }
+    // A cable or a rename can move a lane under another heading without the timeline changing at all.
+    if (refreshPatchSections()) {
+        sync();
+        if (onLayoutChanged)
+            onLayoutChanged();
+        return;
+    }
     // A cable patched or removed by hand can turn an amount lane back into a lane row (or the reverse),
     // which the lane pools and the track's lane count must follow.
     const bool amountLanesChanged = deriveRoutings();
@@ -472,13 +482,18 @@ std::vector<juce::Component*> TimelineAutomationLanes::keyboardStopsFor(const sy
     std::vector<juce::Component*> stops;
     if (!isVisibleLane(track))
         return stops;
-    for (const auto& lane : track.lanes) {
-        auto* header = headerFor(lane.id);
-        if (isAmountLane(lane.id) || header == nullptr)
+    for (const auto& entry : entriesOf(track)) {
+        if (entry.heading != nullptr) {
+            if (const auto row = headingRows_.find(entry.heading->key); row != headingRows_.end())
+                stops.push_back(row->second.get());
+            continue;
+        }
+        auto* header = headerFor(entry.lane->id);
+        if (isAmountLane(entry.lane->id) || header == nullptr)
             continue;
         stops.push_back(header);
-        for (int i = 0; i < modulatorCount(lane.id); ++i)
-            stops.push_back(modulatorRowFor(lane.id, i));
+        for (int i = 0; i < modulatorCount(entry.lane->id); ++i)
+            stops.push_back(modulatorRowFor(entry.lane->id, i));
     }
     return stops;
 }
