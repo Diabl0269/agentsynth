@@ -29,7 +29,7 @@ bool DrumStep::fromName(const juce::String& name, DrumStep& out) {
 }
 
 // A clip saved before the step was a note length keeps its bar-divided grid in every time signature, where no note
-// length need equal it (16 steps of a 3/4 bar are 0.1875 beats each).
+// length need equal it (16 steps of a 7/8 bar are 0.21875 beats each).
 double Clip::stepBeats(double beatsPerBar) const noexcept {
     return drumStep.isSet() ? drumStep.beats() : beatsPerBar / static_cast<double>(std::max(1, stepsPerBar));
 }

@@ -225,8 +225,8 @@ struct HeaderWalk {
             &f.grid);
     }
 };
-const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch",  "drumPlayClip", "drumHearNotes",
-                                     "drumShowAll",  "drumStepsPerBar", "drumSwing",    "drumHumanise",
+const juce::StringArray kHeaderOrder{"drumBackChip", "drumViewSwitch", "drumPlayClip", "drumHearNotes",
+                                     "drumShowAll",  "drumGridStep",   "drumSwing",    "drumHumanise",
                                      "drumIdeas",    "drumMachineGrid"};
 } // namespace
 

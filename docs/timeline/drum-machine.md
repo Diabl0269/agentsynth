@@ -93,7 +93,7 @@ comes from (the grid, the ideas, and swing and drum lengths in playback all read
   same in every time signature.
 - **A division of the bar** (`Clip::stepsPerBar`, used while `drumStep` is not set): clips from before the grid was a
   note length, new clips, and starters. A step is `beatsPerBar / stepsPerBar` beats (`beatsPerBarFor(transport)`). The
-  box shows the note it equals (16 in 4/4 is 1/16); one that equals none (16 cells in a 3/4 bar) reads "16/bar" and
+  box shows the note it equals (16 in 4/4 is 1/16); one that equals none (16 cells in a 7/8 bar) reads "16/bar" and
   selects nothing.
 
 The two replace each other. Cells are counted from the clip's start and run on over bar lines, so dotted cells do not

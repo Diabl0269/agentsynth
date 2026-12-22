@@ -21,6 +21,7 @@ using synth::ui::TimelineViewState;
 namespace {
 
 constexpr int kKick = 36;
+constexpr double kCellInset = 2.0; // the gap a cell leaves at each edge of its step
 
 struct StepGridFixture : drumtest::GrooveFixture {
     NoteLengthBox& box() { return grid.getStepsCombo(); }
@@ -62,7 +63,7 @@ TEST(DrumMachineGridStepTest, SixteenthTripletsShowSixCellsABeatAndLeaveTheHitsI
     for (const int step : {0, 6, 9})
         EXPECT_GT(f.grid.getCellVelocity(f.kickRow(), step), 0) << step;
     for (int beat = 0; beat < 8; ++beat)
-        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), beat * 6).getX(), f.grid.beatToX(beat), 1.5) << beat;
+        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), beat * 6).getX(), f.grid.beatToX(beat) + kCellInset, 1.0) << beat;
     f.undo.undo();
     EXPECT_FALSE(f.c().drumStep.isSet()) << "the pick is one undo step";
     EXPECT_FALSE(f.undo.canUndo());
@@ -78,7 +79,7 @@ TEST(DrumMachineGridStepTest, DottedEighthCellsRunOnOverTheBarLineOnTheTimelines
     for (int step = 0; step < 11; ++step) {
         const double beat = 0.75 * step;
         EXPECT_NEAR(timeline.snapBeat(beat, 4.0), beat, 1e-9) << "a timeline grid line";
-        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), step).getX(), f.grid.beatToX(beat), 1.5) << step;
+        EXPECT_NEAR(f.grid.cellBounds(f.kickRow(), step).getX(), f.grid.beatToX(beat) + kCellInset, 1.0) << step;
     }
     EXPECT_LE(f.grid.cellBounds(f.kickRow(), 10).getRight(), f.grid.beatToX(8.0) + 1.5) << "cut at the clip's end";
 }
@@ -156,10 +157,10 @@ TEST(DrumMachineGridStepTest, AnOldClipShowsItsGridAsTheNoteItIs) {
 TEST(DrumMachineGridStepTest, AnOldGridThatIsNoNoteLengthSaysHowItDividesTheBar) {
     StepGridFixture f;
     synth::TransportService transport;
-    ASSERT_TRUE(transport.setTimeSignature(3, 4));
+    ASSERT_TRUE(transport.setTimeSignature(7, 8));
     f.grid.setTransport(&transport);
     f.grid.refreshFromDoc();
-    EXPECT_NEAR(f.grid.getStepBeats(), 3.0 / 16.0, 1e-9) << "the cells stay where they were";
+    EXPECT_NEAR(f.grid.getStepBeats(), 3.5 / 16.0, 1e-9) << "the cells stay where they were";
     EXPECT_EQ(f.box().getText(), "16/bar");
     EXPECT_EQ(f.box().getSelectedId(), 0);
     f.pick("1/16");
@@ -178,7 +179,7 @@ TEST(DrumMachineGridStepTest, ThePopupPicksATripletWithTheKeyboardAlone) {
     EXPECT_TRUE(f.box().keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
     auto* popup = f.box().getPopup();
     ASSERT_NE(popup, nullptr);
-    EXPECT_TRUE(popup->keyPressed(juce::KeyPress('t')));
+    EXPECT_TRUE(popup->keyPressed(juce::KeyPress('t', juce::ModifierKeys(), 't')));
     EXPECT_EQ(popup->getKind(), NoteKind::triplet);
     const auto chips = popup->shownChips();
     ASSERT_EQ(chips.size(), 4u);
@@ -191,8 +192,10 @@ TEST(DrumMachineGridStepTest, ThePopupPicksATripletWithTheKeyboardAlone) {
 TEST(DrumMachineGridStepTest, LeftAndRightOnTheClosedBoxStepTheGrid) {
     StepGridFixture f;
     EXPECT_TRUE(f.box().keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    synth::test::waitUntil([&] { return f.c().drumStep.name() == "1/32"; });
     EXPECT_EQ(f.c().drumStep.name(), "1/32");
     EXPECT_TRUE(f.box().keyPressed(juce::KeyPress(juce::KeyPress::leftKey)));
+    synth::test::waitUntil([&] { return f.c().drumStep.name() == "1/16"; });
     EXPECT_EQ(f.c().drumStep.name(), "1/16");
 }
 

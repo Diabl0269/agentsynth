@@ -157,7 +157,7 @@ int DrumMachineComponent::wholeStepsPerBar() const {
 }
 
 // The box shows the note that lasts one cell, whichever way the clip stores its grid. A bar-divided grid that is no
-// note length (16 cells in a 3/4 bar) selects nothing and says how it divides the bar instead.
+// note length (16 cells in a 7/8 bar) selects nothing and says how it divides the bar instead.
 void DrumMachineComponent::showGridChoice() {
     const double stepLen = getStepBeats();
     for (const auto& name : stepsCombo_.getChoices()) {
