@@ -196,11 +196,12 @@ TEST(SectionDropPlanTest, TheLandingIsTheNearestPlaceForEveryHoldBlockModeAndSna
                 for (const bool makeRoom : {false, true})
                     for (const double grid : {1.0, 4.0, 16.0}) {
                         const auto spots = spotsFor(song.blocks, ids, copy, makeRoom, grid);
-                        for (double raw = 0.0; raw <= 80.0; raw += 0.25) {
+                        for (double raw = 0.1; raw <= 80.0; raw += 0.25) {
                             double nearest = 1.0e9;
                             for (const double spot : spots)
                                 nearest = std::min(nearest, std::abs(spot - raw));
-                            // 2000 px a beat: the 12 px pull of the block's far edge is out of the way.
+                            // 2000 px a beat, and never held on a whole beat: the 12 px pull of the block's far edge
+                            // is out of the way.
                             const auto p = planGroupDrop(song.blocks, ids, raw, copy, makeRoom, grid, 2000.0);
                             ASSERT_NEAR(std::abs(p.landing - raw), nearest, 1e-6)
                                 << song.name << " first id " << ids.front() << " of " << ids.size() << " raw " << raw

@@ -679,7 +679,7 @@ void DrumPadGrid::paintOverChildren(juce::Graphics& g) {
         g.drawRoundedRectangle(ringRect_.reduced(1.0f), kCorner, 2.0f);
     }
     paintDropOutlines(g);
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 

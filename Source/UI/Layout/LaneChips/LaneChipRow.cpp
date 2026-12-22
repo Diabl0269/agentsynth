@@ -69,7 +69,7 @@ void LaneChipRow::resized() {
 }
 
 void LaneChipRow::paintOverChildren(juce::Graphics& g) {
-    if (!hasKeyboardFocus(false))
+    if (!showsFocusRing(*this))
         return;
     if (const auto* chip = chips_[focused_])
         paintFocusRingAlways(g, chip->getBounds().toFloat(), *this, (float)chip->getHeight() * 0.5f);

@@ -1,4 +1,5 @@
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -94,7 +95,9 @@ juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth
 
 void setFocusRingsShownForTest(bool shown) { focusRingsShownForTest() = shown; }
 
-bool showsFocusRing(const juce::Component& comp) { return comp.hasKeyboardFocus(false) || focusRingsShownForTest(); }
+bool showsFocusRing(const juce::Component& comp) {
+    return (comp.hasKeyboardFocus(false) && focusMarksShownOn(&comp)) || focusRingsShownForTest();
+}
 
 void paintFocusRing(juce::Graphics& g, juce::Rectangle<float> area, const juce::Component& comp, float cornerRadius) {
     if (showsFocusRing(comp))

@@ -2,6 +2,7 @@
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
@@ -78,7 +79,7 @@ void AddAutomationRow::paintButton(juce::Graphics& g, bool highlighted, bool) {
     g.setColour(colours.border);
     g.drawHorizontalLine(getHeight() - 1, (float)AutomationLaneHeaderComponent::kIndent, (float)getWidth());
 
-    g.setColour(highlighted || hasKeyboardFocus(false) ? colours.text : colours.textMuted);
+    g.setColour(highlighted || (hasKeyboardFocus(false) && focusMarksShown()) ? colours.text : colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(kFontSize)));
     const int left =
         AutomationLaneHeaderComponent::kIndent + AutomationLaneHeaderComponent::kStripeWidth + kTextPadding;

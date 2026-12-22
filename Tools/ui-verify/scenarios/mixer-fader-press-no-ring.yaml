@@ -1,0 +1,40 @@
+# A mouse press shows no keyboard focus ring; the next key acts on what was pressed and shows it.
+#
+# What a user does: opens a project with three audio tracks and the Mixer, selects Audio 3 and presses its fader: the
+# strip has its selection wash and no ring, the other strips do not change. Presses M: Audio 3 mutes and its ring
+# shows. Presses Audio 3's fader again: the ring goes. Option+Right pans Audio 3 and the ring is back. Presses the
+# Master strip, then its fader: no ring either. Clicks the empty canvas, then tabs into the mixer: the ring shows.
+record: true
+save_project: mixer fader press no ring
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 3", x: 60, y: 12}
+  - click: {id: "Audio 3 fader"}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, selectedStrips: "Audio 3", focusedColumn: "Audio 3", focusRingShown: false}
+  - mark: {check: 1, name: fader-pressed-no-ring}
+  - key: {keys: m}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3", focusRingShown: true}
+  - mark: {check: 2, name: m-mutes-and-rings}
+  - click: {id: "Audio 3 fader"}
+  - wait: {settleMs: 300}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3", focusRingShown: false}
+  - key: {keys: alt+right}
+  - wait: {settleMs: 900}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Audio 3", focusRingShown: true}
+  - mark: {check: 2, name: option-right-rings}
+  - click: {id: window, x: 1000, y: 420}                     # empty canvas
+  - wait: {}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "", focusRingShown: false}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {settleMs: 300}
+  - screenshot: {name: after-tabs}

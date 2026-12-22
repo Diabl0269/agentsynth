@@ -1,0 +1,69 @@
+# A dragged section lands on the nearest bar line or section edge, the one the drop line shows, whichever way it is
+# dragged (it used to fall back to the one before unless it was dragged well past).
+#
+# What a user does: makes Section 1 (bar 1), Section 2 (bar 2) and Section 3 (bars 3 and 4). Drags Section 1 right
+# until its left edge is just short of bar 2: it lands on bar 2, after Section 2. Undoes. Drags it so its left edge
+# passes bar 1 only a little: it goes back to bar 1. Drags Section 3 left the same two ways. Option-drags a copy past
+# the end, just short of bar 6 and just past it: the copy lands on bar 6 both times.
+record: true
+save_project: sections-drop-nearest
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  # Bar 1 is x 0..96, bar 2 96..192, bars 3 and 4 192..384; each section opens its name, Return keeps it.
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - mouseDown: {id: timelineSectionStrip, x: 101, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 186, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 186, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - mouseDown: {id: timelineSectionStrip, x: 197, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 378, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 378, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 2:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
+  # Right, 60 px: the left edge is nearer bar 2 (96) than bar 1 (0), so it lands on bar 2.
+  - mouseDown: {id: timelineSectionStrip, x: 40, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 70, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 100, y: 12}
+  - wait: {}
+  - mark: {check: 1, name: just-short-of-bar-2-shows-bar-2}
+  - mouseUp: {id: timelineSectionStrip, x: 100, y: 12}
+  - expect: {id: timelineSections, sections: "Section 2:0.000:4.000:1/1;Section 1:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 2:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
+  - wait: {}
+  # Right, 36 px: nearer bar 1, so it goes back.
+  - drag: {from: timelineSectionStrip, to: timelineSectionStrip, fromX: 40, fromY: 12, toX: 76, toY: 12, steps: 8}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 2:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
+  # Section 3 left by 60 px: nearer bar 2 than bar 3, so it lands on bar 2 and Section 2 moves after it.
+  - mouseDown: {id: timelineSectionStrip, x: 300, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 270, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 240, y: 12}
+  - wait: {}
+  - mark: {check: 1, name: dragged-left-shows-bar-2}
+  - mouseUp: {id: timelineSectionStrip, x: 240, y: 12}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 3:4.000:8.000:1/1;Section 2:12.000:4.000:1/1", within_ms: 2000}
+  - key: {keys: cmd+z}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/1;Section 2:4.000:4.000:1/1;Section 3:8.000:8.000:1/1", within_ms: 2000}
+  - wait: {}
+  # Copies of Section 1 past the end: left edge at 460, then 500; the nearest bar line is 480 (bar 6) for both.
+  - drag: {from: timelineSectionStrip, to: timelineSectionStrip, fromX: 40, fromY: 12, toX: 500, toY: 12, steps: 14, mods: alt}
+  - wait: {}
+  - mark: {check: 1, name: copy-lands-on-bar-6}
+  - expect: {id: timelineSections, contains: {sections: ":20.000:4.000:"}, within_ms: 2000}
+  - key: {keys: cmd+z}
+  - wait: {}
+  - drag: {from: timelineSectionStrip, to: timelineSectionStrip, fromX: 40, fromY: 12, toX: 540, toY: 12, steps: 14, mods: alt}
+  - expect: {id: timelineSections, contains: {sections: ":20.000:4.000:"}, within_ms: 2000}

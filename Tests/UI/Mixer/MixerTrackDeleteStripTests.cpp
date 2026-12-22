@@ -704,12 +704,12 @@ TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingThereAndKeepsThe
     rig.press(0);
     auto* first = rig.mixer().getStripColumnForTest(0);
     auto* second = rig.mixer().getStripColumnForTest(1);
-    ASSERT_TRUE(first->isKeyboardFocusedForTest());
+    ASSERT_TRUE(first->isKeyboardFocusRingShown());
     auto& fader = second->getFaderForTest().getSlider();
     rig.mixer().pressStripAtForTest(1, second->getLocalArea(&fader, fader.getLocalBounds()).getCentre(),
                                     juce::ModifierKeys());
-    EXPECT_FALSE(first->isKeyboardFocusedForTest()) << "the old strip's ring goes";
-    EXPECT_TRUE(second->isKeyboardFocusedForTest()) << "the keys act on the fader's strip, and it rings";
+    EXPECT_FALSE(first->isKeyboardFocusRingShown()) << "the old strip's ring goes";
+    EXPECT_TRUE(second->isKeyboardFocusRingShown()) << "the keys act on the fader's strip, and it rings";
     EXPECT_EQ(rig.selected(), Tracks({t[0]})) << "a fader press is the fader's: the selection stays";
     ASSERT_TRUE(rig.key('m', 0));
     EXPECT_TRUE(second->getMuteButtonForTest().getToggleState()) << "M acts on the ringed strip";

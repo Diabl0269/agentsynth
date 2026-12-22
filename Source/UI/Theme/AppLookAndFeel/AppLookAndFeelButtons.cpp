@@ -4,6 +4,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
@@ -400,7 +401,8 @@ void AppLookAndFeel::drawIconButton(juce::Graphics& g, synth::ui::IconButton& bu
 
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                       bool /*shouldDrawButtonAsDown*/) {
-    paintToggleButton(g, button, shouldDrawButtonAsHighlighted, button.hasKeyboardFocus(false));
+    paintToggleButton(g, button, shouldDrawButtonAsHighlighted,
+                      button.hasKeyboardFocus(false) && synth::ui::focusMarksShown());
 }
 
 void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& button,

@@ -3,6 +3,7 @@
 #include "KnobPainter.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/BipolarMark.h"
 #include "UI/Theme/ControlDepth.h"
 
@@ -343,8 +344,9 @@ void AppLookAndFeel::drawLinearSlider(juce::Graphics& g, int x, int y, int width
     state.dragging = slider.isMouseButtonDown();
     state.hover = slider.isMouseOverOrDragging() && !state.dragging;
     // Its own parts count (the value box being typed in), a switch inside it does not: that one rings itself.
-    state.focused = slider.hasKeyboardFocus(true) && dynamic_cast<synth::ui::CardSegmentedSwitch*>(
-                                                         juce::Component::getCurrentlyFocusedComponent()) == nullptr;
+    const auto* holder = juce::Component::getCurrentlyFocusedComponent();
+    state.focused = slider.hasKeyboardFocus(true) && synth::ui::focusMarksShownOn(holder) &&
+                    dynamic_cast<const synth::ui::CardSegmentedSwitch*>(holder) == nullptr;
     state.style = faderStyleFor(slider);
     state.valueColour = knobValueColour(slider);
     state.bipolarMark = bipolarMarkOf(slider);

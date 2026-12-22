@@ -17,6 +17,7 @@
 #include "../../TestSettingsHelpers.h"
 #include "KeyboardSweepShell.h"
 #include "MainComponent/ToastHost.h"
+#include "ReachSweepPress.h"
 #include "ReachSweepWalk.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/ClipEditorReach.h"
@@ -303,6 +304,26 @@ TEST_F(ReachSweepShell, RealKeysReachEveryStopOfEveryRegionAndEachLandingShowsIt
         walker.walkAll();
     }
     findings.expectOnlyKnownGaps();
+}
+
+// Regression test for FRO2151: a mouse press on a control left a focus ring on what took the keys. In every scene a
+// real press on the controls of every open region shows no ring, and the next key shows it (ReachSweepPress.h). A
+// region added to the registry that no scene opens, or whose controls cannot be judged, fails here.
+TEST_F(ReachSweepShell, APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt) {
+    const synth::test::reach::IgnoreWindowOrder ignoreWindowOrder;
+    const synth::test::reach::MotionOff motionOff;
+    static const std::vector<KnownGap> kNoGaps;
+    SweepFindings findings("press", kNoGaps);
+    std::set<std::string> judged;
+    for (const auto& scene : scenes()) {
+        scene.setup();
+        synth::test::flushMessageQueue();
+        synth::test::reach::PressWalker(*mc_, helper_, findings, scene.name, scene.setup).pressAll(judged);
+    }
+    findings.expectOnlyKnownGaps();
+    for (const auto& region : mc_->getFocusRegionsForTest().getRegions())
+        EXPECT_TRUE(judged.count(region.id.toStdString()) > 0)
+            << "no press in region " << region.id << " put the keys on something that shows a ring";
 }
 
 // A scene with an action toast showing, on both toast surfaces: real Tab from each open region's root (and Shift+Tab)
