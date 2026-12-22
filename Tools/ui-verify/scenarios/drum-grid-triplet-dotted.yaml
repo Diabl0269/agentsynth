@@ -66,6 +66,21 @@ steps:
   - expect: {id: drumGridStep, text: "1/8D", within_ms: 3000}
   - expect: {id: drumMachineState, hits: "36:0,1,2,4;38:1,3", stepCount: 6}
   - mark: {check: 3, name: same-after-reopen}
+  # The keyboard alone, from opening the project: the clip, Return, then along the header to the grid box.
+  - restart: {}
+  - openProject: {path: "${OUT}/drum-grid-saved.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+shift+t}
+  - wait: {}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: tab}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, hasFocus: true, within_ms: 1500}
   - key: {keys: tab}
   - key: {keys: tab}
   - key: {keys: tab}
