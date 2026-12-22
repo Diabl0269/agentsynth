@@ -41,6 +41,9 @@ void TimelineAutomationLanes::settleRestore() {
     releaseHeldModulators();
     if (doc_ == nullptr || (undo_ != nullptr && undo_->isRestoring()))
         return;
+    // Only a step that gave a lane or a heading a new place needs the rows again: each edit derives them once.
+    if (!refreshPatchSections() && blockHomes() == blockHomes_)
+        return;
     sync();
     if (onLayoutChanged)
         onLayoutChanged();
