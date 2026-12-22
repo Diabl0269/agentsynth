@@ -1,0 +1,46 @@
+# Automation lanes sit where their module sits (docs/timeline/automation.md#which-track-a-lane-lands-on): the Delay of a
+# Sequencer voice is moved into a track's group; out of every group again, back to Patch; into the other track's group; and that last
+# step is undone. Its lane glides each time, and the Bass filter's lane carries the shared mark.
+record: true
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/patch-lanes.agsproj"}
+  - waitForIdle: {}
+  - key: {keys: cmd+j}                                        # the bottom panel, with the canvas
+  - click: {id: "Show Timeline in the main area"}
+  - waitForIdle: {}
+  # open the Bass track's lanes
+  - click: {id: window, x: 221, y: 152, instant: "a track fold opens at once (docs/timeline/lane-motion.md)"}
+  - waitForIdle: {}
+  - screenshot: {id: window, name: at-load}
+  - hover: {id: window, x: 288, y: 204}                       # the shared mark of the Bass cutoff lane
+  - wait: {settleMs: 900}
+  - screenshot: {id: window, name: shared-tooltip}
+  # into the Bass group: header menu, "Add Selection to Macro" is two rows up from the bottom
+  - click: {id: "card:Delay", instant: "selecting a canvas card"}
+  - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - glide: {name: into-bass, frames: 12, do: {key: {keys: return}}}
+  - waitForIdle: {}
+  - screenshot: {id: window, name: in-bass}
+  # out of every group: the Delay is still selected, so "Remove from Macro" is the Bass header menu row two up
+  - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - glide: {name: out-to-patch, frames: 12, do: {key: {keys: return}}}
+  - waitForIdle: {}
+  - screenshot: {id: window, name: in-patch}
+  # into the other track's group
+  - click: {id: "card:Delay", instant: "selecting a canvas card"}
+  - click: {id: "macroCard:Lead group", button: right, instant: "a context menu opens at once"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - key: {keys: up, instant: "the menu highlight moves"}
+  - glide: {name: into-lead, frames: 12, do: {key: {keys: return}}}
+  - waitForIdle: {}
+  - click: {id: window, x: 221, y: 249, instant: "a track fold opens at once (docs/timeline/lane-motion.md)"}
+  - waitForIdle: {}
+  - screenshot: {id: window, name: in-lead}
+  - glide: {name: undo, frames: 12, do: {key: {keys: cmd+z}}}
+  - waitForIdle: {}
+  - screenshot: {id: window, name: after-undo}

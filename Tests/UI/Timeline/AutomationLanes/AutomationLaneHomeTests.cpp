@@ -173,3 +173,39 @@ TEST(AutomationLaneHomeTest, ASecondTrackPlayingIntoATracksChainLeavesTheLaneOnT
     ASSERT_NE(header, nullptr);
     EXPECT_EQ(header->getDescription().fromFirstOccurrenceOf(". ", false, false), "Shared with " + second.name);
 }
+
+// The one-step transfer a card drag from one group's border into another's records.
+TEST(AutomationLaneHomeTest, MovingAModuleFromOneTracksGroupToAnothersMovesItsLanesInOneUndoStep) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    const auto second = s.doc().getTracks()[1];
+    auto& graph = s.mc.getAudioEngine().getGraph();
+    NodePtr secondIn;
+    for (auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == second.bindingUuid)
+            secondIn = node;
+    ASSERT_NE(secondIn, nullptr);
+    auto secondOscillator = s.add("Oscillator");
+    auto secondStrip = s.add("Channel Strip");
+    ASSERT_TRUE(graph.addConnection({{secondIn->nodeID, juce::AudioProcessorGraph::midiChannelIndex},
+                                     {secondOscillator->nodeID, juce::AudioProcessorGraph::midiChannelIndex}}));
+    ASSERT_TRUE(graph.addConnection({{secondOscillator->nodeID, 0}, {secondStrip->nodeID, 0}}));
+    s.mc.getGraphEditor().updateComponents();
+    const auto first = s.group({s.strip, s.filter});
+    const auto other = s.group({secondOscillator, secondStrip});
+    ASSERT_TRUE(first.isNotEmpty() && other.isNotEmpty());
+    ASSERT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
+
+    auto& editor = s.mc.getGraphEditor();
+    auto& macros = editor.getMacroController();
+    s.mc.getUndoManager().recordGraphAndMacroChange(graph, editor.getMacros(), [&] {
+        macros.removeSelectionFromMacro(first, {VoiceScene::uuidOf(s.filter)}, false);
+        macros.addSelectionToMacro(other, {VoiceScene::uuidOf(s.filter)}, false);
+    });
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, second.id);
+
+    s.mc.simulateUndoClick();
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track) << "one undo brings the lane back";
+    s.mc.simulateRedoClick();
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, second.id);
+}
