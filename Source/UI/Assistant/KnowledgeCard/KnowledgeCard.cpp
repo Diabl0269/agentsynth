@@ -154,6 +154,7 @@ KnowledgeCard::KnowledgeCard(KnowledgeStore& store)
     summary_.setMinimumHorizontalScale(1.0f);
     summary_.setComponentID("knowledgeSummary");
     addAndMakeVisible(summary_);
+    toast_.setComponentID("knowledgeToast");
     addChildComponent(toast_);
 
     setSize(kWidth, kPad * 2 + kTitleHeight + 4 + kSubtitleHeight + kGap + SearchPillField::kHeight + kGap +
@@ -458,21 +459,33 @@ void KnowledgeCard::playRowMotion(juce::Image before, float beforeScale,
     toast_.toFront(false);
 }
 
-// Brings a row that is cut off or out of view into it, gliding there.
-void KnowledgeCard::revealRow(const juce::String& id) {
+// Brings a row that is cut off or out of view into it, gliding there. An imported set goes to the top: more of it
+// shows, and the toast at the list's foot does not cover its first note.
+void KnowledgeCard::revealRow(const juce::String& id, bool atTop) {
     auto* row = rowForIdForTest(id);
     if (row == nullptr)
         return;
     const int from = viewport_.getViewPositionY();
-    const int to = juce::jlimit(std::min(row->getY(), row->getBottom() - viewport_.getHeight()), row->getY(), from);
+    const int lowest = std::max(0, content_.getHeight() - viewport_.getHeight());
+    const int to =
+        atTop ? std::min(row->getY(), lowest)
+              : juce::jlimit(std::min(row->getY(), row->getBottom() - viewport_.getHeight()), row->getY(), from);
     if (to == from)
         return;
     if (motion_ != nullptr)
         motion_->finishNow(); // its picture stands still while the list scrolls
-    const auto read = [this](int axis) { return axis == 1 ? (double)viewport_.getViewPositionY() : 0.0; };
-    const auto scroll = [this](int axis, double delta) {
-        if (axis == 1)
-            viewport_.setViewPosition(0, viewport_.getViewPositionY() + juce::roundToInt(delta));
+    // The list stands on whole pixels; the glide keeps the exact place, or a rounded frame reads as the end of the
+    // list.
+    const auto at = std::make_shared<double>((double)from);
+    const auto read = [this, at](int axis) {
+        const int y = viewport_.getViewPositionY();
+        return axis != 1 ? 0.0 : juce::roundToInt(*at) == y ? *at : (double)y;
+    };
+    const auto scroll = [this, at](int axis, double delta) {
+        if (axis != 1)
+            return;
+        *at += delta;
+        viewport_.setViewPosition(0, juce::roundToInt(*at));
     };
     if (prefersReducedMotion() || animationsOff() ||
         !scrollFly_.flyBy(*this, 0.0, (double)(to - from), kRevealMs, read, scroll))
@@ -528,7 +541,7 @@ void KnowledgeCard::addNote() {
     const auto id = store_.addNote(text, addReach_);
     addField_.clear();
     addTextChanged();
-    revealRow(id);
+    revealRow(id, false);
 }
 
 void KnowledgeCard::showImportOutcome(const KnowledgeImportOutcome& outcome) {
@@ -542,7 +555,7 @@ void KnowledgeCard::showImportOutcome(const KnowledgeImportOutcome& outcome) {
             activeId_ = row->noteId();
             syncRoving();
             row->grabKeyboardFocus();
-            revealRow(row->noteId());
+            revealRow(row->noteId(), true);
         }
     }
     toast_.show(outcome.message, added ? "Undo" : juce::String(),

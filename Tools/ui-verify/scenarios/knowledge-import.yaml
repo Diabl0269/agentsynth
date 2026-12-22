@@ -35,8 +35,9 @@ steps:
   - expect: {id: knowledgeRowText, text: "Slow, dark pads", within_ms: 3000}
   - wait: {settleMs: 600}
   - knowledgeFilePick: {path: "${FIXTURES}/Knowledge/import-not-notes.json"}
-  - glide: {name: not-a-notes-file, frames: 12, do: {click: {id: knowledgeImport}}}
-  - wait: {settleMs: 600}
+  - click: {id: knowledgeImport}   # no glide: capturing one outlasts the toast on a busy machine
+  - expect: {id: "knowledgeToast > toastState", shown: true, message: "That file isn't a list of notes", within_ms: 3000}
+  - wait: {settleMs: 300}
   - mark: {check: 2, name: not-a-notes-file}
   - knowledgeFilePick: {path: "${FIXTURES}/Knowledge/import-more.json"}
   - glide: {name: more-notes-imported, frames: 16, do: {click: {id: knowledgeImport}}}

@@ -68,7 +68,7 @@ shrinks back on every close path, with the same rise-and-fade, search and Esc / 
 
 **Import...** sits right of the search field. It asks for a file (`KnowledgeImport.h`; the AI panel owns the dialog, so an
 import lands even when the card has closed meanwhile, and the card opens again to say so), clears the search, glides to
-the first new note, focuses it and shows a toast with Undo in the card.
+the first new note (it goes to the top, clear of the toast), focuses it and shows a toast with Undo in the card.
 
 Rows (`KnowledgeCardRow`): switch, text (up to 3 lines, then an ellipsis), the reason in small muted text under it when
 there is one (up to 2 lines; the tooltip holds whatever was cut), reach badge, source badge, pencil, cross; a switched-off row is dimmed. The row is the keyboard stop, the buttons are

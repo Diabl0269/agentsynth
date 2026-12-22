@@ -180,15 +180,32 @@ TEST(KnowledgeCardImport, ANewNoteOutOfViewIsGlidedTo) {
     const auto outcome = rig.importText(R"(["the last one"])");
     auto& view = rig.card.listViewportForTest();
     EXPECT_EQ(view.getViewPositionY(), 0) << "it starts from where the list stood";
-    rig.card.scrollFlyForTest().stepForTest(100.0);
+    // Screen-frame steps: a frame that moves the list by part of a pixel must not end the glide.
+    for (int ms = 0; ms < 100; ms += 8)
+        rig.card.scrollFlyForTest().stepForTest((double)ms);
     const int midway = view.getViewPositionY();
     EXPECT_GT(midway, 0);
-    rig.card.scrollFlyForTest().stepForTest(1000.0);
+    for (int ms = 100; ms < 1000; ms += 8)
+        rig.card.scrollFlyForTest().stepForTest((double)ms);
     EXPECT_GT(view.getViewPositionY(), midway);
     auto* row = rig.card.rowForIdForTest(outcome.addedIds[0]);
     ASSERT_NE(row, nullptr);
     EXPECT_TRUE(view.getViewArea().contains(row->getBounds()));
     EXPECT_EQ(rig.card.activeRowIdForTest(), row->noteId());
+}
+
+TEST(KnowledgeCardImport, AnImportedSetStartsAtTheTopOfTheList) {
+    juce::MessageManager::getInstance();
+    Rig rig;
+    rig.importText(listOf(5));
+    rig.card.listViewportForTest().setViewPosition(0, 0);
+    juce::StringArray more;
+    for (int i = 0; i < 12; ++i)
+        more.add("\"more " + juce::String(i) + "\"");
+    const auto outcome = rig.importText("[" + more.joinIntoString(",") + "]");
+    auto* row = rig.card.rowForIdForTest(outcome.addedIds[0]);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(rig.card.listViewportForTest().getViewPositionY(), row->getY());
 }
 
 // Notes arriving in an empty list grow in like any other, and undo and redo of the set move too.

@@ -100,7 +100,7 @@ private:
                        const std::vector<juce::String>& startKeys, bool notesChanged);
     std::vector<ExitEnterListRow> rowRects() const;
     juce::Image listPicture(float& scaleOut);
-    void revealRow(const juce::String& id);
+    void revealRow(const juce::String& id, bool atTop);
     bool matchesSearch(const knowledge::Note& note) const;
 
     KnowledgeStore& store_;
