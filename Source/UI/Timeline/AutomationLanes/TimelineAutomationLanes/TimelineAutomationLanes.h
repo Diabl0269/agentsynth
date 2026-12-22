@@ -594,6 +594,7 @@ private:
     std::vector<float> laneStartsFor(const synth::Track& track, const std::vector<synth::LaneId>& ids) const;
     void syncAddRows();
     void refreshPooled();
+    void refreshSharedMarks();
     void updateSelectedReadout(synth::LaneId lane);
     juce::Colour unassignedColour() const;
     void laneRangeChanged();

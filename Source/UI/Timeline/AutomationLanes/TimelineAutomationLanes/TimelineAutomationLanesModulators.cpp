@@ -396,6 +396,7 @@ void TimelineAutomationLanes::refreshModulators() {
             onLayoutChanged();
         return;
     }
+    refreshSharedMarks();
     // A cable patched or removed by hand can turn an amount lane back into a lane row (or the reverse),
     // which the lane pools and the track's lane count must follow.
     const bool amountLanesChanged = deriveRoutings();

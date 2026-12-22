@@ -264,6 +264,37 @@ TEST(AutomationLaneHomeTest, ASecondTrackPlayingIntoATracksChainLeavesTheLaneOnT
     EXPECT_EQ(header->getDescription().fromFirstOccurrenceOf(". ", false, false), "Shared with " + second.name);
 }
 
+// A cable moves no lane and no heading, yet changes who else uses the module.
+TEST(AutomationLaneHomeTest, TheSharedMarkFollowsACableAndItsUndo) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    const auto second = s.doc().getTracks()[1];
+    auto& graph = s.mc.getAudioEngine().getGraph();
+    NodePtr secondIn;
+    for (auto* node : graph.getNodes())
+        if (node->properties["uuid"].toString() == second.bindingUuid)
+            secondIn = node;
+    ASSERT_NE(secondIn, nullptr);
+    auto secondOscillator = s.add("Oscillator");
+    ASSERT_TRUE(graph.addConnection({{secondIn->nodeID, juce::AudioProcessorGraph::midiChannelIndex},
+                                     {secondOscillator->nodeID, juce::AudioProcessorGraph::midiChannelIndex}}));
+    s.mc.getGraphEditor().updateComponents();
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    auto& panel = s.mc.getTimelinePanel();
+    panel.setTrackAutomationExpanded(s.track, true);
+    const auto mark = [&] { return panel.laneHeaderForTest(s.laneOfFilter())->getSharedMarkArea(); };
+    ASSERT_TRUE(mark().isEmpty());
+
+    s.mc.getUndoManager().recordStructuralChange(
+        graph, [&] { graph.addConnection({{secondOscillator->nodeID, 0}, {s.filter->nodeID, 0}}); });
+    s.hearEdit();
+    EXPECT_FALSE(mark().isEmpty());
+    s.mc.simulateUndoClick();
+    EXPECT_TRUE(mark().isEmpty()) << "the undo takes the mark with the cable";
+    s.mc.simulateRedoClick();
+    EXPECT_FALSE(mark().isEmpty());
+}
+
 // The one-step transfer a card drag from one group's border into another's records.
 TEST(AutomationLaneHomeTest, MovingAModuleFromOneTracksGroupToAnothersMovesItsLanesInOneUndoStep) {
     VoiceScene s;

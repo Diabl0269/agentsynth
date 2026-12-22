@@ -358,18 +358,26 @@ void TimelineAutomationLanes::refreshPooled() {
             row->setTrackName(track->name);
     const auto unassigned = unassignedColour();
     syncHeadingRows(); // the lane counts follow amount lanes, which the routings decide
-    auto users = sharedUsersSource ? sharedUsersSource() : std::map<synth::LaneId, juce::String>();
     for (auto& [id, header] : headers_) {
         header->refreshFromDoc();
-        header->setSharedWith(users[id]);
         header->setReadoutBeat(std::max(0.0, lastReadoutBeat_));
     }
+    refreshSharedMarks(); // after refreshFromDoc, which rewrites the description
     for (auto& [id, editor] : editors_) {
         editor->setCurveColour(laneColourFor(*doc_, id, unassigned, host_));
         editor->laneDocChanged();
     }
     for (const auto& [id, header] : headers_)
         updateSelectedReadout(id);
+}
+
+// Who else uses a lane's module can change with no lane or heading moving (a cable, or its undo).
+void TimelineAutomationLanes::refreshSharedMarks() {
+    if (!sharedUsersSource || headers_.empty())
+        return;
+    auto users = sharedUsersSource();
+    for (auto& [id, header] : headers_)
+        header->setSharedWith(users[id]);
 }
 
 juce::Colour TimelineAutomationLanes::unassignedColour() const {
