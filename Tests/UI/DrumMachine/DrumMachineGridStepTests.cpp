@@ -2,9 +2,9 @@
 // their hits sit, the pick by popup and by keyboard, clips with an older bar-divided grid, and the ideas that need a
 // straight grid.
 
+#include "../../TestWait.h"
 #include "DrumMachineGrooveFixture.h"
 #include "Modules/Envelope/NoteLength.h"
-#include "TestWait.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumIdeas.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
