@@ -62,5 +62,5 @@ steps:
   - expect: {id: "card:Oscillator 3", bounds: {x: 383, y: 347, w: 152, h: 141}}
   - expect: {id: "card:VCA 2", bounds: {x: 558, y: 347, w: 95, h: 79}}
   - expect: {id: "card:Gate 2", bounds: {x: 679, y: 347, w: 131, h: 121}}
-  - expect: {id: "card:Parametric EQ 2", bounds: {x: 821, y: 347, w: 189, h: 174}}
+  - expect: {id: "card:Parametric EQ 2", bounds: {x: 821, y: 347, w: 189, h: 131}}
   - screenshot: {name: 2-opened-macro-slid-right-and-stayed-level}

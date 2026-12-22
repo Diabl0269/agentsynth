@@ -160,3 +160,30 @@ TEST(TestModePopWatch, AColourThatPassesThroughColoursBetweenIsAFade) {
     EXPECT_FALSE(v.pop);
     EXPECT_EQ(v.intermediateFrames, 2);
 }
+
+// Regression test for FRO3072: a fade between two close dark colours has no colour far enough from both ends, so every
+// pixel of it read as a jump and smooth fades failed the pop check.
+TEST(TestModePopWatch, AFadeBetweenTwoCloseColoursIsNotAPop) {
+    const auto from = juce::Colour(0xff14171c);
+    const auto to = juce::Colour(0xff1f222a);
+    const auto v = classifyPop(withColouredBar(from),
+                               {withColouredBar(from, 5), withColouredBar(from.interpolatedWith(to, 0.3f), 10),
+                                withColouredBar(from.interpolatedWith(to, 0.7f), 10), withColouredBar(to, 10)},
+                               withColouredBar(to, 10), {});
+    EXPECT_TRUE(v.changed);
+    EXPECT_FALSE(v.pop);
+}
+
+TEST(TestModePopWatch, AnOutlineThatArrivesWhileAnotherPartAnimatesIsNotAPop) {
+    const auto withRing = [](int slideWidth) {
+        auto image = withColouredBar(juce::Colours::grey, slideWidth);
+        juce::Graphics g(image);
+        g.setColour(juce::Colours::cyan);
+        g.drawRect(image.getBounds(), 2);
+        return image;
+    };
+    const auto v = classifyPop(withColouredBar(juce::Colours::grey),
+                               {withColouredBar(juce::Colours::grey, 5), withRing(10)}, withRing(10), {});
+    EXPECT_TRUE(v.changed);
+    EXPECT_FALSE(v.pop);
+}
