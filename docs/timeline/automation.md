@@ -552,7 +552,7 @@ draw it under, the amount lane shows as an ordinary lane row.
 
 Projects saved before amount lanes stored LFO **sections** (blocks of the song where the LFO was on) as a lane
 on the LFO's own `level` parameter, Hold 1 inside a block and 0 outside. Opening such a project converts it
-once, in the load path (`MainComponent::migrateSectionsToAmountLanes`, right after `moveLanesToOwningTracks` in
+once, in the load path (`MainComponent::migrateSectionsToAmountLanes`, right after `LaneHomeModel::moveAllLanesHome` in
 `loadBundleFromFile` and `loadAutosaveFromFile`, with the graph already built; never on a reconcile, never an
 undo step, and the document opens clean). For each `level` lane the sections UI hid (the LFO modulates another
 lane on the same track and nothing modulates the level lane): every attenuverter routing out of that LFO gets
@@ -863,38 +863,36 @@ Track creation (fallback case) and the lane are one undo step.
 
 ## Which track a lane lands on
 
-The lane goes on the track that plays its module, so it sits next to the clips it shapes; a module
-no single track plays falls back to the doc's one `TrackKind::Automation` track (found or created).
-`addPluginAutomationLane` (the "Add lane..." lane choices) follows the same rule.
+A lane sits where its module sits: on the track that plays the module, else on the doc's one
+`TrackKind::Automation` track (found or created), drawn as the Patch section. The rule is
+`synth::resolveLaneHomes` (`Source/Timeline/TrackOwnership.{h,cpp}`, pure), and `synth::LaneHomeModel`
+(`Source/MainComponent/`) feeds it from the live graph, macros and doc. In order:
 
-"Plays" is `synth::resolveTrackOwners` (`Source/Timeline/TrackOwnership.{h,cpp}`, pure), the same
-claim auto-arrange makes for its track rows ([layout](../layout/layout.md#auto-arrange)) except that
-sharing means no owner instead of "the earlier track":
+1. **Group.** A module in a group that belongs to a track (the track's channel strip is a member; nested
+   groups count, the nearest track's wins) belongs to that track, whatever the cables say.
+2. **Cables.** Else a module one track plays belongs to it: what its start node (Track In / Track Audio)
+   reaches, plus feeders whose owned cable neighbours all belong to it, never through a sink (Master, Audio
+   Output, bus strip). What a note source no track reaches plays on its own is not adopted as a feeder.
+3. **Patch.** Everything else: a **voice** (what one unowned Sequencer alone reaches), **Shared** (two voices
+   or two tracks play it), or the **Master** / bus it is. Modules no start reaches are grouped by cables.
 
-1. A track owns what its start node (Track In / Track Audio) reaches through cables, unless another
-   track reaches it too (the master bus, a shared effect: unowned).
-2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an instrument feeding the
-   channel, an LFO into a filter's CV jack), never through a sink (Master, Audio Output, bus strip: `sinkNodes`).
-3. A pure modulator (modulation consumers, no cable leaving, nothing modulating it) follows what it
-   modulates: one owning track, or unowned when its consumers span two. A MIDI retrigger cable into
-   it does not claim it.
+A pure modulator (modulation consumers, no cable leaving, nothing modulating it) follows what it modulates;
+one in a track group stays with that track. A cable into an LFO or Attenuverter (a retrigger) is ignored, and a
+cable out of one is a modulation edge. `synth::resolveTrackOwners` is the cable half alone (rules 2 and the
+modulator rule, groups ignored), the claim auto-arrange makes for its track rows
+([layout](../layout/layout.md#auto-arrange)); duplicating a track uses it.
 
-`MainComponent::resolveAutomationOwners` builds the input from the live graph (every cable is a
-flow edge, `getModulationRoutings()` the modulation edges) and the doc's tracks with a binding.
+**When lanes move.**
 
-**LFO and Attenuverter cables are modulation, not flow.** A cable into an LFO or Attenuverter (a
-Track In -> Macro MIDI In -> LFO retrigger) is ignored, and a cable out of one is a modulation edge to
-its consumer. The AI wires a retriggered LFO -> Attenuverter -> another track's module; counted as flow,
-the first track reached that module too, so neither owned it and its lanes landed under
-"Unassigned automation". An LFO/Attenuverter chain takes the one owner of what it finally modulates, and
-stays unowned when that spans two tracks.
+- A new lane, from a knob, the "Add lane..." choices or the pickers, starts in its module's home.
+- A graph or group edit moves the lanes of the modules whose home it changed, in the same undo step
+  (`AppUndoManager::setLaneRehomer`). Lanes of every other module stay where they are. An edit recorded from an
+  earlier capture (`pushSnapshotFromCapture`, `recordGraphChangeSince`) does not move lanes.
+- Opening a project and an AI timeline batch run `LaneHomeModel::moveAllLanesHome`, which puts every lane in
+  its module's home. On load it is part of the load, not an undo step.
 
-**Opening a project** (`loadBundleFromFile`, `loadAutosaveFromFile`) runs
-`MainComponent::moveLanesToOwningTracks`: each lane on an Automation track whose module has an owner
-moves there through `TimelineDoc::moveLaneToTrack` (same lane id, points, record mode, range; one
-revision bump each), and an Automation track emptied by the move (no lanes, no clips) is removed.
-It is part of the load, not an undo step. Lanes of unowned modules stay put. Lanes created by the AI
-timeline ops (`TimelineOps`, no graph) still start on the Automation track and move on the next open.
+A move keeps the lane's id, points, record mode and range (`TimelineDoc::moveLaneToTrack`), and an Automation
+track emptied by it (no lanes, no clips) is removed. A lane whose module is not in the graph stays put.
 See [`modulation.md`](../modules/modulation.md) for the user-facing description of the right-click route.
 
 ## A lane follows its send through a reorder (FRO296)

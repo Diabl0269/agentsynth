@@ -357,6 +357,12 @@ public:
 
     int getRestoreSerial() const noexcept { return restoreSerial_; }
 
+    /** Moves automation lanes with their modules, in the same undo step as the edit that moved them: called before a
+     *  graph or macro edit with the macros as they were (void: as they are), it returns what to run after the edit.
+     *  `doc` must outlive this manager's history. */
+    using LaneRehomer = std::function<std::function<void()>(const juce::var& macrosBefore)>;
+    void setLaneRehomer(synth::TimelineDoc* doc, LaneRehomer rehomer);
+
     void fireBeforeRestore(); // called by the undoable actions this manager creates, never by anything else
     void fireAfterRestore();
 
@@ -368,6 +374,22 @@ public:
     [[nodiscard]] std::shared_ptr<void> addRestoreSettledHook(std::function<void()> hook);
 
 private:
+    // Brackets one record call's mutation with the lane rehomer. A record made inside another's mutation does
+    // nothing: the outer one covers it, and two timeline snapshots nested that way would undo in the wrong order.
+    class LaneRehome {
+    public:
+        explicit LaneRehome(AppUndoManager& manager, const juce::var& macrosBefore = {});
+        ~LaneRehome() { --manager_.laneRehomeDepth_; }
+        void apply(); // for a call that records the timeline itself
+        void push();  // for one that does not: apply(), then record what moved
+    private:
+        AppUndoManager& manager_;
+        std::function<void()> move_;
+    };
+    LaneRehomer laneRehomer_;
+    synth::TimelineDoc* laneDoc_ = nullptr;
+    int laneRehomeDepth_ = 0;
+
     // Undo (count < 0) or redo `count` steps as one restore, retracting the cables they take away; returns the steps.
     int applyHistorySteps(int count);
     // THE one push: nothing else calls undoManager.perform(). `label` names the step it opens (see the .cpp).

@@ -39,7 +39,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentFocusRegions.cpp
     Source/MainComponent/MainComponentTimeline.cpp
     Source/MainComponent/MainComponentClipStretch.cpp
-    Source/MainComponent/MainComponentAutomationOwner.cpp
+    Source/MainComponent/LaneHomeModel.h
+    Source/MainComponent/LaneHomeModel.cpp
     Source/MainComponent/MainComponentAutomationLanes.cpp
     Source/MainComponent/MainComponentCustomLfo.cpp
     Source/MainComponent/MainComponentLaneSubtree.cpp

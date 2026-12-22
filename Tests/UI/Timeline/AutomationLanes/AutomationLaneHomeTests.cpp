@@ -1,0 +1,118 @@
+// AutomationLaneHomeTests.cpp -- lanes sit where their module sits: a group edit moves them in the same undo step
+// (docs/timeline/automation.md#which-track-a-lane-lands-on). Runs the real MainComponent.
+
+#include "../TimelinePanel/TimelinePanelTestFixture.h"
+#include "AI/AIStateMapper/AIStateMapper.h"
+#include "MainComponent/MainComponent.h"
+#include "Modules/ModuleBase.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include <gtest/gtest.h>
+
+namespace {
+
+using NodePtr = juce::AudioProcessorGraph::Node::Ptr;
+
+// A MIDI track whose channel strip is fed by nothing else, and a Sequencer voice no track plays, automated.
+struct VoiceScene {
+    MainComponent mc{std::make_unique<MockProviderTL>()};
+    synth::TrackId track;
+    NodePtr strip, sequencer, filter;
+    synth::LaneId lane;
+
+    VoiceScene() {
+        mc.setSize(1600, 1000);
+        mc.getAudioEngine().getDeviceManager().closeAudioDevice();
+        mc.simulateAddMidiTrackClick();
+        track = doc().getTracks().front().id;
+        strip = add("Channel Strip");
+        auto oscillator = add("Oscillator");
+        sequencer = add("Sequencer");
+        filter = add("Filter");
+        auto& graph = mc.getAudioEngine().getGraph();
+        NodePtr trackIn;
+        for (auto* node : graph.getNodes())
+            if (node->properties["uuid"].toString() == doc().getTracks().front().bindingUuid)
+                trackIn = node;
+        EXPECT_NE(trackIn, nullptr);
+        auto voiceOscillator = add("Oscillator");
+        const auto midi = juce::AudioProcessorGraph::midiChannelIndex;
+        EXPECT_TRUE(graph.addConnection({{trackIn->nodeID, midi}, {oscillator->nodeID, midi}}));
+        EXPECT_TRUE(graph.addConnection({{oscillator->nodeID, 0}, {strip->nodeID, 0}}));
+        EXPECT_TRUE(graph.addConnection({{sequencer->nodeID, midi}, {voiceOscillator->nodeID, midi}}));
+        EXPECT_TRUE(graph.addConnection({{voiceOscillator->nodeID, 0}, {filter->nodeID, 0}}));
+        mc.getGraphEditor().updateComponents();
+        mc.automateParameter(filter->nodeID, "cutoff");
+        lane = laneOfFilter();
+    }
+
+    synth::TimelineDoc& doc() { return mc.getTimelineDoc(); }
+    NodePtr add(const juce::String& type) {
+        auto node = mc.getAudioEngine().getGraph().addNode(synth::AIStateMapper::createModule(type));
+        const auto uuid = juce::Uuid().toDashedString();
+        node->properties.set("uuid", uuid);
+        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
+            module->setNodeUuid(uuid);
+        return node;
+    }
+    static juce::String uuidOf(const NodePtr& node) { return node->properties["uuid"].toString(); }
+    synth::LaneId laneOfFilter() {
+        const auto* found = doc().getLaneForParam(uuidOf(filter), "cutoff");
+        return found != nullptr ? found->id : synth::LaneId{};
+    }
+    synth::TrackKind kindHoldingLane() { return doc().getTrackForLane(laneOfFilter())->kind; }
+    int automationTracks() {
+        int n = 0;
+        for (const auto& t : doc().getTracks())
+            n += t.kind == synth::TrackKind::Automation ? 1 : 0;
+        return n;
+    }
+    juce::String group(std::initializer_list<NodePtr> nodes) {
+        std::vector<juce::AudioProcessorGraph::NodeID> ids;
+        for (const auto& node : nodes)
+            ids.push_back(node->nodeID);
+        mc.getGraphEditor().setSelectedNodes(ids);
+        return mc.getGraphEditor().getMacroController().groupSelectionIntoMacro();
+    }
+};
+
+} // namespace
+
+TEST(AutomationLaneHomeTest, GroupingAVoiceWithATracksStripMovesItsLanesInTheSameUndoStep) {
+    VoiceScene s;
+    ASSERT_EQ(s.kindHoldingLane(), synth::TrackKind::Automation);
+
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
+    EXPECT_EQ(s.automationTracks(), 0) << "the emptied Automation track goes";
+
+    s.mc.simulateUndoClick();
+    EXPECT_EQ(s.kindHoldingLane(), synth::TrackKind::Automation) << "one undo takes back the group and the move";
+    EXPECT_TRUE(s.mc.getGraphEditor().getMacros().getAll().empty());
+
+    s.mc.simulateRedoClick();
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
+    EXPECT_EQ(s.automationTracks(), 0);
+}
+
+TEST(AutomationLaneHomeTest, UngroupingSendsTheLanesBackOut) {
+    VoiceScene s;
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    s.mc.getGraphEditor().setSelectedNodes({s.strip->nodeID, s.filter->nodeID});
+    s.mc.getGraphEditor().getMacroController().ungroupSelection();
+    ASSERT_TRUE(s.mc.getGraphEditor().getMacros().getAll().empty());
+    EXPECT_EQ(s.kindHoldingLane(), synth::TrackKind::Automation);
+    EXPECT_EQ(s.automationTracks(), 1);
+
+    s.mc.simulateUndoClick();
+    EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
+    EXPECT_EQ(s.automationTracks(), 0);
+}
+
+TEST(AutomationLaneHomeTest, AGroupNoTrackOwnsMovesNothing) {
+    VoiceScene s;
+    const auto revision = s.doc().getRevision();
+    ASSERT_TRUE(s.group({s.sequencer, s.filter}).isNotEmpty());
+    EXPECT_EQ(s.kindHoldingLane(), synth::TrackKind::Automation);
+    EXPECT_EQ(s.doc().getRevision(), revision);
+}
