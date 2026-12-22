@@ -95,7 +95,12 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
 }
 
 EQBandStrip::~EQBandStrip() {
-    closing_ = true;
+    // Destroying a chip that holds focus hands focus to a sibling while the members are half destroyed.
+    removeMouseListener(this);
+    for (auto* chips : {&chips_, &leaving_})
+        for (auto& [band, chip] : *chips)
+            chip->onFocusChanged = nullptr;
+    addChip_->onFocusChanged = nullptr;
     curve_.onSelectPastLast = nullptr;
     curve_.removeListener(this);
 }
@@ -361,7 +366,7 @@ void EQBandStrip::chipFocusChanged() {
 // Fades in on a chip, out when no chip asks for it. After a delete the chips slide under a still pointer: the cross
 // stays away until they have landed, so one click deletes one band.
 void EQBandStrip::updateCross() {
-    if (closing_ || cross_ == nullptr) // destroying a child that holds focus moves focus mid-destructor
+    if (cross_ == nullptr)
         return;
     if (settling_ && !deletePending_ && !isGlideAnimatingForTest())
         settling_ = false;
