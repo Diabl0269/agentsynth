@@ -1,6 +1,7 @@
 // AutomationLaneHomeTests.cpp -- lanes sit where their module sits: a group edit moves them in the same undo step
 // (docs/timeline/automation.md#which-track-a-lane-lands-on). Runs the real MainComponent.
 
+#include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../TimelinePanel/TimelinePanelTestFixture.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "MainComponent/MainComponent.h"
@@ -49,6 +50,7 @@ struct VoiceScene {
     }
 
     synth::TimelineDoc& doc() { return mc.getTimelineDoc(); }
+    void hearEdit() { mc.getUndoManager().getUndoManager().dispatchPendingMessages(); }
     NodePtr add(const juce::String& type) {
         auto node = mc.getAudioEngine().getGraph().addNode(synth::AIStateMapper::createModule(type));
         const auto uuid = juce::Uuid().toDashedString();
@@ -78,7 +80,45 @@ struct VoiceScene {
     }
 };
 
+juce::Component* findTitled(juce::Component& root, const juce::String& title) {
+    if (root.getTitle() == title)
+        return &root;
+    for (auto* child : root.getChildren())
+        if (auto* found = findTitled(*child, title))
+            return found;
+    return nullptr;
+}
+
 } // namespace
+
+TEST(AutomationLaneHomeTest, AHeadingFollowsARenameOfItsSequencerAndTheUndo) {
+    VoiceScene s;
+    ASSERT_NE(findTitled(s.mc, "Sequencer, 1 lane"), nullptr);
+
+    s.mc.getGraphEditor().setModuleDisplayName(s.sequencer->nodeID, "Acid");
+    s.hearEdit();
+    EXPECT_NE(findTitled(s.mc, "Acid, 1 lane"), nullptr);
+
+    s.mc.simulateUndoClick();
+    EXPECT_NE(findTitled(s.mc, "Sequencer, 1 lane"), nullptr);
+}
+
+TEST(AutomationLaneHomeTest, AHeadingFollowsARenameOfItsVoicesGroupAndTheUndo) {
+    VoiceScene s;
+    const auto group = s.group({s.sequencer, s.filter});
+    ASSERT_TRUE(group.isNotEmpty());
+    auto& macros = s.mc.getGraphEditor().getMacroController();
+
+    macros.renameMacro(group, "Wobble");
+    s.hearEdit();
+    EXPECT_NE(findTitled(s.mc, "Wobble, 1 lane"), nullptr);
+    macros.renameMacro(group, "Growl");
+    s.hearEdit();
+    EXPECT_NE(findTitled(s.mc, "Growl, 1 lane"), nullptr);
+
+    s.mc.simulateUndoClick();
+    EXPECT_NE(findTitled(s.mc, "Wobble, 1 lane"), nullptr);
+}
 
 TEST(AutomationLaneHomeTest, GroupingAVoiceWithATracksStripMovesItsLanesInTheSameUndoStep) {
     VoiceScene s;
@@ -95,6 +135,56 @@ TEST(AutomationLaneHomeTest, GroupingAVoiceWithATracksStripMovesItsLanesInTheSam
     s.mc.simulateRedoClick();
     EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track);
     EXPECT_EQ(s.automationTracks(), 0);
+}
+
+// Sampled as the lane sets off, nothing under its new track may have moved yet; then it all eases down together.
+void expectRowsEaseDown(VoiceScene& s, const std::function<void()>& move) {
+    auto& panel = s.mc.getTimelinePanel();
+    auto& lanes = panel.getAutomationLanes();
+    lanes.stepBlockMotionForTest(1.0f);
+    const auto top = [&panel](int row) { return panel.getClipLaneArea().getRowLayout().trackTop(row); };
+    const int before = top(1);
+
+    move();
+    EXPECT_EQ(top(1), before) << "the track under the destination has not moved yet";
+    lanes.stepBlockMotionForTest(0.5f);
+    const int middle = top(1);
+    EXPECT_GT(middle, before);
+    lanes.stepBlockMotionForTest(1.0f);
+    EXPECT_LT(middle, top(1));
+}
+
+TEST(AutomationLaneHomeTest, ATracksFirstLaneArrivingPushesTheRowsBelowDownFromWhereTheyStood) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    s.mc.getTimelinePanel().setTrackAutomationExpanded(s.track, true);
+    FadeAnimateGuard animate;
+    auto& lanes = s.mc.getTimelinePanel().getAutomationLanes();
+    lanes.stepBlockMotionForTest(1.0f);
+    const auto& layout = s.mc.getTimelinePanel().getClipLaneArea();
+    const int alone = layout.getRowLayout().trackTop(1);
+    // The empty track's add row gives way to a lane taller than itself, so the rows below only ever go down.
+    expectRowsEaseDown(s, [&s] { ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty()); });
+
+    s.mc.simulateUndoClick();
+    lanes.stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(layout.getRowLayout().trackTop(1), alone);
+}
+
+TEST(AutomationLaneHomeTest, ALaneJoiningOthersPushesTheRowsBelowDownFromWhereTheyStood) {
+    VoiceScene s;
+    s.mc.simulateAddMidiTrackClick();
+    auto delay = s.add("Delay");
+    ASSERT_TRUE(s.mc.getAudioEngine().getGraph().addConnection({{s.filter->nodeID, 0}, {delay->nodeID, 0}}));
+    s.mc.getGraphEditor().updateComponents();
+    s.mc.automateParameter(delay->nodeID, "mix");
+    const auto group = s.group({s.strip, s.filter});
+    ASSERT_TRUE(group.isNotEmpty());
+    s.mc.getTimelinePanel().setTrackAutomationExpanded(s.track, true);
+    FadeAnimateGuard animate;
+    expectRowsEaseDown(s, [&s, &delay, &group] {
+        s.mc.getGraphEditor().getMacroController().addSelectionToMacro(group, {VoiceScene::uuidOf(delay)});
+    });
 }
 
 TEST(AutomationLaneHomeTest, UngroupingSendsTheLanesBackOut) {

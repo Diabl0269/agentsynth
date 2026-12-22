@@ -31,14 +31,14 @@ steps:
   - glide: {name: out-to-patch, frames: 12, do: {key: {keys: return}}}
   - waitForIdle: {}
   - screenshot: {id: window, name: in-patch}
-  # into the other track's group
+  # into the other track's group, its automation opened first so the lane is seen landing
+  - click: {id: window, x: 221, y: 249, instant: "a track fold opens at once (docs/timeline/lane-motion.md)"}
+  - waitForIdle: {}
   - click: {id: "card:Delay", instant: "selecting a canvas card"}
   - click: {id: "macroCard:Lead group", button: right, instant: "a context menu opens at once"}
   - key: {keys: up, instant: "the menu highlight moves"}
   - key: {keys: up, instant: "the menu highlight moves"}
   - glide: {name: into-lead, frames: 12, do: {key: {keys: return}}}
-  - waitForIdle: {}
-  - click: {id: window, x: 221, y: 249, instant: "a track fold opens at once (docs/timeline/lane-motion.md)"}
   - waitForIdle: {}
   - screenshot: {id: window, name: in-lead}
   - glide: {name: undo, frames: 12, do: {key: {keys: cmd+z}}}

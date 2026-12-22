@@ -95,6 +95,31 @@ TEST(AutomationLanesPatchSectionTest, FoldingHeadingsHidesTheirLanesAndNothingOv
     EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr);
 }
 
+TEST(AutomationLanesPatchSectionTest, AHeadingTakesReturnSpaceAndTheArrows) {
+    PatchScene f;
+    auto* row = f.lanes().headingRow(0);
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->getWantsKeyboardFocus());
+
+    ASSERT_TRUE(row->keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(f.panel.laneHeaderForTest(f.cutoff), nullptr) << "Return folds its lanes";
+    ASSERT_TRUE(f.lanes().headingRow(0)->keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    EXPECT_NE(f.panel.laneHeaderForTest(f.cutoff), nullptr) << "Space opens them again";
+
+    const auto stops = f.lanes().keyboardStopsFor(*f.doc.getTrack(f.patch));
+    ASSERT_GE(stops.size(), 3u);
+    EXPECT_EQ(stops[0], f.lanes().headingRow(0));
+    EXPECT_EQ(stops[1], f.panel.laneHeaderForTest(f.cutoff));
+    std::vector<std::pair<juce::Component*, int>> moves;
+    f.lanes().onFocusMoveRequested = [&](juce::Component& from, int direction) {
+        moves.emplace_back(&from, direction);
+    };
+    row = f.lanes().headingRow(0);
+    row->keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    row->keyPressed(juce::KeyPress(juce::KeyPress::upKey));
+    EXPECT_EQ(moves, (std::vector<std::pair<juce::Component*, int>>{{row, 1}, {row, -1}}));
+}
+
 TEST(AutomationLanesPatchSectionTest, ALaneNoHeadingClaimsIsListedAboveTheFirstHeading) {
     PatchScene f;
     const auto orphan = f.addLane(f.patch, "gone");
@@ -107,9 +132,11 @@ TEST(AutomationLanesPatchSectionTest, ALaneMovedToATrackGlidesThereAndUndoGlides
     FadeAnimateGuard animate;
     f.lanes().stepBlockMotionForTest(1.0f);
     const int from = f.laneY(f.cutoff);
+    const int bassExtra = f.extra(f.bass);
 
     ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
     ASSERT_TRUE(f.lanes().isLaneTravelAnimating());
+    EXPECT_EQ(f.extra(f.bass), bassExtra) << "the room for it opens with the glide, not at once";
     const auto* header = f.panel.laneHeaderForTest(f.cutoff);
     EXPECT_EQ(header->getY(), from) << "it starts from where it stood";
     EXPECT_EQ(header->getHeight(), f.laneHeight(f.cutoff)) << "and is drawn whole on the way";

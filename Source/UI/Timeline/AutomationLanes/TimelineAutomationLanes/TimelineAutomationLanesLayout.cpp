@@ -53,8 +53,19 @@ bool TimelineAutomationLanes::addRowIsCompact(const synth::Track& track) const {
     return false;
 }
 
+// The whole row goes as the track's first lane grows in, and comes back as its last one leaves, on the lane's clock.
 int TimelineAutomationLanes::addRowHeightFor(const synth::Track& track) const {
-    return addRowIsCompact(track) ? 0 : addRowHeight();
+    float lanesThere = 0.0f; // 1 once any lane of the track stands at full height
+    if (addRowIsCompact(track)) {
+        for (const auto* lane : displayLanes(track))
+            if (!isAmountLane(lane->id))
+                lanesThere = std::max(lanesThere, arrivingPresence(laneMotionKey(lane->id)));
+    } else {
+        for (const auto& leaving : leavingLanes_)
+            if (leaving.track == track.id)
+                lanesThere = std::max(lanesThere, leaving.presence.now);
+    }
+    return (int)std::lround((double)addRowHeight() * (double)(1.0f - std::clamp(lanesThere, 0.0f, 1.0f)));
 }
 
 std::vector<int> TimelineAutomationLanes::extraHeights() const {
@@ -191,7 +202,7 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
                            size, size);
             row->toFront(false);
         } else {
-            row->setBounds(0, staticY, width, addRowHeight());
+            row->setBounds(0, staticY, width, addRowHeightFor(*t)); // cut while a last lane leaves
         }
     }
 }

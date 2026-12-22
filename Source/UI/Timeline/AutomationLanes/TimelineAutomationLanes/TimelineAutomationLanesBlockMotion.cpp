@@ -231,8 +231,11 @@ void TimelineAutomationLanes::noteLaneBlockChanges(const std::map<synth::TrackId
         for (const auto lane : before) {
             if (has(now->second, lane))
                 continue;
+            // A lane another track shows now moved there: the growth started for it is that track's, not this block's.
+            const bool movedOn =
+                std::any_of(shown.begin(), shown.end(), [&](const auto& other) { return has(other.second, lane); });
             const auto arriving = arriving_.find(laneMotionKey(lane));
-            if (arriving != arriving_.end() && arriving->second.now <= 0.0f) {
+            if (!movedOn && arriving != arriving_.end() && arriving->second.now <= 0.0f) {
                 arriving_.erase(arriving);
                 continue;
             }

@@ -31,6 +31,8 @@ runs one shared grow / shrink tween for them (`TimelineAutomationLanesBlockMotio
   height drawn now, 160 ms `easeOutCubic`; `noteRowHeightChanges` in `TimelineAutomationLanesHeight.cpp`), so the rows
   and tracks below glide instead of popping. A drag's own preview follows the pointer and its release eases nothing; a
   project load, Reduce Motion and Animations Off land at once.
+- A track's empty **+ Add automation…** row gives up its height on the same clock as the first lane grows in, and
+  takes it back as the last one leaves, so the rows below never step.
 - Every height feeds `extraHeights()`, so the track headers and lanes below glide through the usual `onLayoutChanged`
   layout, frame by frame.
 - Opening or folding a track, loading a project, a lane turning into a modulator's amount band, or a lane that comes and
