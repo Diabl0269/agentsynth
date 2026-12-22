@@ -3,6 +3,7 @@
 // collapses onto the card) or is released (then the card is toggled). Real mouse events throughout.
 
 #include "../../Macros/MacroContainer/MacroDragTestHelpers.h"
+#include <gtest/gtest.h>
 
 namespace {
 
@@ -19,7 +20,7 @@ struct PressRig {
         b = addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 600, 100);
         c = addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 1100, 100);
     }
-    ModuleComponent& card(NodeID id) { return *compFor(editor, id); }
+    ModuleComponent& card(NodeID id) { return *findComponent(editor, id); }
     static juce::Point<int> pressPos(ModuleComponent& comp) {
         return {comp.getWidth() / 2, ModuleComponent::kHeaderHeight + 10};
     }
