@@ -315,8 +315,11 @@ std::optional<juce::Point<float>> ModuleComponent::EqBandRow::anchorFor(int chan
             // A badge on the chip's outline at its top-right corner, so the band's number and curve glyph stay whole;
             // the chip's drawn bounds glide with the strip, so the dot does too.
             const auto* eqChip = dynamic_cast<const synth::ui::EQBandChip*>(chip);
-            const auto local = eqChip != nullptr ? eqChip->getPosition().toFloat() + eqChip->badgeCentre()
-                                                 : juce::Point<float>(0.0f, (float)strip_->getHeight() * 0.5f);
+            const auto overhang = (float)synth::ui::EQBandStrip::kCrossOverhang;
+            const auto local =
+                eqChip != nullptr
+                    ? eqChip->getPosition().toFloat() + eqChip->badgeCentre()
+                    : juce::Point<float>(overhang, overhang + (float)(strip_->getHeight() - overhang) * 0.5f);
             return strip_->getPosition().toFloat() + local;
         }
     return std::nullopt;
