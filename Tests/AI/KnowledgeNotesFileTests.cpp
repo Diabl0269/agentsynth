@@ -165,15 +165,17 @@ TEST(KnowledgeReason, NeverReachesARequest) {
 TEST(KnowledgeSummary, SaysReasonsStayHereOnlyWhenThereIsOneAndThatTheFirstEightGo) {
     KnowledgeStore store;
     store.importNotes({noteWith("one"), noteWith("two")});
-    EXPECT_FALSE(store.summaryLine().contains("Reasons"));
+    EXPECT_FALSE(synth::knowledge::summaryLine(store.state()).contains("Reasons"));
     store.importNotes({noteWith("three", "a fact")});
-    EXPECT_EQ(store.summaryLine(), "Sent with each request: the 3 notes switched on that apply to this song, about 3 "
-                                   "words. Reasons are never sent. Nothing else leaves your computer.");
+    EXPECT_EQ(synth::knowledge::summaryLine(store.state()),
+              "Sent with each request: the 3 notes switched on that apply to this song, about 3 "
+              "words. Reasons are never sent. Nothing else leaves your computer.");
     std::vector<Note> more;
     for (int i = 0; i < 8; ++i)
         more.push_back(noteWith("n" + juce::String(i)));
     store.importNotes(more);
-    EXPECT_TRUE(store.summaryLine().startsWith(
-        "Sent with each request: the first 8 of the 11 notes switched on that apply to this song, about 8 words."))
-        << store.summaryLine();
+    EXPECT_TRUE(synth::knowledge::summaryLine(store.state())
+                    .startsWith("Sent with each request: the first 8 of the 11 notes switched on that apply to this "
+                                "song, about 8 words."))
+        << synth::knowledge::summaryLine(store.state());
 }

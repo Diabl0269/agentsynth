@@ -1,11 +1,9 @@
 // Concern: the Knowledge card's reasons and Import... -- the muted line under a note, the Imported badge, what the
-// toast says and its Undo, where the view and the keyboard go, rows growing into an empty or scrolled list, and an
-// import that answers after the card has closed.
+// toast says and its Undo, where the view and the keyboard go, and rows growing into an empty or scrolled
+// list. An import that answers after the card has closed: AIChatComponentInputRowTests.cpp.
 #include "../../Layout/ExitEnterList/OneMovement.h"
-#include "../AIChatComponent/AIChatComponentTestFixture.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
-#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <gtest/gtest.h>
 
@@ -231,49 +229,4 @@ TEST(KnowledgeCardImport, AScrolledListMovesItsRowsFromWhereTheyStand) {
     const auto drawn = rig.card.rowMotionForTest()->drawnRectFor(stays);
     ASSERT_TRUE(drawn.has_value());
     EXPECT_NEAR(drawn->getY(), expected, 0.5f);
-}
-
-// The file dialog can outlive the card (a click elsewhere closes the card): the notes still land and the card comes
-// back to say so.
-TEST_F(AIChatComponentTest, AnImportThatAnswersAfterTheCardClosedStillLandsAndReopensTheCard) {
-    AudioEngine engine;
-    synth::AIIntegrationService service(engine.getGraph());
-    synth::AIChatComponent chat(service);
-    chat.setSize(420, 600);
-    chat.getKnowledgeStore().restoreState({});
-
-    std::unique_ptr<juce::Component> open;
-    int opened = 0;
-    synth::ui::test_hooks::popoverLauncherForTest() = [&](std::unique_ptr<juce::Component> c, juce::Rectangle<int>) {
-        ++opened;
-        open = std::move(c);
-        return nullptr;
-    };
-    std::function<void(const juce::File&)> answer;
-    synth::ui::knowledgeImportSeams().prompt = [&](std::function<void(const juce::File&)> onFile) { answer = onFile; };
-
-    chat.getKnowledgeButtonForTesting().onClick();
-    auto* card = dynamic_cast<KnowledgeCard*>(open.get());
-    ASSERT_NE(card, nullptr);
-    card->importButtonForTest().onClick();
-    ASSERT_TRUE(answer != nullptr);
-    open.reset();
-
-    answer(juce::File{}); // a cancel
-    EXPECT_TRUE(chat.getKnowledgeStore().notes().empty());
-    EXPECT_EQ(opened, 1);
-
-    juce::TemporaryFile temp(".json");
-    temp.getFile().replaceWithText(kTwo);
-    answer(temp.getFile());
-    EXPECT_EQ(chat.getKnowledgeStore().notes().size(), 2u);
-    EXPECT_EQ(opened, 2);
-    card = dynamic_cast<KnowledgeCard*>(open.get());
-    ASSERT_NE(card, nullptr);
-    EXPECT_EQ(card->toastForTest().getMessageForTest(), "Added 2 notes");
-
-    open.reset();
-    chat.getKnowledgeStore().restoreState({});
-    synth::ui::knowledgeImportSeams() = {};
-    synth::ui::test_hooks::popoverLauncherForTest() = nullptr;
 }
