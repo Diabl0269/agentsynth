@@ -34,8 +34,6 @@ class TakeHeader
     , public juce::SettableTooltipClient {
 public:
     TakeHeader();
-
-    TakeHeader();
     ~TakeHeader() override;
 
     /** `playing` marks a lane that the comp plays somewhere. */
