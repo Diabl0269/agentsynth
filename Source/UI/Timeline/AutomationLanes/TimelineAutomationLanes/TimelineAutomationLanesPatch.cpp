@@ -5,7 +5,6 @@
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "AppUndoManager.h"
-#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
@@ -339,32 +338,6 @@ void TimelineAutomationLanes::raiseRehomedBlocks() {
                 band->toFront(false);
         }
     }
-}
-
-void TimelineAutomationLanes::followLaneColour(synth::LaneId lane, std::optional<juce::Colour> from, float progress) {
-    const auto apply = [&](RestoredColourGlide& glide) {
-        if (from.has_value())
-            glide.follow(0, *from, progress);
-        else
-            glide.endFollow(0);
-    };
-    if (const auto header = headers_.find(lane); header != headers_.end())
-        apply(header->second->colourGlide());
-    if (auto* curve = editorFor(lane))
-        apply(curve->curveColourGlide());
-    if (const auto entry = modulators_.find(lane); entry != modulators_.end()) {
-        for (auto& row : entry->second.rows)
-            apply(row->colourGlide());
-        for (auto& band : entry->second.bands)
-            if (auto* curve = band->getEditor())
-                apply(curve->curveColourGlide());
-    }
-}
-
-void TimelineAutomationLanes::tintTravellingLanes() {
-    for (const auto& [id, header] : headers_)
-        if (const auto found = travel_.find(laneMotionKey(id)); found != travel_.end())
-            followLaneColour(id, found->second.fromColour, found->second.tween.now);
 }
 
 void TimelineAutomationLanes::notePlacedColours() {

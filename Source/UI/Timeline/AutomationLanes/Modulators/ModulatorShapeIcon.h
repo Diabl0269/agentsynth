@@ -1,8 +1,11 @@
 #pragma once
 
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Theme/IconGlyphs.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+
+namespace synth::theme {
+enum class Glyph; // UI/Theme/IconGlyphs.h
+}
 
 namespace synth::ui {
 
