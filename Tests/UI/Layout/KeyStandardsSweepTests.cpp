@@ -32,14 +32,17 @@
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
+#include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTransportBar.h"
 #if defined(__GNUG__)
 #include <cxxabi.h>
 #endif
@@ -699,3 +702,126 @@ TEST_F(HiddenTimelineToast, TheShowTimelineActionOpensTheTimeline) {
 
 // Space against a clip's Play clip loop, through real key presses: one Space never leaves something playing that was
 // playing before it, in both clip editors.
+namespace {
+
+class SpaceOnAClipLoop : public synth::test::keyboard_sweep::KeyboardDesktopShell {
+protected:
+    void open(bool drum) {
+        drum_ = drum;
+        mc_->simulateAddMidiTrackClick();
+        auto& doc = mc_->getTimelineDoc();
+        const auto clip = doc.addClip(doc.getTracks().back().id, 4.0, 4.0, "Beat 1");
+        if (!mc_->isBottomDockConfiguredVisible())
+            mc_->toggleBottomPanelFromShortcut();
+        transport().prepare(48000.0, 512);
+        if (drum)
+            panel().openDrumMachine(clip);
+        else
+            panel().openPianoRoll(clip);
+        poll();
+    }
+    synth::ui::TimelinePanelComponent& panel() { return mc_->getTimelinePanel(); }
+    synth::TransportService& transport() { return mc_->getAudioEngine().getTransport(); }
+    synth::ui::ClipLoopPreview& loop() {
+        return drum_ ? panel().getDrumMachine().getClipLoop() : panel().getPianoRoll().getClipLoop();
+    }
+    // One audio block, then the panel's transport poll: how the app sees time pass.
+    void poll() {
+        transport().tick(512);
+        panel().updateFromTransport(transport().getPositionSnapshot(), 0.0);
+    }
+    void settle() {
+        synth::test::flushMessageQueue();
+        poll();
+        poll();
+    }
+    void space() {
+        auto& canvas = mc_->getGraphEditor();
+        ASSERT_TRUE(synth::test::real_keys::takeFocus(canvas));
+        synth::test::real_keys::deliver(canvas, synth::test::real_keys::kSpace);
+        settle();
+    }
+    void command(juce::CommandID id) {
+        ASSERT_TRUE(mc_->getCommandManager().invokeDirectly(id, false));
+        settle();
+    }
+    void playClip() {
+        loop().button().onClick();
+        settle();
+    }
+    void mousePlay() {
+        panel().getTransportBar().getPlayStopButton().onClick();
+        settle();
+    }
+    bool songPlaying() { return transport().getPositionSnapshot().playing; }
+    bool nothingPlaying() {
+        return !songPlaying() && !loop().isPlaying() && !loop().isWaitingForSongStop() && !loop().isLoopRunning();
+    }
+    // The song plays and Play clip has just been pressed: its stop is asked, not yet applied.
+    void pressPlayClipOverThePlayingSong() {
+        mousePlay();
+        ASSERT_TRUE(songPlaying());
+        loop().button().onClick();
+        ASSERT_TRUE(loop().isWaitingForSongStop());
+    }
+
+    bool drum_ = false;
+};
+
+// Regression test for FRO2843: with a clip looping, Space started the song instead of stopping what played.
+TEST_F(SpaceOnAClipLoop, OneSpaceStopsWhateverPlaysInEveryStateOfBothClipEditors) {
+    for (const bool drum : {false, true}) {
+        SCOPED_TRACE(drum ? "drum machine" : "piano roll");
+        open(drum);
+        space();
+        EXPECT_TRUE(songPlaying()) << "stopped: Space plays the song";
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "song playing: Space stops it";
+
+        playClip();
+        ASSERT_TRUE(loop().isLoopRunning());
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "clip looping: Space stops the loop and starts no song";
+        loop().stop();
+        transport().stop();
+        settle();
+
+        pressPlayClipOverThePlayingSong();
+        space();
+        EXPECT_TRUE(nothingPlaying()) << "waiting for the song to stop: Space drops the loop too";
+        loop().stop();
+        transport().stop();
+        settle();
+    }
+}
+
+TEST_F(SpaceOnAClipLoop, TheStopCommandEndsAClipLoopAndAWaitingOne) {
+    open(false);
+    playClip();
+    command(AppCommands::transportStop);
+    EXPECT_TRUE(nothingPlaying());
+    loop().stop();
+    pressPlayClipOverThePlayingSong();
+    command(AppCommands::transportStop);
+    EXPECT_TRUE(nothingPlaying());
+}
+
+TEST_F(SpaceOnAClipLoop, AControllersPlayStopEndsAClipLoop) {
+    open(true);
+    playClip();
+    command(AppCommands::getCommandForAction("transportTogglePlayStop"));
+    EXPECT_TRUE(nothingPlaying());
+}
+
+// The mouse Play button keeps starting the song over a loop; a Space right behind it, before any poll, stops the song.
+TEST_F(SpaceOnAClipLoop, ASpaceRightAfterTheMousePlayButtonStopsTheSong) {
+    open(false);
+    playClip();
+    panel().getTransportBar().getPlayStopButton().onClick();
+    transport().tick(512);
+    ASSERT_TRUE(songPlaying());
+    space();
+    EXPECT_TRUE(nothingPlaying());
+}
+
+} // namespace

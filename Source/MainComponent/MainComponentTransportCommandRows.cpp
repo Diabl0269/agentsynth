@@ -88,6 +88,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportStop",
          {},
          [](MainComponent& m) {
+             if (m.timelinePanel.stopClipLoopIfRunning())
+                 return true;
              auto& transport = m.audioEngine.getTransport();
              if (transport.getPositionSnapshot().playing)
                  transport.stop();

@@ -7,6 +7,7 @@
 #include "TimelinePanelComponent.h"
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -107,6 +108,23 @@ void TimelinePanelComponent::placeRollViewSwitch() {
 // Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
 // is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
 // shows at a time, so they share the latched track.
+// What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
+// song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
+bool TimelinePanelComponent::stopClipLoopIfRunning() {
+    const bool songPlaying = transport_ != nullptr && transport_->getPositionSnapshot().playing;
+    bool stopped = false;
+    for (auto* loop : {&pianoRoll_.getClipLoop(), &drum_->grid.getClipLoop()}) {
+        if (loop->isWaitingForSongStop())
+            stopped = true;
+        else if (loop->isPlaying())
+            stopped = stopped || (!songPlaying && loop->isLoopRunning());
+        else
+            continue;
+        loop->stop();
+    }
+    return stopped;
+}
+
 void TimelinePanelComponent::wireClipPreview() {
     const auto wire = [this](ClipLoopHooks& editor, std::function<synth::ClipId()> openClip) {
         editor.onStartClipPreview = [this, openClip](double startBeat, double endBeat) {
