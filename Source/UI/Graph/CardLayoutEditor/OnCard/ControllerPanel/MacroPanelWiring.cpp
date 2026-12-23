@@ -4,6 +4,7 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include <utility>
+#include <vector>
 
 namespace synth::ui {
 
@@ -51,10 +52,20 @@ void addMacroKnobOptions(ControlOptions& options, const OnCardLayoutSource& sour
     options.xyPartner = std::move(partner);
 }
 
+// While the panel grows its content is scaled, and JUCE sizes the window around the scaled content for good, so the
+// scale is off while the box is placed.
 void placePanelBox(juce::CallOutBox& box, std::optional<oncard::PanelSide> side, juce::Rectangle<int> screenArea) {
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(screenArea);
     const auto fitIn = display != nullptr ? display->userArea : screenArea.expanded(4000);
+    std::vector<std::pair<juce::Component*, juce::AffineTransform>> scaled;
+    for (auto* child : box.getChildren())
+        if (child->isTransformed())
+            scaled.emplace_back(child, child->getTransform());
+    for (auto& [child, transform] : scaled)
+        child->setTransform({});
     box.updatePosition(side.has_value() ? oncard::areaKeepingSide(*side, screenArea) : screenArea, fitIn);
+    for (auto& [child, transform] : scaled)
+        child->setTransform(transform);
 }
 
 } // namespace synth::ui

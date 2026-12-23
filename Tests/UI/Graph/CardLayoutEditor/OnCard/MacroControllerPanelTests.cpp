@@ -19,6 +19,7 @@
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroPanelWiring.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardCells.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
@@ -101,6 +102,15 @@ struct ControllerRig {
     juce::Component* control(const juce::String& paramId) { return item(paramId)->widget; }
     CardLayoutControlPanel* panel() { return dynamic_cast<CardLayoutControlPanel*>(popup.get()); }
 
+    // A folded face hears a press through its window only, so its menu needs one. False where none can be made.
+    bool showWindow() {
+        if (nativeWindowsAbortHere())
+            return false;
+        canvas.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        canvas.editor.setVisible(true);
+        return true;
+    }
+
     // A right press on the control, through the handlers a click reaches.
     juce::PopupMenu menuOf(juce::Component& target) {
         if (macroId.isEmpty())
@@ -125,6 +135,7 @@ struct ControllerRig {
 
     void undo() {
         ASSERT_TRUE(canvas.undo.undo());
+        body()->pollMacros(); // what the card's own tick does
         if (auto* p = panel())
             p->appUndoneOrRedone(); // what the box passes on when the app runs undo
     }
@@ -300,6 +311,8 @@ TEST(MacroControllerPanel, ARightPressOnTheChipOpensItsControlsMenuAndFlipsNothi
 
     ControllerRig folded;
     folded.showOnFoldedMacro();
+    if (!folded.showWindow())
+        GTEST_SKIP() << "no native window in this environment";
     auto* faceChip = synth::PolarityChip::of(*folded.control("macro1"), 0);
     ASSERT_NE(faceChip, nullptr);
     EXPECT_EQ(firstItem(folded.menuOf(*faceChip)), kEditControllerMenuItem);
@@ -310,9 +323,13 @@ TEST(MacroControllerPanel, OnAFoldedMacroTheNameChangesEverywhereAndTheLookOnlyT
     ControllerRig rig;
     rig.showOnFoldedMacro();
     ASSERT_TRUE(rig.face() != nullptr && rig.face()->isShowingFace());
-    const auto menu = rig.menuOf(*rig.control("macro1"));
-    ASSERT_EQ(firstItem(menu), kEditControllerMenuItem);
-    menuItem(menu, kEditControllerMenuItem)->action();
+    if (rig.showWindow()) {
+        const auto menu = rig.menuOf(*rig.control("macro1"));
+        ASSERT_EQ(firstItem(menu), kEditControllerMenuItem);
+        menuItem(menu, kEditControllerMenuItem)->action();
+    } else {
+        rig.open("macro1");
+    }
     auto* panel = rig.panel();
     ASSERT_NE(panel, nullptr);
 
@@ -363,10 +380,8 @@ TEST(MacroControllerPanel, TheEditorKeyOpensAFocusedControllerAndElsewhereTheCar
 
 TEST(MacroControllerPanel, TheNameIsTheFirstStopAndEscapeGivesTheKeysToTheControlNowOnTheCard) {
     ControllerRig rig;
-    if (nativeWindowsAbortHere())
+    if (!rig.showWindow())
         GTEST_SKIP() << "no native window in this environment";
-    rig.canvas.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
-    rig.canvas.editor.setVisible(true);
     auto* panel = rig.open("macro1");
     ASSERT_NE(panel, nullptr);
     std::vector<juce::Component*> stops;
@@ -385,6 +400,23 @@ TEST(MacroControllerPanel, TheNameIsTheFirstStopAndEscapeGivesTheKeysToTheContro
     auto* now = rig.control("macro1");
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
     EXPECT_TRUE(focused == now || now->isParentOf(focused));
+}
+
+// The panel is placed while it still grows: the window must fit the whole panel, not its first 40% frame.
+TEST(MacroControllerPanel, PlacingTheBoxWhileThePanelGrowsKeepsRoomForAllOfIt) {
+    juce::Component parent;
+    parent.setSize(1200, 900);
+    juce::Component content;
+    content.setSize(268, 474);
+    const juce::Rectangle<int> control(500, 400, 40, 40);
+    juce::CallOutBox box(content, control, &parent);
+    const auto full = box.getBounds();
+    const auto small = juce::AffineTransform::scale(0.4f, 0.4f, 10.0f, 200.0f);
+    content.setTransform(small);
+    synth::ui::placePanelBox(box, std::nullopt, control);
+    EXPECT_EQ(box.getWidth(), full.getWidth());
+    EXPECT_EQ(box.getHeight(), full.getHeight());
+    EXPECT_EQ(content.getTransform(), small) << "the motion goes on from where it was";
 }
 
 TEST(MacroControllerPanel, AControllerThatIsGoneClosesThePanel) {

@@ -4,6 +4,7 @@
 # Checks: 1 the panel opens, 2 the four changes, 3 the undo steps, 4 it closes.
 record: true
 motion: true
+pop_check: {undo: false}   # its automatic undo press on the toolbar would close the panel under test
 save_project: fro1858 controller settings
 settings:
   themeId: obsidian
@@ -19,6 +20,7 @@ steps:
   - glide: {name: panel-opens, frames: 32, do: {key: {keys: return, instant: "the menu closes as the panel grows"}}}
   - expect: {id: macroControllerPanel, title: "Drive settings", within_ms: 3000}
   - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
   - mark: {check: 1, name: panel-opens}
   - type: {text: Growl, target: "macroControllerPanel > Name"}
   - key: {keys: return, target: "macroControllerPanel > Name"}

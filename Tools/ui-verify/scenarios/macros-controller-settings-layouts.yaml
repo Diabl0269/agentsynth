@@ -4,6 +4,7 @@
 # 3 the XY pad.
 record: true
 motion: true
+pop_check: {undo: false}   # its automatic undo press on the toolbar would close the panel under test
 save_project: fro1858 settings layouts
 settings:
   themeId: obsidian
@@ -16,6 +17,7 @@ steps:
   - slow_motion: {factor: 3}
   - glide: {name: e-key-opens, frames: 32, do: {key: {keys: e}}}
   - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
+  - wait: {settleMs: 700}
   - mark: {check: 1, name: e-key-opens}
   - glide: {name: show-as-button, frames: 32, do: {click: {id: "macroControllerPanel > Button"}}}
   - wait: {settleMs: 800}
