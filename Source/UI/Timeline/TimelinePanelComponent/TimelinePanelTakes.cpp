@@ -10,6 +10,8 @@
 namespace synth::ui {
 
 namespace {
+const juce::KeyPress kSoloKey('t', juce::ModifierKeys(), 0); // Solo Focused Take: plain T
+
 // Show or hide the take lanes with no manager installed: the same per-platform chord resetToDefaults() gives it. A real
 // Ctrl+L on the Mac; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord adds Alt.
 juce::KeyPress takeToggleDefault() noexcept {
@@ -49,6 +51,7 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
     lanes.toggleShortcutText = [this] {
         return shortcutHintFor(shortcuts_, "timelineToggleTakeLanes", takeToggleDefault());
     };
+    lanes.soloShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineSoloTake", kSoloKey); };
     lanes.onFocusLeaveUp = [this](synth::TrackId id) {
         if (auto* button = takeLanes().takesButtonFor ? takeLanes().takesButtonFor(id, false) : nullptr)
             button->grabKeyboardFocus();
@@ -105,7 +108,8 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     const bool down = matchesAction(key, "timelineTakeLaneDown", kDownKey);
     const bool comp = matchesAction(key, "timelineCompBar", kCompKey);
     const bool keep = matchesAction(key, "timelineKeepComposite", kKeepKey);
-    if (!toggle && !up && !down && !comp && !keep)
+    const bool solo = matchesAction(key, "timelineSoloTake", kSoloKey);
+    if (!toggle && !up && !down && !comp && !keep && !solo)
         return false;
     auto track = trackHoldingTakeKeys(*doc_, lanes, trackHeaderList_.headers);
     // Off screen nothing holds real focus, so the stored cursor row stands in (handleFolderKey does the same).
@@ -120,6 +124,8 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
         return lanes.moveFocus(track, up ? -1 : 1);
     if (comp)
         return lanes.compBarFromActiveLane();
+    if (solo)
+        return lanes.soloActiveTake();
     return lanes.keepComposite(track);
 }
 

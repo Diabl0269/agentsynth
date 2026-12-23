@@ -50,7 +50,8 @@ struct Rig {
     bool build() {
         dir.createDirectory();
         if (!writeDc(dir.getChildFile("Audio/a.wav"), 10 * (juce::int64)kSamplesPerBeat, 0.5f) ||
-            !writeDc(dir.getChildFile("Audio/b.wav"), 10 * (juce::int64)kSamplesPerBeat, -0.5f))
+            !writeDc(dir.getChildFile("Audio/b.wav"), 10 * (juce::int64)kSamplesPerBeat, -0.5f) ||
+            !writeDc(dir.getChildFile("Audio/c.wav"), 10 * (juce::int64)kSamplesPerBeat, 0.25f))
             return false;
         engine.getAudioClipStreamer().setPrefetchPausedForTest(true);
         engine.initialise();
@@ -123,4 +124,86 @@ TEST(TakeCompPlaybackTest, AButtJoinedCompositeWouldStep) {
     for (int i = 1; i < (int)(4.0 * kSamplesPerBeat); ++i)
         worstStep = std::max(worstStep, std::abs(l[i] - l[i - 1]));
     EXPECT_GT(worstStep, 0.9f);
+}
+
+namespace {
+// Three takes at -0.5/0.5/0.25 with take 1 swiped into beats 2-4, rendered after pressing take 2's solo `presses`
+// times. A fresh rig each time: the transport starts from zero.
+juce::AudioBuffer<float> renderThreeTakes(int presses) {
+    Rig rig;
+    EXPECT_TRUE(rig.build());
+    std::vector<synth::Take> takes(3);
+    takes[0] = {"Audio/a.wav", 0.0, 0.0, 8.0, "Take 1"};
+    takes[1] = {"Audio/b.wav", 0.0, 0.0, 8.0, "Take 2"};
+    takes[2] = {"Audio/c.wav", 0.0, 0.0, 8.0, "Take 3"};
+    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
+    EXPECT_GT(setId, 0);
+    EXPECT_TRUE(synth::swipeTakeComp(rig.doc, rig.track, setId, 2.0, 4.0, 0, kSecondsPerBeat));
+    for (int i = 0; i < presses; ++i)
+        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+    return rig.renderBeats(8.0);
+}
+} // namespace
+
+TEST(TakeCompPlaybackTest, SoloingATakeRendersThatTakeAloneAndUnsoloingRendersTheCompositeAgain) {
+    const auto composite = renderThreeTakes(0);
+    EXPECT_NEAR(at(composite, 3.0), 0.5f, 1e-4f);
+    EXPECT_NEAR(at(composite, 6.0), 0.25f, 1e-4f);
+
+    // The null test: take 2 is a flat -0.5 over its whole span; the swipe and the other takes do not show.
+    const auto soloed = renderThreeTakes(1);
+    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat); i += 97)
+        ASSERT_NEAR(soloed.getReadPointer(0)[i], -0.5f, 1e-4f) << "sample " << i;
+
+    // Un-solo (solo, then press again) is the composite, sample for sample.
+    const auto again = renderThreeTakes(2);
+    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat); i += 97)
+        ASSERT_NEAR(again.getReadPointer(0)[i], composite.getReadPointer(0)[i], 1e-6f) << "sample " << i;
+}
+
+namespace {
+juce::AudioBuffer<float> renderFixtureTakes(const juce::File& fixtureAudio, bool solo2) {
+    Rig rig;
+    EXPECT_TRUE(rig.build());
+    for (int i = 1; i <= 3; ++i)
+        EXPECT_TRUE(fixtureAudio.getChildFile("take-" + juce::String(i) + ".wav")
+                        .copyFileTo(rig.dir.getChildFile("Audio/take-" + juce::String(i) + ".wav")));
+    std::vector<synth::Take> takes;
+    for (int i = 1; i <= 3; ++i)
+        takes.push_back({"Audio/take-" + juce::String(i) + ".wav", 0.0, 0.0, 8.0, {}});
+    const int setId = synth::addTakeSet(rig.doc, rig.track, takes, kSecondsPerBeat);
+    EXPECT_GT(setId, 0);
+    if (solo2)
+        EXPECT_TRUE(synth::toggleSoloTake(rig.doc, rig.track, setId, 1));
+    return rig.renderBeats(8.0);
+}
+} // namespace
+
+// Writes the listening clip for the solo feature: the composite of the take-comping-3 project's takes, 1.5 s of
+// silence, then take 2 soloed. Runs only when AGENTSYNTH_TAKE_SOLO_AB_OUT (the WAV to write) and
+// AGENTSYNTH_TAKE_SOLO_FIXTURE_AUDIO (that project's Audio folder) are set.
+TEST(TakeCompPlaybackTest, WritesTheCompositeThenSoloedTakeListeningClipWhenAsked) {
+    const auto out = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_TAKE_SOLO_AB_OUT", {});
+    const auto audio = juce::SystemStats::getEnvironmentVariable("AGENTSYNTH_TAKE_SOLO_FIXTURE_AUDIO", {});
+    if (out.isEmpty() || audio.isEmpty())
+        GTEST_SKIP() << "set AGENTSYNTH_TAKE_SOLO_AB_OUT and AGENTSYNTH_TAKE_SOLO_FIXTURE_AUDIO to write the clip";
+    const auto composite = renderFixtureTakes(juce::File(audio), false);
+    const auto soloed = renderFixtureTakes(juce::File(audio), true);
+    const int gap = (int)(1.5 * kRate);
+    juce::AudioBuffer<float> all(2, composite.getNumSamples() + gap + soloed.getNumSamples());
+    all.clear();
+    for (int c = 0; c < 2; ++c) {
+        all.copyFrom(c, 0, composite, c, 0, composite.getNumSamples());
+        all.copyFrom(c, composite.getNumSamples() + gap, soloed, c, 0, soloed.getNumSamples());
+    }
+    juce::File file(out);
+    file.getParentDirectory().createDirectory();
+    file.deleteFile();
+    std::unique_ptr<juce::FileOutputStream> stream(file.createOutputStream());
+    ASSERT_NE(stream, nullptr);
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(wav.createWriterFor(stream.get(), kRate, 2, 24, {}, 0));
+    ASSERT_NE(writer, nullptr);
+    stream.release();
+    ASSERT_TRUE(writer->writeFromAudioSampleBuffer(all, 0, all.getNumSamples()));
 }

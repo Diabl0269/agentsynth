@@ -442,11 +442,10 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // Every track has the arrow (open, an empty track shows just "+ Add automation..."); the Unassigned
     // section only while it holds lanes.
     setControlShown(foldArrowFade_, !isSectionHeader() || !t->lanes.empty(), arriving_);
-    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Unassigned") : t->name,
-                        shownLaneCount());
+    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Patch") : t->name, shownLaneCount());
 
-    // The Automation track is the "Unassigned automation" section header: it hosts lanes no single
-    // track owns, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
+    // The Automation track is the "Patch" section header: it hosts lanes no
+    // track plays, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
     if (isSectionHeader()) {
         bindingChipFade_.setShown(false);
         for (juce::Component* hidden :
@@ -456,11 +455,11 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
               static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_),
               static_cast<juce::Component*>(freezeButton_.get()), static_cast<juce::Component*>(pluginOffBadge_.get())})
             hidden->setVisible(false);
-        nameLabel_.setText("Unassigned automation", juce::dontSendNotification);
-        setTitle("Unassigned automation");
+        nameLabel_.setText("Patch", juce::dontSendNotification);
+        setTitle("Patch");
         setTooltip("Right-click, Shift+F10 or Return for the menu");
         nameLabel_.setEditable(false, false, false);
-        nameLabel_.setTooltip("Automation lanes no single track plays");
+        nameLabel_.setTooltip("Automation of modules no track plays");
     } else {
         bindingChipFade_.setShown(true);
 
@@ -499,10 +498,11 @@ int TimelineTrackHeaderComponent::shownLaneCount() const {
     return t != nullptr ? std::max(0, (int)t->lanes.size() - hiddenLaneCount_) : 0;
 }
 
-void TimelineTrackHeaderComponent::setHiddenLaneCount(int count) {
-    if (hiddenLaneCount_ == count)
+void TimelineTrackHeaderComponent::setHiddenLaneCount(int count, int patchVoices) {
+    if (hiddenLaneCount_ == count && patchVoiceCount_ == patchVoices)
         return;
     hiddenLaneCount_ = count;
+    patchVoiceCount_ = patchVoices;
     refreshFromDoc();
 }
 

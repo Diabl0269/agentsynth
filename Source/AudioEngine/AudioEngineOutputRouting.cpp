@@ -53,7 +53,47 @@ bool AudioEngine::isOutputPairLive(const synth::OutputPair& pair) const {
     return true;
 }
 
-// The same setup edit the Audio tab's Outputs ticks make (AudioOutputsSection::setChannel), so the ticks show the
+bool AudioEngine::isDeviceOutputPairOn(const synth::OutputPair& pair) const {
+    auto* device = deviceManager.getCurrentAudioDevice();
+    if (isHosted() || device == nullptr || !synth::deviceHasOutputPair(pair, device->getOutputChannelNames().size()))
+        return false;
+    const auto active = device->getActiveOutputChannels();
+    for (int channel = pair.first; channel < pair.first + pair.width; ++channel)
+        if (!active[channel])
+            return false;
+    return true;
+}
+
+// Judged by the mask that would be left, not by counting pairs that are on: a pair with one output on counts too.
+bool AudioEngine::canTurnOffDeviceOutputPair(const synth::OutputPair& pair) const {
+    auto* device = deviceManager.getCurrentAudioDevice();
+    if (isHosted() || device == nullptr)
+        return false;
+    auto left = device->getActiveOutputChannels();
+    left.setRange(pair.first, pair.width, false);
+    return !left.isZero();
+}
+
+bool AudioEngine::setDeviceOutputPairOn(const synth::OutputPair& pair, bool on) {
+    auto* device = deviceManager.getCurrentAudioDevice();
+    if (isHosted() || device == nullptr || !synth::deviceHasOutputPair(pair, device->getOutputChannelNames().size()) ||
+        (!on && !canTurnOffDeviceOutputPair(pair)))
+        return false;
+    auto setup = deviceManager.getAudioDeviceSetup();
+    auto channels = setup.useDefaultOutputChannels ? device->getActiveOutputChannels() : setup.outputChannels;
+    const auto before = channels;
+    channels.setRange(pair.first, pair.width, on);
+    if (channels == before || channels.isZero())
+        return false;
+    setup.useDefaultOutputChannels = false;
+    setup.outputChannels = channels;
+    if (deviceManager.setAudioDeviceSetup(setup, true).isNotEmpty())
+        return false;
+    refreshOutputRouting();
+    return true;
+}
+
+// The same setup edit the Audio tab's Outputs switches make (AudioOutputsSection::setChannel), so they show the
 // pairs as on. Restarts the device once for all of them; pairs already open, or that the device lacks, cost nothing.
 bool AudioEngine::openDeviceOutputs(const std::vector<synth::OutputPair>& pairs) {
     auto* device = deviceManager.getCurrentAudioDevice();

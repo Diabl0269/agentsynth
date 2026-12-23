@@ -15,6 +15,7 @@
 //   * keeps the tip off a row whose component sets tooltip_anchor::kKeepClearProperty (TooltipAnchor.h): just below it
 //   at the
 //     pointer's x, above it near the bottom of the window; every other component keeps juce's placement.
+// A pop-up menu has no app window to hold a tip, so the menu switch rows own a parentless one.
 // The window is a child of its app window, so it cannot use PopupMotion::attach (desktop windows only): it drives its
 // own alpha. juce hides a tip synchronously, so the fade-out runs on a click-through ghost sibling.
 namespace synth::ui {

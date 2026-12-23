@@ -91,8 +91,7 @@ void DrumMachineComponent::beginEdgeDrag(int row) {
     gesture_.kind = Gesture::Kind::EdgeDrag;
     gesture_.cell = {row, focus_.step};
     gesture_.pitch = pitch;
-    gesture_.startLength = getRowLength(pitch);
-    gesture_.previewLength = gesture_.startLength;
+    gesture_.startLength = displayedEdge(pitch);
     focus_.row = row;
     hoverEdgeRow_ = row;
 }
@@ -106,7 +105,9 @@ void DrumMachineComponent::dragEdgeTo(double x) {
     const double steps = (xToBeat(x) - c->startBeat) / getStepBeats();
     const int boundary = static_cast<int>(std::lround(std::clamp(steps, 0.0, 1.0e6)));
     const int length = boundary >= getStepCount() ? 0 : juce::jlimit(1, synth::Clip::kMaxRowLengthSteps, boundary);
-    if (length == gesture_.previewLength)
+    // A press that has not left the edge's own step changes nothing, also when the end lies between two steps.
+    if (length == gesture_.previewLength ||
+        (!gesture_.previewLength && boundary == static_cast<int>(std::lround(gesture_.startLength))))
         return;
     gesture_.previewLength = length;
     setRowPreview(gesture_.pitch, length);
@@ -131,21 +132,21 @@ void DrumMachineComponent::paintRowEdges(juce::Graphics& g) {
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), kCountFontHeight, juce::Font::plain));
     for (int row = 0; row < static_cast<int>(slots_.size()); ++row) {
         const int pitch = slots_[(size_t)row].lane.pitch;
-        const int length = getRowLength(pitch);
+        const double length = shownRowLength(pitch);
         const bool handle = row == hoverEdgeRow_;
         const int height = rowHeightOf(slots_[(size_t)row]);
-        if (height < 8 || (length <= 0 && slides_.count(pitch) == 0 && !handle))
+        if (height < 8 || (length <= 0.0 && slides_.count(pitch) == 0 && !handle))
             continue;
         const float alpha = slots_[(size_t)row].reveal;
         const float x = static_cast<float>(beatToX(c->startBeat + displayedEdge(pitch) * stepLen));
         const float top = static_cast<float>(rowTop(row));
-        if (length > 0 || slides_.count(pitch) > 0) {
+        if (length > 0.0 || slides_.count(pitch) > 0) {
             g.setColour(colors.warning.withMultipliedAlpha(alpha));
             g.fillRect(x - kEdgeLineWidth * 0.5f, top + 1.0f, kEdgeLineWidth, static_cast<float>(height) - 2.0f);
         }
-        if (length > 0)
+        if (length > 0.0)
             g.drawText(
-                juce::String(length),
+                drumgrid::stepCountText(length),
                 juce::Rectangle<float>(x + 3.0f, top, static_cast<float>(kCountWidth), static_cast<float>(height)),
                 juce::Justification::centredLeft, false);
         if (handle) {

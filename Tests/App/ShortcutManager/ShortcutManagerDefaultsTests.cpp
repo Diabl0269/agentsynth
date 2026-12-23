@@ -187,8 +187,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipReverse",
         "timelineClipNormalize",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
-        "timelineMoveLaneUp",
+        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
         // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
@@ -213,6 +212,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineToggleTakeLanes",
         "timelineTakeLaneUp",
         "timelineTakeLaneDown",
+        "timelineSoloTake",
         "timelineCompBar",
         "timelineKeepComposite",
     };
@@ -227,6 +227,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "newFromTemplate",
+        "saveProjectAsTemplate",
         "pianoRollLegato",
         "pianoRollFixedLength",
         "pianoRollDeleteOverlaps",

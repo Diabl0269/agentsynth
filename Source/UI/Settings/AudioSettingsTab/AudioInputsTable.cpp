@@ -1,9 +1,10 @@
 // Concern: the Audio tab's Inputs section -- the table of the interface's inputs, their pairing, names, levels and Use
-// ticks.
+// switches.
 #include "UI/Settings/AudioSettingsTab/AudioInputsTable.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 namespace {
 constexpr int kHeadHeight = 22;
@@ -12,6 +13,8 @@ constexpr int kPairWidth = 40;
 constexpr int kKindWidth = 52;
 constexpr int kLevelWidth = 110;
 constexpr int kUseWidth = 40;
+// The switch: its inset, the pill and the focus ring round it (AppLookAndFeelSwitchToggle.cpp).
+constexpr int kSwitchWidth = 36;
 constexpr int kBarWidth = 3;
 
 struct Columns {
@@ -52,6 +55,7 @@ AudioInputsTable::Row::Row(const juce::String& jacksText, int first, int count, 
     name.setSelectAllWhenFocused(true);
     level->setChannelCount(count);
     use.setButtonText({});
+    use.getProperties().set(synth::ui::kSwitchToggleProperty, true);
     use.setTitle("Use " + jacksText);
     use.setTooltip("Use " + jacksText + ": turn this input on for recording and monitoring");
     for (auto* child : std::initializer_list<juce::Component*>{&jacks, &name, &kind, level.get(), &use})
@@ -69,7 +73,7 @@ void AudioInputsTable::Row::resized() {
     name.setBounds(c.name.reduced(0, 3));
     kind.setBounds(c.kind);
     level->setBounds(c.level);
-    use.setBounds(c.use.withSizeKeepingCentre(24, 24));
+    use.setBounds(c.use.withSizeKeepingCentre(kSwitchWidth, 24));
 }
 
 // A cyan bar down the row's edge marks a pair that is joined.
@@ -207,7 +211,7 @@ void AudioInputsTable::rebuild(const std::vector<Spec>& specs, int numJacks) {
     resized();
 }
 
-// Everything that can change without the rows changing: names, the Use ticks, the pair buttons' look.
+// Everything that can change without the rows changing: names, the Use switches, the pair buttons' look.
 void AudioInputsTable::updateInPlace(const AudioInterfaceInfo& info) {
     const auto& store = source_.layoutStore();
     for (auto& row : rows_) {
@@ -288,7 +292,7 @@ synth::ui::IconButton* AudioInputsTable::getPairButtonForTest(int pair) {
 juce::TextEditor* AudioInputsTable::getNameEditorForTest(int row) {
     return row >= 0 && row < (int)rows_.size() ? &rows_[(size_t)row]->name : nullptr;
 }
-juce::ToggleButton* AudioInputsTable::getUseTickForTest(int row) {
+juce::ToggleButton* AudioInputsTable::getUseSwitchForTest(int row) {
     return row >= 0 && row < (int)rows_.size() ? &rows_[(size_t)row]->use : nullptr;
 }
 AudioInputLevelCell* AudioInputsTable::getLevelCellForTest(int row) {

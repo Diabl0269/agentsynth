@@ -71,9 +71,10 @@ the toggle itself.
 
 `RemoteProvider::fetchAvailableModels()` always resolves `success=true` with an empty list, because
 the service picks its own model server-side. `AIChatComponent::refreshModels()`'s callback treats
-`success && models.isEmpty()` as "nothing to choose from", not a fetch failure: the picker shows a
-single disabled `"Model chosen automatically"` entry rather than the misleading
-`"Error fetching models"` that a plain `success` check would produce for every hosted-mode user.
+`success && models.isEmpty()` as "nothing to choose from", not a fetch failure. The picker and its row are
+hidden while the provider is hosted (`AIChatComponent::updateHostedModeNotice()`), so hosted users see neither a model
+box they cannot use nor the `"Error fetching models"` that a plain `success` check would put in it. The picker comes
+back, and is a Tab stop again, when a local provider is chosen.
 
 ## Eval harness parity
 

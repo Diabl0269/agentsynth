@@ -34,6 +34,7 @@ const std::map<std::string, std::string> kDocumented = {
     {"Marker", "Sources"},
     {"Action", "Sequencing"},
     {"Project", "Utility"},
+    {"Template", "Utility"},
     {"View", "Utility"},
     {"Setting", "Utility"},
     {"New", "text"},

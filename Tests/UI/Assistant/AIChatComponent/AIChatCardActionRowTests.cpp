@@ -281,6 +281,16 @@ struct ScopedAppLook {
     AppLookAndFeel lf;
 };
 
+TEST_F(AIChatComponentTest, TheHiddenModelPickerIsNoKeyboardStopOnTheHostedService) {
+    PlanRig rig(/*hosted=*/true);
+    int stops = 0;
+    for (auto* c : synth::ui::focusableDescendants(*rig.chat)) {
+        ++stops;
+        EXPECT_NE(c->getTitle(), "AI model");
+    }
+    EXPECT_GT(stops, 0) << "the panel has keyboard stops to walk";
+}
+
 } // namespace
 
 TEST(AIChatButtonTextFit, FollowUpChipsDrawTheirTextUnsquashed) {
@@ -397,4 +407,59 @@ TEST(AIChatFollowUpChips, TheHiddenNoteHasNoHeaderLine) {
     row.showNote();
     EXPECT_LT(row.heightFor(300), withChips);
     EXPECT_EQ(row.heightFor(300), synth::ui::cardactions::kButtonHeight) << "the note is one line";
+}
+
+// Every adjusted item is named: under the rows up to three, above that the first two and a count, and Show details
+// lists them all. A count with no way to read it is never shown.
+TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInShowDetails) {
+    for (const int bad : {2, 5}) {
+        PlanRig rig;
+        // Every note reads differently, so no line can stand for another: a setting the Filter lacks and a lane that
+        // names its module twice are skipped; past three, the rest are the app's repairs.
+        juce::String lanes = R"(,{"op": "writeLane", "nodeId": 7002, "paramId": "wobble",
+                                  "points": [{"beat": 0, "value": 1}]},
+                                 {"op": "writeLane", "nodeId": 7002, "nodeUuid": "x", "paramId": "cutoff",
+                                  "points": [{"beat": 0, "value": 500}]})";
+        if (bad > 3) // a sweep aimed at a module the answer never made is moved to the new track's Filter
+            lanes
+                << R"(,{"op": "writeLane", "nodeId": 4242, "paramId": "cutoff", "points": [{"beat": 0, "value": 500}]})";
+        // "replace" next to a new track and a stray module id are two more repairs.
+        const juce::String mode = bad > 3 ? "replace" : "merge", stray = bad > 3 ? R"("nodeId": 9, )" : "";
+        rig.provider->answer = R"({"nodes": [], "connections": [], "mode": ")" + mode + R"(", "timelineOps": [
+                {"op": "addInstrumentTrack", )" +
+                               stray + R"("name": "Bass", "instrument": "Oscillator",
+                 "inserts": [{"type": "Filter", "id": 7002}]},
+                {"op": "placeClips", "track": "Bass", "clips": [{"startBeat": 0, "lengthBeats": 4, "notes": [
+                    {"startBeat": 0, "lengthBeats": 1, "pitch": 36, "velocity": 100}]}]})" +
+                               lanes + "]}";
+        rig.send("a bass track");
+
+        const auto found = rig.findTitled("Parts of this plan that were left out or adjusted");
+        ASSERT_EQ(found.size(), 1u);
+        auto* label = dynamic_cast<synth::SelectableChatText*>(found.front());
+        ASSERT_NE(label, nullptr);
+        const auto notes = juce::StringArray::fromLines(label->getDescription());
+        ASSERT_EQ(notes.size(), bad) << label->getDescription();
+        auto distinct = notes;
+        distinct.removeDuplicates(false);
+        ASSERT_EQ(distinct.size(), bad) << label->getDescription();
+        for (int i = 0; i < (bad <= 3 ? bad : 2); ++i)
+            EXPECT_TRUE(label->getText().contains("- " + notes[i])) << label->getText();
+        EXPECT_EQ(label->getText().contains("more in Show details"), bad > 3) << label->getText();
+
+        const auto toggles = rig.findTitled("Show details");
+        ASSERT_EQ(toggles.size(), 1u);
+        dynamic_cast<juce::Button*>(toggles.front())->onClick();
+        juce::String details;
+        std::function<void(juce::Component&)> walk = [&](juce::Component& c) {
+            if (auto* editor = dynamic_cast<juce::TextEditor*>(&c);
+                editor != nullptr && editor != label && editor->getText().startsWith("- "))
+                details = editor->getText();
+            for (auto* child : c.getChildren())
+                walk(*child);
+        };
+        walk(*rig.chat);
+        for (const auto& note : notes)
+            EXPECT_TRUE(details.contains(note)) << details;
+    }
 }

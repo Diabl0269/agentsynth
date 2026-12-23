@@ -2,6 +2,7 @@
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
+#include "LaneHomeModel.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
 #include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here

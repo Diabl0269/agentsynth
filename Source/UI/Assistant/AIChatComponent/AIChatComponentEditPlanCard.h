@@ -51,6 +51,7 @@ public:
 
     // The one line a plan with repairs shows under its preview: "1 detail skipped: <first note>", "(and N more)"
     // after it when there are several. "skipped" when every note dropped something, else "adjusted". Empty for none.
+    static constexpr int kNotesShown = 3;
     static juce::String buildNotesLine(const juce::StringArray& notes, int skippedCount);
     // The header line: "Edit plan", or "Edit plan - took 21.1s" when the answer's time is known (a negative time is
     // unknown).
@@ -85,6 +86,7 @@ private:
     juce::Component* primaryButton();
     void startSavePreset();
     void showPresetSaved();
+    void sizeDetailsForNotes();
     void fillDetails();
     int previewHeight(int width) const;
     int notesHeight(int width) const;
@@ -118,7 +120,8 @@ private:
     juce::StringArray previewLines; // the sentences below the rows (all of them when the plan has no rows)
     std::vector<std::unique_ptr<PlanRowView>> rowViews;
     int rowsHeight() const { return (int)rowViews.size() * PlanRowView::kHeight; }
-    juce::String notesLine; // "1 detail skipped: ..."; empty when the plan needed no repair
+    juce::StringArray planNotes; // all of them, for Show details
+    juce::String notesLine;      // "1 detail skipped: ..."; empty when the plan needed no repair
     bool isExpanded = false;
     // What the details panel shows, held until it first opens (see fillDetails).
     juce::String planSummary;

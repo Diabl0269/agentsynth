@@ -4,6 +4,7 @@
 #include "AppUndoManager.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include <map>
 
 namespace synth::ui {
 
@@ -15,9 +16,18 @@ bool& animateOffScreenForTest() noexcept {
 } // namespace
 
 struct RestoredColourGlide::Impl {
-    explicit Impl(juce::Component& owner)
-        : tween(owner) {}
+    explicit Impl(juce::Component& component)
+        : owner(component)
+        , tween(component) {}
+    void dirty() {
+        if (tween.onDirty)
+            tween.onDirty(owner.getLocalBounds());
+        else
+            owner.repaint();
+    }
+    juce::Component& owner;
     KeyedColourTween tween;
+    std::map<Key, std::pair<juce::Colour, float>> followed; // from, progress
     RestoreWatch watch;
     AppUndoManager* undo = nullptr;
 };
@@ -57,7 +67,21 @@ void RestoredColourGlide::glideFrom(Key key, juce::Colour from, juce::Colour now
 
 void RestoredColourGlide::forget(Key key) { impl_->tween.erase(key); }
 
+void RestoredColourGlide::follow(Key key, juce::Colour from, float progress) {
+    impl_->followed[key] = {from, juce::jlimit(0.0f, 1.0f, progress)};
+    impl_->dirty();
+}
+
+void RestoredColourGlide::endFollow(Key key) {
+    if (impl_->followed.erase(key) == 0)
+        return;
+    impl_->tween.erase(key); // a restore glide started under the blend must not replay
+    impl_->dirty();
+}
+
 juce::Colour RestoredColourGlide::drawn(Key key, juce::Colour resting) const {
+    if (const auto it = impl_->followed.find(key); it != impl_->followed.end())
+        return it->second.first.interpolatedWith(resting, it->second.second);
     return impl_->tween.drawnAt(key, TweenColour::from(resting)).toColour();
 }
 

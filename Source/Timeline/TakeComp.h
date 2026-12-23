@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Timeline/TimelineDoc/TimelineTypes.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <juce_core/juce_core.h>
 #include <vector>
 
@@ -10,8 +10,6 @@
 // existing clip crossfade, `synth::crossfadedFades`, joins them without a click), so playback, the snapshot and the
 // engine never learn about takes. Everything here is pure: no document, no UI.
 namespace synth {
-
-class TimelineDoc;
 
 /** The crossfade between two comp stretches, in beats, split across the seam. */
 inline constexpr double kCompCrossfadeBeats = 1.0 / 64.0;
@@ -70,6 +68,29 @@ bool swipeTakeComp(TimelineDoc& doc, TrackId track, int setId, double fromBeat, 
 
 /** Keeps the composite: forgets the set, so its takes are no longer listed and the clips stay as plain clips. */
 bool keepTakeComposite(TimelineDoc& doc, TrackId track, int setId);
+
+/** Solos take `take` of the set (it plays alone over its own span instead of the composite), or, when it is the one
+ *  already soloed, goes back to the composite. Only one take is soloed per set. False when nothing changed (no such
+ *  set or take). The saved comp and the comp clips stay as they are. */
+bool toggleSoloTake(TimelineDoc& doc, TrackId track, int setId, int take);
+
+/** The set of `track` whose take is soloed and of which `clip` is a comp clip, or null: such a clip is not played
+ *  while the take plays alone (the snapshot swaps it). */
+const TakeSet* soloedSetOf(const Track& track, const Clip& clip) noexcept;
+
+/** What a soloed set plays in place of its comp clips: one clip of the soloed take over its own span, with the gain,
+ *  fade-in and fade-out of the comp it replaces (the first comp clip's gain and fade-in, the last one's fade-out). */
+Clip soloClipOf(const Track& track, const TakeSet& set);
+
+/** The label a clip draws: its name, except a comp clip of a set with a take soloed, which reads "Take 2 (solo)". */
+juce::String clipLabelOf(const Track& track, const Clip& clip);
+
+/** The track's clips as they play: its own clips, except that each soloed set's comp clips give way to that set's
+ *  `soloClipOf`. Sorted by start like the doc's (stable). */
+std::vector<Clip> clipsAsPlayed(const Track& track);
+
+/** The display name of a take as the comp clips carry it: its own name, else "Take N". */
+juce::String takeClipName(const TakeSet& set, int take);
 
 /** True when a clip with this asset and start is one of `set`'s comp clips (the rule that survives a split, a
  *  duplicate and a section stamp, none of which carry an id list along). */
