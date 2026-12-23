@@ -90,7 +90,8 @@ the shape flyout, the help popover) stays open; the Randomize panel re-syncs as 
 ## Escape gives the keyboard back
 
 Escape closes the popover through the live fade and then gives keyboard focus back to `PopoverOptions::trigger` when
-it takes focus. A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
+it takes focus, else to `PopoverOptions::escapeFocus` (a panel that keeps the keys but is no opening button: the
+mixer's "+ Insert" picker). A content that returns focus itself (the mixer picker, the morph map) does so after the box is gone and
 wins. `ColourPickerEscapeTests` sends Escape from every control of the colour picker and records the alpha frames: one
 fall, no leaving picture on top of the live fade, the colour put back, focus on the opener.
 

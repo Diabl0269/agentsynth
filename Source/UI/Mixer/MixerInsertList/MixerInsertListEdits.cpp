@@ -659,7 +659,12 @@ void MixerInsertList::showAddPicker(AddTarget target, juce::Rectangle<int> area)
         hook(std::move(picker));
         return;
     }
-    synth::ui::launchPopover(std::move(picker), localAreaToGlobal(area), this);
+    synth::ui::PopoverOptions options;
+    // The mixer panel, which holds the rows' keys. By id: its header would reach this list's every includer.
+    for (auto* up = getParentComponent(); up != nullptr; up = up->getParentComponent())
+        if (up->getComponentID() == "mixerPanel")
+            options.escapeFocus = up;
+    synth::ui::launchPopover(std::move(picker), localAreaToGlobal(area), this, std::move(options));
 }
 
 // The cable is spliced and the card placed inside one undo record (insertModuleAfterNode). The new module joins the

@@ -26,10 +26,15 @@ void MixerRowReveal::mouseMove(const juce::MouseEvent& e) { pointerAt(e); }
 void MixerRowReveal::mouseDown(const juce::MouseEvent& e) { pointerAt(e); }
 void MixerRowReveal::mouseExit(const juce::MouseEvent& e) { pointerAt(e); }
 
+// The row the pointer is really on at `position`. A hit test, not the list's bounds: a tooltip or pop-up lying over the
+// list takes the pointer while it is still inside them, and no later event would tell the list it had gone.
+int MixerRowReveal::rowUnder(juce::Point<int> position) const {
+    return list_.reallyContains(position, true) ? rowAt_(position) : -1;
+}
+
 // Leaving the list for one of its own controls is still an exit event, so the position decides, not the event kind.
 void MixerRowReveal::pointerAt(const juce::MouseEvent& e) {
-    const auto position = e.getEventRelativeTo(&list_).getPosition();
-    const int row = list_.getLocalBounds().contains(position) ? rowAt_(position) : -1;
+    const int row = rowUnder(e.getEventRelativeTo(&list_).getPosition());
     if (row == pointerRow_)
         return;
     pointerRow_ = row;
@@ -62,8 +67,7 @@ void MixerRowReveal::snapShown(int row) {
     if (row < 0)
         return;
     fadeFor(row).snapTo(true);
-    const auto pointer = pointerIn(list_);
-    if (list_.getLocalBounds().contains(pointer) && rowAt_(pointer) == row)
+    if (rowUnder(pointerIn(list_)) == row)
         pointerRow_ = row;
     refresh(); // not wanted by the pointer or a focus: it fades out from here
 }

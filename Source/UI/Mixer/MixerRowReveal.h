@@ -34,6 +34,7 @@ private:
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseExit(const juce::MouseEvent& e) override;
     void pointerAt(const juce::MouseEvent& e);
+    int rowUnder(juce::Point<int> position) const;
     FadeAmount& fadeFor(int row);
     void refresh();
 

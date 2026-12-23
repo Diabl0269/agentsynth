@@ -64,5 +64,6 @@ steps:
   - key: {keys: escape}
   - wait: {settleMs: 800}
   - expect: {id: Bus 1 colour, hasFocus: false}
+  - expect: {id: mixerPanel, hasFocus: true}
   - mark: {check: 3, name: no-ring-on-colour-dot}
   - screenshot: {name: 6-after-escape, scale: 2}
