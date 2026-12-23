@@ -1,0 +1,57 @@
+# Feature (FRO3181, FRO3182): at rest a mixer row shows its name in full; pointing at it fades its icons in, and the
+# delete cross at the right edge turns red under the pointer.
+#
+# What a user does:
+#   1. New project, an Oscillator track, the Mixer tab, a send to a new bus, and a Delay after the bus's Gate.
+#   2. Looks without pointing: names are full, only state icons stay (proof 1).
+#   3. Points at the Delay row: its icons fade in (proof 2), then onto the cross: red, at the right edge (proof 3).
+#   4. Does the same on the send row (proof 4).
+record: true
+motion: true
+pop_check: {off: "setup lands rows and popups at once; the glide strips are read by eye"}
+save_project: mixer-row-icons
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                       # the bottom panel
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                 # the track strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: window, x: 365, y: 620}                      # the bus's "+ Insert" row
+  - wait: {settleMs: 600}
+  - type: {text: delay}
+  - key: {keys: return}                                      # the bus now holds a Gate and a Delay
+  - wait: {settleMs: 800}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Bus 1", contains: {focusedRow: "Delay"}, within_ms: 2000}
+  - key: {keys: escape}                                      # leave the row
+  - wait: {}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: names-full-at-rest}
+  - screenshot: {name: 1-rest, scale: 2}
+  - glide: {name: icons-fade-in, frames: 14, do: {hover: {id: window, x: 370, y: 619}}}
+  - mark: {check: 2, name: hover-shows-icons}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-hover, scale: 2}
+  - glide: {name: cross-turns-red, frames: 12, do: {hover: {id: window, x: 472, y: 619}}}
+  - mark: {check: 3, name: cross-red}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 3-cross-red, scale: 2}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 800}
+  - glide: {name: send-icons-fade-in, frames: 14, do: {hover: {id: window, x: 225, y: 662}}}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 4-send-hover, scale: 2}
+  - glide: {name: send-cross-turns-red, frames: 12, do: {hover: {id: window, x: 328, y: 662}}}
+  - mark: {check: 4, name: send-cross-red}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-send-cross-red, scale: 2}

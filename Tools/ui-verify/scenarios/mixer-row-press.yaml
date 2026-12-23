@@ -1,0 +1,68 @@
+# Feature (FRO3087, FRO3088): a press on a mixer insert row puts the focus ring on it and keeps it while the row's menu
+# is open; Remove shrinks the module's card away on the canvas; adding with "+ Insert" never leaves the keys on the
+# strip's colour dot.
+#
+# What a user does:
+#   1. New project, an Oscillator track, the Mixer tab, a send to a new bus, and a Delay after the bus's Gate.
+#   2. Clicks the bus's Gate row, then right-clicks the Delay row: the ring moves there and stays (proof 1).
+#   3. Shows the Gate on the canvas, then removes it from its row menu: the card shrinks away, cables pull back (proof 2).
+#   4. Clicks "+ Insert" and presses Escape: no ring on the colour dot (proof 3).
+record: true
+motion: true
+pop_check: {off: "setup lands rows and popups at once; the glide strips are read by eye"}
+save_project: mixer-row-press
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}                                       # the bottom panel
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                 # the track strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: window, x: 365, y: 620}                      # the bus's "+ Insert" row
+  - wait: {settleMs: 600}
+  - type: {text: delay}
+  - key: {keys: return}                                      # the bus now holds a Gate and a Delay
+  - wait: {settleMs: 800}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Bus 1", contains: {focusedRow: "Delay"}, within_ms: 2000}
+  - key: {keys: escape}                                      # leave the row
+  - wait: {}
+  - click: {id: window, x: 380, y: 565}                      # the bus's Gate row
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Bus 1", focusedRowIndex: 0}
+  - glide: {name: right-press, frames: 12, do: {click: {id: window, x: 380, y: 619, button: right}}}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Bus 1", contains: {focusedRow: "Delay"}, within_ms: 2000}
+  - mark: {check: 1, name: ring-follows-right-press}
+  - screenshot: {name: 1-menu-on-delay}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 380, y: 565}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 455, y: 565}                      # "Show Gate 2 on canvas"
+  - wait: {settleMs: 1500}
+  - screenshot: {name: 2-gate-on-canvas}
+  - click: {id: window, x: 380, y: 565, button: right}
+  - wait: {settleMs: 600}
+  - key: {keys: down}                                        # "Remove" (Move Up is off on the first row)
+  - wait: {}
+  - screenshot: {name: 3-remove-highlighted}
+  - glide: {name: card-leaves, frames: 20, do: {key: {keys: return}}}
+  - mark: {check: 2, name: card-shrinks-away}
+  - wait: {settleMs: 1000}
+  - screenshot: {name: 4-removed}
+  - click: {id: window, x: 365, y: 619}                      # "+ Insert", one row up now
+  - wait: {settleMs: 800}
+  - screenshot: {name: 5-picker}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - expect: {id: Bus 1 colour, hasFocus: false}
+  - mark: {check: 3, name: no-ring-on-colour-dot}
+  - screenshot: {name: 6-after-escape, scale: 2}
