@@ -392,7 +392,7 @@ TEST(MixerPanelKeyboardFocusTest, RebuildPreservesFocusAcrossAnUnrelatedGraphCha
     EXPECT_TRUE(f.panel->getStripColumnForTest(1)->isKeyboardFocusRingShown());
 }
 
-// Clicks and Cmd+D: a press anywhere in a mixer column focuses it and shows its outline, the outline
+// Clicks and Cmd+D: a press anywhere in a mixer column focuses it, the next key shows its outline, the outline
 // leaves when another control takes the keyboard, Cmd+D copies the focused strip's track every time, and Cmd+Up from a
 // clicked strip reaches the top bar ring. Clicks travel the real ComponentPeer path the test mode uses, on a native
 // window holding the real panel of an off-screen MainComponent.
@@ -413,6 +413,14 @@ std::optional<juce::Point<int>> emptySpaceIn(juce::Component& column) {
     return std::nullopt;
 }
 
+// A key that does nothing in the app, on whatever holds the keyboard: after it the focus outline shows. The posted
+// messages run first, as they do before a user's next key: the ring's key watcher follows focus by a posted callback.
+// They may rebuild the panel, so look a column up again afterwards.
+void anyKey(juce::Component& window) {
+    synth::test::flushMessageQueue();
+    pressThroughPeer(window, juce::KeyPress(juce::KeyPress::F13Key));
+}
+
 int showingRings(synth::ui::MixerPanelComponent& panel) {
     int rings = 0;
     for (int i = 0; auto* column = panel.getStripColumnForTest(i); ++i)
@@ -422,38 +430,42 @@ int showingRings(synth::ui::MixerPanelComponent& panel) {
 
 } // namespace
 
-// Regression test for FRO1421: clicking a strip showed no focus, so rename and duplicate acted on an unseen strip.
+// Regression test for FRO1421: clicking a strip did not focus it, so rename and duplicate acted on another strip.
+// Regression test for FRO2151: the press itself shows no outline, the next key does.
 TEST(MixerStripClickFocusTest, APressOnAStripsEmptySpaceOrAControlFocusesThatStrip) {
     if (nativeWindowsUnavailable())
         GTEST_SKIP() << "needs a display for a native window";
     MixerZonesRig r(3);
     NativeHost host(*r.panel);
-    auto* second = r.panel->getStripColumnForTest(1);
-    auto* third = r.panel->getStripColumnForTest(2);
-    ASSERT_NE(second, nullptr);
-    ASSERT_NE(third, nullptr);
+    const auto strip = [&r](int index) { return r.panel->getStripColumnForTest(index); };
+    ASSERT_NE(strip(1), nullptr);
+    ASSERT_NE(strip(2), nullptr);
     ASSERT_EQ(r.panel->getFocusedColumnIndexForTest(), -1);
 
-    const auto empty = emptySpaceIn(*second);
+    const auto empty = emptySpaceIn(*strip(1));
     ASSERT_TRUE(empty.has_value()) << "the strip has no empty space to press";
-    ASSERT_TRUE(click(*second, *empty));
+    ASSERT_TRUE(click(*strip(1), *empty));
     EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 1);
-    EXPECT_TRUE(second->isKeyboardFocusRingShown()) << "the pressed strip shows the focus outline";
+    EXPECT_EQ(showingRings(*r.panel), 0) << "a press shows no focus outline";
+    anyKey(host);
+    EXPECT_TRUE(strip(1)->isKeyboardFocusRingShown()) << "the next key outlines the pressed strip";
     EXPECT_EQ(showingRings(*r.panel), 1);
 
     // A press on a control (the fader) focuses its strip as well; a right-click on a header does too.
-    auto& fader = third->getFaderForTest();
+    auto& fader = strip(2)->getFaderForTest();
     ASSERT_TRUE(click(fader, fader.getLocalBounds().getCentre()));
     EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 2);
-    EXPECT_TRUE(third->isKeyboardFocusRingShown());
-    EXPECT_FALSE(second->isKeyboardFocusRingShown());
+    EXPECT_EQ(showingRings(*r.panel), 0);
+    anyKey(host);
+    EXPECT_TRUE(strip(2)->isKeyboardFocusRingShown());
+    EXPECT_FALSE(strip(1)->isKeyboardFocusRingShown());
 
     r.panel->setShowZoneMenuHookForTest([](juce::PopupMenu&) {});
     // On the name, not the header's corner: a press on the colour dot would open its picker.
-    auto* name = second->getHeaderForTest().findChildWithID("mixerColumnHeaderName");
+    auto* name = strip(1)->getHeaderForTest().findChildWithID("mixerColumnHeaderName");
     ASSERT_NE(name, nullptr);
     ASSERT_TRUE(click(*name, name->getLocalBounds().getCentre(), synth::testmode::Button::right));
-    EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 1) << "the outline shows which strip the menu acts on";
+    EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 1) << "the menu acts on the strip it was opened on";
 }
 
 // Regression test for FRO1421: the outline stayed on the strip after a click elsewhere took the keyboard.
@@ -462,23 +474,26 @@ TEST(MixerStripClickFocusTest, TheOutlineLeavesWhenAnotherControlTakesTheKeyboar
         GTEST_SKIP() << "needs a display for a native window";
     MixerZonesRig r(2);
     NativeHost host(*r.panel);
-    auto* first = r.panel->getStripColumnForTest(0);
-    ASSERT_NE(first, nullptr);
-    const auto empty = emptySpaceIn(*first);
+    const auto strip = [&r](int index) { return r.panel->getStripColumnForTest(index); };
+    ASSERT_NE(strip(0), nullptr);
+    const auto empty = emptySpaceIn(*strip(0));
     ASSERT_TRUE(empty.has_value());
-    ASSERT_TRUE(click(*first, *empty));
+    ASSERT_TRUE(click(*strip(0), *empty));
     if (!r.panel->hasKeyboardFocus(true))
         GTEST_SKIP() << "this machine would not give a temporary window the keyboard";
     EXPECT_TRUE(r.panel->hasKeyboardFocus(false)) << "the panel holds the keyboard, not the column's colour dot";
-    ASSERT_TRUE(first->isKeyboardFocusRingShown());
+    anyKey(host);
+    ASSERT_TRUE(strip(0)->isKeyboardFocusRingShown());
 
     ASSERT_TRUE(click(host.canvas, host.canvas.getLocalBounds().getCentre()));
     ASSERT_TRUE(host.canvas.hasKeyboardFocus(false));
-    EXPECT_FALSE(first->isKeyboardFocusRingShown()) << "the outline leaves with the keyboard";
+    EXPECT_FALSE(strip(0)->isKeyboardFocusRingShown()) << "the outline leaves with the keyboard";
     EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 0) << "the column keeps its place for the way back";
 
+    anyKey(host);
+    EXPECT_FALSE(strip(0)->isKeyboardFocusRingShown()) << "a key elsewhere does not bring it back";
     r.panel->grabKeyboardFocus();
-    EXPECT_TRUE(first->isKeyboardFocusRingShown()) << "and comes back with it";
+    EXPECT_TRUE(strip(0)->isKeyboardFocusRingShown()) << "it comes back with the keyboard";
 }
 
 // Regression test for FRO1421: Duplicate worked once, then stopped acting on the strip the user had chosen.

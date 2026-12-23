@@ -41,8 +41,14 @@ public:
         , scene_(std::move(scene))
         , setup_(std::move(setup)) {}
 
-    /** Presses in every open region; adds the ids of the regions where a ring was judged to `judged`. */
-    void pressAll(std::set<std::string>& judged) {
+    /** What a run of presses covered, by region id. */
+    struct Coverage {
+        std::set<std::string> pressed; // a control of it was pressed
+        std::set<std::string> judged;  // ... and a press put the keys on something of it that shows a ring
+    };
+
+    /** Presses in every open region and adds what that covered to `covered`. */
+    void pressAll(Coverage& covered) {
         std::vector<juce::String> ids;
         for (const auto& region : mc_.getFocusRegionsForTest().getRegions())
             ids.push_back(region.id);
@@ -52,15 +58,25 @@ public:
                 continue;
             int pressed = 0;
             std::map<std::type_index, int> perClass;
-            for (auto& control : controlsOf(*region->root)) {
+            bool overRoot = false;
+            auto controls = controlsOf(*region->root);
+            if (controls.empty()) { // the toolbar's buttons and the dock's tabs lie over their region's root
+                controls = controlsOver(*region->root);
+                overRoot = true;
+            }
+            for (auto& control : controls) {
                 if (control == nullptr || !control->isShowing() || perClass[typeid(*control)] >= kPerClass)
                     continue;
-                if (press(id, *control, judged)) {
+                const auto& type = typeid(*control);
+                if (press(id, *control, covered.judged)) {
                     ++pressed;
-                    if (control != nullptr)
-                        ++perClass[typeid(*control)];
+                    ++perClass[type];
+                    if (overRoot)
+                        putBack();
                 }
             }
+            if (pressed > 0)
+                covered.pressed.insert(id.toStdString());
             findings_.walked(scene_ + " / " + id.toStdString(), (size_t)pressed);
         }
     }
@@ -83,6 +99,16 @@ private:
     static std::vector<Safe> controlsOf(juce::Component& root) {
         std::vector<Safe> found;
         collect(root, found);
+        return found;
+    }
+
+    std::vector<Safe> controlsOver(juce::Component& root) {
+        const auto area = mc_.getLocalArea(&root, root.getLocalBounds());
+        std::vector<Safe> found;
+        for (auto& control : controlsOf(mc_))
+            if (control != &root && !control->isParentOf(&root) &&
+                area.contains(mc_.getLocalArea(control, control->getLocalBounds()).getCentre()))
+                found.push_back(control);
         return found;
     }
 
