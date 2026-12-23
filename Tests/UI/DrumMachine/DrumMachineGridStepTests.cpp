@@ -290,8 +290,7 @@ TEST(DrumMachineOwnStepTest, AHitsMarksKeepTheirTimeOnACoarserGridAndBack) {
 TEST(DrumMachineOwnStepTest, AHitBetweenTwoCellsShowsItsMarksWhereItPlays) {
     StepGridFixture f;
     f.pick("1/32");
-    f.addHits(kKick, {1});
-    const auto id = f.c().notes[0].id;
+    const auto id = f.doc.addNote(f.clip, makeNote(0.125, kKick, 0.125));
     ASSERT_TRUE(f.doc.setNoteRepeat(id, 2, false));
     f.pick("1/16");
     const auto still = f.grid.getCellMarks(f.kickRow(), 0);
