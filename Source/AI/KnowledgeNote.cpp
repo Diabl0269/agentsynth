@@ -1,4 +1,5 @@
 #include "AI/KnowledgeNote.h"
+#include <algorithm>
 
 namespace synth::knowledge {
 
@@ -6,6 +7,42 @@ namespace {
 constexpr int kMaxUtf16Units = 120; // the service's limit on one line
 
 int utf16Units(juce::juce_wchar c) { return c > 0xFFFF ? 2 : 1; }
+
+juce::String collapseSpaces(const juce::String& text) {
+    juce::String collapsed;
+    bool lastSpace = true; // drops leading white space
+    for (auto c : text) {
+        const bool space = juce::CharacterFunctions::isWhitespace(c);
+        if (space && lastSpace)
+            continue;
+        collapsed += space ? juce::juce_wchar(' ') : c;
+        lastSpace = space;
+    }
+    return collapsed.trim();
+}
+
+const char* sourceId(Source source) {
+    switch (source) {
+    case Source::Learned:
+        return "learned";
+    case Source::Imported:
+        return "imported";
+    case Source::FromYou:
+        break;
+    }
+    return "you";
+}
+
+Source sourceFromId(const juce::String& id) {
+    for (const auto source : {Source::Learned, Source::Imported})
+        if (id == sourceId(source))
+            return source;
+    return Source::FromYou;
+}
+
+int enabledNotes(const State& state) {
+    return (int)std::count_if(state.notes.begin(), state.notes.end(), [](const Note& n) { return n.enabled; });
+}
 } // namespace
 
 juce::String cleanNoteText(const juce::String& text) {
@@ -21,18 +58,10 @@ juce::String cleanNoteText(const juce::String& text) {
     return clean;
 }
 
-juce::String lineForRequest(const juce::String& text) {
-    juce::String collapsed;
-    bool lastSpace = true; // drops leading white space
-    for (auto c : text) {
-        const bool space = juce::CharacterFunctions::isWhitespace(c);
-        if (space && lastSpace)
-            continue;
-        collapsed += space ? juce::juce_wchar(' ') : c;
-        lastSpace = space;
-    }
-    collapsed = collapsed.trim();
+juce::String cleanWhy(const juce::String& why) { return collapseSpaces(why).substring(0, kMaxWhyChars).trim(); }
 
+juce::String lineForRequest(const juce::String& text) {
+    const auto collapsed = collapseSpaces(text);
     juce::String out;
     int units = 0;
     for (auto c : collapsed) {
@@ -77,7 +106,9 @@ juce::var noteToVar(const Note& note) {
     obj->setProperty("id", note.id);
     obj->setProperty("text", note.text);
     obj->setProperty("enabled", note.enabled);
-    obj->setProperty("source", note.source == Source::Learned ? "learned" : "you");
+    obj->setProperty("source", sourceId(note.source));
+    if (note.why.isNotEmpty())
+        obj->setProperty("why", note.why);
     return juce::var(obj);
 }
 
@@ -94,7 +125,8 @@ bool noteFromVar(const juce::var& v, Reach reach, Note& out) {
     note.text = text;
     note.enabled = !v.hasProperty("enabled") || static_cast<bool>(v.getProperty("enabled", true));
     note.reach = reach;
-    note.source = v.getProperty("source", {}).toString() == "learned" ? Source::Learned : Source::FromYou;
+    note.source = sourceFromId(v.getProperty("source", {}).toString());
+    note.why = cleanWhy(v.getProperty("why", {}).toString());
     out = std::move(note);
     return true;
 }
@@ -102,11 +134,17 @@ bool noteFromVar(const juce::var& v, Reach reach, Note& out) {
 juce::String summaryLine(const State& state) {
     const auto lines = linesToSend(state);
     const int words = wordCount(lines);
-    const juce::String tail = " Nothing else leaves your computer.";
+    const bool anyWhy =
+        std::any_of(state.notes.begin(), state.notes.end(), [](const Note& n) { return n.why.isNotEmpty(); });
+    const juce::String tail =
+        juce::String(anyWhy ? " Reasons are never sent." : "") + " Nothing else leaves your computer.";
     if (lines.isEmpty())
         return "Sent with each request: no notes." + tail;
+    const int on = enabledNotes(state);
     const juce::String notes =
-        lines.size() == 1 ? juce::String("the 1 note") : "the " + juce::String(lines.size()) + " notes";
+        on > kMaxSentNotes  ? "the first " + juce::String(lines.size()) + " of the " + juce::String(on) + " notes"
+        : lines.size() == 1 ? juce::String("the 1 note")
+                            : "the " + juce::String(lines.size()) + " notes";
     return "Sent with each request: " + notes + " switched on that " + (lines.size() == 1 ? "applies" : "apply") +
            " to this song, about " + juce::String(words) + (words == 1 ? " word." : " words.") + tail;
 }
