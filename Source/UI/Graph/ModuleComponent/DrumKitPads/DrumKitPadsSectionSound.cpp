@@ -91,6 +91,12 @@ void DrumKitPadsSection::applyChoice(int index, const DrumPadSoundMenu::Choice& 
     case Kind::ShowAll:
         toggleShowAll();
         return;
+    case Kind::ChangeColour:
+        openColourPicker(index, grid_.padCell(index));
+        return;
+    case Kind::DefaultColour:
+        useDefaultColour(index);
+        return;
     case Kind::Reset:
         editPadUndoably([&] {
             kit_.resetPad(index);

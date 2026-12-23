@@ -62,6 +62,10 @@ public:
     void setPadNoteUndoably(int index, int note);
     /** The key every pad's Tune lands on, as one undo step: the song key, or `key` (none: any semitone). */
     void setTuneScaleUndoably(bool followSong, const std::optional<synth::MusicalScale>& key);
+    /** Opens pad `index`'s colour picker beside `anchor`; closing it records one undo step. */
+    void openColourPicker(int index, juce::Component& anchor);
+    /** Back to pad `index`'s default colour, as one undo step. */
+    void useDefaultColour(int index);
     /** Shows the module instrument pad `index` plays on the canvas. */
     void showInstrument(int index);
     /** Lights the card of the instrument the pointed-at pad plays (or the pad picked by key), on the
@@ -70,6 +74,8 @@ public:
     const PadTargetMarks& targetMarks() const noexcept { return targetMarks_; }
     /** What pad `index` plays, as {name, detail}: "Pluck 1", "instrument"; a removed module says so. */
     std::pair<juce::String, juce::String> describeSound(int index) const;
+    /** Set by tests: takes the colour picker instead of opening it. */
+    std::function<void(std::unique_ptr<juce::Component> picker)> showPickerForTest;
     DrumPadSoundMenu& soundMenu() noexcept { return soundMenu_; }
     /** Set by tests: called with the menu instead of showing it. */
     std::function<void(juce::PopupMenu& menu, int index, bool padMenu)> showMenuForTest;

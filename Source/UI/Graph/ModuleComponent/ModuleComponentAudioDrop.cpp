@@ -64,6 +64,9 @@ void ModuleComponent::createSamplerControls() {
             else
                 proceed();
         };
+        host.colourFavourites = [this] {
+            return owner.drumKit.colourFavourites ? owner.drumKit.colourFavourites() : nullptr;
+        };
         host.relayout = [this] {
             updateLayout();
             owner.handleModuleResized(this);

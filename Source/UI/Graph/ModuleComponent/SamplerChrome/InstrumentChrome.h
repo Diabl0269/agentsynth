@@ -45,6 +45,8 @@ public:
         std::function<std::optional<synth::MusicalScale>()> songKey;
         /** The picker's "Get more sounds..." row: opens Settings on its Sound packs tab (empty: nothing happens). */
         std::function<void()> openSoundPacks;
+        /** Drum Kit: where the colour picker keeps its favourites (empty or null: none). */
+        std::function<juce::PropertiesFile*()> colourFavourites;
     };
 
     virtual ~InstrumentChrome() = default;

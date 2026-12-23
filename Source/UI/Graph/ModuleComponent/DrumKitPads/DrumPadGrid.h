@@ -19,13 +19,18 @@
 #include <utility>
 #include <vector>
 
+class AppUndoManager;
+
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 class DrumPadGrid
     : public juce::Component
     , public juce::TooltipClient
     , public synth::testmode::StateSource
     , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
     , public SoundDropAdapter
     , public juce::FileDragAndDropTarget {
 public:
@@ -61,6 +66,14 @@ public:
     static juce::Rectangle<float> parkedDotBounds(juce::Rectangle<int> tile);
     /** H on the grid: asks the owner to flip pad `index`'s Shown switch. */
     std::function<void(int index)> onToggleShown;
+    /** The recolour key on the grid: asks the owner for pad `index`'s colour picker. */
+    std::function<void(int index)> onPickColour;
+    /** Re-reads the pad colours; once per poll, so an undo or redo eases them and a later edit does not. */
+    void refreshColours();
+    /** The colour pad `index`'s dot is drawn in now. */
+    juce::Colour drawnColour(int index) const;
+    void setUndoManager(AppUndoManager* undo); // an undo or redo of a colour eases
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** How many pads the grid draws (the shown ones within the count). */
     int visibleCount() const noexcept { return (int)order_.size(); }
     bool isPadVisible(int index) const noexcept;
@@ -137,6 +150,7 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     void addTestModeState(juce::DynamicObject& into) const override;
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
 
     // While a sound is dragged only the pads hit-test, so a drop in a gap reaches the card and the canvas.
     bool hitTest(int x, int y) override;
@@ -190,6 +204,8 @@ private:
     MarkAlphas markAlpha_{}, markFrom_{}, markTarget_{};
     bool markReduced_ = false;
     AnimationDriver markFade_;
+    std::array<juce::Colour, synth::drums::kMaxPads> colours_{};
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumPadGrid)
 };

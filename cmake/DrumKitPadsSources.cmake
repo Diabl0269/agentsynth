@@ -11,6 +11,8 @@ target_sources(AppUI PRIVATE
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadControlsGlide.cpp
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.cpp
+    Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h
+    Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.cpp
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h
     Source/UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.cpp
     Source/UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h

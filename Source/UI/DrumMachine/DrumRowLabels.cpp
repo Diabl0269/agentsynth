@@ -54,6 +54,13 @@ public:
 };
 } // namespace
 
+void DrumRowLabels::nameToggles(Controls& controls, const juce::String& name) {
+    controls.mute->setTitle("Mute " + name);
+    controls.mute->setTooltip("Mute " + name + ": silence this drum without deleting its hits");
+    controls.solo->setTitle("Solo " + name);
+    controls.solo->setTooltip("Solo " + name + ": hear only the soloed drums");
+}
+
 DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
     auto& controls = controls_[lane.pitch];
     if (controls.mute != nullptr)
@@ -80,19 +87,16 @@ DrumRowLabels::Controls& DrumRowLabels::controlsFor(const DrumLane& lane) {
         addChildComponent(*button);
     }
     controls.mute->setComponentID("drumRowMute" + juce::String(pitch));
-    controls.mute->setTitle("Mute " + lane.name);
-    controls.mute->setTooltip("Mute " + lane.name + ": silence this drum without deleting its hits");
     controls.mute->onClick = [this, pitch] {
         if (onMuteToggled)
             onMuteToggled(pitch, controls_[pitch].mute->getToggleState());
     };
     controls.solo->setComponentID("drumRowSolo" + juce::String(pitch));
-    controls.solo->setTitle("Solo " + lane.name);
-    controls.solo->setTooltip("Solo " + lane.name + ": hear only the soloed drums");
     controls.solo->onClick = [this, pitch] {
         if (onSoloToggled)
             onSoloToggled(pitch, controls_[pitch].solo->getToggleState());
     };
+    nameToggles(controls, lane.name);
     applyThemeColours();
     return controls;
 }
@@ -104,6 +108,8 @@ void DrumRowLabels::setRows(std::vector<Row> rows) {
         controls.mute->setToggleState(row.muted, juce::dontSendNotification);
         controls.solo->setToggleState(row.soloed, juce::dontSendNotification);
         controls.name->setToggleState(row.selected, juce::dontSendNotification);
+        controls.name->setButtonText(row.lane.name); // a pad takes its sound's name when the sound is swapped
+        nameToggles(controls, row.lane.name);
         controls.name->setTitle(row.lane.name + " row" + row.detail);
         controls.name->setTooltip("Select " + row.lane.name +
                                   ": the lanes under the grid edit this drum's hits. Right-click or Shift+F10 for "
