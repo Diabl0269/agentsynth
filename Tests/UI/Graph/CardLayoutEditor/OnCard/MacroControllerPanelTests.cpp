@@ -11,6 +11,7 @@
 #include "Modules/MacroControlModule.h"
 #include "Modules/OscillatorModule.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "TestMode/TestModeInput.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
@@ -194,9 +195,7 @@ TEST(MacroControllerPanel, NameLookPolarityAndCurveAreOneUndoStepEachWithThePane
     choose(*panel, CardWidget::FaderV);
     EXPECT_EQ(rig.item("macro1")->widget, rig.control("macro1"));
     EXPECT_EQ(panel->getOptions().widget, CardWidget::FaderV);
-    synth::ModCurve bent = curveBefore;
-    bent.rangeMin = 0.25f;
-    panel->getCurveBoxForTest()->applyPreset({"Bent", bent});
+    panel->getCurveBoxForTest()->presetChip(1).onClick();
     EXPECT_FALSE(rig.module->getMacroCurve(0) == curveBefore);
     EXPECT_TRUE(menuItem(rig.menuOf(*rig.control("macro1")), "Automate 'Growl'") != nullptr ||
                 menuItem(rig.menuOf(*rig.control("macro1")), "Automate 'Growl'...") != nullptr)
@@ -267,14 +266,12 @@ TEST(MacroControllerPanel, APadsAxisSwitchPicksWhichControllerIsEdited) {
 
     rename(*panel, "Air");
     panel->getPolarityForTest()->setSelectedIndex(1, juce::sendNotificationSync);
-    synth::ModCurve bent;
-    bent.rangeMax = 0.5f;
-    panel->getCurveBoxForTest()->applyPreset({"Bent", bent});
+    panel->getCurveBoxForTest()->presetChip(1).onClick();
     EXPECT_EQ(rig.module->getMacroName(y), "Air");
     EXPECT_TRUE(rig.module->isBipolar(y));
     EXPECT_FALSE(rig.module->isBipolar(0));
-    EXPECT_FLOAT_EQ(rig.module->getMacroCurve(y).rangeMax, 0.5f);
-    EXPECT_FLOAT_EQ(rig.module->getMacroCurve(0).rangeMax, 1.0f);
+    EXPECT_FALSE(rig.module->getMacroCurve(y).isLinear());
+    EXPECT_TRUE(rig.module->getMacroCurve(0).isLinear());
 
     choose(*panel, CardWidget::Knob);
     EXPECT_FALSE(panel->isAxisRowShownForTest()) << "a knob has one controller";
@@ -366,7 +363,7 @@ TEST(MacroControllerPanel, TheEditorKeyOpensAFocusedControllerAndElsewhereTheCar
 
 TEST(MacroControllerPanel, TheNameIsTheFirstStopAndEscapeGivesTheKeysToTheControlNowOnTheCard) {
     ControllerRig rig;
-    if (synth::test::nativeWindowsAbortHere())
+    if (nativeWindowsAbortHere())
         GTEST_SKIP() << "no native window in this environment";
     rig.canvas.editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
     rig.canvas.editor.setVisible(true);
