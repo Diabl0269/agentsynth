@@ -1,6 +1,7 @@
 // The toast (Source/UI/Chrome/Toast): a message with one real, focusable action, shown over the canvas and gone by
 // itself. Headless, so nothing is on screen and every change lands at once unless a test forces the animated path.
 
+#include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -439,4 +440,32 @@ TEST(ToastComponentTests, FocusingTheActionOfAToastWithNoActionDoesNothing) {
     f.toast.focusAction(&from);
     f.toast.dismiss();
     EXPECT_FALSE(f.toast.isToastShown());
+}
+
+// Regression test for FRO2832: the action sat on the toast as a near-invisible pill, so it read as more message text.
+// At rest, untouched by the pointer, its fill stands off the toast's own body and its words off its fill.
+TEST(ToastComponentTests, TheActionReadsAsAButtonAtRestInEveryThemeAndSeverity) {
+    using Severity = synth::ui::ToastComponent::Severity;
+    using synth::test::theme_sweep::contrastRatio;
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        synth::theme::AppLookAndFeel lookAndFeel;
+        lookAndFeel.applyTheme(theme);
+        for (const auto severity : {Severity::info, Severity::warning, Severity::error})
+            for (const char* label : {"Undo", "Show timeline"}) {
+                ToastFixture f;
+                f.toast.setLookAndFeel(&lookAndFeel);
+                f.toast.show("Cannot connect", label, [] {}, "Tooltip", severity);
+                const auto image =
+                    f.toast.createComponentSnapshot(f.toast.getLocalBounds(), false, 1.0f, juce::SoftwareImageType());
+                const auto button = f.toast.getActionButton().getBounds();
+                const auto body = image.getPixelAt(button.getX() - 2, button.getY() + 2);
+                const auto fill = image.getPixelAt(button.getX() + 4, button.getCentreY());
+                EXPECT_GE(contrastRatio(fill, body), 3.0) << theme.name << " severity " << (int)severity;
+                double strongest = 1.0;
+                for (int x = button.getX() + 4; x < button.getRight() - 4; ++x)
+                    strongest = juce::jmax(strongest, contrastRatio(image.getPixelAt(x, button.getCentreY()), fill));
+                EXPECT_GE(strongest, 3.0) << theme.name << ": the words do not read on the pill";
+                f.toast.setLookAndFeel(nullptr);
+            }
+    }
 }
