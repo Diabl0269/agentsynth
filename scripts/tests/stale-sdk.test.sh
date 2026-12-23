@@ -25,6 +25,12 @@ make_build() {
     : >"$B/.gate-configured-abc"
 }
 
+# add_helper <sysroot>
+add_helper() {
+    mkdir -p "$B/vst3_helpers/Plugin"
+    echo "CMAKE_OSX_SYSROOT:PATH=$1" >"$B/vst3_helpers/Plugin/CMakeCache.txt"
+}
+
 # check <name> <test args...>
 check() {
     local name="$1"
@@ -59,6 +65,10 @@ make_build "$WORK/MacOSX.sdk" "$WORK/MacOSX27.2.sdk"
 dropped "removed SDK in the nested cache only"
 make_build "$WORK/MacOSX.sdk" "$WORK/MacOSX.sdk"
 kept "SDK present"
+make_build "$WORK/MacOSX.sdk" "$WORK/MacOSX.sdk"
+add_helper "$WORK/MacOSX27.2.sdk"
+dropped "removed SDK in the VST3 helper cache only"
+check "VST3 helper state removed" ! -e "$B/vst3_helpers"
 make_build "" "macosx"
 kept "empty or named SDK"
 

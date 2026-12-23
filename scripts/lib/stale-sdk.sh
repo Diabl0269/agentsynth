@@ -9,14 +9,17 @@
 # next configure picks the current SDK. Fetched sources (_deps/*-src, *-subbuild) are kept.
 stale_sdk_drop_cache() {
     local build_dir="$1" cache sysroot
-    for cache in "$build_dir/CMakeCache.txt" "$build_dir/_deps/juce-build/tools/CMakeCache.txt"; do
+    # The nested ones are JUCE's own configures (juceaide, the VST3 manifest helper); each keeps its own copy.
+    for cache in "$build_dir/CMakeCache.txt" "$build_dir/_deps/juce-build/tools/CMakeCache.txt" \
+        "$build_dir"/vst3_helpers/*/CMakeCache.txt; do
         [ -f "$cache" ] || continue
         sysroot="$(sed -n 's/^CMAKE_OSX_SYSROOT:[A-Z]*=//p' "$cache" | head -n 1)"
         # Only a full path can go missing; empty or a name like "macosx" is left to CMake.
         case "$sysroot" in /*) ;; *) continue ;; esac
         [ -d "$sysroot" ] && continue
         echo "ci-local: $sysroot no longer exists (Xcode update?); configuring $build_dir from scratch."
-        rm -rf "$build_dir/CMakeCache.txt" "$build_dir/CMakeFiles" "$build_dir"/_deps/*-build "$build_dir"/.gate-configured-*
+        rm -rf "$build_dir/CMakeCache.txt" "$build_dir/CMakeFiles" "$build_dir"/_deps/*-build "$build_dir/vst3_helpers" \
+            "$build_dir"/.gate-configured-*
         return 0
     done
 }
