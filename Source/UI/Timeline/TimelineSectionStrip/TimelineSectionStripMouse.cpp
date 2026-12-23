@@ -291,7 +291,11 @@ void TimelineSectionStrip::updateBlockDrag(const juce::MouseEvent& e) {
 void TimelineSectionStrip::updateBlockDragAt(juce::Point<float> pos, bool shift) {
     lastDragPointer_ = pos;
     lastDragShift_ = shift;
-    dragGhostX_ = keptInStrip(pos.x, getWidth()) - dragGrabOffsetPx_;
+    // Held where the group's first block stands at bar 1; the words below say so.
+    const float askedX = keptInStrip(pos.x, getWidth()) - dragGrabOffsetPx_;
+    const float startX = (float)xAtBeat(0.0) + (float)(dragLeadBeats_ * viewState_.pixelsPerBeat);
+    dragPastStart_ = askedX < startX - 1.0f;
+    dragGhostX_ = std::max(askedX, startX);
     dragOutside_ = pos.y < 0.0f;
     dragMakeRoom_ = dropMode(shift) == synth::SectionDropMode::MakeRoom;
     std::vector<std::int64_t> members;

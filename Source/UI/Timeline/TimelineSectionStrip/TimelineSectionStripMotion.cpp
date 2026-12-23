@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropHintLook.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -255,8 +256,9 @@ sectionstrip::DropHintShape TimelineSectionStrip::dropHintShape() const {
 // opacity follows the lift so it fades in and out with the drag; when Shift flips the mode the old words fade into the
 // new. The pill never sits on a section, so no block, ghost or drop line is ever hidden by it.
 void TimelineSectionStrip::updateDropHint() {
-    const juce::String words =
-        SectionDropWords::hint(dragMakeRoom_, dragCopy_, dropMovesOthers(), (int)dragPlan_.carried.size());
+    const juce::String words = dragPastStart_ ? juce::String(kTimelineStartLimitHint)
+                                              : SectionDropWords::hint(dragMakeRoom_, dragCopy_, dropMovesOthers(),
+                                                                       (int)dragPlan_.carried.size());
     if (words != dropHint_) {
         const bool swap = dropHint_.isNotEmpty() && blockDragging_;
         dropHintFrom_ = dropHint_;

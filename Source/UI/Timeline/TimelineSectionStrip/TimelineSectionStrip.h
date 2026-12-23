@@ -407,8 +407,9 @@ private:
     std::unique_ptr<KeyedPointTween> lengthGlide_; // blocks easing to a new length: a section made longer (Option drop
                                                    // or paste), an undo (x = beats)
     float dragGrabOffsetPx_ = 0.0f;
-    float dragGhostX_ = 0.0f;  // where the ghost's left edge was at the last drag event
-    float dragSettleX_ = 0.0f; // where the ghost settles to once released
+    float dragGhostX_ = 0.0f;    // where the ghost's left edge was at the last drag event
+    bool dragPastStart_ = false; // the drag asks for a start before bar 1
+    float dragSettleX_ = 0.0f;   // where the ghost settles to once released
 
     // What trackChangesForMotion compared last: the placements seen (id to start), the replace count, stamp revision.
     std::map<std::int64_t, double> knownPlacements_;
