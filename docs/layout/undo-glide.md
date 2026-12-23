@@ -19,7 +19,7 @@ restore serial glides without knowing which of them it was. Two rules for the ed
 - It lets go only of the cards whose nodes it frees (`AIIntegrationService::Listener::aiNodesAboutToGo`), so the others
   stay the same components. An AI apply rebuilds them all; there the cards match by node and the controls by their key.
 
-Guard: `Tests/App/AIEditGlideTests.cpp` (the real window and a saved project) and the film `ai-glide-steps`.
+Guard: `Tests/App/AIApplyBudgetTests.cpp` (`AIEditGlide`: the real window and a saved project) and the film `ai-glide-steps`.
 
 ## Knobs, faders and their numbers
 
