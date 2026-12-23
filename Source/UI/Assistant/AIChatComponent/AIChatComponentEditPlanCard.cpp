@@ -222,8 +222,10 @@ void AIChatComponent::EditPlanCard::sizeDetailsForNotes() {
     juce::StringArray sized;
     for (const auto& note : planNotes)
         sized.add("- " + note);
-    sized.add({});
-    sized.addArray(detailsLines);
+    if (!detailsLines.isEmpty()) {
+        sized.add({});
+        sized.addArray(detailsLines);
+    }
     detailsLines = std::move(sized);
 }
 
@@ -232,8 +234,8 @@ void AIChatComponent::EditPlanCard::fillDetails() {
         return;
     detailsFilled = true;
     auto text = buildEditPlanDetailsText(planSummary);
-    if (planNotes.size() > 1)
-        text = "- " + planNotes.joinIntoString("\n- ") + "\n\n" + text;
+    if (planNotes.size() > 1) // the notes are details, so an empty summary adds no "No further details" under them
+        text = "- " + planNotes.joinIntoString("\n- ") + (planSummary.isEmpty() ? juce::String() : "\n\n" + text);
     detailsDisplay.setText(text, juce::dontSendNotification);
     planSummary = {};
 }

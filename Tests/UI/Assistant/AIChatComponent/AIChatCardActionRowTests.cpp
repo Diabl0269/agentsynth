@@ -281,6 +281,16 @@ struct ScopedAppLook {
     AppLookAndFeel lf;
 };
 
+TEST_F(AIChatComponentTest, TheHiddenModelPickerIsNoKeyboardStopOnTheHostedService) {
+    PlanRig rig(/*hosted=*/true);
+    int stops = 0;
+    for (auto* c : synth::ui::focusableDescendants(*rig.chat)) {
+        ++stops;
+        EXPECT_NE(c->getTitle(), "AI model");
+    }
+    EXPECT_GT(stops, 0) << "the panel has keyboard stops to walk";
+}
+
 } // namespace
 
 TEST(AIChatButtonTextFit, FollowUpChipsDrawTheirTextUnsquashed) {
@@ -404,11 +414,16 @@ TEST(AIChatFollowUpChips, TheHiddenNoteHasNoHeaderLine) {
 TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInShowDetails) {
     for (const int bad : {2, 5}) {
         PlanRig rig;
-        juce::String lanes;
-        for (int i = 0; i < juce::jmin(bad, 3); ++i) // more than 3 skipped details refuse the plan
-            lanes << R"(,{"op": "writeLane", "nodeId": 7002, "paramId": "wobble)" << i
-                  << R"(", "points": [{"beat": 0, "value": 1}]})";
-        // Past three, the rest are the app's own repairs: "replace" next to a new track, a stray module id.
+        // Every note reads differently, so no line can stand for another: a setting the Filter lacks and a lane that
+        // names its module twice are skipped; past three, the rest are the app's repairs.
+        juce::String lanes = R"(,{"op": "writeLane", "nodeId": 7002, "paramId": "wobble",
+                                  "points": [{"beat": 0, "value": 1}]},
+                                 {"op": "writeLane", "nodeId": 7002, "nodeUuid": "x", "paramId": "cutoff",
+                                  "points": [{"beat": 0, "value": 500}]})";
+        if (bad > 3) // a sweep aimed at a module the answer never made is moved to the new track's Filter
+            lanes
+                << R"(,{"op": "writeLane", "nodeId": 4242, "paramId": "cutoff", "points": [{"beat": 0, "value": 500}]})";
+        // "replace" next to a new track and a stray module id are two more repairs.
         const juce::String mode = bad > 3 ? "replace" : "merge", stray = bad > 3 ? R"("nodeId": 9, )" : "";
         rig.provider->answer = R"({"nodes": [], "connections": [], "mode": ")" + mode + R"(", "timelineOps": [
                 {"op": "addInstrumentTrack", )" +
@@ -425,6 +440,9 @@ TEST_F(AIChatComponentTest, ARepairedPlanNamesEveryAdjustedItemUnderTheRowsOrInS
         ASSERT_NE(label, nullptr);
         const auto notes = juce::StringArray::fromLines(label->getDescription());
         ASSERT_EQ(notes.size(), bad) << label->getDescription();
+        auto distinct = notes;
+        distinct.removeDuplicates(false);
+        ASSERT_EQ(distinct.size(), bad) << label->getDescription();
         for (int i = 0; i < (bad <= 3 ? bad : 2); ++i)
             EXPECT_TRUE(label->getText().contains("- " + notes[i])) << label->getText();
         EXPECT_EQ(label->getText().contains("more in Show details"), bad > 3) << label->getText();

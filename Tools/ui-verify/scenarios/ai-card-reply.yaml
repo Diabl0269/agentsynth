@@ -88,7 +88,7 @@ steps:
   - expect: {id: aiReplyQuote, contains: {litCard: "Edit plan"}, within_ms: 1500}
   - mark: {check: 4, name: scrolled-to-card}
   - wait: {settleMs: 2200}
-  - expect: {id: aiReplyQuote, contains: {litCard: ""}, within_ms: 4000}
+  - expect: {id: aiReplyQuote, litCard: "", within_ms: 4000}
   - wait: {settleMs: 600}
   - mark: {check: 4, name: lit-gone}
   # The glide frame by frame: scroll back down to the answer, then press the link again.

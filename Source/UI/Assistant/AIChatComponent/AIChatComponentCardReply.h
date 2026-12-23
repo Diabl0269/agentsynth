@@ -85,7 +85,6 @@ struct AIChatComponent::CardReply {
     static constexpr double kGlideMs = 240.0;
     /** Test seams: the hold running out, and the glide at `ms` after it began. */
     void endArrivalForTesting() { endArrival(); }
-    void stepGlideForTesting(double ms) { glide_.stepForTest(ms); }
 
     /** The height the chat reserves above the request box for the quote strip, and putting the strip there. */
     int slotHeight() const { return strip->slotHeight(); }
