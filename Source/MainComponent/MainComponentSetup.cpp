@@ -597,6 +597,7 @@ void MainComponent::wireMidiRemoteEngine() {
             return nullptr;
         });
     wireHandOnLane(automationRecorder, remoteEngine, timelinePanel);
+    applyTimelineTransportPreferences(); // the values saved last time; the settings listener brings later changes
     // A hosted plugin has no MIDI output of its own to send through, so feedback is a
     // standalone-only feature -- remoteEngine's feedbackSink_ stays null there and drain()'s
     // feedback pass is a no-op (see docs/control/midi-remote.md#controller-feedback).

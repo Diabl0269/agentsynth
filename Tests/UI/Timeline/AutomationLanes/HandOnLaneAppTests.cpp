@@ -16,7 +16,9 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
+#include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
 #include "UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 
@@ -288,6 +290,71 @@ TEST(HandOnLaneAppTest, AMidiControllersKnob) {
         app.nowMs += synth::midi::kGestureIdleMs + 1.0;
         app.remote().drain();
     });
+}
+
+// Settings > Preferences > "Automation: take the knob back after": the field reaches the lane at once, while it plays.
+TEST(HandOnLaneAppTest, TheWaitInPreferencesAppliesWhileTheSongPlays) {
+    CutoffApp app;
+    auto& props = app.mc.getAppPropertiesForTest();
+    auto* settings = props.getUserSettings();
+    const juce::ScopeGuard restore{[&] { settings->removeValue(synth::ui::kHandWaitKey); }};
+    app.play();
+    auto* knob = app.cardKnob();
+    ASSERT_NE(knob, nullptr);
+    PreferencesSettingsTab tab(props);
+
+    // The phase right after letting go, and after 900 ms more.
+    const auto turnAndLetGo = [&] {
+        grab(*knob, -200.0f);
+        app.run(2);
+        app.nowMs += 200.0;
+        let(*knob, -200.0f);
+        app.run(2);
+        const auto atOnce = app.header(app.lane)->getHandMark().phase();
+        app.nowMs += 900.0;
+        app.run(2);
+        const auto later = app.header(app.lane)->getHandMark().phase();
+        app.nowMs += 2000.0;
+        app.run(kGlideBlocks);
+        EXPECT_EQ(app.header(app.lane)->getHandMark().phase(), Phase::None);
+        return std::pair(atOnce, later);
+    };
+    const auto choose = [&](double seconds) {
+        tab.setHandWaitSeconds(seconds);
+        settings->dispatchPendingMessages(); // the settings listener, now
+    };
+    choose(1.0);
+    EXPECT_EQ(turnAndLetGo(), std::pair(Phase::Waiting, Phase::Waiting));
+    choose(0.0);
+    EXPECT_EQ(turnAndLetGo().first, Phase::Gliding) << "0 seconds: it glides back at once";
+    choose(0.25);
+    EXPECT_EQ(turnAndLetGo(), std::pair(Phase::Waiting, Phase::Gliding));
+}
+
+// The saved wait counts from launch, not only once a setting changes.
+TEST(HandOnLaneAppTest, TheSavedWaitAppliesAtLaunch) {
+    MainComponent seed(std::make_unique<MidiRemoteMockProvider>());
+    auto* settings = seed.getAppPropertiesForTest().getUserSettings();
+    settings->setValue(synth::ui::kHandWaitKey, "1.5");
+    settings->saveIfNeeded();
+    const juce::ScopeGuard restore{[&] {
+        settings->removeValue(synth::ui::kHandWaitKey);
+        settings->saveIfNeeded();
+    }};
+    CutoffApp app;
+    app.play();
+    auto* knob = app.cardKnob();
+    ASSERT_NE(knob, nullptr);
+    grab(*knob, -200.0f);
+    app.run(2);
+    app.nowMs += 200.0;
+    let(*knob, -200.0f);
+    app.nowMs += 1400.0;
+    app.run(2);
+    EXPECT_EQ(app.header(app.lane)->getHandMark().phase(), Phase::Waiting);
+    app.nowMs += 101.0;
+    app.run(2);
+    EXPECT_EQ(app.header(app.lane)->getHandMark().phase(), Phase::Gliding);
 }
 
 // Stopping the song frees every knob and takes the mark away at once, hand or no hand.

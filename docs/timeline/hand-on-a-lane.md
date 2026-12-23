@@ -21,3 +21,13 @@ the dashed line, a child of the lane's editor that takes no clicks; the hand col
 colour made readable on a lane. In [test mode](../development/test-mode.md) `laneHandLine` reports `phase`
 (`none`, `held`, `waiting`, `gliding`), `amount` and `value` once a hand has been on the lane. Tests:
 `AutomationLanesHandMarkTests.cpp`, `HandOnLaneAppTests.cpp`; scenarios `hand-on-lane-*.yaml`.
+
+## The wait
+
+"Automation: take the knob back after" in Settings > Preferences (Timeline; `HandWaitSetting.h`, user setting
+`automationHandWaitSeconds`) is how long the lane waits after the knob stopped moving: 0 to 2 seconds, 0.25 to start with.
+It applies at once, while the song plays too: `MainComponent::applyTimelineTransportPreferences` hands it to
+`AutomationRecorder::setHandLingerMs`. An empty field goes back to the stored value. The 0.3 second glide after the wait is
+fixed. At 0 a knob you let go of glides back at once; an arrow key and a wheel notch still keep the knob for the shortest
+hold (120 ms), and a MIDI knob until it has been still for 250 ms, or the lane would take back every
+step. Command palette: the row of the same name opens Preferences.

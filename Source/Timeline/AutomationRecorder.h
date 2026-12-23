@@ -156,7 +156,7 @@ public:
 
     // How long the hand keeps a parameter after it lets go (a mouse release or a key step), before
     // the lane takes it back. Cubase's Touch mode has the same idea as an automation return time.
-    static constexpr double kHandLingerMs = 600.0;
+    static constexpr double kHandLingerMs = 250.0;
     // The shortest hold, from the moment the hand lands. A key step and a button press begin and end in
     // one call, so with no wait the lane would overwrite each one; a real drag is always longer.
     static constexpr double kMinHandHoldMs = 120.0;
