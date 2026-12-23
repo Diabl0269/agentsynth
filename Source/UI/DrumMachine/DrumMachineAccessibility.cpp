@@ -97,7 +97,7 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 // Test mode: a hidden child (id `drumMachineState`) reports `stepCount`, `hitCount` (cells holding a hit), `hits` (each
 // row's steps as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide
 // runs), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the
-// editor, empty when focus is elsewhere).
+// editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -137,6 +137,11 @@ public:
                              juce::String(static_cast<int>(key % 1000000)) + "=" + juce::String(velocity));
         into.setProperty("velocities", velocityList.joinIntoString(","));
         into.setProperty("velocityGliding", owner_.isVelocityGlideActive());
+        juce::StringArray rowColours;
+        for (const auto& slot : owner_.slots_)
+            rowColours.add(juce::String(slot.lane.pitch) + ":" +
+                           owner_.drawnRowColour(slot.lane.pitch).toDisplayString(false));
+        into.setProperty("rowColours", rowColours.joinIntoString(","));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());

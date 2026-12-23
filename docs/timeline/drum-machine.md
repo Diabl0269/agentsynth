@@ -21,7 +21,9 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 
 When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the General MIDI table:
 
-- One row per **shown** pad within the pad count, in pad order, named and coloured by the pad. A pad the person hid
+- One row per **shown** pad within the pad count, in pad order, named and coloured by the pad (the pad's own
+  [colour](../modules/drum-kit.md#a-pads-colour), so a sound swap keeps it; the lanes under the grid and their "for
+  Kick" caption follow the same row). A pad the person hid
   with its Shown switch (see [Drum Kit pads](../modules/drum-kit.md#hiding-a-pad)) has no row, though its hits stay in the
   clip and still play. A note on a pad that is hidden and has no shown twin is not drawn either; a note no pad owns still
   gets a "Note N" row.
@@ -31,7 +33,8 @@ When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the 
   exactly the pads it brought back, as one more undo step. A Shown change by hand anywhere forgets that set (see
   [Hiding a pad](../modules/drum-kit.md#hiding-a-pad)). Without a kit it stays the General MIDI table's toggle, lit
   while the extra rows show; its width follows its text.
-- The row menu (below) gains, after a line, **Hide pad**, which hides every shown pad on the row's note (the row goes,
+- The row menu (below) gains, after a line, **Change colour...** (also Alt+C on the focused name or row) and **Use the
+  default colour**, then **Hide pad**, which hides every shown pad on the row's note (the row goes,
   its hits stay and still play; a drum with hits asks the card's "hide it anyway?" first), and a **Show pad** submenu
   that lists the hidden pads by name. Each is one undo step, through the same helpers as the card.
 - The rows follow the kit while the editor is open (the timeline's 15 Hz tick re-reads them), so hiding a pad on the
@@ -294,7 +297,7 @@ undo step with exactly the previewed length; dragging to or past the clip's end 
 `openContextMenu` action, on a focused name or on the grid's focused row) opens a menu: Length (Clip length, then 1 step
 to the clip's step count, the current one ticked; the clip's own count is the same as Clip length), Swing (Clip swing,
 then 0% to 100% in tens, the same mapping as the Swing field) and Reset (clears both, one undo step); on a Drum Kit
-clip, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
+clip, Change colour..., Use the default colour, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
 choice is one undo step and is announced. A right-click on a name opens the menu without selecting the row.
 
 **Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name button, else the

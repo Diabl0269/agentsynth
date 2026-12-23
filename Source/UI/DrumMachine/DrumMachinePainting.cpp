@@ -210,7 +210,8 @@ void DrumMachineComponent::paintLaneCaption(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.setFont(juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain));
     g.setColour(theme.colors.textMuted);
-    g.drawText("for " + drumLaneForPitch(selectedPitch_).name, forBounds_, juce::Justification::centredLeft, true);
+    g.drawText("for " + drumLaneFor(kitRows(), selectedPitch_).name, forBounds_, juce::Justification::centredLeft,
+               true);
 }
 
 //==============================================================================
@@ -399,7 +400,8 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
     {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(body.getBounds().getSmallestIntegerContainer());
-        g.setColour(slot.lane.colour.withMultipliedAlpha(alpha * (marks.dimmed ? kChanceFillAlpha : 1.0f)));
+        g.setColour(
+            drawnRowColour(slot.lane.pitch).withMultipliedAlpha(alpha * (marks.dimmed ? kChanceFillAlpha : 1.0f)));
         g.fillPath(fillPath);
         if (drawn.y > 0.0f && !cell.dense) {
             // The tick spans the hit's whole width from its top edge, clipped to the hit's rounded shape (the same

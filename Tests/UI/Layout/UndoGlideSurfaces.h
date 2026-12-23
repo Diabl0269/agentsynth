@@ -13,6 +13,11 @@ namespace synth::ui {
 class CurveEditorComponent;
 }
 
+class ModuleComponent;
+namespace synth::ui {
+class RestoredColourGlide;
+}
+
 namespace undo_glide_test {
 
 /** A dot of a curve surface as drawn right now: where, and how opaque (1 = fully drawn). */
@@ -174,6 +179,19 @@ void appendMarksColourEntries(std::vector<Entry>& list);
 /** A macro's colour on the canvas: the open macro's border and chip, the collapsed card, a port's jack and the card of
  *  a macro its track's colour picker recolours too (UndoGlideSurfacesColourGraph.cpp). */
 void appendGraphColourEntries(std::vector<Entry>& list);
+
+/** Pad 0's dot as a Drum Kit card draws it: the grid cell's, or with `swatch` the picked pad's button
+ *  (UndoGlideSurfacesDrumPad.cpp). */
+struct DrumPadColourParts {
+    synth::ui::RestoredColourGlide* glide;
+    juce::Component* component;
+    std::function<juce::Colour()> drawn;
+};
+DrumPadColourParts drumPadColourParts(ModuleComponent& card, bool swatch);
+
+/** A Drum Kit pad's picked colour: the card's grid dot, the picked pad's swatch and the drum machine's row dot
+ *  (UndoGlideSurfacesColour.cpp). */
+void appendDrumPadColourEntries(std::vector<Entry>& list);
 
 /** Colour surfaces whose undo still snaps, one line each with the file of its commit path. This list only shrinks:
  *  never add to it, give the surface an entry and a glide instead. */

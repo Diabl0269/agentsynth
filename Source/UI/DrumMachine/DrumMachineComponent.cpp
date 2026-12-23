@@ -13,6 +13,7 @@
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -60,6 +61,8 @@ DrumMachineComponent::DrumMachineComponent()
                "or up or down to change how loud it is.\n"
                "Shift-click for an accent");
     setWantsKeyboardFocus(true);
+    colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
+    colourGlide_->setOnDirty([this](juce::Rectangle<int>) { recolourRows(); });
     setOpaque(true);
 
     addAndMakeVisible(labels_);
@@ -129,6 +132,23 @@ DrumMachineComponent::DrumMachineComponent()
     setupGroove();
     setupIdeas();
     setupTabWalk();
+}
+
+void DrumMachineComponent::setUndoManager(AppUndoManager* undoManager) {
+    undoManager_ = undoManager;
+    colourGlide_->setUndoManager(undoManager);
+}
+
+void DrumMachineComponent::noteRowColours(const KitRows& fresh) {
+    const bool restored = colourGlide_->takeRestore();
+    for (const auto& lane : fresh.lanes)
+        for (const auto& old : kitRows_.lanes)
+            if (old.pitch == lane.pitch)
+                colourGlide_->note(lane.pitch, old.colour, lane.colour, restored);
+}
+
+juce::Colour DrumMachineComponent::drawnRowColour(int pitch) const {
+    return colourGlide_->drawn(pitch, drumLaneFor(kitRows(), pitch).colour);
 }
 
 DrumMachineComponent::~DrumMachineComponent() {
@@ -392,6 +412,7 @@ void DrumMachineComponent::pushRowsToLabels() {
         const auto& slot = slots_[i];
         DrumRowLabels::Row row;
         row.lane = slot.lane;
+        row.lane.colour = colourGlide_->drawn(slot.lane.pitch, slot.lane.colour);
         row.top = (i < rowTops_.size() ? rowTops_[i] : canvasTop()) - canvasTop();
         row.height = rowHeightOf(slot);
         row.alpha = slot.reveal;

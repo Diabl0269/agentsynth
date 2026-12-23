@@ -81,7 +81,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
 
 - **Grid.**
   - Four pads a row, pad 1 top left. Pads are 44 px tall up to 16 pads, 38 px above.
-  - Each pad shows a colour dot (`drumLaneForPitch`, the drum machine's lane colours) and a kind mark in the accent: a
+  - Each pad shows its [colour](#a-pads-colour) as a dot and a kind mark in the accent: a
     wave for a file, piano keys for an instrument (both 12 px wide, at the same place).
   - The pad's name sits under them, cut with an ellipsis.
   - The picked pad has an accent ring that slides 120 ms to a new pick. A sound dropped on a pad does not slide it: the
@@ -179,10 +179,28 @@ glides the ends between the knob and that place, starting when the panel's knobs
 under Reduce Motion, at once under Animations Off).
 Scenario: `Tools/ui-verify/scenarios/drum-kit-pad-cable.yaml`.
 
+## A pad's colour
+
+A pad's colour belongs to the pad, never to its sound. Until the person picks one it is the colour of the drum its slot
+holds in a new kit (`synth::ui::defaultPadColour`), so swapping the Snare's sound, loading a kit or Reset to kit sound
+leaves it. The card's dot, the picked pad's swatch and the drum machine's row all read one function,
+`synth::ui::padColour`.
+
+- **Change it** with the swatch beside the picked pad's name, **Change colour...** in the pad menu or the drum machine's
+  row menu, or the recolour key (Alt+C) with focus on the pads, the pad's controls or a row
+  ([Recolour Focused Item](../control/recolour-focused-item.md)). The shared colour picker previews live; closing it is
+  one undo step, and closing on the colour it opened with records nothing. A row edit colours every shown pad on the
+  row's note; a row with two such pads shows the first one's colour.
+- **Use the default colour** (both menus) goes back.
+- Only a picked colour is saved (`"colour"` on the pad). A project saved before pads had colours therefore opens with
+  each pad in its slot's colour, including a pad whose sound had been swapped.
+- An undo or redo eases the dot, the swatch and the row to the restored colour.
+
 ## A pad's sound
 
 The Sound row's button opens the **Sound menu** (`DrumPadSoundMenu`). Right-click on a pad, or Shift+F10 on the grid,
-opens the **pad menu**: Play, Replace from file..., Reset to kit sound, Hide pad (H; Show pad when the pad is hidden),
+opens the **pad menu**: Play, Replace from file..., Reset to kit sound, [Change colour... and Use the default
+colour](#a-pads-colour), Hide pad (H; Show pad when the pad is hidden),
 Show all pads (enabled while a pad is hidden; "Hide the 3 again" while the Show all chip is lit), then the same groups
 inline. The current choice
 has a tick.
@@ -249,17 +267,27 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
 - **The link shows on the canvas.** While the pointer is on an instrument pad, or the pad was reached with the arrow
-  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets an accent ring:
-  2 px on the card's own corners with a faint wash outside it (`PadTargetMark`, on the canvas beside the card, so it
+  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets a glowing accent ring: a 2 px line round the card's edge, on its own corners, with a 4 px
+  wash at 0.25 alpha spreading outward, the same painter (`paintAccentGlow`, `UI/Graph/AccentGlow.h`) as the folded macro's cable-drop
+  hint (`PadTargetMark`, on the canvas beside the card, so it
   follows zoom and pan; it takes no clicks and is not in the accessibility tree, since the pad's name already says what
   it plays). A module in a folded macro rings that macro's card. The ring fades in (160 ms) and out (110 ms) with
   `FadeVisibility`, 80 ms under Reduce Motion, at once with Animations Off; it never slides: pointing from one
   instrument pad to another whose module is elsewhere fades one ring out while the other fades in. Pointing does not
-  select the card or move the canvas; only Open does. Why a ring and no cable: Reason and VCV Rack draw a gate cable
+  select the card or move the canvas; only Open does. Why a ring and no cable by default: Reason and VCV Rack draw a gate cable
   because they are racks of jacks; Ableton's Drum Rack, Bitwig's Drum Machine and Maschine show what a pad plays by its
   name or a chooser. The pad keeps the note link (no cable, so the track's whole chain still hears it) and the ring
   shows where it goes. Tests: `DrumKitPadsCardTests` (pointer, keys, folded macro, fades); scenario
   `drum-kit-pad-rings-its-instrument.yaml`.
+- **A cable instead of only the ring (optional).** The preference "Drum Kit: draw a cable from a pad to its
+  instrument" (Preferences, Graph behaviour; also by name in Cmd+K; setting `drumPadTargetCable`, off by default)
+  adds a cable from the pad's right edge to the card's left edge whenever the ring shows; the glow stays. It is a
+  picture, not a patch connection: nothing is added to the graph, the project or undo, and it takes no clicks. It
+  wears the colour a MIDI cable from the kit would, draws out and pulls back with the motion of every other cable
+  (`CableRetractAnimator`, so Animations and Reduce Motion rule it), follows a moved card, and ends on the folded
+  macro's card when the module is folded away. Turning the preference off while pointing pulls it back. A canvas
+  scrolled so that the pad or the card is out of view shows the part of the cable in view. Code:
+  `DrumKitPads/PadTargetCable.{h,cpp}`; tests: `DrumKitPadsCardTests`; scenario `drum-kit-pad-target-cable.yaml`.
 - Bypass, stop and all-notes-off release every held instrument note.
 
 ### Dropping a sound on a pad

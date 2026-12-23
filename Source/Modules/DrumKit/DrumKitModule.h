@@ -150,6 +150,8 @@ public:
     /** Show all's second press: hides every pad it brought back (also beyond the count) and forgets them; how many
      *  it hid. */
     int hidePadsAgain();
+    /** Pad `index`'s own colour (0: the slot's drum colour); false when it already had it. Never touches the sound. */
+    bool setPadColour(int index, std::uint32_t argb);
     /** Replaces pad `index`; a File pad's file is decoded now (false, leaving the pad, when it cannot be read). */
     bool setPad(int index, const synth::drums::Pad& pad);
     /** The scale the card's pad Tune knobs land on: the song key while `followSong`, else `key` (none: any semitone).

@@ -49,6 +49,8 @@ class TransportService;
 // notes the piano roll shows; docs/timeline/drum-machine.md has the cell mapping and the gesture table.
 namespace synth::ui {
 
+class RestoredColourGlide;
+
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
@@ -58,6 +60,7 @@ class DrumMachineComponent
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
     , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
     , public ClipLoopHooks {
 public:
     static constexpr int kToolbarHeight = 20;
@@ -88,6 +91,8 @@ public:
     static constexpr int kRowMenuReset = 3;
     static constexpr int kRowMenuHidePad = 4;        ///< with a Drum Kit: hide the row's pad
     static constexpr int kRowMenuShowPadBase = 2000; ///< 2000 + i shows hidden pad i (0-based)
+    static constexpr int kRowMenuColour = 5;         ///< with a Drum Kit: the colour picker for the row's pad
+    static constexpr int kRowMenuDefaultColour = 6;
 
     struct Cell {
         int row = -1;
@@ -101,7 +106,7 @@ public:
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
-    void setUndoManager(AppUndoManager* undoManager) noexcept { undoManager_ = undoManager; }
+    void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
@@ -256,6 +261,10 @@ public:
     void applyRowMenuChoice(int pitch, int itemId);
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
+    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    juce::Colour drawnRowColour(int pitch) const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
 
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
@@ -408,6 +417,7 @@ private:
     void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();
@@ -498,6 +508,8 @@ private:
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
+    void recolourRows();
+    void openRowColourPicker(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     void commitLane(DrumLaneKind kind, const std::vector<DrumHitLane::Hit>& changed);
     void layoutBottom();
     void startLaneMotion();
@@ -584,6 +596,7 @@ private:
     double scrollY_ = 0.0;
     bool showAll_ = false;
     KitRows kitRows_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     bool hasKit_ = false;
 
     std::vector<LaneSlot> slots_;
