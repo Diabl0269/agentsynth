@@ -80,6 +80,8 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
         }
     }
 
+    planNotes = data.planNotes;
+    sizeDetailsForNotes();
     notesLine = buildNotesLine(data.planNotes, data.planSkippedCount);
     if (notesLine.isNotEmpty()) {
         const juce::String all = data.planNotes.joinIntoString("\n");
@@ -213,11 +215,26 @@ AIChatComponent::EditPlanCard::EditPlanCard(const MessageData& data, std::functi
     applyThemeColours();
 }
 
+// fillDetails() puts several notes above the summary, so the panel is sized for them too.
+void AIChatComponent::EditPlanCard::sizeDetailsForNotes() {
+    if (planNotes.size() < 2)
+        return;
+    juce::StringArray sized;
+    for (const auto& note : planNotes)
+        sized.add("- " + note);
+    sized.add({});
+    sized.addArray(detailsLines);
+    detailsLines = std::move(sized);
+}
+
 void AIChatComponent::EditPlanCard::fillDetails() {
     if (detailsFilled)
         return;
     detailsFilled = true;
-    detailsDisplay.setText(buildEditPlanDetailsText(planSummary), juce::dontSendNotification);
+    auto text = buildEditPlanDetailsText(planSummary);
+    if (planNotes.size() > 1)
+        text = "- " + planNotes.joinIntoString("\n- ") + "\n\n" + text;
+    detailsDisplay.setText(text, juce::dontSendNotification);
     planSummary = {};
 }
 
@@ -458,10 +475,17 @@ juce::String AIChatComponent::EditPlanCard::buildNotesLine(const juce::StringArr
         return {};
     const int count = notes.size();
     const bool allSkipped = skippedCount >= count;
-    juce::String line = juce::String(count) + (count == 1 ? " detail " : " details ") +
-                        (allSkipped ? "skipped: " : "adjusted: ") + notes[0];
-    if (count > 1)
-        line << " (and " << juce::String(count - 1) << " more)";
+    juce::String line =
+        juce::String(count) + (count == 1 ? " detail " : " details ") + (allSkipped ? "skipped: " : "adjusted: ");
+    if (count == 1)
+        return line + notes[0];
+    // Up to kNotesShown are all named under the rows; above that the rest are one press away, in Show details.
+    line = line.trimEnd();
+    const int shown = count > kNotesShown ? kNotesShown - 1 : count;
+    for (int i = 0; i < shown; ++i)
+        line << "\n- " << notes[i];
+    if (shown < count)
+        line << "\n- and " << juce::String(count - shown) << " more in Show details";
     return line;
 }
 
