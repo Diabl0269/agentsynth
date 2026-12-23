@@ -85,6 +85,30 @@ TEST(ChatChipFlow, SixLongChipsShowFourAndCountTwo) {
     EXPECT_EQ(plan.rows, 2);
 }
 
+TEST(ChatChipFlow, ChipsThatAlwaysShowGrowTheRowsAndTheOthersGiveWayFirst) {
+    const std::vector<int> nine(9, 200);
+    const auto points = flow::plan(nine, 280, kGap, kMin, kMore, std::vector<bool>(9, true));
+    EXPECT_EQ(points.hidden, 0);
+    EXPECT_EQ(points.rows, 5);
+    EXPECT_EQ(flow::plan(nine, 280, kGap, kMin, kMore).rows, 2) << "a chip that may be counted never adds a row";
+
+    // Three selection chips before six points: the points take three rows, and the last selection chips give way.
+    std::vector<bool> always(9, true);
+    always[0] = always[1] = always[2] = false;
+    const auto mixed = flow::plan(nine, 280, kGap, kMin, kMore, always);
+    int shown = 0;
+    for (size_t i = 0; i < nine.size(); ++i) {
+        shown += mixed.slots[i].shown ? 1 : 0;
+        if (always[i])
+            EXPECT_TRUE(mixed.slots[i].shown) << "point " << i;
+        EXPECT_LE(mixed.slots[i].x + mixed.slots[i].width, 280);
+    }
+    EXPECT_EQ(shown + mixed.hidden, 9);
+    EXPECT_GT(mixed.hidden, 0);
+    EXPECT_LE(mixed.moreX + kMore, 280);
+    EXPECT_LE(mixed.rows, 4);
+}
+
 TEST(ChatChipFlow, ASingleLongChipTakesTheWholeRow) {
     const auto plan = flow::plan({900}, 280, kGap, kMin, kMore);
     EXPECT_EQ(plan.slots[0].width, 280);

@@ -289,7 +289,7 @@ void PointOverlay::finishPick(PickResult result) {
     if (result == PickResult::nothing)
         say("Nothing there to point at");
     else if (result == PickResult::full)
-        say("Up to three per message");
+        say("Up to nine per message");
     else
         restHint();
 }

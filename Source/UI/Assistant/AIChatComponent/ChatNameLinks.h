@@ -14,7 +14,7 @@
 
 namespace synth::namelinks {
 
-/** What a link names: a part of the project, or a point the user drew a box for (`id` "1" to "3", `name` "Point 1"). */
+/** What a link names: a part of the project, or a point the user drew a box for (`id` "1" to "9", `name` "Point 1"). */
 enum class PartKind { card, track, clip, point };
 
 /** One part of the open project by the name a reply may use for it. `id` is the app's own handle for it. */
@@ -26,7 +26,7 @@ struct PartRef {
     bool operator==(const PartRef& other) const { return kind == other.kind && id == other.id && name == other.name; }
 };
 
-/** The part a link to point `number` (1 to 3) names. */
+/** The part a link to point `number` (1 to 9) names. */
 inline PartRef pointRef(int number) { return {PartKind::point, juce::String(number), "Point " + juce::String(number)}; }
 
 /** One run of a text that names a part, in characters of that text. */
@@ -49,7 +49,7 @@ struct Hooks {
     std::function<std::vector<int>()> points;                  ///< The numbers of the points whose outlines are up.
 };
 
-/** The links to points in `text` (a digit 1 to 3 in `live`, or "Point 2", "box 3"), outside every run in `others`. A
+/** The links to points in `text` (a digit 1 to 9 in `live`, or "Point 2", "box 3"), outside every run in `others`. A
  * digit with a letter, digit, hyphen, slash, colon or percent sign next to it, or a dot with a digit beyond it, links
  * nothing. */
 std::vector<Link> findPoints(const juce::String& text, const std::vector<int>& live, const std::vector<Link>& others);

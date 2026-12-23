@@ -871,8 +871,8 @@ TEST_F(AIChatComponentTest, ThePlusMenuHasSevenItemsAndTheTooltipNamesThem) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     AddRig rig;
     EXPECT_EQ(labelsOf(rig.chips().addContext->buildMenu()),
-              juce::StringArray({"Selection", "Point at something", "Track or clip", "Preset", "Sound or sample",
-                                 "Earlier AI card", "Whole project"}));
+              juce::StringArray({"Selection (nothing selected)", "Point at something", "Track or clip", "Preset",
+                                 "Sound or sample", "Earlier AI card", "Whole project"}));
     for (const auto* label : {"Track or clip", "Preset", "Sound or sample", "Earlier AI card"})
         EXPECT_NE(itemOf(rig.chips().addContext->buildMenu(), label).subMenu, nullptr) << label;
     const auto tip = rig.chips().addContext->getTooltip();

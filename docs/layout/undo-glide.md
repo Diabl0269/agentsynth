@@ -1,9 +1,39 @@
 # Undo and redo glide
 
 The rule, stated in [animation.md](animation.md#undo-and-redo-glide): **anything that glides forward glides on undo and
-redo.** An undo that jumps looks like a different app from the edit it reverses. The two entry points are
-`AppUndoManager::undo()` and `redo()` (the Cmd+Z / Cmd+Shift+Z path); a surface learns of a restore from
-`isRestoring()` (true while it runs) and `getRestoreSerial()` (up by one after every finished step).
+redo.** An undo that jumps looks like a different app from the edit it reverses. The entry points are
+`AppUndoManager::undo()` and `redo()` (the Cmd+Z / Cmd+Shift+Z path) and `runAsRestore()` (below); a surface learns of a
+restore from `isRestoring()` (true while it runs) and `getRestoreSerial()` (up by one after every finished step).
+
+## A new edit that moves like an undo
+
+An AI edit landing, the version arrows of an edited message, a card's Undo and Apply again and "Go back and redo" are
+each one NEW undo step, yet they put the project somewhere the user compares with what was there. They run inside
+`AppUndoManager::runAsRestore(newNodes, edit)`, the same bracket undo and redo use (`RestoreMotion`): cards slide, grow
+and shrink, cables retract and grow, macro borders and folds move, and every surface that asks `isRestoring()` or the
+restore serial glides without knowing which of them it was. Two rules for the edit inside:
+
+- It brings the canvas in step before it returns (`refreshCanvasInRestore()`, which `MainComponent::aiPatchApplied` calls
+  when `isRestoring()`). The bracket looks at where everything went when it closes; a refresh one message later is one
+  frame of empty canvas and nothing left to glide.
+- It lets go only of the cards whose nodes it frees (`AIIntegrationService::Listener::aiNodesAboutToGo`), so the others
+  stay the same components. An AI apply rebuilds them all; there the cards match by node and the controls by their key.
+
+Guard: `Tests/App/AIApplyBudgetTests.cpp` (`AIEditGlide`: the real window and a saved project) and the film `ai-glide-steps`.
+
+## Knobs, faders and their numbers
+
+`RestoreGlidingSlider` (`Layout/KeyGlide/RestoreGlidingSlider.h`) is the base of `FineDragSlider`, the card fader and the
+mixer fader. A slider that called `glideOnRestore(key)` draws its thumb, its value box and (through `onDrawnValue`) a
+readout outside it travelling to the restored value over the shared 160 ms; `getValue()`, the parameter and the screen
+reader have the final value at once. Card knobs and faders, the mixer's fader, pan and sends opt in. The key
+(`restoreGlideKey`, "<node uuid>/<parameter id>") lets a control the restore built again start where the old one was
+drawn. `SliderGlideBracket` remembers every drawn value when the bracket opens and holds the moved ones at their old
+value before the cards' motion is armed, since a sliding card is drawn as a picture taken then; a knob starts turning
+once its card shows. A drag, a key or automation ends the glide. The modulation ring follows the drawn value, and
+so does the Filter card's response curve (`FrequencyResponseComponent::drawnControl`, `DrawnValueFollower`): a new picture
+driven by a knob does the same, or it jumps beside a knob that turns. Guards:
+`Card knob`, `Card fader` and `Mixer fader` in `UndoGlideSurfaces`.
 
 ## Colours glide too
 
@@ -29,8 +59,10 @@ closing with its exit (or opening with its grow), so border and card share start
 Poly off, Delete, the mixer's add and a drop on a cable. A border change with no such card keeps its own 220 ms glide.
 Reduce Motion keeps the order with plain fades. Neighbours that
 make room slide during the hold, before the card grows; the cable being split stays whole until then. Only the
-shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), and a step that both
-adds and removes cards keeps one movement for both. The cables are diffed after the card glide's Scope has
+shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), with its port
+cards and cables in that one movement. A step that swaps cards (the AI chat's version arrows, a Cmd+Z of a replace)
+runs all four in a row: the old cables pull back, the old card shrinks, the new card grows, its cables draw out
+(`CableRetractAnimator::setArrivalHoldMs`). The cables are diffed after the card glide's Scope has
 closed on every path (`GraphEditorCableRetract.cpp`). Guard: `Tests/UI/Graph/CablesAfterTheirCardTests.cpp`, one
 sweep over every edit that adds a card plus cables and its undo, in full motion and Reduce Motion; a new such edit
 adds a case there, and asserts the macro border holds until the card moves and lands with it.
@@ -166,7 +198,7 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   restore that left this EQ alone cannot make a later drag glide; a drag, a key step or a CV change lands at once and
   ends any running glide. `MixerEqThumbnail` marks a restore when a parameter write arrives while
   `AppUndoManager::isRestoring()` (a flag instead of a watch, because its refresh is queued and unrelated restores never
-  reach it). The card's knobs are plain `juce::Slider`s that take the restored values at once and repaint themselves; they do not glide.
+  reach it). The card's knobs glide on their own ([knobs and faders](#knobs-faders-and-their-numbers)).
 
 **Repainting.** `KeyedTween` repaints the WHOLE owner for every frame, retarget, clear, fade step and erase: the lane's
 curve is drawn through the tweened points, so a box around the moving dot would leave the old dot and the segments to its

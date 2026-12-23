@@ -1,6 +1,5 @@
 #pragma once
 
-#include "MixerFaderSlider.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -34,6 +33,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class MixerFaderSlider;
 class MixerValueField;
 
 class MixerFader
@@ -51,6 +51,10 @@ public:
      *  destruction, a defensive rebind, and the pre-restore unbind hook can all call it freely
      *  without checking bind state first. */
     void unbind();
+
+    /** Names what the next bind() drives, so a fader the restore built again travels from its old level
+     * (RestoreGlideKey.h). */
+    void setRestoreGlideKey(const juce::String& key) { restoreGlideKey_ = key; }
 
     bool isBoundForTest() const noexcept { return param_ != nullptr; }
 
@@ -80,8 +84,7 @@ public:
     /** Gives the level field its test-mode component id. */
     void setLevelFieldId(const juce::String& id);
 
-    juce::Slider& getSlider() noexcept { return slider_; }
-    const juce::Slider& getSlider() const noexcept { return slider_; }
+    juce::Slider& getSlider() const noexcept;
 
     /** "<channel name> fader" (e.g. "Lead 1 fader") -- the accessible name VoiceOver reads
      *  ahead of the slider's own value text below. */
@@ -114,7 +117,8 @@ private:
     void endLinkedGesture();
     void followPeers(float deltaDb);
 
-    MixerFaderSlider slider_;
+    std::unique_ptr<MixerFaderSlider> slider_;
+    juce::String restoreGlideKey_;
     juce::String nudgeShortcutText_ = defaultNudgeShortcutText();
     juce::String midiMappingLabel_;
     void refreshTooltip();
