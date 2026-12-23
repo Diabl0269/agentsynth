@@ -37,7 +37,7 @@ inline std::function<void(std::unique_ptr<EQWindow>)>& eqWindowHookForTest() {
  *  solo first), the All keys link, the band chips (the selected one's power and headphones), and the spectrum toggle;
  *  Escape closes the window. A
  *  solo the window's curve started ends when the window closes. A press on the window's empty area (not on the curve,
- *  a chip, a button or a knob) clears the band selection.
+ *  a chip, a button or a knob) ends a group selection (one band stays picked).
  */
 class EQWindow : public juce::Component {
 public:
@@ -87,7 +87,7 @@ public:
         reservedToolbarSlot = footer.removeFromLeft(std::clamp(footer.getWidth(), 0, kReservedToolbarSlotWidth));
         area.removeFromBottom(6);
         const int stripHeight = std::min(strip->heightForWidth(area.getWidth()), area.getHeight() / 3);
-        strip->setBounds(area.removeFromBottom(stripHeight));
+        strip->setRowsBounds(area.removeFromBottom(stripHeight));
         area.removeFromBottom(kHintGap);
         hint->setBounds(area.removeFromBottom(synth::ui::EQHintLine::kHeight));
         area.removeFromBottom(kHintGap);

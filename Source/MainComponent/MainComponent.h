@@ -675,6 +675,7 @@ private:
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
+    void wireDrumKitCardHooks();
 
     // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);

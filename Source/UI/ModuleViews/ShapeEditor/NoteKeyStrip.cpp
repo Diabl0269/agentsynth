@@ -208,7 +208,7 @@ void NoteKeyStrip::paint(juce::Graphics& g) {
 
 /** The ring follows the focused key while the strip holds focus. */
 void NoteKeyStrip::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getKeyBounds(base_ + focused_).toFloat(), *this, 2.0f);
 }
 

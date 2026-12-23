@@ -33,6 +33,17 @@ std::optional<int> automationPortFromArgs(const juce::StringArray& commandLineAr
     return port <= 65535 ? std::optional<int>(port) : std::nullopt;
 }
 
+std::optional<int> automationParentPidFromArgs(const juce::StringArray& commandLineArgs) {
+    if (!isAutomationLaunch(commandLineArgs))
+        return std::nullopt;
+    const auto text = flagValueFromArgs(commandLineArgs, kAutomationParentFlag);
+    // Nine digits always fit an int and are beyond any real pid. 0 and 1 are never a launcher.
+    if (text.isEmpty() || !text.containsOnly("0123456789") || text.length() > 9)
+        return std::nullopt;
+    const int pid = text.getIntValue();
+    return pid > 1 ? std::optional<int>(pid) : std::nullopt;
+}
+
 namespace {
 // A plain decimal only, so a typo never starts or stops playback at some surprising time; an hour is far past any
 // measurement.

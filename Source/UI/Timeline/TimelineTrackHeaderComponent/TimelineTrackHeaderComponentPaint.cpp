@@ -9,6 +9,7 @@
 #include "TimelineTrackHeaderInternal.h"
 
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/TrackFreezeButton.h"
@@ -311,7 +312,9 @@ void TimelineTrackHeaderComponent::paintOverChildren(juce::Graphics& g) {
     // Reuses the region-root outline verbatim (same colour/alpha/thickness) rather than a
     // bespoke treatment — a track header row is now a real focusable leaf exactly the way a region
     // root is, just nested one level deeper (see docs/timeline/tracks.md#focus-outline).
-    synth::ui::paintFocusRegionOutline(*this, g);
+    // It marks one row, not a panel, so unlike a region root's it goes with the rings after a mouse press.
+    if (focusMarksShown() || regionOutlinesShownForTest())
+        synth::ui::paintFocusRegionOutline(*this, g);
 }
 
 } // namespace synth::ui

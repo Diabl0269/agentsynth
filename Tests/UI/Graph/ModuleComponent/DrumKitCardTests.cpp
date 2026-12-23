@@ -625,3 +625,18 @@ TEST(ParkedDotClearance, NoPadNameOrTabTitleLeavesItsTileOrTabInEveryTheme) {
         }
     }
 }
+
+TEST(DrumKitCard, APickedPadColourSurvivesAKitSwapAndGoesWithADuplicate) {
+    PackRoot packs;
+    Scene scene;
+    constexpr std::uint32_t kPink = 0xffff2288;
+    ASSERT_TRUE(scene.kit().setPadColour(1, kPink));
+    choose(scene, "acoustic");
+    EXPECT_EQ(scene.kit().pad(1).colour, kPink) << "a kit changes what a pad plays, never its colour";
+    choose(scene, "synth");
+    EXPECT_EQ(scene.kit().pad(1).colour, kPink);
+
+    DrumKitModule copy;
+    copy.setExtraState(scene.kit().getExtraState()); // what duplicating the module carries over
+    EXPECT_EQ(copy.pad(1).colour, kPink);
+}

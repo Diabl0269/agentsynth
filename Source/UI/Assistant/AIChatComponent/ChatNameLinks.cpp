@@ -1,6 +1,7 @@
 #include "ChatNameLinks.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/Theme.h"
 #include <algorithm>
 #include <map>
@@ -383,7 +384,7 @@ void NameLinkOverlay::paint(juce::Graphics& g) {
     if (clip_ != nullptr && clip_->getParentComponent() != nullptr)
         g.setOrigin(text_.getPosition()); // the text view's own place inside the clip
     const auto accent = synth::theme::themeOf(*this).colors.accent;
-    const bool keys = text_.hasKeyboardFocus(false);
+    const bool keys = text_.hasKeyboardFocus(false) && synth::ui::focusMarksShown();
     const auto& links = state_.links();
     for (int i = 0; i < (int)links.size(); ++i) {
         const bool focused = keys && i == state_.focused();

@@ -4,6 +4,7 @@
 // docs/timeline/drum-machine.md#a-drum-kits-pads-as-rows.
 
 #include "DrumMachineComponent.h"
+#include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 
 namespace synth::ui {
@@ -13,6 +14,7 @@ bool DrumMachineComponent::pullKitRows() {
     KitRows fresh;
     const bool has = kitRowsProvider && kitRowsProvider(fresh);
     const bool changed = has != hasKit_ || (has && fresh != kitRows_);
+    noteRowColours(has && hasKit_ ? fresh : KitRows());
     hasKit_ = has;
     kitRows_ = has ? std::move(fresh) : KitRows();
     refreshShowAllButton();
@@ -35,7 +37,24 @@ void DrumMachineComponent::refreshKitRows() {
         return;
     syncLanes(true);
     layoutRows();
+    refreshLane();
     repaint();
+}
+
+// A frame of a colour glide: everything that shows a row's colour is redrawn, the hit values untouched.
+void DrumMachineComponent::recolourRows() {
+    pushRowsToLabels();
+    for (auto& band : bands_)
+        band.lane->setColour(drawnRowColour(selectedPitch_));
+    repaint();
+}
+
+// The picker writes to the kit only; the timer brings the rows, like a change made on the card.
+void DrumMachineComponent::openRowColourPicker(int pitch, std::optional<juce::Rectangle<int>> screenAnchor) {
+    const auto pads = kitRows_.shownPadsOn(pitch);
+    if (!hasKit_ || pads.empty() || !kitRows_.makeColourPicker)
+        return;
+    ColourPickerPopup::show(kitRows_.makeColourPicker(pads), screenAnchor.value_or(getScreenBounds()), *this);
 }
 
 juce::String DrumMachineComponent::kitRowsCaption() const {

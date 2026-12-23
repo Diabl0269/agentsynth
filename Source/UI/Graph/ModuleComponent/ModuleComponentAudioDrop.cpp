@@ -64,6 +64,13 @@ void ModuleComponent::createSamplerControls() {
             else
                 proceed();
         };
+        host.userSettings = [this] { return owner.drumKit.userSettings ? owner.drumKit.userSettings() : nullptr; };
+        host.noteCableColour = [this] {
+            GraphEditor::VisibleCable note; // coloured as the MIDI cable a track would draw from a kit
+            note.signal = synth::ui::CableSignal::Midi;
+            note.sourceCategory = synth::ui::categoryFor(ModuleType::DrumKit);
+            return owner.colourForCable(note);
+        };
         host.relayout = [this] {
             updateLayout();
             owner.handleModuleResized(this);

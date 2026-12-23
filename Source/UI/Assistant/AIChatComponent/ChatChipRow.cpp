@@ -1,5 +1,6 @@
 #include "ChatChipRow.h"
 #include "CardActionRow.h"
+#include "ChipWordsButton.h"
 #include "UI/Layout/FadeOutPicture.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -17,7 +18,7 @@ constexpr float kBadgeSize = 14.0f;
 } // namespace
 
 /** A chip that says when the pointer or the keys are on it, and draws its row's glyph. */
-class ChatChipRow::ChipButton : public juce::TextButton {
+class ChatChipRow::ChipButton : public ChipWordsButton {
 public:
     std::function<void()> onTouchChanged;
     std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
@@ -29,7 +30,7 @@ public:
             onTouchChanged();
     }
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
-        juce::TextButton::paintButton(g, highlighted, down);
+        ChipWordsButton::paintButton(g, highlighted, down);
         if (badge > 0) {
             paintBadge(g);
         } else if (glyph)
@@ -133,7 +134,6 @@ void ChatChipRow::dropChips() {
 void ChatChipRow::apply(Chip& chip, const Entry& entry) {
     chip.full = entry.text;
     chip.brief = entry.shortText;
-    chip.button.setButtonText(entry.text);
     chip.button.setTitle(entry.title);
     chip.button.setTooltip(entry.tooltip);
     chip.button.badge = entry.badge;
@@ -153,7 +153,7 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
     // A chip that stays (the same words) carries its drawn place over, so it moves from there instead of arriving; one
     // that goes leaves a picture of itself.
     struct Was {
-        juce::String text;
+        juce::String text, label;
         juce::Rectangle<int> at;
         float alpha;
     };
@@ -170,7 +170,7 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         if (chip.to.isEmpty())
             continue;
         if (stays[i])
-            before.push_back({chip.full, chip.at(moved()), chip.alphaAt(arrived())});
+            before.push_back({chip.full, chip.button.getButtonText(), chip.at(moved()), chip.alphaAt(arrived())});
         else
             left_ = leave(chip.button) || left_;
     }
@@ -216,6 +216,7 @@ void ChatChipRow::setEntries(const std::vector<Entry>& entries) {
         if (was != before.end()) {
             chip->from = chip->to = was->at;
             chip->fromAlpha = was->alpha;
+            chip->button.setWords(was->label, was->at.getWidth());
             before.erase(was);
         }
         chips_.push_back(std::move(chip));
@@ -245,6 +246,15 @@ int ChatChipRow::naturalWidth(const Chip& chip) const {
     return synth::ui::cardactions::fitWidth(chip.button, chip.full, kTextPad, 40) + 2 * kHeight - kTextPad;
 }
 
+// The words a chip that wide shows: whole, or cut from the ones that say most.
+juce::String ChatChipRow::labelFor(Chip& chip, int width) const {
+    const int room = synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button, width).getWidth();
+    const auto label = synth::ui::cardactions::fitText(chip.button, chip.full, room);
+    return label != chip.full && chip.brief.isNotEmpty()
+               ? synth::ui::cardactions::fitText(chip.button, chip.brief, room)
+               : label;
+}
+
 std::vector<int> ChatChipRow::chipWidths() const {
     std::vector<int> widths;
     for (const auto& chip : chips_)
@@ -256,8 +266,13 @@ ChatChipRow::Change ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chi
                                            int hidden) {
     Change change;
     bool changed = false;
-    for (size_t i = 0; i < chips_.size(); ++i)
-        changed = changed || chips_[i]->to != (i < chips.size() ? chips[i] : juce::Rectangle<int>());
+    std::vector<juce::String> labels;
+    for (size_t i = 0; i < chips_.size(); ++i) {
+        const auto place = i < chips.size() ? chips[i] : juce::Rectangle<int>();
+        labels.push_back(place.isEmpty() ? juce::String() : labelFor(*chips_[i], place.getWidth()));
+        changed = changed || chips_[i]->to != place ||
+                  (!place.isEmpty() && chips_[i]->button.getButtonText() != labels.back());
+    }
     if (changed) {
         const float moveNow = moved(), arriveNow = arrived();
         const bool reduced = synth::ui::prefersReducedMotion();
@@ -276,6 +291,11 @@ ChatChipRow::Change ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chi
             chip.fromAlpha = arriving ? 0.0f : chip.alphaAt(arriveNow);
             chip.from = arriving ? place : now;
             chip.to = place;
+            // After the picture above, which shows the old words.
+            if (arriving)
+                chip.button.setWords(labels[i], place.getWidth());
+            else
+                change.moves = chip.button.changeWords(labels[i], place.getWidth()) || change.moves;
             change.moves = change.moves || (!place.isEmpty() && chip.from != place);
             change.arrives = change.arrives || (!place.isEmpty() && chip.fromAlpha < 1.0f);
         }
@@ -432,11 +452,7 @@ void ChatChipRow::resized() {
         chip.button.setAlpha(alpha);
         chip.button.setBounds(chip.at(moved()).translated(0, -rise));
         chip.close->setBounds(chipRemoveBounds(chip.button.getLocalBounds()));
-        const int room = synth::theme::AppLookAndFeel::textButtonLabelArea(chip.button).getWidth();
-        auto label = synth::ui::cardactions::fitText(chip.button, chip.full, room);
-        if (label != chip.full && chip.brief.isNotEmpty())
-            label = synth::ui::cardactions::fitText(chip.button, chip.brief, room);
-        chip.button.setButtonText(label);
+        chip.button.setWordsProgress(moved());
     }
     if (hidden_ > 0)
         more_.setText("+" + juce::String(hidden_), juce::dontSendNotification);

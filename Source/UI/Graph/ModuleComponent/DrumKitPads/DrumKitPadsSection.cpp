@@ -2,8 +2,10 @@
 // its undo step, the caption and pick hint, and keeping the grid and the controls on the kit.
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "AppUndoManager.h"
+#include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadColour.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 
 namespace synth::ui {
@@ -27,7 +29,7 @@ bool padHasSettings(const DrumKitModule& kit, int index) {
     const auto& pad = kit.pad(index);
     const auto fresh = synth::drums::defaultPad(index);
     if (pad.kind == PadKind::File || pad.kind == PadKind::Instrument || pad.note != fresh.note ||
-        pad.name != fresh.name)
+        pad.name != fresh.name || pad.colour != 0)
         return true;
     if (pad.sound != fresh.sound && pad.sound != synth::drums::revealSoundFor(index))
         return true;
@@ -130,6 +132,10 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
         return detail == "instrument" ? name : juce::String();
     };
     grid_.onToggleShown = [this](int index) { setPadShown(index, !kit_.padKept(index)); };
+    grid_.onPickColour = [this](int index) { openColourPicker(index, grid_.padCell(index)); };
+    controls_.onPickColour = [this](int index) { openColourPicker(index, controls_.colourSwatch()); };
+    grid_.setUndoManager(host_.undo);
+    controls_.setUndoManager(host_.undo);
     controls_.onShownChanged = [this](int index, bool shown) { setPadShown(index, shown); };
     controls_.onEscape = [this] { grid_.grabKeyboardFocus(); };
     controls_.onKnobBound = [this](juce::Slider& knob, juce::RangedAudioParameter* param) {
@@ -240,6 +246,26 @@ juce::String DrumKitPadsSection::hiddenCaption() const {
     return synth::ui::showAllText(kit_.hiddenPadCount(), kit_.revealedPadCount()).caption;
 }
 
+// ---- Colour ----
+
+void DrumKitPadsSection::openColourPicker(int index, juce::Component& anchor) {
+    auto kit = [weak = juce::WeakReference<DrumKitModule>(&kit_)] { return weak.get(); };
+    auto picker = buildPadColourPicker(kit, {index}, host_.undo, host_.graph,
+                                       host_.userSettings ? host_.userSettings() : nullptr, [this, alive = alive_] {
+                                           if (*alive)
+                                               refreshFromKit();
+                                       });
+    if (showPickerForTest)
+        showPickerForTest(std::move(picker));
+    else
+        ColourPickerPopup::show(std::move(picker), anchor.getScreenBounds(), anchor);
+}
+
+void DrumKitPadsSection::useDefaultColour(int index) {
+    if (setPadColoursUndoably(host_.undo, host_.graph, kit_, {index}, 0) > 0)
+        refreshFromKit();
+}
+
 // ---- Picks ----
 
 // A pick that did not sound says so for a moment on the caption line, so a quiet click never reads as broken.
@@ -316,6 +342,9 @@ void DrumKitPadsSection::refreshFromKit() {
 
 void DrumKitPadsSection::poll() {
     controls_.refreshTuneKey(); // the song key can change under the card
+    grid_.refreshColours();     // every tick, so only the sync of an undo or redo eases a colour
+    controls_.refreshColour();
+    refreshTargetMark(); // the cable preference, a fold or a removed instrument can change under a resting pointer
     if (hint_.isNotEmpty() && juce::Time::getMillisecondCounter() >= hintUntil_) {
         hint_.clear();
         refreshCaption();

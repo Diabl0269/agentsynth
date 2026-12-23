@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
 #include <algorithm>
 
@@ -166,7 +167,7 @@ void KeyRing::activate(juce::Component& stop) {
 }
 
 void KeyRing::paintRing(juce::Graphics& g) const {
-    if (!active_)
+    if (!active_ || !focusMarksShown())
         return;
     if (const auto* stop = getRingedStop())
         paintFocusRingAlways(g, boundsInOwner(*stop, owner_).expanded(kRingOutset).toFloat(), owner_, 4.0f);
