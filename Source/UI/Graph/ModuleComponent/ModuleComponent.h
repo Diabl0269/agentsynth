@@ -213,6 +213,8 @@ public:
 
     std::optional<Port> getPortForPoint(juce::Point<int> localPoint);
     juce::Point<int> getPortCenter(int index, bool isInput);
+    /** Where a cable being dragged from jack `index` starts: a knob-only target's own landing, not a clamped jack. */
+    juce::Point<int> cableDragAnchor(int index, bool isInput);
 
     /** Drawn/hit-tested visible INPUT jack indices, packed (gap-free) order. See .cpp. */
     std::vector<int> drawnInputJackIndices() const;
@@ -239,7 +241,18 @@ private:
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
-    bool pickUpParkedDot(const juce::MouseEvent& e);
+    // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
+    bool pressParkedDot(const juce::MouseEvent& e);
+    void dragParkedDot(const juce::MouseEvent& e);
+    bool releaseParkedDot();
+    struct ParkedPress {
+        int slot = 0;
+        int channel = 0;         // the cable connected last, the one a drag picks up
+        juce::Point<int> downAt; // on screen
+        bool dragging = false;
+    };
+    std::optional<ParkedPress> parkedPress_;
+    juce::OwnedArray<synth::ui::ModDotButton> parkedDotButtons_; // the keyboard face of each parked tab / tile dot
     juce::Point<int> gutterInputJackCentre(const std::vector<int>& drawn, int clamped) const;
 
 public:
@@ -316,6 +329,17 @@ public:
     std::optional<juce::Point<float>> parkedCableEnd(int destChannel, int rank) const;
     int parkedCableSlot(int destChannel) const;
     std::optional<int> parkedDotChannelAt(juce::Point<int> local) const;
+    /** The knob channels parked on the tab or tile `slot`, its tab title or pad name, and where the keys go once its
+     *  dot is gone (the strip or the pad grid). */
+    std::vector<int> parkedChannels(int slot) const;
+    juce::String parkedName(int slot) const;
+    juce::Component* parkedFocusFallback(int slot) const;
+    /** Brings the parked knob on `destChannel` back into view (its tab, or its pad) and returns it. */
+    juce::Component* revealParkedKnob(int destChannel);
+    bool hasTabbedBody() const;
+    /** Keeps one focusable button on each parked tab or tile dot; cheap and idempotent. */
+    void syncParkedDotButtons();
+    synth::ui::ModDotButton* getParkedDotButton(int slot) const;
     /** Call just before something moves this card's cable ends without a fade of its own (a tab or pad pick). */
     void glideCableEnds();
     /** Diameter of the knob cable-landing dot. See GraphEditorCables.cpp's paintOverChildren. */
