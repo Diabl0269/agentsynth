@@ -8,6 +8,7 @@
 #include "MainComponentInternal.h"
 #include "MainComponentMakeASound.h"
 #include "MainComponentRenderToAudio.h"
+#include "MainComponentRenderToAudioPlan.h"
 #include "MainComponentTypes.h"
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
@@ -402,13 +403,13 @@ struct Session {
     Session& operator=(const Session&) = delete;
     ~Session() {
         if (!kept) {
-            wav.deleteFile();
-            peaks.deleteFile();
+            file.wavFile.deleteFile();
+            file.peaksFile.deleteFile();
         }
     }
     Span span;
     juce::String sourceName;
-    juce::File wav, peaks;
+    synth::maincomponent::AudioTake file;
     bool kept = false;
     bool listened = false;
     int listenCount = 0;
@@ -513,10 +514,8 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
     const bool started = MainComponentRenderToAudio::flatten(
         mc, span.track, span.startBeat, span.endBeat,
         [safe, session](bool ok, const synth::maincomponent::AudioTake& file) {
-            if (ok) {
-                session->wav = file.wavFile;
-                session->peaks = file.peaksFile;
-            }
+            if (ok)
+                session->file = file;
             auto* host = safe.getComponent();
             auto* panel = host != nullptr ? panelForTest(*host) : nullptr;
             if (panel != nullptr)
@@ -554,7 +553,7 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
             return panel;
         },
         screenArea, &mc, options);
-    if (auto* panel = panelForTest(mc); panel != nullptr && !session->wav.getFullPathName().isEmpty())
+    if (auto* panel = panelForTest(mc); panel != nullptr && !session->file.wavFile.getFullPathName().isEmpty())
         panel->setReady(true); // the flatten finished before the panel could open
     return true;
 }
@@ -574,7 +573,7 @@ synth::ui::MakeASoundPanel* MainComponentMakeASound::panelForTest(MainComponent&
 
 juce::File MainComponentMakeASound::flattenedFileForTest(MainComponent& mc) {
     auto& state = stateOf(mc, mc.makeASound_);
-    return state.session != nullptr ? state.session->wav : juce::File();
+    return state.session != nullptr ? state.session->file.wavFile : juce::File();
 }
 
 int MainComponentMakeASound::listenCountForTest(MainComponent& mc) {
@@ -584,19 +583,24 @@ int MainComponentMakeASound::listenCountForTest(MainComponent& mc) {
 
 void MainComponentMakeASound::listen(MainComponent& mc, Kind kind) {
     auto& state = stateOf(mc, mc.makeASound_);
-    if (state.session == nullptr || !state.session->wav.existsAsFile())
+    if (state.session == nullptr || !state.session->file.wavFile.existsAsFile())
         return;
     auto& preview = mc.audioEngine.getSoundPreview();
     ++state.session->listenCount;
     state.session->listened = true;
-    auto audio = synth::makeasound::renderNotes(state.session->wav, kind, kListenNotes, preview.getSampleRate());
+    if (kind == Kind::NewClip) {
+        preview.play(state.session->file.wavFile, false);
+        return;
+    }
+    auto audio =
+        synth::makeasound::renderNotes(state.session->file.wavFile, kind, kListenNotes, preview.getSampleRate());
     if (audio.getNumSamples() > 0)
         preview.playRendered(std::move(audio));
 }
 
 namespace {
 
-// The track name: "<source> grains" or "<source> loop", numbered when taken.
+// The new track's name, "<source> grains" and the like, numbered when taken.
 juce::String nameForNewTrack(const synth::TimelineDoc& doc, const juce::String& sourceName, Kind kind) {
     std::vector<juce::String> names;
     for (const auto& track : doc.getTracks())
@@ -644,12 +648,42 @@ bool MainComponentMakeASound::buildTrack(MainComponent& mc, const Span& span, co
     return pushed && built;
 }
 
+// The same new-track-under-the-source as Render to audio, holding the flattened file. One recorded change.
+bool MainComponentMakeASound::buildClipTrack(MainComponent& mc, const Span& span,
+                                             const synth::maincomponent::AudioTake& file) {
+    const auto* source = mc.timelineDoc.getTrack(span.track);
+    if (source == nullptr) {
+        mc.statusBar.showMessage("Could not make a sound from this clip");
+        return false;
+    }
+    MainComponentRenderToAudio::Item item;
+    item.source = span.track;
+    item.sourceName = source->name;
+    item.trackName = nameForNewTrack(mc.timelineDoc, source->name, Kind::NewClip);
+    item.colour = source->colourArgb;
+    item.startBeat = span.startBeat;
+    item.endBeat = span.endBeat;
+    item.file = file;
+    bool built = false;
+    const MainComponent::TrackGrowInScope growIn(mc);
+    const bool pushed = mc.undoManager.recordGraphTimelineAndMacroChange(
+        mc.audioEngine.getGraph(), mc.timelineDoc, mc.graphEditor.getMacros(), [&] {
+            built = MainComponentRenderToAudio::addRenderedTrack(mc, item);
+            mc.graphEditor.updateComponents();
+        });
+    mc.reconcileTimelineAfterGraphChange();
+    mc.statusBar.showMessage(pushed && built ? "Made " + item.trackName : "Could not make a sound from this clip");
+    return pushed && built;
+}
+
 bool MainComponentMakeASound::create(MainComponent& mc, Kind kind) {
     auto& state = stateOf(mc, mc.makeASound_);
     const auto session = state.session;
-    if (session == nullptr || !session->wav.existsAsFile())
+    if (session == nullptr || !session->file.wavFile.existsAsFile())
         return false;
-    if (!buildTrack(mc, session->span, session->wav, kind))
+    const bool built = kind == Kind::NewClip ? buildClipTrack(mc, session->span, session->file)
+                                             : buildTrack(mc, session->span, session->file.wavFile, kind);
+    if (!built)
         return false;
     session->kept = true;
     state.slot.close();

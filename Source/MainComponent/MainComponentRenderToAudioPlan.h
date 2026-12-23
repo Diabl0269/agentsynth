@@ -18,6 +18,7 @@ struct AudioTake;
 struct MainComponentRenderToAudio::Item {
     synth::TrackId source;
     juce::String sourceName;
+    juce::String trackName; // the new track's name; empty: "<source> audio"
     juce::uint32 colour = 0;
     double startBeat = 0.0;
     double endBeat = 0.0;

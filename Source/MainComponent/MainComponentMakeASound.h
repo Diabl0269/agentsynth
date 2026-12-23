@@ -1,9 +1,9 @@
 #pragma once
 
 // "Make a sound" (docs/timeline/take-comping.md#make-a-sound): flattens what an audio track plays (or one clip) to a
-// file, opens a panel of ways to turn it into a sound where Listen previews each, and Create builds a Sampler track
-// below the source as one undo step. A friend of MainComponent, so each function takes the component as its first
-// parameter. Message thread only.
+// file, opens a panel of ways to turn it into a sound where Listen previews each, and Create builds a track below the
+// source (a Sampler, or plain audio) as one undo step. A friend of MainComponent, so each function takes the component
+// as its first parameter. Message thread only.
 
 #include "MainComponent/MakeASoundSampler.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -13,6 +13,10 @@
 #include <optional>
 
 class MainComponent;
+
+namespace synth::maincomponent {
+struct AudioTake;
+}
 
 namespace synth::ui {
 class MakeASoundPanel;
@@ -41,13 +45,15 @@ struct MainComponentMakeASound {
                      juce::Component* returnFocus = nullptr);
     static void close(MainComponent& mc);
 
-    /** Hears `kind` for three notes through the Sounds preview. */
+    /** Hears `kind` through the Sounds preview: an instrument on three notes, a clip as it is. */
     static void listen(MainComponent& mc, synth::makeasound::Kind kind);
     /** Builds the track under the source from the flattened file as ONE undo step and closes the panel; false when it
      *  could not. */
     static bool create(MainComponent& mc, synth::makeasound::Kind kind);
     /** The step itself: a Sampler track holding `wav` as `kind`, right under `span`'s track. */
     static bool buildTrack(MainComponent& mc, const Span& span, const juce::File& wav, synth::makeasound::Kind kind);
+    /** New audio clip's step: an audio track under `span`'s with `file` as one clip at the span's start. */
+    static bool buildClipTrack(MainComponent& mc, const Span& span, const synth::maincomponent::AudioTake& file);
 
     // ---- Test seams ----
     static synth::ui::MakeASoundPanel* panelForTest(MainComponent& mc);

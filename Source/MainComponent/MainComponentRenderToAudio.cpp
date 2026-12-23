@@ -175,7 +175,7 @@ bool MainComponentRenderToAudio::addRenderedTrack(MainComponent& mc, const Item&
     const auto id = MainComponentAudioImport::buildAudioTrackChannel(mc, (int)doc.getTracks().size(), ignoredName);
     if (!id.isValid())
         return false;
-    const juce::String name = item.sourceName + " audio";
+    const juce::String name = item.trackName.isNotEmpty() ? item.trackName : item.sourceName + " audio";
     doc.setTrackName(id, name);
     doc.setTrackColour(id, item.colour);
     // The channel is named after its macro, which the mixer shows.

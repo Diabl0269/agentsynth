@@ -35,16 +35,36 @@ bool configureLooped(SamplerModule& sampler, const juce::File& wav) {
 bool configureSampler(SamplerModule& sampler, const juce::File& wav, Kind kind) {
     if (kind == Kind::Looped)
         return configureLooped(sampler, wav);
-    if (!sampler.loadSampleFile(wav))
+    if (kind != Kind::Grains || !sampler.loadSampleFile(wav))
         return false;
     setParam(sampler, "playMode", (float)SamplerModule::kModeGranular);
     setParam(sampler, "scan", kGrainScanPercent);
     return true;
 }
 
-juce::String title(Kind kind) { return kind == Kind::Grains ? "Play as grains" : "Looped instrument"; }
+juce::String title(Kind kind) {
+    switch (kind) {
+    case Kind::Grains:
+        return "Play as grains";
+    case Kind::Looped:
+        return "Looped instrument";
+    case Kind::NewClip:
+        return "New audio clip";
+    }
+    return {};
+}
 
-juce::String trackNameSuffix(Kind kind) { return kind == Kind::Grains ? "grains" : "loop"; }
+juce::String trackNameSuffix(Kind kind) {
+    switch (kind) {
+    case Kind::Grains:
+        return "grains";
+    case Kind::Looped:
+        return "loop";
+    case Kind::NewClip:
+        return "audio";
+    }
+    return {};
+}
 
 juce::AudioBuffer<float> renderNotes(const juce::File& wav, Kind kind, const std::vector<int>& pitches,
                                      double sampleRate, double holdSeconds, double tailSeconds) {

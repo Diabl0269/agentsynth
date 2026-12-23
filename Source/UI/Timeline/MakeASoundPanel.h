@@ -49,7 +49,7 @@ class MakeASoundPanel
     , public PopoverContent {
 public:
     static constexpr int kPad = 10; // round the tiles, and the gap between them
-    static constexpr int kTileWidth = 188;
+    static constexpr int kTileWidth = 168;
     static constexpr int kStatusHeight = 18;
     static constexpr int kSentenceHeight = 18;
 

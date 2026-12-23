@@ -12,9 +12,32 @@ namespace {
 constexpr float kTileCorner = 8.0f;
 constexpr int kButtonHeight = 26;
 
-juce::String blurbFor(synth::makeasound::Kind kind) {
-    return kind == synth::makeasound::Kind::Grains ? "A cloud of tiny grains drifts through your clip. Hold a key."
-                                                   : "Your clip loops on every key, so you can play it as notes.";
+using Kind = synth::makeasound::Kind;
+
+constexpr Kind kTileOrder[] = {Kind::Grains, Kind::Looped, Kind::NewClip};
+
+juce::String blurbFor(Kind kind) {
+    switch (kind) {
+    case Kind::Grains:
+        return "A cloud of tiny grains drifts through your clip. Hold a key.";
+    case Kind::Looped:
+        return "Your clip loops on every key, so you can play it as notes.";
+    case Kind::NewClip:
+        return "The sound as one clip on a new audio track.";
+    }
+    return {};
+}
+
+juce::String tileId(Kind kind) {
+    switch (kind) {
+    case Kind::Grains:
+        return "makeASoundGrains";
+    case Kind::Looped:
+        return "makeASoundLooped";
+    case Kind::NewClip:
+        return "makeASoundNewClip";
+    }
+    return {};
 }
 } // namespace
 
@@ -22,14 +45,14 @@ MakeASoundTile::MakeASoundTile(synth::makeasound::Kind kind, const juce::String&
     : kind_(kind)
     , title_(synth::makeasound::title(kind))
     , blurb_(blurb) {
-    setComponentID(kind == synth::makeasound::Kind::Grains ? "makeASoundGrains" : "makeASoundLooped");
+    setComponentID(tileId(kind));
     setWantsKeyboardFocus(true);
     setTitle(title_);
     listen_.setComponentID(getComponentID() + "Listen");
     create_.setComponentID(getComponentID() + "Create");
     listen_.setTitle("Listen to " + title_);
     create_.setTitle("Create " + title_);
-    setButtonTooltip(listen_, "Hear it for a few notes first");
+    setButtonTooltip(listen_, kind == Kind::NewClip ? "Hear the clip first" : "Hear it for a few notes first");
     setButtonTooltip(create_, "Make a track with it");
     for (auto* button : {&listen_, &create_}) {
         button->setWantsKeyboardFocus(true);
@@ -112,7 +135,7 @@ MakeASoundPanel::MakeASoundPanel(juce::String sentence)
     setTitle("Make a sound");
     setDescription(sentence_);
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
-    for (const auto kind : {synth::makeasound::Kind::Grains, synth::makeasound::Kind::Looped}) {
+    for (const auto kind : kTileOrder) {
         auto tile = std::make_unique<MakeASoundTile>(kind, blurbFor(kind));
         auto* raw = tile.get();
         raw->onListen = [this, kind] {
@@ -128,7 +151,9 @@ MakeASoundPanel::MakeASoundPanel(juce::String sentence)
         tiles_.push_back(std::move(tile));
     }
     status_ = "Preparing the sound...";
-    setSize(kPad * 3 + kTileWidth * 2, kPad * 4 + kSentenceHeight + MakeASoundTile::kHeight + kStatusHeight);
+    const int count = (int)tiles_.size();
+    setSize(kPad * (count + 1) + kTileWidth * count,
+            kPad * 4 + kSentenceHeight + MakeASoundTile::kHeight + kStatusHeight);
 }
 
 MakeASoundPanel::~MakeASoundPanel() {
@@ -145,7 +170,9 @@ void MakeASoundPanel::setReady(bool ready, const juce::String& message) {
     ready_ = ready;
     for (auto& tile : tiles_)
         tile->setReady(ready);
-    status_ = message.isNotEmpty() ? message : ready ? "Listen plays C3, E3 and G3." : "Preparing the sound...";
+    status_ = message.isNotEmpty() ? message
+              : ready              ? "Listen plays the instruments on C3, E3 and G3."
+                                   : "Preparing the sound...";
     repaint();
 }
 
