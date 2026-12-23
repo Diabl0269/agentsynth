@@ -379,6 +379,8 @@ private:
     class LaneRehome {
     public:
         explicit LaneRehome(AppUndoManager& manager, const juce::var& macrosBefore = {});
+        // With the homes already read: an edit recorded from a capture had changed the graph before this.
+        LaneRehome(AppUndoManager& manager, std::function<void()> prepared);
         ~LaneRehome() { --manager_.laneRehomeDepth_; }
         void apply(); // for a call that records the timeline itself
         void push();  // for one that does not: apply(), then record what moved
@@ -386,7 +388,13 @@ private:
         AppUndoManager& manager_;
         std::function<void()> move_;
     };
+    // The rehomer for the graph as it is now, or nothing inside another record or a restore.
+    std::function<void()> prepareLaneRehome(const juce::var& macrosBefore);
     LaneRehomer laneRehomer_;
+    // Read with capturedBeforeState and replaced with it; takeCapturedGraphBeforeState moves both to taken*, for the
+    // record call that is handed that same capture.
+    std::function<void()> capturedRehome_, takenRehome_;
+    juce::var takenCapture_;
     synth::TimelineDoc* laneDoc_ = nullptr;
     int laneRehomeDepth_ = 0;
 

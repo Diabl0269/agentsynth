@@ -59,7 +59,14 @@ Cmd+Z and Cmd+Shift+Z of a reorder glide like the move itself did ([the rule](..
 
 A lane or Patch heading whose place changes glides there (`TimelineAutomationLanesPatch.cpp`, the block clock's
 160 ms `easeOutCubic`). A lane that moves to another track leaves a closing gap behind, grows into its new slot
-and is drawn whole on the way. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
+and is drawn whole on the way, over the
+blocks it only pushes aside. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
 height; a new heading grows from nothing. A second change mid-glide starts from where the block is drawn, and an
 undo or redo glides back. A plain lane reorder keeps [its own glide](../layout/animation.md#reorder-drag). A
 project load, Reduce Motion and Animations Off place everything at once.
+
+## The add row's two looks
+
+A track's "+ Add automation..." row becomes a small "+" once the track has a lane, and back again when its last
+lane goes. The two looks cross-fade (`AddAutomationRow::placeAs`, `FadeVisibility`'s fade-out): the old one
+fades where it stood while the new one comes up.

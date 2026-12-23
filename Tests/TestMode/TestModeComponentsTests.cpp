@@ -20,6 +20,18 @@ TEST(TestModeComponents, FindsByComponentIdThenNameThenTitle) {
     EXPECT_EQ(findComponent("left").component, &rig.left);
 }
 
+TEST(TestModeComponents, FindsAMenuRowByWhatAScreenReaderSays) {
+    Rig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    juce::PopupMenu menu;
+    menu.addItem(1, "Delete Group");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(rig.button));
+    auto* row = findComponent("Delete Group").component;
+    juce::PopupMenu::dismissAllActiveMenus();
+    EXPECT_NE(row, nullptr);
+}
+
 TEST(TestModeComponents, PrefersAShowingMatch) {
     Rig rig;
     if (!rig.show())

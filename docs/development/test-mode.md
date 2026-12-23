@@ -96,8 +96,10 @@ thread is never blocked and timers and animations run in between.
 
 ## Ids
 
-`id` matches a component's `componentID`, then its name, then its accessibility title, searching every top-level
-component depth first and preferring one that is showing. `window` is the main window. `parent > child` searches inside the
+`id` matches a component's `componentID`, then its name, then its title, then what a screen reader says for a showing
+component (the only name a pop-up menu row has: `hover {id: "menu > Ungroup"}`, then `key {keys: return}`; a
+synthetic click on a menu row chooses nothing), searching every top-level component depth
+first and preferring one that is showing. `window` is the main window. `parent > child` searches inside the
 first match of `parent`.
 
 A jack is painted on its card, not a component of its own: `card:LFO 1 > jack:out:CV` (or `jack:in:<label>`) names it by

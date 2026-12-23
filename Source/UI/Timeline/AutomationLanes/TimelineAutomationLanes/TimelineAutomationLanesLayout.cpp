@@ -194,15 +194,14 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
     }
     if (auto* row = addRowFor(track)) {
         const bool compact = addRowIsCompact(*t) && lastLaneY >= 0;
-        row->setCompact(compact);
         if (compact) {
             // The empty gutter left of the last lane's colour stripe, centred on that lane's own row.
             const int size = std::min(AddAutomationRow::kCompactSize, lastRowHeight);
-            row->setBounds(AutomationLaneHeaderComponent::kIndent - size - 1, lastLaneY + (lastRowHeight - size) / 2,
-                           size, size);
+            row->placeAs(true, {AutomationLaneHeaderComponent::kIndent - size - 1,
+                                lastLaneY + (lastRowHeight - size) / 2, size, size});
             row->toFront(false);
         } else {
-            row->setBounds(0, staticY, width, addRowHeightFor(*t)); // cut while a last lane leaves
+            row->placeAs(false, {0, staticY, width, addRowHeightFor(*t)}); // cut while a last lane leaves
         }
     }
 }
@@ -278,6 +277,7 @@ void TimelineAutomationLanes::placeBodies(const TimelineRowLayout& layout) {
         }
     placeLeavingBands(layout, scroll);
     placeLeavingLaneBodies(layout);
+    raiseRehomedBlocks(); // last: every track has placed its rows by now
     repositionOverlays();
 }
 

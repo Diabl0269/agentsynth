@@ -240,7 +240,7 @@ void TimelineAutomationLanes::forgetPlacedBlocks() {
 // Before the pools are re-derived: which blocks on screen have a new place. A lane block moves when it changed track.
 // Under Patch, a block also moves when the headings were reassigned or re-sorted and what stands above it changed; a
 // plain reorder of lanes has its own glide. A project load moves nothing.
-std::vector<juce::String> TimelineAutomationLanes::prepareTravel() {
+std::map<juce::String, bool> TimelineAutomationLanes::prepareTravel() {
     if (undo_ != nullptr && undo_->isRestoring())
         return {};
     const bool loaded = doc_->getReplaceCount() != replaceCountSeen_;
@@ -248,13 +248,13 @@ std::vector<juce::String> TimelineAutomationLanes::prepareTravel() {
     std::set<juce::String> wasShown;
     for (const auto& [track, keys] : settledOrder_)
         wasShown.insert(keys.begin(), keys.end());
-    const bool rehomed = std::any_of(homes.begin(), homes.end(), [this](const auto& entry) {
-        const auto was = blockHomes_.find(entry.first);
-        return was != blockHomes_.end() && was->second != entry.second;
-    });
+    std::set<juce::String> changedHome;
+    for (const auto& [key, home] : homes)
+        if (const auto was = blockHomes_.find(key); was != blockHomes_.end() && was->second != home)
+            changedHome.insert(key);
     blockHomes_ = homes;
     const auto order = blockOrder();
-    std::vector<juce::String> movers;
+    std::map<juce::String, bool> movers;
     for (const auto& [track, keys] : order) {
         const std::vector<juce::String> none;
         const auto before = settledOrder_.find(track);
@@ -268,13 +268,13 @@ std::vector<juce::String> TimelineAutomationLanes::prepareTravel() {
         for (const auto& key : keys)
             if (key.startsWith("head:") && kept.count(key) > 0)
                 headingsNow.push_back(key);
-        const bool reassigned = rehomed || headingsBefore != headingsNow;
+        const bool reassigned = !changedHome.empty() || headingsBefore != headingsNow;
         std::set<juce::String> above; // the blocks of both orders that stand over this one now
         for (const auto& key : keys) {
             const bool placed = !loaded && restY_.count(key) > 0 && wasShown.count(key) > 0;
             if (kept.count(key) == 0) {
                 if (placed)
-                    movers.push_back(key); // from another track
+                    movers[key] = true; // from another track
                 continue;
             }
             std::set<juce::String> aboveBefore;
@@ -282,7 +282,7 @@ std::vector<juce::String> TimelineAutomationLanes::prepareTravel() {
                 if (present.count(*it) > 0)
                     aboveBefore.insert(*it);
             if (placed && reassigned && aboveBefore != above)
-                movers.push_back(key);
+                movers[key] = changedHome.count(key) > 0;
             above.insert(key);
         }
     }
@@ -298,11 +298,13 @@ std::vector<juce::String> TimelineAutomationLanes::prepareTravel() {
 
 // After the pools: a block from another track leaves an empty closing gap there and grows into its new slot; one that
 // only changed place keeps its full height. Both glide from where they were drawn.
-void TimelineAutomationLanes::startTravel(const std::vector<juce::String>& movers) {
+void TimelineAutomationLanes::startTravel(const std::map<juce::String, bool>& movers) {
     if (movers.empty() || !canAnimateBlocks())
         return;
-    for (const auto& key : movers) {
-        travel_[key] = {restY_[key], {0.0f, 1.0f, 0.0f}};
+    for (const auto& [key, rehomed] : movers) {
+        const auto already = travel_.find(key); // still gliding from an earlier change: stays on top
+        const bool onTop = rehomed || (already != travel_.end() && already->second.rehomed);
+        travel_[key] = {restY_[key], onTop, {0.0f, 1.0f, 0.0f}};
         for (auto& leaving : leavingLanes_)
             if (leaving.key == key) {
                 leaving.header.reset();
@@ -310,6 +312,24 @@ void TimelineAutomationLanes::startTravel(const std::vector<juce::String>& mover
             }
     }
     startBlockMotion();
+}
+
+// A block that changed home passes over the ones it only pushes aside, whichever track was laid out last.
+void TimelineAutomationLanes::raiseRehomedBlocks() {
+    for (auto& [id, header] : headers_) {
+        const auto found = travel_.find(laneMotionKey(id));
+        if (found == travel_.end() || !found->second.rehomed)
+            continue;
+        header->toFront(false);
+        if (auto* editor = editorFor(id))
+            editor->toFront(false);
+        if (const auto entry = modulators_.find(id); entry != modulators_.end()) {
+            for (auto& row : entry->second.rows)
+                row->toFront(false);
+            for (auto& band : entry->second.bands)
+                band->toFront(false);
+        }
+    }
 }
 
 // Where the block `key` is drawn when its slot is at `slotY`, remembered as the place a later move starts from.

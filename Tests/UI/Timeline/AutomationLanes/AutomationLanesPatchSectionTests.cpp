@@ -193,3 +193,22 @@ TEST(AutomationLanesPatchSectionTest, AMoveAfterALoadIsDrawnInPlaceAndOpensNothi
     EXPECT_FALSE(f.lanes().isLaneTravelAnimating());
     EXPECT_FALSE(f.panel.isTrackAutomationExpandedForTest(f.bass));
 }
+
+TEST(AutomationLanesPatchSectionTest, ALaneChangingHomePassesOverTheBlocksItPushesAside) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    f.heads["delay"] = "Acid";
+    f.lanes().sync();
+    f.lanes().stepBlockMotionForTest(1.0f);
+    f.heads.erase("cutoff"); // the graph edit lands first: the lane is unclaimed, above the heading
+    f.lanes().sync();
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
+    f.lanes().stepBlockMotionForTest(0.5f);
+
+    const auto* moved = f.panel.laneHeaderForTest(f.cutoff);
+    const auto* pushed = f.panel.laneHeaderForTest(f.delay);
+    auto* list = moved->getParentComponent();
+    const int top = list->getIndexOfChildComponent(moved);
+    EXPECT_GT(top, list->getIndexOfChildComponent(pushed));
+    EXPECT_GT(top, list->getIndexOfChildComponent(f.lanes().headingRow(0)));
+}

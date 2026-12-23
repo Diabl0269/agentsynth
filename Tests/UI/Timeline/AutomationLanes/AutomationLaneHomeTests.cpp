@@ -1,94 +1,10 @@
 // AutomationLaneHomeTests.cpp -- lanes sit where their module sits: a group edit moves them in the same undo step
 // (docs/timeline/automation.md#which-track-a-lane-lands-on). Runs the real MainComponent.
 
-#include "../../Layout/FadeVisibilityTestGuard.h"
-#include "../TimelinePanel/TimelinePanelTestFixture.h"
-#include "AI/AIStateMapper/AIStateMapper.h"
-#include "MainComponent/MainComponent.h"
-#include "Modules/ModuleBase.h"
-#include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/MacroGroupController/MacroGroupController.h"
-#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
-#include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
-#include <gtest/gtest.h>
+#include "AutomationLaneHomeFixture.h"
 
 namespace {
-
-using NodePtr = juce::AudioProcessorGraph::Node::Ptr;
-
-// A MIDI track whose channel strip is fed by nothing else, and a Sequencer voice no track plays, automated.
-struct VoiceScene {
-    MainComponent mc{std::make_unique<MockProviderTL>()};
-    synth::TrackId track;
-    NodePtr strip, sequencer, filter;
-    synth::LaneId lane;
-
-    VoiceScene() {
-        mc.setSize(1600, 1000);
-        mc.getAudioEngine().getDeviceManager().closeAudioDevice();
-        mc.simulateAddMidiTrackClick();
-        track = doc().getTracks().front().id;
-        strip = add("Channel Strip");
-        auto oscillator = add("Oscillator");
-        sequencer = add("Sequencer");
-        filter = add("Filter");
-        auto& graph = mc.getAudioEngine().getGraph();
-        NodePtr trackIn;
-        for (auto* node : graph.getNodes())
-            if (node->properties["uuid"].toString() == doc().getTracks().front().bindingUuid)
-                trackIn = node;
-        EXPECT_NE(trackIn, nullptr);
-        auto voiceOscillator = add("Oscillator");
-        const auto midi = juce::AudioProcessorGraph::midiChannelIndex;
-        EXPECT_TRUE(graph.addConnection({{trackIn->nodeID, midi}, {oscillator->nodeID, midi}}));
-        EXPECT_TRUE(graph.addConnection({{oscillator->nodeID, 0}, {strip->nodeID, 0}}));
-        EXPECT_TRUE(graph.addConnection({{sequencer->nodeID, midi}, {voiceOscillator->nodeID, midi}}));
-        EXPECT_TRUE(graph.addConnection({{voiceOscillator->nodeID, 0}, {filter->nodeID, 0}}));
-        mc.getGraphEditor().updateComponents();
-        mc.automateParameter(filter->nodeID, "cutoff");
-        lane = laneOfFilter();
-    }
-
-    synth::TimelineDoc& doc() { return mc.getTimelineDoc(); }
-    void hearEdit() { mc.getUndoManager().getUndoManager().dispatchPendingMessages(); }
-    NodePtr add(const juce::String& type) {
-        auto node = mc.getAudioEngine().getGraph().addNode(synth::AIStateMapper::createModule(type));
-        const auto uuid = juce::Uuid().toDashedString();
-        node->properties.set("uuid", uuid);
-        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
-            module->setNodeUuid(uuid);
-        return node;
-    }
-    static juce::String uuidOf(const NodePtr& node) { return node->properties["uuid"].toString(); }
-    synth::LaneId laneOfFilter() {
-        const auto* found = doc().getLaneForParam(uuidOf(filter), "cutoff");
-        return found != nullptr ? found->id : synth::LaneId{};
-    }
-    synth::TrackKind kindHoldingLane() { return doc().getTrackForLane(laneOfFilter())->kind; }
-    int automationTracks() {
-        int n = 0;
-        for (const auto& t : doc().getTracks())
-            n += t.kind == synth::TrackKind::Automation ? 1 : 0;
-        return n;
-    }
-    juce::String group(std::initializer_list<NodePtr> nodes) {
-        std::vector<juce::AudioProcessorGraph::NodeID> ids;
-        for (const auto& node : nodes)
-            ids.push_back(node->nodeID);
-        mc.getGraphEditor().setSelectedNodes(ids);
-        return mc.getGraphEditor().getMacroController().groupSelectionIntoMacro();
-    }
-};
-
-juce::Component* findTitled(juce::Component& root, const juce::String& title) {
-    if (root.getTitle() == title)
-        return &root;
-    for (auto* child : root.getChildren())
-        if (auto* found = findTitled(*child, title))
-            return found;
-    return nullptr;
-}
-
+using namespace lane_home_test;
 } // namespace
 
 TEST(AutomationLaneHomeTest, AHeadingFollowsARenameOfItsSequencerAndTheUndo) {
@@ -329,4 +245,40 @@ TEST(AutomationLaneHomeTest, MovingAModuleFromOneTracksGroupToAnothersMovesItsLa
     EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, s.track) << "one undo brings the lane back";
     s.mc.simulateRedoClick();
     EXPECT_EQ(s.doc().getTrackForLane(s.laneOfFilter())->id, second.id);
+}
+
+// Lanes of a deleted module are kept (docs/timeline/tracks.md), so they must still read as words.
+TEST(AutomationLaneHomeTest, ALaneWhoseModuleWasDeletedWithItsGroupReadsMissingModule) {
+    VoiceScene s;
+    const auto group = s.group({s.strip, s.filter});
+    ASSERT_TRUE(group.isNotEmpty());
+    s.mc.getTimelinePanel().setTrackAutomationExpanded(s.track, true);
+    s.mc.getGraphEditor().getMacroController().deleteMacroAndMembers(group);
+    s.hearEdit();
+
+    auto* header = s.mc.getTimelinePanel().laneHeaderForTest(s.laneOfFilter());
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->getDescription().upToFirstOccurrenceOf(".", false, false), "Missing module");
+    EXPECT_TRUE(header->getTitle().contains("Cutoff")) << header->getTitle();
+}
+
+TEST(AutomationLaneHomeTest, TheAddRowsTextFadesOutWhenATracksFirstLaneArrivesAndBackOnUndo) {
+    VoiceScene s;
+    s.mc.getTimelinePanel().setTrackAutomationExpanded(s.track, true);
+    FadeAnimateGuard animate;
+    auto& lanes = s.mc.getTimelinePanel().getAutomationLanes();
+    auto* row = lanes.addRowFor(s.track);
+    ASSERT_NE(row, nullptr);
+    ASSERT_FALSE(row->isCompact());
+
+    ASSERT_TRUE(s.group({s.strip, s.filter}).isNotEmpty());
+    lanes.stepBlockMotionForTest(1.0f);
+    ASSERT_TRUE(row->isCompact());
+    EXPECT_TRUE(row->isCrossFading()) << "the text goes through frames, not in one";
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(row->getAlpha(), 1.0f);
+
+    s.mc.simulateUndoClick();
+    lanes.stepBlockMotionForTest(1.0f);
+    EXPECT_TRUE(row->isCrossFading());
 }

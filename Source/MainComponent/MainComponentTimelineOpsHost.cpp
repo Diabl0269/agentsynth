@@ -113,7 +113,7 @@ void MainComponentTimelineOpsHost::placeNewModules(const std::vector<juce::Audio
 // Inside recordBatch: lanes a writeLane op created on the shared Automation track move to where their module
 // sits, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
 // move is part of the batch's one undo step.
-void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.laneHomes_->moveAllLanesHome(); }
+void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.laneHomes_->moveUnassignedLanesHome(); }
 
 // Inside recordBatch, after placeNewModules: the plan's custom module, grouped and folded with its face by the
 // canvas' own grouping (docs/ai/patch-format.md#the-module-request), so it is part of the batch's one undo step.

@@ -16,43 +16,51 @@ steps:
   - hover: {id: window, x: 288, y: 204}                       # the shared mark of the Bass cutoff lane
   - wait: {settleMs: 900}
   - screenshot: {id: window, name: shared-tooltip}
-  # into the Bass group: header menu, "Add Selection to Macro" is two rows up from the bottom
+  # into the Bass group: its header menu, rows picked by name
   - click: {id: "card:Delay", instant: "selecting a canvas card"}
   - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
-  - key: {keys: up, instant: "the menu highlight moves"}
-  - key: {keys: up, instant: "the menu highlight moves"}
+  - wait: {settleMs: 300}
+  - hover: {id: "menu > Add Selection to Macro"}
   - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: into-bass, frames: 12, do: {key: {keys: return}}}
-  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}                                     # the glide lands before the clock speeds up
+  - slowMotion: {factor: 1}
   - wait: {settleMs: 900}
   - waitForIdle: {}
+  - expect: {id: "Sequencer, 2 lanes", exists: true}             # the Delay lane left Patch
   - screenshot: {id: window, name: in-bass}
-  # out of every group: the Delay is still selected, so "Remove from Macro" is the Bass header menu row two up
+  # out of every group: the Delay is still selected
   - click: {id: "macroCard:Bass group", button: right, instant: "a context menu opens at once"}
-  - key: {keys: up, instant: "the menu highlight moves"}
-  - key: {keys: up, instant: "the menu highlight moves"}
+  - wait: {settleMs: 300}
+  - hover: {id: "menu > Remove from Macro"}
   - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: out-to-patch, frames: 12, do: {key: {keys: return}}}
-  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}                                     # the glide lands before the clock speeds up
+  - slowMotion: {factor: 1}
   - wait: {settleMs: 900}
   - waitForIdle: {}
+  - expect: {id: "Sequencer, 3 lanes", exists: true}             # the Delay lane is back under Patch
   - screenshot: {id: window, name: in-patch}
   # into the other track's group, its automation opened first so the lane is seen landing
   - click: {id: window, x: 221, y: 249, instant: "a track fold opens at once (docs/timeline/lane-motion.md)"}
   - waitForIdle: {}
   - click: {id: "card:Delay", instant: "selecting a canvas card"}
   - click: {id: "macroCard:Lead group", button: right, instant: "a context menu opens at once"}
-  - key: {keys: up, instant: "the menu highlight moves"}
-  - key: {keys: up, instant: "the menu highlight moves"}
+  - wait: {settleMs: 300}
+  - hover: {id: "menu > Add Selection to Macro"}
   - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: into-lead, frames: 12, do: {key: {keys: return}}}
-  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}                                     # the glide lands before the clock speeds up
+  - slowMotion: {factor: 1}
   - wait: {settleMs: 900}
   - waitForIdle: {}
+  - expect: {id: "Sequencer, 2 lanes", exists: true}             # the Delay lane left Patch
   - screenshot: {id: window, name: in-lead}
   - slowMotion: {factor: 4}                                   # a 160 ms glide sampled a few times is all jump
   - glide: {name: undo, frames: 12, do: {key: {keys: cmd+z}}}
-  - slowMotion: {factor: 1}                                   # menus and clicks at real speed
+  - wait: {settleMs: 900}                                     # the glide lands before the clock speeds up
+  - slowMotion: {factor: 1}
   - wait: {settleMs: 900}
   - waitForIdle: {}
+  - expect: {id: "Sequencer, 3 lanes", exists: true}             # the Delay lane is back under Patch
   - screenshot: {id: window, name: after-undo}

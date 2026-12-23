@@ -547,7 +547,7 @@ draw it under, the amount lane shows as an ordinary lane row.
 
 Projects saved before amount lanes stored LFO **sections** (blocks of the song where the LFO was on) as a lane
 on the LFO's own `level` parameter, Hold 1 inside a block and 0 outside. Opening such a project converts it
-once, in the load path (`MainComponent::migrateSectionsToAmountLanes`, right after `LaneHomeModel::moveAllLanesHome` in
+once, in the load path (`MainComponent::migrateSectionsToAmountLanes`, right after `LaneHomeModel::moveUnassignedLanesHome` in
 `loadBundleFromFile` and `loadAutosaveFromFile`, with the graph already built; never on a reconcile, never an
 undo step, and the document opens clean). For each `level` lane the sections UI hid (the LFO modulates another
 lane on the same track and nothing modulates the level lane): every attenuverter routing out of that LFO gets
@@ -863,9 +863,10 @@ A lane sits where its module sits: on the track that plays the module, else on t
 `synth::resolveLaneHomes` (`Source/Timeline/TrackOwnership.{h,cpp}`, pure), and `synth::LaneHomeModel`
 (`Source/MainComponent/`) feeds it from the live graph, macros and doc. In order:
 
-1. **Group.** A module in a group that belongs to a track (it holds exactly one track's channel strip; nested
-   groups count, the nearest track's wins) belongs to that track, whatever the cables say. A second track playing
-   into that chain does not take the group away: the lane is marked shared instead.
+1. **Group.** A module in a group that belongs to a track (it holds that track's channel strip; nested groups
+   count, the nearest track's wins) belongs to that track, whatever the cables say. A second track playing into
+   that chain does not take the group away: the lane is marked shared instead. When several tracks reach the
+   strip, the group is the one's whose Track In is in it, else the first in timeline order.
 2. **Cables.** Else a module one track plays belongs to it: what its start node (Track In / Track Audio)
    reaches, plus feeders whose owned cable neighbours all belong to it, never through a sink (Master, Audio
    Output, bus strip). What a note source no track reaches plays on its own is not adopted as a feeder.
@@ -882,13 +883,16 @@ modulator rule, groups ignored), the claim auto-arrange makes for its track rows
 
 - A new lane, from a knob, the "Add lane..." choices or the pickers, starts in its module's home.
 - A graph or group edit moves the lanes of the modules whose home it changed, in the same undo step
-  (`AppUndoManager::setLaneRehomer`). Lanes of every other module stay where they are. An edit recorded from an
-  earlier capture (`pushSnapshotFromCapture`, `recordGraphChangeSince`) does not move lanes.
-- Opening a project and an AI timeline batch run `LaneHomeModel::moveAllLanesHome`, which puts every lane in
-  its module's home. On load it is part of the load, not an undo step.
+  (`AppUndoManager::setLaneRehomer`). Lanes of every other module stay where they are, so a lane placed by hand
+  ("Move to track") stays until its own module's home changes, and undo puts it back. An edit that applies first
+  and records afterwards (`captureBeforeState`, then `pushSnapshotFromCapture`) reads the homes at the capture.
+  `recordGraphChangeSince` (the card layout editor, which changes no cable or group) moves no lane.
+- Opening a project and an AI timeline batch run `LaneHomeModel::moveUnassignedLanesHome`, which moves only the
+  lanes on the Automation track to their modules' homes. On load it is part of the load, not an undo step.
 
 A move keeps the lane's id, points, record mode and range (`TimelineDoc::moveLaneToTrack`), and an Automation
-track emptied by it (no lanes, no clips) is removed. A lane whose module is not in the graph stays put.
+track emptied by it (no lanes, no clips) is removed. A lane whose module is not in the graph stays put: it is
+kept (never deleted with its module) and reads "Missing module".
 See [`modulation.md`](../modules/modulation.md) for the user-facing description of the right-click route.
 
 ## A lane follows its send through a reorder (FRO296)

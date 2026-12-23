@@ -496,10 +496,22 @@ void AppUndoManager::setLaneRehomer(synth::TimelineDoc* doc, LaneRehomer rehomer
     laneRehomer_ = std::move(rehomer);
 }
 
+std::function<void()> AppUndoManager::prepareLaneRehome(const juce::var& macrosBefore) {
+    if (laneRehomeDepth_ > 0 || restoring_ || !laneRehomer_)
+        return {};
+    return laneRehomer_(macrosBefore);
+}
+
 AppUndoManager::LaneRehome::LaneRehome(AppUndoManager& manager, const juce::var& macrosBefore)
+    : manager_(manager)
+    , move_(manager.prepareLaneRehome(macrosBefore)) {
+    ++manager_.laneRehomeDepth_;
+}
+
+AppUndoManager::LaneRehome::LaneRehome(AppUndoManager& manager, std::function<void()> prepared)
     : manager_(manager) {
-    if (manager_.laneRehomeDepth_++ == 0 && !manager_.restoring_ && manager_.laneRehomer_)
-        move_ = manager_.laneRehomer_(macrosBefore);
+    if (manager_.laneRehomeDepth_++ == 0 && !manager_.restoring_)
+        move_ = std::move(prepared);
 }
 
 void AppUndoManager::LaneRehome::apply() {
@@ -601,7 +613,10 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     return true;
 }
 
-void AppUndoManager::captureBeforeState(juce::AudioProcessorGraph& graph) { capturedBeforeState = captureGraph(graph); }
+void AppUndoManager::captureBeforeState(juce::AudioProcessorGraph& graph) {
+    capturedBeforeState = captureGraph(graph);
+    capturedRehome_ = prepareLaneRehome({});
+}
 
 void AppUndoManager::pushSnapshotFromCapture(juce::AudioProcessorGraph& graph) {
     if (capturedBeforeState.isVoid())
@@ -611,11 +626,14 @@ void AppUndoManager::pushSnapshotFromCapture(juce::AudioProcessorGraph& graph) {
 
     if (!synth::sameJson(capturedBeforeState, afterState)) {
         beginTransaction();
+        LaneRehome lanes(*this, std::move(capturedRehome_));
         performAction(createGraphSnapshotAction(graph, capturedBeforeState, afterState),
                       undo_label::forGraph(capturedBeforeState, afterState, &graph));
+        lanes.push();
     }
 
     capturedBeforeState = juce::var();
+    capturedRehome_ = nullptr;
 }
 
 // For an edit session that applies live and records once when it ends (the card layout editor):
@@ -648,6 +666,8 @@ bool AppUndoManager::recordGraphChangeSince(juce::AudioProcessorGraph& graph, co
 juce::var AppUndoManager::takeCapturedGraphBeforeState() {
     juce::var result = capturedBeforeState;
     capturedBeforeState = juce::var();
+    takenCapture_ = result;
+    takenRehome_ = std::exchange(capturedRehome_, nullptr);
     return result;
 }
 
@@ -834,7 +854,11 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
     const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureGraph(graph) : graphBeforeOverride;
     const juce::var macrosBefore = macrosBeforeOverride.isVoid() ? macros.toVar() : macrosBeforeOverride;
 
-    LaneRehome lanes(*this, macrosBefore);
+    // A handed-over capture means the graph has already changed, so only the homes read with it can be compared.
+    std::function<void()> taken;
+    if (!graphBeforeOverride.isVoid() && graphBeforeOverride.getDynamicObject() == takenCapture_.getDynamicObject())
+        taken = std::exchange(takenRehome_, nullptr);
+    LaneRehome lanes(*this, taken ? std::move(taken) : prepareLaneRehome(macrosBefore));
     mutation();
     macros.pruneFaces();
 

@@ -23,6 +23,8 @@ A heading shows its fold arrow, name, module count and lane count. Its tooltip l
 no lanes has no heading. The rows are keyboard stops like the section header and track folds: Up/Down
 move, Return and Space fold, and the accessible name is "<name>, N lanes".
 
+A lane whose module was deleted is kept, above the headings, reading "Missing module".
+
 Headings are derived, never saved: `LaneHomeModel::patchSections()` groups the Automation track's
 lanes each time the timeline or the graph changes, so the project format has one Automation track.
 

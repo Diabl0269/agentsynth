@@ -41,9 +41,9 @@ void addNodes(juce::AudioProcessorGraph& graph, OwnershipGraph& input, std::map<
     }
 }
 
-// A group is a track's when it holds the channel strip of exactly one track. Not the mixer's link rule: another track
-// playing into a module of that chain leaves the group this track's (its lanes stay, marked shared), while a strip two
-// tracks use as their own channel makes the group nobody's.
+// A group is a track's when it holds that track's channel strip, by the mixer's link, so who else plays into the chain
+// changes nothing. Several tracks reaching the strip: the one whose Track In is in the group too, else the first in
+// timeline order.
 void addGroups(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros,
                OwnershipGraph& input) {
     if (macros.getAll().empty())
@@ -54,16 +54,17 @@ void addGroups(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const M
         if (const auto info = links.resolve(doc, track.id); info.hasChannel)
             strips.push_back({track.id, info.stripUuid});
     for (const auto& macro : macros.getAll()) {
-        OwnershipGraph::Group group{macro.id, macro.parentId, macro.members, {}};
-        int owners = 0;
-        for (const auto& [track, strip] : strips)
-            if (macro.hasMember(strip)) {
-                group.track = track;
-                ++owners;
-            }
-        if (owners != 1)
-            group.track = {};
-        input.groups.push_back(std::move(group));
+        TrackId owner;
+        for (const auto& [track, strip] : strips) {
+            if (!macro.hasMember(strip))
+                continue;
+            const bool ownsTrackIn = macro.hasMember(doc.getTrack(track)->bindingUuid);
+            if (!owner.isValid() || ownsTrackIn)
+                owner = track;
+            if (ownsTrackIn)
+                break;
+        }
+        input.groups.push_back({macro.id, macro.parentId, macro.members, owner});
     }
 }
 
@@ -145,13 +146,13 @@ TrackId LaneHomeModel::trackForNewLane(const juce::String& nodeUuid) {
 }
 
 // A node the graph does not hold has no destination, so its lanes stay where they are.
-void LaneHomeModel::moveLanes(const std::function<bool(const juce::String&)>& shouldMove, const Destinations& homes) {
+void LaneHomeModel::moveLanes(const LaneFilter& shouldMove, const Destinations& homes) {
     std::vector<std::pair<LaneId, TrackId>> moves;
     std::vector<TrackId> sources;
     for (const auto& track : doc_.getTracks())
         for (const auto& lane : track.lanes) {
             const auto home = homes.find(lane.nodeUuid);
-            if (home == homes.end() || !shouldMove(lane.nodeUuid))
+            if (home == homes.end() || !shouldMove(track, lane.nodeUuid))
                 continue;
             const bool patch = !home->second.isValid();
             if (patch ? track.kind == TrackKind::Automation : home->second == track.id)
@@ -171,8 +172,10 @@ void LaneHomeModel::moveLanes(const std::function<bool(const juce::String&)>& sh
             doc_.removeTrack(id);
 }
 
-void LaneHomeModel::moveAllLanesHome() {
-    moveLanes([](const juce::String&) { return true; }, destinations(macros_));
+// A lane on a real track was put there (by an edit, or by hand with "Move to track"), so only the unassigned ones move.
+void LaneHomeModel::moveUnassignedLanesHome() {
+    moveLanes([](const Track& track, const juce::String&) { return track.kind == TrackKind::Automation; },
+              destinations(macros_));
 }
 
 std::function<void()> LaneHomeModel::prepareRehome(const juce::var& macrosBefore) {
@@ -185,7 +188,7 @@ std::function<void()> LaneHomeModel::prepareRehome(const juce::var& macrosBefore
     return [this, before = destinations(overridden ? previous : macros_)] {
         const auto after = destinations(macros_);
         moveLanes(
-            [&before, &after](const juce::String& node) {
+            [&before, &after](const Track&, const juce::String& node) {
                 const auto was = before.find(node);
                 const auto now = after.find(node);
                 return was != before.end() && now != after.end() && was->second != now->second;

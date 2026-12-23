@@ -45,8 +45,9 @@ public:
     /** For each lane on a track whose module other tracks use too: their names, comma separated. */
     std::map<LaneId, juce::String> sharedLaneUsers() const;
 
-    /** Puts every lane where its module sits now, from any track; an emptied Automation track goes. */
-    void moveAllLanesHome();
+    /** Puts the lanes on the Automation track where their modules sit; an emptied Automation track goes. A lane on any
+     *  other track stays. For a load and an AI batch. */
+    void moveUnassignedLanesHome();
 
     /** Call before a graph or macro edit, with the macros as they were (void: as they are): the returned closure moves
      *  the lanes of the modules whose home the edit changed, and no others. */
@@ -54,11 +55,12 @@ public:
 
 private:
     using Destinations = std::map<juce::String, TrackId>; // invalid id: the Automation track
+    using LaneFilter = std::function<bool(const Track&, const juce::String& nodeUuid)>;
     OwnershipGraph graphInput(const MacroSet& macros) const;
     std::vector<std::pair<TrackId, juce::String>> trackStarts() const;
     Destinations destinations(const MacroSet& macros) const;
     TrackId automationTrack();
-    void moveLanes(const std::function<bool(const juce::String&)>& shouldMove, const Destinations& destinations);
+    void moveLanes(const LaneFilter& shouldMove, const Destinations& destinations);
 
     AudioEngine& engine_;
     TimelineDoc& doc_;

@@ -436,8 +436,9 @@ private:
     // Which track and heading each block belongs to: a block whose home changes is shown where it goes.
     std::map<juce::String, juce::String> blockHomes() const;
     std::map<synth::TrackId, std::vector<juce::String>> blockOrder() const;
-    std::vector<juce::String> prepareTravel();
-    void startTravel(const std::vector<juce::String>& movers);
+    std::map<juce::String, bool> prepareTravel(); // key of each block that glides -> it changed home
+    void startTravel(const std::map<juce::String, bool>& movers);
+    void raiseRehomedBlocks();
     int travelledY(const juce::String& key, int slotY);
     void settleRestore();
     std::vector<BlockRef> blocksOf(const synth::Track& track) const;
@@ -623,6 +624,7 @@ private:
     // A block gliding from the y it stood at to its slot.
     struct Travel {
         int from = 0;
+        bool rehomed = false; // changed track or heading: drawn over the blocks it only displaces
         FoldTween tween{0.0f, 1.0f, 0.0f};
     };
     std::map<juce::String, Travel> travel_;
