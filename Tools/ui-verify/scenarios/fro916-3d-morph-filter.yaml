@@ -72,3 +72,8 @@ steps:
   - look: {theme: warm, instant: "the theme is swapped between stills"}
   - screenshot: {id: "card:Filter", name: deep-warm}
   - look: {theme: obsidian, instant: "back to the default"}
+  # The sibling: the shape window's map in 3D.
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - screenshot: {id: "Filter shapes: Filter", name: window-deep}
