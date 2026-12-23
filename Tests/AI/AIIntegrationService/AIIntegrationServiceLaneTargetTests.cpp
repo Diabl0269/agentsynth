@@ -255,11 +255,39 @@ void expectLanesAreHeard(const synth::TimelineDoc& doc, const juce::String& scen
             }
 }
 
+// The bass of a built song is heard: every bass Oscillator the plan runs sounds its lowest note at or above E1 (MIDI
+// 28, about 41 Hz) and sits at a level the render measured as no more than 6 dB under the kit (the scorer's bar).
+// This reads the instrument settings of the plan as it runs, not an offline render.
+void expectBassIsAudible(const juce::var& playedPlan, const juce::String& scenario) {
+    const auto* ops = playedPlan["timelineOps"].getArray();
+    if (ops == nullptr)
+        return;
+    for (const auto& op : *ops) {
+        const juce::String name = op["name"].toString();
+        if (op["op"].toString() != "addInstrumentTrack" || op["instrument"].toString() != "Oscillator" ||
+            !name.containsIgnoreCase("bass"))
+            continue;
+        const juce::var params = op["instrumentParams"];
+        const int octave = static_cast<int>(params["octave"]);
+        int lowest = 128;
+        for (const auto& other : *ops)
+            if (other["op"].toString() == "placeClips" && other["track"].toString() == name)
+                for (const auto& clip : *other["clips"].getArray())
+                    for (const auto& note : *clip["notes"].getArray())
+                        lowest = std::min(lowest, static_cast<int>(note["pitch"]));
+        if (lowest < 128)
+            EXPECT_GE(lowest + 12 * octave, 28) << scenario << ": " << name << " sounds below 41 Hz";
+        if (params.hasProperty("level"))
+            EXPECT_GE(static_cast<double>(params["level"]), params["waveform"].toString() == "Square" ? 0.4 : 0.8)
+                << scenario << ": " << name << " is far under the kit";
+    }
+}
+
 } // namespace
 
 class LocalSongAnswersGuard : public ChannelFlowTest {};
 
-TEST_F(LocalSongAnswersGuard, EveryAnswerKeepsItsFilterSweepAndItsLeadVaries) {
+TEST_F(LocalSongAnswersGuard, EveryAnswerKeepsItsFilterSweepItsLeadVariesAndItsBassIsHeard) {
     const auto file = juce::File(TESTS_ROOT_DIR).getChildFile("AI/Fixtures/local-song-answers.json");
     const juce::var records = juce::JSON::parse(file);
     ASSERT_TRUE(records.isArray()) << file.getFullPathName();
@@ -293,6 +321,7 @@ TEST_F(LocalSongAnswersGuard, EveryAnswerKeepsItsFilterSweepAndItsLeadVaries) {
         if (lanesWritten(plan) - result.skippedCount > 0)
             EXPECT_GT(lanes, 0) << scenario << " wrote an automation lane and the song has none";
         expectLanesAreHeard(mc.getTimelineDoc(), scenario);
+        expectBassIsAudible(result.playedPlan, scenario);
         EXPECT_NE(bars, 1) << scenario << ": the lead plays one bar over and over";
     }
     EXPECT_GE(applied, 8);
