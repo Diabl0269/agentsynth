@@ -276,7 +276,8 @@ juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     // so the target under it is lost and the drag ends with no drop.
     if (isAnyMouseButtonDown())
         return {};
-    auto tip = withoutDrawnName(c, juce::TooltipWindow::getTipFor(c));
+    auto* client = appInFrontForTest_ ? dynamic_cast<juce::TooltipClient*>(&c) : nullptr;
+    auto tip = withoutDrawnName(c, client != nullptr ? client->getTooltip() : juce::TooltipWindow::getTipFor(c));
     if (tip.isEmpty())
         return tip;
     if (suppresses(c))

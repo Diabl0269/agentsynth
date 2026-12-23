@@ -83,6 +83,9 @@ public:
     /** Stands in for the window the tip lives in being on screen, while the tip itself is hidden: the state a tip is
      *  in when juce has just hidden it and the fade-out has to start. */
     void setHostShowingForTest(bool showing) noexcept { hostShowingForTest_ = showing; }
+    /** Stands in for the app being in front: juce hands out no tip otherwise, and a headless Linux test process never
+     *  is. */
+    void setAppInFrontForTest(bool inFront) noexcept { appInFrontForTest_ = inFront; }
     void applyFadeInFrameForTest(float eased);
     bool hasLeavingGhostForTest() const noexcept;
     /** The text the leaving ghost paints, empty with none. */
@@ -115,6 +118,7 @@ private:
     juce::Rectangle<int> shownBounds_; // and where that frame was: juce has moved the window for the next tip by then
     bool animateOffScreen_ = false;
     bool hostShowingForTest_ = false;
+    bool appInFrontForTest_ = false;
     bool fadingIn_ = false;
     bool destroying_ = false;
     bool replacing_ = false;

@@ -93,6 +93,7 @@ TEST(AppTooltipWindowTest, TheFadingCopyKeepsItsOwnTextWhenTheNextControlWasAlre
     const auto seenAt = h.window->getBounds();
     juce::TextButton next("next");
     next.setTooltip("Add a send to a bus");
+    h.window->setAppInFrontForTest(true);
     ASSERT_EQ(h.window->getTipFor(next), "Add a send to a bus");
     h.window->setBounds(seenAt.translated(-120, 60).withWidth(seenAt.getWidth() + 100)); // juce places the next tip
     h.window->hideTip();
