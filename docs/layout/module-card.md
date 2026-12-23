@@ -485,8 +485,8 @@ touches the card's top edge; the chips step 24 px from the right edge less 10, s
 marked with `kCardChipProperty`, which `AppLookAndFeel::drawDrawableButton` paints through `paintCardChipButton` (every
 other drawable button keeps its pill). Delete is not a toggle and keeps its red glyph. Each chip component is 28 px square
 (the chip plus `kCardChipRoom` on every side, for the hit area). The focus ring is the chip's own edge: no gap while unlit,
-and a lit fill steps in from it by the ring's stroke plus `kFocusFillGap` (`focusSteppedFill`), the app's rule for filled
-controls, so the ring never reaches past the chip to the card's border; the glyph does not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
+and a lit fill steps in from it by the ring's stroke plus `kCardChipFillGap` (1 px; `focusSteppedFill`), a narrower band than
+other filled controls use, so the ring never reaches past the chip to the card's border; the glyph does not move. A click lands only in the 22 px square around the chip's centre (`CardChipButton::hitTest`), so neighbouring
 slots do not overlap. Glyphs are `withViewBoxBounds` copies of the icon (bounds are the SVG viewBox, 24 x 24, not the
 ink), set with `setCardChipImages`: muted at rest, primary on hover, the page colour while on. `packHeaderButtons()`
 (`ModuleComponentPaint.cpp`, called from `resized()`) packs them from the right edge in 24 px steps through
