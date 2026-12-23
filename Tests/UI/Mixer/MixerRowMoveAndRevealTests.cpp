@@ -20,6 +20,7 @@
 #include "UI/Mixer/MixerInsertList/MixerInsertList.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerSendList.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <gtest/gtest.h>
 
@@ -829,6 +830,9 @@ TEST(MixerRowIconsTest, ASendRowHidesItsSwitchesAtRestAndTheCrossRemovesTheSend)
     EXPECT_EQ(cross->getAlpha(), 1.0f);
     EXPECT_EQ(sends.getMuteButtonForTest(0)->getAlpha(), 1.0f);
     EXPECT_EQ(sends.getPreFaderAlphaForTest(0), 1.0f);
+    auto* mute = dynamic_cast<juce::TextButton*>(sends.getMuteButtonForTest(0));
+    ASSERT_NE(mute, nullptr);
+    EXPECT_GE(synth::theme::AppLookAndFeel::textButtonLabelArea(*mute).getWidth(), 10) << "the M must not ellipsise";
     EXPECT_LT(sends.getRowNameRightForTest(0), restName);
     EXPECT_EQ(rightEdge(sends, *cross), sends.getWidth() - 1);
     EXPECT_GT(sends.getRowNameRightForTest(0), 0) << "the narrowest strip still leaves the name some room";

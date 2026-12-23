@@ -54,7 +54,7 @@ steps:
   - key: {keys: down}                                        # "Remove" (Move Up is off on the first row)
   - wait: {}
   - screenshot: {name: 3-remove-highlighted}
-  - glide: {name: card-leaves, frames: 20, do: {key: {keys: return}}}
+  - glide: {name: card-leaves, frames: 45, do: {key: {keys: return}}}
   - mark: {check: 2, name: card-shrinks-away}
   - wait: {settleMs: 1000}
   - screenshot: {name: 4-removed}
