@@ -229,8 +229,10 @@ public:
     /** The undo manager's edit serial (it moves with every edit, undo and redo); 0 without an undo manager. */
     int undoEditSerial() const;
 
-    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
-    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);
+    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. `refusedRetry`
+     *  marks the one retry of a refused plan (hosted only): the request carries `refusedRetry: true`. */
+    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback,
+                                             bool refusedRetry = false);
 
     // -- Song steps (AIIntegrationServiceSongSteps.cpp, docs/ai/song-steps.md)
     // ------------------------------------------ A whole song asked of the hosted service: a free, priced plan first,

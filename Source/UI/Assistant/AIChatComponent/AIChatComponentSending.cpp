@@ -207,8 +207,9 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
-    const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion))
-                                       : aiService.sendMessage(modelText, std::move(completion), editRequest);
+    const auto requestId = projectPlan
+                               ? aiService.sendProjectMessage(modelText, std::move(completion), planRetry_->isRetry())
+                               : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
     // Only record the handle if we are still waiting. A provider that answers synchronously (test
     // doubles, or the "no provider selected" path) has already run the teardown above by now, and
