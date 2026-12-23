@@ -264,3 +264,98 @@ TEST(DrumMachineGridStepTest, RandomizeReachesTheCellTheClipsEndCuts) {
     }
     EXPECT_TRUE(last);
 }
+
+//==============================================================================
+// The grid is a view: what each setting shows stays where it plays
+
+TEST(DrumMachineOwnStepTest, AHitsMarksKeepTheirTimeOnACoarserGridAndBack) {
+    StepGridFixture f;
+    f.pick("1/32");
+    f.addHits(kKick, {0});
+    const auto id = f.c().notes[0].id;
+    ASSERT_TRUE(f.doc.setNoteRepeat(id, 2, false));
+    ASSERT_TRUE(f.doc.setNoteNudge(id, 0.4));
+    f.grid.refreshFromDoc();
+    EXPECT_NEAR(f.grid.getCellMarks(f.kickRow(), 0).playOffset, 0.4, 1e-9);
+    f.pick("1/16");
+    const auto coarse = f.grid.getCellMarks(f.kickRow(), 0);
+    EXPECT_NEAR(coarse.playOffset, 0.2, 1e-9) << "the same time is half as much of a cell twice as long";
+    EXPECT_FLOAT_EQ(coarse.repeatSpan, 0.5f);
+    EXPECT_EQ(coarse.repeatTicks, 2);
+    f.pick("1/32");
+    EXPECT_NEAR(f.grid.getCellMarks(f.kickRow(), 0).playOffset, 0.4, 1e-9);
+}
+
+// A hit between two cells of the grid shown sits inside the earlier one, and its marks with it.
+TEST(DrumMachineOwnStepTest, AHitBetweenTwoCellsShowsItsMarksWhereItPlays) {
+    StepGridFixture f;
+    f.pick("1/32");
+    f.addHits(kKick, {1});
+    const auto id = f.c().notes[0].id;
+    ASSERT_TRUE(f.doc.setNoteRepeat(id, 2, false));
+    f.pick("1/16");
+    const auto still = f.grid.getCellMarks(f.kickRow(), 0);
+    EXPECT_FALSE(still.playsOffStart) << "only swing or a nudge draws the tick";
+    EXPECT_FLOAT_EQ(still.repeatFrom, 0.5f);
+    EXPECT_FLOAT_EQ(still.repeatSpan, 0.5f);
+    f.pick("1/32");
+    ASSERT_TRUE(f.doc.setNoteNudge(id, -0.4));
+    f.pick("1/16");
+    EXPECT_NEAR(f.grid.getCellMarks(f.kickRow(), 0).playOffset, 0.5 - 0.2, 1e-9);
+}
+
+TEST(DrumMachineOwnStepTest, TheSwingTickFollowsTheGridTheSwingWasSetOn) {
+    StepGridFixture f;
+    f.addHits(kKick, {1, 2}); // sixteenths, the grid the clip opens on
+    f.grid.setSwing(0.75);
+    EXPECT_NEAR(f.grid.getCellMarks(f.kickRow(), 1).playOffset, 0.5, 1e-9);
+    f.pick("1/32");
+    EXPECT_NEAR(f.grid.getCellMarks(f.kickRow(), 2).playOffset, 1.0, 1e-9) << "an even cell now, still swung";
+    EXPECT_FALSE(f.grid.getCellMarks(f.kickRow(), 4).playsOffStart);
+}
+
+TEST(DrumMachineOwnStepTest, ADrumsEndStaysAtItsTimeAndAnArrowLandsOnAStep) {
+    const drumtest::AnimationModeGuard mode(synth::ui::AnimationMode::full);
+    StepGridFixture f;
+    f.pick("1/32");
+    f.addHits(kKick, {0});
+    f.grid.setRowLength(kKick, 13);
+    f.grid.finishMotionsForTest();
+    f.pick("1/16");
+    EXPECT_DOUBLE_EQ(f.grid.getEdgePosition(kKick), 6.5);
+    EXPECT_EQ(f.grid.getRowLength(kKick), 7) << "the seventh cell still plays its first half";
+    EXPECT_EQ(f.grid.ghostSourceStep(f.kickRow(), 7), 0);
+    EXPECT_EQ(synth::ui::drumgrid::stepCountText(6.5), "6.5");
+    EXPECT_EQ(synth::ui::drumgrid::stepCountText(20.0), "20");
+    EXPECT_EQ(f.c().drumRows[0].lengthSteps, 13) << "showing it rewrites nothing";
+
+    // A press on the edge that hardly moves leaves the end between its two steps.
+    const auto edge = centreOf(f.grid.edgeHandleBounds(f.kickRow()));
+    f.grid.mouseDown(leftClick(f.grid, edge));
+    f.grid.mouseDrag(leftDrag(f.grid, {edge.x + 1.0f, edge.y}, edge));
+    f.grid.mouseUp(leftClick(f.grid, edge));
+    EXPECT_EQ(f.c().drumRows[0].lengthSteps, 13);
+
+    DrumMachineComponent::setAnimateOffScreenForTest(true);
+    EXPECT_TRUE(f.grid.changeRowLength(kKick, 1));
+    EXPECT_DOUBLE_EQ(f.grid.getEdgePosition(kKick), 6.5) << "the slide starts where the edge was";
+    f.grid.finishMotionsForTest();
+    DrumMachineComponent::setAnimateOffScreenForTest(false);
+    EXPECT_DOUBLE_EQ(f.grid.getEdgePosition(kKick), 7.0);
+    EXPECT_EQ(f.c().drumRows[0].lengthStep.name(), "1/16");
+}
+
+// The same count of steps on another grid is another length, so choosing it is an edit.
+TEST(DrumMachineOwnStepTest, TheSameCountOnAnotherGridIsAnEdit) {
+    StepGridFixture f;
+    f.pick("1/32");
+    f.addHits(kKick, {0});
+    f.grid.setRowLength(kKick, 12);
+    f.pick("1/16");
+    f.undo.clearUndoHistory();
+    f.grid.setRowLength(kKick, 6);
+    EXPECT_FALSE(f.undo.canUndo()) << "six sixteenths are the twelve thirty-seconds it has";
+    f.grid.setRowLength(kKick, 12);
+    EXPECT_TRUE(f.undo.canUndo());
+    EXPECT_EQ(f.grid.getRowLength(kKick), 12);
+}
