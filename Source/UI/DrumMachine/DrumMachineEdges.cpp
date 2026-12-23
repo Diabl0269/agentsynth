@@ -68,22 +68,6 @@ void DrumMachineComponent::mouseExit(const juce::MouseEvent&) {
     repaint(gridRegion());
 }
 
-// The handle's tooltip while the pointer is on it, naming the two step actions' keys; "2 hits here" over a cell that
-// holds more than one note; the grid's own otherwise.
-juce::String DrumMachineComponent::getTooltip() {
-    if (hoverEdgeRow_ < 0) {
-        const auto cell = hoverPos_ ? cellAt(*hoverPos_) : std::nullopt;
-        const int stacked = cell ? getStackedHitCount(cell->row, cell->step) : 0;
-        return stacked > 1 ? juce::String(stacked) + " hits here" : SettableTooltipClient::getTooltip();
-    }
-    const auto shorter = shortcutHintFor(shortcuts_, "drumMachineRowShorter",
-                                         juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0));
-    const auto longer = shortcutHintFor(shortcuts_, "drumMachineRowLonger",
-                                        juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::altModifier, 0));
-    return formatShortcutHint("Drag to change how long this drum's pattern is",
-                              shorter.isNotEmpty() && longer.isNotEmpty() ? shorter + " / " + longer : juce::String());
-}
-
 //==============================================================================
 void DrumMachineComponent::beginEdgeDrag(int row) {
     const int pitch = getLanePitch(row);

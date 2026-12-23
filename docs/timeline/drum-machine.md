@@ -118,7 +118,7 @@ original look.
 | Shift-click a hit | Toggles accent (127 and 100) |
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
-| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live, committed once on release |
+| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
@@ -224,7 +224,7 @@ restart); during playback, the transport loop wraps since play started or the pl
 
 A row of lane chips (`LaneChipRow`, [lane-chips](../layout/lane-chips.md)) sits under the grid with a "for <row>" note
 beside it. There are five lanes, in chip order: Loudness, Chance, Repeat, Nudge and Condition. Any set can be on at
-once; each is its own lane, 72 px tall, stacked under the grid in chip order (whatever order they were turned on) and
+once; each is its own lane, 48 px tall, stacked under the grid in chip order (whatever order they were turned on) and
 above the chips row.
 
 Turning a chip on grows its lane under the grid over 160 ms (`easeOutCubic`, 80 ms under Reduce Motion, at once with
@@ -253,7 +253,17 @@ press moves to the option above or below it.
 
 Press and drag across a lane to set each hit under the pointer to the pointer's height (a discrete lane steps through its
 options); a drag is a straight ramp between its pointer samples, previewed in the lane and written once on release as ONE
-undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
+undo step, with exactly the values it previewed.
+
+**A hit and its bar are one value** (`DrumMachineLink.cpp`). A drag across any lane shows on the grid before release
+(the fill's height for Loudness, the [marks](#grid-marks) for the others, also on the repeats past a drum's end), and a
+loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
+the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
+eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
+cell holding several notes says "2 hits here." first (its loudness is the loudest's, and a drag sets them all). The
+previews are display only: the notes, and every path that writes them, read the stored cells.
+
+Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
 Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
 height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
 ([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also

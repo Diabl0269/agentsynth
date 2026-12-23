@@ -251,7 +251,7 @@ TEST(DrumMachineLanesTest, DrawingAcrossFourHatsInTheLoudnessLaneSetsAStraightRa
     EXPECT_LT(v[2], v[3]);
     EXPECT_NEAR(v[0], 13, 3);
     EXPECT_NEAR(v[3], 114, 3);
-    EXPECT_NEAR(v[1] - v[0], v[2] - v[1], 3) << "a straight ramp";
+    EXPECT_NEAR(v[1] - v[0], v[2] - v[1], 4) << "a straight ramp"; // a 48 px lane: 1 px is 3 steps
 }
 
 TEST(DrumMachineLanesTest, TheLoudnessKeyboardMovesBetweenHitsAndChangesLoudnessByFive) {

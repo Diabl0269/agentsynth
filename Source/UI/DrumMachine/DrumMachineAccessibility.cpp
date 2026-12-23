@@ -15,13 +15,13 @@ namespace synth::ui {
 
 // The cell's per-hit settings that are not their default, as ", chance 50%, repeat 3, nudge -10%, condition 2/4".
 juce::String DrumMachineComponent::describeHitSettings(int pitch, int step) const {
-    const auto it = cells_.find(drumgrid::cellKey(pitch, step));
-    if (it == cells_.end())
+    const auto hits = shownHits(pitch, step);
+    if (hits.empty())
         return {};
     juce::String text;
     for (int i = 1; i < kDrumLaneKindCount; ++i) {
         const auto& spec = drumLaneSpec(static_cast<DrumLaneKind>(i));
-        const int value = drumLaneValueOf(spec.kind, it->second);
+        const int value = drumLaneValueOf(spec.kind, hits);
         if (value != drumLaneValueOf(spec.kind, drumgrid::CellHits{}))
             text += ", " + spec.word + " " + spec.textOf(value);
     }
@@ -38,9 +38,7 @@ juce::String DrumMachineComponent::getAccessibilityValueText() const {
     if (source >= 0)
         text += ", repeats step " + juce::String(source + 1);
     const int step = source >= 0 ? source : focus_.step;
-    const auto stored = cells_.find(drumgrid::cellKey(pitch, step));
-    const int velocity =
-        source >= 0 ? (stored == cells_.end() ? 0 : stored->second.velocity) : getCellVelocity(focus_.row, focus_.step);
+    const int velocity = source >= 0 ? shownHits(pitch, step).velocity : getCellVelocity(focus_.row, focus_.step);
     if (velocity == 0)
         return text + ", empty";
     auto described = text + ", hit, loudness " + juce::String(velocity);
@@ -130,7 +128,7 @@ public:
         // The velocity of each hit as `pitch:step=velocity,...`, and whether an undo's glide still runs on any of them.
         std::map<drumgrid::CellKey, int> velocities;
         for (const auto& [key, hits] : owner_.cells_)
-            velocities[key] = hits.velocity;
+            velocities[key] = owner_.shownHits(key).velocity;
         juce::StringArray velocityList;
         for (const auto& [key, velocity] : velocities)
             velocityList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +

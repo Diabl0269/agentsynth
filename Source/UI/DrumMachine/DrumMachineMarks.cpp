@@ -31,8 +31,9 @@ int DrumMachineComponent::getStackedHitCount(int row, int step) const {
 DrumCellMarks DrumMachineComponent::getCellMarks(int row, int step) const {
     const int pitch = getLanePitch(row);
     const int source = ghostSourceStep(row, step);
-    const auto it = pitch < 0 ? cells_.end() : cells_.find(drumgrid::cellKey(pitch, source >= 0 ? source : step));
-    return it == cells_.end() ? DrumCellMarks{} : describeCellMarks(it->second, getRowSwing(pitch), step);
+    if (pitch < 0)
+        return {};
+    return describeCellMarks(shownHits(pitch, source >= 0 ? source : step), getRowSwing(pitch), step);
 }
 
 // The count of notes a cell holds when it holds more than one: a small chip in the top right corner (the loudness fill

@@ -68,7 +68,32 @@ void DrumHitLane::setFocusedHit(int index) {
 int DrumHitLane::valueOf(int index) const {
     if (index < 0 || index >= static_cast<int>(hits_.size()))
         return 0;
-    return preview_.size() == hits_.size() ? preview_[(size_t)index] : hits_[(size_t)index].value;
+    if (preview_.size() == hits_.size())
+        return preview_[(size_t)index];
+    const auto& hit = hits_[(size_t)index];
+    return linked_ && linked_->step == hit.step ? linked_->value : hit.value;
+}
+
+std::optional<int> DrumHitLane::previewAt(int step) const {
+    for (size_t i = 0; i < hits_.size() && preview_.size() == hits_.size(); ++i)
+        if (hits_[i].step == step)
+            return preview_[i];
+    return std::nullopt;
+}
+
+void DrumHitLane::showLinked(int step, int value) {
+    const Hit next{step, value};
+    if (linked_ && *linked_ == next)
+        return;
+    linked_ = next;
+    repaint();
+}
+
+void DrumHitLane::clearLinked() {
+    if (!linked_)
+        return;
+    linked_.reset();
+    repaint();
 }
 
 juce::Rectangle<int> DrumHitLane::barsArea() const {
@@ -83,9 +108,9 @@ juce::Rectangle<int> DrumHitLane::barBounds(int index) const { return barFor(ind
 juce::Rectangle<int> DrumHitLane::drawnBarBounds(int index) const {
     if (index < 0 || index >= static_cast<int>(hits_.size()))
         return {};
-    if (preview_.size() == hits_.size())
-        return barBounds(index);
     const auto& hit = hits_[(size_t)index];
+    if (preview_.size() == hits_.size() || (linked_ && linked_->step == hit.step))
+        return barBounds(index); // a live drag never eases
     return barFor(index, static_cast<double>(valueTween_.drawnAt(hit.step, {static_cast<float>(hit.value), 0.0f}).x));
 }
 
@@ -140,7 +165,8 @@ void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
     const bool hovered = isMouseOver(true) && bar.contains(synth::ui::pointerIn(*this));
-    if (!dragging_ && !hovered && !(spec_.isDiscrete() && bar.getWidth() >= kLabelledBarMinWidth))
+    const bool linked = linked_ && linked_->step == hits_[(size_t)index].step;
+    if (!dragging_ && !linked && !hovered && !(spec_.isDiscrete() && bar.getWidth() >= kLabelledBarMinWidth))
         return;
     g.setColour(theme.colors.textPrimary);
     const float y = std::max(0.0f, static_cast<float>(bar.getY()) - kValueTextHeight - kValueTextPad);
@@ -206,6 +232,8 @@ void DrumHitLane::applyPoint(int x, int y) {
     lastY_ = y;
     dragging_ = true;
     repaint();
+    if (onPreviewChanged)
+        onPreviewChanged();
 }
 
 void DrumHitLane::mouseDown(const juce::MouseEvent& e) {
@@ -251,6 +279,8 @@ void DrumHitLane::endGesture(bool commit) {
     if (commit && !changed.empty() && onCommit)
         onCommit(changed); // the owner rewrites the notes and hands the lane its hits back
     preview_.clear();
+    if (onPreviewChanged)
+        onPreviewChanged();
 }
 
 //==============================================================================
