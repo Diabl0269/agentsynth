@@ -169,14 +169,14 @@ and MIDI folded.
 | Device | output device with Test, input device where separate, a collapsed Advanced row (interface type, sample rate, buffer size, Control panel, Render cores), Bluetooth notes | "48000 Hz · 256 samples (5.3 ms) · CoreAudio" |
 | Inputs | the table below | "<device> · N jacks" |
 | Remembered interfaces | every interface the app has seen | none |
-| Outputs | output channel ticks (at least one stays on) | none |
+| Outputs | one switch per output channel (at least one stays on) | none |
 | Recording | "WAV 32-bit float" and "latency fixed automatically (−4.1 ms)", read-only | the same line |
-| MIDI | input ticks, MIDI output, the "Controllers: ..." caption | none |
+| MIDI | one switch per MIDI input, MIDI output, the "Controllers: ..." caption | none |
 
 The Device section is built on `AudioDeviceManager` and `AudioDeviceSetup` directly (the stock
 `AudioDeviceSelectorComponent` cannot be split into sections). What the stock panel did that this does not: no
 Bluetooth MIDI button, no input level meter beside the input device, no "Reset device" button, and outputs are one
-tick per channel instead of a channel-pair list.
+switch per channel instead of a channel-pair list.
 
 **Advanced and Bluetooth.** Only the output (and the input where inputs and outputs are separate) is always visible.
 The interface type, sample rate, buffer size and Control panel sit under an **Advanced** row (`AudioAdvancedToggle`:

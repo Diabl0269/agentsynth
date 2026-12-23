@@ -778,6 +778,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModMatrixPicker.cpp
     Source/UI/Graph/ModMatrixPicker.h
     Source/UI/Layout/SwitchGlide.h
+    Source/UI/Layout/MenuSwitchRow.h
+    Source/UI/Layout/MenuSwitchRow.cpp
     Source/UI/Layout/TagHue.cpp
     Source/UI/Layout/TagHue.h
     Source/UI/Settings/AudioSettingsTab/AudioSettingsTab.cpp
