@@ -9,6 +9,7 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CableColour.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
@@ -418,19 +419,21 @@ void MixerInsertList::removeRow(int rowIndex) {
         return;
     const auto nodeId = row->nodeId;
     const auto uuid = row->uuid;
-    mutateAndNotify([&] {
-        if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
-            return false;
-        // Unbind any UI object holding a raw pointer into `nodeId` (the column's
-        // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
-        // it points at -- see onBeforeNodeRemoved's own comment.
-        if (onBeforeNodeRemoved)
-            onBeforeNodeRemoved(nodeId);
-        graphEditor_->getMacroController().dropFacesBoundTo(
-            {nodeId}); // a folded macro's face may hold this node's parameters
-        graph_->removeNode(nodeId);
-        macros_->removeMemberEverywhere(uuid);
-        return true;
+    removeWithCardExit(*graphEditor_, {nodeId}, [&] {
+        mutateAndNotify([&] {
+            if (!synth::spliceOutInsert(*graph_, nodeId, stripNodeId_))
+                return false;
+            // Unbind any UI object holding a raw pointer into `nodeId` (the column's
+            // own MixerEqThumbnail, if this is its bound EQ) BEFORE removeNode() frees the processor
+            // it points at -- see onBeforeNodeRemoved's own comment.
+            if (onBeforeNodeRemoved)
+                onBeforeNodeRemoved(nodeId);
+            graphEditor_->getMacroController().dropFacesBoundTo(
+                {nodeId}); // a folded macro's face may hold this node's parameters
+            graph_->removeNode(nodeId);
+            macros_->removeMemberEverywhere(uuid);
+            return true;
+        });
     });
 }
 
