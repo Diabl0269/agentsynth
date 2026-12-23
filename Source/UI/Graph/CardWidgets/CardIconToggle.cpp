@@ -35,7 +35,8 @@ void CardIconToggle::paintButton(juce::Graphics& g, bool highlighted, bool down)
     const auto chip = cardChipIn(getLocalBounds());
     paintCardChipSurface(g, *this, amounts, chip);
     const auto ink = cardChipInk(theme, amounts);
-    auto glyphArea = chip.reduced(kCardChipGlyphInset);
+    // No larger than the header's drawable glyphs: on a thick-ringed theme that is the stepped fill's side.
+    auto glyphArea = chip.reduced(juce::jmax(kCardChipGlyphInset, focusRingThickness(theme) + kCardChipFillGap));
     if (showsFocusFillStep(*this)) {
         // The ring and a lit fill's step-in take room from the chip: the glyph keeps clear of both, centred.
         const float ring = focusRingThickness(theme);

@@ -42,3 +42,12 @@ steps:
   - wait: {settleMs: 600}
   - mark: {check: 1, name: daylight-mute-focused-unlit}
   - screenshot: {id: "card:Oscillator", name: zoom-daylight-mute-focused-unlit, scale: 4}
+  - click: {id: "card:Oscillator > Show Scope"}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: daylight-scope-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-daylight-scope-focused-lit, scale: 4}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: obsidian-scope-focused-lit}
+  - screenshot: {id: "card:Oscillator", name: zoom-obsidian-scope-focused-lit, scale: 4}
+  - click: {id: "card:Oscillator > Show Scope", instant: "teardown: scope off"}

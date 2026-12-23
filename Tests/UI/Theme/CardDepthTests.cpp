@@ -638,6 +638,26 @@ TEST(CardHeaderChipSweepTest, TheDualIOGlyphReportsItsViewBox) {
     EXPECT_NEAR(bounds.getHeight(), 24.0f, 0.01f);
 }
 
+// Regression test for FRO3010: a drawn chip glyph stayed larger than the header's other glyphs on a light theme.
+TEST(CardHeaderChipSweepTest, ADrawnGlyphIsNoWiderThanTheSteppedFillAtRest) {
+    synth::theme::AppLookAndFeel lf;
+    lf.applyTheme(synth::theme::makeDaylight());
+    synth::ui::CardIconToggle toggle(synth::ui::CardIconToggle::Glyph::scope, "Show Scope", "scope");
+    toggle.setLookAndFeel(&lf);
+    toggle.setSize(synth::ui::kCardChipSide, synth::ui::kCardChipSide);
+    constexpr float kScale = 8.0f;
+    const auto image = toggle.createComponentSnapshot(toggle.getLocalBounds(), true, kScale);
+    // The trace starts at the glyph area's left edge, on the mid line: find its first inked column past the 1px edge.
+    int x = (int)(2.0f * kScale);
+    while (x < image.getWidth() / 2 &&
+           image.getPixelAt(x, image.getHeight() / 2) == image.getPixelAt(x, image.getHeight() / 4))
+        ++x;
+    // The stroke reaches 0.65px past the area's edge, which is the ring and gap in from the chip.
+    const float inset = synth::ui::focusRingThickness(synth::theme::makeDaylight()) + synth::ui::kCardChipFillGap;
+    EXPECT_GE((float)x / kScale, inset - 1.0f);
+    toggle.setLookAndFeel(nullptr);
+}
+
 // The chips laid over a picture's row (the Filter's Show Response and Show Spectrum, the Parametric EQ's Show Spectrum
 // and Open EQ Window) are the same chip: the painted 18 px square, and a lit fill that steps in from the ring while
 // focused, in every theme.
