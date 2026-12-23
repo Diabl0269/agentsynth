@@ -1,0 +1,65 @@
+# The 3D morph map on the Filter card: the 3D pill widens the card and grows the Morph Z slider out of
+# the plot's right edge; the slider moves the cursor's depth and the dots answer with size and brightness; off puts the
+# flat map back; undo runs the switch backwards.
+record: true
+save_project: fro916 3d morph filter
+steps:
+  - look: {motion: full}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+-}
+  - key: {keys: cmd+-}
+  - wait: {}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter > 3D", showing: true, within_ms: 3000}
+  - screenshot: {id: "card:Filter", name: flat}
+  - glide: {name: 3d-on, frames: 16, do: {click: {id: "card:Filter > 3D"}}}
+  - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - expect: {id: "card:Filter > 3D", toggleState: true}
+  - screenshot: {id: "card:Filter", name: deep}
+  - mark: {check: 1, name: 3d-on}
+  # The Morph Z slider: drag it down, then back up, filmed; the dots answer by size and brightness.
+  - glide: {name: depth-drag, frames: 24, do: {drag: {from: "card:Filter > morphStripZ", to: "card:Filter > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 110}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: depth-low}
+  - mark: {check: 2, name: depth-low}
+  - glide: {name: undo-depth, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - glide: {name: 3d-off, frames: 16, do: {click: {id: "card:Filter > 3D"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > 3D", toggleState: false}
+  - screenshot: {id: "card:Filter", name: flat-again}
+  - click: {id: "card:Filter > 3D"}
+  - wait: {settleMs: 600}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: deep-daylight}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: deep-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - screenshot: {id: "card:Filter", name: deep-warm}
+  - look: {theme: obsidian, instant: "back to the default"}

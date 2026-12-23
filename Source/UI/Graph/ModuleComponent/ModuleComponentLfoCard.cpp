@@ -43,8 +43,8 @@ LFOModule* asLfo(juce::AudioProcessor* module) { return dynamic_cast<LFOModule*>
 
 /** The shape the morph cursor is on: the one the small curve editor shows and edits (shape 0 with one shape). */
 int nearestLfoShape(const LFOModule& lfo) {
-    return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(),
-                                           lfo.getCurrentMorphY());
+    return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(), lfo.getCurrentMorphY(),
+                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt);
 }
 
 /** The curve editor's accessible name says which shape it edits once there is a choice. */

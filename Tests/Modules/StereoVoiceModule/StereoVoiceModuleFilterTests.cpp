@@ -58,14 +58,14 @@ TEST(FilterStereo, CVTargetChannelsAreUnchangedInBothVoiceModes) {
     FilterModule filter;
 
     auto mono = filter.getModulationTargets();
-    ASSERT_EQ(mono.size(), 11u) << "Cutoff, Resonance, Drive, then Key Track and Custom CV on their own channels";
+    ASSERT_EQ(mono.size(), 12u) << "Cutoff, Resonance, Drive, then Key Track and Custom CV on their own channels";
     EXPECT_EQ(mono[0].channelIndex, 1);
     EXPECT_EQ(mono[1].channelIndex, 2);
     EXPECT_EQ(mono[2].channelIndex, 3);
 
     setBoolParam(filter, "poly", true);
     auto poly = filter.getModulationTargets();
-    ASSERT_EQ(poly.size(), 11u);
+    ASSERT_EQ(poly.size(), 12u);
     EXPECT_EQ(poly[0].channelIndex, 8);
     EXPECT_EQ(poly[1].channelIndex, 9);
     EXPECT_EQ(poly[2].channelIndex, 10);

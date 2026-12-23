@@ -256,8 +256,11 @@ TEST(Morph3D, AnOlderProjectsCvCablesKeepTheirChannels) {
     for (const auto& c : graph.getConnections()) {
         auto* dst = graph.getNodeForId(c.destination.nodeID);
         ASSERT_NE(dst, nullptr);
-        (dynamic_cast<FilterModule*>(dst->getProcessor()) != nullptr ? filterPorts : lfoPorts)
-            .push_back(c.destination.channelIndex);
+        // A CV cable runs through its own attenuverter: only the legs that end on the two modules count.
+        if (dynamic_cast<FilterModule*>(dst->getProcessor()) != nullptr)
+            filterPorts.push_back(c.destination.channelIndex);
+        else if (dynamic_cast<LFOModule*>(dst->getProcessor()) != nullptr)
+            lfoPorts.push_back(c.destination.channelIndex);
     }
     std::sort(filterPorts.begin(), filterPorts.end());
     std::sort(lfoPorts.begin(), lfoPorts.end());

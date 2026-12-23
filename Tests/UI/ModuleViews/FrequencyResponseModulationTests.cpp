@@ -65,7 +65,7 @@ float largestChange(const std::vector<float>& a, const std::vector<float>& b) {
 
 /** The CV targets that do not reach the drawn response, per filter type, each with the reason. */
 std::string whyNotPlotted(const juce::String& paramId, int type) {
-    static const std::set<juce::String> customOnly{"morphX", "morphY", "shift", "depth"};
+    static const std::set<juce::String> customOnly{"morphX", "morphY", "morphZ", "shift", "depth"};
     if (paramId == "outputLevel" || paramId == "mix" || paramId == "pan")
         return "the output stage after the filter, not its response";
     if (paramId == "keyTrack")
@@ -87,6 +87,7 @@ TEST(FrequencyResponseModulation, EveryCvTargetTheViewReadsMovesTheCurveWhenOnly
             FilterModule filter;
             setValue(filter, "filterType", (float)type);
             setValue(filter, "poly", poly ? 1.0f : 0.0f);
+            setValue(filter, "morph3d", 1.0f); // Morph Z moves the sound only in 3D
             filter.prepareToPlay(kSampleRate, kBlock);
             FrequencyResponseComponent view(filter);
             for (const auto& target : filter.getModulationTargets()) {

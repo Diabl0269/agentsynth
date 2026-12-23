@@ -129,7 +129,8 @@ public:
                                     cutoff,
                                     resonance,
                                     filterModule.getCustomShapesGeneration(),
-                                    filterModule.getResonanceMode()};
+                                    filterModule.getResonanceMode(),
+                                    filterModule.getDisplayMorphZ()};
         if (cutoff != lastCutoff || resonance != lastResonance || drive != lastDrive || filterType != lastFilterType ||
             (custom && !(customNow == lastCustom))) {
             lastCutoff = cutoff;
@@ -361,6 +362,7 @@ private:
         float morphX = -1.0f, morphY = -1.0f, shift = 0.0f, depth = 0.0f, cutoff = 0.0f, resonance = 0.0f;
         int generation = -1;
         synth::customfilter::ResonanceMode mode = synth::customfilter::ResonanceMode::Peak;
+        std::optional<float> morphZ; // empty while 3D is off
         bool operator==(const CustomState&) const = default;
     } lastCustom;
 
@@ -388,7 +390,7 @@ private:
             // resonant bell: what the kernel is designed from.
             const auto db = synth::customfilter::responseGridDb(
                 filterModule.getCustomShapes(), lastCustom.morphX, lastCustom.morphY, lastCustom.shift,
-                lastCustom.depth, lastCustom.cutoff, lastCustom.resonance, lastCustom.mode);
+                lastCustom.depth, lastCustom.cutoff, lastCustom.resonance, lastCustom.mode, lastCustom.morphZ);
             for (int i = 0; i < numPoints; ++i)
                 magnitudes[(size_t)i] = plotDb(db[(size_t)i]);
             return;

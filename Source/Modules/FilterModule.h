@@ -421,6 +421,10 @@ public:
     float getModulatedMorphZ() const {
         return modulateNormalised(*morphZParam, morphZParam->get(), morphZCV.load(std::memory_order_relaxed));
     }
+    /** The depth a display blends with: empty while 3D is off, else the modulated cursor depth. */
+    std::optional<float> getDisplayMorphZ() const {
+        return isMorph3D() ? std::optional<float>(getModulatedMorphZ()) : std::nullopt;
+    }
     float getModulatedShift() const {
         return modulateNormalised(*shiftParam, shiftParam->get(), shiftCV.load(std::memory_order_relaxed)) +
                keyTrackShift.load(std::memory_order_relaxed);

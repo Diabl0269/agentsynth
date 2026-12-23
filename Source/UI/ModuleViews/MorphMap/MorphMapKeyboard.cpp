@@ -24,9 +24,12 @@ juce::String coordinateText(float x, float y) { return "X " + juce::String(x, 2)
 int percent(float v) { return juce::roundToInt(v * 100.0f); }
 
 /** "Dot 2 of 4, shape Saw, position X 30%, Y 25%": where the dot is in the list and on the map, in words. */
-juce::String dotTitle(int index, int count, const juce::String& shape, float x, float y) {
-    return "Dot " + juce::String(index + 1) + " of " + juce::String(count) + ", shape " + shape + ", position X " +
-           juce::String(percent(x)) + "%, Y " + juce::String(percent(y)) + "%";
+juce::String dotTitle(int index, int count, const juce::String& shape, float x, float y, std::optional<float> z) {
+    auto title = "Dot " + juce::String(index + 1) + " of " + juce::String(count) + ", shape " + shape +
+                 ", position X " + juce::String(percent(x)) + "%, Y " + juce::String(percent(y)) + "%";
+    if (z.has_value())
+        title << ", depth " << percent(*z) << "%";
+    return title;
 }
 } // namespace
 
@@ -37,7 +40,17 @@ juce::Component* MorphMap::getDotStop(int index) const {
 juce::Component* MorphMap::getCursorStop() const { return cursorStop_.get(); }
 
 juce::Component* MorphMap::getStripStop(Axis axis) const {
-    return axis == Axis::X ? stripStops_[0].get() : axis == Axis::Y ? stripStops_[1].get() : nullptr;
+    return axis == Axis::None ? nullptr : stripStops_[(int)axis - 1].get();
+}
+
+/** The Morph Z stop exists only in 3D; turning 3D off while it holds the keyboard hands it to the cursor. */
+void MorphMap::updateDepthStop() {
+    const bool shown = depthOn_ && cursorVisible_;
+    if (!shown && stripStops_[2]->hasKeyboardFocus(false))
+        takeFocus(*cursorStop_);
+    stripStops_[2]->setVisible(shown);
+    if (shown)
+        stripStops_[2]->placeOver(getStripBounds(Axis::Z).expanded(2.0f));
 }
 
 /** The names carry the values ("Dot 2 of 4, shape Saw, position X 30%, Y 25%", "Morph cursor, X 0.40, Y 0.62"): the
@@ -48,14 +61,16 @@ void MorphMap::refreshStopNames() {
         const auto& dot = dots_[(size_t)i];
         const juce::String name = dot.name.isEmpty() ? "Shape " + juce::String(i + 1) : dot.name;
         dotStops_[(size_t)i]->setComponentID("morphDot" + juce::String(i)); // test mode finds a dot by index
-        dotStops_[(size_t)i]->setTitle(dotTitle(i, (int)dots_.size(), name, dot.x, dot.y));
+        dotStops_[(size_t)i]->setTitle(
+            dotTitle(i, (int)dots_.size(), name, dot.x, dot.y, depthOn_ ? std::optional(dot.z) : std::nullopt));
         dotStops_[(size_t)i]->setDescription("Shape on the morph map");
         dotStops_[(size_t)i]->setTooltip(name + " - drag to move, double-click to delete, Return for its menu");
     }
     cursorStop_->setComponentID("morphCursor"); // test mode finds the cursor and the strips by id
     stripStops_[0]->setComponentID("morphStripX");
     stripStops_[1]->setComponentID("morphStripY");
-    cursorStop_->setTitle("Morph cursor, " + coordinateText(cursor_.x, cursor_.y));
+    cursorStop_->setTitle("Morph cursor, " + coordinateText(cursor_.x, cursor_.y) +
+                          (depthOn_ ? ", Z " + juce::String(ringDepth_, 2) : juce::String()));
     cursorStop_->setDescription("Where the shapes are blended");
     cursorStop_->setTooltip("Morph cursor - drag to blend shapes");
     stripStops_[0]->setTitle("Morph X, " + juce::String(cursor_.x, 2));
@@ -64,6 +79,17 @@ void MorphMap::refreshStopNames() {
     stripStops_[1]->setTitle("Morph Y, " + juce::String(cursor_.y, 2));
     stripStops_[1]->setDescription("Slider for the cursor's vertical position");
     stripStops_[1]->setTooltip("Morph Y - drag to move the cursor up and down");
+    stripStops_[2]->setComponentID("morphStripZ");
+    const int target = depthTarget();
+    const bool onDot = target >= 0;
+    const juce::String dotName = !onDot                                 ? juce::String()
+                                 : dots_[(size_t)target].name.isEmpty() ? "Shape " + juce::String(target + 1)
+                                                                        : dots_[(size_t)target].name;
+    stripStops_[2]->setTitle(onDot ? dotName + " depth, " + juce::String(dots_[(size_t)target].z, 2)
+                                   : "Morph Z, " + juce::String(ringDepth_, 2));
+    stripStops_[2]->setDescription(onDot ? "Slider for the selected shape's depth" : "Slider for the cursor's depth");
+    stripStops_[2]->setTooltip(onDot ? "Depth of the selected shape - drag up and down"
+                                     : "Morph Z - drag to move the cursor in depth");
 }
 
 juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
@@ -71,7 +97,7 @@ juce::String MorphMap::tooltipAt(juce::Point<int> point) const {
     if (cursorAt(p))
         return cursorStop_->getTooltip();
     if (const Axis strip = stripAt(p); strip != Axis::None && cursorVisible_)
-        return stripStops_[strip == Axis::X ? 0 : 1]->getTooltip();
+        return stripStops_[(int)strip - 1]->getTooltip();
     if (const int dot = dotAt(p); dot >= 0)
         return dotStops_[(size_t)dot]->getTooltip();
     return "Morph map: double-click empty space to add a shape that copies the current blend";
@@ -170,6 +196,7 @@ std::vector<juce::Component*> MorphMap::getWalkStops() const {
     add(cursorStop_.get());
     add(stripStops_[0].get());
     add(stripStops_[1].get());
+    add(stripStops_[2].get());
     return stops;
 }
 
@@ -200,6 +227,10 @@ bool MorphMap::handleStopKey(Stop& stop, const juce::KeyPress& key) {
     if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
         return false;
     const int code = key.getKeyCode();
+    if ((code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey) && depthOn_) {
+        const float step = mods.isShiftDown() ? kBigStep : kStep;
+        return stepDepth(code == juce::KeyPress::pageUpKey ? step : -step, stop.getIndex());
+    }
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey || code == juce::KeyPress::upKey ||
         code == juce::KeyPress::downKey)
         return pressArrow(stop, code, mods.isShiftDown());
@@ -310,8 +341,8 @@ bool MorphMap::showContextMenuForKeyboardFocus() {
             showDotMenu(i, true);
             return true;
         }
-    for (const Axis axis : {Axis::X, Axis::Y})
-        if (cursorVisible_ && stripStops_[axis == Axis::X ? 0 : 1]->hasKeyboardFocus(false)) {
+    for (const Axis axis : {Axis::X, Axis::Y, Axis::Z})
+        if (cursorVisible_ && stripStops_[(int)axis - 1]->hasKeyboardFocus(false)) {
             showStripMenu(axis);
             return true;
         }

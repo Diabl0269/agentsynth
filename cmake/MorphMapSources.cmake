@@ -5,6 +5,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/ModuleViews/MorphMap/MorphMap.cpp
     Source/UI/ModuleViews/MorphMap/MorphMap.h
     Source/UI/ModuleViews/MorphMap/MorphMapArrowGlide.cpp
+    Source/UI/ModuleViews/MorphMap/MorphMapDepth.cpp
     Source/UI/ModuleViews/MorphMap/MorphMapDragReadout.cpp
     Source/UI/ModuleViews/MorphMap/MorphMapGlide.cpp
     Source/UI/ModuleViews/MorphMap/MorphMapGlide.h

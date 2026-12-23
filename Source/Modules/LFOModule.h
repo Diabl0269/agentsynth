@@ -9,6 +9,7 @@
 #include "ParameterText.h"
 #include <atomic>
 #include <juce_core/juce_core.h>
+#include <optional>
 #include <random>
 
 /** Low-frequency oscillator / CV source.
@@ -424,6 +425,10 @@ public:
     float getCurrentMorphZ() const { return morphZParam->get(); }
     float getModulatedMorphZ() const {
         return modulateNormalised(*morphZParam, morphZParam->get(), morphZCV.load(std::memory_order_relaxed));
+    }
+    /** The depth a display blends with: empty while 3D is off, else the modulated cursor depth. */
+    std::optional<float> getDisplayMorphZ() const {
+        return isMorph3D() ? std::optional<float>(getModulatedMorphZ()) : std::nullopt;
     }
     /** Written once per block by processBlock (audio thread); read by the card's gated 15 Hz
      *  playhead poll. */
