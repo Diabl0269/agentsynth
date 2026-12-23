@@ -682,7 +682,7 @@ public:
     bool isAutomationExpanded() const noexcept { return automationExpanded_; }
     // Lanes the panel draws as an LFO modulator's sections, not as rows: the fold arrow's count and badge leave them
     // out.
-    void setHiddenLaneCount(int count);
+    void setHiddenLaneCount(int count, int patchVoices = 0);
     /** True for the Automation track, drawn as the "Unassigned automation" section header. */
     bool isSectionHeader() const;
     bool isFolderHeader() const; // a Folder row: chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
@@ -989,7 +989,7 @@ private:
     juce::Rectangle<int> kindBadgeBounds_;
     juce::Rectangle<int> laneBadgeBounds_; // the section header's "N lanes" badge; empty when not shown
     bool automationExpanded_ = false;
-    int hiddenLaneCount_ = 0;
+    int hiddenLaneCount_ = 0, patchVoiceCount_ = 0;
     int shownLaneCount() const;
     // Carves the fold arrow, the kind badge and the section header's "N lanes" badge off `row`.
     void layoutFoldArrowAndBadges(juce::Rectangle<int>& row);

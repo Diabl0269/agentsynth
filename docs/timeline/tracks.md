@@ -64,8 +64,8 @@ shares -- [the colour dot](../mixer/panel.md#the-colour-dot)), a track-kind badg
 (double-click to edit), `M` / `S` / `R` toggles, on an audio track the [Monitor](#monitoring) speaker button right of
 `R` (every row keeps its slot, so M/S/R line up down the column), the binding chip and, for a track with a poly-capable voice chain, the
 [mono / poly voice toggle](#the-monopoly-switch). The Automation track is
-drawn differently, as the "Unassigned automation" section header
-([automation](automation.md#unassigned-automation)).
+drawn differently, as the "Patch" section header
+([automation](automation.md#the-patch-section)).
 
 `R` flips `Track::armed` in the document and nothing else — **arming is not recording**. The record
 button and `MidiRecorder::startRecording` live on the transport bar
@@ -291,7 +291,7 @@ threshold it is a plain click-to-select.
   with no drag auto-repeat). Each frame re-aims the lifted track row, lane header or modulator row at the resting pointer.
 - A slot is the track's whole span, its open automation lanes included, and the lane headers ride
   with their track's row while it is lifted (`TimelineAutomationLanes::placeHeadersFor`).
-- The "Unassigned automation" section is no slot: it can't be dragged, and no track can be dropped
+- The "Patch" section is no slot: it can't be dragged, and no track can be dropped
   below it (the doc enforces the same through `moveTrack`).
 - The clip lanes to the right are not animated: they follow the new order when the drop commits
   (`refreshFromDoc()`), and stay in the old order during the drag.
@@ -319,7 +319,7 @@ specifically to pin it.
 Each track has its own `Track::heightScale` (default 1, clamped to `[0.5, 4]`), saved with the project
 (`heightScale` in the track's JSON, left out at the default) and applied on top of the shared vertical
 zoom (a vertical zoom itself gives every track one height, see below): `TimelineClipLaneArea::getRowLayout()` makes it that track's row-height override, so the header,
-its clips, its lanes and the scroll all follow. A fixed override (the Unassigned section row) wins.
+its clips, its lanes and the scroll all follow. A fixed override (the Patch section row) wins.
 
 - **Drag:** an `EdgeResizeHandle` along the bottom 5 px of each header row (`UpDownResizeCursor`). The
   drag previews through `TimelineClipLaneArea::setTrackHeightPreview()` with no doc writes, and the
@@ -464,7 +464,7 @@ Three states, two of them amber (`theme.colors.warning`):
 
 An `Automation`-kind track shows **no chip at all** (`setVisible(false)`, decided in
 `refreshFromDoc()`): that track hosts lanes, and a node binding is meaningless for it (it is drawn as
-the one-row "Unassigned automation" section). `Midi` and `Audio` tracks are unaffected.
+the one-row "Patch" section). `Midi` and `Audio` tracks are unaffected.
 
 The chip always carries a tooltip explaining what it shows and, when amber, how to fix it. A bound
 name carries a `"#id"` suffix only in the re-bind menu, and only on an option whose display name
@@ -800,7 +800,7 @@ load. A duplicated track keeps it.
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every
-track (the Unassigned section header only while it holds lanes): pointing
+track (the Patch section header only while it holds lanes): pointing
 right while the track's lanes are folded, down while they are open under the track
 ([automation](automation.md#lane-rows)). It is a Tab stop; Return or Space toggles it, and its
 name and tooltip say what the next press does ("Show Bass automation" / "Hide Bass automation").

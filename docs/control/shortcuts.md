@@ -22,7 +22,7 @@ Not every action reaches the settings tab's rows the same way it reaches a keypr
 | Shortcut | Action |
 |----------|--------|
 | Cmd+, | Open Settings |
-| Cmd+N | New Patch (clear canvas) |
+| Cmd+N | New Patch (clear canvas). New from Template (`newFromTemplate`) and Save as Template (`saveProjectAsTemplate`) are unbound by default: File menu, Cmd+K, rebindable ([templates](../architecture/project-bundle.md#project-templates)) |
 | Cmd+S | Save Project — writes a project bundle (`.agsproj`, graph + timeline) and silently resaves to the remembered bundle on every subsequent press; prompts for a location only on the first save or when no bundle is open (see [`architecture/project-bundle.md`](../architecture/project-bundle.md#opening-and-saving-one-from-the-app)) |
 | Cmd+Shift+S | Save Project As — always prompts for a new `.agsproj` location |
 | Cmd+Shift+E | Export Audio — opens the Export Audio dialog (bounce the arrangement or the current loop range to WAV/AIFF/FLAC/MP3, see [`architecture/audio-engine.md`](../architecture/audio-engine.md#bounceexport)). Greyed out while a bounce is already running |

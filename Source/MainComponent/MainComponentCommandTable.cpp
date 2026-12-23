@@ -6,6 +6,7 @@
 #include "MainComponent.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentMidiImport.h"
+#include "MainComponentProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -905,6 +906,25 @@ const std::vector<MainComponent::CommandSpec>& MainComponent::commandTable() con
                                            MainComponentUndoHistory::toggle(m);
                                            return true;
                                        }});
+        // New from Template and Save as Template follow New Patch (standalone app only).
+        const auto newPatchRow =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::newPatch; });
+        t.insert(newPatchRow + 1,
+                 {CommandSpec{AppCommands::newFromTemplate, "New from Template...",
+                              "Start a new project from a template", "General", "newFromTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::openPicker(m, m.newButton, true);
+                                  return true;
+                              }},
+                  CommandSpec{AppCommands::saveProjectAsTemplate, "Save as Template...",
+                              "Save the open project as a template that new projects can start from", "General",
+                              "saveProjectAsTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::saveAsTemplate(m);
+                                  return true;
+                              }}});
         return t;
     }();
     return table;

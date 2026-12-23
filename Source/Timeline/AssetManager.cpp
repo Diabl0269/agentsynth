@@ -311,4 +311,44 @@ int AssetManager::carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBun
     return (int)oldRefs.size();
 }
 
+// The reverse of adoptRecordingsAssets: a document with no bundle of its own (a new project from a template) plays
+// the kept audio from Recordings/, and its first save adopts it like a take. The bundle's files stay; a ref whose file
+// is gone stays as it was. Returns how many distinct refs it handled.
+int AssetManager::carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bundleRoot,
+                                          const juce::File& recordingsRoot) {
+    const juce::String audioPrefix = juce::String(ProjectBundle::kAudioSubdirName) + "/";
+    std::vector<juce::String> oldRefs;
+    {
+        std::set<juce::String> seen;
+        const auto collect = [&](const Clip& clip) {
+            for (const auto* ref : {&clip.assetRef, clip.stretchOrigin ? &clip.stretchOrigin->assetRef : nullptr})
+                if (ref != nullptr && ref->startsWith(audioPrefix) && seen.insert(*ref).second)
+                    oldRefs.push_back(*ref);
+        };
+        for (const auto& track : doc.getTracks())
+            for (const auto& clip : track.clips)
+                collect(clip);
+        doc.forEachStoredVariationClip(collect);
+    }
+    const juce::String recordingsPrefix = AudioClipStreamer::kRecordingsRefPrefix;
+    std::map<juce::String, juce::String> rewrite;
+    for (const auto& oldRef : oldRefs) {
+        const auto sourceFile = bundleRoot.getChildFile(oldRef);
+        if (!sourceFile.existsAsFile())
+            continue;
+        juce::String error;
+        const auto name = importAudioFileToDirectory(sourceFile, recordingsRoot, &error);
+        if (name.isEmpty())
+            continue;
+        const auto newRef = recordingsPrefix + name;
+        rewrite[oldRef] = newRef;
+        const auto oldPeaks = bundleRoot.getChildFile(peaksRefForAudioRef(oldRef));
+        const auto newPeaks = recordingsRoot.getChildFile(name.upToLastOccurrenceOf(".", false, false) + ".agpk");
+        if (oldPeaks.existsAsFile() && !newPeaks.existsAsFile())
+            oldPeaks.copyFileTo(newPeaks);
+    }
+    applyAssetRewrite(doc, rewrite);
+    return (int)rewrite.size();
+}
+
 } // namespace synth

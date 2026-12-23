@@ -4,6 +4,7 @@
 // automation lane for one of its parameters, plus the graph queries the modulator tests assert with.
 // Header-only; not registered in Tests/CMakeLists.txt.
 
+#include "../../Layout/BottomDockActiveTabResetGuard.h"
 #include "../TimelinePanel/TimelinePanelTestFixture.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AutomationLanesTestFixture.h"
@@ -33,6 +34,9 @@ inline NodePtr addNodeWithUuid(MainComponent& mc, const juce::String& type) {
 // `type`'s `paramId` automated on a MIDI track, the timeline open with its lane row. Close the audio device so a render
 // in the test is the only thing processing the graph.
 struct Scene {
+    // Starts from a closed bottom panel: an earlier test in the same shard can leave it open in the shared settings,
+    // and the toggle below would then close it.
+    BottomDockActiveTabResetGuardMDT resetGuard;
     MainComponent mc{std::make_unique<MockProviderTL>()};
     synth::TrackId track;
     NodePtr target;

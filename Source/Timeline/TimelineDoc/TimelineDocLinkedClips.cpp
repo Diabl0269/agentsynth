@@ -64,7 +64,9 @@ void TimelineDoc::syncLinkedClips(const Clip& source) {
             clip.stepsPerBar = source.stepsPerBar;
             clip.drumStep = source.drumStep;
             clip.swing = source.swing;
+            clip.swingStep = source.swingStep;
             clip.humanise = source.humanise;
+            clip.humaniseStep = source.humaniseStep;
             clip.drumStyle = source.drumStyle;
             clip.drumRows = source.drumRows;
             clip.mutedPitches = source.mutedPitches;

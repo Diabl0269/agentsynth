@@ -467,7 +467,7 @@ slider drag is one undo step (the settings are part of the module's extra state)
   (the default), Notes (every semitone) or By key (the song key's notes). Snapped, the knob drags to notes, Up/Down
   step one note, and it reads "A3 220" (the note and the whole hertz, no unit, to fit the knob's value box). The choice is the card's view state (`"cardView"`), saved with the project
   (`CutoffNoteSnap.h`).
-- **Show Spectrum.** An icon toggle on the top-right corner of the response picture, left of Show Response (off by default, remembered; it fades with the picture), with the card's own name
+- **Show Spectrum.** An icon toggle in the row above the response picture, left of Show Response (off by default, remembered; it fades with the picture), with the card's own name
   and tooltip (`synth::ui::actiontext`, one text for both), draws the filter's live
   spectrum faintly behind the grid and the curve, on the curve's own log-frequency axis (level -80 to 0 dB over the
   full height). It is the reading the card's response view shows ([the card](#card)): the module's 4096-sample

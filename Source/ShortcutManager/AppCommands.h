@@ -189,7 +189,11 @@ enum CommandIDs {
     // Opens or folds the timeline's tempo lane; unbound by default.
     toggleTempoLane,
     // Import a Standard MIDI File as clips (File > Import MIDI...); unbound by default.
-    importMidi
+    importMidi,
+    // Asks for a name and "Keep clips", then saves the open project as a template for new projects.
+    saveProjectAsTemplate,
+    // Opens the searchable template list; a pick starts a new untitled project from that template.
+    newFromTemplate
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

@@ -18,6 +18,7 @@ constexpr int kMinNoteWidth = 40; // px of the module note kept when the chips w
 constexpr float kStripeAlpha = 0.45f;
 constexpr int kMarkerGap = 2; // between the marker and the name button, whose own padding makes the rest
 constexpr int kNameButtonHeight = 20;
+constexpr int kSharedMarkWidth = 14;
 constexpr float kModuleFontSize = 9.5f;
 
 struct LaneHeaderColours {
@@ -111,6 +112,16 @@ void AutomationLaneHeaderComponent::setSelectedPointValue(const std::optional<ju
     readout_.setSelectedText(text);
 }
 
+void AutomationLaneHeaderComponent::setSharedWith(const juce::String& trackNames) {
+    const auto spoken = trackNames.isEmpty() ? moduleName_ : moduleName_ + ". Shared with " + trackNames;
+    setDescription(spoken);
+    if (trackNames == sharedWith_)
+        return;
+    sharedWith_ = trackNames;
+    resized();
+    repaint();
+}
+
 void AutomationLaneHeaderComponent::resized() {
     auto bounds = getLocalBounds();
     bounds.removeFromLeft(kIndent + kStripeWidth + kPadding);
@@ -126,7 +137,9 @@ void AutomationLaneHeaderComponent::resized() {
     const int markerSize = juce::jmin(LaneMarkerIcon::kSize, top.getHeight()); // a short row keeps it inside
     marker_.setBounds(top.removeFromLeft(LaneMarkerIcon::kSize).withSizeKeepingCentre(markerSize, markerSize));
     top.removeFromLeft(kMarkerGap);
-    const auto button = top.withWidth(juce::jmin(nameButton_.getPreferredWidth(), top.getWidth()));
+    const int markRoom = sharedWith_.isEmpty() ? 0 : kSharedMarkWidth;
+    const auto button = top.withWidth(juce::jmin(nameButton_.getPreferredWidth(), top.getWidth() - markRoom));
+    sharedArea_ = markRoom > 0 ? top.withTrimmedLeft(button.getWidth()).withWidth(markRoom) : juce::Rectangle<int>();
     nameArea_ = button.withSizeKeepingCentre(button.getWidth(), juce::jmin(button.getHeight(), kNameButtonHeight));
     nameButton_.setBounds(nameArea_);
     noteArea_ = bottom.withTrimmedLeft(LaneMarkerIcon::kSize + kMarkerGap + LaneNameButton::kPadding)
@@ -150,6 +163,12 @@ void AutomationLaneHeaderComponent::paint(juce::Graphics& g) {
     g.setColour(colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(kModuleFontSize)));
     g.drawText(moduleName_, noteArea_, juce::Justification::centredLeft, true);
+
+    if (!sharedArea_.isEmpty()) { // two rings, overlapping: more than one track uses this module
+        const auto ring = sharedArea_.toFloat().withSizeKeepingCentre(8.0f, 8.0f);
+        g.drawEllipse(ring.translated(-2.5f, 0.0f), 1.2f);
+        g.drawEllipse(ring.translated(2.5f, 0.0f), 1.2f);
+    }
 }
 
 // The combo's own focus outline comes from the look-and-feel; the shared accent ring goes over it so

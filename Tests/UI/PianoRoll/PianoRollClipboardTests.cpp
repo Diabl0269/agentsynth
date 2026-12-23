@@ -18,6 +18,7 @@ TEST(PianoRollClipboardTest, PasteKeepsThePerHitDrumSettings) {
     ASSERT_TRUE(f.doc.setNoteChance(id, 40));
     ASSERT_TRUE(f.doc.setNoteRepeat(id, 3, true));
     ASSERT_TRUE(f.doc.setNoteNudge(id, -0.25));
+    ASSERT_TRUE(f.doc.setClipStepsPerBar(clipId, 32));
     ASSERT_TRUE(f.doc.setNoteCondition(id, 2, 4));
 
     f.roll.getSelectionForTest().setSelection({id});
@@ -34,6 +35,8 @@ TEST(PianoRollClipboardTest, PasteKeepsThePerHitDrumSettings) {
     EXPECT_DOUBLE_EQ(pasted.nudge, -0.25);
     EXPECT_EQ(pasted.condHit, 2);
     EXPECT_EQ(pasted.condOf, 4);
+    EXPECT_EQ(pasted.repeatStep.name(), "16") << "still measured on the grid it was written on";
+    EXPECT_EQ(pasted.nudgeStep.name(), "16");
 }
 
 TEST(PianoRollClipboardTest, CopyThenPasteAtThePlayheadInsideTheClip) {

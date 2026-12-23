@@ -30,6 +30,8 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::openPreset,
     AppCommands::openProject,
     AppCommands::newPatch,
+    AppCommands::newFromTemplate,
+    AppCommands::saveProjectAsTemplate,
     AppCommands::toggleKnowledge,
     AppCommands::undo,
     AppCommands::redo,

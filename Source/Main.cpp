@@ -411,8 +411,12 @@ private:
             if (auto* mc = dynamic_cast<MainComponent*>(getContentComponent())) {
                 auto& cm = mc->getCommandManager();
                 if (menuIndex == 0) {
+                    menu.addCommandItem(&cm, AppCommands::newPatch);
+                    menu.addCommandItem(&cm, AppCommands::newFromTemplate);
+                    menu.addSeparator();
                     menu.addCommandItem(&cm, AppCommands::savePreset);
                     menu.addCommandItem(&cm, AppCommands::saveProjectAs);
+                    menu.addCommandItem(&cm, AppCommands::saveProjectAsTemplate);
                     menu.addSeparator();
                     menu.addCommandItem(&cm, AppCommands::exportPatchOnly);
                     menu.addCommandItem(&cm, AppCommands::exportAudio);

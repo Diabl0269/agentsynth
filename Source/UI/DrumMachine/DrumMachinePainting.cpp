@@ -381,7 +381,8 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
     const auto found = cells_.find(cell.hitKey);
     const bool present = found != cells_.end();
     const bool noteMuted = present && found->second.muted;
-    const auto marks = present ? describeCellMarks(found->second, getRowSwing(cell.pitch), cell.step) : DrumCellMarks{};
+    const auto marks =
+        present ? describeCellMarks(found->second, swungCells(cell.pitch, cell.step, found->second)) : DrumCellMarks{};
     // An undo or redo that changed the velocity eases the fill's height and the tick's strength (Reduce Motion: a
     // fade).
     const auto drawn = drawnHit(cell.hitKey, velocity);

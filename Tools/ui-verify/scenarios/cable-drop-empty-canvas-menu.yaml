@@ -1,0 +1,58 @@
+# Releasing a new cable on empty canvas offers the likely next modules.
+#
+# What a user does:
+#   1. Starts a new project with an Envelope (ADSR).
+#   2. Drags a cable from its Env output and lets go on empty canvas: a list opens with VCA: CV, Filter: Cutoff...
+#   3. Picks VCA: CV with the arrow keys and Return: a VCA appears where the cable was dropped, already cabled.
+#   4. Presses Cmd+Z once: the VCA and its cable go. Cmd+Shift+Z brings both back.
+#   5. Drags another cable from the Env output to empty canvas and presses Esc: the list closes, nothing changes.
+# Check 1 (list-open) is the open list; check 2 (vca-landed-cabled) is the landed result.
+motion: true
+record: true
+save_project: cable-drop-empty-canvas-menu
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f, instant: "focus ring and caret appear on the library search field"}
+  - wait: {}
+  - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
+  - type: {text: envelope}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return, instant: "setup: the added card appears and the canvas re-centres on it"}
+  - wait: {}
+  - click: {id: Hide Panel}
+  - wait: {}
+  - drag: {from: "card:ADSR", fromX: 60, fromY: 12, to: window, toX: 500, toY: 180, steps: 20}   # room to the right of it
+  - wait: {}
+  - screenshot: {name: before}
+  - mouseDown: {id: "card:ADSR > jack:out:Env"}
+  - mouseMoveHeld: {id: window, x: 900, y: 320}
+  - mouseMoveHeld: {id: window, x: 940, y: 400}
+  - glide: {name: menu-open, frames: 10, do: {mouseUp: {id: window, x: 940, y: 400}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: list-open}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - glide: {name: pick, frames: 16, do: {key: {keys: return, instant: "the picked menu closes in one step; the card grows in"}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 888}   # off the canvas, so no tooltip covers the landed result
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: vca-landed-cabled}
+  - expect: {id: "card:VCA", showing: true, within_ms: 3000}
+  - glide: {name: undo, frames: 16, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - expect: {id: "card:VCA", exists: false, within_ms: 3000}
+  - glide: {name: redo, frames: 16, do: {key: {keys: cmd+shift+z}}}
+  - wait: {}
+  - expect: {id: "card:VCA", showing: true, within_ms: 3000}
+  - mouseDown: {id: "card:ADSR > jack:out:Env"}
+  - mouseMoveHeld: {id: window, x: 1300, y: 640}
+  - mouseUp: {id: window, x: 1300, y: 640}
+  - wait: {settleMs: 600}
+  - glide: {name: esc-dismiss, frames: 8, do: {key: {keys: escape}}}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: "card:", equals: 3}}
+  - expect: {id: "card:VCA", showing: true}
