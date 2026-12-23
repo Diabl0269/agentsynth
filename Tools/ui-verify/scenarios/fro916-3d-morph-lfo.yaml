@@ -5,33 +5,11 @@ record: true
 save_project: fro916 3d morph lfo
 steps:
   - look: {motion: full}
-  - click: {id: New empty project}
-  - wait: {}
-  - key: {keys: cmd+f}
-  - wait: {}
-  - key: {keys: cmd+a}
-  - type: {text: lfo}
-  - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {}
-  - expect: {count: {prefix: "card:LFO 1", equals: 1}, within_ms: 1500}
-  - wait: {settleMs: 1200}
-  - click: {id: "card:LFO 1 > Shape"}
-  - wait: {settleMs: 600}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
-  - wait: {settleMs: 600}
-  - key: {keys: cmd+-}
-  - key: {keys: cmd+-}
-  - wait: {}
-  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
   - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
   - expect: {id: "card:LFO 1 > 3D", showing: true, within_ms: 3000}
   - screenshot: {id: "card:LFO 1", name: flat}
   - glide: {name: 3d-on, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}
@@ -40,11 +18,20 @@ steps:
   - expect: {id: "card:LFO 1 > 3D", toggleState: true}
   - screenshot: {id: "card:LFO 1", name: deep}
   - mark: {check: 1, name: 3d-on}
+  # A selected dot: the slider shows and sets that dot's depth, so the dots differ in size and brightness.
+  - click: {id: "card:LFO 1 > morphDot1"}
+  - wait: {settleMs: 400}
+  - glide: {name: dot-depth, frames: 20, do: {drag: {from: "card:LFO 1 > morphStripZ", to: "card:LFO 1 > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 115}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:LFO 1", name: dot-depth}
+  - mark: {check: 2, name: dot-depth}
+  - click: {id: "card:LFO 1 > morphCursor"}
+  - wait: {settleMs: 400}
   # The Morph Z slider: drag it down, then back up, filmed; the dots answer by size and brightness.
   - glide: {name: depth-drag, frames: 24, do: {drag: {from: "card:LFO 1 > morphStripZ", to: "card:LFO 1 > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 110}}}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:LFO 1", name: depth-low}
-  - mark: {check: 2, name: depth-low}
+  - mark: {check: 3, name: depth-low}
   - glide: {name: undo-depth, frames: 14, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - glide: {name: 3d-off, frames: 16, do: {click: {id: "card:LFO 1 > 3D"}}}

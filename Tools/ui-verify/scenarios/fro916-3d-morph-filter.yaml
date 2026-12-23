@@ -42,11 +42,20 @@ steps:
   - expect: {id: "card:Filter > 3D", toggleState: true}
   - screenshot: {id: "card:Filter", name: deep}
   - mark: {check: 1, name: 3d-on}
+  # A selected dot: the slider shows and sets that dot's depth, so the dots differ in size and brightness.
+  - click: {id: "card:Filter > morphDot1"}
+  - wait: {settleMs: 400}
+  - glide: {name: dot-depth, frames: 20, do: {drag: {from: "card:Filter > morphStripZ", to: "card:Filter > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 115}}}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Filter", name: dot-depth}
+  - mark: {check: 2, name: dot-depth}
+  - click: {id: "card:Filter > morphCursor"}
+  - wait: {settleMs: 400}
   # The Morph Z slider: drag it down, then back up, filmed; the dots answer by size and brightness.
   - glide: {name: depth-drag, frames: 24, do: {drag: {from: "card:Filter > morphStripZ", to: "card:Filter > morphStripZ", fromX: 5, fromY: 40, toX: 5, toY: 110}}}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Filter", name: depth-low}
-  - mark: {check: 2, name: depth-low}
+  - mark: {check: 3, name: depth-low}
   - glide: {name: undo-depth, frames: 14, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - glide: {name: 3d-off, frames: 16, do: {click: {id: "card:Filter > 3D"}}}
