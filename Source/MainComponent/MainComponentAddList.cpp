@@ -4,6 +4,8 @@
 // (MainComponentCommandPalette::runAddListPick, which the command palette's "+" rows run too).
 #include "MainComponent.h"
 #include "MainComponentCommandPalette.h"
+#include "MainComponentProjectTemplates.h"
+#include "Project/ProjectTemplates.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include <memory>
@@ -13,6 +15,16 @@ namespace {
 // The strings a screen reader and the search field start with.
 constexpr const char* kAddListTitle = "Add";
 constexpr const char* kAddListSearch = "Search tracks, modules and presets";
+constexpr const char* kTemplatesTitle = "New from template";
+constexpr const char* kTemplatesSearch = "Search templates";
+
+juce::String describeTemplate(const synth::TemplateInfo& info) {
+    juce::String text = juce::String(info.trackCount) + (info.trackCount == 1 ? " track" : " tracks");
+    if (info.bpm > 0.0)
+        text << ", " << juce::String(juce::roundToInt(info.bpm)) << " BPM";
+    text << (info.hasClips ? ", with clips" : ", no clips");
+    return text;
+}
 } // namespace
 
 bool MainComponent::openAddList(juce::Component& anchor, bool fromKeyboard) {
@@ -55,4 +67,37 @@ void MainComponent::openAddList(synth::ui::AddListOrigin origin, juce::Component
     picker->setAccessibleNames(kAddListTitle, kAddListSearch);
     picker->setSearchPlaceholder(kAddListSearch);
     showAddTrackPicker(anchor, std::move(picker));
+}
+
+// New from Template: the same searchable popover as the Add list, one row per saved template (a greyed row says how to
+// make one when there are none). A pick asks about unsaved changes, then opens the template as a new project.
+void MainComponentProjectTemplates::openPicker(MainComponent& mc, juce::Component& anchor, bool fromKeyboard) {
+    if (!available(mc))
+        return;
+    auto templates = std::make_shared<juce::Array<synth::TemplateInfo>>(
+        synth::ProjectTemplates::list(synth::ProjectTemplates::getDefaultTemplatesDirectory()));
+    std::vector<synth::ui::TemplateRow> rows;
+    for (const auto& info : *templates)
+        rows.push_back({info.name, describeTemplate(info)});
+    juce::Component::SafePointer<MainComponent> safe(&mc);
+    juce::Component::SafePointer<juce::Component> safeAnchor(&anchor);
+    auto picked = std::make_shared<bool>(false);
+    auto handBackFocus = [safeAnchor, fromKeyboard] {
+        if (fromKeyboard && safeAnchor != nullptr)
+            safeAnchor->grabKeyboardFocus();
+    };
+    auto onPick = [safe, templates, picked](int id) {
+        *picked = true;
+        if (safe != nullptr && id >= 1 && id <= templates->size())
+            MainComponentProjectTemplates::newFromTemplate(*safe, (*templates)[id - 1].dir);
+    };
+    auto onClosed = [picked, handBackFocus] {
+        if (!*picked)
+            handBackFocus();
+    };
+    auto picker =
+        synth::ui::buildAddTrackPicker(synth::ui::buildTemplateItems(rows), std::move(onPick), std::move(onClosed));
+    picker->setAccessibleNames(kTemplatesTitle, kTemplatesSearch);
+    picker->setSearchPlaceholder(kTemplatesSearch);
+    synth::ui::showAddTrackPicker(anchor, std::move(picker));
 }

@@ -15,8 +15,12 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
+#include "MainComponentProjectTemplates.h"
+#include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
+#include "UI/Chrome/SaveTemplateDialog.h"
+#include "UI/Layout/PopupMotion.h"
 #include "UserSettings.h"
 
 namespace {
@@ -166,7 +170,12 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
 // The actual bundle load (graph + timeline from `<bundleDir>/project.json`), extracted out of
 // openFromFile's bundle branch so the autosave-recovery continuation below can also reach it on
 // the Discard arm without duplicating the load/reconcile/markDocumentClean sequence.
-bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
+//
+// `asTemplate` opens the bundle as a new, untitled project (New from Template): it is read from the template folder
+// but never becomes the open bundle, so a save asks where to go and autosave never writes into the template; it is not
+// a recent project, and the audio of kept clips is copied to the unsaved-project Recordings/ so it plays and the
+// first save adopts it.
+bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTemplate) {
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // "Open without it" covers this load only
     // On screen the open comes to life as it loads: the audio gate closes, samples and wavetables decode off the
@@ -217,6 +226,12 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
     // previously open document happened to have.
+    if (asTemplate) {
+        synth::ProjectTemplates::stageClipAudio(
+            timelineDoc, bundleDir, synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName));
+        currentBundleDir_ = juce::File();
+        refreshAssetRoots();
+    }
     audioEngine.setMixerPanLaw(loadedPanLaw);
     // Likewise the mixer's pinned / hidden channels: absent means every column scrolling and shown. The
     // mixer is rebuilt from this by reconcileTimelineAfterGraphChange() below.
@@ -246,10 +261,13 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();
-    recentProjects.addProject(bundleDir);
-    saveRecentProjects();
-    setCurrentPatchName(bundleDir.getFileNameWithoutExtension());
-    statusBar.showMessage("Loaded: " + bundleDir.getFileNameWithoutExtension());
+    if (!asTemplate) {
+        recentProjects.addProject(bundleDir);
+        saveRecentProjects();
+    }
+    setCurrentPatchName(asTemplate ? juce::String("Untitled") : bundleDir.getFileNameWithoutExtension());
+    statusBar.showMessage(asTemplate ? "New project from template: " + bundleDir.getFileNameWithoutExtension()
+                                     : "Loaded: " + bundleDir.getFileNameWithoutExtension());
     // Covers both the welcome screen's "Open an existing project" bundle path AND its
     // recent-project rows (both go through openFromFile -> here).
     hideWelcomeScreen();
@@ -639,4 +657,92 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
         });
         return;
     }
+}
+
+// ---- Project templates: Save as Template and New from Template (the list is in MainComponentAddList.cpp) ----
+// A save never touches the open document (no bundle path, no recent entry, no clean flag, no clip rewrite); the new
+// project is loaded through the same bundle load an Open uses, then cut loose from the template folder.
+
+bool MainComponentProjectTemplates::available(const MainComponent& mc) { return mc.ownedAudioEngine != nullptr; }
+
+synth::TemplateSaveResult MainComponentProjectTemplates::saveNow(MainComponent& mc, const juce::File& dir,
+                                                                 const juce::String& name, bool keepClips,
+                                                                 bool replace) {
+    const synth::ViewDoc canvasView = mc.graphEditor.getViewDoc();
+    const synth::KnowledgeProjectDoc knowledgeDoc = mc.aiChatComponent.getKnowledgeStore().projectDoc();
+    const synth::TemplateSource source{mc.audioEngine.getGraph(),
+                                       mc.timelineDoc,
+                                       mc.graphEditor.getPatchDocument(),
+                                       mc.graphEditor.getMacros(),
+                                       mc.midiRemoteDoc,
+                                       mc.audioEngine.getMixerPanLaw(),
+                                       &mc.bottomDock.getMixerPanel().getViewDoc(),
+                                       &mc.audioEngine.getTransport().getDocumentState(),
+                                       &canvasView,
+                                       &knowledgeDoc,
+                                       mc.currentBundleDir_,
+                                       synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName)};
+    return synth::ProjectTemplates::save(dir, name, keepClips, replace, source);
+}
+
+namespace {
+void reportSave(MainComponent& mc, const synth::TemplateSaveResult& result) {
+    if (result.ok())
+        mc.getStatusBar().showMessage("Saved template \"" + result.name + "\"");
+    else
+        mc.getStatusBar().showMessage("Template not saved - " + result.message);
+}
+
+// A taken name asks before it replaces; Cancel leaves the old template alone.
+void askReplace(juce::Component::SafePointer<MainComponent> safe, juce::String name, bool keepClips) {
+    auto* window = new juce::AlertWindow("Replace template?", "A template named \"" + name + "\" already exists.",
+                                         juce::AlertWindow::NoIcon);
+    window->addButton("Replace", 1, juce::KeyPress(juce::KeyPress::returnKey));
+    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    synth::ui::PopupMotion::attach(*window);
+    window->enterModalState(true, juce::ModalCallbackFunction::create([safe, window, name, keepClips](int result) {
+                                const std::unique_ptr<juce::AlertWindow> owned(window);
+                                if (result != 1 || safe == nullptr)
+                                    return;
+                                reportSave(*safe, MainComponentProjectTemplates::saveNow(
+                                                      *safe, synth::ProjectTemplates::getDefaultTemplatesDirectory(),
+                                                      name, keepClips, true));
+                            }),
+                            false);
+}
+} // namespace
+
+void MainComponentProjectTemplates::saveAsTemplate(MainComponent& mc) {
+    if (!available(mc))
+        return;
+    const auto current = mc.currentPatchName_;
+    const juce::String suggested =
+        (current.isEmpty() || current == "Untitled" || current == "Default") ? juce::String("My template") : current;
+    auto built = std::make_shared<synth::ui::SaveTemplateWindow>(synth::ui::buildSaveTemplateWindow(suggested));
+    juce::Component::SafePointer<MainComponent> safe(&mc);
+    synth::ui::PopupMotion::attach(*built->window);
+    built->window->enterModalState(true, juce::ModalCallbackFunction::create([safe, built](int result) {
+                                       const bool keepClips = built->wantsClips();
+                                       const auto typed = built->window->getTextEditorContents("name");
+                                       const std::unique_ptr<juce::AlertWindow> closing(std::move(built->window));
+                                       if (result != 1 || safe == nullptr)
+                                           return;
+                                       const auto dir = synth::ProjectTemplates::getDefaultTemplatesDirectory();
+                                       const auto saved = saveNow(*safe, dir, typed, keepClips, false);
+                                       if (saved.status == synth::TemplateSaveStatus::NameTaken)
+                                           askReplace(safe, saved.name, keepClips);
+                                       else
+                                           reportSave(*safe, saved);
+                                   }),
+                                   false);
+}
+
+void MainComponentProjectTemplates::newFromTemplate(MainComponent& mc, const juce::File& bundle) {
+    if (!available(mc))
+        return;
+    juce::Component::SafePointer<MainComponent> safe(&mc);
+    mc.guardUnsavedChanges("New from template", [safe, bundle] {
+        if (safe != nullptr)
+            safe->loadBundleFromFile(bundle, /*asTemplate=*/true);
+    });
 }
