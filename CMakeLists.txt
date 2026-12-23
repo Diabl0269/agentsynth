@@ -347,19 +347,6 @@ add_library(Core STATIC
     Source/Timeline/PeaksFile.h
     Source/Timeline/TakePlacement.cpp
     Source/Timeline/TakePlacement.h
-    Source/Timeline/TimelineDoc/TimelineDoc.h
-    Source/Timeline/TimelineDoc/TimelineDocAutomation.cpp
-    Source/Timeline/TimelineDoc/TimelineDocClips.cpp
-    Source/Timeline/TimelineDoc/TimelineDocCore.cpp
-    Source/Timeline/TimelineDoc/TimelineDocInternal.h
-    Source/Timeline/TimelineDoc/TimelineDocMarkers.cpp
-    Source/Timeline/TimelineDoc/TimelineDocLinkedClips.cpp
-    Source/Timeline/TimelineDoc/TimelineDocNotes.cpp
-    Source/Timeline/TimelineDoc/TimelineDocRanges.cpp
-    Source/Timeline/TimelineDoc/TimelineDocScaleSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocStretchOriginSerialization.cpp
-    Source/Timeline/TimelineDoc/TimelineDocTracks.cpp
     Source/Timeline/TimelineReconciler.cpp
     Source/Timeline/TimelineReconciler.h
     Source/Timeline/TimelineSnapshot.cpp
@@ -559,6 +546,7 @@ include(cmake/GraphQuerySources.cmake)
 include(cmake/ModCurveSources.cmake)
 include(cmake/ProjectLoadSources.cmake)
 include(cmake/PluginCrashRecoverySources.cmake)
+include(cmake/TimelineDocSources.cmake)
 include(cmake/TimelineOpsSources.cmake)
 include(cmake/MidiRecordingSources.cmake)
 include(cmake/AudioClipStreamingSources.cmake)

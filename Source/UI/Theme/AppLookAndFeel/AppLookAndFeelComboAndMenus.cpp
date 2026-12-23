@@ -136,6 +136,8 @@ int AppLookAndFeel::comboBoxWidthToFitItems(juce::ComboBox& box) {
     probe.setBounds(0, 0, kProbeWidth, 20);
     juce::ComboBox scratch;
     scratch.setBounds(0, 0, kProbeWidth, 20);
+    if (isCompactCombo(box))
+        scratch.getProperties().set(kCompactComboProperty, true);
     lf.positionComboBoxText(scratch, probe);
     const int insets = scratch.getWidth() - probe.getWidth() + probe.getBorderSize().getLeftAndRight();
     return textWidth + insets;

@@ -149,7 +149,8 @@ constexpr std::initializer_list<const char*> kClipKeys = {
     "id",          "name",   "linkGroup",    "startBeat",    "lengthBeats",        "muted",
     "assetRef",    "gainDb", "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",
     "stepsPerBar", "swing",  "humanise",     "drumStyle",    "drumRows",           "mutedPitches",
-    "soloPitches", "scale",  "scaleVisible", "noteRange",    "stretchOrigin",      "notes"};
+    "soloPitches", "scale",  "scaleVisible", "noteRange",    "stretchOrigin",      "notes",
+    "drumStep"};
 constexpr std::initializer_list<const char*> kNoteKeys = {"id",       "startBeat", "lengthBeats", "pitch",
                                                           "velocity", "channel",   "muted",       "chance",
                                                           "repeat",   "flam",      "nudge",       "condition"};

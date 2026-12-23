@@ -723,7 +723,9 @@ void pressFrom(juce::Component& start, const juce::KeyPress& key) {
     for (auto* at = &start; at != nullptr; at = at->getParentComponent())
         if (at->keyPressed(key))
             break;
-    synth::test::flushMessageQueue(); // the command and the loop button's click are both posted
+    // The key posts the command, and the command posts the loop button's click behind the first marker: one flush each.
+    synth::test::flushMessageQueue();
+    synth::test::flushMessageQueue();
 }
 
 // The first editable text field under `root` whose own and every ancestor's visibility is on (a headless window is not

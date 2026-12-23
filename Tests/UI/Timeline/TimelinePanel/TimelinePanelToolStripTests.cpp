@@ -9,6 +9,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "MainComponent/MainComponent.h"
+#include "Modules/Envelope/NoteLength.h"
 #include "ProjectBundle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelinePanelTestFixture.h"
@@ -417,6 +418,7 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     ASSERT_TRUE(f.doc.setNoteChance(note, 40));
     ASSERT_TRUE(f.doc.setNoteCondition(note, 2, 4));
     ASSERT_TRUE(f.doc.setClipHumanise(clip, 0.3));
+    ASSERT_TRUE(f.doc.setClipDrumStep(clip, {synth::NoteKind::triplet, 16}));
     ASSERT_TRUE(f.doc.setClipDrumStyle(clip, 5));
     ASSERT_TRUE(f.doc.setClipRowLength(clip, 42, 12));
     ASSERT_TRUE(f.doc.setClipRowSwing(clip, 42, 0.7));
@@ -430,6 +432,7 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     const auto* copy = f.doc.getClip(pasted[0]);
     ASSERT_NE(copy, nullptr);
     EXPECT_DOUBLE_EQ(copy->humanise, 0.3);
+    EXPECT_EQ(copy->drumStep.name(), "1/16T") << "the grid rides along a paste";
     EXPECT_EQ(copy->drumStyle, 5) << "the Ideas genre rides along a paste";
     ASSERT_EQ(copy->drumRows.size(), 1u);
     EXPECT_EQ(copy->drumRows[0].lengthSteps, 12);

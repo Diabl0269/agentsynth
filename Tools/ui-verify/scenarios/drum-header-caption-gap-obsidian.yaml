@@ -1,4 +1,4 @@
-# FRO1553: the drum clip header's captions ("Steps per bar", "Swing", "Humanise") keep a clear gap (6 px) before the field
+# FRO1553: the drum clip header's captions ("Grid", "Swing", "Humanise") keep a clear gap (6 px) before the field
 # they name, in the obsidian theme; nothing touches or overlaps.
 #
 # What a user does: opens a project with a Drum Kit clip, opens the clip's drum machine and looks at the header.
