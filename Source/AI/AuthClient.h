@@ -91,6 +91,7 @@ public:
         int requestsUsed = 0;
         juce::String usagePeriodStartIso;
         juce::String transportError;
+        int httpStatus = 0; // 0 when the request never completed
     };
 
     /** Result of GET/PUT /v1/prompt-learning (opt-in prompt collection for product
@@ -101,6 +102,7 @@ public:
         bool optedIn = false;
         juce::String optedInAt;
         juce::String transportError;
+        int httpStatus = 0; // 0 when the request never completed
     };
 
     /** One entry in GET /v1/conversations' `data.conversations` array, and the summary fields of

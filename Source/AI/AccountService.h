@@ -253,6 +253,15 @@ private:
     void runDeviceSignInFlow();
     void runSilentSignInFlow(const juce::String& storedRefreshToken);
     void runRevokeFlow(const juce::String& token);
+    // Sends `call(token)`; on a 401 refreshes once (single-flight) and sends it once more. Worker thread only.
+    template <typename Call>
+    auto retryingOn401(const juce::String& token, Call call) {
+        auto result = call(token);
+        if (result.httpStatus != 401)
+            return result;
+        const auto refreshed = refreshAccessToken(token);
+        return refreshed.outcome == RefreshOutcome::Refreshed ? call(refreshed.accessToken) : result;
+    }
     void runRefreshEntitlementFlow(const juce::String& accessTokenForRefresh);
     void runRefreshPromptLearningFlow(const juce::String& accessTokenForRefresh);
     void runSetPromptLearningFlow(const juce::String& accessTokenForRefresh, bool optedIn);
