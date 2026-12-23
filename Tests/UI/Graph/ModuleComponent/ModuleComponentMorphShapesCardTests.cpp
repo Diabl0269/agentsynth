@@ -1,9 +1,11 @@
 // ModuleComponentMorphShapesCard tests: the Filter card's Custom section -- what shows in each type, the morph map
 // and its sliders driven by real mouse events, the Show Morph Map pill and its remembered choice, where a cable for
 // Morph X / Y lands, the editor window opening, the response view and the fades through the shared animation path.
+#include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../Layout/PartsMoveSurface.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
+#include "../CardBody/CardCanvas.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "CardPopOutRoutes.h"
@@ -878,6 +880,34 @@ TEST_F(ModuleComponentTest, The3DPillWidensTheLfoCardByOneKnobColumn) {
     EXPECT_TRUE(rig.knobShown("Morph Z"));
     EXPECT_GT(rig.card->getWidth(), before.getWidth() + 30);
     EXPECT_LE(rig.card->getHeight(), before.getHeight());
+}
+
+// The extra knob column moves controls sideways: they are at their new places at once (no shrink and regrow of the
+// whole card's Custom controls), and a card beside this one is pushed clear of the wider card.
+TEST_F(ModuleComponentTest, The3DPillsWiderCardKeepsItsControlsUpAndMakesRoomBesideIt) {
+    cardbody_test::CardCanvas canvas;
+    auto filter = std::make_unique<FilterModule>();
+    filter->setCustomShapes(synth::CustomFilterShapes::defaultShapes());
+    *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(filter.get(), "filterType")) =
+        FilterModule::kCustomTypeIndex;
+    const auto id = canvas.add(std::move(filter), 100, 100);
+    canvas.editor.updateComponents();
+    auto* card = canvas.card(id);
+    ASSERT_NE(card, nullptr);
+    const int beside = card->getRight() + 40; // clear of the card now, inside the wider one
+    const auto neighbour = canvas.add(std::make_unique<LFOModule>(), beside, card->getY());
+    canvas.editor.updateComponents();
+    card = canvas.card(id);
+    ASSERT_FALSE(card->getBounds().intersects(canvas.card(neighbour)->getBounds()));
+
+    card->getCardBody()->setForceAnimateForTest(true);
+    card->getMorphCard()->get3DToggle().triggerClick();
+    synth::test::flushMessageQueue();
+    card = canvas.card(id);
+
+    EXPECT_FALSE(card->getCardBody()->isSwapMotionRunning());
+    EXPECT_GT(card->getRight(), beside) << "the card did grow into the neighbour's place";
+    EXPECT_FALSE(card->getBounds().intersects(canvas.card(neighbour)->getBounds()));
 }
 
 TEST_F(ModuleComponentTest, ALadderTypeIgnores3D) {

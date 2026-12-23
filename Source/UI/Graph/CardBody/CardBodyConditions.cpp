@@ -398,7 +398,7 @@ bool CardBody::pollMacros() {
     return changed;
 }
 
-// A swap or a dim keeps the card's height; a section appearing or going changes it, and then the card
+// A swap or a dim keeps the card's size; a section or a column appearing or going changes it, and then the card
 // goes through the same resize path as any other growth (make room, and give it back on a shrink).
 // A swap in place moves nothing else: the leaving controls are pictured before the card changes and shrink away,
 // then the arriving ones grow (CardBodySwapMotion.cpp); a card that changed height lands at once, unless it glides
@@ -435,11 +435,13 @@ void CardBody::refreshConditions() {
     for (int s : std::exchange(startingSections_, {}))
         sectionFades_[(size_t)s].get()->setShown(plan_.sections[(size_t)s].visible);
     const int height = host_->hostComponent().getHeight();
+    const int width = host_->hostComponent().getWidth(); // a lane that gains or loses a column
     // A Macros bank's new height glides and makes room itself; its knobs then swap like any control (below).
     const bool glided = !onlyLeaving && host_->updateLayoutGliding();
-    const bool resized = !glided && host_->hostComponent().getHeight() != height;
+    const bool resized =
+        !glided && (host_->hostComponent().getHeight() != height || host_->hostComponent().getWidth() != width);
     if (resized) {
-        finishSwapMotion(); // a card that changes height whole lands what was moving
+        finishSwapMotion(); // a card that changes size whole lands what was moving
         host_->moduleResized();
     }
     host_->hostComponent().repaint();
