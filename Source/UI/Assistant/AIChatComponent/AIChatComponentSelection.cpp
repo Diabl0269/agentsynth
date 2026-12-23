@@ -140,10 +140,13 @@ std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const
     for (const auto& part : shown_.parts) {
         const auto named = part.kind == selectionctx::Kind::cards ? part.full : selectionctx::chipText(part);
         if (part.kind == selectionctx::Kind::point) {
-            out.push_back({part.full, "Point " + juce::String(part.number) + ": " + part.full,
+            out.push_back({part.full,
+                           "Point " + juce::String(part.number) + ": " + part.full,
                            selectionctx::fullText(part) +
                                ". Goes with your next message; Backspace removes it. Hover to light it in the project",
-                           part.number});
+                           part.number,
+                           {},
+                           /*always=*/true});
             continue;
         }
         if (selectionctx::isAdded(part.kind)) {

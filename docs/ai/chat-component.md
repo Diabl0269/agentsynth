@@ -296,11 +296,13 @@ copies the quoted words.
 - **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
   chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
-  px) of words; past that the last ones are counted by one "+n". A chip that has to be cut shows its content, not its
+  px) of words; past that the last ones are counted by one "+n". A point chip (`ChatChipRow::Entry::always`) is never
+  counted there, since its number is drawn on the project: the line grows by as many rows as the points need (nine take
+  five rows in a 300 px panel) and another chip gives way first. A chip that has to be cut shows its content, not its
   type prefix: `ChatChipRow::Entry::shortText` ("Filter, Reverb" for "Selected: Filter, Reverb", from
   `selectionctx::chipShortText`; the card quote chip shows the card title for "Replying to <title>") replaces the whole
   words only when they do not fit, while the width a chip asks for is still measured on the whole words. The tooltip
-  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the second row in and out
+  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the rows past the first in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
   `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a
@@ -344,7 +346,7 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; s
 
 What is selected in the project shows as chips above the request field and goes with the next typed message, so what
 the assistant reads is visible. One chip per kind, flowing after the card quote and the word-reply chips over at most
-two rows (see [Chips](#reply-on-words)):
+two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 
 | Kind | Read from | Chip |
 |------|-----------|------|
@@ -485,6 +487,7 @@ travels as a `Point N:` line of the selection block, no request field, route or 
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
   ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
   point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
+  All nine chips stay on show, each with its x and Tab stop (see [Chips](#reply-on-words)).
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
   follows scroll and zoom on a 10 Hz timer that runs only while an outline exists and repaints only when an area changed;
   a control keeps the box it was pointed at) and a 20 px accent badge with its number on the top-right corner. An outline

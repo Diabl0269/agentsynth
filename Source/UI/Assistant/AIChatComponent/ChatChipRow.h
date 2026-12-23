@@ -19,7 +19,8 @@ namespace synth {
  * message. Each chip is a glyph and its words, with an x at the right end; Backspace or Delete on a chip or its x
  * removes it (ChipRemoveKeys). The group is the follow-up chip's style and the reply quote strip's height; it fades in
  * over 160 ms while its chips slide down 8 px (the fade alone under Reduce Motion). The chat flows every group's chips
- * together over at most two rows (ChatChipFlow) and tells each where its chips go (setLayout).
+ * together over at most two rows, more for the chips that always show (ChatChipFlow), and tells each where its chips go
+ * (setLayout).
  *
  * Once the row is on show nothing lands in one frame, and no chip passes over another: a chip that leaves (removed,
  * counted into "+n", or bound for the other row) fades out as a picture, then the chips that stay in their row glide,
@@ -30,7 +31,7 @@ class ChatChipRow : public juce::Component {
 public:
     static constexpr int kHeight = ReplyQuoteStrip::kHeight;
     static constexpr int kGap = ReplyQuoteStrip::kGap;
-    static constexpr int kChipGap = 4; // between chips, and between their two rows
+    static constexpr int kChipGap = 4; // between chips, and between their rows
     /** The least room a cut chip keeps for its words, and the chip that gives it (the insets hold glyph and x). */
     static constexpr int kMinLabelWidth = 72;
     static constexpr int kMinChipWidth = kMinLabelWidth + 2 * (kHeight - 4);
@@ -49,6 +50,7 @@ public:
         juce::String text, title, tooltip;
         int badge = 0;
         juce::String shortText;
+        bool always = false; // never counted into "+n"
     };
 
     explicit ChatChipRow(Look look);
@@ -72,6 +74,8 @@ public:
     int slotHeight() const;
     /** The width each chip needs to show its whole words. */
     std::vector<int> chipWidths() const;
+    /** Which chips always show (Entry::always). */
+    std::vector<bool> chipsAlwaysShown() const;
     /** What a new layout sets in motion. The rows share one line, so they all play the sum of their changes. */
     struct Change {
         bool leaves = false, moves = false, arrives = false;

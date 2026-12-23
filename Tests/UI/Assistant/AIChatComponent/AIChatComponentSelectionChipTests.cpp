@@ -841,32 +841,38 @@ TEST_F(AIChatComponentTest, ARetriedRequestKeepsThePointsItCarried) {
     EXPECT_TRUE(rig.chips().wrap("again").contains("Point 1: Filter"));
 }
 
-TEST_F(AIChatComponentTest, NinePointChipsStayInTwoRowsWithoutOverlapAndCountTheRest) {
+TEST_F(AIChatComponentTest, EveryPointChipShowsWithItsXAndTabStopHoweverNarrowThePanel) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     PointChipRig rig;
     for (int number = 1; number <= 9; ++number)
-        ASSERT_TRUE(rig.chips().addPoint(number, "Filter"));
+        ASSERT_TRUE(rig.chips().addPoint(number, "Amount on Oscillator " + juce::String(number)));
     auto& row = *rig.chips().chipRow;
-    ASSERT_EQ(row.count(), 9);
-    for (const int width : {280, 340, 520}) {
+    const auto check = [&](int width, int points) {
         rig.chat->setSize(width, 700);
         rig.chat->resized();
+        ASSERT_EQ(row.count(), points);
+        EXPECT_EQ(row.shownCount(), points) << width;
+        const auto stops = juce::KeyboardFocusTraverser().getAllComponents(&row);
         std::set<int> rows;
         std::vector<juce::Rectangle<int>> drawn;
-        for (int i = 0; i < row.count(); ++i) {
+        for (int i = 0; i < points; ++i) {
+            const auto where = juce::String(width) + " chip " + juce::String(i);
             auto& chip = row.chip(i);
-            if (!chip.isVisible() || chip.getBounds().isEmpty())
-                continue;
+            auto& x = row.removeButton(i);
             for (const auto& other : drawn)
-                EXPECT_FALSE(chip.getBounds().intersects(other)) << width << " chip " << i;
-            EXPECT_GE(chip.getX(), 0);
-            EXPECT_LE(row.removeButton(i).getRight(), row.getWidth()) << width << " chip " << i;
+                EXPECT_FALSE(chip.getBounds().intersects(other)) << where;
+            EXPECT_TRUE(row.getLocalBounds().contains(chip.getBounds())) << where;
+            EXPECT_EQ(row.getComponentAt(row.getLocalPoint(&x, x.getLocalBounds().getCentre())), &x) << where;
+            for (auto* stop : {(juce::Component*)&chip, (juce::Component*)&x})
+                EXPECT_NE(std::find(stops.begin(), stops.end(), stop), stops.end()) << where << ": no Tab stop";
             drawn.push_back(chip.getBounds());
             rows.insert(chip.getY());
         }
-        EXPECT_EQ((int)drawn.size(), row.shownCount()) << width;
-        EXPECT_LE(rows.size(), 2u) << width;
-        EXPECT_GT(row.shownCount(), 0) << width;
-        std::printf("[nine chips] width %d: %d shown, +%d\n", width, row.shownCount(), 9 - row.shownCount());
-    }
+        EXPECT_GE(rig.chat->getHeight() - row.getBottom(), 0) << width;
+        EXPECT_LE((int)rows.size(), (points + 1) / 2) << width << ": two chips to a row at the least";
+    };
+    for (const int width : {280, 300, 340, 520})
+        check(width, 9);
+    rig.chips().remove(4);
+    check(300, 8);
 }

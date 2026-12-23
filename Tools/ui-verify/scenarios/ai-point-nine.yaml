@@ -1,7 +1,8 @@
 # Nine boxes for one message (the Point limit is nine). With the canvas and the timeline in view the user picks
-# "Point at something" and clicks nine parts: each gets a numbered chip and outline. A tenth is refused with "Up to
-# nine per message". The answer names points 1, 4 and 9; each is a link, "4/4" and "bars 5-8" are not.
-# Check 4: nine points, the tenth refused, and the answer's links.
+# "Point at something" and clicks nine parts: each gets a numbered chip and outline, and every chip stays on show in the
+# 300 px panel. A tenth is refused with "Up to nine per message". The ninth chip's x takes point 9 away and clicking the
+# part again brings it back. The answer names points 1, 4 and 9; each is a link, "4/4" and "bars 5-8" are not.
+# Check 4: nine points, the tenth refused, and the answer's links. Check 5: every chip shows with its own x.
 #
 # `aiServer` stands in for the hosted service (no network). Click points are read from the window layout (1600 wide,
 # the AI panel from x 1300).
@@ -55,6 +56,15 @@ steps:
   - wait: {settleMs: 300}
   - mark: {check: 4, name: tenth-refused}
   - expect: {id: aiPoint, contains: {outlines: "9"}}
+  - click: {id: "Point 9: Track 1 > aiSelectionChipRemove"}
+  - expect: {id: aiPoint, contains: {outlines: "8"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: ninth-removed}
+  - click: {id: aiPointOverlay, x: 80, y: 898}
+  - expect: {id: aiPoint, contains: {outlines: "9"}, within_ms: 2000}
+  - expect: {id: "Point 9: Track 1", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: ninth-back}
   - key: {keys: escape}
   - expect: {id: aiPoint, contains: {active: "false"}, within_ms: 2000}
   - click: {id: "Message to the AI assistant"}
