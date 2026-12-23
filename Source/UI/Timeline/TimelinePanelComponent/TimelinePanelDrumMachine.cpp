@@ -105,9 +105,6 @@ void TimelinePanelComponent::placeRollViewSwitch() {
         pianoRoll_.setViewSwitchSlot(drum_->grid.viewSwitchBoundsFor(pianoRoll_.getClipId()));
 }
 
-// Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
-// is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
-// shows at a time, so they share the latched track.
 // What Play / Stop (Space, its command, a controller) does first: end a clip editor's loop instead of starting the
 // song. A loop still waiting for the song to stop is cancelled; the song was already told to stop.
 bool TimelinePanelComponent::stopClipLoopIfRunning() {
@@ -125,6 +122,9 @@ bool TimelinePanelComponent::stopClipLoopIfRunning() {
     return stopped;
 }
 
+// Play clip, for both clip editors: the editor asks, the app's host starts the loop on the clip's Track In. The track
+// is latched at the start because the clip may already be gone when the loop stops (a delete, an undo). Only one editor
+// shows at a time, so they share the latched track.
 void TimelinePanelComponent::wireClipPreview() {
     const auto wire = [this](ClipLoopHooks& editor, std::function<synth::ClipId()> openClip) {
         editor.onStartClipPreview = [this, openClip](double startBeat, double endBeat) {
