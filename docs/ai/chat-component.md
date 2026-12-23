@@ -90,6 +90,8 @@ the same card (the engine treats it as a plan with no ops).
 - the preview, one line per phase, measured with `computeWrappedTextHeight()` so it never clips;
 - the preview, header and repair notes are `SelectableChatText` (see "Selecting and copying message text"), so any
   part of the card's text can be drag-selected and copied; they are not Tab stops;
+- the repair notes name every adjusted item when there are up to three (`EditPlanCard::buildNotesLine`); above three,
+  the first two and a count, and **Show details** (a Tab stop) lists them all;
 - one action row, by the rule every AI card follows (below): **Show details** as a text link at the far left, **Save as
   preset** outlined, **Apply** filled with the accent in the right corner. Apply calls
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
@@ -276,7 +278,9 @@ right of its title, so the button never covers it.
 - **In the chat.** The user's bubble shows a dim first line "reply glyph + card title" above the typed words
   (`MessageData::replyTitle`); the answer, whatever it is, shows "On top of: <title>" with the title as a link
   (Tab stop, "Show the card this builds on"): hovering it lights the quoted card, pressing it scrolls the chat so the
-  card's head is 12 px under the top of the view (`CardReply::showCard`).
+  card's head is 12 px under the top of the view (`CardReply::showCard`). The chat glides there (240 ms; a scroll of
+  the user's own wins, and Reduce Motion or Off jumps) and the card stays lit for 2 s after it lands, pointer or
+  not. The accent edge fades in and out.
 - **History.** The Pro server stores what it was sent, so the replay (`replayMessagesFrom`) reads the block with
   `cardreply::parse` and turns it back into the quote line and the user's own words; a local save writes the block's
   header (title only) for the same reason. An answer replayed has no anchor, so it shows no "On top of" link.
