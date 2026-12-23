@@ -30,6 +30,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocRowHeightTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/DrumLaneModelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineSnapshotDrumTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/GrooveMathDivisionTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/PianoRoll/PianoRollGrooveFeelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineMidiSource/TimelineMidiSourceDrumHitTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineOpsDrumNoteTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineOpsSectionTests.cpp

@@ -39,6 +39,7 @@ void PianoRollComponent::paint(juce::Graphics& g) {
     // column and the header so everything is clipped by the same gutter.
     paintDrawPreview(g);
     paintCopyGhosts(g);
+    paintGrooveGhosts(g);
     paintSplitPreview(g);
     paintFocusedNoteRing(g);
     // Before the keys column and the header, so both clip the line the same way they clip a note
