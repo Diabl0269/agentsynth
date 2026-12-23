@@ -3,6 +3,10 @@
 target_sources(Core PRIVATE
     Source/Mixer/ChannelGainStaging/ChannelGainStaging.h
     Source/Mixer/ChannelGainStaging/ChannelGainStaging.cpp
+    Source/Mixer/ChannelGainStaging/ChannelStagingRun.h
+    Source/Mixer/ChannelGainStaging/ChannelStagingRun.cpp
+    Source/Mixer/ChannelGainStaging/ChannelStagingController.h
+    Source/Mixer/ChannelGainStaging/ChannelStagingController.cpp
     Source/Timeline/ClipResample.h
     Source/Timeline/InstrumentTrackOpReader.cpp
     Source/Timeline/InstrumentTrackOpReader.h

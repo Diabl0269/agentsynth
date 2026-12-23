@@ -366,16 +366,10 @@ TEST(ChannelGainStagingRender, ARenderedWindowReadsEachChannelsPeakAndTheTrimPut
     engine.shutdown();
 }
 
-// The app path: an edit plan with a track too hot for its own channel, applied through the real host, and the one
-// undo step it comes in.
-TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfTheSameUndoStep) {
-    MainComponent mc(std::make_unique<MockProviderCFT>());
-    mc.setSize(1600, 900);
-    mc.getAudioEngine().suspendDeviceCallback();
-    auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiService();
-
-    const juce::var envelope = juce::JSON::parse(R"({"timelineOps": [
+namespace {
+// One new track, far over full scale on its own channel.
+juce::var hotLeadPlan() {
+    return juce::JSON::parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Lead", "instrument": "Oscillator", "poly": true,
          "instrumentParams": {"waveform": "Saw", "level": 1.0, "unison": 7, "detune": 0.5},
          "inserts": [{"type": "Filter", "params": {"cutoff": 20000, "outputLevel": 12}}]},
@@ -396,6 +390,19 @@ TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfThe
             {"startBeat": 0, "lengthBeats": 2, "pitch": 75, "velocity": 127},
             {"startBeat": 0, "lengthBeats": 2, "pitch": 78, "velocity": 127},
             {"startBeat": 0, "lengthBeats": 2, "pitch": 81, "velocity": 127}]}]}]})");
+}
+} // namespace
+
+// The app path: an edit plan with a track too hot for its own channel, applied through the real host, and the one
+// undo step it comes in.
+TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfTheSameUndoStep) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& graph = mc.getAudioEngine().getGraph();
+    auto& aiService = mc.getAiService();
+
+    const auto envelope = hotLeadPlan();
     const auto before = gs::channelStripIds(graph);
     const auto applied = aiService.applyTimelineOps(envelope);
     ASSERT_TRUE(applied.ok) << applied.message;
@@ -406,6 +413,8 @@ TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfThe
             added.insert(id);
     ASSERT_EQ(added.size(), 1u);
     const auto strip = *added.begin();
+    EXPECT_NEAR(gainOf(graph, strip), 0.0, 0.01) << "the apply returns before anything is measured";
+    mc.getTimelineOpsHostForTest().finishGainStaging();
 
     const auto peaks = gs::measureChannelPeaks(mc.getAudioEngine(), gs::planWindows(mc.getTimelineDoc()));
     EXPECT_LE(peakOf(peaks, strip), gs::kTargetPeakDb + 0.3) << "the new channel is at or under the target";
@@ -417,4 +426,63 @@ TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfThe
     mc.getUndoManager().redo();
     ASSERT_EQ(gs::channelStripIds(graph).size(), before.size() + 1);
     EXPECT_LT(gainOf(graph, strip), 0.0) << "redo brings the build back with its fader";
+}
+
+// The user keeps working while the levels are measured: their knob stays where they put it, and undoing that knob
+// later does not bring the hot fader back.
+TEST_F(ChannelFlowTest, AKnobMovedWhileTheLevelsAreMeasuredSurvivesAndItsUndoKeepsTheTrim) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& graph = mc.getAudioEngine().getGraph();
+    const auto before = gs::channelStripIds(graph);
+    ASSERT_TRUE(mc.getAiService().applyTimelineOps(hotLeadPlan()).ok);
+    NodeID strip;
+    for (const auto id : gs::channelStripIds(graph))
+        if (before.count(id) == 0)
+            strip = id;
+    juce::AudioProcessorParameter* cutoff = nullptr;
+    for (auto* node : graph.getNodes())
+        if (node->getProcessor()->getName().startsWith("Filter"))
+            for (auto* param : node->getProcessor()->getParameters())
+                if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param);
+                    withId != nullptr && withId->paramID == "cutoff")
+                    cutoff = param;
+    ASSERT_NE(cutoff, nullptr);
+
+    mc.getUndoManager().captureBeforeState(graph);
+    cutoff->setValueNotifyingHost(0.5f);
+    mc.getUndoManager().pushSnapshotFromCapture(graph);
+    mc.getTimelineOpsHostForTest().finishGainStaging();
+
+    EXPECT_NEAR(cutoff->getValue(), 0.5f, 1.0e-4f);
+    const double trimmed = gainOf(graph, strip);
+    EXPECT_LT(trimmed, 0.0);
+    mc.getUndoManager().undo(); // the knob
+    EXPECT_DOUBLE_EQ(gainOf(graph, strip), trimmed);
+    mc.getUndoManager().redo();
+    EXPECT_DOUBLE_EQ(gainOf(graph, strip), trimmed);
+    mc.getUndoManager().undo();
+    mc.getUndoManager().undo(); // the build
+    EXPECT_EQ(gs::channelStripIds(graph).size(), before.size());
+}
+
+// Undone before the measurement lands: nothing is written now, and redo brings the build back already trimmed.
+TEST_F(ChannelFlowTest, ABuildUndoneWhileTheLevelsAreMeasuredComesBackTrimmedOnRedo) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& graph = mc.getAudioEngine().getGraph();
+    const auto before = gs::channelStripIds(graph);
+    ASSERT_TRUE(mc.getAiService().applyTimelineOps(hotLeadPlan()).ok);
+    NodeID strip;
+    for (const auto id : gs::channelStripIds(graph))
+        if (before.count(id) == 0)
+            strip = id;
+
+    mc.getUndoManager().undo();
+    mc.getTimelineOpsHostForTest().finishGainStaging();
+    EXPECT_EQ(gs::channelStripIds(graph).size(), before.size());
+    mc.getUndoManager().redo();
+    EXPECT_LT(gainOf(graph, strip), 0.0);
 }

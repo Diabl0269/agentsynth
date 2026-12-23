@@ -9,7 +9,7 @@
 85 Source/AI/AIStateMapper/AIStateMapper.h
 30 Source/AI/PatchDiff.h
 9 Source/AI/RemoteProvider.h
-69 Source/AppUndoManager.h
+66 Source/AppUndoManager.h
 39 Source/AudioEngine/AudioEngine.h
 21 Source/MacroSet.h
 82 Source/Mixer/ChannelFlows/ChannelFlows.h
@@ -29,7 +29,7 @@
 24 Source/Timeline/MidiClipFile.h
 2 Source/Timeline/MidiRecorder.h
 22 Source/Timeline/PeaksFile.h
-6 Source/Timeline/TimelineOps.h
+5 Source/Timeline/TimelineOps.h
 47 Source/Timeline/TimelineValidator.h
 26 Source/Transport/BounceExporter.h
 27 Source/Transport/OfflineTransportDriver.h
