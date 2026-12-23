@@ -10,14 +10,17 @@
 #include "MixerNativeHost.h"
 #include "MixerZonesTestRig.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerHeader/MixerColourDot.h"
 #include "UI/Mixer/MixerInsertList/MixerInsertList.h"
+#include "UI/Mixer/MixerMasterColumn.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerSendList.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -111,7 +114,7 @@ struct MoveRig {
     synth::ui::MixerInsertList& inserts() { return column().getInsertList(); }
     synth::ui::MixerSendList& sends() { return column().getSendList(); }
     juce::Point<int> insertPoint(int row) { return inserts().getRowBounds(row).withTrimmedRight(56).getCentre(); }
-    // The default chain comes with bypassed modules, whose lit icon stays at rest.
+    // The default chain comes with bypassed modules; a test about an active row turns them on.
     void unbypassAll() {
         for (int row = 0; row < inserts().getRowCount(); ++row)
             if (auto* bypass = inserts().getBypassButtonForTest(row); bypass != nullptr && bypass->getToggleState()) {
@@ -165,6 +168,24 @@ bool colourDotHasKeys() {
 #define SKIP_WITHOUT_WINDOWS()                                                                                         \
     if (synth::test::mixer::nativeWindowsUnavailable())                                                                \
     GTEST_SKIP() << "no native windows here"
+
+/** No insert or send row of any column has its icons out, bar the row under the pointer. */
+void expectNoRowRevealed(synth::ui::MixerPanelComponent& panel) {
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    const auto check = [](auto& list, const juce::String& where) {
+        const auto pointer = synth::ui::pointerIn(list);
+        for (int row = 0; row < list.getRowCount(); ++row)
+            if (!(list.reallyContains(pointer, true) && list.getRowBounds(row).contains(pointer))) {
+                EXPECT_EQ(list.getRowRevealForTest(row), 0.0f) << where << " row " << row;
+            }
+    };
+    for (int i = 0; auto* column = panel.getStripColumnForTest(i); ++i) {
+        check(column->getInsertList(), "strip " + juce::String(i) + " insert");
+        check(column->getSendList(), "strip " + juce::String(i) + " send");
+    }
+    if (auto* master = panel.getMasterColumnForTest())
+        check(master->getInsertList(), "master insert");
+}
 
 } // namespace
 
@@ -656,6 +677,7 @@ TEST(MixerRowPressTest, AddingAnInsertAfterARemoveNeverPutsTheKeysOnTheColourDot
     MoveRig rig;
     NativeHost host(rig.panel());
     MenuCapture menu;
+    synth::test::flushMessageQueue();
 
     for (int guard = 0; guard < 16 && rig.inserts().getRowCount() > 1; ++guard) {
         click(rig.inserts(), rig.insertPoint(0), kRight);
@@ -669,9 +691,24 @@ TEST(MixerRowPressTest, AddingAnInsertAfterARemoveNeverPutsTheKeysOnTheColourDot
     juce::CallOutBox* picker = openCallOut();
     ASSERT_NE(picker, nullptr) << "+ Insert opens the picker";
     const juce::Component::SafePointer<juce::CallOutBox> open(picker);
-    picker->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+    // The keys are in the picker's search field, so Escape goes there first, not to the box.
+    std::function<juce::TextEditor*(juce::Component&)> searchIn = [&](juce::Component& root) -> juce::TextEditor* {
+        if (auto* editor = dynamic_cast<juce::TextEditor*>(&root))
+            return editor;
+        for (auto* child : root.getChildren())
+            if (auto* found = searchIn(*child))
+                return found;
+        return nullptr;
+    };
+    auto* search = searchIn(*picker);
+    ASSERT_NE(search, nullptr);
+    search->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
     synth::test::waitUntil([&] { return open == nullptr; });
     EXPECT_FALSE(colourDotHasKeys()) << "Escape gives the keys back to the strip, not the dot";
+    synth::test::waitUntil([&] { return rig.panel().hasKeyboardFocus(false); });
+    EXPECT_TRUE(rig.panel().hasKeyboardFocus(false)) << "the mixer panel holds them";
+    synth::test::flushMessageQueue();
+    expectNoRowRevealed(rig.panel());
 }
 
 TEST(MixerRowPressTest, RemovingARowByItsMenuShrinksItsCardAway) {
@@ -707,6 +744,22 @@ void expectSideBySide(const std::vector<juce::Component*>& leftToRight) {
 }
 
 } // namespace
+
+TEST(MixerRowIconsTest, APointerLeavingOntoSomethingLyingOverTheListPutsTheIconsAway) {
+    SKIP_WITHOUT_WINDOWS();
+    MoveRig rig;
+    NativeHost host(rig.panel());
+    auto& list = rig.inserts();
+    movePointer(list, rig.insertPoint(0));
+    ASSERT_EQ(list.getRowRevealForTest(0), 1.0f);
+
+    // A tooltip or pop-up over the list: the pointer goes onto it while still inside the list's own bounds.
+    juce::Component cover;
+    rig.panel().addAndMakeVisible(cover);
+    cover.setBounds(rig.panel().getLocalArea(&list, list.getRowBounds(0).withTrimmedLeft(list.getWidth() / 2)));
+    movePointer(cover, cover.getLocalBounds().getCentre());
+    EXPECT_EQ(list.getRowRevealForTest(0), 0.0f);
+}
 
 TEST(MixerRowIconsTest, AtRestAnInsertRowShowsNoIconsAndItsNameHasTheWholeRow) {
     MoveRig rig;
@@ -767,15 +820,25 @@ TEST(MixerRowIconsTest, ClickingTheCrossRemovesTheRowAndARightClickOnItOpensTheM
     EXPECT_EQ(rig.inserts().getRowCount(), rows - 1);
 }
 
-TEST(MixerRowIconsTest, ABypassedInsertKeepsItsBypassIconAtRest) {
+TEST(MixerRowIconsTest, ABypassedInsertHidesItsBypassIconAtRest) {
     MoveRig rig;
     rig.unbypassAll();
     rig.inserts().toggleBypassForRow(0);
     rig.panel().rebuild();
     auto& list = rig.inserts();
-    EXPECT_EQ(list.getBypassButtonForTest(0)->getAlpha(), 1.0f);
-    EXPECT_EQ(list.getRemoveButtonForTest(0)->getAlpha(), 0.0f);
-    EXPECT_LT(list.getRowNameRightForTest(0), list.getWidth()) << "the name stops short of the lit icon";
+    EXPECT_EQ(list.getBypassButtonForTest(0)->getAlpha(), 0.0f) << "the dimmed name says it is bypassed";
+    EXPECT_EQ(list.getRowNameRightForTest(0), list.getWidth());
+}
+
+TEST(MixerRowIconsTest, ABypassedSendHidesItsBypassIconAtRest) {
+    MoveRig rig;
+    auto& sends = rig.sends();
+    const int restName = sends.getRowNameRightForTest(0);
+    sends.toggleBypassForRow(0);
+    rig.panel().rebuild();
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_EQ(rig.sends().getBypassButtonForTest(0)->getAlpha(), 0.0f) << "the dimmed row says it is bypassed";
+    EXPECT_EQ(rig.sends().getRowNameRightForTest(0), restName);
 }
 
 TEST(MixerRowIconsTest, TheKeyboardRowRingShowsThatRowsIcons) {
@@ -846,6 +909,20 @@ TEST(MixerRowIconsTest, ASendRowHidesItsSwitchesAtRestAndTheCrossRemovesTheSend)
         return rig.sends().getRowCountForTest() == rows - 1;
     });
     EXPECT_EQ(rig.sends().getRowCountForTest(), rows - 1);
+}
+
+// A removal the graph refuses (nothing to splice against) must not leave the card's exit behind.
+TEST(MixerRowIconsTest, ARefusedRemovalLeavesNoCardExit) {
+    SKIP_WITHOUT_WINDOWS();
+    MoveRig rig;
+    NativeHost host(rig.panel());
+    rig.panel().revealModuleOnCanvas(rig.insertUuid(0));
+    auto& editor = rig.mc.getGraphEditor();
+    auto& glide = editor.getCardGlideForTest();
+    glide.setForceAnimateForTest(true);
+    const auto id = editor.getMacroController().resolveMemberNodeId(rig.insertUuid(0));
+    synth::ui::removeWithCardExit(editor, {id}, [] {});
+    EXPECT_EQ(glide.exitGhostCount(), 0);
 }
 
 // Regression test for FRO3087: every way a user removes a module pictures its card leaving.

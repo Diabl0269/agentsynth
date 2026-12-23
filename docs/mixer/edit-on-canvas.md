@@ -49,8 +49,10 @@ fade in over 160 ms and out over 110 ms, and the name's cut-off moves with the f
 its icons out. A hidden icon is still a Tab stop (focusing it brings the row's icons out) and keeps its name and
 tooltip.
 
-An icon that is the only sign of a state stays at rest: a lit bypass, a lit M, "Pre", and a pan knob that is off
-centre. A send's level knob always shows. The name stops short of the leftmost icon that stays.
+At rest an insert row shows its name only: a bypassed one is told by its dimmed name, so its lit bypass icon hides
+with the rest. A send row at rest can show its level knob (always, the level's only sign), a lit M, "Pre", and a
+pan knob that is off centre, each the only sign of its state. A bypassed send dims its name and controls, so its
+bypass icon hides too. The name stops short of the leftmost control that stays.
 
 The delete cross (`IconButton`, `Glyph::Close`, red under the pointer) removes the insert or send in one undo step;
 its tooltip names Backspace. A right click on it opens the row's menu instead. Rows that cannot be removed (a split,

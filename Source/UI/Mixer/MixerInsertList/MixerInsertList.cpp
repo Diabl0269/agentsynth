@@ -376,10 +376,7 @@ int MixerInsertList::rowNameTrim(int rowIndex) const {
     const auto* entry = entryForRow(rowIndex);
     if (entry == nullptr)
         return 0;
-    const int all = rowButtonsWidth(*entry);
-    const auto* bypass = rowIndex < (int)bypassButtons_.size() ? bypassButtons_[(size_t)rowIndex].get() : nullptr;
-    const int rest = bypass != nullptr && bypass->getToggleState() ? all : 0; // a lit bypass stays where it is
-    return juce::roundToInt(juce::jmap(reveal_->amount(rowIndex), (float)rest, (float)all));
+    return juce::roundToInt(reveal_->amount(rowIndex) * (float)rowButtonsWidth(*entry));
 }
 
 int MixerInsertList::getRowNameRightForTest(int rowIndex) const { return getWidth() - rowNameTrim(rowIndex); }
@@ -838,9 +835,7 @@ void MixerInsertList::placeRows() {
             if (i == lifted)
                 button->toFront(false);
         };
-        auto* bypass = bypassButtons_[(size_t)i].get();
-        // A lit bypass is a state the icon shows, so it never fades out.
-        place(bypass, bypassColumn.reduced(1), bypass != nullptr && bypass->getToggleState() ? 1.0f : shown);
+        place(bypassButtons_[(size_t)i].get(), bypassColumn.reduced(1), shown);
         place(showButtons_[(size_t)i].get(), showColumn.reduced(0, 1), shown);
         place(removeButtons_[(size_t)i].get(), removeColumn.reduced(1), shown);
     }

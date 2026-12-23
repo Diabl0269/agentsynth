@@ -702,7 +702,7 @@ void MixerSendList::applyBypassLook(int rowIndex) {
     const float controlAlpha =
         gliding ? rowAlpha * (1.0f - dim * (1.0f - synth::theme::AppLookAndFeel::kDisabledControlAlpha)) : rowAlpha;
     if (row.bypassButton != nullptr)
-        row.bypassButton->setAlpha(entry.bypassed ? rowAlpha : rowAlpha * reveal_->amount(rowIndex));
+        row.bypassButton->setAlpha(rowAlpha * reveal_->amount(rowIndex)); // the dimmed row says bypassed
     for (juce::Component* control :
          {static_cast<juce::Component*>(row.muteButton.get()), static_cast<juce::Component*>(row.knob.get()),
           static_cast<juce::Component*>(row.panKnob.get())}) {

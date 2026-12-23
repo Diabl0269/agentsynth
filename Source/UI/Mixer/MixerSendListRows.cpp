@@ -146,11 +146,7 @@ int MixerSendList::rowNameTrim(int rowIndex) const {
     const int bypass = pan + kBypassWidth;
     const int mute = bypass + kMuteWidth;
     const int all = mute + kToggleWidth;
-    const int rest = entry.preFader             ? all
-                     : entry.muted              ? mute
-                     : entry.bypassed           ? bypass
-                     : isPanOffCentre(rowIndex) ? pan
-                                                : level;
+    const int rest = entry.preFader ? all : entry.muted ? mute : isPanOffCentre(rowIndex) ? pan : level;
     return juce::roundToInt(juce::jmap(reveal_->amount(rowIndex), (float)rest, (float)all));
 }
 
