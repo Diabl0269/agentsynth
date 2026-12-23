@@ -352,6 +352,7 @@ AuthClient::EntitlementResult AuthClient::fetchEntitlement(const juce::String& a
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: /v1/entitlement failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
@@ -397,6 +398,7 @@ AuthClient::fetchPromptLearningPreference(const juce::String& accessToken, const
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: /v1/prompt-learning failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
@@ -435,6 +437,7 @@ AuthClient::setPromptLearningPreference(const juce::String& accessToken, bool op
         return result;
     }
 
+    result.httpStatus = http.httpStatus;
     if (http.httpStatus != 200) {
         result.transportError = "Error: PUT /v1/prompt-learning failed (HTTP " + juce::String(http.httpStatus) + ").";
         return result;
