@@ -754,14 +754,6 @@ int CardBodyPlan::findParam(const juce::String& paramId, const juce::String& fac
     return -1;
 }
 
-// The Macros knob named `paramId` ("macro3" is 3), or -1.
-int macroIndexOf(const juce::String& paramId) {
-    if (!paramId.startsWith("macro") || !paramId.substring(5).containsOnly("0123456789") || paramId.length() <= 5)
-        return -1;
-    const int number = paramId.substring(5).getIntValue();
-    return number >= 1 && number <= MacroControlModule::kMaxMacros ? number - 1 : -1;
-}
-
 int xyPadHeight(const CardBodyItem& item) {
     const bool macro = (item.param != nullptr && macroIndexOf(item.param->paramID) >= 0) ||
                        (item.partner != nullptr && macroIndexOf(item.partner->paramID) >= 0);

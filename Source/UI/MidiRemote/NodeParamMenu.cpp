@@ -5,7 +5,7 @@
 #include "AudioEngine/ModuleTitle.h"
 #include "Modules/MacroControlModule.h"
 #include "UI/Assistant/AskSynthyMenu.h"
-#include "UI/Graph/CardBody/CardBodyPlan.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
