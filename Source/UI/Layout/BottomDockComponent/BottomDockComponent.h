@@ -94,6 +94,8 @@ public:
     /** Fires after the canvas body appears or disappears (a tab switch or a main-view change), once the
      *  dock has laid out, so MainComponent can place the canvas. */
     std::function<void()> onCanvasBodyChanged;
+    /** A docked-mixer M or S click (module state, no doc change), so the timeline redraws what it dims. */
+    std::function<void()> onMixerMuteSoloChanged;
 
     /** The view in the main area now: Canvas unless setMainView() moved another one up, and Canvas again while
      *  that view cannot be there (see getStoredMainView()). */

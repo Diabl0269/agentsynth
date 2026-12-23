@@ -34,6 +34,9 @@ steps:
   - glide: {name: fold, frames: 12, do: {click: {id: outputsFoldLine}}}
   - wait: {}
   - mark: {check: 3, name: folded-cable-from-more-line}
+  # Off the Redo button the check above clicked, so its tooltip is gone before the next step is watched.
+  - hover: {id: window, x: 1, y: 1}
+  - wait: {settleMs: 400}
   - click: {id: outputsButton}
   - wait: {}
   - glide: {name: switch-off, frames: 20, do: {click: {id: "outputsShow:Output #2"}}}   # the output and its cable animating away

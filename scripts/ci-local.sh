@@ -408,6 +408,10 @@ if ! fast_skip "the trial merge"; then
     rm -rf "$trial_dir" "$trial_dir.objects"
 fi
 
+# FetchContent patches only a fresh JUCE clone, so a long-lived build dir (the nightly scenario run's) keeps an older
+# revision of a patch that later changed (FRO3042: the nightly died at juce-patch.test.sh). Bring it up to date first.
+bash scripts/refresh-juce-patches.sh "$BUILD_DIR/_deps/juce-src" || fail "could not bring $BUILD_DIR/_deps/juce-src up to date with cmake/patches (see above); delete $BUILD_DIR/_deps/juce-src to fetch it again."
+
 # --- 7. Every scripts/tests/*.test.sh ----------------------------------------------------------
 step "scripts/tests/*.test.sh"
 shopt -s nullglob
@@ -605,7 +609,18 @@ step "Dev-sign app bundle (stable TCC identity)"
 # would trip `set -e` and abort the whole script here instead of just leaving APP_PATH empty.
 APP_PATH="$( (find "$BUILD_DIR" -name "Agent Synth.app" -type d 2>/dev/null || true) | head -n 1)"
 if [ "$FAST" = true ]; then
-    echo "ci-local: --fast builds no app bundle, skipping dev-sign."
+    # --fast builds no app bundle, but its configure may have copied CMake's generated Info.plist over an existing
+    # bundle's, dropping BuildCommit and breaking the signature (the app is then killed at launch): put the key back
+    # and re-sign. A bundle that still has its key is left alone.
+    if [ "$(uname)" = "Darwin" ] && [ -n "$APP_PATH" ] &&
+        ! /usr/libexec/PlistBuddy -c "Print :BuildCommit" "$APP_PATH/Contents/Info.plist" >/dev/null 2>&1; then
+        echo "ci-local: the configure rewrote $APP_PATH/Contents/Info.plist; restoring BuildCommit and re-signing."
+        bash scripts/write-build-commit.sh --restore "$APP_PATH" &&
+            bash scripts/dev-sign-app.sh "$APP_PATH" ||
+            echo "ci-local: WARNING could not restore $APP_PATH (see above); a full ci-local run rebuilds and re-signs it."
+    else
+        echo "ci-local: --fast builds no app bundle, skipping dev-sign."
+    fi
 elif [ "$(uname)" = "Darwin" ]; then
     if [ -n "$APP_PATH" ]; then
         bash scripts/dev-sign-app.sh "$APP_PATH" || fail "scripts/dev-sign-app.sh failed (see above)."

@@ -3,6 +3,7 @@
 #include "MixerZonesRow.h"
 
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Layout/UIAnimation.h"
@@ -103,7 +104,7 @@ void MixerZonesRow::paint(juce::Graphics& g) {
         g.fillRoundedRectangle(bounds.toFloat().reduced(1.0f), 3.0f);
     }
 
-    if (cursor_) {
+    if (cursor_ && focusMarksShown()) {
         g.setColour(accent);
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 3.0f, 1.5f);
     }

@@ -47,6 +47,8 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Jump to Loop End";
     if (actionId == "transportEditTempoAtPlayhead")
         return "Tempo / Time Signature Change at Playhead";
+    if (actionId == "transportToggleTempoLane")
+        return "Show / Hide Tempo Lane";
     // Jump to the next/previous timeline marker relative to the current position.
     if (actionId == "transportJumpToNextMarker")
         return "Jump to Next Marker";
@@ -147,6 +149,8 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Pan Mixer Channel Right";
     if (actionId == "mixerToggleChannelHidden")
         return "Hide or Show Mixer Channel";
+    if (actionId == "mixerToggleChannelLink")
+        return "Link or Unlink Mixer Channels";
     if (actionId == "mixerToggleRowBypass")
         return "Bypass Mixer Send or Insert";
     if (actionId == "mixerToggleEqBypass")
@@ -454,6 +458,10 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
+    if (actionId == "timelineClipReverse")
+        return "Reverse Selected Audio Clips";
+    if (actionId == "timelineClipNormalize")
+        return "Normalize Selected Audio Clips";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
     return {};
@@ -552,6 +560,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return name;
     if (actionId == "toggleSidePane")
         return "Show/Hide Side Pane";
+    if (actionId == "toggleUndoHistory")
+        return "Show Undo History";
     if (actionId == "zoomInHorizontal")
         return "Zoom In";
     if (actionId == "zoomOutHorizontal")

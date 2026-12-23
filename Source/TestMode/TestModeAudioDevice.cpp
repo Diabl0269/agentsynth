@@ -39,6 +39,8 @@ struct Numbers {
     int engineBlock = 0;
     int engineLatency = 0;
     std::int64_t blocks = 0;
+    int outputs = 0;     // the device's outputs
+    int openOutputs = 0; // the ones open now
 };
 
 Numbers read(AudioEngine& engine) {
@@ -48,6 +50,8 @@ Numbers read(AudioEngine& engine) {
         n.block = device->getCurrentBufferSizeSamples();
         n.latency = device->getOutputLatencyInSamples();
         n.blocks = device->blocksRendered();
+        n.outputs = device->getOutputChannelNames().size();
+        n.openOutputs = device->getActiveOutputChannels().countNumberOfSetBits();
     }
     n.engineRate = engine.getGraph().getSampleRate();
     n.engineBlock = engine.getGraph().getBlockSize();
@@ -65,6 +69,8 @@ juce::var reply(const Numbers& n) {
     o->setProperty("engineLatency", n.engineLatency);
     o->setProperty("blocks", (juce::int64)n.blocks);
     o->setProperty("restarts", restartCount);
+    o->setProperty("outputs", n.outputs);
+    o->setProperty("openOutputs", n.openOutputs);
     return juce::var(o);
 }
 
@@ -103,6 +109,12 @@ juce::String checkRequire(const juce::var& require, const Numbers& n) {
         add(mismatch("block", (double)require["block"], n.block, n.engineBlock));
     if (require.hasProperty("latency"))
         add(mismatch("latency", (double)require["latency"], n.latency, n.engineLatency));
+    // The device's output count and how many are open (the engine sees only the open ones).
+    if (require.hasProperty("outputs") && (int)require["outputs"] != n.outputs)
+        problems.add("outputs wanted " + require["outputs"].toString() + ", device has " + juce::String(n.outputs));
+    if (require.hasProperty("openOutputs") && (int)require["openOutputs"] != n.openOutputs)
+        problems.add("openOutputs wanted " + require["openOutputs"].toString() + ", device has " +
+                     juce::String(n.openOutputs));
     return problems.joinIntoString("; ");
 }
 
@@ -113,8 +125,8 @@ void restartDevice(AudioEngine& engine) {
     ++restartCount;
 }
 
-// {latency?: samples, rate?: Hz, block?: samples, restart?: true, require?: {rate?, block?, latency?}}. All optional;
-// the reply always has the device's and the engine's numbers.
+// {latency?: samples, rate?: Hz, block?: samples, outputs?: count, restart?: true, require?: {rate?, block?,
+// latency?}}. All optional; the reply always has the device's and the engine's numbers.
 StepResult cmdAudioDevice(const juce::var& args, Scratch&, int) {
     auto* mc = deviceMainComponent();
     if (mc == nullptr)
@@ -122,7 +134,7 @@ StepResult cmdAudioDevice(const juce::var& args, Scratch&, int) {
     auto& engine = mc->getAudioEngine();
     if (!engine.usesSilentAudioDevice())
         return StepResult::failed("this launch has no silent audio device");
-    if (const auto bad = unknownKey(args, {"latency", "rate", "block", "restart", "require"}, "takes only");
+    if (const auto bad = unknownKey(args, {"latency", "rate", "block", "outputs", "restart", "require"}, "takes only");
         bad.isNotEmpty())
         return StepResult::failed(bad);
     for (const char* name : {"rate", "block"})
@@ -131,8 +143,12 @@ StepResult cmdAudioDevice(const juce::var& args, Scratch&, int) {
     if (args.hasProperty("latency") &&
         !((args["latency"].isInt() || args["latency"].isDouble()) && (double)args["latency"] >= 0.0))
         return StepResult::failed("audioDevice `latency` must be a number of samples, 0 or more");
+    if (args.hasProperty("outputs") && !(args["outputs"].isInt() && (int)args["outputs"] >= 1 &&
+                                         (int)args["outputs"] <= SilentAudioIODevice::kMaxOutputs))
+        return StepResult::failed("audioDevice `outputs` must be a whole number from 1 to 32");
     if (args.hasProperty("require"))
-        if (const auto bad = unknownKey(args["require"], {"rate", "block", "latency"}, "`require` takes only");
+        if (const auto bad = unknownKey(args["require"], {"rate", "block", "latency", "outputs", "openOutputs"},
+                                        "`require` takes only");
             bad.isNotEmpty())
             return StepResult::failed(bad);
 
@@ -147,6 +163,13 @@ StepResult cmdAudioDevice(const juce::var& args, Scratch&, int) {
         if (auto* type = silentType(engine))
             type->setOutputLatency(latency); // later devices keep it
         needsRestart = true;                 // the engine reads it at the next start, as with a driver
+    }
+    // Like plugging in an interface with a different output count: the next device the type makes has it, and the
+    // restart opens the outputs the setup asked for that it still has.
+    if (args.hasProperty("outputs")) {
+        if (auto* type = silentType(engine))
+            type->setOutputCount((int)args["outputs"]);
+        needsRestart = true;
     }
     if (args.hasProperty("rate") || args.hasProperty("block")) {
         auto setup = manager.getAudioDeviceSetup();

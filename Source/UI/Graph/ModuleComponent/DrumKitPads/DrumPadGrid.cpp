@@ -7,6 +7,8 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/MarkFade.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
@@ -39,9 +41,6 @@ juce::String kindWords(const DrumKitModule& kit, int index) {
     }
     return "built-in sound";
 }
-
-// The pitch the pad's colour follows: the drum it plays, or its own note when it plays none.
-int colourPitch(const Pad& pad) { return pad.sound >= 0 ? pad.sound : pad.note; }
 
 // The mark a pad of this kind carries, or -1 for none.
 int markOf(PadKind kind) {
@@ -117,6 +116,7 @@ DrumPadGrid::DrumPadGrid(DrumKitModule& kit)
     : kit_(kit) {
     setComponentID("drumPads");
     setTitle("Drum pads");
+    colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setWantsKeyboardFocus(true);
     for (int i = 0; i < synth::drums::kMaxPads; ++i) {
         cells_[(size_t)i] = std::make_unique<Cell>(*this, i);
@@ -161,6 +161,7 @@ void DrumPadGrid::refresh() {
             cell.setTitle(padTitle(i));
     }
     retargetMarks();
+    refreshColours();
     if (picked_ >= count_)
         pick(count_ - 1, false);
     if (countChanged || (orderChanged && !laidOut_)) {
@@ -174,6 +175,36 @@ void DrumPadGrid::refresh() {
     }
     laidOut_ = true;
     repaint();
+}
+
+void DrumPadGrid::refreshColours() {
+    const bool restored = colourGlide_->takeRestore();
+    bool changed = false;
+    for (int i = 0; i < synth::drums::kMaxPads; ++i) {
+        auto& was = colours_[(size_t)i];
+        const auto now = padColour(i, kit_.pad(i));
+        if (was == now)
+            continue;
+        if (was.isTransparent()) // the first read: nothing was drawn
+            colourGlide_->forget(i);
+        else
+            colourGlide_->note(i, was, now, restored);
+        was = now;
+        changed = true;
+    }
+    if (changed)
+        repaint();
+}
+
+juce::Colour DrumPadGrid::drawnColour(int index) const {
+    return colourGlide_->drawn(index, colours_[(size_t)juce::jlimit(0, synth::drums::kMaxPads - 1, index)]);
+}
+
+bool DrumPadGrid::openColourForKeyboardFocus() {
+    if (!onPickColour || !isPadVisible(picked_))
+        return false;
+    onPickColour(picked_);
+    return true;
 }
 
 juce::Rectangle<int> DrumPadGrid::padBounds(int index) const {
@@ -649,7 +680,7 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.border);
     g.drawRoundedRectangle(r, kCorner, 1.0f);
 
-    g.setColour(drumLaneForPitch(colourPitch(pad)).colour);
+    g.setColour(drawnColour(index));
     g.fillEllipse(colourDotBounds(area));
     if (const float a = markAlpha(index, Mark::Wave); a > 0.0f) {
         g.setColour(c.accent.withMultipliedAlpha(a));
@@ -679,7 +710,7 @@ void DrumPadGrid::paintOverChildren(juce::Graphics& g) {
         g.drawRoundedRectangle(ringRect_.reduced(1.0f), kCorner, 2.0f);
     }
     paintDropOutlines(g);
-    if (hasKeyboardFocus(false))
+    if (hasKeyboardFocus(false) && focusMarksShown())
         paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 
@@ -703,6 +734,10 @@ std::unique_ptr<juce::AccessibilityHandler> DrumPadGrid::createAccessibilityHand
 }
 
 void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
+    juce::StringArray colours;
+    for (const int i : order_)
+        colours.add(juce::String(i + 1) + ":" + padColour(i, kit_.pad(i)).toDisplayString(false));
+    into.setProperty("padColours", colours.joinIntoString(","));
     into.setProperty("padCount", count_);
     into.setProperty("visiblePads", visibleCount());
     into.setProperty("pickedPad", picked_ + 1);
@@ -727,5 +762,7 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     if (addAreaTestState)
         addAreaTestState(into);
 }
+
+void DrumPadGrid::setUndoManager(AppUndoManager* undo) { colourGlide_->setUndoManager(undo); }
 
 } // namespace synth::ui

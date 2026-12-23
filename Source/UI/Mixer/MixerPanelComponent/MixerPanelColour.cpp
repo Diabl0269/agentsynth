@@ -110,6 +110,7 @@ void MixerPanelComponent::refreshShortcutHints() {
             column->setColourEditable(state->second.colourEditable, colourShortcutText());
         column->setPanShortcutText(panShortcutText());
         column->setFaderShortcutText(faderShortcutText());
+        column->setLinkShortcutText(linkShortcutText());
     }
     if (masterColumn_ != nullptr)
         masterColumn_->setFaderShortcutText(faderShortcutText());

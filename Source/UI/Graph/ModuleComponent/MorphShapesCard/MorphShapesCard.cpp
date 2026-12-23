@@ -16,6 +16,9 @@ namespace synth::ui {
 namespace {
 constexpr int kMapWidth = 252; // the curve view's width
 constexpr const char* kSquareKey = "squareMorphMaps";
+// Each entry names its scope, in the words the card layout editor uses ("This module", "All <type> modules").
+constexpr const char* kSquareThisText = "Square map (this module)";
+constexpr const char* kSquareAllText = "Square map (all Filter and LFO modules)";
 // The dots' travel keeps its old height (118 px): that plus the room the dots keep from the border (2 x kDotInset),
 // the margin above and the sliders, their bars and menu points below.
 constexpr int kMapHeight = 176;
@@ -404,19 +407,19 @@ void MorphShapesCard::setSquareMapForAll(bool square) {
 }
 
 /** The map's own right-click items, after the dot items (and alone on empty space): this module's choice, then the
-    app-wide default. "Square map for all" turns the default on, or off when it is already on and this module follows
-    it. */
+    app-wide default, each saying its scope. The second turns the default on, or off when it is already on and this
+    module follows it. */
 void MorphShapesCard::extendMapMenu(juce::PopupMenu& menu) {
     juce::Component::SafePointer<juce::Component> alive(host_.card);
     const bool square = isSquareMap();
     const bool appSquare = appSquareDefault();
     const bool following = !module_.getCardViewState().squareMap.has_value();
-    menu.addItem("Square map", true, square, [this, alive, square] {
+    menu.addItem(kSquareThisText, true, square, [this, alive, square] {
         if (alive != nullptr)
             setSquareMap(!square);
     });
     const bool allOn = appSquare && following;
-    menu.addItem("Square map for all", true, allOn, [this, alive, allOn] {
+    menu.addItem(kSquareAllText, true, allOn, [this, alive, allOn] {
         if (alive != nullptr)
             setSquareMapForAll(!allOn);
     });

@@ -448,8 +448,10 @@ void AutomationRecorder::openGestureSpan(const Event& event) {
 void AutomationRecorder::closeGestureSpan(const Event& event) {
     endHold(event.laneId);
     auto* span = findSpan(event.laneId);
-    if (span == nullptr)
+    if (span == nullptr) {
+        followKnobOnEmptyLane(event.laneId);
         return;
+    }
 
     span->gestureActive = false;
     releaseSlot(span->claimSlot);
@@ -464,6 +466,23 @@ void AutomationRecorder::closeGestureSpan(const Event& event) {
     std::vector<PendingCommit> commits;
     takeSpans(event.beat, [laneId](const Span& s) { return s.laneId == laneId; }, commits);
     applyCommits(commits);
+}
+
+// A lane with no points plays its constant, so a hand that moves the knob would be eased back to the old
+// constant a moment after release. The constant follows the hand instead: one undo step, only when it moved.
+void AutomationRecorder::followKnobOnEmptyLane(std::int64_t laneId) {
+    if (doc == nullptr || undo == nullptr || isSuspended() || laneRecordMode(laneId) == kOff)
+        return;
+    const auto* binding = findBinding(laneId);
+    if (binding == nullptr || binding->param == nullptr)
+        return;
+    const auto* lane = doc->getLane(LaneId{laneId});
+    if (lane == nullptr || !lane->points.empty())
+        return;
+    const double value = denormalisedValueOf(binding->param);
+    if (!std::isfinite(value) || std::abs(value - static_cast<double>(lane->range.defaultValue)) < 1.0e-9)
+        return;
+    undo->recordTimelineChange(*doc, [this, laneId, value] { doc->setLaneConstantValue(LaneId{laneId}, value); });
 }
 
 void AutomationRecorder::appendValue(const Event& event) {

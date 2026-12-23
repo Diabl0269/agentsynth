@@ -49,6 +49,12 @@ public:
      *  (160 ms; Reduce Motion lands it and fades it in; Animations Off lands it plain). */
     void setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide = false);
     const std::vector<Hit>& getHits() const noexcept { return hits_; }
+    /** Retints the bars, leaving the hits and their glides alone. */
+    void setColour(juce::Colour colour) {
+        colour_ = colour;
+        repaint();
+    }
+    juce::Colour colour() const noexcept { return colour_; }
     /** The hit the keyboard is on (an index into getHits()), or -1 when there are none. */
     int getFocusedHit() const noexcept { return focusedHit_; }
     void setFocusedHit(int index);

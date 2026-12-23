@@ -241,9 +241,9 @@ void EQCurveComponent::syncBands(const ParametricEQModule::BandSnapshots& bands,
         bool selectedTurnedOff = false;
         int offBand = -1;
         for (size_t b = 0; b < bands.size(); ++b) {
-            if (bands[b].enabled && !lastBands[b].enabled)
+            if (bands[b].shown && !lastBands[b].shown)
                 turnedOn = (int)b;
-            if (!bands[b].enabled && lastBands[b].enabled && hold_->selection.contains((int)b)) {
+            if (!bands[b].shown && lastBands[b].shown && hold_->selection.contains((int)b)) {
                 selectedTurnedOff = true;
                 offBand = std::max(offBand, (int)b);
             }

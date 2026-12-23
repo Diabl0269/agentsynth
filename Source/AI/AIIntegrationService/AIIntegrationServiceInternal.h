@@ -74,9 +74,11 @@ struct Plan {
 
 /** Points every writeLane on `cutoff` or `resonance` that names a module the answer never created at a Filter that
  * exists (see docs/ai/timeline-ops.md#default-stages-and-inserts), noting each repair in `out`; a default Filter
- * the lane lands on is reserved in `out.reservations`. `root` is the response's object, changed in place; `liveIds`
- * = every node uid now live. Run after the plan's other repairs and before ids are reserved. */
-void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& liveIds, Plan& out);
+ * the lane lands on is reserved in `out.reservations`. With `localSong` (the answer came as a "song", which only a
+ * local model sends the app) a cutoff sweep put on a default Filter is also widened to a range that is heard. `root` is
+ * the response's object, changed in place; `liveIds` = every node uid now live. Run after the plan's other repairs and
+ * before ids are reserved. */
+void repairOrphanLanes(juce::DynamicObject& root, const std::set<juce::uint32>& liveIds, bool localSong, Plan& out);
 
 /** Reads `root` into `out`; empty on success, else the rejection. `liveIds` = every node uid now live. `request` is
  * the user's words, read only to judge whether accents were asked for. `existingTrackCount` = the timeline's

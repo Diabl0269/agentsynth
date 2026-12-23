@@ -12,6 +12,7 @@
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "ToastHost.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -20,6 +21,9 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
@@ -45,6 +49,13 @@ void MainComponent::wireTimelinePanel() {
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
     wireTimelineRecordToggle();
+    // A tempo lane gesture is recorded at once, not by the transport's debounced poll: two quick edits stay two steps.
+    timelinePanel.getTempoLane().onEdit = [this](const synth::TransportDoc& doc) {
+        if (!audioEngine.getTransport().applyDocumentState(doc))
+            return;
+        recordTransportStep(doc);
+        pendingTransport_ = doc;
+    };
     // The mixer strips share the timeline's track selection (one model) and its delete: the delete key and the header
     // menu's Delete ask through deleteTrackAfterConfirm / deleteTrackFromMenu (the selected set when the strip's track
     // is one of several, one undo step), and Option+Left/Right reorders the set in one undo step like a column drop.
@@ -62,6 +73,10 @@ void MainComponent::wireTimelinePanel() {
     };
     selectionHost.select = [this](synth::TrackId id, const juce::ModifierKeys& mods) {
         timelinePanel.selectTrackFromMixer(id, mods);
+    };
+    selectionHost.hint = [this](const juce::String& message) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, message);
     };
     selectionHost.deleteTracks = [this](synth::TrackId id, bool fromMenu) {
         if (fromMenu && tracksActedOnBy(id).size() < 2)
@@ -96,9 +111,6 @@ void MainComponent::wireTimelinePanelServicesAndShortcuts() {
         beginPanelSlide();
     };
 
-    // Bottom-docked timeline panel toggle. Mirrors the AI-panel handler above exactly (flip +
-    // persist BEFORE the slide, applyToolbarIcons, then beginPanelSlide) — the axis it slides on
-    // is resized()'s business, not the toggle's.
     // Wire the panel to the real transport + persisted settings.
     timelinePanel.setTransport(&audioEngine.getTransport());
     audioEngine.getTransport().onTimeSignatureChanged = [this] { publishTimelineAndRebindRecorder(); }; // swing steps
@@ -338,6 +350,16 @@ void MainComponent::wireTimelineHookInventory() {
 }
 
 void MainComponent::wireTimelineClipLaneCallbacks() {
+    // A channel strip's M or S is module state, not a doc edit, so the timeline hears of it here and redraws every
+    // surface the drawn-muted rule dims (an in-place refresh: the doc is unchanged).
+    const auto refreshMuteLooks = [this] {
+        static_cast<synth::TimelineDoc::Listener&>(getTimelinePanel()).timelineChanged(timelineDoc);
+    };
+    trackChannelLink_.setLinkedStateHook([this, refreshMuteLooks] {
+        refreshMuteLooks();
+        bottomDock.getMixerPanel().refreshLiveMixerVisuals(); // the strip's M and dot, written from the timeline
+    });
+    bottomDock.onMixerMuteSoloChanged = refreshMuteLooks;
     // The SAME resolution the audio streamer uses (AudioClipStreamer::resolveAssetRef),
     // re-targeted at the peaks sidecar via peaksRefForAssetRef() — see that function's comment.
     // One shared resolver: the clip-lane area never re-derives bundle-vs-Recordings root logic.
@@ -367,6 +389,13 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRelinkAudioRequested = [this](synth::ClipId id) { promptRelinkClipAsset(id); };
     timelinePanel.getClipLaneArea().onConvertToMelodyRequested = [this](synth::ClipId id, bool snapToKey) {
         MainComponentConvertToMelody::request(*this, id, snapToKey);
+    };
+    // Reverse and Normalize: the lane area picks the audio clips; the render and the measuring are the host's.
+    timelinePanel.getClipLaneArea().clipProcess().onReverse = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::reverseAudioClips(*this, ids);
+    };
+    timelinePanel.getClipLaneArea().clipProcess().onNormalize = [this](std::vector<synth::ClipId> ids) {
+        MainComponentAudioImport::normalizeAudioClips(*this, ids);
     };
     // "Render to audio track": the lane area works out the spans; which of those tracks have a mixer channel, and the
     // render itself, need the graph and the engine, so both are answered here.
@@ -427,6 +456,14 @@ void MainComponent::wireTimelineRecordToggle() {
     // fifth entry) — this component owns the one live MidiRecorder, since it is the only thing
     // that can see both the armed tracks (timelineDoc) and the transport bar's record button.
     audioEngine.setMidiCaptureSink(&midiRecorder);
+    // While a MIDI take records, every playhead frame drains it and draws the notes it has so far (the same pairing
+    // the commit uses); with nothing recording the layer gets an empty list and changes nothing.
+    timelinePanel.getClipLaneArea().getLiveMidiTakes().setFeed([this] {
+        if (!midiRecorder.isRecording())
+            return std::vector<synth::TakeClip>{};
+        midiRecorder.drainLive();
+        return midiRecorder.livePreview();
+    });
     timelinePanel.getTransportBar().onRecordToggled = [this](bool wantRecording) { handleRecordToggle(wantRecording); };
     // Return to Start runs the command itself, so the button shares its locate-and-track-nudge behaviour.
     timelinePanel.getTransportBar().onReturnToStart = [this] {

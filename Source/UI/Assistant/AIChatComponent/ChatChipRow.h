@@ -23,7 +23,8 @@ namespace synth {
  *
  * Once the row is on show nothing lands in one frame, and no chip passes over another: a chip that leaves (removed,
  * counted into "+n", or bound for the other row) fades out as a picture, then the chips that stay in their row glide,
- * then the arriving chips fade in. Under Reduce Motion nothing glides, it only fades; Animations Off is instant.
+ * then the arriving chips fade in. A chip whose words change glides to its new width while the words cross-fade
+ * (ChipWordsButton). Under Reduce Motion nothing glides, it only fades; Animations Off is instant.
  */
 class ChatChipRow : public juce::Component {
 public:
@@ -41,10 +42,13 @@ public:
         std::function<void(juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
     };
     /** What a chip shows: its words, its screen-reader name and its tooltip; a `badge` above 0 is a number drawn as a
-     *  round accent token where the row's glyph would be. */
+     *  round accent token where the row's glyph would be. `shortText` is the words without their type prefix ("Filter,
+     *  Reverb" for "Selected: Filter, Reverb"; empty: the same as `text`): a chip that has to be cut shows these, so
+     *  what is left of a narrow chip is its content. */
     struct Entry {
         juce::String text, title, tooltip;
         int badge = 0;
+        juce::String shortText;
     };
 
     explicit ChatChipRow(Look look);
@@ -60,7 +64,7 @@ public:
     std::function<void()> onLayoutChanged;
 
     /** Shows exactly these chips; none fades the row out. The same count changes the words in place (no chip is
-     *  rebuilt, so the keys stay where they are). */
+     *  rebuilt, so the keys stay where they are); setLayout then fits them and starts their cross-fade. */
     void setEntries(const std::vector<Entry>& entries);
     int count() const { return (int)chips_.size(); }
     bool isShown() const { return fade_.isShown(); }
@@ -114,6 +118,7 @@ private:
     void dropChips();
     void apply(Chip& chip, const Entry& entry);
     int naturalWidth(const Chip& chip) const;
+    juce::String labelFor(Chip& chip, int width) const;
     bool canMove() const;
     bool leave(juce::Component& source);
     float phase(double start, double length) const;

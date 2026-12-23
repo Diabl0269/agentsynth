@@ -326,16 +326,17 @@ The model never writes `"macros"` (still refused above); it asks, and the app bu
   read; after the patch phase `resolveModuleRequest` checks each member is a node the patch *created* (an id that is a
   live node's uid is an edit in a merge, and is refused), never an output module, and runs the built face through
   `validateMacroFace` with `macroFaceParamsInGraph`, the same gate a face from a file passes. Any refusal refuses the
-  whole plan, preview and apply alike; the card shows the reason (edit plans have no automatic retry).
+  whole plan, preview and apply alike; the card shows the reason (a refused hosted plan is retried once with the
+  reason, [chat-component](chat-component.md)).
 - **Applying.** Inside the plan's one undo batch, after the new modules are placed, the app host
   (`TimelineOpsHost::buildCustomModule`, `MacroGroupController::addCustomModule`) groups the members into one collapsed
   macro at their top-left, splices every crossing cable through an auto port and sets the face. One Cmd+Z removes
   the modules, the macro and its face; a host that cannot group them puts everything back. A host without custom
   modules (`canBuildCustomModules()`, the plugin's and a patch-only apply) refuses a plan that carries one.
 - **The plan card** says it: "Adds a custom module "Wobble Bass" with 3 modules and 3 controls on its face."
-- **Who asks for it.** The hosted server's schema does not offer the key yet and the app does not ask a newer
-  prompt version for it, so a hosted answer carries it only once the server teaches it; the app accepts it from either
-  provider.
+- **Who asks for it.** The hosted prompt (version 14, pinned by `kProjectGeneratePromptVersion`) teaches the key and
+  its schema offers it; the model sends it only when the person asks for one module or a custom module. The app
+  accepts it from either provider.
 
 Tests: `Tests/AI/ModuleRequestTests.cpp` (every refusal, a valid request, the card sentence),
 `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan rules through the service, then

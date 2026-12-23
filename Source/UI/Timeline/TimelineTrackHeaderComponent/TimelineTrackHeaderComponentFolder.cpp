@@ -47,8 +47,7 @@ void TimelineTrackHeaderComponent::refreshFolderRow(const synth::Track& folder) 
     soloButton_.setTooltip("Solo every track in " + name);
     muteButton_.setTitle("Mute folder " + name);
     soloButton_.setTitle("Solo folder " + name);
-    muteButton_.getProperties().set(mutedByFolderProperty(), false);
-    muteButton_.setToggleState(folder.muted, juce::dontSendNotification);
+    showMuteState(muteButton_, folder.muted, {}); // a folder is never muted by another
     soloButton_.setToggleState(folder.soloed, juce::dontSendNotification);
     colourSwatch_.setVisible(true);
     muteButton_.setVisible(true);

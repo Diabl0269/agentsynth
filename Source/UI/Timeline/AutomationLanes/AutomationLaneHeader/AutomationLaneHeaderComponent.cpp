@@ -8,6 +8,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/DrawnMuted.h"
 
 namespace synth::ui {
 
@@ -84,8 +85,8 @@ void AutomationLaneHeaderComponent::refreshFromDoc() {
     nameButton_.setActionText("Change parameter of " + parameterName_, "Pick a different parameter");
     readout_.setParameterName(parameterName_);
     const auto wasColour = trackColour_;
-    trackColour_ = laneColourFor(doc_, laneId_, coloursFor(*this).textMuted);
-    colourGlide_->note(0, wasColour, trackColour_, colourGlide_->takeRestore());
+    trackColour_ = laneColourFor(doc_, laneId_, coloursFor(*this).textMuted, host_);
+    noteTrackColour(*colourGlide_, 0, wasColour, trackColour_, colourGlide_->takeRestore());
 
     strip_.refresh();
     setTooltip(parameterName_ + " lane: right-click, Shift+F10 or Return for the lane menu. Drag to reorder");
@@ -143,7 +144,7 @@ void AutomationLaneHeaderComponent::paint(juce::Graphics& g) {
     g.fillAll(colours.surface);
     g.setColour(colours.border);
     g.drawHorizontalLine(getHeight() - 1, (float)kIndent, (float)getWidth());
-    g.setColour(colourGlide_->drawn(0, trackColour_).withAlpha(kStripeAlpha));
+    g.setColour(getDrawnColour().withAlpha(kStripeAlpha));
     g.fillRect(kIndent, 0, kStripeWidth, getHeight());
 
     g.setColour(colours.textMuted);
@@ -171,5 +172,7 @@ void AutomationLaneHeaderComponent::paintOverChildren(juce::Graphics& g) {
         g.drawRect(outline, 1);
     }
 }
+
+juce::Colour AutomationLaneHeaderComponent::getDrawnColour() const { return colourGlide_->drawn(0, trackColour_); }
 
 } // namespace synth::ui

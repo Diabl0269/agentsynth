@@ -13,6 +13,7 @@
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include <cmath>
@@ -399,6 +400,35 @@ TEST_F(ModuleComponentTest, EnvelopeGraphDrawsTheModulatedStagesAndSustain) {
     EXPECT_GT(curve->getModel().segmentDuration(0), storedValue(*adsr, "attack") + 0.5);
     EXPECT_NEAR(curve->getModel().getNode(3).y, adsr->getModulatedSustain(), 1e-5);
     EXPECT_LT(curve->getModel().getNode(3).y, storedValue(*adsr, "sustain"));
+}
+
+// Regression test for FRO3028: the ADSR graph stepped at the card's 15 Hz tick while a cable moved a stage.
+TEST_F(ModuleComponentTest, EnvelopeGraphFollowsAMovingStageOnPumpFramesThatStopAtRest) {
+    AudioEngine engine;
+    auto* adsr = new ADSRModule();
+    auto node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(adsr));
+    ASSERT_NE(node, nullptr);
+    GraphEditor editor(engine);
+    ModuleComponent comp(adsr, node->nodeID, editor);
+    adsr->prepareToPlay(48000.0, 64);
+    auto* curve = openGraph(comp);
+    ASSERT_NE(curve, nullptr);
+    auto* pump = comp.getEnvelopePump();
+    ASSERT_NE(pump, nullptr);
+    comp.timerCallback();
+    EXPECT_FALSE(pump->isRunning()) << "a graph at rest runs no frames";
+
+    renderWithCv(*adsr, {{kAttackCv, 0.2f}});
+    comp.timerCallback();
+    EXPECT_TRUE(pump->isRunning()) << "the tick notices the moving stage and starts the frames";
+
+    renderWithCv(*adsr, {{kAttackCv, 0.4f}});
+    pump->frameForTest();
+    EXPECT_NEAR(curve->getModel().segmentDuration(0), adsr->getModulatedAttack(), 1e-5)
+        << "a frame draws the stage without waiting for the 15 Hz tick";
+    for (int i = 0; i < synth::ui::MotionFramePump::kQuietFrames; ++i)
+        pump->frameForTest();
+    EXPECT_FALSE(pump->isRunning()) << "the frames stop once the stage rests";
 }
 
 // Regression test for FRO2446: with the graph showing modulated values, a drag must move only the dragged stage's

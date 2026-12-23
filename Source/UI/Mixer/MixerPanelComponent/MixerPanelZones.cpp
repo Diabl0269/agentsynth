@@ -345,6 +345,28 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
                 ShortcutManager::keyPressToDisplayString(shortcuts_->getBinding("timelineDeleteFocusedTrack"));
         menu.addItem(std::move(remove));
     }
+    // Channel link (docs/mixer/channel-link.md): the selected strips move their faders, mute and solo together. Shown
+    // on a strip fed by one track; Unlink on a linked one, Link only while two or more strips are selected, this one
+    // among them.
+    if (duplicable != columnEntries_.end()) {
+        const auto selected = selectedStripIds();
+        const bool canLink =
+            selected.size() >= 2 && std::find(selected.begin(), selected.end(), channelId) != selected.end();
+        const bool linked = viewDoc_->isLinked(channelId);
+        menu.addSeparator();
+        juce::PopupMenu::Item link(linked ? "Unlink Channel" : "Link Selected Channels");
+        link.isEnabled = linked || canLink;
+        link.action = [safe, channelId, linked] {
+            if (safe == nullptr)
+                return;
+            if (linked)
+                safe->unlinkChannel(channelId);
+            else
+                safe->linkSelectedChannels(channelId);
+        };
+        link.shortcutKeyDescription = linkShortcutText();
+        menu.addItem(std::move(link));
+    }
     // A Stereo strip's pan mode, so the keyboard (Shift+F10 on the focused strip) reaches it as the knob's right-click
     // does.
     const auto strip = std::find_if(columnEntries_.begin(), columnEntries_.end(), [&](const ColumnEntry& entry) {
@@ -358,6 +380,11 @@ void MixerPanelComponent::showChannelMenu(const juce::String& channelId, std::op
             menu.addSeparator();
             column->appendStereoPanModeItems(menu);
         }
+        // The Output chip's menu, as a submenu, so the channel menu reaches every strip setting.
+        juce::PopupMenu outputItems;
+        column->appendOutputItems(outputItems);
+        if (outputItems.getNumItems() > 0)
+            menu.addSubMenu("Output", outputItems);
     }
     appendAskSynthyItem(menu, channelId);
     if (showZoneMenuHook_) {

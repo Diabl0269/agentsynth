@@ -256,6 +256,14 @@ public:
     void refreshPortHint();
     /** Test seam: the toolbar's port-hint row as last set by refreshPortHint(). */
     juce::String getPortHintForTest() const { return toolbar_.getPortHint(); }
+    /** The inputs a profile can be re-pointed at (default: the machine's MIDI inputs). */
+    using InputsProvider = std::function<std::vector<synth::ControllerProfile::Input>()>;
+    void setAvailableInputsProviderForTest(InputsProvider provider) { inputsProvider_ = std::move(provider); }
+    /** The "Switch port" button: re-points the selected controller at its handshake's port, opens that device
+     *  and reconnects the surface. False when there was nothing to switch to. */
+    bool switchSelectedProfileToHandshakePort();
+    bool isPortFixOfferedForTest() const { return toolbar_.isPortFixAvailable(); }
+    void clickPortFixForTest() { toolbar_.onPortFixRequested(); }
 
     void resized() override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -318,6 +326,8 @@ private:
     juce::String protocolSurfaceSummary() const; // the surface area's sentence for a Mackie Control profile
 
     AudioEngine* audioEngine_ = nullptr;
+    InputsProvider inputsProvider_;
+    std::vector<synth::ControllerProfile::Input> getAvailableInputs() const;
     synth::midi::RemoteEngine* remoteEngine_ = nullptr;
     synth::midi::MidiLearnController* learnController_ = nullptr;
     synth::MidiRemoteProjectDoc* doc_ = nullptr;

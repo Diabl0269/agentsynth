@@ -43,8 +43,14 @@ void PianoRollComponent::setPropertiesFile(juce::PropertiesFile* props) {
     // The velocity strip's remembered visibility (absent = shown). Without a properties file the
     // current, session-only state is kept.
     if (props != nullptr) {
-        setVelocityLaneHeight(
-            props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight));
+        // The stacked lanes as last left; without them, one Velocity lane at the remembered strip height.
+        const int height = props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight);
+        auto lanes = ControllerLaneSet::fromString(props->getValue(detail::controllerLanesKey()),
+                                                   PianoRollVelocityLane::kMinHeight);
+        if (lanes.size() == 0)
+            lanes = ControllerLaneSet({{ControllerLaneSet::kVelocity, height}});
+        velocityLane_->restoreLanes(lanes);
+        setVelocityLaneHeight(velocityLane_->desiredHeight());
         // Like the scale panel, a restore lands at once.
         setVelocityLaneVisible(props->getBoolValue(detail::velocityLaneVisibleKey(), true), /*animate=*/false);
     }

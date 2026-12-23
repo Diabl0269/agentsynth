@@ -4,6 +4,7 @@
 // order below IS getAllCommands()'s order (menu order).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -879,6 +880,19 @@ const std::vector<MainComponent::CommandSpec>& MainComponent::commandTable() con
         append(buildTransportCommandRows());
         append(buildSelectionStepCommandRows());
         append(buildViewSwapCommandRows());
+        // Show Undo History follows Redo in the Edit rows (and so in the menu and the palette).
+        const auto redo =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::redo; });
+        t.insert(redo + 1, CommandSpec{AppCommands::toggleUndoHistory,
+                                       "Show Undo History",
+                                       "Show or hide the list of every step; click one to go back or forward to it",
+                                       "Edit",
+                                       "toggleUndoHistory",
+                                       {},
+                                       [](MainComponent& m) {
+                                           MainComponentUndoHistory::toggle(m);
+                                           return true;
+                                       }});
         return t;
     }();
     return table;

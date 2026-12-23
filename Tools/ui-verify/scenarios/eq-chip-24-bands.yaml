@@ -1,0 +1,81 @@
+# FRO3063: with all 24 bands the strip wraps to more rows, and picking any band (the chip opens, its row's chips glide
+# aside) never resizes the strip or the card: the strip's height already holds any one chip open.
+#
+# What a user does: fills the card's curve with 24 bands, picks a chip in the first row, one in the last row, then
+# clicks the curve's background to deselect; the card's bounds stay what they were with band 24 selected.
+motion: true
+record: true
+pop_check: {off: "the chip glides are checked by EQBandStrip unit tests; this checks the card never resizes"}
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 30, y: 40, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 44, y: 120, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 58, y: 70, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 72, y: 100, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 86, y: 50, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 100, y: 130, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 114, y: 40, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 128, y: 120, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 142, y: 70, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 156, y: 100, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 170, y: 50, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 184, y: 130, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 198, y: 40, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 212, y: 120, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 226, y: 70, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 240, y: 100, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 254, y: 50, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 268, y: 130, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 282, y: 40, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 296, y: 120, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 310, y: 70, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 324, y: 100, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 338, y: 50, clicks: 2}
+  - wait: {settleMs: 200}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 352, y: 130, clicks: 2}
+  - wait: {settleMs: 200}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", bandCount: 24, within_ms: 3000}
+  - remember: {id: "card:Parametric EQ 2", field: bounds, as: card-24}
+  - remember: {id: "card:Parametric EQ 2 > eqCardStrip", field: bounds, as: strip-24}
+  - screenshot: {id: "card:Parametric EQ 2", name: 1-twenty-four-bands-band24-open}
+  - glide: {name: pick-band-3, frames: 14, do: {click: {id: "card:Parametric EQ 2 > eqChip3"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", openChip: 3, within_ms: 2000}
+  - expect: {id: "card:Parametric EQ 2", bounds: {remembered: card-24}}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", bounds: {remembered: strip-24}}
+  - screenshot: {id: "card:Parametric EQ 2", name: 2-band3-open-first-row}
+  - glide: {name: pick-band-22, frames: 14, do: {click: {id: "card:Parametric EQ 2 > eqChip22"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", openChip: 22, within_ms: 2000}
+  - expect: {id: "card:Parametric EQ 2", bounds: {remembered: card-24}}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", bounds: {remembered: strip-24}}
+  - screenshot: {id: "card:Parametric EQ 2", name: 3-band22-open-last-row}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2", bounds: {remembered: card-24}}
+  - screenshot: {id: "card:Parametric EQ 2", name: 4-none-open}
