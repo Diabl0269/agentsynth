@@ -109,7 +109,8 @@ void MakeASoundTile::paint(juce::Graphics& g) {
     text.removeFromTop(4);
     g.setColour(colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
-    g.drawFittedText(blurb_, text.withTrimmedBottom(kButtonHeight + kPad), juce::Justification::topLeft, 3);
+    g.drawFittedText(blurb_, text.withTrimmedBottom(kButtonHeight + kPad), juce::Justification::topLeft, 3,
+                     1.0f); // wraps rather than squeezing
 }
 
 void MakeASoundTile::paintOverChildren(juce::Graphics& g) {

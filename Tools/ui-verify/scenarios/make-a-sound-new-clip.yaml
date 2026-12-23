@@ -1,5 +1,5 @@
 # Make a sound's "New audio clip": from the keyboard, the panel's fourth tile adds a "Vocal audio" track holding the
-# flattened comp as one clip. The same panel then opens on that plain track, made from the track's audio.
+# flattened comp as one clip. The same entries then open on that plain track, made from the track's audio.
 record: true
 motion: true
 pop_check: {undo: false, ignore: [statusBarStrip]}
@@ -33,3 +33,15 @@ steps:
   - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 3000}
   - mark: {check: 2, name: created}
   - screenshot: {name: created}
+  # The new track has no takes: its header menu and the key offer the same panel.
+  - click: {id: window, x: 212, y: 244, button: right, instant: "a context menu opens at once"}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: plain-header-menu}
+  - screenshot: {id: screen, name: plain-header-menu}
+  - key: {keys: escape, instant: "the menu leaves and the focus ring comes back"}
+  - wait: {settleMs: 600}
+  - glide: {name: open-plain, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "Create New audio clip", enabled: true, within_ms: 20000}
+  - mark: {check: 4, name: plain-panel}
+  - screenshot: {id: screen, name: plain-panel}

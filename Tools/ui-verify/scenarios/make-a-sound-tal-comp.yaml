@@ -25,14 +25,17 @@ steps:
   - click: {id: window, x: 212, y: 184}
   - wait: {}
   - screenshot: {name: lanes}
-  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Play as grains", enabled: true, within_ms: 30000}
   - screenshot: {name: panel-open}
   - glide: {name: create-grains, do: {click: {id: "Create Play as grains"}}}
   - wait: {settleMs: 1500}
   - screenshot: {name: grains-created}
-  - glide: {name: open-panel-again, do: {key: {keys: cmd+alt+m}}}
+  # Back onto the track header: the key acts on the timeline, not on the panel that just closed.
+  - click: {id: window, x: 212, y: 184}
+  - wait: {}
+  - glide: {name: open-panel-again, do: {key: {keys: cmd+alt+m}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Looped instrument", enabled: true, within_ms: 30000}
   - glide: {name: create-looped, do: {click: {id: "Create Looped instrument"}}}

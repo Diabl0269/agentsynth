@@ -554,8 +554,11 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
             return panel;
         },
         screenArea, &mc, options);
-    if (auto* panel = panelForTest(mc); panel != nullptr && !session->file.wavFile.getFullPathName().isEmpty())
-        panel->setReady(true); // the flatten finished before the panel could open
+    if (auto* panel = panelForTest(mc)) {
+        panel->focusFirstTile(); // a popover opens without the keyboard: arrows and Enter would reach nothing
+        if (!session->file.wavFile.getFullPathName().isEmpty())
+            panel->setReady(true); // the flatten finished before the panel could open
+    }
     return true;
 }
 
