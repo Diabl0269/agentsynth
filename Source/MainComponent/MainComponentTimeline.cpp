@@ -382,6 +382,7 @@ juce::String MainComponent::createTrackInNode() {
         graph.addConnection({{node->nodeID, juce::AudioProcessorGraph::midiChannelIndex},
                              {target->nodeID, juce::AudioProcessorGraph::midiChannelIndex}});
 
+    audioEngine.updateModuleNames(); // a second one reads "Track In 2" in its header right away
     graphEditor.updateComponents();
     return uuid;
 }
@@ -604,6 +605,7 @@ void MainComponent::importAudioFileToClip(synth::TrackId track, double startBeat
                                         MainComponentAudioImport::audioFileLengthInBeats(*this, sourceFile, sourceBpm));
 
     // ONE undo step for the clip AND its asset binding, exactly like commitAudioRecording().
+    std::vector<synth::ClipId> added;
     undoManager.recordTimelineChange(timelineDoc, [&] {
         const auto clip =
             timelineDoc.addClip(track, std::max(0.0, startBeat), lengthBeats, sourceFile.getFileNameWithoutExtension());
@@ -611,7 +613,10 @@ void MainComponent::importAudioFileToClip(synth::TrackId track, double startBeat
             return; // the track went away, or it is at kMaxClipsPerTrack
         timelineDoc.setClipAsset(clip, newRef, 0.0);
         timelineDoc.setClipSourceBpm(clip, sourceBpm);
+        added.push_back(clip);
     });
+    if (!added.empty())
+        timelinePanel.getClipLaneArea().showArrivedClips(added, added);
 
     statusBar.showMessage("Imported " + newRef);
 }

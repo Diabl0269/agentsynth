@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponent/MainComponentUndoHistory.h"
+#include "MainComponentMidiImport.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -433,6 +434,17 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildGeneralCommandRows()
          {},
          [](MainComponent& m) {
              m.promptExportMidi();
+             return true;
+         }},
+        // Rebindable, unbound by default.
+        {AppCommands::importMidi,
+         "Import MIDI...",
+         "Bring a Standard MIDI File (.mid) onto the timeline as clips",
+         "General",
+         "importMidi",
+         {},
+         [](MainComponent& m) {
+             MainComponentMidiImport::prompt(m);
              return true;
          }},
         // Menu-only; greyed out while a collect/zip or a render is running.

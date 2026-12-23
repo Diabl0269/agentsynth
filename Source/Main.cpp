@@ -418,6 +418,7 @@ private:
                     menu.addCommandItem(&cm, AppCommands::exportAudio);
                     menu.addCommandItem(&cm, AppCommands::exportStems);
                     menu.addCommandItem(&cm, AppCommands::exportMidi);
+                    menu.addCommandItem(&cm, AppCommands::importMidi);
                     menu.addCommandItem(&cm, AppCommands::collectAndArchive);
                     menu.addSeparator();
                     // Project and patch open as separate menu items - Open Project (.agsproj

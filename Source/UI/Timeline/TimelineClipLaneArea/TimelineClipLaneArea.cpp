@@ -495,7 +495,8 @@ void TimelineClipLaneArea::paint(juce::Graphics& g) {
         const auto bounds = rowBounds(layout, trackIndex);
         // Both of these paint UNDER the row's clips (a drop highlight is a backdrop, and a hint
         // only ever shows on a row that has none).
-        if (trackIndex == fileDropRow_)
+        if (trackIndex == fileDropRow_ ||
+            std::find(fileDropOtherRows_.begin(), fileDropOtherRows_.end(), trackIndex) != fileDropOtherRows_.end())
             paintFileDropHighlight(g, bounds);
         else if (isShowingSoundOutline() && track.kind == synth::TrackKind::Audio)
             paintSoundDropOutline(g, bounds);
@@ -703,7 +704,7 @@ void TimelineClipLaneArea::paintBelowTracksStrip(juce::Graphics& g) {
     g.drawRoundedRectangle(strip.toFloat().reduced(0.5f), radius, belowTracksHint_ ? 2.0f : theme.metrics.borderWidth);
     g.setColour(belowTracksHint_ ? theme.colors.textPrimary : theme.colors.textMuted);
     g.setFont(juce::Font{juce::FontOptions(kHintFontHeight)});
-    g.drawText("New audio track", strip, juce::Justification::centred, false);
+    g.drawText(belowTracksMidi_ ? "New MIDI track" : "New audio track", strip, juce::Justification::centred, false);
 }
 
 void TimelineClipLaneArea::paintMarquee(juce::Graphics& g) {

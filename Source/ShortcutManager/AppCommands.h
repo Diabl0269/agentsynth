@@ -187,7 +187,9 @@ enum CommandIDs {
     // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
     toggleUndoHistory,
     // Opens or folds the timeline's tempo lane; unbound by default.
-    toggleTempoLane
+    toggleTempoLane,
+    // Import a Standard MIDI File as clips (File > Import MIDI...); unbound by default.
+    importMidi
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears
