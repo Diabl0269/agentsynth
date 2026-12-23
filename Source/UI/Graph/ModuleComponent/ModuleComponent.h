@@ -47,6 +47,7 @@ struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/Curve
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
+class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
 class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
@@ -273,8 +274,8 @@ public:
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
-    /** The ADSR graph's display-rate frames (null on other cards); tests step them. */
-    synth::ui::MotionFramePump* getEnvelopePump() const noexcept { return envelopePump.get(); }
+    /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
+    synth::ui::MotionFramePump* getMarkerPump() const noexcept { return markerPump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
@@ -589,7 +590,8 @@ private:
     bool envelopeCurveGestureActive = false;
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
-    std::unique_ptr<synth::ui::MotionFramePump> envelopePump; // display-rate frames while a stage moves
+    std::unique_ptr<synth::ui::MotionFramePump> markerPump; // display-rate frames while the marker or a stage moves
+    std::unique_ptr<synth::ui::PlayheadFollower> markerFollower;
     int envelopeRestPolls = 0; // follow polls in a row with no stage modulated; enough of them drop the growth
 
     // --- LFO custom-waveform card -- see ModuleComponentLfoCard.cpp ---
@@ -917,9 +919,16 @@ private:
     // a curve editor. With followModulation it redraws (gliding) only when a modulated value moved since last drawn.
     // True when it drew (always, outside the follow); `countsAsPoll` is false for the display-rate frames.
     bool syncEnvelopeCurveFromParams(bool followModulation = false, bool countsAsPoll = true);
-    // Polls ADSRModule's lock-free playhead accessors and maps EnvelopeStage -> the curve's segment/progress, and
-    // redraws the graph at the modulated stage values; called from the existing gated 15 Hz timerCallback.
+    // Redraws the graph at the modulated stage values and moves its marker; called from the gated 15 Hz tick.
     void updateEnvelopePlayhead();
+
+    // --- The moving curve marker, LFO and envelope (ModuleComponentEnvelopeCard.cpp) ---
+    synth::ui::CurveEditorComponent* markerEditor() const;
+    bool stepCurveMarker();
+    void pollCurveMarker(bool curveMoved = false);
+    juce::PropertiesFile* markerStyleSettings() const;
+    void showEnvelopeMarkerMenu();
+    bool showCurveMenuFor(juce::Component& focused); // Shift+F10 on the LFO or envelope curve
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
     void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
@@ -927,8 +936,8 @@ private:
     void writeLfoWaveFromCurve();          // forward sync: graph -> module
     void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
     void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
-    void showLfoWaveContextMenu(const juce::MouseEvent& e, synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz poll of LFOModule's phase, visible-only
+    void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
+    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.

@@ -23,6 +23,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -99,6 +100,8 @@ void MainComponent::wireTimelinePanel() {
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
         appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
+    synth::ui::setCurveMarkerStyle(synth::ui::curveMarkerStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
