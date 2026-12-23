@@ -373,7 +373,7 @@ TEST_F(ChannelFlowTest, AnAiBuiltTrackThatIsOverTheTargetComesOutAtItAsPartOfThe
     mc.setSize(1600, 900);
     mc.getAudioEngine().suspendDeviceCallback();
     auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
 
     const juce::var envelope = juce::JSON::parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Lead", "instrument": "Oscillator", "poly": true,
