@@ -434,7 +434,7 @@ MixerFocusView mixerFocusView(MainComponent& mc) {
     MixerFocusView view;
     view.panel = &panel;
     for (int i = 0; auto* column = panel.getStripColumnForTest(i); ++i)
-        view.stripsRinging += column->isKeyboardFocusedForTest() ? 1 : 0;
+        view.stripsRinging += column->isKeyboardFocusRingShown() ? 1 : 0;
     view.outlineShown = panel.isFocusedColumnOutlineShownForTest();
     view.holdsKeys = panel.hasKeyboardFocus(true);
     view.visible = panel.isVisible();
@@ -595,8 +595,10 @@ juce::Point<int> bareSpotOf(juce::Component& column) {
 class StripPressReach : public synth::test::keyboard_sweep::KeyboardDesktopShell {};
 
 // Regression test for FRO1970: a strip kept its ring after a press on a control of another strip, or on its own
-// control that took the keys, while no strip key acted on the ringed strip. Real presses through the window's peer.
-TEST_F(StripPressReach, APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBringsItBack) {
+// control that took the keys, while no strip key acted on the ringed strip. Regression test for FRO2151: the pressed
+// strip drew a ring. A press moves the keys and shows no ring; the next key acts there and shows it. Real presses
+// through the window's peer.
+TEST_F(StripPressReach, APressMovesTheKeysWithoutARingAndTheNextKeyRingsTheStripItActsOn) {
     // A real press through the window's peer, as test mode sends it (TestModeInput.h): JUCE's own dispatch runs, so the
     // pressed part takes focus if it wants it before the panel's listener hears the press.
     using synth::test::real_keys::deliver;
@@ -626,7 +628,13 @@ TEST_F(StripPressReach, APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBrin
         3000));
     auto& first = *panel.getStripColumnForTest(0);
     auto& second = *panel.getStripColumnForTest(1);
-    const auto rings = [&] { return std::pair{first.isKeyboardFocusedForTest(), second.isKeyboardFocusedForTest()}; };
+    const auto rings = [&] { return std::pair{first.isKeyboardFocusRingShown(), second.isKeyboardFocusRingShown()}; };
+
+    const auto pressShowsNoRing = [&](const char* what) {
+        EXPECT_EQ(rings(), (std::pair{false, false})) << what << ": no ring after a press";
+        EXPECT_FALSE(panel.isFocusedColumnOutlineShownForTest()) << what;
+    };
+    const auto anyKey = [&] { deliver(panel, juce::KeyPress(juce::KeyPress::F13Key)); };
 
     const auto bare = bareSpotOf(first);
     ASSERT_GE(bare.x, 0) << "a strip has bare space a press can land on: " << first.getWidth() << "x"
@@ -634,23 +642,28 @@ TEST_F(StripPressReach, APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBrin
     // The window takes the keys first (a native window is made key by the system, not by a synthetic press).
     ASSERT_TRUE(takeFocus(panel)) << "this machine would not give a temporary window the keyboard";
     ASSERT_TRUE(click(first, bare));
-    EXPECT_EQ(rings(), (std::pair{true, false})) << "a press on the bare strip rings it";
-    EXPECT_TRUE(first.isTrackSelectedForTest()) << "and selects it";
+    pressShowsNoRing("the bare strip");
+    EXPECT_TRUE(first.isTrackSelectedForTest()) << "a press on the bare strip selects it";
+    anyKey();
+    EXPECT_EQ(rings(), (std::pair{true, false})) << "the next key rings the strip that has the keys";
 
     const auto secondBare = bareSpotOf(second);
     ASSERT_TRUE(click(second, secondBare, juce::ModifierKeys(juce::ModifierKeys::commandModifier)));
     EXPECT_TRUE(first.isTrackSelectedForTest()) << "a Cmd press on the bare strip adds it to the selection";
     EXPECT_TRUE(second.isTrackSelectedForTest());
+    pressShowsNoRing("a Cmd press");
+    anyKey();
     EXPECT_EQ(rings(), (std::pair{false, true}));
 
     auto& fader = first.getFaderForTest().getSlider();
     ASSERT_TRUE(click(fader, fader.getLocalBounds().getCentre()));
-    EXPECT_EQ(rings(), (std::pair{true, false})) << "the fader's strip is where the keys act now, and only it rings";
+    pressShowsNoRing("the fader");
     EXPECT_TRUE(panel.hasKeyboardFocus(false));
     EXPECT_TRUE(first.isTrackSelectedForTest() && second.isTrackSelectedForTest()) << "a fader press keeps the set";
     const bool firstMuted = first.getMuteButtonForTest().getToggleState();
     ASSERT_TRUE(deliver(panel, juce::KeyPress('m', juce::ModifierKeys(), 'm')).handled);
-    EXPECT_NE(first.getMuteButtonForTest().getToggleState(), firstMuted) << "M acts on the ringed strip";
+    EXPECT_NE(first.getMuteButtonForTest().getToggleState(), firstMuted) << "M acts on the fader's strip";
+    EXPECT_EQ(rings(), (std::pair{true, false})) << "and rings it, and only it";
 
     auto* own = focusableStripPart(second);
     ASSERT_NE(own, nullptr) << "a strip has a part that takes the keys (its name, colour dot or a bypass button)";
@@ -667,7 +680,24 @@ TEST_F(StripPressReach, APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBrin
     // panel the keys, so the ring shows where they act.
     ASSERT_TRUE(click(first.getHeaderForTest(), first.getHeaderForTest().getLocalBounds().getCentre()));
     EXPECT_TRUE(panel.hasKeyboardFocus(false)) << "a press on the strip's header leaves the keys with the strip";
+    pressShowsNoRing("the strip's name");
+    anyKey();
     EXPECT_EQ(rings(), (std::pair{true, false}));
+
+    // Direct and Master follow the same rule.
+    auto* direct = panel.getDirectColumnForTest();
+    auto* master = panel.getMasterColumnForTest();
+    ASSERT_TRUE(direct != nullptr && master != nullptr);
+    ASSERT_TRUE(click(*master, bareSpotOf(*master)));
+    EXPECT_FALSE(master->isKeyboardFocusRingShown());
+    anyKey();
+    EXPECT_TRUE(master->isKeyboardFocusRingShown());
+    if (direct->isShowing()) {
+        ASSERT_TRUE(click(*direct, bareSpotOf(*direct)));
+        EXPECT_FALSE(direct->isKeyboardFocusRingShown() || master->isKeyboardFocusRingShown());
+        anyKey();
+        EXPECT_TRUE(direct->isKeyboardFocusRingShown());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -531,7 +531,7 @@ bool BottomDockComponent::pressActiveDetachIcon() {
 // An icon shows the keyboard focus ring while its modifier is held on the focused strip: that is when Return
 // presses it (Shift: swap, Option: detach).
 void BottomDockComponent::paintIconFocusRing(juce::Graphics& g) {
-    if (!stripFocus_.hasKeyboardFocus(false) || !isTabOfferedInStrip(activeTab_) || liftedTab_.has_value())
+    if (!synth::ui::showsFocusRing(stripFocus_) || !isTabOfferedInStrip(activeTab_) || liftedTab_.has_value())
         return;
     const auto modifiers = juce::ModifierKeys::currentModifiers;
     const juce::Component* icon = nullptr;

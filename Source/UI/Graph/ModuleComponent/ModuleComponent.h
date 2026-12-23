@@ -649,29 +649,25 @@ private:
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles
     // selection WITHOUT arming the dragger, and this flag stops the next mouseDrag from moving a component the
-    // dragger was never started on. Cmd no longer toggles-without-dragging — see cmdReparentPending below.
+    // dragger was never started on. A Ctrl/Cmd press sets it with nothing armed yet: see togglePressSelection.
     bool bodyDragActive = false;
 
-    // Ctrl+press arms an insert-between DRAG and an additive-select TOGGLE at once, because at
-    // mouse-down they are indistinguishable (mirrors PianoRollComponent::cmdToggleNote_). The press
-    // collapses the selection onto this module so the drag is single-module — a group drag would
-    // suppress smart connections — and mouseUp restores this snapshot and flips membership instead,
-    // but only if nothing moved.
-    bool ctrlTogglePending = false;
-    std::vector<juce::AudioProcessorGraph::NodeID> ctrlPressSelection;
+    // Whether startBodyDrag() has armed the drag: at once for a plain press, on the first real move of a Ctrl/Cmd one.
+    bool bodyDragStarted = false;
+    void startBodyDrag(const juce::MouseEvent& e);
+    static constexpr int kModifierDragThreshold = 4; // screen px a Ctrl/Cmd press may wobble and still be a click
+
+    // The selection a Ctrl/Cmd press found, set until its release. Such a press is a toggle (completed in mouseUp) or a
+    // single-card drag; until it moves the selection on screen stays as it was.
+    std::optional<std::vector<juce::AudioProcessorGraph::NodeID>> togglePressSelection;
 
     // A plain press on a module that is already part of a multi-selection keeps the group so a drag
     // moves it all; if the press turns out to be a click (no movement) mouseUp collapses the
     // selection onto this module instead. Mirrors the Controller Surface's collapse-on-mouseUp.
     bool plainClickCollapsePending = false;
 
-    // Cmd+press arms a deferred additive-select TOGGLE and a macro-membership DRAG at
-    // once, resolved at mouseUp by whether the press moved. See mouseDown/mouseUp.
-    bool cmdReparentPending = false;
-    std::vector<juce::AudioProcessorGraph::NodeID> cmdPressSelection;
-
-    // Whether THIS drag can reparent right now — NOT `ctrlTogglePending ||
-    // cmdReparentPending`, which is also true for a plain macOS Ctrl+drag. Re-derived every
+    // Whether THIS drag can reparent right now — NOT "togglePressSelection is set",
+    // which is also true for a plain macOS Ctrl+drag. Re-derived every
     // mouseDrag tick for a single-module drag, so Cmd pressed/released mid-drag arms/disarms it.
     bool reparentArmed = false;
     bool computeReparentArmed(const juce::ModifierKeys& mods) const;

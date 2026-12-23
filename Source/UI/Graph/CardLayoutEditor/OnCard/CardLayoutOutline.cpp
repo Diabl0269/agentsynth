@@ -142,7 +142,7 @@ void CardLayoutOutline::paintButton(juce::Graphics& g, bool, bool) {
     const auto& theme = synth::theme::themeOf(*this);
     const auto accent = theme.colors.accent;
     const auto area = getOutlineArea();
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     const float solid = focused ? 1.0f : hover_;
 
     if (lift_ > 0.0f)

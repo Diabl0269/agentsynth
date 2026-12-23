@@ -166,7 +166,7 @@ TEST(MixerTopBarRingTest, DownFromTheBarLandsOnTheFirstStripInOnePress) {
     EXPECT_FALSE(f.ring().isActive());
     EXPECT_EQ(f.panel->getFocusedColumnIndexForTest(), 0);
     EXPECT_TRUE(f.panel->isFocusedColumnOutlineShownForTest());
-    EXPECT_TRUE(f.panel->getStripColumnForTest(0)->isKeyboardFocusedForTest());
+    EXPECT_TRUE(f.panel->getStripColumnForTest(0)->isKeyboardFocusRingShown());
 }
 
 TEST(MixerTopBarRingTest, EscapeAndLosingFocusLeaveTheRing) {
