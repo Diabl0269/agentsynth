@@ -749,3 +749,10 @@ TEST_F(PopupHostBehaviour, TheGreyedPlayTheScaleRowShowsItsReasonWhenHovered) {
     slot.close();
     expectGone(slot);
 }
+
+// Regression test for FRO3099: a control squeezed to no width opened its popup on another display.
+TEST(PopupAnchorArea, AnEmptyRectangleKeepsItsPlaceAndGainsAPixel) {
+    EXPECT_EQ(synth::ui::popupAnchorArea({337, 79, 0, 24}), juce::Rectangle<int>(337, 79, 1, 24));
+    EXPECT_EQ(synth::ui::popupAnchorArea({440, 109, 0, 0}), juce::Rectangle<int>(440, 109, 1, 1));
+    EXPECT_EQ(synth::ui::popupAnchorArea({10, 20, 30, 40}), juce::Rectangle<int>(10, 20, 30, 40));
+}

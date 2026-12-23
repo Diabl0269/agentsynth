@@ -36,6 +36,12 @@ struct PopoverOptions {
     }();
 };
 
+/** `area` grown to at least 1x1. A control squeezed to nothing has an empty rectangle, which overlaps no display, so
+ *  JUCE's display lookup would answer with the last one and the popup would open on another screen. */
+inline juce::Rectangle<int> popupAnchorArea(juce::Rectangle<int> area) {
+    return area.withSize(juce::jmax(1, area.getWidth()), juce::jmax(1, area.getHeight()));
+}
+
 /** Opens `content` in a CallOutBox pointing at `area` (screen coordinates) and relays app shortcuts to the main window
  *  that holds `anchor` (a card or any component on it, or any panel of the main window: timeline, mixer, MIDI
  *  Remote...). Escape closes it through the live fade (after PopoverContent::onPopoverCancel); a press outside closes

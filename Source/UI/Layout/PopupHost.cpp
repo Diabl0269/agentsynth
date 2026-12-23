@@ -319,7 +319,7 @@ juce::CallOutBox* launchPopover(std::unique_ptr<juce::Component> content, juce::
     else if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
         return nullptr; // a CallOutBox places itself on a display and crashes without one (a headless test run)
     else
-        box = &(new PopoverLaunch(std::move(content), area, std::move(options)))->box();
+        box = &(new PopoverLaunch(std::move(content), popupAnchorArea(area), std::move(options)))->box();
     if (box != nullptr && anchor != nullptr)
         relayAppShortcutsFromCallOut(*box, anchor, closeOnUndo);
     return box;

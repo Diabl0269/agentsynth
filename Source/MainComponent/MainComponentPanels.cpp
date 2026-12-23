@@ -344,8 +344,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
 
 void MainComponent::resized() {
     mainViewSwapMotion_.finishNow(); // the layers' rectangles belong to the layout they were pictured in
-    // CANONICAL LAYOUT (docs/layout/chrome.md#application-chrome). Carve top→bottom: toolbar strip, status bar,
-    // timeline panel (bottom), AI panel (right), library sidebar (left), canvas (remainder). Dimensions come from the
+    // CANONICAL LAYOUT (docs/layout/chrome.md#application-chrome). Carve in order: toolbar strip, status bar,
+    // AI panel and Undo History (right), mixer Own panel and bottom dock (bottom), library sidebar (left), canvas
+    // (remainder). Dimensions come from the
     // themed Metrics tokens, with literal fallbacks for the headless test path.
     //
     // Each panel's SIZE is its open fraction times its full size, NOT a binary read of its
@@ -382,16 +383,26 @@ void MainComponent::resized() {
 
     statusBar.setBounds(bounds.removeFromBottom(sbH));
 
-    // Full-width panel carved AFTER the status bar and BEFORE the AI/library removals, so
-    // it sits directly above the status bar spanning the whole window width. Its height is the
-    // USER's height (not the theme metric) scaled by the fraction, so the slide is up from — and
-    // back down to — a zero-height rect against a pinned bottom edge.
+    // The right-hand column is carved first, so the AI panel (outermost) and the Undo History run from the toolbar to
+    // the status bar and the bottom strips below stop at their left edge.
     //
-    // The `|| isVisible()` on each panel below is the frame-0 case: a panel that has just been
+    // The `|| isVisible()` on each panel here and below is the frame-0 case: a panel that has just been
     // made visible for an opening slide still measures 0 px, and must be pinned to a zero-size
     // rect at its docked edge rather than left showing the bounds it had when it was last open.
     // A panel that is both closed AND hidden is skipped entirely — its bounds are dead state, and
     // removeFrom*(0) would carve nothing from the canvas anyway.
+    if (aiW > 0 || aiChatComponent.isVisible())
+        aiChatComponent.setBounds(bounds.removeFromRight(aiW));
+    // The Undo History sits between the canvas and the AI panel, on the shared slide (docs/layout/undo-history.md).
+    if (auto* history = MainComponentUndoHistory::panelOf(*this);
+        history != nullptr && (history->slide().getProgress() > 0.0f || history->isVisible()))
+        history->setBounds(
+            bounds.removeFromRight(history->slide().sizeBetween(0, synth::ui::UndoHistoryPanel::kWidth)));
+
+    // The bottom dock sits above the status bar, across what the right-hand column left. Its height is the
+    // USER's height (not the theme metric) scaled by the fraction, so the slide is up from — and
+    // back down to — a zero-height rect against a pinned bottom edge.
+    //
     // The Mixer's "Own panel" placement -- a second, INDEPENDENT bottom strip BELOW
     // the bottom dock carved next. It slides and has a user height like the dock, but
     // through its OWN PanelSlide inside MixerPlacementController (which calls back into this pass
@@ -419,13 +430,6 @@ void MainComponent::resized() {
         bottomDock.setBounds(bounds.removeFromBottom(timelineSlide_.sizeBetween(0, dockHeight)));
     }
 
-    if (aiW > 0 || aiChatComponent.isVisible())
-        aiChatComponent.setBounds(bounds.removeFromRight(aiW));
-    // The Undo History sits between the canvas and the AI panel, on the shared slide (docs/layout/undo-history.md).
-    if (auto* history = MainComponentUndoHistory::panelOf(*this);
-        history != nullptr && (history->slide().getProgress() > 0.0f || history->isVisible()))
-        history->setBounds(
-            bounds.removeFromRight(history->slide().sizeBetween(0, synth::ui::UndoHistoryPanel::kWidth)));
     if (libW > 0 || librarySidebar_->isVisible())
         librarySidebar_->setBounds(bounds.removeFromLeft(libW));
 
