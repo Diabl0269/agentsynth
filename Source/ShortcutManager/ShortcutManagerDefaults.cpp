@@ -218,6 +218,9 @@ void ShortcutManager::addGeneralDefaultBindings() {
 
 // The focus-region keys: the Tab cycle and the direct-focus chords (General).
 void ShortcutManager::addFocusDefaultBindings() {
+    // Project templates: File menu and Cmd+K; the key is the user's to give.
+    bindings["newFromTemplate"] = juce::KeyPress();
+    bindings["saveProjectAsTemplate"] = juce::KeyPress();
     // Tab/Shift+Tab cycle keyboard focus between the app's currently OPEN focus regions
     // (Library, Canvas, Timeline, AI Panel, Mod Matrix — see Source/UI/Layout/FocusRegion.h; a closed
     // region is skipped, never opened, by the cycle itself). Bare Tab is free to claim: this

@@ -146,14 +146,13 @@ constexpr std::initializer_list<const char*> kTrackKeys = {
     "id",          "kind",        "name",          "colourArgb",       "muted",      "soloed",  "armed", "heightScale",
     "bindingUuid", "midiInputId", "midiInputName", "midiInputChannel", "audioInput", "monitor", "clips", "lanes"};
 constexpr std::initializer_list<const char*> kClipKeys = {
-    "id",          "name",   "linkGroup",    "startBeat",    "lengthBeats",        "muted",
-    "assetRef",    "gainDb", "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",
-    "stepsPerBar", "swing",  "humanise",     "drumStyle",    "drumRows",           "mutedPitches",
-    "soloPitches", "scale",  "scaleVisible", "noteRange",    "stretchOrigin",      "notes",
-    "drumStep"};
-constexpr std::initializer_list<const char*> kNoteKeys = {"id",       "startBeat", "lengthBeats", "pitch",
-                                                          "velocity", "channel",   "muted",       "chance",
-                                                          "repeat",   "flam",      "nudge",       "condition"};
+    "id",        "name",          "linkGroup",    "startBeat",          "lengthBeats", "muted",       "assetRef",
+    "gainDb",    "fadeInBeats",   "fadeOutBeats", "sourceStartSeconds", "sourceBpm",   "stepsPerBar", "swing",
+    "humanise",  "drumStyle",     "drumRows",     "mutedPitches",       "soloPitches", "scale",       "scaleVisible",
+    "noteRange", "stretchOrigin", "notes",        "drumStep",           "swingStep",   "humaniseStep"};
+constexpr std::initializer_list<const char*> kNoteKeys = {"id",      "startBeat", "lengthBeats", "pitch",    "velocity",
+                                                          "channel", "muted",     "chance",      "repeat",   "flam",
+                                                          "nudge",   "condition", "repeatStep",  "nudgeStep"};
 
 // Refuses the first key of `o` that is not in `allowed`, in the marker's error style.
 TimelineValidationResult refuseUnknownKeys(const juce::DynamicObject& o, std::initializer_list<const char*> allowed,

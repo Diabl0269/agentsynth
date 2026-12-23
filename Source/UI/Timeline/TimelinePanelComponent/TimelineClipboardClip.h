@@ -34,6 +34,7 @@ struct TimelineClipboardClip {
     synth::DrumStep drumStep;
     double swing = synth::Clip::kStraightSwing;
     double humanise = 0.0;
+    synth::OwnStep swingStep, humaniseStep;
     int drumStyle = synth::Clip::kNoDrumStyle;
     std::vector<synth::Clip::DrumRow> drumRows;
     std::vector<int> mutedPitches, soloPitches;

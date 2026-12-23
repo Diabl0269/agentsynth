@@ -92,7 +92,7 @@ which keep running while a loop plays (a NaN beat means the module ended it).
 ## Cell mapping
 
 A row is one General MIDI pitch. A cell is one step, and `Clip::stepBeats(beatsPerBar)` is the only place its length
-comes from (the grid, the ideas, and swing and drum lengths in playback all read it):
+comes from. The grid and the ideas read it; playback does not (see [the grid is a view](#the-grid-is-a-view)):
 
 - **A note length** (`Clip::drumStep`, a kind and 8, 16, 32 or 64): what a pick in the Grid box stores, saved by name
   (`"drumStep": "1/16T"`). 1/16T puts six cells in a beat, 1/8D makes cells of one and a half eighths. The length is the
@@ -106,6 +106,33 @@ The two replace each other. Cells are counted from the clip's start and run on o
 restart at a bar, as on the timeline's own dotted grid; the last cell is cut where the clip ends. The grid is one
 size for the whole clip: a time-signature change along the song does not restart it at bar lines, which the timeline's
 grid does.
+
+### The grid is a view
+
+Changing the grid changes only the cells you see, never the sound. Every setting measured in steps keeps the grid it was
+written on as an `OwnStep` (a note length or a division of the bar, so a bar-divided one still follows the time
+signature):
+
+| Setting | Its step |
+|---|---|
+| Repeat and flam | `MidiNote::repeatStep` |
+| Nudge | `MidiNote::nudgeStep` |
+| The clip's swing, humanise | `Clip::swingStep`, `Clip::humaniseStep` |
+| A drum's length, swing | `DrumRow::lengthStep`, `DrumRow::swingStep` |
+
+- A setting away from its default always carries a step; a default one carries none. The `TimelineDoc` setters stamp the
+  clip's grid at that moment, also when the number is the same on another grid (a new length in time), and touch no
+  other setting's step. `addNote` stamps a note that arrives with none (an idea, an edit by the AI).
+- `setClipStepsPerBar` and `setClipDrumStep` write the grid alone.
+- Everything that copies a hit or a clip copies the steps with it; a paste passes them to the setters (`OwnStep step`).
+- Saved as `repeatStep`, `nudgeStep`, `swingStep`, `humaniseStep`, `lengthStep`: a name (`"1/16T"`) or the steps per bar
+  (`"32"`), written only when it is not the clip's grid. A file without one, so every older file, means the grid it was
+  saved with.
+- On screen a setting stays at its time: the marks and a drum's end are drawn where they play on the grid shown, so an
+  end can lie between two steps ("6.5"). The lanes show the value as it was set, in percent of its own step.
+- In test mode `drumMachineState` reports `playsAt` (the beat each swung or nudged hit plays at), `repeatsAt`
+  (every strike of each repeated hit) and `rowEnds` (each drum's own end in beats). Guard: `DrumOwnStepTest` (`Tests/Timeline/TimelineDoc/DrumOwnStepTests.cpp`); scenario
+  `drum-grid-keeps-sound.yaml`.
 
 A note belongs to the cell containing its clip-relative start beat (floor), whatever its length. Changing the grid
 keeps every note where it is in time and only changes which cell it falls in. A cell that ends up holding more than one
@@ -162,12 +189,12 @@ reset) is one undo step, committed when it ends. A linked group shares it (`sync
 copy/paste carry it. It is saved only when it is not 0.5. The tooltip names the gestures and the spoken value is the
 percent.
 
-Swing is applied in `TimelineSnapshot::buildFrom` and never written into the notes. The steps of the clip's grid are
-counted from 0; a note whose clip-relative start is on an ODD step (within 1e-6 of a step) starts later by
+Swing is applied in `TimelineSnapshot::buildFrom` and never written into the notes. The steps of the grid the swing was
+set on are counted from 0; a note whose clip-relative start is on an ODD step (within 1e-6 of a step) starts later by
 `(swing - 0.5) * 2 * step`, so at 0.75 the off-beat of a pair sits at 75% of the pair (a triplet feel). Notes off the
 grid are untouched, the note keeps its length (its end follows, clamped to the clip end as before), and a shift that
 would push the start past the clip end is dropped. The clip's run is always stable-sorted again, since a swung or nudged
-note can pass an off-grid one. A step is `Clip::stepBeats` ([cell mapping](#cell-mapping)) with the bar length of the transport's requested time signature (a change republishes through `TransportService::onTimeSignatureChanged`),
+note can pass an off-grid one. A step is `Clip::swingStep` ([the grid is a view](#the-grid-is-a-view)) with the bar length of the transport's requested time signature (a change republishes through `TransportService::onTimeSignatureChanged`),
 which the engine passes to `buildFrom` on every publish (a time-signature change reaches playback at the next
 publish, not at once).
 
@@ -183,8 +210,6 @@ and timing, applied only in `TimelineSnapshot::buildFrom`, never written into th
 number; a click, hold, drag, key press, typed value or Cmd-click reset commits once when the gesture ends, as ONE undo
 step (and nothing, no undo step, when the value is unchanged). It is a Tab stop named "Humanise" (Up and Down step it)
 with the tooltip "Humanise: small random changes to each hit's loudness and timing (0% is exact)" plus the stepper keys.
-A take the
-Ideas panel adds as a new clip keeps the clip's humanise as it keeps its swing.
 
 ## Per-hit settings and per-drum length in playback
 
@@ -192,7 +217,8 @@ A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a dru
 `TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
-For every note that survives mute and solo, with `step = Clip::stepBeats(beatsPerBar)`:
+For every note that survives mute and solo, with `step` the own step of the setting in question
+([the grid is a view](#the-grid-is-a-view)):
 
 - **Per-drum length** (`Clip::drumRows`, `lengthSteps` L). When `L * step` is shorter than the clip, only notes whose
   cell (`floor(start / step)`) is below L play, and they repeat every `L * step` across the clip (repetition
@@ -273,10 +299,10 @@ A hit's cell shows what its settings do, small and in theme colours (`DrumCellMa
 | Setting | Mark |
 |---|---|
 | Chance below 100% | the fill is drawn dimmer and a small "%" sits at the cell's lower left |
-| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick |
+| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick (on a coarser grid, across the part of the cell they play in) |
 | Flam | a short grace tick at the cell's left |
 | Condition other than always | the text ("2/4") at the lower right when the cell is wide enough, else a dot |
-| Nudge, or swing on an odd step | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
+| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
 
 ## Per-drum length and swing
 
@@ -287,7 +313,9 @@ swing (`setClipRowSwing`); a drum without them follows the clip. Playback (the s
 **Display.** A drum with a length draws an orange edge (the theme's warning colour) after its last step with the step
 count beside it. Cells past the edge are ghosts: cell `c` shows what plays there, the hit of cell `c mod length` at 30%
 alpha with that hit's marks (a ghost under a row swing reads the row's swing). Notes stored past the edge do not play,
-so they are hidden behind the ghosts, and the lanes skip them; lengthening the drum brings them back. A length at or
+so they are hidden behind the ghosts, and the lanes skip them; lengthening the drum brings them back. An end between two
+steps (a length set on another grid) keeps its time and reads "6.5": the cell it cuts is a normal cell, the ghosts start
+after it and show the hit playing when each one starts, and the first drag or key moves the end to a whole step. A length at or
 past the clip's step count is no length. A ghost is not a hit: **a click, Return, Shift+Return, Delete or a loudness key
 on a ghost does nothing** (the cell only takes the focus), and the screen reader says "Closed hat, step 13, repeats
 step 1, hit, loudness 100".

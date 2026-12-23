@@ -227,6 +227,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "newFromTemplate",
+        "saveProjectAsTemplate",
         "pianoRollLegato",
         "pianoRollFixedLength",
         "pianoRollDeleteOverlaps",

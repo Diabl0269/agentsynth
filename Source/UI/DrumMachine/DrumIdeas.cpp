@@ -3,6 +3,7 @@
 
 #include "DrumIdeas.h"
 #include "DrumGrid.h"
+#include "Modules/Envelope/NoteLength.h"
 
 #include <algorithm>
 #include <cmath>
@@ -273,6 +274,9 @@ std::vector<synth::MidiNote> fillHits(Fill fill, double barStart, double barEnd)
                 kRollFirstVelocity + (count > 1 ? (kRollLastVelocity - kRollFirstVelocity) * i / (count - 1) : 0);
             auto note = makeHit(start, kSixteenthBeats, kSnare, velocity);
             note.repeat = i >= count - 2 ? 2 : 1;
+            // A roll divides its own sixteenth, whatever grid is on screen when it is added.
+            if (note.repeat > 1)
+                note.repeatStep = {0, {synth::NoteKind::straight, kFillDenominator}};
             hits.push_back(note);
         } else {
             hits.push_back(makeHit(start, kSixteenthBeats, kTomPitches[std::min(3, i / 2)], kTomVelocity));
