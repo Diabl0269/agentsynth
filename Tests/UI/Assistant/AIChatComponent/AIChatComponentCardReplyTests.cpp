@@ -384,6 +384,9 @@ TEST_F(AIChatComponentTest, TheAnswerShowsOnTopOfLightsTheCardOnHoverAndScrollsT
     const int viewTop = rig.chat->getMessageViewTopForTesting();
     EXPECT_GE(cardTop, viewTop) << "the card's head is in view";
     EXPECT_LE(cardTop - viewTop, 40) << "at the top of the view, not centred on its middle";
+    EXPECT_FALSE(reply.litTitle().isEmpty()) << "the card the click landed on stays lit with no pointer on the link";
+    reply.endArrivalForTesting();
+    EXPECT_TRUE(reply.litTitle().isEmpty()) << "until the hold ends";
 }
 
 TEST_F(AIChatComponentTest, ASentReplyShowsTheQuoteLineAboveTheTypedWords) {

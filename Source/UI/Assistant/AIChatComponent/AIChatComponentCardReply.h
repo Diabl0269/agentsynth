@@ -3,6 +3,8 @@
 #include "AIChatComponent.h"
 #include "CardReplyContext.h"
 #include "ReplyQuoteStrip.h"
+#include "UI/Layout/UIAnimation.h"
+#include <array>
 
 namespace synth {
 
@@ -17,7 +19,8 @@ struct CardReplyHooks {
 struct CardReplyTarget {
     virtual ~CardReplyTarget() = default;
     virtual std::int64_t replyMessageId() const = 0;
-    virtual void setCardLit(bool lit) = 0;
+    /** Draws or drops the card's accent edge; `animate` fades it (a rebuilt bubble lands on its state at once). */
+    virtual void setCardLit(bool lit, bool animate) = 0;
     /** The y of the card's top edge in the bubble's own coordinates. */
     virtual int cardHeadY() const = 0;
     /** Reads the pointer and the keyboard focus again for the corner Reply button (what a mouse move does). */
@@ -72,11 +75,17 @@ struct AIChatComponent::CardReply {
 
     /** The reply views of the bubble for `m`. */
     CardReplyHooks hooksFor(const MessageData& m);
-    bool isLit(std::int64_t id) const noexcept { return id != 0 && (id == quoteId || id == hoverLit); }
-    /** Lights the quoted card and the card an "On top of" link is over. */
+    bool isLit(std::int64_t id) const noexcept { return id != 0 && (id == quoteId || id == hoverLit || id == arrived); }
+    /** Lights the quoted card, the card an "On top of" link is over and the one a click just arrived at. */
     void syncLit();
-    /** Scrolls the chat so the head of message `id`'s card is in view. */
+    /** Glides the chat so the head of message `id`'s card is in view, and keeps that card lit for `kArrivalHoldMs`
+     *  after it lands, pointer or not. */
     void showCard(std::int64_t id);
+    static constexpr int kArrivalHoldMs = 2000;
+    static constexpr double kGlideMs = 240.0;
+    /** Test seams: the hold running out, and the glide at `ms` after it began. */
+    void endArrivalForTesting() { endArrival(); }
+    void stepGlideForTesting(double ms) { glide_.stepForTest(ms); }
 
     /** The height the chat reserves above the request box for the quote strip, and putting the strip there. */
     int slotHeight() const { return strip->slotHeight(); }
@@ -100,6 +109,14 @@ private:
     std::int64_t quoteId = 0;
     std::int64_t anchor = 0;
     std::int64_t hoverLit = 0;
+    std::int64_t arrived = 0;                 // the card a link click landed on, until the hold ends
+    std::array<std::int64_t, 3> litBefore_{}; // what the last syncLit lit, so only a change fades
+    void endArrival();
+    void glideTo(int y);
+    juce::TimedCallback arrivalHold_{[this] { endArrival(); }};
+    synth::ui::AnimationDriver glide_;
+    std::unique_ptr<juce::VBlankAnimatorUpdater> glideUpdater_;
+    int glideAt_ = 0; // where the last frame put the view; anything else means the user scrolled
     juce::String lastModel;
 };
 

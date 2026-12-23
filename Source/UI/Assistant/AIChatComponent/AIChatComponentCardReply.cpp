@@ -2,6 +2,8 @@
 #include "AIChatComponentSelection.h"
 #include "TestMode/TestModeStateProvider.h"
 
+#include "UI/Layout/ReducedMotion.h"
+
 namespace synth {
 
 // Concern: replying on an AI card -- which messages are cards, the quote and its anchor, the context a reply sends to
@@ -144,6 +146,10 @@ bool AIChatComponent::CardReply::drop() {
 void AIChatComponent::CardReply::clear() {
     anchor = 0;
     hoverLit = 0;
+    arrived = 0;
+    arrivalHold_.stopTimer();
+    if (glideUpdater_ != nullptr)
+        glide_.stop(*glideUpdater_);
     drop();
     syncLit();
 }
@@ -209,8 +215,41 @@ CardReplyTarget* AIChatComponent::CardReply::targetFor(std::int64_t id) const {
 
 void AIChatComponent::CardReply::syncLit() {
     for (auto* child : chat.messageList.getChildren())
-        if (auto* target = dynamic_cast<CardReplyTarget*>(child))
-            target->setCardLit(isLit(target->replyMessageId()));
+        if (auto* target = dynamic_cast<CardReplyTarget*>(child)) {
+            const auto id = target->replyMessageId();
+            const bool lit = isLit(id);
+            const bool was = id != 0 && std::find(litBefore_.begin(), litBefore_.end(), id) != litBefore_.end();
+            target->setCardLit(lit, lit != was);
+        }
+    litBefore_ = {quoteId, hoverLit, arrived};
+}
+
+void AIChatComponent::CardReply::endArrival() {
+    arrivalHold_.stopTimer();
+    arrived = 0;
+    syncLit();
+}
+
+// The same ease as the panel's other moves. A scroll of the user's own wins at once; Reduce Motion or Off jumps.
+void AIChatComponent::CardReply::glideTo(int y) {
+    auto& viewport = chat.viewport;
+    if (glideUpdater_ != nullptr)
+        glide_.stop(*glideUpdater_);
+    const int from = viewport.getViewPositionY();
+    const int to = juce::jlimit(0, juce::jmax(0, chat.messageList.getHeight() - viewport.getViewHeight()), y);
+    if (from == to || !viewport.isShowing() || synth::ui::prefersReducedMotion()) {
+        viewport.setViewPosition(0, to);
+        return;
+    }
+    if (glideUpdater_ == nullptr)
+        glideUpdater_ = std::make_unique<juce::VBlankAnimatorUpdater>(&viewport);
+    glideAt_ = from;
+    glide_.start(*glideUpdater_, kGlideMs, synth::ui::easeOutCubic, [this, from, to](float t) {
+        if (chat.viewport.getViewPositionY() != glideAt_)
+            return;
+        glideAt_ = juce::roundToInt((float)from + (float)(to - from) * t);
+        chat.viewport.setViewPosition(0, glideAt_);
+    });
 }
 
 juce::String AIChatComponent::CardReply::litTitle() const {
@@ -230,7 +269,12 @@ void AIChatComponent::CardReply::showCard(std::int64_t id) {
     }
     for (auto* child : chat.messageList.getChildren())
         if (auto* target = dynamic_cast<CardReplyTarget*>(child); target != nullptr && target->replyMessageId() == id) {
-            chat.viewport.setViewPosition(0, juce::jmax(0, child->getY() + target->cardHeadY() - kHeadRoom));
+            const int y = child->getY() + target->cardHeadY() - kHeadRoom;
+            arrived = id;
+            syncLit();
+            glideTo(y);
+            const bool moves = !synth::ui::prefersReducedMotion() && chat.viewport.isShowing();
+            arrivalHold_.startTimer(kArrivalHoldMs + (moves ? (int)kGlideMs : 0));
             return;
         }
 }

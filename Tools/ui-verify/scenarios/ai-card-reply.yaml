@@ -78,8 +78,24 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 4, name: on-top-lights}
   # The window shrinks to the app's usual size, so the older card is out of view and the link has to scroll to it.
-  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 900}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 700}
   - wait: {settleMs: 600}
-  - glide: {name: scroll-to-card, instant: "the chat jumps to the quoted card's head", do: {click: {id: aiOnTopOfLink}}}
-  - wait: {settleMs: 800}
+  - wheel: {id: window, x: 1440, y: 500, dy: -4, count: 8}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: before-press}
+  - click: {id: aiOnTopOfLink}
+  - hover: {id: window, x: 700, y: 120}
+  - expect: {id: aiReplyQuote, contains: {litCard: "Edit plan"}, within_ms: 1500}
   - mark: {check: 4, name: scrolled-to-card}
+  - wait: {settleMs: 2200}
+  - expect: {id: aiReplyQuote, contains: {litCard: ""}, within_ms: 4000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: lit-gone}
+  # The glide frame by frame: scroll back down to the answer, then press the link again.
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 701}
+  - wait: {settleMs: 800}
+  - wheel: {id: window, x: 1440, y: 500, dy: -4, count: 8}
+  - wait: {settleMs: 600}
+  # Real time: each frame steps an animation 16 ms, so the strip holds the glide, the hold and the fade out.
+  - glide: {name: scroll-to-card, frames: 45, do: {click: {id: aiOnTopOfLink}}}
+  - mark: {check: 4, name: glide-hold-fade}
