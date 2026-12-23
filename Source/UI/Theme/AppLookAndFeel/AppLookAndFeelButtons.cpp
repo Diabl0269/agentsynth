@@ -115,6 +115,11 @@ juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton& button, int butto
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool /*shouldDrawButtonAsHighlighted*/,
                                     bool /*shouldDrawButtonAsDown*/) {
     g.setFont(getTextButtonFont(button, button.getHeight()));
+    g.setColour(textButtonInk(button));
+    g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
+}
+
+juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
     const auto textOff = button.findColour(juce::TextButton::textColourOffId);
     const auto textOn = button.findColour(juce::TextButton::textColourOnId);
     const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
@@ -122,16 +127,18 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
     const auto amounts = ButtonStateEase::current(button);
     const auto restInk =
         ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
-    g.setColour(ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha));
-
-    g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
+    return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);
 }
 
 juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
+    return textButtonLabelArea(button, button.getWidth());
+}
+
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button, int width) {
     // A negative inset gives back some of the 4 px each side (a segment too narrow to spare them).
     const int left = 4 + static_cast<int>(button.getProperties()[kTextInsetLeftProperty]);
     const int right = 4 + static_cast<int>(button.getProperties()[kTextInsetRightProperty]);
-    return {left, 0, juce::jmax(0, button.getWidth() - left - right), button.getHeight()};
+    return {left, 0, juce::jmax(0, width - left - right), button.getHeight()};
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,
