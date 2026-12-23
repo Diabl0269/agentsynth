@@ -174,7 +174,7 @@ juce::String MixerInsertList::describeDangling(int index) const {
     return d.name + ", not connected" + (d.bypassed ? ", bypassed" : "");
 }
 
-// The listed rows, or the "(no inserts)" placeholder when there are none and nothing to add either.
+// The listed rows, or the "No inserts" placeholder when there are none and nothing to add either.
 int MixerInsertList::listedRowsHeight() const {
     if (visible_.empty() && dangling_.empty())
         return hasAddRow() ? 0 : kRowHeight;
@@ -719,8 +719,12 @@ void MixerInsertList::paint(juce::Graphics& g) {
 
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
     if (visible_.empty() && dangling_.empty() && !hasAddRow()) {
-        g.setColour(readableOnStrip(*this, theme.colors.textMuted));
-        g.drawText("(no inserts)", getLocalBounds().removeFromTop(kRowHeight), juce::Justification::centredLeft, true);
+        // The note a section with nothing to show paints (MixerEmptySectionNote), so it reads like "No sends".
+        g.setColour(theme.colors.textDisabled);
+        g.setFont(juce::Font(juce::FontOptions(10.5f)));
+        g.drawText("No inserts", getLocalBounds().removeFromTop(kRowHeight).reduced(4, 0),
+                   juce::Justification::centredLeft, true);
+        g.setFont(juce::Font(juce::FontOptions(12.0f)));
     }
     // The lifted row is drawn last, so it sits over the rows gliding past it.
     const int lifted = liftedRow();

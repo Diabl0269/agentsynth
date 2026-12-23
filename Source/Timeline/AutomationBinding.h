@@ -92,6 +92,9 @@ LaneValueBounds laneValueBoundsFor(const LaneParamResolution& resolution);
 // parameter's native (already 0..1) default. Callers must have already checked resolved().
 double laneDefaultValueFor(const LaneParamResolution& resolution);
 
+// The parameter's value now, in the lane's units: what a new lane starts at so creating it changes nothing.
+double laneCurrentValueFor(const LaneParamResolution& resolution);
+
 // -1 for anything that is not a live HostedPluginModule instance parameter (a non-plugin
 // processor, no instance yet, or `paramId` does not currently resolve) — the value to capture into
 // a NEW lane's paramIndexHint at creation time. Never meaningful to call again after that.

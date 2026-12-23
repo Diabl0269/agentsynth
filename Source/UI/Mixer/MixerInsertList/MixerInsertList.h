@@ -169,6 +169,8 @@ public:
         std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
         /** True for the add behind a split's paths, false for the one in front of them. */
         bool behindPaths = false;
+        /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
+        bool busHead = false;
         bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
     };
     /** True when the list ends in a "+ Insert" row: an editable chain that can take an add at its end (after the
@@ -354,6 +356,7 @@ private:
     void paintRow(juce::Graphics& g, int rowIndex, float lift);
     void placeRows();
     bool canAddAtEnd() const noexcept;
+    bool isEmptyBusChain() const noexcept;
     AddTarget endTarget() const;
     juce::String addRowName() const;
     /** The add in front of every path of the split at entry `splitEntry` (the fork feeds `node`, `node` feeds each

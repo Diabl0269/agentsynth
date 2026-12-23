@@ -459,16 +459,17 @@ An undo or redo that changes velocities eases the sticks, and the notes' colour 
 values over 160 ms (`PianoRollVelocityLane::syncVelocities`; [undo glide](../layout/undo-glide.md)); an edit made with
 the strip lands at once.
 
-The same strip can show a MIDI controller curve instead of the sticks, picked from the chip in its gutter: see
-[controller lanes](controller-lanes.md).
+The strip is a stack of lanes: the one whose chip shows Velocity draws the sticks, the others draw MIDI controller
+curves, and lanes are added and removed from the gutter: see [controller lanes](controller-lanes.md).
 
-**Resizing.** Drag the strip's top edge (the shared `PanelResizeHandle`, a 5 px child of the lane
-that shows the up/down resize cursor) to make it taller or shorter. The height is at least 32 px
-(`PianoRollVelocityLane::kMinHeight`) and at most half of the editor's canvas band, re-clamped at
+**Resizing.** Drag a lane's top edge (the shared `PanelResizeHandle`, a 5 px child of each lane
+that shows the up/down resize cursor) to make that lane taller or shorter; the lanes below stay put and the ones above
+move up. A lane is at least 44 px (`PianoRollVelocityLane::kMinHeight`, room for its chip and buttons) and the whole
+strip at most half of the editor's canvas band (every lane scales by the same factor past it), re-clamped at
 every layout so a shorter roll never keeps a strip that swallows the grid; the grid, keys column
-and Scale Assist panel follow it live. It is remembered under `pianoRollVelocityLaneHeight` in the
-roll's properties file, written when the drag is released (a click that does not move writes
-nothing). The clamp is the pure `velocitylane::clampLaneHeight`. The plot keeps 8 px of padding
+and Scale Assist panel follow it live. The strip's height is remembered under `pianoRollVelocityLaneHeight` and each
+lane's under `pianoRollControllerLanes` in the roll's properties file, written when the drag is released (a click that
+does not move writes nothing). The clamp is the pure `velocitylane::clampLaneHeight`. The plot keeps 8 px of padding
 above the 127 line so a full-velocity head sits below the handle.
 
 **Cursor.** With the **Draw** tool active the strip shows the same pen cursor as the grid (a child

@@ -8,11 +8,20 @@
 #include "MixerFaderTaper.h"
 #include "MixerValueField.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/MidiRemote/MidiLearnMenu.h"
 #include <cmath>
+
+// Channel link (docs/mixer/channel-link.md): `linkedPeers` names the other members' gain parameters. At the start of a
+// gesture the fader notes each one's level; while the gesture runs every change of its own level moves the others by
+// the same dB (each clamped at its own ends, and put back exactly when the drag returns), and the whole gesture stays
+// this fader's ONE undo bracket because the peers are moved without a bracket of their own (`followDepth_` above zero
+// makes a peer's own fader skip its bracket). A nudge moves the peers by the asked step even when this fader sits at
+// its end.
 
 namespace synth::ui {
 
 int MixerFader::liveUnbindCallCountForTest_ = 0;
+int MixerFader::followDepth_ = 0;
 
 MixerFader::MixerFader() {
     slider_.setSliderStyle(juce::Slider::LinearVertical);
@@ -98,11 +107,14 @@ void MixerFader::unbind() {
     graph_ = nullptr;
     undoManager_ = nullptr;
     gestureActive_ = false;
+    peers_.clear(); // raw pointers into a graph that is going away
 }
 
 void MixerFader::parameterValueChanged(int, float) {
     if (param_ == nullptr)
         return;
+    if (gestureActive_ && !peers_.empty())
+        followPeers(nudgeDeltaDb_.value_or(param_->get() - gestureStartDb_));
     // AudioProcessorParameter::Listener callbacks can land on any thread that writes the
     // parameter (a fader drag is message-thread, but stay safe generically); the label update is
     // message-thread-only UI work. SafePointer, not a raw `this` -- unbind()/destruction does not
@@ -126,7 +138,9 @@ bool MixerFader::nudge(float deltaDb) {
     // brackets exactly one captureBeforeState()/pushSnapshotFromCapture() pair around them, so a
     // key nudge costs one undo step, same as a mouse drag.
     param_->beginChangeGesture();
+    nudgeDeltaDb_ = deltaDb; // the peers take the asked step even when this fader is already at its end
     param_->setValueNotifyingHost(range.convertTo0to1(target));
+    nudgeDeltaDb_.reset();
     param_->endChangeGesture();
     return true;
 }
@@ -154,8 +168,21 @@ juce::String MixerFader::defaultNudgeShortcutText() {
 // The keys nudge the focused channel by 1 dB; the same chord with Alt added nudges 0.1 dB.
 void MixerFader::setNudgeShortcutText(const juce::String& keys) {
     nudgeShortcutText_ = keys;
-    slider_.setTooltip(
-        formatShortcutHint("Channel level: drag to change (Shift for fine; Alt with the keys for 0.1 dB)", keys));
+    refreshTooltip();
+}
+
+void MixerFader::setMidiMappingLabel(const juce::String& label) {
+    if (label == midiMappingLabel_)
+        return;
+    midiMappingLabel_ = label;
+    refreshTooltip();
+}
+
+void MixerFader::refreshTooltip() {
+    slider_.setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(
+        formatShortcutHint("Channel level: drag to change (Shift for fine; Alt with the keys for 0.1 dB)",
+                           nudgeShortcutText_),
+        midiMappingLabel_));
 }
 
 void MixerFader::grabAccessibilityFocus() {
@@ -164,15 +191,51 @@ void MixerFader::grabAccessibilityFocus() {
 }
 
 void MixerFader::parameterGestureChanged(int, bool gestureIsStarting) {
-    if (graph_ == nullptr || undoManager_ == nullptr)
+    if (graph_ == nullptr || undoManager_ == nullptr || followDepth_ > 0)
         return;
     if (gestureIsStarting) {
         gestureActive_ = true;
         undoManager_->captureBeforeState(*graph_);
+        beginLinkedGesture();
     } else if (gestureActive_) {
         gestureActive_ = false;
+        endLinkedGesture();
         undoManager_->pushSnapshotFromCapture(*graph_);
     }
+}
+
+// Channel link: the peers are the other linked strips' gain parameters. Each is moved with the host's own begin and
+// end of a gesture (so automation sees a touch) but with `followDepth_` raised, so no second undo bracket opens.
+void MixerFader::beginLinkedGesture() {
+    peers_.clear();
+    gestureStartDb_ = param_ != nullptr ? param_->get() : 0.0f;
+    if (!linkedPeers)
+        return;
+    for (auto* peer : linkedPeers())
+        if (peer != nullptr && peer != param_)
+            peers_.push_back({peer, peer->get()});
+    ++followDepth_;
+    for (const auto& peer : peers_)
+        peer.param->beginChangeGesture();
+    --followDepth_;
+}
+
+void MixerFader::endLinkedGesture() {
+    ++followDepth_;
+    for (const auto& peer : peers_)
+        peer.param->endChangeGesture();
+    --followDepth_;
+    peers_.clear();
+}
+
+void MixerFader::followPeers(float deltaDb) {
+    ++followDepth_;
+    for (const auto& peer : peers_) {
+        const auto range = peer.param->getNormalisableRange();
+        const float target = juce::jlimit(range.start, range.end, peer.startDb + deltaDb);
+        peer.param->setValueNotifyingHost(range.convertTo0to1(target));
+    }
+    --followDepth_;
 }
 
 void MixerFader::resized() {

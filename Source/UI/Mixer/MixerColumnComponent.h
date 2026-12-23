@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AudioEngine/NodeUuidCache.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "MixerColumnHeader.h"
@@ -35,7 +36,8 @@ class ModuleBase;
 class ChannelStripModule;
 namespace synth {
 enum class StereoPanMode; // Mixer/StereoPanMode.h
-}
+struct OutputPair;        // Mixer/OutputPair.h
+} // namespace synth
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -134,6 +136,32 @@ public:
     void appendStereoPanModeItems(juce::PopupMenu& menu);
     /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
     bool setStereoPanMode(synth::StereoPanMode mode);
+    /** The Output chip in the bottom row (docs/mixer/output-pairs.md): shown on a strip in the app, never in the
+     *  plugin. The panel's row walk reaches it as the strip's last row. */
+    juce::TextButton& getOutputButton() noexcept { return outputButton_; }
+    bool hasOutputButton() const noexcept { return outputButton_.isVisible(); }
+    /** Opens the Output menu beside the chip (its click, or Return on its row). */
+    void showOutputMenu();
+    /** The Output menu's pair items, for the channel menu's Output submenu; adds nothing in the plugin. */
+    void appendOutputItems(juce::PopupMenu& menu);
+    /** Sets the strip's output pair as one named undo step; false when unchanged or unbound. */
+    bool setOutputPair(const synth::OutputPair& pair);
+    /** What the chip's row reads out: "Bass output, 3/4", plus the fallback when 3/4 is not playing. */
+    juce::String describeOutput() const;
+    /** juce::PopupMenu never runs in a test process: a hook receives the built menu instead. Null restores it. */
+    void setShowOutputMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
+        showOutputMenuHook_ = std::move(hook);
+    }
+    /** Channel link (docs/mixer/channel-link.md). The uuids of every strip in this one's link group, this one included
+     *  (empty: not linked), read live from the project's mixer view document when a fader gesture, Mute or Solo starts.
+     */
+    std::function<std::vector<juce::String>()> linkGroupProvider;
+    /** The names of the other strips this one is linked with (empty: not linked): the header's link chip. */
+    void setLinkedWith(const juce::StringArray& otherNames) { header_.setLinkedWith(otherNames); }
+    void setLinkShortcutText(const juce::String& keys) { header_.setLinkShortcutText(keys); }
+    /** The header's chip, pressed to unlink this strip. */
+    std::function<void()> onLinkChipClicked;
+
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -160,7 +188,8 @@ public:
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
      *  this column, read from real focus (the panel, not the column, holds the focus). */
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Whether this strip's track is in the timeline's track selection (one shared model): the faint accent wash,
      *  apart from the key-focus ring. */
@@ -359,7 +388,16 @@ public:
     void setLift(float lift);
 
 private:
+    /** The strips linked with this one (not itself), found in the graph by uuid, so a hidden strip follows too. */
+    std::vector<juce::AudioProcessorGraph::Node*> linkedPeerNodes();
+    std::vector<juce::AudioParameterFloat*> linkedPeerGains();
+    void setLinkedMuted(bool muted);
+    void setLinkedSoloed(bool soloed);
+    synth::NodeUuidCache uuidLookup_;
     ChannelStripModule* stereoStrip() const;
+    ChannelStripModule* outputStrip() const;
+    void setUpOutputButton();
+    void refreshOutputButton();
     void refreshPanTooltip();
     void refreshPanTooltipIfModeChanged();
     void rebindControls();
@@ -415,9 +453,19 @@ private:
         bool isSolo = false;
         juce::String targetName;
         bool mapped = false;
+        juce::String label;       // the assignment ("Knob 1 on ..."), empty when unmapped
+        juce::String baseTooltip; // the control's own tooltip, without the MIDI line
         synth::ui::AutomatedControlState automated;
     };
     std::vector<MidiLearnableEntry> midiLearnableEntries_;
+    /** The ONE place a mapped control's tooltip is built: `base` (the control's own text), then its "MIDI: <label>"
+     *  line when it is mapped. Every owner of such a control's tooltip text (pan mode, mute by folder, solo, send
+     *  rows) sets it through here so the line is never dropped; a control with no entry just gets `base`. The
+     *  fader's text is MixerFader's own, which takes the label. */
+    void setControlTooltip(juce::Component& control, const juce::String& base);
+    void applyEntryTooltip(const MidiLearnableEntry& entry);
+    /** Puts every control's own tooltip back and empties the registry (the graph under it is going away). */
+    void clearMidiLearnableEntries();
     /** Controls this column has already addMouseListener'd itself onto -- registerMidiLearnable()
      *  consults this so a control shared across two rebindControls() calls (the fader, pan, mute)
      *  is never double-registered as a listener. Send-row knobs are recreated by
@@ -491,6 +539,9 @@ private:
     // is engine state, Source/Modules/ChannelStripModule.h) -- see MixerColumnMidiLearn.cpp.
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> muteButton_{"M"};
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> soloButton_{"S"};
+    juce::TextButton outputButton_;
+    juce::String shownOutputKey_; // what the chip last showed, so the 10 Hz tick relabels it only on a change
+    std::function<void(juce::PopupMenu&)> showOutputMenuHook_;
     bool keyboardFocused_ = false;
     bool trackSelected_ = false;
     FadeAmount trackWash_{*this}; // the wash fades in and out with the selection

@@ -99,7 +99,7 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
         list.push_back({"MetronomeOptionsPanel",
-                        [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}); },
+                        [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).

@@ -204,6 +204,14 @@ harness; run folders in the suite's `analytics/ai-evals/2026-11-20-fro2115-minim
 tracks (10 requests) valid 5 vs 0, median 31 s vs 64 s. Locked by `LocalProjectPromptTest` and
 `AIIntegrationServiceProjectEditTest`.
 
+**One custom module.** The edit-plan schema (`AIStateMapper::getProjectEditSchema`) offers the optional closed
+`"module"` object ([patch-format](patch-format.md#the-module-request)); the whole-song schema does not. A request that
+contains the word "module" (`asksForOneModule`, never for a song) adds the module rule and one worked answer to the
+local prompt; every other request gets the prompt it always had. Measured on gemma4:e4b-mlx, the 8 sound-design
+requests x 3 runs, temperature 0, seed 1: valid plans 22 and 24 of 24 before (two runs, shape 21 and 18) and 24 of 24
+after (shape 18); "make me a wobble bass as one module with cutoff, wobble and speed on the front" came back valid with
+a `"module"` key 3 of 3 (`one-module` scenario of `--mode project`).
+
 ## Context length (`num_ctx`)
 
 Ollama's server default context depends on the machine (4096 tokens on a 16 GB Mac, up to 256k on a large one)

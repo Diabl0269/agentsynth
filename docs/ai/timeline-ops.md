@@ -181,6 +181,12 @@ An insert never stands beside an identical default stage (`MainComponentTrackDef
   ("... starting where the Lead comes in (bar 9)"). The plan note names the chosen track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
   build (the app's and the preview's stand-in alike) and `bindReservations` binds the lane's id to it. The sweep then
   turns the bypassed Filter on, like any lane. With no Filter to take it the lane is skipped as before.
+  In a local model's "song", a `cutoff` sweep that lands on such a default Filter is also opened up (`widenSweep`):
+  closed end = the pitch of the track's middle note (its instrument's octave counted, 200 Hz to 1.5 kHz), open end =
+  8 times that, at least 6 kHz and never less than what was written. Direction, beats and the points' places between
+  the two ends stay, and each straight segment gets the tension that opens it by even musical steps. Without it a
+  small model's 200 Hz to 2 kHz sweep starts under the notes (a fade-in) and stops before any overtone is through. A
+  flat lane, a `resonance` lane, a lane on a Filter the answer described itself, and hosted answers keep their values.
 - **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which
   take the params and are turned on. One placed earlier stays its own module: moving it would change the order.
 - **An edit on an existing track** that sets or modulates a bypassed Filter's cutoff or resonance without naming

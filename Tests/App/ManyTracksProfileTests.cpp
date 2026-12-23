@@ -339,6 +339,21 @@ void profileProject(const juce::File& original, int duplicates) {
             profileCheckpoint(mc, dupMs);
         }
     }
+    if (std::getenv("PROFILE_JUMP") != nullptr) { // the Undo History's jump back over every duplicate in one pass
+        auto& undo = mc.getUndoManager();
+        t0 = nowMs();
+        const int moved = undo.jumpBy(-duplicates);
+        const double jumpMs = nowMs() - t0, jumpPump = pumpMs();
+        undo.jumpBy(moved); // forward again, so the single undos start from the same place
+        t0 = nowMs();
+        for (int i = 0; i < moved; ++i)
+            undo.undo();
+        const double singlesMs = nowMs() - t0;
+        std::printf("[jump] steps=%d tracks=%d jump=%.0f pump=%.0f singles=%.0f pump=%.0f\n", moved,
+                    (int)mc.getTimelineDoc().getTracks().size(), jumpMs, jumpPump, singlesMs, pumpMs());
+        std::fflush(stdout);
+        return;
+    }
     for (int i = 0; i < 3; ++i) { // undo the last duplicates: each restores a snapshot of the whole project
         t0 = nowMs();
         mc.getUndoManager().undo();

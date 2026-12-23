@@ -77,6 +77,6 @@ def _check_glide(args, index, name, record, seen):
 
 
 def _print_proof(runner):
-    for mark in runner.marks:
+    for mark in getattr(runner, "marks", []):
         print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
                                              ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))

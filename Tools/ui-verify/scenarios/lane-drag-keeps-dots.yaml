@@ -8,10 +8,16 @@
 # right across the two other copies and drops it at beat 7: all six dots stay. Cmd+Z puts it back at the joint.
 record: true
 save_project: lane-drag-keeps-dots
+skip_reopen_check: "a fresh app holds the lane in its closed bottom panel: its probe is hidden and reads 0 points until the dock opens"
 steps:
   - openProject: {path: "${FIXTURES}/lane-duplicate-joint.agsproj"}
   - wait: {}
   - click: {id: toggleBottomPanel}
+  - wait: {}
+  # a taller dock: the double-height lane's lower dots sit below the default dock's bottom edge (its tab strip grew 5 px)
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -150}
+  - mouseUp: {id: dockResizeHandle, y: 2}   # the handle has moved with the pointer
   - wait: {}
   - expect: {id: automationLaneState, points: 3}
   - click: {id: automationLaneState, x: 36, y: 65}

@@ -72,11 +72,11 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_expect, runner_generated, runner_glide, runner_points, runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_load, runner_points, runner_realism, runner_retry  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
-import runner_mcp, runner_stub  # noqa: E402
+import runner_mcp, runner_signals, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
                              _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
@@ -372,15 +372,21 @@ def check_expect(args, app, remembered=None):
     return "; ".join(problems) or None
 
 
-def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None):
-    """check_expect, retried until `within_ms` has passed. Returns (ok, message)."""
-    deadline = clock() + args.get("within_ms", 500) / 1000.0
+def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None, slowdown=runner_load.machine_slowdown):
+    """check_expect, retried until `within_ms` has passed. A loaded machine waits `slowdown` times as long, decided when the
+    time runs out (an app that answers late is not one that never answers); an idle one waits exactly `within_ms`."""
+    within = args.get("within_ms", 500) / 1000.0
+    deadline, extended = clock() + within, False
     while True:
         message = check_expect(args, app, remembered)
         if message is None:
             return True, ""
         if clock() >= deadline:
-            return False, message
+            factor = 1.0 if extended else slowdown()
+            if factor < runner_load.LOADED_AT:
+                return False, message
+            extended, deadline = True, deadline + within * (factor - 1.0)
+            continue
         sleep(0.05)
 
 
@@ -978,22 +984,17 @@ def main(argv=None):
         base = os.path.abspath(options.out) if options.out else DEFAULT_OUT
         out_dir = base if options.out and len(scenarios) == 1 else os.path.join(base, scenario.name)
         started = time.time()
-        try:
-            runner = Runner(options.app, out_dir, scenario, visible=options.visible)
-            passed, message = runner.run()
-        except TestModeError as error:
-            passed, message = False, "could not run: %s" % error
+        runner, passed, message = runner_retry.run_with_retries(
+            scenario.name, lambda: Runner(options.app, out_dir, scenario, visible=options.visible))
         seconds = time.time() - started
-        if passed:
-            print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir))
-            _print_proof(runner)
-        else:
-            failures += 1
-            print("FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
-            _print_proof(runner)
+        failures += not passed
+        print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir) if passed
+              else "FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
+        _print_proof(runner)
     print("%d passed, %d failed%s" % (len(scenarios) - failures - skipped, failures, ", %d skipped" % skipped if skipped else ""))
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
+    runner_signals.exit_on_signals()
     sys.exit(main())

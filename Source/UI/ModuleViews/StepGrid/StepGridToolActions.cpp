@@ -24,7 +24,6 @@ std::function<void(std::unique_ptr<StepGridRandomizePanel>)>& randomizePanelHook
 namespace {
 
 // The note names in the Randomize panel use the same octave numbering as the grid (middle C is C3).
-constexpr int kMiddleCOctave = 3;
 
 int shiftedPitch(int pitch, int by) { return juce::jlimit(0, 127, pitch + by); }
 
@@ -182,7 +181,7 @@ void StepGridComponent::syncOpenRandomizePanel() {
 
 std::unique_ptr<StepGridRandomizePanel> StepGridComponent::makeRandomizePanel() {
     seedRandomizeRange();
-    auto panel = std::make_unique<StepGridRandomizePanel>(randomize_, scale_, kMiddleCOctave);
+    auto panel = std::make_unique<StepGridRandomizePanel>(randomize_, scale_);
     juce::Component::SafePointer<StepGridComponent> safe(this);
     panel->onSettingsChanged = [safe](const ops::RandomizeSettings& settings) {
         if (safe != nullptr)

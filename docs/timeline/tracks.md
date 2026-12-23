@@ -397,6 +397,24 @@ Colour resolves *only* through `synth::ui::resolveTrackColour`
 deterministic 8-entry palette indexed by the track's position. A muted track comes back desaturated
 and dimmed, same hue.
 
+### Muted looks
+
+Whether a surface draws a track muted is one rule, `DrawnMuteStates` in `Source/UI/Timeline/DrawnMuted.h`: a track is
+drawn muted when its own M is on (for a track linked to a channel strip, the strip's M), when its folder's M is on, or
+when another track is soloed and this one is not (it is silent the same way, so it reads the same way). A clip is also
+drawn muted by its own clip mute. Every surface that colours by mute asks this rule: the header's swatch and stripe, the
+clips and the audio clip editor, the takes rows, the automation lane's stripe, curve and modulator tag, the mixer strip's
+dot and the AI chat's track names.
+
+A change of the drawn-muted state always fades (160 ms, the restore glide's tween, `noteTrackColour`), forward and on
+undo; any other colour change keeps its own rule (lands at once, eases on undo). The guard is
+`MuteGlideSurfaces.EverySurfaceFadesAMuteForwardAndBackOnUndoForEveryCause`: a new surface that colours by mute joins
+it.
+
+The M itself has two looks. Solid (filled, the theme's `trackMuteOn`) is the track's own mute. **Ringed** (a 2 px edge
+and the M in the mute colour, the middle empty) is a track muted by its folder (`showMuteState`, `FolderMuteLook.h`,
+`ButtonStateEase::kRingProperty`). The fill and the ring each ease like the button's other states (110 ms in).
+
 **Why the palette is fixed rather than theme-derived.** The add-track flow *writes* the resolved
 colour into the document, so a theme-dependent value would mean a project opened under another
 theme came back recoloured. Unlike `CableColour.h` there is no persisted override layer: the doc

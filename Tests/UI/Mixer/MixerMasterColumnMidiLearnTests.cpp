@@ -169,6 +169,30 @@ TEST(MixerMasterColumnMidiLearnTests, BadgePaintsOnlyAfterRefreshMeterObservesAM
     EXPECT_TRUE(fixture.column.isMidiLearnBadgeMappedForTest(&slider));
 }
 
+TEST(MixerMasterColumnMidiLearnTests, MappedFaderTooltipNamesTheAssignmentAndForgetRestoresIt) {
+    MasterColumnFixture fixture;
+    auto& slider = dynamic_cast<juce::Slider&>(fixture.column.getAccessibilityFocusTargetForTest());
+    const auto plain = slider.getTooltip();
+    ASSERT_TRUE(plain.isNotEmpty());
+
+    bool mapped = true;
+    fixture.editor.onQueryMidiMappingsForNode =
+        [&](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> {
+        return mapped ? std::map<juce::String, juce::String>{{"gain", "Fader 1 on Launchkey Mini"}}
+                      : std::map<juce::String, juce::String>{};
+    };
+    fixture.column.refreshMeter(0.1f);
+    EXPECT_EQ(slider.getTooltip(), plain + "\nMIDI: Fader 1 on Launchkey Mini");
+
+    fixture.column.setFaderShortcutText("Ctrl+Up / Ctrl+Down");
+    EXPECT_TRUE(slider.getTooltip().contains("Ctrl+Up"));
+    EXPECT_TRUE(slider.getTooltip().endsWith("\nMIDI: Fader 1 on Launchkey Mini"));
+
+    mapped = false;
+    fixture.column.refreshMeter(0.1f);
+    EXPECT_FALSE(slider.getTooltip().contains("MIDI:"));
+}
+
 TEST(MixerMasterColumnMidiLearnTests, UnbindFromGraphClearsTheRegistrySoARightClickFindsNothing) {
     MasterColumnFixture fixture;
     auto& slider = fixture.column.getAccessibilityFocusTargetForTest();

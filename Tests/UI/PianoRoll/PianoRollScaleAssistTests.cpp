@@ -708,8 +708,8 @@ TEST(ScaleAssistPanelTest, AddToExistingToggleStartsOffAndTravelsOutWithGenerate
 
 TEST(ScaleAssistPanelTest, NoteRangePickerDefaultsToC2AndC5) {
     ScaleAssistPanel panel;
-    EXPECT_EQ(panel.getMinPitchSelection(), 36) << "C2";
-    EXPECT_EQ(panel.getMaxPitchSelection(), 72) << "C5";
+    EXPECT_EQ(panel.getMinPitchSelection(), 36) << "C1";
+    EXPECT_EQ(panel.getMaxPitchSelection(), 72) << "C4";
 }
 
 TEST(ScaleAssistPanelTest, CustomScaleSaveRoundTripsThroughAPropertiesFileAndRefreshesThePicker) {

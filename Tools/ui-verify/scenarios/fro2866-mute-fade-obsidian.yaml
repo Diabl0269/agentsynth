@@ -1,0 +1,52 @@
+# Mute fades to dim, and a track muted by its folder shows the ringed M (obsidian theme).
+#
+# What a user does:
+#   1. Opens the A/B pair project, shows the bottom panel and groups both tracks into a folder (Cmd+A, Cmd+G).
+#   2. Presses M on the folder row: both members' swatches, stripes and clips fade to the muted look, and their M shows
+#      the ring (folder mute) instead of the solid fill (own mute).
+#   3. Cmd+Z: everything fades back.
+#   4. Presses M on one track: only that track fades, its M fills solid.
+#   5. Opens the Mixer tab: that strip's colour dot is dimmed; Cmd+Z fades it back there.
+#   6. Mutes the folder again and opens the Mixer: both strips show the ringed M and dimmed dots.
+record: true
+motion: true
+save_project: fro2866 mute fade obsidian
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: ab-pair.agsproj}
+  - openProject: {path: "${SCRATCH}/ab-pair.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
+  - click: {id: timelineTrackHeader, instant: "a click selects the row: the selection wash is instant"}
+  - key: {keys: cmd+a, instant: "selecting every track repaints the selection"}
+  - key: {keys: cmd+g}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: folder-before-mute}
+  - glide: {name: folder-m, frames: 14, do: {click: {id: "Folder folder > trackMuteButton"}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: folder-mute-dims-members-ringed-m}
+  - glide: {name: folder-m-undo, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: undo-fades-back}
+  - glide: {name: track-m, frames: 14, do: {click: {id: "AI Pad A > trackMuteButton"}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: one-track-muted-solid-m}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - mark: {check: 5, name: mixer-strip-dimmed}
+  - glide: {name: mixer-undo, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 6, name: mixer-strip-fades-back}
+  - click: {id: Timeline}
+  - wait: {settleMs: 400}
+  - click: {id: "Folder folder > trackMuteButton"}
+  - wait: {settleMs: 400}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: mixer-ringed-m-by-folder}

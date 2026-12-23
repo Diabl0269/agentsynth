@@ -86,7 +86,7 @@ void AudioClipEditorComponent::paintBody(juce::Graphics& g, const synth::Clip& c
         return;
     const auto& tracks = doc()->getTracks();
     const int index = (int)(&track - tracks.data());
-    const auto base = synth::ui::resolveTrackColour(track.colourArgb, index, track.muted || c.muted);
+    const auto base = lane_.drawnClipColour(track, index, c); // the lane's colour and mute fade
     const auto body = rect.toFloat().reduced(1.0f);
     const auto fill = base.brighter(0.15f).withAlpha(0.85f);
     g.setColour(fill);

@@ -69,6 +69,9 @@ struct CardViewState {
     /** The morph map of the Filter's Custom type and the LFO's Custom shape: unset follows the card default, shown
      *  from two shapes up. */
     std::optional<bool> showMorphMap;
+    /** Whether this module's morph map is an exact square (its plot as wide as it is tall): unset follows the app-wide
+     *  default, a value here beats it for this module only. */
+    std::optional<bool> squareMap;
     /** The Filter's Custom curve view (the shape under the morph cursor): unset follows the card default, shown from
      *  two shapes up. */
     std::optional<bool> showCurveView;
@@ -89,8 +92,8 @@ struct CardViewState {
 
     bool isDefault() const noexcept {
         return !showScope && !showResponse.has_value() && !showSpectrum.has_value() && !showMorphMap.has_value() &&
-               !showCurveView.has_value() && pendingSound.isEmpty() && !stepGridLanes.has_value() &&
-               cutoffSnap.isEmpty() && savedWith.empty();
+               !squareMap.has_value() && !showCurveView.has_value() && pendingSound.isEmpty() &&
+               !stepGridLanes.has_value() && cutoffSnap.isEmpty() && savedWith.empty();
     }
 
     /** A void var when everything is at its default, so an untouched card adds no JSON. */
@@ -106,6 +109,8 @@ struct CardViewState {
             obj->setProperty("spectrum", *showSpectrum);
         if (showMorphMap.has_value())
             obj->setProperty("morphMap", *showMorphMap);
+        if (squareMap.has_value())
+            obj->setProperty("squareMap", *squareMap);
         if (showCurveView.has_value())
             obj->setProperty("curveView", *showCurveView);
         if (pendingSound.isNotEmpty())
@@ -140,6 +145,9 @@ struct CardViewState {
             const auto morphMap = obj->getProperty("morphMap");
             if (morphMap.isBool())
                 out.showMorphMap = static_cast<bool>(morphMap);
+            const auto squareMap = obj->getProperty("squareMap");
+            if (squareMap.isBool())
+                out.squareMap = static_cast<bool>(squareMap);
             const auto curveView = obj->getProperty("curveView");
             if (curveView.isBool())
                 out.showCurveView = static_cast<bool>(curveView);

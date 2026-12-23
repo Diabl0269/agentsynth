@@ -532,8 +532,9 @@ TEST(MixerEqBypassTest, ShiftBTogglesFromTheColumnAndBOnTheEqRow) {
     rig.expectEverythingSays(false);
 
     ASSERT_TRUE(rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::downKey)));
-    for (int i = 0; i < 20; ++i) // down to the last row, the EQ curve
+    for (int i = 0; i < 20; ++i) // down to the last row (the Output chip), then up one to the EQ curve
         rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::downKey));
+    rig.panel().keyPressed(juce::KeyPress(juce::KeyPress::upKey));
     ASSERT_EQ(rig.panel().getFocusedRowForTest()->kind, synth::ui::MixerRowKind::Eq);
     EXPECT_TRUE(rig.panel().keyPressed(juce::KeyPress('b')));
     rig.expectEverythingSays(true);

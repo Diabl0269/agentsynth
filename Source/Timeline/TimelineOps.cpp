@@ -735,7 +735,7 @@ TimelineOpsResult runWriteLane(const juce::String& where, juce::DynamicObject& o
         AutomationLane::RangeSnapshot range;
         range.minValue = static_cast<float>(liveBounds.minValue);
         range.maxValue = static_cast<float>(liveBounds.maxValue);
-        range.defaultValue = static_cast<float>(laneDefaultValueFor(resolved));
+        range.defaultValue = static_cast<float>(laneCurrentValueFor(resolved));
         // Captured once, at creation, from the resolver's own exact-match result — never
         // re-derived afterwards. -1 for a non-plugin target.
         laneId = doc.addLane(automationTrack, nodeUuid, paramId, range, captureParamIndexHint(processor, paramId));

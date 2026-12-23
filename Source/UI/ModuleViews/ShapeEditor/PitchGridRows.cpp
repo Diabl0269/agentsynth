@@ -26,12 +26,12 @@ constexpr int kKeyLabelWidth = 34 + kCaptionGap;
 constexpr int kKeyWidth = 240;
 constexpr int kRootLabelWidth = 38 + kCaptionGap;
 constexpr int kRootWidth = 170;
-// The Root box lists C1 to B6. Until a note is picked the root is the song key's (A2, 110 Hz, with no song key);
-// Playing note falls back to A2 before the first note is heard.
+// The Root box lists C0 to B5. Until a note is picked the root is the song key's (A1, 110 Hz, with no song key);
+// Playing note falls back to A1 before the first note is heard.
 constexpr int kFirstRootNote = 24;
 constexpr int kLastRootNote = 95;
 constexpr int kDefaultRootNote = 45;
-// "Song key root" sits in the octave of A2, where a bass note's harmonics ring.
+// "Song key root" sits in the octave of A1, where a bass note's harmonics ring.
 constexpr int kSongRootOctaveBase = 36;
 constexpr const char* kNoScale = "none";
 
@@ -233,7 +233,7 @@ void PitchGridRows::setRootId(int id) {
 
 std::optional<MusicalScale> PitchGridRows::activeKey() const { return followSongKey_ ? songKey_ : ownKey_; }
 
-// Playing note: the last pitch the Filter heard, holding the last one between notes (and A2 before the first).
+// Playing note: the last pitch the Filter heard, holding the last one between notes (and A1 before the first).
 double PitchGridRows::rootHz() const {
     const int id = root_.getSelectedId();
     if (id == kRootPlaying)

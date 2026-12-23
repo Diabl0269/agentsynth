@@ -13,6 +13,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -231,7 +232,7 @@ void MixerMasterColumn::toggleMuted() {
 // menu pick (setPanLaw(), below), and from refreshLiveVisuals() when a sibling live view (the mixer
 // mirror, docs/mixer/panel.md) reports its own pan-law change via onLiveStateChanged. An undo/redo
 // of the setting still only reaches this button the next time refreshMeter()'s tick or a rebuild
-// calls it -- see MixerPanLawAction in AppUndoManager.cpp, which has no restore-notification hook
+// calls it -- see MixerPanLawAction in AppUndoManagerDeltaSteps.cpp, which has no restore-notification hook
 // at all (see docs/mixer/mixer.md#pan-law).
 void MixerMasterColumn::refreshPanLawButton() {
     if (audioEngine_ == nullptr)
@@ -290,6 +291,8 @@ void MixerMasterColumn::refreshLiveVisuals() {
     refreshPanLawButton();
 }
 
+bool MixerMasterColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerMasterColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -299,6 +302,7 @@ void MixerMasterColumn::setKeyboardFocused(bool focused) {
 
 void MixerMasterColumn::unbindFromGraph() {
     fader_.unbind();
+    fader_.setMidiMappingLabel({});
     // Same use-after-free-on-undo hazard as fader_.unbind() above -- see MidiLearnMenu.h.
     midiLearnableFaderParam_ = nullptr;
     muteButton_.onClick = nullptr;
@@ -390,7 +394,9 @@ void MixerMasterColumn::refreshMidiLearnBadges() {
     if (graphEditor_ == nullptr || !graphEditor_->onQueryMidiMappingsForNode || midiLearnableFaderParam_ == nullptr)
         return;
     const auto mappings = graphEditor_->onQueryMidiMappingsForNode(nodeId_);
-    const bool mapped = mappings.find(midiLearnableFaderParam_->paramID) != mappings.end();
+    const auto found = mappings.find(midiLearnableFaderParam_->paramID);
+    const bool mapped = found != mappings.end();
+    fader_.setMidiMappingLabel(mapped ? found->second : juce::String()); // the fader's tooltip names the assignment
     if (mapped == midiLearnBadgeMapped_)
         return;
     midiLearnBadgeMapped_ = mapped;
@@ -446,7 +452,7 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
     paintMidiLearnOverlays(g);
     paintAutomatedMarkers(g);
 
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

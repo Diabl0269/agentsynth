@@ -523,9 +523,14 @@ point, and `MixerModelSpliceAcrossTests` asserts the raw edges.
 `buildBusInsertsForColumn` walks its chain the other way: BACKWARD from the strip along signal
 predecessors, collecting the EQ and Compressor "Add bus" builds — or whatever the user has since
 rearranged — until it reaches a node with no predecessor of its own. A send into the bus lands on the
-same strip input channels an insert's own output would and **is excluded from this walk**: a feeding
-strip is a source, never an insert, the same rule `findStripsFeedingStrip` applies walking the
-opposite direction. So an active send never marks a bus's own chain "branching" and is never mistaken
+**head of the bus's own chain** (`synth::busChainHead`, `Source/Mixer/MixerSends/MixerBusHead.h`; the strip
+itself when the chain is empty), so the inserts process what is sent to it, and a feeding strip **is excluded
+from this walk** (a macro port that a strip's send runs through counts as part of the send, `isBusFeedSource`): it is a source, never an insert, the same rule `findStripsFeedingStrip` applies walking the
+opposite direction. Removing the head works (`spliceOutInsert` bridges the sends onto the next node, or onto
+the strip when it was the last insert). An emptied bus keeps its "+ Insert" row, and an add there
+(`spliceInBusHead`) takes over the sends; its card then trades places with the strip's card
+(`followReorderOnCanvas`, through `insertModuleAfterNode`'s `placed` step), so the chain reads left to right. A project saved before sends landed on the head is repaired once on
+load (`routeAllBusFeedsThroughChains`). So an active send never marks a bus's own chain "branching" and is never mistaken
 for one of its inserts. `MixerColumn::sourceNodeId` therefore stays invalid for a bus, which is also
 why **`MixerInsertList` offers no move to the very front of a bus's chain** (`moveFeasible`) — there is
 no external predecessor to splice against, and `reorderInsert`'s second step has no rollback of its
@@ -900,6 +905,10 @@ of the output in the app and the plugin alike, and the mixer panel renders insid
 same way `GraphEditor` already does. The existing rule that an over-wide hosted plugin is **refused,
 never truncated** (`Source/Modules/CLAUDE.md`) is unaffected — a channel strip does not change how a
 hosted plugin's channel count is checked.
+
+The one difference is a strip's **Output** chip: the app can send a channel to the interface's other outputs (3/4,
+5/6, ...) past Master, the plugin cannot (its bus layout is fixed), so the plugin hides the chip and never diverts a
+strip ([output-pairs](output-pairs.md)).
 
 ## AI authorability
 

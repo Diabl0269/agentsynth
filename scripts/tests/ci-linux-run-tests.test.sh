@@ -83,6 +83,11 @@ check "a hung shard does not hold back the other shards" grep -q '5 tests' "$WOR
 check "the early-suites list is not git-ignored" bash -c '! git check-ignore -q scripts/ci-early-suites.list'
 check "the early-suites list names at least one suite" grep -qE '^[A-Za-z]' scripts/ci-early-suites.list
 
+# The CI step must outlive the script's own run budget, or the watchdog (with its thread stacks) never fires.
+budget="$(sed -nE 's/^limit="\$\{LINUX_TEST_SHARD_SECONDS:-([0-9]+)\}"/\1/p' "$ROOT/scripts/ci-linux-run-tests.sh")"
+step_min="$(grep -B3 'bash scripts/ci-linux-run-tests.sh' "$ROOT/.github/workflows/ci.yml" | sed -nE 's/.*timeout-minutes: ([0-9]+).*/\1/p')"
+check "the Run Tests step timeout is above the run budget" bash -c '[ -n "$1" ] && [ -n "$2" ] && [ $(($2 * 60)) -gt "$1" ]' _ "$budget" "$step_min"
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

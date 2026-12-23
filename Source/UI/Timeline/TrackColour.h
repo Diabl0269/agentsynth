@@ -64,11 +64,13 @@ inline constexpr float kMutedTrackAlpha = 0.55f;
 // is the user's (or the add-track flow's) explicit choice and wins outright; zero means "never
 // coloured" and falls back to the palette entry for `trackIndex`. A muted track comes back
 // desaturated and dimmed.
+inline juce::Colour dimmedForMute(juce::Colour base) noexcept {
+    return base.withSaturation(base.getSaturation() * kMutedTrackSaturation).withMultipliedAlpha(kMutedTrackAlpha);
+}
+
 inline juce::Colour resolveTrackColour(juce::uint32 storedArgb, int trackIndex, bool muted) noexcept {
     const juce::Colour base = storedArgb != 0 ? juce::Colour(storedArgb) : trackPaletteColour(trackIndex);
-    if (!muted)
-        return base;
-    return base.withSaturation(base.getSaturation() * kMutedTrackSaturation).withMultipliedAlpha(kMutedTrackAlpha);
+    return muted ? dimmedForMute(base) : base;
 }
 
 // WCAG relative luminance (0 black .. 1 white) of an opaque colour.

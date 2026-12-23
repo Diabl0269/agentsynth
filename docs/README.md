@@ -67,6 +67,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/macro-fold-motion.md`](layout/macro-fold-motion.md) — a macro folding and unfolding: module flights, the border, crossing cables that slide, pushed neighbours that glide, nested macros
 - [`docs/layout/glyph-morph.md`](layout/glyph-morph.md) — the mod curve chips and glyphs morph through one store keyed by the curve, follow a drag, and the curve editor's bend handles travel or fade
 - [`docs/layout/undo-glide.md`](layout/undo-glide.md) — what glides on Cmd+Z / Cmd+Shift+Z, `KeyedTween`/`RestoreWatch`, the `UndoGlideSurfaces` checklist, and the drag-surface and popup-user registries
+- [`docs/layout/undo-history.md`](layout/undo-history.md) — the Undo History panel (Opt+Cmd+Z): every step by name, newest on top, a click jumps there in one restore, later steps dimmed and still redoable
 - [`docs/layout/insert-motion.md`](layout/insert-motion.md) — the dragged module's ghost sliding to a gap, a cable splitting around an inserted module and joining over a deleted one, and outlines that follow the card's corners
 - [`docs/layout/duplicate-motion.md`](layout/duplicate-motion.md) — a duplicated track's row, mixer strip and canvas macro coming out of the original (and back on undo): the from-source plan variant, timings, Reduce Motion
 - [`docs/layout/draw-count-glide.md`](layout/draw-count-glide.md) — a Draw preview easing between cycle counts (shape window pen, timeline lane Draw box): `DrawCountGlide`, gating, guard
@@ -85,6 +86,8 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/macros/menu-and-membership.md`](macros/menu-and-membership.md) — the macro menu's entry points, adding to/removing from a macro, incremental port splicing, Cmd-drag across a hull border (join, leave, transfer; the drag-without-Cmd preference), dropping a library module into a macro, dropping a macro into another, the collapse button
 - [`docs/macros/custom-module-design.md`](macros/custom-module-design.md) — a folded macro with a designed face, saved to the library, buildable by the AI
 - [`docs/mixer/mixer.md`](mixer/mixer.md) — hub: what a channel is, node types, channels follow audio not tracks, solo as a render-time gate, mono/stereo, bypass/mute, inserts, building a channel, AI authorability
+- [`docs/mixer/output-pairs.md`](mixer/output-pairs.md) — the strip's Output chip: a channel on interface outputs 3/4, 5/6, ... straight past Master, the fallback to Main, app only
+- [`docs/mixer/channel-link.md`](mixer/channel-link.md) — linking strips so faders, mute and solo move together: the view-doc model, the one-undo-step follow, the G key, the link chip
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
 - [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
 - [`docs/mixer/meters.md`](mixer/meters.md) — the per-reader peak latch, dB scale and taper, ballistics, colour zones, user-editable meter colours, the clip readout, the track header chip
@@ -110,6 +113,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/add-track.md`](timeline/add-track.md) — the `"Add Track"` menu and every flow it starts (MIDI, Audio, Instrument, plugins, presets, markers), and Duplicate Track
 - [`docs/timeline/playhead.md`](timeline/playhead.md) — the playhead overlay, its two timers, latency compensation, follow-playhead
 - [`docs/timeline/transport.md`](timeline/transport.md) — the transport bar, the recording gate, transport actions, metronome and count-in
+- [`docs/timeline/tempo-lane.md`](timeline/tempo-lane.md) — the pinned tempo lane under the ruler: its button, the fold motion, editing jumps and ramps as points
 - [`docs/timeline/song-key.md`](timeline/song-key.md) — the song key: the transport bar Key field, the key picker, Detect from notes, saving and undo
 - [`docs/timeline/edit-tools.md`](timeline/edit-tools.md) — the Cubase-style tool strip shared by the clip lanes and the piano roll
 - [`docs/timeline/render-to-audio.md`](timeline/render-to-audio.md) — render a range or clips to a new audio track: which tracks, what is heard, the files, the one undo step

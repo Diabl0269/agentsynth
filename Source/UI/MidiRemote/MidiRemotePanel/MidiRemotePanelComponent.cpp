@@ -170,6 +170,7 @@ MidiRemotePanelComponent::MidiRemotePanelComponent() {
     toolbar_.onDetectToggled = [this](bool on) { setDetectActive(on); };
     toolbar_.onAssignRequested = [this](juce::Component& anchor) { showAssignMenu(anchor); };
     toolbar_.onTemplatesRequested = [this](juce::Component& anchor) { showTemplatesMenu(anchor); };
+    toolbar_.onPortFixRequested = [this] { switchSelectedProfileToHandshakePort(); };
     toolbar_.onMoreRequested = [this](juce::Component& anchor) { showMoreMenu(anchor); };
 
     controllerSurface_.onSelectionChanged = [this](const std::vector<juce::String>& ids) { selectControls(ids); };

@@ -11,7 +11,7 @@ steps:
   - wait: {}
   - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
   - wait: {}
-  - click: {id: Controllers}
+  - click: {id: Controllers, instant: "the clicked card comes to the front where another card overlaps it"}
   - expect: {id: "Controllers state", value: 8, downX: 12}
   - screenshot: {name: 1-bank-eight-controllers}
   - glide: {name: hold-down-arrow, frames: 24, crop: {x: 200, y: 150, w: 640, h: 420}, do: {mouseDown: {id: Controllers, x: 12, y: 12}}}

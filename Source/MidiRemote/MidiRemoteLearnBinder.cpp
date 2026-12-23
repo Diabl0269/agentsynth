@@ -1,6 +1,7 @@
 #include "MidiRemote/MidiRemoteLearnBinder.h"
 
 #include "MidiRemote/ControllerDetect.h"
+#include "Music/NoteNames.h"
 
 #include <algorithm>
 #include <juce_audio_basics/juce_audio_basics.h> // juce::MidiMessage::getMidiNoteName
@@ -10,12 +11,11 @@ namespace synth::midi {
 namespace {
 
 // docs/control/midi-remote.md#learn-what-does-the-first-message-mean: name "CC 21" / "Note C3".
-// getMidiNoteName(n, useSharps=true, includeOctave=true, octaveForMiddleC=3) matches the naming
-// convention SequencerModule/PolySequencerModule already use for note numbers in this codebase.
+// noteNameWithOctave is the app's one note naming (middle C = C3).
 juce::String nameForSpec(const MessageSpec& spec) {
     switch (spec.type) {
     case MessageType::note:
-        return "Note " + juce::MidiMessage::getMidiNoteName(spec.number, true, true, 3);
+        return "Note " + synth::noteNameWithOctave(spec.number);
     case MessageType::pitchBend:
         return "Pitch Bend";
     case MessageType::channelPressure:

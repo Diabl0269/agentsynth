@@ -17,6 +17,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/AutomationHiding.h"
 #include "TestMode/TestModeLaunch.h"
+#include "TestMode/TestModeParentWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/MainMenuTooltips.h"
@@ -88,6 +89,9 @@ public:
 #if AGENTSYNTH_AUTOMATION
         synth::AccountService::allowTestAccountForProcess(synth::isTestAccountLaunch(
             getCommandLineParameterArray(), juce::SystemStats::getEnvironmentVariable(synth::kTestAccountEnvVar, {})));
+        // A script-launched instance must not outlive its script. Watched from here, so a slow start is covered too.
+        if (const auto parent = synth::automationParentPidFromArgs(getCommandLineParameterArray()))
+            parentWatch_ = synth::testmode::watchParent(*parent);
 #endif
 
         // An automation launch keeps its windows off the user's screen unless asked otherwise; this must run before
@@ -219,8 +223,11 @@ private:
         auto* mc = mainWindow != nullptr ? dynamic_cast<MainComponent*>(mainWindow->getContentComponent()) : nullptr;
         if (mc == nullptr)
             return;
-        agentServer_ = std::make_unique<synth::mcp::McpServerController>(
-            std::make_unique<synth::mcp::McpPatchTools>(mc->getAiService()), getApplicationVersion());
+        // The chat is the ask target: an agent's request goes through its own send, behind the second switch.
+        auto tools = std::make_unique<synth::mcp::McpPatchTools>(
+            mc->getAiService(), &mc->getAiChatComponent().agentAskTarget(),
+            [this] { return agentServer_ != nullptr && agentServer_->isAgentAiAllowed(); });
+        agentServer_ = std::make_unique<synth::mcp::McpServerController>(std::move(tools), getApplicationVersion());
         const juce::PropertiesFile settings(synth::userSettingsOptions());
         agentServer_->startIfEnabled(settings);
     }
@@ -423,6 +430,7 @@ private:
                 } else if (menuIndex == 1) {
                     menu.addCommandItem(&cm, AppCommands::undo);
                     menu.addCommandItem(&cm, AppCommands::redo);
+                    menu.addCommandItem(&cm, AppCommands::toggleUndoHistory);
                 } else if (menuIndex == 2) {
                     menu.addCommandItem(&cm, AppCommands::showWelcomeScreen);
                     menu.addCommandItem(&cm, AppCommands::whatsNew);
@@ -448,6 +456,8 @@ private:
     // Declaration order matters: themeManager and lookAndFeel are declared BEFORE mainWindow
     // so they are constructed first and destroyed LAST (after mainWindow). This guarantees
     // the LnF object outlives every Component — the classic JUCE shutdown-crash guard.
+    // First, so it is destroyed last: its forced exit stays armed while shutdown() and the other members wind down.
+    std::unique_ptr<synth::testmode::ParentWatch> parentWatch_;
     synth::theme::ThemeManager themeManager;
     synth::theme::AppLookAndFeel lookAndFeel;
     std::unique_ptr<MainWindow> mainWindow;

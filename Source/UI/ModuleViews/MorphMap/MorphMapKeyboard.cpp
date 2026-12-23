@@ -257,6 +257,10 @@ void MorphMap::showDotMenu(int index, bool fromKeyboard) {
         if (safe != nullptr && safe->onDeleteDot)
             safe->onDeleteDot(index);
     });
+    if (extendMenu) {
+        menu.addSeparator();
+        extendMenu(menu);
+    }
     const auto area = dotAnchorArea(index);
     if (showMenu) {
         menuFromKeyboard_ = fromKeyboard;
@@ -270,6 +274,16 @@ void MorphMap::showDotMenu(int index, bool fromKeyboard) {
                                    safe->renameEditor_ == nullptr)
                                    safe->dotStops_[(size_t)index]->grabKeyboardFocus();
                            });
+}
+
+void MorphMap::showBackgroundMenu() {
+    juce::PopupMenu menu;
+    extendMenu(menu);
+    if (showMenu) {
+        showMenu(menu, menuAreaAt(getPlotArea().getCentre(), 4.0f));
+        return;
+    }
+    menu.showMenuAsync(synth::ui::contextMenuOptions(std::nullopt));
 }
 
 /** A screen area centred on a point of this map and reaching `reach` px each way, which a menu or popover opens beside:

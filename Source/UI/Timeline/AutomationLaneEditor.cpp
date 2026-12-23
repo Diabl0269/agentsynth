@@ -17,6 +17,7 @@
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TrackColour.h"
@@ -165,7 +166,7 @@ void AutomationLaneEditor::setCurveColour(juce::Colour colour) {
         curveColourGlide_->takeRestore(); // every sync, so a changed colour is told apart from a restore
     if (curveColour_ == colour)
         return;
-    curveColourGlide_->note(0, curveColour_.value_or(colour), colour, restored);
+    noteTrackColour(*curveColourGlide_, 0, curveColour_.value_or(colour), colour, restored);
     curveColour_ = colour;
     repaint();
 }

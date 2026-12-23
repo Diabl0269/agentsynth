@@ -21,9 +21,12 @@
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
 #include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
+#include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TrackColour.h"
 #include <thread>
 
@@ -99,6 +102,13 @@ public:
             addAndMakeVisible(*selectionLine);
             setDescription(getDescription() + " " + selectionLine->getTitle());
         }
+        if (data.fromAgent && role == "user" && !data.notice) { // an outside agent sent it, not the person
+            agentBadge = std::make_unique<synth::ui::Badge>(synth::ui::BadgeKind::FromAgent);
+            agentBadge->setComponentID("chatAgentBadge");
+            addAndMakeVisible(*agentBadge);
+            setDescription(
+                (getDescription() + " " + synth::ui::badgeText(synth::ui::BadgeKind::FromAgent) + ".").trim());
+        }
     }
 
     ~MessageBubble() override { foldAnim.stop(vblank); }
@@ -163,7 +173,7 @@ public:
             g.setColour(themeColors().accent);
             g.drawRoundedRectangle(card()->getBounds().toFloat().expanded(2.0f), 8.0f, 2.0f);
         }
-        if (textView.focusedByKeyboard())
+        if (textView.focusedByKeyboard() && synth::ui::focusMarksShown())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
     }
 
@@ -179,6 +189,8 @@ public:
         // Headroom for the role label/timestamp paint() draws above — see its matching
         // getLocalBounds().reduced(kOuterPadding) + removeFromTop(kRoleBandHeight). Without this,
         // textView started at the same y the role band paints into and clipped/overlapped it.
+        if (agentBadge) // in the role band, after "YOU"
+            agentBadge->setBounds(agentBadge->getIdealBounds().withPosition(b.getX() + kAgentBadgeX, b.getY()));
         if (!cardOnly())
             b.removeFromTop(kRoleBandHeight + kRoleContentGap);
         const int contentWidth = b.getWidth();
@@ -496,6 +508,7 @@ private:
     static constexpr int kOuterPadding = 8;
     static constexpr int kRoleBandHeight = 16;
     static constexpr int kRoleContentGap = 8;
+    static constexpr int kAgentBadgeX = 30; // clear of the role label
     static constexpr int kTopRowHeight = 18;
     static constexpr int kTopRowGap = 4;
 
@@ -517,6 +530,7 @@ private:
     std::unique_ptr<WordMarkOverlay> markOverlay;   // the quoted words' marks, over the text view
     std::unique_ptr<WordReplySentList> sentList;    // a sent message's replies, above its own words
     std::unique_ptr<juce::Component> selectionLine; // the selection a sent message carried, under its quote line
+    std::unique_ptr<synth::ui::Badge> agentBadge;   // "From your agent" on a message an outside agent sent
 
     std::function<void(bool)> onFoldChangedCallback;
     bool unfolded = false;
@@ -838,7 +852,8 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
         const auto& tracks = doc->getTracks();
         for (int row = 0; row < (int)tracks.size(); ++row)
             if (const auto& track = tracks[(size_t)row]; track.name == name)
-                return synth::ui::resolveTrackColour(track.colourArgb, row, track.muted);
+                return synth::ui::drawnTrackColour(
+                    track, row, synth::ui::DrawnMuteStates::read(*doc, nullptr).trackMuted(track.id));
         return std::nullopt;
     };
     // The session is held by the message, not the card, so the closures hold it too and read the open project each

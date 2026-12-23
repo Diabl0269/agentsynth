@@ -531,7 +531,11 @@ implemented in `AppLookAndFeel`:
   80 ms under Reduce Motion (colours only, nothing moves); Animations: Off and any button that is not on screen
   (headless tests, pixel goldens) land on the final state at once, so a draw with no VBlank reads the final
   look. Frames run only while a tween runs and repaint only that button. A `DrawableButton`'s icon image is a
-  child the owner tints itself (`setImages`), so it still swaps instantly with the state.
+  child the owner tints itself (`setImages`), so it still swaps instantly with the state. Two more states ease
+  the same way, set as button properties: mixed (`kMixedProperty`) and ringed (`kRingProperty`): a 2 px edge in
+  `buttonOnColourId` and the label in it, the middle left empty, for a state the button does not hold itself (the
+  ringed M of a track muted by its folder, [muted looks](../timeline/tracks.md#muted-looks)). The solid on fill
+  draws over the ring, so a ringed M that is also pressed fills in.
 - **On/off switch** — `synth::ui::SwitchGlide` (`Source/UI/Layout/SwitchGlide.h`) is the one hand-painted switch (a
   pill with a round knob; the Cmd+K rows and every switch-styled toggle use it). A `juce::ToggleButton` marked
   `AppLookAndFeel::kSwitchToggleProperty` (the Preferences rows and the Appearance family toggle) is drawn by

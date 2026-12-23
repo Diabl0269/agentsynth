@@ -8,6 +8,7 @@
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentInternal.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
@@ -236,6 +237,8 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     moveLanesToOwningTracks();
     // A project saved with LFO sections plays them as amount lanes from now on (once, here, not an undo step).
     migrateSectionsToAmountLanes();
+    // A bus saved with its sends on the strip gets them moved onto its chain head (once, here, not an undo step).
+    synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     // ProjectBundle::load already reconciled once; this republishes the freshly loaded document
     // (and rebinds the recorder) against the graph as it now stands.
     reconcileTimelineAfterGraphChange();
@@ -305,6 +308,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     midiLearnController_.publishAssignments();
     moveLanesToOwningTracks();      // same load-time lane move as loadBundleFromFile
     migrateSectionsToAmountLanes(); // same load-time migration as loadBundleFromFile
+    synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory(); // after the load mutations; the dirty flag below is set directly, not from the serial
     // Deliberately NOT markDocumentClean(): the recovered state is not what's on disk (project.json
@@ -552,6 +556,7 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
     // `proceed` at all. See documentGeneration_'s own comment for what reads this.
     std::function<void()> proceedAndBumpGeneration = [this, proceed] {
         ++documentGeneration_;
+        aiChatComponent.documentReplacing(); // an agent's AI request in flight is not applied to the new document
         proceed();
     };
 

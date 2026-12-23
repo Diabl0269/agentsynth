@@ -22,6 +22,7 @@
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
@@ -95,6 +96,18 @@ TimelinePanelComponent::TimelinePanelComponent()
     };
 
     sectionStrip_ = std::make_unique<TimelineSectionStrip>(viewState_);
+    tempoLane_ = std::make_unique<TempoLane>(viewState_);
+    // Each frame of the fold lays the panel out again, so the tracks below slide with the lane's bottom edge.
+    tempoLane_->onHeightChanged = [this] {
+        resized();
+        repaint();
+    };
+    tempoLane_->onViewScrolled = [this] {
+        if (follow_.enabled)
+            setFollowPlayheadEnabled(false);
+        ruler_.repaint();
+        repaint();
+    };
     ruler_.setComponentID("timelineRuler");
     addAndMakeVisible(ruler_);
     ruler_.onMarkerColourGlideFrame = [this] {
@@ -121,6 +134,7 @@ TimelinePanelComponent::TimelinePanelComponent()
         if (follow_.enabled)
             setFollowPlayheadEnabled(false);
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
     // The empty strip's tooltip names Shift+Cmd+J only when the key would make something (keyPressed acts on the same).
@@ -249,6 +263,7 @@ TimelinePanelComponent::TimelinePanelComponent()
     clipLaneArea_.onViewScrolledByDrag = [this] {
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
 
@@ -287,6 +302,7 @@ TimelinePanelComponent::TimelinePanelComponent()
         snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         repaint();
     };
     // NOTE AUDITION. The roll emits a pitch + on/off edge and knows nothing about the graph; the
@@ -328,6 +344,10 @@ TimelinePanelComponent::TimelinePanelComponent()
           static_cast<juce::Component*>(clipSizingButton_.get())})
         chrome->setMouseClickGrabsKeyboardFocus(false);
 
+    addAndMakeVisible(*tempoLane_); // under the playhead, which runs through it
+    addAndMakeVisible(tempoLane_->toggleButton());
+    tempoLane_->toggleButton().setMouseClickGrabsKeyboardFocus(false);
+
     // Added LAST so it is topmost — it draws over the ruler, the lanes grid AND the clips.
     addAndMakeVisible(playhead_);
     playhead_.setComponentID("timelinePlayheadOverlay");
@@ -347,7 +367,8 @@ TimelinePanelComponent::TimelinePanelComponent()
     // inset from its strip, so with an editor open it would be visited after the editor beside it; every focusable
     // sibling is named here (one that is missing sorts after all of these).
     synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &followPlayheadButton_,
-                                     &snapToggleButton_, &snapCombo_, &sidePane_, sectionStrip_.get(), &addTrackButton_,
+                                     &snapToggleButton_, &snapCombo_, &sidePane_, sectionStrip_.get(),
+                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
                                      &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
                                      &drum_->grid, &audioEditor_->editor});
 }
@@ -475,6 +496,8 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
 
     addTrackButton_.setTooltip(synth::ui::formatShortcutHint("Add a track, module, preset or marker",
                                                              shortcutHintFor(shortcuts_, "openAddTrackMenu", {})));
+    tempoLane_->toggleButton().setTooltip(synth::ui::formatShortcutHint(
+        "Show or hide the tempo lane (jumps and ramps)", shortcutHintFor(shortcuts_, "transportToggleTempoLane", {})));
 
     const auto selectKey =
         shortcutHintFor(shortcuts_, "timelineToolSelect", juce::KeyPress('1', juce::ModifierKeys::noModifiers, 0));
@@ -499,21 +522,22 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     // (no manager: no hint); Loop answers to the global transport command, bare L by default.
     const auto loopKey =
         shortcutHintFor(shortcuts_, "transportToggleLoop", juce::KeyPress('l', juce::ModifierKeys(), 0));
-    transportBar_.getLoopButton().setTooltip(synth::ui::formatShortcutHint("Loop", loopKey));
-    transportBar_.getPlayStopButton().setTooltip(synth::ui::formatShortcutHint(
-        "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
+    transportBar_.setGlyphTooltip(transportBar_.getLoopButton(), synth::ui::formatShortcutHint("Loop", loopKey));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getPlayStopButton(),
+        synth::ui::formatShortcutHint(
+            "Play / Stop", shortcutHintFor(shortcuts_, "togglePlayback", juce::KeyPress(juce::KeyPress::spaceKey))));
     const bool recordRollsTransport = appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr ||
                                       appProperties_->getUserSettings()->getBoolValue(kRecordStartsPlaybackKey, true);
-    transportBar_.getRecordButton().setTooltip(synth::ui::formatShortcutHint(
-        recordRollsTransport ? "Record (arms the first armed track; implies Play)"
-                             : "Record (arms the first armed track; the take starts when you press Play)",
-        shortcutHintFor(shortcuts_, "transportRecord", {})));
-    transportBar_.getMetronomeButton().setTooltip(
-        synth::ui::formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
-                                      shortcutHintFor(shortcuts_, "transportToggleMetronome", {})));
-    transportBar_.getMetronomeOptionsButton().setTooltip(
-        synth::ui::formatShortcutHint("Click volume, sound, accent, only while recording, half beats",
-                                      shortcutHintFor(shortcuts_, "transportMetronomeOptions", {})));
+    transportBar_.setGlyphTooltip(
+        transportBar_.getRecordButton(),
+        synth::ui::formatShortcutHint(recordRollsTransport
+                                          ? "Record (arms the first armed track; implies Play)"
+                                          : "Record (arms the first armed track; the take starts when you press Play)",
+                                      shortcutHintFor(shortcuts_, "transportRecord", {})));
+    // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
+    transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
+                                        shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
 
     refreshShapeTooltips();
 }
@@ -527,6 +551,7 @@ void TimelinePanelComponent::setTransport(synth::TransportService* transport) {
     viewState_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     ruler_.setTransport(transport);
     sectionStrip_->setTransport(transport);
+    tempoLane_->setTransport(transport);
     playhead_.setTransport(transport);
     transportBar_.setTransport(transport);
     clipLaneArea_.setTransport(transport);
@@ -591,6 +616,7 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
                                 state.tempoRevision != rulerState_.tempoRevision; // bar lines or clip lengths moved
     rulerState_ = state;
     ruler_.syncTempoChips();
+    tempoLane_->sync(); // an undo, the popover or a load changed the tempo
     // The lanes grid's bar spacing comes from the time signature too — but only that, so a mere
     // loop change costs the ruler strip alone.
     if (timeSigChanged)
@@ -653,6 +679,7 @@ void TimelinePanelComponent::setUndoManager(AppUndoManager* undoManager) {
     // Marker drag/rename/recolour/delete are real edits and belong on the same one undo stack.
     ruler_.setUndoManager(undoManager);
     sectionStrip_->setUndoManager(undoManager); // making, moving and deleting sections are edits on the same stack
+    tempoLane_->setRestoreSource(undoManager);
 }
 
 } // namespace synth::ui

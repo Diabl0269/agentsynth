@@ -37,6 +37,7 @@
 namespace synth::ui {
 
 class RestoredColourGlide;
+class IconButton;
 
 /** The painted arrow and sender count of a header's "receives sends" badge; the header's own words describe it. */
 class MixerReceivesBadge : public juce::Component {
@@ -59,6 +60,8 @@ public:
     /** An unset (default-constructed, alpha 0) colour shows no dot -- Master and Direct have no colour of their own
      *  and show their kind mark in its place instead (docs/mixer/panel.md#what-the-mixer-shows). */
     void setColour(juce::Colour colour, bool restored = false);
+    /** Dims the dot and stripe while the column's M is lit or ringed; the change eases. */
+    void setMuteDimmed(bool dimmed);
 
     /** What a header with no colour shows in the dot's place: a speaker on Master, a cable on Direct. A painted label
      *  in text grey, not a button: no click, no Tab stop; the column's own name already says what it is. */
@@ -231,8 +234,19 @@ public:
     }
     int getReceivesCount() const noexcept { return receivesFrom_.size(); }
 
+    /** Channel link (docs/mixer/channel-link.md): the lit link chip beside the badges, naming the other strips linked
+     *  with this one in its tooltip; empty hides it with the app's soft fade. Pressing it unlinks this strip. */
+    void setLinkedWith(const juce::StringArray& otherNames);
+    bool isLinkChipShown() const { return linkFade_->isShown(); }
+    /** The key that links and unlinks, named in the chip's tooltip ("" names none). */
+    void setLinkShortcutText(const juce::String& keys);
+    IconButton& getLinkChipForTest() noexcept;
+    juce::StringArray getLinkedWith() const { return linkedWith_; }
+    /** Fires when the chip is pressed or activated from the keyboard. */
+    std::function<void()> onLinkChipClicked;
+
     /** For a header that replaces one in a rebuild, once on screen: fades each badge from what the old one showed. */
-    void fadeBadgesFrom(bool hadSources, int receivesCount);
+    void fadeBadgesFrom(bool hadSources, int receivesCount, bool hadLink = false);
     MixerReceivesBadge& getReceivesBadgeForTest() noexcept { return receivesBadge_; }
 
     /** Whether double-click-to-rename is armed at all. Direct and Master have no
@@ -315,15 +329,7 @@ public:
         nameLabel_.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
     }
 
-    void resized() override {
-        const auto slots = layoutSlots();
-        colourDot_.setBounds(slots.dot);
-        sourcesButton_.setBounds(slots.sources);
-        receivesBadge_.setBounds(slots.receives);
-        pluginOffBadge_.setBounds(slots.pluginOff);
-        editOnCanvasButton_.setBounds(slots.editOnCanvas);
-        nameLabel_.setBounds(slots.name);
-    }
+    void resized() override;
 
     /** Drag-to-reorder hooks. All unset (Direct, Master, a pinned column) leaves the header a plain
      *  click target. `onRelease` returns true when the gesture was a drag, which swallows the click.
@@ -372,7 +378,7 @@ public:
 private:
     // Where every part of the row sits; painting and child placement both read it, so they cannot drift apart.
     struct Slots {
-        juce::Rectangle<int> dot, name, editOnCanvas, badge, receives, sources, pluginOff;
+        juce::Rectangle<int> dot, name, editOnCanvas, badge, receives, sources, pluginOff, link;
     };
     Slots layoutSlots() const;
 
@@ -419,6 +425,7 @@ private:
     static constexpr int kLinkBadgeWidth = 16;
     static constexpr int kReceivesBadgeWidth = 22;
     static constexpr int kSourcesBadgeWidth = 16;
+    static constexpr int kLinkChipWidth = 18;
     // The least that is not touching, and the design system's space unit a caption keeps to its control (the same
     // values as MixerSectionLayout's, which this header leaves out to keep its reach small).
     static constexpr int kPartGap = 1;
@@ -430,6 +437,8 @@ private:
     bool kindMarkShown() const noexcept { return kindMark_ != KindMark::None && colour_.getAlpha() == 0; }
 
     juce::Colour colour_; // alpha 0 by default -- see setColour()
+    bool muteDimmed_ = false;
+    juce::Colour shownColour() const;
     KindMark kindMark_ = KindMark::None;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     juce::String name_;
@@ -453,6 +462,11 @@ private:
     MixerReceivesBadge receivesBadge_;
     FadeVisibility receivesFade_{&receivesBadge_};
     PluginOffBadge pluginOffBadge_;
+    juce::StringArray linkedWith_;
+    juce::String linkShortcut_;
+    void refreshLinkChipTexts();
+    std::unique_ptr<IconButton> linkChip_; // made in the .cpp so this header need not reach IconGlyphs.h
+    std::unique_ptr<FadeVisibility> linkFade_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerColumnHeader)
 };

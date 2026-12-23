@@ -19,7 +19,7 @@ EXPECT_META = {"id", "contains", "above", "exists", "count", "within_ms"}
 # Fields that say what the window shows or where the pointer and keys are, not what the project holds: a fresh app
 # does not show the same pop-up, selection or focus, so a check on them alone is not compared after the reopen.
 UI_ONLY_FIELDS = {"showing", "visible", "hasFocus", "bounds", "tooltip", "selected", "selectedPoints", "selectedStrips",
-                  "selectedInView", "cursor", "topBarRing", "cableFlowPhase", "cableEndGliding", "outlinedSteps", "animationMode",
+                  "selectedInView", "cursor", "topBarRing", "focusRingShown", "cableFlowPhase", "cableEndGliding", "outlinedSteps", "animationMode",
                   "enabled", "heldKey", "litKeys", "landingOutline", "modHoverChip", "modHoverChipRows", "focusedColumn",
                   "focusedRow", "focusedRowIndex", "zonesCursor", "outlinedStrip", "tipText", "tipAtPointer", "message",
                   "pickedPad", "pickedKind", "modDots", "modHoverChipAlpha", "cableEndOnKnob", "nameFits", "compactLook",
@@ -31,7 +31,7 @@ UI_ONLY_IDS = {"drumMachineState", "curveEditorState", "controllerSurfaceState",
                "portConnectionsPanel", "modDotPopover", "modulatorBandState", "pianoRollZoomState", "samplerMapDrumHint",
                "modCurveSnap", "soundBrowser", "timelineToolSplit", "timelineSnapCombo", "toastState", "timelinePlayhead",
                "depthPicker", "aiNameLinks", "High key", "Plays on state", "drumPlayClip", "statusBar",
-               "timelineTransportBpmLabel"}  # the transport bar sits in the bottom panel, closed in a fresh app, and a hidden panel is not polled
+               "timelineTransportBpmLabel", "automationLaneState"}  # the transport bar and the lane editor sit in the bottom panel, closed in a fresh app, and a hidden panel is not polled
 UI_ONLY_ID_PREFIXES = ("Filter shapes:", "packDisclosure:")
 UI_ONLY_ID_PARTS = (" mod lane on ",)  # a modulation lane row exists only while its card's lanes are open
 OWN_PATHS = ("${FIXTURES}", "${SCRATCH}", "${OUT}")  # fixtures, the run's own copy, a bundle an earlier scenario saved

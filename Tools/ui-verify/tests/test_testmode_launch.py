@@ -72,6 +72,10 @@ class LaunchTests(unittest.TestCase):
         with open(seen) as f:
             return f.read().split()
 
+    def test_the_app_is_told_which_process_launched_it(self):
+        words = self.launched_words()
+        self.assertEqual(words[words.index("--automation-parent") + 1], str(os.getpid()))
+
     def test_the_app_is_hidden_unless_visible_is_asked(self):
         self.assertNotIn("--automation-visible", self.launched_words())
         self.assertIn("--automation-visible", self.launched_words(visible=True))

@@ -8,6 +8,7 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentCommandPalette.h"
 #include "MainComponentShortcutHints.h"
+#include "MainComponentUndoHistory.h"
 #include "Modules/Shapes/ShapeLibrary.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
@@ -462,6 +463,8 @@ void MainComponent::assembleToolbar() {
                          {&aiChatComponent.getTitleBar().newChatButton(), synth::AIChatTitleBar::kNewChatAction},
                          {&aiChatComponent.getTitleBar().historyButton(), synth::AIChatTitleBar::kHistoryAction},
                          {&aiChatComponent.getTitleBar().exportButton(), synth::AIChatTitleBar::kExportAction}};
+    if (auto* undoHistoryClose = MainComponentUndoHistory::hintTarget(*this))
+        hintParts.buttons.push_back({undoHistoryClose, "toggleUndoHistory"});
     for (const auto& target : timelinePanel.getShortcutHintTargets())
         hintParts.buttons.push_back(target);
     hintParts.dock = &bottomDock;

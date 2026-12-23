@@ -58,7 +58,7 @@ How the three audio-thread checks differ:
 |---|---|---|---|
 | `AS_NONBLOCKING` (compile time) | A marked function that calls something that allocates or locks, found by reading the code, whether or not a test ever runs it | None at run time; only the marked leaf kernels are covered | Every build on clang 20+ (macOS CI), as a build error |
 | RTSan (`run-rtsan`) | An allocation, lock or file read that actually happens on the render path during a test, anywhere beneath `renderNextBlock`, JUCE included | Little slowdown (it only watches inside the scope); only paths the tests exercise; first runs need suppressions | Only on a PR with the label |
-| TSan (`run-tsan`) | Data races between threads (an unguarded shared variable, a bad lock-free hand-off) | Slow: about 2 hours for the suite | Only on a PR with the label |
+| TSan (`run-tsan`) | Data races between threads (an unguarded shared variable, a bad lock-free hand-off) | Slow: 3 to 5 hours of machine time, split over three CI jobs | Only on a PR with the label |
 
 The first two both look at the audio thread, but one reads the code and the other watches a run; TSan is about
 sharing data, not about blocking. ASAN is about memory errors and is unrelated.
@@ -186,7 +186,7 @@ with a one-line reason.
 
 `scripts/check-fixed-waits.sh` enforces this (Lint job, pre-commit hook and `ci-local.sh`;
 `scripts/tests/check-fixed-waits.test.sh` covers the checker). It flags
-`runDispatchLoopUntil(<literal or k-constant>)`, or a one-line wrapper of it such as `pump()` /
+`runDispatchLoopUntil(<literal or k-constant>)`, `juce::Thread::sleep(<literal>)`, or a one-line wrapper of it such as `pump()` /
 `settle()` (a wrapper in a `Tests/` header applies to the files that include it), in `Tests/` when an
 `EXPECT_`/`ASSERT_` follows within 8 code lines in the same block. A call inside a loop whose
 condition checks state (`for (...; i < 50 && !done; ++i) pump();`, `while (!x)`, `do ... while`) is the

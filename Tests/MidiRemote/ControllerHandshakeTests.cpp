@@ -234,6 +234,40 @@ TEST(ApplyHandshakePortHintTest, LeavesNameUnchangedWithNoHintOrNoDirectionWord)
     EXPECT_EQ(applyHandshakePortHint("Widget", "DAW"), "Widget");
 }
 
+namespace {
+std::vector<ControllerProfile::Input> lcxl3Inputs() {
+    return {{"id-midi", "LCXL3 1 MIDI Out"}, {"id-daw", "LCXL3 1 DAW Out"}};
+}
+ControllerProfile lcxl3Profile(const juce::String& identifier, const juce::String& name) {
+    ControllerProfile p;
+    p.input = {identifier, name};
+    p.handshake.openMessage = {0xF0, 0x7F, 0xF7};
+    p.handshake.port = "DAW";
+    return p;
+}
+} // namespace
+
+TEST(RetargetInputToHandshakePortTest, MovesAProfileOnTheSiblingPortToTheHintedOne) {
+    auto p = lcxl3Profile("id-midi", "LCXL3 1 MIDI Out");
+    EXPECT_TRUE(retargetInputToHandshakePort(p, lcxl3Inputs()));
+    EXPECT_EQ(p.input.identifier, "id-daw");
+    EXPECT_EQ(p.input.name, "LCXL3 1 DAW Out");
+}
+
+TEST(RetargetInputToHandshakePortTest, LeavesEveryOtherCaseAlone) {
+    auto onDaw = lcxl3Profile("id-daw", "LCXL3 1 DAW Out");
+    EXPECT_FALSE(retargetInputToHandshakePort(onDaw, lcxl3Inputs()));
+    auto virtualProfile = lcxl3Profile("", "LCXL3 1 MIDI Out");
+    EXPECT_FALSE(retargetInputToHandshakePort(virtualProfile, lcxl3Inputs()));
+    EXPECT_TRUE(virtualProfile.input.identifier.isEmpty());
+    auto noHint = lcxl3Profile("id-midi", "LCXL3 1 MIDI Out");
+    noHint.handshake.port = {};
+    EXPECT_FALSE(retargetInputToHandshakePort(noHint, lcxl3Inputs()));
+    auto notPlugged = lcxl3Profile("id-midi", "LCXL3 1 MIDI Out");
+    EXPECT_FALSE(retargetInputToHandshakePort(notPlugged, {{"id-midi", "LCXL3 1 MIDI Out"}}));
+    EXPECT_EQ(notPlugged.input.identifier, "id-midi");
+}
+
 TEST(DescribeHandshakeIssueTest, EmptyWhenResolvedAndInputAlreadyMatchesTheHint) {
     EXPECT_TRUE(describeHandshakeIssue({"", "LCXL3 1 DAW Out"}, "DAW", true).isEmpty());
 }

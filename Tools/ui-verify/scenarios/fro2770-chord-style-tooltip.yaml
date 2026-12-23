@@ -2,7 +2,7 @@
 # Lead sheet minus (F#-7) can be found from the card.
 #
 # What a user does: opens a saved project in C major, hovers the chord name above step 1 and waits for the tooltip.
-# Proof mark: check 1, the tooltip "Bm7b5 (viio7). Click to choose a chord (Enter on the keyboard). Chord symbols:
+# Proof mark: check 1, the tooltip "Bm7b5, chord viiø7 of C major. Click to choose a chord (Enter on the keyboard). Chord symbols:
 # Standard (change in Preferences or Cmd+K)" beside the name (chord-style-tooltip).
 record: true
 motion: true
@@ -20,6 +20,6 @@ steps:
   - wait: {settleMs: 300}
   - glide: {name: tip-appears, do: {hover: {id: stepGrid, x: 59, y: 80}}, frames: 24}
   - expect: {id: stepGrid, hoveredChordStep: 1, within_ms: 1000}
-  - expect: {id: tooltipWindow, contains: {tipText: "Bm7b5 (vii"}, within_ms: 4000}
-  - expect: {id: tooltipWindow, contains: {tipText: "7). Click to choose a chord (Enter on the keyboard). Chord symbols: Standard (change in Preferences or Cmd+K)"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Bm7b5, chord vii"}, within_ms: 4000}
+  - expect: {id: tooltipWindow, contains: {tipText: "7 of C major. Click to choose a chord (Enter on the keyboard). Chord symbols: Standard (change in Preferences or Cmd+K)"}}
   - mark: {check: 1, name: chord-style-tooltip}

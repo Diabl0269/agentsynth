@@ -1,0 +1,20 @@
+# Feature: the metronome's corner notch closes the options it opened. With the popover open, a second press on the
+# notch (where the popover's window edge overlaps it) closes the popover and is used up: it neither re-opens it nor
+# toggles the click.
+record: true
+motion: true
+click_through_windows: "the second corner press lands where the open popover's window margin overlaps the notch; that press must reach the trigger and close the popover"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - expect: {id: timelineTransportMetronome, showing: true, within_ms: 3000}
+  - click: {id: timelineTransportMetronome, x: 22, y: 22}
+  - wait: {settleMs: 400}
+  - expect: {id: metronomeCountIn, showing: true, within_ms: 2000}
+  - click: {id: timelineTransportMetronome, x: 22, y: 22}
+  - wait: {settleMs: 600}
+  - expect: {id: metronomeCountIn, exists: false, within_ms: 2000}
+  - expect: {id: timelineTransportMetronome, toggleState: false}
+  - mark: {check: 1, name: corner-repress-closes}

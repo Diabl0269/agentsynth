@@ -2,6 +2,7 @@
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
 #include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
 #include "MidiRemote/Surface/SurfaceController.h" // controlSurfaces_ is destroyed here
@@ -17,6 +18,7 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/DialogTooltip.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -219,6 +221,7 @@ void MainComponent::setControllerProfileTestDirectory(const juce::File& dir) {
 // Shared initialisation body called from both constructors after appProperties is set up.
 void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider, synth::AIProviderRegistry registry) {
     setOpaque(true); // paint() fills every pixel with the theme's page colour; nothing behind it may show through
+    synth::ui::installFocusVisible();    // focus rings show for the keyboard, not after a mouse press
     synth::ui::TextFieldKeys::install(); // Cmd+Backspace clears to line start in every text field
     synth::ui::dialog_tooltip::setAppProperties(&appProperties); // every dialog's tooltip window reads the preference
     // Overlay the meter-colours override (if any) onto the AppLookAndFeel's already- theme-derived
@@ -247,7 +250,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
     wireTimelinePanel();
     wireCanvasWindow(); // ORDER: after wireTimelinePanel() set the dock's main-view and detach hooks, which it wraps
     addToolbarToggleButtons();
-    assembleToolbar();        // ORDER: setButtons() before setSize()
+    MainComponentUndoHistory::install(*this); // ORDER: before assembleToolbar (its close button gets a key-cap bubble)
+    assembleToolbar();                        // ORDER: setButtons() before setSize()
     fitMixerHostToSections(); // ORDER: after the first layout, so an open Mixer at launch fits its sections
     wireStatusBar();
     // ORDER: after the canvas, the dock and the status bar exist; its overlays sit above both.

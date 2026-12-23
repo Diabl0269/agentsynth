@@ -239,12 +239,20 @@ void ModMatrixPicker::refreshRows(int highlightId) {
         return -1;
     };
     const int was = ticked();
+    std::vector<int> dimmedBefore;
+    for (const auto& item : items_)
+        if (item.dimmed)
+            dimmedBefore.push_back(item.id);
     std::vector<int> listed;
-    for (int i = 0; i < (int)visibleItems_.size(); ++i)
+    std::vector<Item> listedItems;
+    for (int i = 0; i < (int)visibleItems_.size(); ++i) {
         listed.push_back(itemAtVisible(i).id);
+        listedItems.push_back(itemAtVisible(i));
+    }
     const int top = viewport_.getViewPositionY();
     searchEditor_->setText({}, juce::dontSendNotification);
     applyFilter();
+    keepLeavingRows(listedItems);
     viewport_.setViewPosition(0, top);
     for (int i = 0; i < (int)visibleItems_.size(); ++i)
         if (itemAtVisible(i).id == highlightId)
@@ -257,12 +265,78 @@ void ModMatrixPicker::refreshRows(int highlightId) {
             entry.row->fade.setShown(true);
         }
     layoutEntries();
+    // A row that stays listed and turned muted or plain (an undo or redo of the step it names) fades across.
+    for (const auto& entry : entries_)
+        if (entry.row != nullptr && !entry.header &&
+            std::find(listed.begin(), listed.end(), entry.row->itemId()) != listed.end() &&
+            (std::find(dimmedBefore.begin(), dimmedBefore.end(), entry.row->itemId()) != dimmedBefore.end()) !=
+                entry.row->isDimmed())
+            entry.row->glideDim();
     const int now = ticked();
     if (was == now)
         return;
     for (const auto& entry : entries_)
         if (entry.row != nullptr && (entry.row->itemId() == was || entry.row->itemId() == now))
             entry.row->glideTick();
+}
+
+// Rows the new list no longer has (redo steps a new edit dropped) stay where they were, unpickable, and fade while
+// their slot closes up, as a row the filter takes out does; the next rebuild drops them. Each goes back in before the
+// first row that followed it and is still listed.
+void ModMatrixPicker::keepLeavingRows(const std::vector<Item>& before) {
+    const auto listedNow = [this](int id) {
+        return std::any_of(items_.begin(), items_.end(), [id](const Item& item) { return item.id == id; });
+    };
+    std::vector<std::pair<int, Item>> leaving; // the id of the next row still listed (-1: the end), and the row
+    for (size_t i = 0; i < before.size(); ++i) {
+        if (listedNow(before[i].id))
+            continue;
+        int anchor = -1;
+        for (size_t j = i + 1; j < before.size() && anchor < 0; ++j)
+            if (listedNow(before[j].id))
+                anchor = before[j].id;
+        leaving.emplace_back(anchor, before[i]);
+    }
+    if (leaving.empty())
+        return;
+    for (auto& entry : entries_)
+        if (entry.row != nullptr)
+            releaseRow(entry);
+    std::vector<Entry> merged;
+    std::vector<size_t> gone;
+    const auto addLeaving = [&](int anchor) {
+        for (const auto& [at, item] : leaving) {
+            if (at != anchor)
+                continue;
+            Entry entry;
+            entry.item = (int)items_.size();
+            entry.height = item.detail.isNotEmpty() ? kDetailRowHeight : kRowHeight;
+            entry.shown = false;
+            gone.push_back(merged.size());
+            merged.push_back(entry);
+            items_.push_back(item);
+        }
+    };
+    for (const auto& entry : entries_) {
+        if (!entry.header)
+            addLeaving(items_[(size_t)entry.item].id);
+        merged.push_back(entry);
+    }
+    addLeaving(-1);
+    entries_ = std::move(merged);
+    visibleItems_.clear();
+    for (size_t i = 0; i < entries_.size(); ++i)
+        if (!entries_[i].header && entries_[i].shown)
+            visibleItems_.push_back((int)i);
+    steerRows();
+    for (const auto index : gone) {
+        auto& row = acquireRow((int)index);
+        row.setInterceptsMouseClicks(false, false); // no pick or hover while it goes
+        row.fade.snapTo(true);
+        row.fade.setShown(false);
+    }
+    layoutEntries();
+    setHighlight(juce::jlimit(0, juce::jmax(0, (int)visibleItems_.size() - 1), highlighted_));
 }
 
 // The list sits `listSlideX_` px off its place at the start of a fade-in and glides home with the fade.
@@ -272,6 +346,8 @@ void ModMatrixPicker::applyListSlide() {
 }
 
 juce::String ModMatrixPicker::getSearchText() const { return searchEditor_->getText(); }
+
+void ModMatrixPicker::focusSearch() { searchEditor_->grabKeyboardFocus(); }
 
 void ModMatrixPicker::setRowSource(std::function<QueryRows(const juce::String&)> rowsFor) {
     rowSource_ = std::move(rowsFor);
@@ -435,8 +511,11 @@ void ModMatrixPicker::paint(juce::Graphics& g) {
 }
 
 // The picker is a focus target as a whole (its search field holds focus), so it gets the same
-// accent outline every other keyboard-reachable panel does.
-void ModMatrixPicker::paintOverChildren(juce::Graphics& g) { paintFocusRegionOutline(*this, g); }
+// accent outline every other keyboard-reachable panel does, unless its host draws that outline.
+void ModMatrixPicker::paintOverChildren(juce::Graphics& g) {
+    if (paintsFocusOutline_)
+        paintFocusRegionOutline(*this, g);
+}
 
 void ModMatrixPicker::applyColours() {
     const auto p = paletteFor(*this);
@@ -673,6 +752,13 @@ std::optional<float> ModMatrixPicker::getVisibleItemTickAmountForTest(int index)
         return std::nullopt;
     const auto* row = entries_[(size_t)visibleItems_[(size_t)index]].row;
     return row != nullptr ? std::optional<float>(row->tickAmount()) : std::nullopt;
+}
+
+std::optional<float> ModMatrixPicker::getVisibleItemDimAmountForTest(int index) const {
+    if (index < 0 || index >= (int)visibleItems_.size())
+        return std::nullopt;
+    const auto* row = entries_[(size_t)visibleItems_[(size_t)index]].row;
+    return row != nullptr ? std::optional<float>(row->dimAmount()) : std::nullopt;
 }
 
 std::optional<float> ModMatrixPicker::getVisibleItemSwitchAmountForTest(int index) const {

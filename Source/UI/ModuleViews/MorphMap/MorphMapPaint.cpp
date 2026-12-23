@@ -13,7 +13,7 @@ namespace synth::ui {
 void MorphMap::paint(juce::Graphics& g) {
     const auto& colors = synth::theme::themeOf(*this).colors;
     const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    morphplot::paintPlot(g, bounds, getPlotArea(), colors);
+    morphplot::paintPlot(g, bounds, getTravelArea(), colors);
 
     g.setFont(juce::Font(10.0f));
     for (const int i : getStackOrder()) {

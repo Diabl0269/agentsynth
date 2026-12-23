@@ -48,6 +48,8 @@ void IconButton::setOnTone(OnTone tone) {
     repaint();
 }
 
+void IconButton::paintUnderBorder(juce::Graphics&, juce::Rectangle<float>, float) const {}
+
 synth::theme::Glyph IconButton::currentGlyph() const noexcept {
     return (getToggleState() && glyphWhenOn_) ? *glyphWhenOn_ : glyph_;
 }

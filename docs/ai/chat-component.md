@@ -296,7 +296,11 @@ copies the quoted words.
 - **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
   chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
-  px) of words; past that the last ones are counted by one "+n". `slotHeight(width)` eases the second row in and out
+  px) of words; past that the last ones are counted by one "+n". A chip that has to be cut shows its content, not its
+  type prefix: `ChatChipRow::Entry::shortText` ("Filter, Reverb" for "Selected: Filter, Reverb", from
+  `selectionctx::chipShortText`; the card quote chip shows the card title for "Replying to <title>") replaces the whole
+  words only when they do not fit, while the width a chip asks for is still measured on the whole words. The tooltip
+  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the second row in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
   `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a
@@ -353,7 +357,8 @@ two rows (see [Chips](#reply-on-words)):
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
-  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them.
+  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
+  the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
@@ -401,7 +406,10 @@ two rows (see [Chips](#reply-on-words)):
   the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
 - **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
-  Reduce Motion), like the word chips.
+  Reduce Motion), like the word chips. A chip whose words change glides to the new width over 160 ms while
+  `ChipWordsButton` fades the old words out and the new ones in; what both begin with ("Selected: LFO 1") stays at full
+  strength, and the words are fitted once, for the width the chip is heading for. The card quote chip does the same when
+  the reply moves to another card. Reduce Motion fades the chip over in place (80 ms); Animations Off is instant.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
@@ -620,6 +628,29 @@ server only logs it. The code is `AIChatComponentEditVersions.{h,cpp}` (the mode
   (`scenarios/ai-edit-versions.yaml`, `ai-edit-versions-keyboard.yaml`).
 
 Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentEditVersionsTests.cpp`, `Tests/UI/Layout/PanelStepKeysTests.cpp`.
+
+## Requests from an agent
+
+An outside agent connected to the local agent server can send a chat message with `ask_agent_synth`, behind the
+person's second switch ([mcp-server](mcp-server.md#asking-agent-synths-ai)). `AIChatComponent::AgentAsks`
+(`AIChatComponentAgentAsk.cpp`, the chat's `mcp::AgentAskTarget`, reached through `agentAskTarget()`) sends it with the
+same `sendRequest` as Send, so the request, its routing and its cost are those of the same words typed; the person's
+selection chips and word replies do not ride along, as nothing armed them. It refuses before sending while a project
+opens, while the chat is busy or a song plan waits for Build, while signed out on the hosted service, and with no uses
+left.
+
+- **The bubble says who sent it.** A user message sent for an agent has `MessageData::fromAgent` and shows the shared
+  **From your agent** badge (`BadgeKind::FromAgent`, `UI/Chrome/Badge`) in its role band after "YOU"; its accessible
+  description ends with "From your agent." The model text is the request alone. Session-only, like the selection it
+  carried: a reopened chat shows the words without the badge.
+- **The job presses the buttons.** When the answer lands (`handleResponse`), an edit plan the preview accepted is
+  applied with `applyEditPlan(index)`, exactly the card's Apply (one undo step; the redrawn card reads Applied with
+  Undo); a refused plan that `PlanRetry` asks for again keeps the job working; anything else ends it. A song plan
+  (`handleSongPlan`) is built with `buildSongAt(index)` when the known uses left cover its price; the build's ending
+  (`handleSongFinished`) ends the job. As after a typed request, the reply takes keyboard focus back to the field.
+- **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
+  a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
+  those, a late answer is shown as before but never applied for the agent.
 
 ## Response timing marker
 

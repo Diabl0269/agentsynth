@@ -39,12 +39,16 @@ jobs:
   build-gcc:
     name: Compile (GCC)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # FRO2949: a cold ccache (no prerelease has seeded main, or the 10 GB budget evicted it) means
+    # a full compile: about 10 min of installs plus 35+ min of objects, which hit the old 45 minute
+    # limit at step 1517 of 1586 with no error. 90 leaves room for a slow runner; a warm run is
+    # unchanged. This is a job limit, not the 45 minute watching leg for people and sessions.
+    timeout-minutes: 90
     permissions:
       contents: read
 
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # Seconds instead of a full compile: the same FRO2066 shape found by a text scan, so it fails
     # before the dependency install and also runs in scripts/ci-local.sh (no GCC needed there).
@@ -57,7 +61,7 @@ jobs:
 
     # Restore-only: the key is build-artifacts.yml's Linux deps key, so a PR reads main's entry.
     - name: Restore FetchContent Dependencies
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         key: ${{ runner.os }}-release-deps-ninja6-${{ hashFiles('cmake/DependencyVersions.cmake', 'cmake/ApplyJucePatch.cmake', 'cmake/patches/*.patch') }}
@@ -68,7 +72,7 @@ jobs:
     # are what make this fast, and a PR writing here would mint per-PR entries against the repo's
     # 10 GB cache budget (docs/development/ci-caching.md, rule 6). A miss only makes the run slower.
     - name: Restore ccache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ runner.os }}-release-ccache-${{ github.sha }}

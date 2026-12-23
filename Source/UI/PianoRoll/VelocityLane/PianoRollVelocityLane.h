@@ -4,7 +4,9 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/PianoRoll/ControllerLane/ControllerLaneSet.h"
 #include "UI/PianoRoll/ControllerLane/PianoRollControllerLane.h"
+#include "UI/PianoRoll/VelocityLane/VelocityLaneSlide.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
@@ -13,20 +15,27 @@
 #include <utility>
 #include <vector>
 
-// PianoRollVelocityLane — the velocity strip under the piano roll's note grid: one stick per note
-// at the note's start x, its height the note's velocity. It owns the strip's painting, hit-testing,
-// hover readout and the per-gesture drag state (stick / pen / ramp) and preview values, and knows
-// nothing about PianoRollComponent: everything it reads and every edit it makes goes through the
-// Host callbacks. Painting is in PianoRollVelocityLanePainting.cpp, gestures in
-// PianoRollVelocityLaneGestures.cpp. See docs/timeline/piano-roll.md#velocity-strip.
+// PianoRollVelocityLane — the strip under the piano roll's note grid: a stack of lanes, top to
+// bottom, each a PianoRollControllerLane with its own chip, height and (for a controller) curve. The
+// lane that shows Velocity draws one stick per note at the note's start x, its height the note's
+// velocity; the strip owns that lane's painting, hit-testing, hover readout and the per-gesture drag
+// state (stick / pen / ramp) and preview values, and knows nothing about PianoRollComponent:
+// everything it reads and every edit it makes goes through the Host callbacks. Painting is in
+// PianoRollVelocityLanePainting.cpp, gestures in PianoRollVelocityLaneGestures.cpp, the lane stack
+// in PianoRollVelocityLaneRows.cpp. See docs/timeline/piano-roll.md#velocity-strip and
+// docs/timeline/controller-lanes.md.
 namespace synth::ui {
+
+class IconButton;
 
 class PianoRollVelocityLane : public juce::Component {
 public:
     // The strip's height while shown.
     static constexpr int kDefaultHeight = 64;
-    // The least a drag on the top-edge handle can shrink the strip to.
-    static constexpr int kMinHeight = 32;
+    // The least a drag on a lane's top-edge handle can shrink that lane to (its chip and buttons fit).
+    static constexpr int kMinHeight = 44;
+    // How long a lane takes to rise in or sink away (the scale panel's slide).
+    static constexpr double kLaneSlideMs = 200.0;
     // Readout fade, ms (docs/layout/animation.md "Motion rules").
     static constexpr double kReadoutFadeInMs = 160.0;
     static constexpr double kReadoutFadeOutMs = 110.0;
@@ -63,6 +72,10 @@ public:
         const TimelineViewState* snapSource = nullptr;
         std::function<PianoRollControllerLane::Context()> controllerContext;
         std::function<void()> onViewScrolled;
+        // The lane set changed (added, removed, picked, resized): the owner remembers it.
+        std::function<void(const ControllerLaneSet&)> onLanesChanged;
+        // Remove on the only lane: the owner hides the whole strip.
+        std::function<void()> onHideRequested;
     };
 
     enum class Gesture { None, Stick, Pen, Ramp };
@@ -71,13 +84,46 @@ public:
     ~PianoRollVelocityLane() override;
 
     void setHost(Host host);
-    /** The controller lanes, or null without views in the host. */
-    PianoRollControllerLane* controllerLane() noexcept { return controller_.get(); }
+    /** The top lane, or null without views in the host. */
+    PianoRollControllerLane* controllerLane() noexcept { return laneAt(0); }
     void syncController();
+    /** The name of what keyLane() shows. */
     juce::String shownLaneName() const;
-    bool showsController() const noexcept { return controller_ != nullptr && controller_->showsCurve(); }
-    /** What a Tab lands on for the strip: the curve while one shows, else the strip itself. */
-    juce::Component& plotStop() noexcept;
+    /** True while no lane draws the velocity sticks. */
+    bool showsController() const noexcept { return velocityRow() < 0 && !rows_.empty(); }
+    /** What a Tab lands on for the top lane: the curve while one shows, else the strip itself. */
+    juce::Component& plotStop() noexcept { return plotStopFor(0); }
+    juce::Component& plotStopFor(int lane) noexcept;
+
+    // ---- The lane stack (PianoRollVelocityLaneRows.cpp) ----
+    int laneCount() const noexcept { return static_cast<int>(rows_.size()); }
+    /** Lane `index` (0 = top), or null. */
+    PianoRollControllerLane* laneAt(int index) noexcept;
+    /** The lane showing velocity, or -1. */
+    int velocityRow() const noexcept;
+    /** What each lane shows and its height, top to bottom. */
+    ControllerLaneSet laneSet() const;
+    /** Replaces the lanes at once, no slide (a restore). An empty set is one Velocity lane. */
+    void restoreLanes(const ControllerLaneSet& set);
+    /** Appends a lane that rises in from the bottom edge; returns its index. -1 without views in the host. */
+    int addLane();
+    /** Removes lane `index`, which sinks away while the others close the gap; the only lane hides the strip instead.
+     *  False when nothing changed. */
+    bool removeLane(int index);
+    /** Shows `shows` in lane `index`; a lane already showing it takes lane `index`'s old content. */
+    void pickInLane(int index, int shows);
+    /** The lane the next-lane key acts on: the one holding keyboard focus, else the last one used, else the top. */
+    int keyLane() const;
+    /** The sum of the lanes' heights as they are drawn now (mid-slide included). */
+    int desiredHeight() const;
+    /** Every keyboard stop of the stack in reading order: per lane its chip, remove, (add) and plot. */
+    std::vector<juce::Component*> tabStops();
+    juce::Button& addButton() noexcept;
+    /** The rectangle lane `index` is laid out in (it may reach past the bottom edge while it rises in). */
+    juce::Rectangle<int> laneBounds(int index) const;
+    bool isLaneSliding() const;
+    // Tests: put lane `index`'s slide (or the leaving lane's, index -1) at `progress` and lay out.
+    void setLaneSlideProgressForTest(int index, float progress);
 
     // Abandons an in-flight gesture (nothing committed, onCancel fired); false when idle.
     bool cancelGesture();
@@ -108,6 +154,7 @@ public:
     synth::NoteId getReadoutNote() const noexcept;
     // The readout's fade (0 hidden .. 1 settled); it is also the readout's alpha.
     float getReadoutOpacity() const noexcept;
+    /** The top lane's top-edge handle. */
     PanelResizeHandle& getResizeHandle() noexcept;
 
     void paint(juce::Graphics& g) override;
@@ -124,8 +171,32 @@ public:
     void focusLost(juce::Component::FocusChangeType) override { repaint(); }
 
 private:
-    // The strip less the focus ring's stroke and gap: the scale, guides, sticks and separator are drawn inside it.
+    struct Row {
+        std::unique_ptr<PianoRollControllerLane> lane;
+        int height = kDefaultHeight; // the lane's own height; layout scales all lanes to the strip
+        VelocityLaneSlide slide;     // 1 = fully in
+    };
+    // A removed lane's picture, sinking away in the slot it left.
+    struct Leaving {
+        int at = 0; // the slot sits above the row that now has this index
+        int height = 0;
+        juce::Image picture;
+        VelocityLaneSlide slide;
+    };
+
+    // The velocity lane less the focus ring's stroke and gap: the scale, guides, sticks and separator are drawn inside
+    // it. Empty while no lane shows velocity.
     juce::Rectangle<float> plotRect() const;
+    juce::Rectangle<int> velocityRowBounds() const;
+    PianoRollControllerLane& makeLane();
+    void wireLane(PianoRollControllerLane& lane);
+    int rowIndexOf(const PianoRollControllerLane& lane) const;
+    void layoutRows();
+    void slideRow(Row& row, float target);
+    void requestHeight(); // ask the owner for desiredHeight(), then lay out
+    void notifyLanes();   // the owner remembers the set
+    void resizeRow(const PianoRollControllerLane& lane, int desired, bool commit);
+    void paintRowChrome(juce::Graphics& g, juce::Rectangle<int> row, int gutter, bool velocity);
     float plotTop() const noexcept;
     float plotBottom() const noexcept;
     int gutterWidth() const;
@@ -170,13 +241,20 @@ private:
     };
     std::optional<ShownReadout> shown_;
     float readoutOpacity_ = 0.0f;
-    PanelResizeHandle resizeHandle_{*this};
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver fade_;
     // Each note's stored velocity as of the last sync (x of the tween's points, keyed by note id).
     std::map<synth::NoteId, int> restingVelocity_;
     KeyedPointTween velocityTween_{*this};
-    std::unique_ptr<PianoRollControllerLane> controller_;
+    std::vector<std::unique_ptr<Row>> rows_;
+    std::unique_ptr<Leaving> leaving_;
+    std::vector<std::unique_ptr<PianoRollControllerLane>> retired_; // removed lanes, freed after their call unwinds
+    std::vector<juce::Rectangle<int>> rowBounds_;
+    juce::Rectangle<int> leavingBounds_;
+    int lastLane_ = 0;
+    bool quiet_ = false;    // restoring: nothing to remember
+    bool resizing_ = false; // a lane's top-edge drag is under way
+    std::unique_ptr<IconButton> add_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoRollVelocityLane)
 };

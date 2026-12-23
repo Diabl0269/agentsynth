@@ -46,6 +46,19 @@ constexpr const char* kSongRules =
 {"nodes": [], "connections": [], "mode": "merge", "timelineOps": [{"op": "addInstrumentTrack", "name": "Drums", "instrument": "Drum Kit"}, {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 1, "inserts": [{"type": "Filter", "id": 2, "params": {"cutoff": 700}}], "instrumentParams": {"waveform": "Saw", "level": 0.4}, "envelope": {"params": {"attack": 0.005, "decay": 0.25, "sustain": 0.5, "release": 0.1}}}, {"op": "addInstrumentTrack", "name": "Chords", "instrument": "Oscillator", "poly": true, "instrumentId": 5, "instrumentParams": {"waveform": "Saw", "level": 0.25}, "envelope": {"params": {"attack": 0.05, "decay": 0.4, "sustain": 0.7, "release": 0.6}}}, {"op": "writeLane", "paramId": "cutoff", "points": [{"beat": 0, "value": 500, "curve": 1}, {"beat": 32, "value": 3000, "curve": 1}], "nodeId": 2}], "song": {"bpm": 124, "patterns": [{"id": "drums-a", "track": "Drums", "bars": 1, "notes": "0:0.5:36:110 1:0.5:39:96 1.5:0.25:42:70 2:0.5:36:110 3:0.5:39:96 3.5:0.25:46:80"}, {"id": "drums-fill", "track": "Drums", "bars": 1, "notes": "0:0.5:36:110 1:0.25:38:90 1.5:0.25:38:80 2:0.25:38:100 2.5:0.25:38:100 3:0.25:38:110 3.5:0.25:49:120"}, {"id": "bass-a", "track": "Bass", "bars": 2, "notes": "0.5:0.5:33:100 1.5:0.5:33:90 2.5:0.5:36:100 3.5:0.5:31:90 4.5:0.5:33:100 5.5:0.5:33:90 6.5:0.5:36:100 7.5:0.5:38:90"}, {"id": "chords-a", "track": "Chords", "bars": 2, "notes": "0:4:57:80 0:4:60:80 0:4:64:80 4:4:53:80 4:4:57:80 4:4:60:80"}], "sections": [{"name": "Intro", "bars": 8, "play": [{"pattern": "drums-a"}, {"pattern": "chords-a"}]}, {"name": "Drop", "bars": 16, "play": [{"pattern": "drums-a", "fill": "drums-fill"}, {"pattern": "bass-a"}, {"pattern": "chords-a"}]}, {"name": "Break", "bars": 8, "play": [{"pattern": "chords-a", "velocity": 0.7}]}, {"name": "Drop 2", "bars": 16, "play": [{"pattern": "drums-a", "fill": "drums-fill"}, {"pattern": "bass-a", "transpose": 2}, {"pattern": "chords-a"}]}, {"name": "Outro", "bars": 8, "play": [{"pattern": "drums-a"}]}]}}
 )SONG";
 
+// Added to the rules for a request that asks for one module. The app builds the folded module from "module"; the
+// example is new nodes only (a track's own instrument, filter and envelope can never be members) and the app cables the
+// sound to the output itself.
+constexpr const char* kModuleRules =
+    R"MODULE(
+### One custom module (the request asks for ONE module or a custom module)
+- Write the sound as new "nodes" and "connections" (no addInstrumentTrack), then a "module" key after "modulations": {"name": "Wobble Bass", "members": [20, 21, 22], "face": {"rows": [{"title": "Tone", "items": [{"node": 21, "param": "cutoff", "label": "Cutoff"}]}]}}. "members" are 2 or more ids of your own "nodes". Never a module that is already in the project, and never Audio Output.
+- "face" holds the controls the person named, 1 to 4 rows of {"title", "items"}; each item is {"node": a member id, "param": a parameter id of that module from the table, "label": a short name}. No other keys.
+
+### Example: "make me a wobble bass as one module with cutoff, wobble and speed on the front"
+{"nodes": [{"id": 20, "type": "Oscillator", "params": {"waveform": "Saw", "octave": -2}}, {"id": 21, "type": "Filter", "params": {"cutoff": 500, "resonance": 0.5}}, {"id": 22, "type": "LFO", "params": {"shape": "Sine", "rateSync": "1/8", "level": 0.7}}], "connections": [{"src": 20, "srcPort": 0, "dst": 21, "dstPort": 0}], "mode": "merge", "modulations": [{"source": 22, "dest": 21, "destParam": "cutoff"}], "module": {"name": "Wobble Bass", "members": [20, 21, 22], "face": {"rows": [{"title": "Tone", "items": [{"node": 21, "param": "cutoff", "label": "Cutoff"}]}, {"title": "Wobble", "items": [{"node": 22, "param": "level", "label": "Wobble"}, {"node": 22, "param": "rateSync", "label": "Speed", "widget": "choice"}]}]}}}
+)MODULE";
+
 // Modules most sounds are built from; the rest arrive by name or hint.
 const char* const kCoreModules[] = {"Oscillator", "Filter", "LFO", "Distortion"};
 
@@ -117,9 +130,12 @@ bool hasWord(const juce::String& text, const juce::String& word) {
 
 } // namespace
 
-juce::String localProjectRules(const juce::String& productName, bool wholeSong) {
-    return (juce::String(kRules) + (wholeSong ? kSongRules : "")).replace("{{product}}", productName);
+juce::String localProjectRules(const juce::String& productName, bool wholeSong, bool oneModule) {
+    return (juce::String(kRules) + (wholeSong ? kSongRules : "") + (oneModule && !wholeSong ? kModuleRules : ""))
+        .replace("{{product}}", productName);
 }
+
+bool asksForOneModule(const juce::String& request) { return hasWord(request.toLowerCase(), "module"); }
 
 juce::StringArray moduleTypesForRequest(const juce::String& request, const juce::StringArray& patchTypes,
                                         const juce::StringArray& available, bool wholeSong) {
@@ -143,13 +159,13 @@ juce::StringArray moduleTypesForRequest(const juce::String& request, const juce:
 }
 
 juce::String buildLocalProjectPrompt(const juce::String& productName, const juce::StringArray& moduleTypes,
-                                     bool wholeSong) {
+                                     bool wholeSong, bool oneModule) {
     // The table of modulation targets (module, target name, port) is left out: its "Cutoff | 1" rows teach a small
     // model to write destParam "cutoff_1"; the parameter ids in the module tables are what destParam takes.
     juce::String table = AIStateMapper::getModuleSchema(&moduleTypes);
     if (const int targets = table.indexOf("### Modulation Targets"); targets >= 0)
         table = table.substring(0, targets);
-    return localProjectRules(productName, wholeSong) + "\n" + table;
+    return localProjectRules(productName, wholeSong, oneModule) + "\n" + table;
 }
 
 } // namespace synth::projectgenerate

@@ -35,10 +35,7 @@ TEST_F(PreferencesSettingsTabTest, ASwitchRowStillFlipsByKeyboard) {
 }
 
 // The pill is wider than the tick box was: at the Settings window's smallest width no label may be squeezed or cut.
-// Disabled: this test was never built, and it finds a real cut label. "When deleting a macro port by hand, splice the
-// cable back together instead of dropping it" needs 502 px beside its pill and its row is 470 px wide. Enable it once
-// that label is shortened or wraps.
-TEST_F(PreferencesSettingsTabTest, DISABLED_EverySwitchLabelFitsBesideItsPillInTheSettingsWindow) {
+TEST_F(PreferencesSettingsTabTest, EverySwitchLabelFitsBesideItsPillInTheSettingsWindow) {
     synth::theme::ThemeManager themes;
     synth::theme::AppLookAndFeel lookAndFeel;
     lookAndFeel.applyTheme(themes.getActiveTheme());

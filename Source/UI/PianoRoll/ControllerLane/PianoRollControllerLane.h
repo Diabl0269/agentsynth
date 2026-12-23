@@ -2,6 +2,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/FadeOutPicture.h"
+#include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <functional>
@@ -15,13 +16,15 @@ namespace synth {
 class TransportService;
 }
 
-// The piano roll's controller lanes: the lane picker in the strip's gutter and, when it picks a controller, the curve
-// drawn in place of the velocity sticks. The curve is edited by the timeline's own AutomationLaneEditor over a private
-// one-lane scratch document, so points behave as in every automation lane; each committed gesture is written to the
-// open clip as one undo step. See docs/timeline/controller-lanes.md.
+// One lane of the piano roll's stack under the notes: the lane picker in its gutter, its remove button, its top-edge
+// resize handle and, when it picks a controller, the curve drawn in place of the velocity sticks. The curve is edited
+// by the timeline's own AutomationLaneEditor over a private one-lane scratch document, so points behave as in every
+// automation lane; each committed gesture is written to the open clip as one undo step. The stack
+// (PianoRollVelocityLane) owns the lanes and paints the velocity sticks. See docs/timeline/controller-lanes.md.
 namespace synth::ui {
 
 class AutomationLaneEditor;
+class IconButton;
 struct LanePointClipboard;
 
 class PianoRollControllerLane
@@ -31,6 +34,7 @@ class PianoRollControllerLane
 public:
     static constexpr int kVelocity = -1; // shownController() while the velocity sticks show
     static constexpr int kSelectorHeight = 18;
+    static constexpr int kButtonSize = 14; // the remove and add buttons in the gutter
 
     /** What the lane reads at every sync; `doc` or `clip` may be empty (no open clip). */
     struct Context {
@@ -53,6 +57,20 @@ public:
     std::function<void()> onShownChanged;
     /** Fired after a drag or a key hold in the curve scrolled the view; may be null. */
     std::function<void()> onViewScrolled;
+    /** A pick from the menu: the stack applies it (swapping with a lane that shows it). Null shows it here. */
+    std::function<void(int controller)> onPick;
+    /** The index of another lane showing `controller` (kVelocity too), or -1. Null: no other lanes. */
+    std::function<int(int controller)> laneShowing;
+    /** The remove button, the menu's Remove item or Delete on the chip; may be null. */
+    std::function<void()> onRemoveRequested;
+    /** The menu's Add lane item; may be null. */
+    std::function<void()> onAddRequested;
+    /** The top-edge handle: the height asked for (unclamped), and once on release. May be null. */
+    std::function<void(int desiredHeight)> onResize;
+    std::function<void(int desiredHeight)> onResizeCommitted;
+
+    /** Its place in the stack (0 = top) and the stack's size: names, ids and the remove tooltip follow them. */
+    void setPlace(int index, int count);
 
     /** Re-reads the context and the clip's curve. Call after any change to either. */
     void sync();
@@ -70,6 +88,8 @@ public:
     void applyMenuResult(int result);
 
     juce::Button& selector() noexcept;
+    juce::Button& removeButton() noexcept;
+    PanelResizeHandle& resizeHandle() noexcept { return handle_; }
     AutomationLaneEditor& curveEditor() noexcept { return *editor_; }
     /** Abandons a gesture in the curve; false when there is none. */
     bool cancelGesture();
@@ -94,6 +114,8 @@ private:
     std::function<Context()> context_;
     int controller_ = kVelocity;
     int gutter_ = 0;
+    int index_ = 0;
+    int count_ = 1;
     bool loading_ = false; // the scratch lane is being filled from the clip
     bool writing_ = false; // a gesture is being written to the clip
 
@@ -103,6 +125,8 @@ private:
     std::unique_ptr<LanePointClipboard> clipboard_;
     std::unique_ptr<AutomationLaneEditor> editor_;
     std::unique_ptr<Selector> selector_;
+    std::unique_ptr<IconButton> remove_;
+    PanelResizeHandle handle_{*this};
     FadeOutPicture leaving_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PianoRollControllerLane)

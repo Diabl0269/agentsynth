@@ -80,7 +80,7 @@ struct AIChatComponent::CardReply {
 
     /** The height the chat reserves above the request box for the quote strip, and putting the strip there. */
     int slotHeight() const { return strip->slotHeight(); }
-    void placeStrip(juce::Rectangle<int> area) { strip->setBounds(area); }
+    void placeStrip(juce::Rectangle<int> area) { strip->place(area); }
 
     /** The id and quote title of the message at `index` (tests). */
     std::int64_t idAt(size_t index) const { return chat.messages[index].id; }

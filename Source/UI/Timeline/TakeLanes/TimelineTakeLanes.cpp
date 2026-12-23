@@ -3,6 +3,7 @@
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 
 #include "Timeline/TakeComp.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackTakesButton.h"
 #include <algorithm>
@@ -129,7 +130,7 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
     const auto& take = set.takes[(size_t)takeIndex];
     TakeLaneModel model;
     model.take = take;
-    model.colour = resolveTrackColour(track.colourArgb, trackIndex, track.muted);
+    model.colour = drawnTrackColour(track, trackIndex, DrawnMuteStates::read(*doc_, nullptr).trackMuted(track.id));
     double playedBeats = 0.0;
     for (const auto& seg : set.comp)
         if (seg.take == takeIndex) {

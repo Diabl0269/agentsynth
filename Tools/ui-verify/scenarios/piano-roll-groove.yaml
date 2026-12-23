@@ -37,7 +37,7 @@ steps:
   - key: {keys: cmd+z}
   - expect: {id: pianoRollZoomState, noteStarts: "0.000,0.500,1.000,1.500,2.000,2.500,3.000,3.500", within_ms: 2000}
   # Check 2: Timing drift 100% opened with Shift+Q.
-  - click: {id: timelinePianoRoll, x: 700, y: 9}
+  - click: {id: timelinePianoRoll, x: 800, y: 9}
   - key: {keys: "shift+q", target: timelinePianoRoll}
   - wait: {settleMs: 400}
   - key: {keys: down}
