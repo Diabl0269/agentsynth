@@ -96,6 +96,11 @@ Two invariants:
    skipping them leaves `GraphEditor` holding stale `ModuleComponent`s pointing at `VisualBuffer`s
    that `applyJSONToGraph` has already freed — a use-after-free, not just a stale render. Guarded by
    `AIUndoTest.ListenersFireOnUndo`.
+   Going back or forward through an AI edit (`restorePlanSnapshot`) tells the editor less: `aiRestoreAboutToStart`, then
+   `aiNodesAboutToGo` with the nodes it frees (only when there are any), then `aiPatchApplied`; `aiPatchAboutToApply`
+   comes only before a fallback that replaces the whole graph. The apply and these steps run inside
+   `AppUndoManager::runAsRestore`, so they [move like an undo](../layout/undo-glide.md#a-new-edit-that-moves-like-an-undo),
+   and the hooks of `addUndoSettledHook` stay quiet for them: the chat is still moving its own cards.
 2. **The restore hooks restore the model and nothing else.** The same pair runs on the apply, undo and
    redo, so `MainComponent::aiPatchApplied` must not rename the project, move the view or change the
    selection (it used to set the name to "AI Patch"). A whole-song build instead reports the plan's

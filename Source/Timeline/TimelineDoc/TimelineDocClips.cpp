@@ -165,12 +165,30 @@ bool TimelineDoc::setClipStepsPerBar(ClipId id, int stepsPerBar) {
     auto* clip = findClip(id);
     if (clip == nullptr)
         return false;
-    if (clip->stepsPerBar == stepsPerBar)
+    if (clip->stepsPerBar == stepsPerBar && !clip->drumStep.isSet())
         return true;
 
     return applyMutation([&] {
         clip->stepsPerBar = stepsPerBar;
+        clip->drumStep = {};
         syncLinkedClips(*clip); // the drum grid's resolution is shared content
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipDrumStep(ClipId id, DrumStep step) {
+    if (!step.isSet() || !DrumStep::isValid(step))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->drumStep == step)
+        return true;
+
+    return applyMutation([&] {
+        clip->drumStep = step;
+        clip->stepsPerBar = Clip::kDefaultStepsPerBar;
+        syncLinkedClips(*clip);
         return true;
     });
 }
@@ -428,6 +446,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         // two halves.
         right.muted = clip->muted;
         right.stepsPerBar = clip->stepsPerBar;
+        right.drumStep = clip->drumStep;
         right.swing = clip->swing;
         right.humanise = clip->humanise;
         right.drumStyle = clip->drumStyle;
@@ -536,6 +555,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         // has to be listed here explicitly — a duplicate of a muted clip is muted.
         dup.muted = clip->muted;
         dup.stepsPerBar = clip->stepsPerBar;
+        dup.drumStep = clip->drumStep;
         dup.swing = clip->swing;
         dup.humanise = clip->humanise;
         dup.drumStyle = clip->drumStyle;

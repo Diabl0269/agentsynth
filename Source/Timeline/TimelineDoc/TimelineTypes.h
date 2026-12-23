@@ -9,6 +9,23 @@
 // document model. TimelineDoc.h includes this.
 namespace synth {
 
+enum class NoteKind; // Modules/Envelope/NoteLength.h
+
+// One cell of a clip's drum grid as a note length: 1/`denominator`, straight, triplet or dotted. Unset (denominator 0)
+// means the clip's grid is a bar cut into Clip::stepsPerBar cells.
+struct DrumStep {
+    NoteKind kind{};
+    int denominator = 0; // 8, 16, 32 or 64 when set
+
+    constexpr bool isSet() const noexcept { return denominator != 0; }
+    constexpr bool operator==(const DrumStep&) const = default;
+    double beats() const noexcept; // 0 when unset
+    juce::String name() const;     // "1/16T"; empty when unset
+    // Reads a name written by name(); false (and `out` untouched) for a length the drum grid does not offer.
+    static bool fromName(const juce::String& name, DrumStep& out);
+    static bool isValid(const DrumStep& step) noexcept; // unset is valid
+};
+
 namespace detail {
 
 // Strongly-typed timeline id. Tagged so a ClipId can never be passed where a TrackId is

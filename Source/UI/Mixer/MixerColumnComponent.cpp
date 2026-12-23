@@ -20,6 +20,7 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/SwitchedOffPlugins.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -362,6 +363,7 @@ void MixerColumnComponent::rebindControls() {
         return;
 
     if (auto* gainParam = findFloatParam(*processor, "gain"); gainParam != nullptr && undoManager_ != nullptr) {
+        fader_.setRestoreGlideKey(synth::ui::restoreGlideKey(*processor, *gainParam));
         fader_.bind(*graph_, *undoManager_, *gainParam);
         registerMidiLearnable(fader_.getSlider(), gainParam);
     }
@@ -373,6 +375,8 @@ void MixerColumnComponent::rebindControls() {
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
         panValueText_.setPan(panSlider_->getValue());
+        synth::ui::glideOnRestore(*panSlider_, synth::ui::restoreGlideKey(*processor, *panParam),
+                                  [this](double pan) { panValueText_.setPan(pan); });
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))

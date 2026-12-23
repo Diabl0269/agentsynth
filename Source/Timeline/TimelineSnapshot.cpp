@@ -191,7 +191,7 @@ void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& 
     const auto& mutedPitches = clip.mutedPitches;
     const auto& soloPitches = clip.soloPitches;
     const double bar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const ClipGrid grid{clip, bar, bar / static_cast<double>(std::max(1, clip.stepsPerBar)), linkIndex};
+    const ClipGrid grid{clip, bar, clip.stepBeats(bar), linkIndex};
     const int barCycles = std::max(1, static_cast<int>(std::ceil(clip.lengthBeats / bar - kEps)));
 
     for (const auto& note : clip.notes) {

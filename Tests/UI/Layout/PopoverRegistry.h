@@ -49,6 +49,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/ModuleViews/StepGrid/StepGridChordActions.cpp", {"StepGridChordPicker"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridComponent.h", {"StepGridRandomizePanel"}},
         {"Source/UI/ModuleViews/StepGrid/StepGridToolActions.cpp", {"StepGridRandomizePanel"}},
+        {"Source/UI/PianoRoll/PianoRollComponent/PianoRollGroove.cpp", {"GrooveFeelPanel"}},
+        {"Source/UI/PianoRoll/PianoRollComponent/PianoRollGrooveState.h", {"GrooveFeelPanel"}},
         {"Source/UI/PianoRoll/ScaleAssistPanel.cpp", {"KeyPicker"}},
         {"Source/UI/Settings/AccountSettingsTab.cpp", {"AccountFlowPanel"}},
         {"Source/UI/Settings/AppearanceSettingsTab.cpp", {"juce::ColourSelector"}},

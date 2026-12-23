@@ -11,7 +11,7 @@ panel first (a global key, `globalOpeningOwner`).
 | Opt+Cmd+N | Ctrl+Alt+N | New Chat (`aiNewChat`) |
 | Opt+Cmd+Y | Ctrl+Alt+Y | Open History (`aiHistory`): the list opens under the History button; while it is open it holds the keys, so Esc or a click on the button closes it |
 | Opt+Cmd+E | Ctrl+Alt+X | Export Chat (`aiExportChat`): off the Mac Ctrl+Alt+E is taken by the plug-in window toggle and the mixer EQ toggle |
-| Opt+Cmd+A | Ctrl+Alt+A | Ask About Selection (`aiAskAboutSelection`): opens the panel, shows the [selection chips](../ai/chat-component.md#selection-as-context) again (even ones sent or removed) and puts the caret in the request field |
+| Opt+Cmd+A | Ctrl+Alt+A | Ask About Selection (`aiAskAboutSelection`): opens the panel, shows the [selection chips](../ai/chat-component.md#selection-as-context) (even ones sent or removed) and puts the caret in the request field; pressed again on what is already there it takes it off |
 
 A fifth, Point at Something, has no button either:
 

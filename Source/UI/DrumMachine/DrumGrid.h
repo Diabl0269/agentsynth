@@ -17,8 +17,10 @@ constexpr double kBeatEpsilon = 1.0e-6;
 
 inline bool isAccent(int velocity) noexcept { return velocity >= kAccentThreshold; }
 
-inline double stepBeats(int stepsPerBar, double beatsPerBar) noexcept {
-    return beatsPerBar / static_cast<double>(std::max(1, stepsPerBar));
+/** Whether notes placed every `neededBeats` all start on a cell of a grid with this step. */
+inline bool gridHolds(double stepLengthBeats, double neededBeats) noexcept {
+    const double cells = neededBeats / stepLengthBeats;
+    return cells > 0.5 && std::abs(cells - std::round(cells)) < kBeatEpsilon;
 }
 
 /** How many cells a clip of `clipLengthBeats` spans (a partial last step counts); at least one. */

@@ -16,7 +16,7 @@ void AIChatComponent::setUpTitleBar() {
     titleBar->onKnowledge = [this] { showKnowledgeCard(); };
     titleBar->onExport = [this] { exportChatClicked(); };
     titleBar->usageWidget().onClick = [this] { usageWidgetClicked(); };
-    titleBar->onAskAboutSelection = [this] { selection_->askAbout(); };
+    titleBar->onAskAboutSelection = [this] { selection_->toggle({}, true); };
     titleBar->onPoint = [this] {
         if (selection_->points.toggle)
             selection_->points.toggle();

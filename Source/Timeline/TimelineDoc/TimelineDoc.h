@@ -87,14 +87,15 @@ struct Clip {
     // A muted clip contributes nothing to TimelineSnapshot. Independent of Track::muted. Additive.
     bool muted = false;
 
-    // Drum-machine view of the clip: grid resolution and per-pitch mute/solo. Mute/solo is applied
-    // when the snapshot is built and never touches MidiNote::muted. Additive; written only when
-    // non-default.
+    // Drum-machine view of the clip: grid and per-pitch mute/solo (applied when the snapshot is built, never written to
+    // MidiNote::muted). Additive; written only when non-default.
     static constexpr int kDefaultStepsPerBar = 16;
     static constexpr bool isValidStepsPerBar(int steps) noexcept {
         return steps == 8 || steps == 16 || steps == 32 || steps == 64;
     }
-    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64
+    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64; ignored while drumStep is set
+    DrumStep drumStep;                     // the cell as a note length; read the grid through stepBeats()
+    double stepBeats(double beatsPerBar) const noexcept;
     // Swing: every second step of the grid (the odd ones, counting from 0) starts later. 0.5 is straight, 0.75 a
     // shuffle; applied in TimelineSnapshot::buildFrom, never written into the notes.
     static constexpr double kStraightSwing = 0.5;
@@ -459,17 +460,16 @@ public:
     // muted flag and every audio field. One mutation.
     bool moveClipToTrack(ClipId id, TrackId destTrack, double newStartBeat);
     bool resizeClip(ClipId id, double newLengthBeats);
-    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is
-    // REJECTED (no mutation) rather than stored — a blank clip title is indistinguishable from a
-    // rendering bug in the lane, and the rename UI's cancel path is a cancel, not an erase. No
-    // length cap and no other sanitisation, matching setTrackName exactly. Setting the name the
-    // clip already has (post-trim) is a no-op, like every other setter here.
+    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is REJECTED (no mutation)
+    // rather than stored: a blank title looks like a rendering bug in the lane. No length cap and no other
+    // sanitisation, matching setTrackName. Setting the name the clip already has (post-trim) is a no-op.
     bool setClipName(ClipId id, const juce::String& name);
     // Mutes / un-mutes the clip: a muted clip is excluded WHOLESALE from TimelineSnapshot (see
     // Clip::muted). Setting the flag it already has is a no-op — no revision bump, no notification.
     bool setClipMuted(ClipId id, bool muted);
-    // Drum-machine settings. stepsPerBar must be 8/16/32/64 and pitch 0..127, else false; a no-op change returns true.
+    // Drum-machine settings; a no-op change returns true, a value out of range false. The two grids replace each other.
     bool setClipStepsPerBar(ClipId id, int stepsPerBar);
+    bool setClipDrumStep(ClipId id, DrumStep step);
     // Swing must be 0.5 to 0.75, else false.
     bool setClipSwing(ClipId id, double swing);
     // Humanise 0..1.

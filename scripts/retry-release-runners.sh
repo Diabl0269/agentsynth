@@ -30,14 +30,10 @@ while :; do
     jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
         --jq '.jobs[] | "\(.id)\t\(.conclusion)\t\(.name)"')"
     missed=0
-    released=0
     while IFS=$'\t' read -r id conclusion name; do
+        [ -n "$id" ] || continue # a superseded run has no jobs at all
         case "$conclusion" in
-            success)
-                [ "$name" = "Tag and Release" ] && released=1
-                continue
-                ;;
-            skipped) continue ;;
+            success | skipped) continue ;;
         esac
         messages="$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')"
         case "$messages" in
@@ -61,15 +57,13 @@ while :; do
     echo "Attempt $attempt: $missed job(s) got no runner. Retrying in ${RETRY_DELAY}s."
     sleep "$RETRY_DELAY"
 
-    # A newer push computes the same next version while this run has no release, so re-running this one would
-    # collide with its tag. A run that already released only has its appcast left, which is safe to finish.
-    if [ "$released" -eq 0 ]; then
-        newest="$(gh api "repos/$REPO/actions/workflows/build-artifacts.yml/runs?branch=main&event=push&per_page=1" \
-            --jq '.workflow_runs[0].id')"
-        if [ "$newest" != "$RUN_ID" ]; then
-            echo "A newer release run ($newest) replaces this one, not retrying."
-            exit 0
-        fi
+    # A re-run joins the release concurrency group, which holds one waiting run: it would cancel a newer release
+    # waiting there. A newer run also makes this one obsolete (and can take its version number), so never re-run then.
+    newest="$(gh api "repos/$REPO/actions/workflows/build-artifacts.yml/runs?branch=main&event=push&per_page=1" \
+        --jq '.workflow_runs[0].id')"
+    if [ "$newest" != "$RUN_ID" ]; then
+        echo "A newer release run ($newest) replaces this one, not retrying."
+        exit 0
     fi
 
     gh run rerun "$RUN_ID" --failed --repo "$REPO"

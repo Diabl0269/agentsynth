@@ -12,6 +12,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
@@ -195,6 +196,7 @@ void MixerMasterColumn::setNodeId(juce::AudioProcessorGraph::NodeID nodeId) {
     if (processor == nullptr)
         return;
     if (auto* gainParam = findFloatParam(*processor, "gain")) {
+        fader_.setRestoreGlideKey(synth::ui::restoreGlideKey(*processor, *gainParam));
         fader_.bind(*graph_, *undoManager_, *gainParam);
         midiLearnableFaderParam_ = gainParam;
     }

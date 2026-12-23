@@ -231,9 +231,15 @@ bool clipAudioFieldsValid(const Clip& clip) {
            Clip::isValidSourceBpm(clip.sourceBpm);
 }
 
+// Absent = unset; present, the name of a step the drum grid offers ("1/16T").
+bool readDrumStep(const juce::var& v, DrumStep& out) {
+    juce::String name;
+    return v.isVoid() || (readString(v, name) && DrumStep::fromName(name, out));
+}
+
 bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalInt(obj.getProperty("stepsPerBar"), clip.stepsPerBar) ||
-        !Clip::isValidStepsPerBar(clip.stepsPerBar))
+        !Clip::isValidStepsPerBar(clip.stepsPerBar) || !readDrumStep(obj.getProperty("drumStep"), clip.drumStep))
         return false;
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
@@ -259,6 +265,8 @@ void writePitchList(juce::DynamicObject& obj, const char* key, const std::vector
 void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
     if (clip.stepsPerBar != Clip::kDefaultStepsPerBar)
         obj.setProperty("stepsPerBar", clip.stepsPerBar);
+    if (clip.drumStep.isSet())
+        obj.setProperty("drumStep", clip.drumStep.name());
     if (clip.swing != Clip::kStraightSwing)
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
