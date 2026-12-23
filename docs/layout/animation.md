@@ -729,7 +729,7 @@ editor (its keys, name field and Save, clipped to the height reached while the c
 settings tab's host label and address box and its Custom server / Use hosted server buttons (fixed slots). The
 Preferences section headers fade as one when the All view shows or hides them (a category change, a search), and the
 fold-all strip fades with its height following `progress()` so the rows below slide. The Keyboard Shortcuts tab folds
-the same way: each row (and a section header the search drops) is one `FadeVisibility` whose slot is squeezed to
+the same way (all their frames share one layout, `FadeLayout`): each row (and a section header the search drops) is one `FadeVisibility` whose slot is squeezed to
 `progress()`, a fold and a search filter alike, so the rows below slide; its "No matching shortcuts" line is a small
 non-interactive child that fades in under the rows as they close up and out when the search clears. Settings > Sound packs rows do the same with their details:
 a row's height is its closed height plus `progress()` of the credit's fade (the credit stays clipped to the row), so the

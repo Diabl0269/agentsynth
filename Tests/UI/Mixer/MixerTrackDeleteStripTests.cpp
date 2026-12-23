@@ -564,6 +564,21 @@ TEST(MixerTrackSelection, UndoAndRedoOfAStripMoveGlideTheStripsToo) {
     synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
+// Keep macro leaves the channel without a track, so its strip changes places: it glides there, like any strip move.
+TEST(MixerTrackSelection, KeepingTheMacroGlidesItsStripToItsNewPlace) {
+    SelRig rig;
+    synth::ui::test_hooks::deleteTrackMacroConfirmHookForTest() = [](const auto&, auto done) {
+        done(synth::ui::DeleteTrackMacroChoice::keepMacro, false);
+    };
+    rig.mixer().forceColumnMotionForTest(true);
+    synth::ui::setReducedMotionForTest(false);
+    rig.press(1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
+    ASSERT_EQ(rig.doc().getTracks().size(), 3u);
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide to their new places";
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
 // ---- Shift+arrows, body presses, and the timeline's own pick ----
 
 TEST(MixerTrackSelection, ShiftArrowsExtendTheSelectionAcrossStripsAndTheOtherWayShrinksIt) {
