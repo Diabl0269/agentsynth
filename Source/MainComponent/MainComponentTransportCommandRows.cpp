@@ -259,14 +259,22 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
 
 // ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
 // (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+// A popped-out timeline is on screen in its own window, so it is told plainly like a docked one.
+void MainComponent::showTimelineMessage(const juce::String& message) {
+    if (!isTimelineReachable() && !bottomDock.getTimelineHost().isDetached())
+        toastHiddenTimeline(message);
+    else if (toast_)
+        toast_->show(synth::ToastSurface::timeline, message);
+}
+
 void MainComponent::toastHiddenTimeline(const juce::String& message) {
-    if (isTimelineReachable() || !toast_)
+    if (isTimelineReachable() || bottomDock.getTimelineHost().isDetached() || !toast_)
         return;
     toast_->show(
         synth::ToastSurface::canvas, message, "Show timeline",
         [safe = juce::Component::SafePointer(this)] {
             if (safe != nullptr)
-                safe->ensureBottomDockOpen();
+                safe->showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
         },
         "Open the timeline");
 }

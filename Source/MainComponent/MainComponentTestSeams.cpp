@@ -3,12 +3,15 @@
 // (native file choosers, juce::PopupMenu, real timers). Declared in MainComponent.h.
 
 #include "MainComponent.h"
+#include "ToastHost.h"
 
 void MainComponent::setUrlOpenerForTest(std::function<void(const juce::URL&)> opener) {
     urlOpener_ = std::move(opener);
 }
 
 // Consulted before any real focus check in resolveEditSurface(). See docs/development/test-patterns.md.
+int MainComponent::toastShownCountForTest() const { return toast_ ? toast_->shownCount() : 0; }
+
 void MainComponent::setEditSurfaceOverrideForTest(std::optional<EditSurface> surface) {
     editSurfaceOverrideForTest_ = surface;
 }

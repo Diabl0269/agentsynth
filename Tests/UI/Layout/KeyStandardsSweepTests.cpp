@@ -30,6 +30,7 @@
 #include "PopupTestCleanup.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/AppCommands.h"
+#include "ShortcutManager/ShortcutScope.h"
 #include "UI/Chrome/Toast/ToastComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
@@ -596,6 +597,74 @@ TEST_F(HiddenTimelineToast, UndoAndRedoOfALoopSwitchSayWhatTheyDidOnAClosedTimel
     EXPECT_FALSE(toast().isToastShown()) << "the open bar already shows the loop";
 }
 
+// Regression test for FRO2833: a key the timeline's own handler answers (Snap on/off, follow) toasted without the
+// "Show timeline" action while the timeline was closed. Every global surface key is walked with its area closed, with
+// each of the dock's last tabs, so a new key has to show the button of its area.
+TEST_F(HiddenTimelineToast, EveryGlobalSurfaceKeyOfAClosedAreaShowsOneToastWithThatAreasButton) {
+    // Keys that say nothing: a held cursor glide (the readout shows the move) and the AI panel's, which open the panel.
+    const std::set<std::string> silent = {"timelineGlideBack", "timelineGlideForward"};
+    // P (loop the selection) acts only with a clip selected.
+    mc_->simulateAddMidiTrackClick();
+    auto& doc = mc_->getTimelineDoc();
+    ASSERT_FALSE(doc.getTracks().empty());
+    const auto clip = doc.addClip(doc.getTracks().back().id, 0.0, 4.0, "A");
+    mc_->getTimelinePanel().getClipLaneArea().setKeyboardClip(clip);
+    synth::test::flushMessageQueue();
+    for (const Tab lastTab : {Tab::Timeline, Tab::Mixer}) {
+        for (const auto& action : synth::taggedSurfaceActions()) {
+            const auto scope = synth::shortcutScopeOf(action);
+            if (!scope || scope->scope != synth::KeyScope::global || scope->owner == synth::KeyOwner::aiPanel)
+                continue;
+            SCOPED_TRACE(action.toStdString() +
+                         (lastTab == Tab::Mixer ? " (dock last on Mixer)" : " (dock last on Timeline)"));
+            mc_->getBottomDock().setActiveTab(lastTab);
+            ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
+            const auto& roll = mc_->getTimelinePanel().getPianoRoll();
+            // The roll answers its own keys only with a clip open in it; an open clip editor keeps some timeline keys.
+            if (action.startsWith("pianoRoll"))
+                mc_->getTimelinePanel().openPianoRoll(clip);
+            else
+                mc_->getTimelinePanel().closePianoRoll();
+            SCOPED_TRACE(roll.isOpen() ? "roll open" : "roll closed");
+            const auto key = keyFor(action);
+            ASSERT_TRUE(key.isValid());
+            SCOPED_TRACE(key.getTextDescription().toStdString());
+            const int before = mc_->toastShownCountForTest();
+            const auto message = pressAndRead(key);
+            const int shown = mc_->toastShownCountForTest() - before;
+            if (silent.count(action.toStdString()) != 0) {
+                EXPECT_EQ(shown, 0) << message;
+                continue;
+            }
+            ASSERT_EQ(shown, 1) << message;
+            const juce::String label = scope->owner == synth::KeyOwner::mixer          ? "Show mixer"
+                                       : scope->owner == synth::KeyOwner::soundBrowser ? "Show Sounds"
+                                                                                       : "Show timeline";
+            EXPECT_EQ(toast().getActionButton().getButtonText(), label) << message;
+        }
+    }
+}
+
+// Regression test for FRO2833: "Show timeline" opened the dock on whatever tab was last there.
+TEST_F(HiddenTimelineToast, ShowTimelineOpensTheTimelineWhenTheDockWasLastOnTheMixer) {
+    mc_->getBottomDock().setActiveTab(Tab::Mixer);
+    EXPECT_FALSE(pressAndRead(keyFor("timelineSnapToggle")).isEmpty());
+    toast().getActionButton().triggerClick();
+    synth::test::flushMessageQueue();
+    EXPECT_TRUE(mc_->isBottomDockConfiguredVisible());
+    EXPECT_EQ(mc_->getBottomDock().getActiveTab(), Tab::Timeline);
+}
+
+TEST_F(HiddenTimelineToast, APoppedOutTimelineCountsAsShowing) {
+    mc_->getBottomDock().getTimelineHost().setDetached(true);
+    ASSERT_TRUE(mc_->getBottomDock().getTimelineHost().isDetached());
+    ASSERT_FALSE(mc_->isBottomDockConfiguredVisible());
+    pressAndRead(keyFor("transportToggleLoop"));
+    EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
+    pressAndRead(keyFor("timelineSnapToggle"));
+    EXPECT_FALSE(toast().getActionButton().isVisible()) << toast().getMessageForTest();
+}
+
 TEST_F(HiddenTimelineToast, NothingIsToastedWhileTheTimelineShows) {
     mc_->toggleBottomPanelFromShortcut();
     ASSERT_TRUE(mc_->isBottomDockConfiguredVisible());
@@ -627,3 +696,6 @@ TEST_F(HiddenTimelineToast, TheShowTimelineActionOpensTheTimeline) {
     synth::test::flushMessageQueue();
     EXPECT_TRUE(mc_->isBottomDockConfiguredVisible());
 }
+
+// Space against a clip's Play clip loop, through real key presses: one Space never leaves something playing that was
+// playing before it, in both clip editors.
