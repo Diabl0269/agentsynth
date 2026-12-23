@@ -5,6 +5,7 @@
 // next to this one.
 #include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentInternal.h"
@@ -232,9 +233,10 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     // own copy (and the module cards' MIDI Learn badges) must follow before the reconcile below
     // re-resolves targets against it.
     midiLearnController_.publishAssignments();
-    // Lanes saved on the shared Automation track move to the track that plays their module, before the
+    // Lanes saved unassigned go to where their module sits, before the
     // reconcile below so it republishes (and rebinds the recorder against) the final layout.
-    moveLanesToOwningTracks();
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
+    laneHomes_->moveUnassignedLanesHome();
     // A project saved with LFO sections plays them as amount lanes from now on (once, here, not an undo step).
     migrateSectionsToAmountLanes();
     // A bus saved with its sends on the strip gets them moved onto its chain head (once, here, not an undo step).
@@ -306,8 +308,9 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     remoteEngine.resetActivePages();
     // loadAutosave just replaced midiRemoteDoc wholesale, same as loadBundleFromFile above.
     midiLearnController_.publishAssignments();
-    moveLanesToOwningTracks();      // same load-time lane move as loadBundleFromFile
-    migrateSectionsToAmountLanes(); // same load-time migration as loadBundleFromFile
+    timelinePanel.getAutomationLanes().forgetPlacedBlocks(); // a load is drawn in place, not glided to
+    laneHomes_->moveUnassignedLanesHome();                   // same load-time lane move as loadBundleFromFile
+    migrateSectionsToAmountLanes();                          // same load-time migration as loadBundleFromFile
     synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory(); // after the load mutations; the dirty flag below is set directly, not from the serial

@@ -4,6 +4,7 @@
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
 #include <cmath>
 
@@ -46,14 +47,25 @@ int TimelineAutomationLanes::laneBlockHeight(const synth::AutomationLane& lane) 
 
 // A track with lanes gets its "+" in the gutter of its last lane header; only a track with none needs a whole row.
 bool TimelineAutomationLanes::addRowIsCompact(const synth::Track& track) const {
-    for (const auto& lane : track.lanes)
-        if (!isAmountLane(lane.id))
+    for (const auto* lane : displayLanes(track))
+        if (!isAmountLane(lane->id))
             return true;
     return false;
 }
 
+// The whole row goes as the track's first lane grows in, and comes back as its last one leaves, on the lane's clock.
 int TimelineAutomationLanes::addRowHeightFor(const synth::Track& track) const {
-    return addRowIsCompact(track) ? 0 : addRowHeight();
+    float lanesThere = 0.0f; // 1 once any lane of the track stands at full height
+    if (addRowIsCompact(track)) {
+        for (const auto* lane : displayLanes(track))
+            if (!isAmountLane(lane->id))
+                lanesThere = std::max(lanesThere, arrivingPresence(laneMotionKey(lane->id)));
+    } else {
+        for (const auto& leaving : leavingLanes_)
+            if (leaving.track == track.id)
+                lanesThere = std::max(lanesThere, leaving.presence.now);
+    }
+    return (int)std::lround((double)addRowHeight() * (double)(1.0f - std::clamp(lanesThere, 0.0f, 1.0f)));
 }
 
 std::vector<int> TimelineAutomationLanes::extraHeights() const {
@@ -110,8 +122,13 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             staticY += block.height;
             continue;
         }
+        if (block.heading != nullptr) {
+            staticY += placeHeadingRow(*block.heading, staticY, block.height, width);
+            continue;
+        }
         const auto& lane = *block.lane;
         const int rowHeight = laneRowHeight(lane.id);
+        const auto motionKey = laneMotionKey(lane.id);
         int y = staticY;
         float lift = 0.0f;
         const auto found = std::find(dragLaneIds_.begin(), dragLaneIds_.end(), lane.id);
@@ -122,8 +139,15 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
             y = static_cast<int>(std::lround(dragged ? animator.getDraggedStart() : animator.getLayoutStart(key)));
             lift = dragged ? animator.getLift() : 0.0f;
         }
-        // A block growing in shows what fits so far: everything in it is cut at its bottom edge.
-        const bool growing = arriving_.count(laneMotionKey(lane.id)) > 0;
+        const bool travelling = travel_.count(motionKey) > 0;
+        y = travelledY(motionKey, y);
+        if (travelling)
+            travelShift_[lane.id] = y - staticY;
+        else
+            travelShift_.erase(lane.id);
+        // A block growing in shows what fits so far: everything in it is cut at its bottom edge. A gliding one is
+        // whole.
+        const bool growing = !travelling && arriving_.count(motionKey) > 0;
         const int blockBottom = y + block.height;
         const auto fit = [growing, blockBottom](int top, int height) {
             return growing ? std::clamp(blockBottom - top, 0, height) : height;
@@ -160,7 +184,7 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
         if (headerFor(lane.id) != nullptr)
             placeLaneHeightHandles(lane, y, lane.id == lastShown,
                                    !laneDrag_.isReordering() && !growing && !modDrag_.isReordering(), width);
-        if (lift > 0.0f) {
+        if (lift > 0.0f || travelling) {
             if (auto* header = headerFor(lane.id))
                 header->toFront(false);
             for (int i = 0; i < modulatorCount(lane.id); ++i)
@@ -170,15 +194,14 @@ void TimelineAutomationLanes::placeHeadersFor(synth::TrackId track, int firstRow
     }
     if (auto* row = addRowFor(track)) {
         const bool compact = addRowIsCompact(*t) && lastLaneY >= 0;
-        row->setCompact(compact);
         if (compact) {
             // The empty gutter left of the last lane's colour stripe, centred on that lane's own row.
             const int size = std::min(AddAutomationRow::kCompactSize, lastRowHeight);
-            row->setBounds(AutomationLaneHeaderComponent::kIndent - size - 1, lastLaneY + (lastRowHeight - size) / 2,
-                           size, size);
+            row->placeAs(true, {AutomationLaneHeaderComponent::kIndent - size - 1,
+                                lastLaneY + (lastRowHeight - size) / 2, size, size});
             row->toFront(false);
         } else {
-            row->setBounds(0, staticY, width, addRowHeight());
+            row->placeAs(false, {0, staticY, width, addRowHeightFor(*t)}); // cut while a last lane leaves
         }
     }
 }
@@ -198,7 +221,8 @@ juce::Rectangle<int> TimelineAutomationLanes::laneRowContentBounds(synth::LaneId
                 if (isAmountLane(lane))
                     return {};
                 const int rowHeight = laneRowHeight(lane);
-                const bool growing = arriving_.count(laneMotionKey(lane)) > 0;
+                const auto key = laneMotionKey(lane);
+                const bool growing = arriving_.count(key) > 0 && travel_.count(key) == 0;
                 return {0, y, bodies_->getWidth(), growing ? std::min(rowHeight, block.height) : rowHeight};
             }
             y += block.height;
@@ -228,9 +252,15 @@ void TimelineAutomationLanes::placeBodies(const TimelineRowLayout& layout) {
     if (doc_ == nullptr)
         return;
     const int scroll = (int)std::llround(viewState_.trackScrollY);
+    const auto shiftOf = [this](synth::LaneId id) {
+        const auto found = travelShift_.find(id);
+        return found != travelShift_.end() ? found->second : 0;
+    };
     for (auto& [id, editor] : editors_) {
         const auto row = laneRowContentBounds(id, layout);
-        editor->setBounds(row.translated(0, -scroll));
+        editor->setBounds(row.translated(0, shiftOf(id) - scroll));
+        if (travelShift_.count(id) > 0)
+            editor->toFront(false);
     }
     for (auto& [id, entry] : modulators_)
         for (int i = 0; i < (int)entry.bands.size(); ++i) {
@@ -241,12 +271,14 @@ void TimelineAutomationLanes::placeBodies(const TimelineRowLayout& layout) {
                 rowBounds.setHeight(modulatorRowDrawHeight(id, i));
             const auto pose = modulatorDragPose(id, i, rowBounds.getY());
             entry.bands[(size_t)i]->setBounds(
-                rowBounds.translated(0, -scroll + modulatorGlideOffset(key) + pose.shift));
+                rowBounds.translated(0, shiftOf(id) - scroll + modulatorGlideOffset(key) + pose.shift));
             if (pose.lift > 0.0f || travelling)
                 entry.bands[(size_t)i]->toFront(false);
         }
     placeLeavingBands(layout, scroll);
     placeLeavingLaneBodies(layout);
+    raiseRehomedBlocks(); // last: every track has placed its rows by now
+    tintTravellingLanes();
     repositionOverlays();
 }
 

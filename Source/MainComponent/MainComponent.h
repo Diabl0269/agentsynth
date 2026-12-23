@@ -83,6 +83,7 @@ namespace midi {
 struct ControlSurfaces; // MidiRemote/Surface/SurfaceController.h
 }
 class HostedPluginSleepGuard; // Plugin/Hosting/HostedPluginSleepGuard.h
+class LaneHomeModel;          // MainComponent/LaneHomeModel.h
 class SystemSleepWatcher;     // Plugin/Hosting/SystemSleepWatcher.h
 namespace telemetry {
 class TelemetryService; // Telemetry/TelemetryService.h
@@ -439,17 +440,13 @@ private:
     bool fullReconcileFollows() const;
     int fullReconcileFollowsDepth_ = 0; // see MainComponentTimeline.cpp's fullReconcileFollows()
     bool fullReconcileRunning_ = false;
-    // Which track plays which node (MainComponentAutomationOwner.cpp): where an automation lane goes.
-    std::map<juce::String, synth::TrackId> resolveAutomationOwners() const;
-    synth::TrackId trackForNewLane(const juce::String& nodeUuid);
-    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or trackForNewLane()'s, ONE undo.
+    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or its module's track, ONE undo.
     synth::LaneId addLaneUndoable(const juce::String& uuid, const juce::String& paramId, int paramIndex,
                                   const synth::AutomationLane::RangeSnapshot& range,
                                   std::optional<synth::TrackId> target);
     // addLaneUndoable() for a parameter resolved on the live graph (own module or hosted plugin).
     synth::LaneId addLaneForOption(const synth::ui::TrackHeaderHost::PluginLaneOption& option,
                                    std::optional<synth::TrackId> target);
-    void moveLanesToOwningTracks();      // load-time: lanes saved on the Automation track follow their module
     void migrateSectionsToAmountLanes(); // load-time, once: retired LFO sections lanes become amount lanes
     bool wasSectionsLane(const synth::Track& track, const synth::AutomationLane& level);
     void migrateSectionsLane(synth::LaneId levelId, synth::TrackId trackId);
@@ -815,6 +812,7 @@ private:
     synth::ModuleCardLayoutStore moduleCardLayoutStore; // likewise: every built-in card resolves against it
     std::unique_ptr<GraphEditor> graphEditorOwner_;     // heap-held so this header need not include GraphEditor.h
     GraphEditor& graphEditor;
+    std::unique_ptr<synth::LaneHomeModel> laneHomes_; // which track each module's automation lanes sit on
     std::unique_ptr<synth::ModuleCardLayoutBinding> moduleCardLayoutBinding_; // after graphEditor: dies first
 
     std::unique_ptr<synth::ui::WelcomeScreenComponent> welcomeScreen_; // null in Hosted mode; added last (on top)

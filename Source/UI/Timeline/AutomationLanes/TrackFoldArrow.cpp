@@ -76,14 +76,22 @@ juce::String laneCountBadgeText(int laneCount) {
     return juce::String(laneCount) + (laneCount == 1 ? " lane" : " lanes");
 }
 
-int laneCountBadgeWidth(int laneCount) {
-    const juce::Font font{juce::FontOptions(kBadgeFontSize)};
-    return (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, laneCountBadgeText(laneCount))) +
-           2 * kBadgePadding;
+juce::String patchCountText(int voiceCount, int laneCount) {
+    if (voiceCount <= 0)
+        return laneCountBadgeText(laneCount);
+    return juce::String(voiceCount) + (voiceCount == 1 ? " voice, " : " voices, ") + laneCountBadgeText(laneCount);
 }
 
-void paintLaneCountBadge(juce::Graphics& g, juce::Rectangle<int> area, int laneCount, const juce::Component& owner) {
-    if (area.isEmpty() || laneCount <= 0)
+int countBadgeWidth(const juce::String& text) {
+    const juce::Font font{juce::FontOptions(kBadgeFontSize)};
+    return (int)std::ceil(juce::GlyphArrangement::getStringWidth(font, text)) + 2 * kBadgePadding;
+}
+
+int laneCountBadgeWidth(int laneCount) { return countBadgeWidth(laneCountBadgeText(laneCount)); }
+
+void paintCountBadge(juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text,
+                     const juce::Component& owner) {
+    if (area.isEmpty())
         return;
     const auto& colors = synth::theme::themeOf(owner).colors;
     const auto muted = colors.textMuted;
@@ -93,7 +101,12 @@ void paintLaneCountBadge(juce::Graphics& g, juce::Rectangle<int> area, int laneC
     g.drawRoundedRectangle(pill, 3.0f, 1.0f);
     g.setColour(muted);
     g.setFont(juce::Font(juce::FontOptions(kBadgeFontSize)));
-    g.drawText(laneCountBadgeText(laneCount), area, juce::Justification::centred, false);
+    g.drawText(text, area, juce::Justification::centred, false);
+}
+
+void paintLaneCountBadge(juce::Graphics& g, juce::Rectangle<int> area, int laneCount, const juce::Component& owner) {
+    if (laneCount > 0)
+        paintCountBadge(g, area, laneCountBadgeText(laneCount), owner);
 }
 
 } // namespace synth::ui

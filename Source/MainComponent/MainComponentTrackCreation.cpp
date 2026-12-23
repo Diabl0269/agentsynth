@@ -38,8 +38,8 @@ constexpr int kChannelCardGapX = 40;
 // The per-type default track preset settings keys — duplicated from PreferencesSettingsTabInternal.h's own copy for
 // the same "one-line string not worth a header dependency" reason every other cross-file settings key in this
 // codebase is (see docs/mixer/track-presets.md#saving-and-setting-a-default).
-constexpr const char* kMixerDefaultTrackPresetAudioKey = "mixerDefaultTrackPresetAudio";
-constexpr const char* kMixerDefaultTrackPresetInstrumentKey = "mixerDefaultTrackPresetInstrument";
+constexpr const char* kNewAudioTrackPresetKey = "mixerDefaultTrackPresetAudio";
+constexpr const char* kNewInstrumentTrackPresetKey = "mixerDefaultTrackPresetInstrument";
 
 // `base` made unique against the document's current track names ("Diva", else "Diva 2", "Diva 3"...).
 juce::String uniqueTrackName(const synth::TimelineDoc& doc, const juce::String& base) {
@@ -114,8 +114,7 @@ synth::TrackId MainComponentAudioImport::buildAudioTrackChannel(MainComponent& m
     // Audio" gesture — a saved preset is always reachable regardless via the grouped list / file insert
     // (TimelinePanelTrackHeaders.cpp), independent of what's set here
     // (see docs/mixer/track-presets.md#saving-and-setting-a-default).
-    const juce::String defaultPresetName =
-        mc.appProperties.getUserSettings()->getValue(kMixerDefaultTrackPresetAudioKey, {});
+    const juce::String defaultPresetName = mc.appProperties.getUserSettings()->getValue(kNewAudioTrackPresetKey, {});
     if (defaultPresetName.isNotEmpty()) {
         auto preset = synth::TrackPresetManager::loadTrackPreset(
             synth::TrackPresetManager::getDefaultTrackPresetsDirectory(), defaultPresetName);
@@ -281,7 +280,7 @@ void MainComponent::buildInstrumentTrackAndChain(std::unique_ptr<juce::AudioProc
             // (including `stagedInstrument`, which is simply discarded unused when a default wins — never
             // added to the graph) (see docs/mixer/track-presets.md#saving-and-setting-a-default).
             const juce::String defaultPresetName =
-                appProperties.getUserSettings()->getValue(kMixerDefaultTrackPresetInstrumentKey, {});
+                appProperties.getUserSettings()->getValue(kNewInstrumentTrackPresetKey, {});
             if (defaultPresetName.isNotEmpty()) {
                 auto preset = synth::TrackPresetManager::loadTrackPreset(
                     synth::TrackPresetManager::getDefaultTrackPresetsDirectory(), defaultPresetName);
