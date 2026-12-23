@@ -108,8 +108,8 @@ void DrumMachineComponent::endGesture(bool commit) {
         return;
     if (gesture.kind == Gesture::Kind::EdgeDrag) {
         // One undo step with exactly the length the drag showed; the preview goes after the commit so nothing flickers.
-        if (commit && gesture.previewLength != gesture.startLength)
-            setRowLength(gesture.pitch, gesture.previewLength);
+        if (commit && gesture.previewLength)
+            setRowLength(gesture.pitch, *gesture.previewLength);
         setRowPreview(gesture.pitch, std::nullopt);
         updateEdgeHover(synth::ui::pointerIn(*this));
         repaint();

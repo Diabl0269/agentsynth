@@ -1,0 +1,94 @@
+# Reduce Motion: an "On top of" link jumps to the quoted card with no glide, and the card is held lit just as long.
+record: true
+test_account: true
+pop_check: {off: "Reduce Motion is on in this scenario, so changes land at once by design"}
+save_project: ai card reply reduced motion
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  animationMode: "reduced"
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  # A tall window, so the older card, the reply and its answer are on screen together for check 4.
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Oscillator","params":{"waveform":"Saw"}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add an oscillator"}
+  - key: {keys: return}
+  - expect: {id: aiCardReply, showing: true, within_ms: 8000}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":902,"type":"Filter"}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a filter"}
+  - key: {keys: return}
+  - wait: {settleMs: 1500}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 1200}
+  - expect: {id: "Apply edit plan", showing: false, within_ms: 3000}
+  # Keyboard: the keys step up from the field onto the newest card's Reply (it comes after the card's own
+  # controls), Return quotes that card, Escape drops the quote.
+  # (Up in an EMPTY field edits the last message, so a letter goes in first: with text in it Up steps.)
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "x"}
+  - key: {keys: up}
+  - key: {keys: up}
+  - wait: {settleMs: 400}
+  - mark: {check: 5, name: keyboard-reply-focused}
+  - key: {keys: return}
+  - expect: {id: aiReplyQuote, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: keyboard-reply}
+  - key: {keys: escape}
+  - expect: {id: aiReplyQuote, contains: {quote: ""}}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: cmd+a}
+  - key: {keys: backspace}
+  - wait: {settleMs: 600}
+  # The first Reply button in the list belongs to the older card.
+  - hover: {id: aiCardReply}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: reply-shows}
+  - click: {id: aiCardReply}
+  - expect: {id: aiReplyQuote, showing: true, within_ms: 3000}
+  - expect: {id: aiReplyQuote, contains: {quote: "Replying to Edit plan"}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: quote-and-lit}
+  - aiServer: {mode: ok, text: 'Louder it is.'}
+  - type: {text: "make the saw louder"}
+  - key: {keys: return}
+  - expect: {id: aiReplyQuote, contains: {quote: ""}}
+  - wait: {settleMs: 1200}
+  - expect: {id: aiReplyQuote, contains: {lastRequest: "Oscillator"}}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 3, name: sent-quote-line}
+  - hover: {id: aiOnTopOfLink}
+  - expect: {id: aiReplyQuote, contains: {litCard: "Edit plan"}}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: on-top-lights}
+  # The window shrinks to the app's usual size, so the older card is out of view and the link has to scroll to it.
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 700}
+  - wait: {settleMs: 600}
+  - wheel: {id: window, x: 1440, y: 500, dy: -4, count: 8}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: before-press}
+  - click: {id: aiOnTopOfLink}
+  - hover: {id: window, x: 700, y: 120}
+  - expect: {id: aiReplyQuote, contains: {litCard: "Edit plan"}, within_ms: 1500}
+  - mark: {check: 4, name: scrolled-to-card}
+  - wait: {settleMs: 2200}
+  - expect: {id: aiReplyQuote, litCard: "", within_ms: 4000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: lit-gone}
+  # The glide frame by frame: scroll back down to the answer, then press the link again.
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 701}
+  - wait: {settleMs: 800}
+  - wheel: {id: window, x: 1440, y: 500, dy: -4, count: 8}
+  - wait: {settleMs: 600}
+  - click: {id: aiOnTopOfLink}
+  - mark: {check: 4, name: glide-hold-fade}

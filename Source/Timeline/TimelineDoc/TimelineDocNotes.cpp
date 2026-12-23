@@ -21,6 +21,7 @@ NoteId TimelineDoc::addNote(ClipId clipId, const MidiNote& note) {
     return applyMutation([&] {
         MidiNote toInsert = note;
         toInsert.id = NoteId{nextNoteId++}; // ids are doc-assigned, never taken from the caller
+        settleNoteSteps(toInsert, *clip);
         const auto pos = std::lower_bound(clip->notes.begin(), clip->notes.end(), toInsert, noteLess);
         const NoteId added = clip->notes.insert(pos, toInsert)->id;
         syncLinkedClips(*clip);
@@ -138,12 +139,14 @@ bool TimelineDoc::setNoteRepeat(NoteId id, int repeat, bool flam) {
     auto* note = findNote(id, &owner);
     if (note == nullptr)
         return false;
-    if (note->repeat == repeat && note->flam == flam)
+    const auto step = settledStep({}, repeat > 1 || flam, *owner);
+    if (note->repeat == repeat && note->flam == flam && note->repeatStep == step)
         return true;
 
     return applyMutation([&] {
         note->repeat = repeat;
         note->flam = flam;
+        note->repeatStep = step;
         syncLinkedClips(*owner);
         return true;
     });
@@ -156,11 +159,13 @@ bool TimelineDoc::setNoteNudge(NoteId id, double nudge) {
     auto* note = findNote(id, &owner);
     if (note == nullptr)
         return false;
-    if (note->nudge == nudge)
+    const auto step = settledStep({}, nudge != 0.0, *owner);
+    if (note->nudge == nudge && note->nudgeStep == step)
         return true;
 
     return applyMutation([&] {
         note->nudge = nudge;
+        note->nudgeStep = step;
         syncLinkedClips(*owner);
         return true;
     });

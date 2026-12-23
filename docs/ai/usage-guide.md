@@ -8,14 +8,13 @@ and to arrange, with natural language, from one chat input.
 1. **Open the AI chat panel.** It is reachable from a dedicated button in the app chrome.
 2. **Choose hosted or local.** A new install uses **Hosted** mode: no setup required, but your
    prompt, current patch, and — if you have a timeline arrangement open — a compact summary of its
-   tracks, clips and lanes are sent to Agent Synth's servers for processing. A notice next to the
-   model picker says so whenever hosted mode is active, and Settings → AI carries the same
+   tracks, clips and lanes are sent to Agent Synth's servers for processing. A line under a new chat's
+   greeting says so whenever hosted mode is active, and Settings → AI carries the same
    disclosure on the toggle itself. Switch to **Ollama (local)** in Settings → AI to keep everything
    on this machine instead; that requires your own Ollama server (version 0.34.4 or newer)
    running and reachable.
 3. **Select a model.** In local mode, use the model picker to choose an available model. In hosted
-   mode the picker shows "Model chosen automatically" — the service selects its own model
-   server-side, so there is nothing to pick.
+   mode there is no model picker: the service selects its own model server-side.
 4. **Start chatting.** Type a request in the input field and press Send or Enter.
 
 ## Prompting
@@ -94,8 +93,7 @@ under the conversation counts the wait.
 
 - **"Error: No AI provider selected."** In local mode, make sure a model is selected in the
   dropdown. If no models appear, check that your Ollama server (0.34.4 or newer) is running and reachable at
-  `http://localhost:11434`. In hosted mode the picker shows "Model chosen automatically" instead —
-  that is expected, not an error.
+  `http://localhost:11434`. Hosted mode has no model picker.
 - **"Error fetching models"** appears only in local mode and means Agent Synth could not connect to
   the Ollama server. Verify the server is running and that no firewall is in the way. Check the
   application logs for "AI Discovery Error" messages.

@@ -174,6 +174,11 @@ double DrumMachineComponent::getStepBeats() const {
     return c != nullptr ? c->stepBeats(beatsPerBar()) : synth::Clip{}.stepBeats(beatsPerBar());
 }
 
+// One step of the grid a setting was written on (Clip::swingStep and the like), else of the grid on screen.
+double DrumMachineComponent::ownStepBeats(const synth::OwnStep& own) const {
+    return own.isSet() ? own.beats(beatsPerBar()) : getStepBeats();
+}
+
 int DrumMachineComponent::wholeStepsPerBar() const {
     return std::max(1, static_cast<int>(std::lround(beatsPerBar() / getStepBeats())));
 }

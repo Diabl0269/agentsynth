@@ -3,6 +3,7 @@
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 
 namespace synth::ui {
 

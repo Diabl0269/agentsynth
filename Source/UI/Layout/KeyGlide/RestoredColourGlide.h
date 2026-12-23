@@ -36,6 +36,11 @@ public:
     void glideFrom(Key key, juce::Colour from, juce::Colour now);
     void forget(Key key);
 
+    /** Draws `key` blended from `from` towards its resting colour by `progress` (0..1), for an owner that drives the
+     *  blend with a motion of its own (a gliding lane). Overrides any glide until endFollow(). */
+    void follow(Key key, juce::Colour from, float progress);
+    void endFollow(Key key);
+
     /** The colour to paint for `key`, which rests at `resting`: derive every fill, stripe and shade from it. */
     juce::Colour drawn(Key key, juce::Colour resting) const;
     bool isGliding() const noexcept;

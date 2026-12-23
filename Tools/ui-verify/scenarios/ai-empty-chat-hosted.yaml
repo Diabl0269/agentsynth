@@ -1,0 +1,22 @@
+# A new chat on the hosted service: no model box, the privacy line under the greeting, and three starters. A starter
+# puts its text in the message box and sends nothing.
+record: true
+motion: true
+test_account: true
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiProvider: remote
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - expect: {id: "AI model", showing: false}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: no-model-box}
+  - glide: {name: starter-fills, do: {click: {id: chatStarter1}}}
+  - expect: {id: "Message to the AI assistant", contains: {text: "A warm pad with slow movement"}}
+  - expect: {id: chatEmptyState, showing: true}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: starter-in-box}

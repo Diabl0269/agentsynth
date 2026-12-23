@@ -1,0 +1,165 @@
+# The mixer's Output menu has an on/off switch on every pair: flipping one turns the outputs on or off on the interface
+# without choosing them or closing the menu, the last output that is on cannot go, and Settings > Audio agrees.
+#
+# What a user does: with a 4-output interface and only Main on, opens the Oscillator 2 Output menu. Main's switch is
+# dimmed and its tooltip says why. Clicks the 3/4 switch (it glides on, the menu stays open), walks Up to Main and
+# presses Space (Main off), Space again (Main on), Down and Space (3/4 off). Then turns 3/4 on again and opens
+# Settings, Audio: four Outputs switches, all on.
+motion: true
+record: true
+save_project: output-menu-switches
+settings: {audio: {outputs: 4}}
+pop_check: {undo: false}
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1000}
+  - click: {id: "mixerOutput:Oscillator 2"}
+  - wait: {settleMs: 600}
+  - expect: {id: "menuRow:Main 1/2", showing: true, within_ms: 2000}
+  - expect: {id: "menuSwitch:Main 1/2", contains: {switchOn: true, canFlip: false}}
+  - expect: {id: "menuSwitch:3/4", contains: {switchOn: false}}
+  - hover: {id: "menuSwitch:Main 1/2"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: last-output-tooltip}
+  # Slowed so the recording holds the knob part of the way across.
+  - slow_motion: {factor: 4}
+  - glide: {name: flip-34-by-mouse, frames: 40, crop: {x: 440, y: 775, w: 125, h: 80}, do: {click: {id: "menuSwitch:3/4"}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "menuSwitch:3/4", contains: {switchOn: true}, within_ms: 3000}
+  - audioDevice: {require: {openOutputs: 4}}
+  - expect: {id: "menuSwitch:Main 1/2", contains: {canFlip: true}, within_ms: 2000}
+  - key: {keys: up}
+  - glide: {name: main-off-by-space, frames: 40, crop: {x: 440, y: 775, w: 125, h: 80}, do: {key: {keys: space}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "menuSwitch:Main 1/2", contains: {switchOn: false}, within_ms: 3000}
+  - expect: {id: "menuSwitch:3/4", contains: {canFlip: false}, within_ms: 2000}
+  - mark: {check: 2, name: output-menu-main-off, before_s: 6}
+  - slow_motion: {factor: 1}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - expect: {id: "menuSwitch:Main 1/2", contains: {switchOn: true}, within_ms: 3000}
+  - expect: {id: "menuRow:3/4", showing: true}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  # The menu in every theme: a pair on, a pair off and the blocked last one.
+  - click: {id: "mixerOutput:Oscillator 2"}
+  - wait: {settleMs: 700}
+  - click: {id: "menuSwitch:3/4"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: output-menu-obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: output-menu-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: output-menu-warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: output-menu-daylight}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  # The chip's own hover tip, filmed as the click that opens the menu takes it away.
+  - slow_motion: {factor: 4}
+  - hover: {id: "mixerOutput:Oscillator 2"}
+  - wait: {settleMs: 1800}
+  - mark: {check: 2, name: output-chip-tip}
+  - glide: {name: output-chip-tip-leaves, frames: 40, crop: {x: 300, y: 860, w: 320, h: 40}, do: {click: {id: "mixerOutput:Oscillator 2"}}}
+  - wait: {settleMs: 800}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - slow_motion: {factor: 1}
+  # Closing fades, by Esc and by a click elsewhere.
+  - slow_motion: {factor: 6}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 2500}
+  - glide: {name: output-menu-esc-closes, frames: 70, crop: {x: 430, y: 770, w: 180, h: 90}, do: {key: {keys: escape}}}
+  - wait: {settleMs: 800}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 2500}
+  - glide: {name: output-menu-click-away, frames: 70, crop: {x: 430, y: 770, w: 180, h: 90}, do: {click: {id: window, x: 900, y: 888}}}
+  - wait: {settleMs: 800}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 2500}
+  - glide: {name: output-menu-trigger-closes, frames: 70, crop: {x: 430, y: 770, w: 180, h: 90}, do: {click: {id: "mixerOutput:Oscillator 2"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuRow:3/4", exists: false}
+  - slow_motion: {factor: 1}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "the chip's own tip fades out on this click (filmed by output-chip-tip-leaves); the watch reads that fade"}
+  - wait: {settleMs: 700}
+  - click: {id: "menuSwitch:3/4"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  # Flipping an output while the song plays reopens the device; playback carries on and the switch shows the new state.
+  # The play button and playhead are read on the Timeline tab.
+  - click: {id: "dockTab:Timeline"}
+  - wait: {settleMs: 1000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 3000}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1000}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "a setup step for the playing check; the menu's own motion is filmed above"}
+  - wait: {settleMs: 800}
+  - click: {id: "menuSwitch:3/4", instant: "a setup step for the playing check; the flip is filmed above"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuSwitch:3/4", contains: {switchOn: false}, within_ms: 3000}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - click: {id: "dockTab:Timeline"}
+  - wait: {settleMs: 1000}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 3000}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1000}
+  - click: {id: "mixerOutput:Oscillator 2", instant: "a setup step for the playing check; the menu's own motion is filmed above"}
+  - wait: {settleMs: 800}
+  - click: {id: "menuSwitch:3/4", instant: "a setup step for the playing check; the flip is filmed above"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "menuSwitch:3/4", contains: {switchOn: true}, within_ms: 3000}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - audioDevice: {require: {openOutputs: 4}}
+  - click: {id: "dockTab:Timeline"}
+  - wait: {settleMs: 1000}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: true, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}
+  - expect: {id: timelinePlayhead, frameRunning: false, within_ms: 3000}
+  - click: {id: "dockTab:Mixer"}
+  - wait: {settleMs: 1000}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Audio"}
+  - wait: {}
+  - click: {id: "audioSection:outputs"}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: settings-audio-output-switches}
+  - expect: {id: "Output 1", contains: {toggleState: true}, within_ms: 2000}
+  - expect: {id: "Output 3", contains: {toggleState: true}}

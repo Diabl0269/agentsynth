@@ -68,6 +68,8 @@ public:
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** The stripe's colour as drawn now (before its stripe alpha). */
     juce::Colour getDrawnColour() const;
+    /** The colour the row rests in, whatever a glide is drawing. */
+    juce::Colour getRestingColour() const { return trackColour_; }
     /** The value text at the playhead, whatever the slot is showing. */
     juce::String getValueText() const { return valueText_; }
     /** The selected point's value text in the accent colour, or an empty optional for the playhead
@@ -108,6 +110,10 @@ public:
     /** How many plain clicks asked this row for keyboard focus (a headless test has no native focus to read). */
     int getClickFocusRequestsForTest() const noexcept { return clickFocusRequests_; }
     LaneNameButton& getNameButton() noexcept { return nameButton_; }
+    /** The other tracks that use this lane's module, comma separated; empty draws no shared mark. */
+    void setSharedWith(const juce::String& trackNames);
+    /** The shared mark's area (its tooltip names the tracks); empty while the module is this track's alone. */
+    juce::Rectangle<int> getSharedMarkArea() const noexcept { return sharedArea_; }
     LaneMarkerIcon& getMarkerIcon() noexcept { return marker_; }
     /** Where the module note sits under the name, in this component's coordinates. */
     juce::Rectangle<int> getNoteAreaForTest() const noexcept { return noteArea_; }
@@ -173,6 +179,8 @@ private:
     juce::String parameterName_;
     juce::String moduleName_;
     juce::String valueText_;
+    juce::String sharedWith_;
+    juce::Rectangle<int> sharedArea_;
     juce::Colour trackColour_{juce::Colours::grey};
     std::unique_ptr<RestoredColourGlide> colourGlide_; // the stripe eases on an undo or redo
     LaneValueReadout readout_;

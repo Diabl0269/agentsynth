@@ -2,6 +2,7 @@
 // condition, and where a swung or nudged hit really plays). docs/timeline/drum-machine.md#grid-marks.
 
 #include "DrumMachineComponent.h"
+#include "Timeline/GrooveMath.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 #include <algorithm>
@@ -31,9 +32,26 @@ int DrumMachineComponent::getStackedHitCount(int row, int step) const {
 DrumCellMarks DrumMachineComponent::getCellMarks(int row, int step) const {
     const int pitch = getLanePitch(row);
     const int source = ghostSourceStep(row, step);
-    if (pitch < 0)
+    const int from = source >= 0 ? source : step;
+    if (pitch < 0 || cells_.count(drumgrid::cellKey(pitch, from)) == 0)
         return {};
-    return describeCellMarks(shownHits(pitch, source >= 0 ? source : step), getRowSwing(pitch), step);
+    const auto hits = shownHits(pitch, from);
+    return describeCellMarks(hits, swungCells(pitch, step, hits));
+}
+
+// How late swing makes the hit of a cell, in cells: the same maths as playback, on the grid the swing was written on.
+double DrumMachineComponent::swungCells(int pitch, int step, const drumgrid::CellHits& hits) const {
+    const auto* c = clip();
+    if (c == nullptr)
+        return 0.0;
+    const double stepLen = getStepBeats();
+    const auto row = std::find_if(c->drumRows.begin(), c->drumRows.end(), [pitch](const synth::Clip::DrumRow& r) {
+        return r.pitch == pitch && r.swing >= 0.0;
+    });
+    const bool own = row != c->drumRows.end();
+    return synth::groove::swingDelayBeats(own ? row->swing : c->swing, (step + hits.offset) * stepLen,
+                                          ownStepBeats(own ? row->swingStep : c->swingStep), c->lengthBeats) /
+           stepLen;
 }
 
 // The count of notes a cell holds when it holds more than one: a small chip in the top right corner (the loudness fill
@@ -65,8 +83,9 @@ void DrumMachineComponent::paintCellMarks(juce::Graphics& g, juce::Rectangle<flo
     g.setColour(ink);
     for (int j = 0; j < marks.repeatTicks; ++j)
         g.fillRect(juce::Rectangle<float>(area.getX() + 1.0f +
-                                              (area.getWidth() - 3.0f) * static_cast<float>(j) /
-                                                  static_cast<float>(marks.repeatTicks),
+                                              (area.getWidth() - 3.0f) *
+                                                  (marks.repeatFrom + marks.repeatSpan * static_cast<float>(j) /
+                                                                          static_cast<float>(marks.repeatTicks)),
                                           area.getY() + kTickBelowAccent, 1.5f, kRepeatTickHeight));
     if (marks.flam)
         g.fillRect(juce::Rectangle<float>(area.getX() + 1.5f, area.getCentreY() - kFlamTickHeight * 0.5f, 2.0f,

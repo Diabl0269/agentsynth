@@ -214,6 +214,12 @@ public:
     std::vector<synth::OutputPair> availableOutputPairs() const;
     /** Whether `pair` plays where it says right now; false means the strip falls back to Main. */
     bool isOutputPairLive(const synth::OutputPair& pair) const;
+    /** Whether both of `pair`'s device outputs are turned on. False in the plugin or when the device lacks them. */
+    bool isDeviceOutputPairOn(const synth::OutputPair& pair) const;
+    /** False when turning `pair` off would leave the device with no output on. */
+    bool canTurnOffDeviceOutputPair(const synth::OutputPair& pair) const;
+    /** Turns `pair`'s device outputs on or off (restarts the device). False when refused or nothing changed. */
+    bool setDeviceOutputPairOn(const synth::OutputPair& pair, bool on);
     /** False in the plugin, whose host owns a fixed output layout. */
     bool canRouteOutputPairs() const noexcept { return !isHosted(); }
     /** Re-reads every strip's pair against the device and arms or disarms its direct out. */

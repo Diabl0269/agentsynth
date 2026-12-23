@@ -352,6 +352,33 @@ TEST(DrumIdeasPanelTest, AFillLiftsAnEightStepGridToSixteenInTheSameUndoStep) {
     EXPECT_FALSE(f.undo.canUndo());
 }
 
+// The roll sounds the same on every grid, and the settings of the hits it keeps stay when it changes the grid.
+TEST(DrumIdeasPanelTest, ASnareRollKeepsItsOwnStepAndTheKeptHitsKeepTheirs) {
+    for (const int steps : {8, 16, 32, 64}) {
+        SCOPED_TRACE(steps);
+        IdeasFixture f;
+        ASSERT_TRUE(f.doc.setClipStepsPerBar(f.clip, steps));
+        auto kick = makeNote(1.0, 36, 0.25);
+        kick.repeat = 2;
+        kick.nudge = 0.25;
+        ASSERT_TRUE(f.doc.addNote(f.clip, kick).isValid());
+        f.grid.refreshFromDoc();
+        f.panel->getSnareRollButton().onClick();
+        int rolls = 0;
+        for (const auto& n : f.c().notes) {
+            if (n.pitch == 38 && n.repeat > 1) {
+                ++rolls;
+                EXPECT_DOUBLE_EQ(n.repeatStep.beats(4.0), 0.25);
+            }
+            if (n.pitch == 36) {
+                EXPECT_DOUBLE_EQ(n.repeatStep.beats(4.0), 4.0 / steps);
+                EXPECT_DOUBLE_EQ(n.nudgeStep.beats(4.0), 4.0 / steps);
+            }
+        }
+        EXPECT_EQ(rolls, 2);
+    }
+}
+
 TEST(DrumIdeasPanelTest, PickingATakeKeepsTheDrumsOwnLengthAndSwingAndTheGrid) {
     IdeasFixture f;
     f.panel->getStarterButton(Style::Rock).onClick();

@@ -37,7 +37,7 @@ public:
     int getNumPairButtonsForTest() const { return (int)pairButtons_.size(); }
     synth::ui::IconButton* getPairButtonForTest(int pair);
     juce::TextEditor* getNameEditorForTest(int row);
-    juce::ToggleButton* getUseTickForTest(int row);
+    juce::ToggleButton* getUseSwitchForTest(int row);
     AudioInputLevelCell* getLevelCellForTest(int row);
     juce::String getJacksTextForTest(int row) const;
     juce::String getKindTextForTest(int row) const;
