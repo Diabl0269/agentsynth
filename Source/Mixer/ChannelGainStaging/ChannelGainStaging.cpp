@@ -178,13 +178,11 @@ synth::BounceOptions measureOptions(const BeatWindow& window) {
     return options;
 }
 
-void accumulatePeaks(const synth::StemResult& result, std::map<NodeID, double>& loudest) {
-    if (!result.ok)
+void accumulatePeak(const synth::StemResult& result, int s, std::map<NodeID, double>& loudest) {
+    if (!result.ok || s >= result.stemFiles.size() || s >= (int)result.stemStrips.size())
         return;
-    for (int s = 0; s < result.stemFiles.size() && s < (int)result.stemStrips.size(); ++s) {
-        auto& peak = loudest.try_emplace(result.stemStrips[(size_t)s], kSilentDb).first->second;
-        peak = std::max(peak, filePeakDb(result.stemFiles[s]));
-    }
+    auto& peak = loudest.try_emplace(result.stemStrips[(size_t)s], kSilentDb).first->second;
+    peak = std::max(peak, filePeakDb(result.stemFiles[s]));
 }
 
 double faderDb(const juce::AudioProcessorGraph& graph, NodeID id) {
@@ -219,9 +217,10 @@ std::vector<ChannelPeak> measureChannelPeaks(AudioEngine& engine, const std::vec
     const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
                             .getChildFile("agentsynth-gain-staging-" + juce::Uuid().toString());
     for (size_t i = 0; i < windows.size(); ++i) {
-        accumulatePeaks(
-            StemExporter::exportStems(engine, folder.getChildFile(juce::String((int)i)), measureOptions(windows[i])),
-            loudest);
+        const auto result =
+            StemExporter::exportStems(engine, folder.getChildFile(juce::String((int)i)), measureOptions(windows[i]));
+        for (int stem = 0; stem < result.stemFiles.size(); ++stem)
+            accumulatePeak(result, stem, loudest);
     }
     folder.deleteRecursively();
     std::vector<ChannelPeak> peaks;

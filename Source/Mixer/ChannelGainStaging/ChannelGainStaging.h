@@ -68,8 +68,8 @@ struct ChannelPeak {
 /** The stem-render settings every measurement uses. */
 synth::BounceOptions measureOptions(const BeatWindow& window);
 
-/** Folds one window's stem files into `loudest` (each strip's loudest sample so far, in dBFS). */
-void accumulatePeaks(const synth::StemResult& result, std::map<NodeID, double>& loudest);
+/** Folds stem `s` of one window into `loudest` (each strip's loudest sample so far, in dBFS). */
+void accumulatePeak(const synth::StemResult& result, int s, std::map<NodeID, double>& loudest);
 
 /** The live fader of the strip `id` in dB; 0 when there is no such strip. */
 double faderDb(const juce::AudioProcessorGraph& graph, NodeID id);

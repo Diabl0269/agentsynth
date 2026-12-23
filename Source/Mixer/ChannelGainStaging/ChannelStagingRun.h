@@ -6,6 +6,7 @@
 
 #include "ChannelGainStaging.h"
 #include <memory>
+#include <optional>
 
 namespace synth {
 class StemSession;
@@ -38,6 +39,9 @@ private:
 
     std::unique_ptr<AudioEngine> copy_;
     std::unique_ptr<StemSession> session_;
+    // A rendered window whose stem files are still being read, one per step.
+    std::optional<synth::StemResult> rendered_;
+    int reading_ = 0;
     std::vector<BeatWindow> windows_;
     size_t next_ = 0;
     std::map<NodeID, double> loudest_;

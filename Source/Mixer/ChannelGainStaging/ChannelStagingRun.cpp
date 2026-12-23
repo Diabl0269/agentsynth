@@ -58,24 +58,32 @@ void ChannelStagingRun::finishNow() {
 double ChannelStagingRun::progress() const noexcept {
     if (windows_.empty())
         return 1.0;
-    const double inWindow = session_ != nullptr ? session_->getProgress() : 0.0;
+    const double inWindow = rendered_ ? 1.0 : (session_ != nullptr ? session_->getProgress() : 0.0);
     return juce::jlimit(0.0, 1.0, ((double)next_ + inWindow) / (double)windows_.size());
 }
 
 bool ChannelStagingRun::step(double budgetMs) {
     const double until = juce::Time::getMillisecondCounterHiRes() + budgetMs;
     while (next_ < windows_.size()) {
-        if (session_ == nullptr)
-            session_ = std::make_unique<StemSession>(*copy_, folder_.getChildFile(juce::String((int)next_)),
-                                                     measureOptions(windows_[next_]));
-        if (!session_->isRangeDone())
-            session_->stepRange(kBlocksPerStep);
-        else if (!session_->isTailDone())
-            session_->stepTail(kBlocksPerStep);
-        else {
-            accumulatePeaks(session_->finish(), loudest_);
-            session_.reset();
-            ++next_;
+        if (rendered_) {
+            accumulatePeak(*rendered_, reading_++, loudest_);
+            if (reading_ >= rendered_->stemFiles.size()) {
+                rendered_.reset();
+                ++next_;
+            }
+        } else {
+            if (session_ == nullptr)
+                session_ = std::make_unique<StemSession>(*copy_, folder_.getChildFile(juce::String((int)next_)),
+                                                         measureOptions(windows_[next_]));
+            if (!session_->isRangeDone())
+                session_->stepRange(kBlocksPerStep);
+            else if (!session_->isTailDone())
+                session_->stepTail(kBlocksPerStep);
+            else {
+                rendered_ = session_->finish();
+                reading_ = 0;
+                session_.reset();
+            }
         }
         if (juce::Time::getMillisecondCounterHiRes() >= until)
             break;
