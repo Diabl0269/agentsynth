@@ -106,7 +106,7 @@ TEST(AIApplyBudget, DISABLED_PrintsWhatAFullSongAnswerCostsAtSeveralProjectSizes
 }
 
 // --- AI version steps glide ---
-// AIEditGlideTests.cpp -- an AI edit and every step back and forth through it (the version arrows, a card's Undo and
+// AIEditGlide: an AI edit and every step back and forth through it (the version arrows, a card's Undo and
 // Apply again, "Go back and redo" all end in restorePlanSnapshot) move the canvas as Cmd+Z does: read right after the
 // call, with no message pumped in between, a removed card is shrinking, an added one growing and a turned knob is drawn
 // at its old value. The real MainComponent, on the real saved project. docs/layout/undo-glide.md.
