@@ -30,7 +30,7 @@ steps:
   - wait: {settleMs: 500}
   - mark: {check: 1, name: face-menu}
   - key: {keys: down, instant: "the menu highlight moves"}
-  - slow_motion: {factor: 3}
+  - slow_motion: {factor: 2}
   - glide: {name: face-panel-opens, frames: 32, do: {key: {keys: return, instant: "the menu closes as the panel grows"}}}
   - expect: {id: "macroControllerPanel > Name", hasFocus: true, within_ms: 3000}
   - wait: {settleMs: 700}
@@ -43,7 +43,7 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: "macroCard:Wobble Bass > M3", title: "Wobble"}
   - mark: {check: 2, name: face-show-as-fader}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
   - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
   - expect: {id: "macroCard:Wobble Bass > M3", hasFocus: true, within_ms: 3000}
   - glide: {name: face-e-key, frames: 32, do: {key: {keys: e, instant: "the focus frame around the canvas leaves at once as the panel takes the keys"}}}

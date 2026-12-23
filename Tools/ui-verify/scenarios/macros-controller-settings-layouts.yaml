@@ -14,15 +14,15 @@ steps:
   - wait: {settleMs: 800}
   - click: {id: "card:Macros Row > M3", x: 29, y: 12, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
   - expect: {id: "card:Macros Row > M3", hasFocus: true, within_ms: 2000}
-  - slow_motion: {factor: 3}
-  - glide: {name: e-key-opens, frames: 32, do: {key: {keys: e}}}
+  - slow_motion: {factor: 2}
+  - glide: {name: e-key-opens, frames: 32, do: {key: {keys: e, instant: "the keyboard focus frame around the canvas follows the keys at once"}}}
   - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
   - wait: {settleMs: 700}
   - mark: {check: 1, name: e-key-opens}
   - glide: {name: show-as-button, frames: 48, do: {click: {id: "macroControllerPanel > Button"}}}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: show-as-button}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
   - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
   - click: {id: "card:Macros Faders > polarityChip1", button: right, instant: "the menu opens at the pointer"}
   - wait: {settleMs: 600}
@@ -33,7 +33,7 @@ steps:
   - expect: {id: macroControllerPanel, title: "Pan settings", within_ms: 3000}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: fader-settings}
-  - key: {keys: escape}
+  - key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}
   - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
   - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, button: right, instant: "the menu opens at the pointer"}
   - wait: {settleMs: 600}

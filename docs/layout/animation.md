@@ -494,7 +494,7 @@ earliest look-and-feel call that receives it, before it is first shown
 
 `attach` installs one self-deleting listener per window. It starts the slide the moment the window
 becomes visible (frame 0 is applied before the first VBlank, a watchdog timer finishes the move if
-no VBlank ever comes, so a window can never stay invisible) and never delays input: the window is
+the VBlanks stop coming, so a window can never stay invisible) and never delays input: the window is
 fully clickable from its first frame, only its opacity and a few pixels move. It does nothing for a
 window without a native peer (every headless test, a call-out given a parent component) or while
 `PopupMotion::setEnabled(false)`.
