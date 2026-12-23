@@ -179,6 +179,8 @@ private:
         if (!(beatsPerSample > 0.0) || !(info.sampleRate > 0.0))
             return;
 
+        publishLoopReturns(snapshot, track, info, streamer);
+
         const bool wraps = info.loopWrapSample >= 0;
         const int lastSample = juce::jmax(0, info.numSamples - 1);
 
@@ -198,6 +200,25 @@ private:
             info.nextStartPpq >= 0.0 ? info.nextStartPpq : beatFromSample(predictNextBlockStart(info), info);
         renderRange(snapshot, track, info, streamer, buffer, info.loopStartPpq, wrappedEnd, wrapOffset,
                     info.beatsPerSampleAfterWrap(), audible);
+    }
+
+    // Tells the streamer where each clip the loop plays restarts, long before the wrap asks for it.
+    static void publishLoopReturns(const synth::TimelineSnapshot& snapshot,
+                                   const synth::TimelineSnapshot::TrackInfo& track, const synth::BlockTimeInfo& info,
+                                   synth::AudioClipStreamer& streamer) {
+        if (!info.looping || !(info.loopEndPpq > info.loopStartPpq))
+            return;
+        const int last = juce::jmin(track.firstAudioClip + track.numAudioClips, (int)snapshot.audioClips.size());
+        for (int i = track.firstAudioClip; i < last; ++i) {
+            const auto& clip = snapshot.audioClips[(std::size_t)i];
+            const double beat = juce::jmax(info.loopStartPpq, clip.startBeat);
+            if (!(beat < juce::jmin(info.loopEndPpq, clip.startBeat + clip.lengthBeats)))
+                continue;
+            const double position =
+                synth::sourcePositionForClipBeat(clip.startBeat, clip.sourceStartSeconds, clip.sourceBpm, beat,
+                                                 info.bpmFrom(true), info.sampleRate, info.tempoMap);
+            streamer.setLoopReturnFrame(streamer.acquire(clip.clipId), (std::int64_t)std::llround(position));
+        }
     }
 
     void renderRange(const synth::TimelineSnapshot& snapshot, const synth::TimelineSnapshot::TrackInfo& track,

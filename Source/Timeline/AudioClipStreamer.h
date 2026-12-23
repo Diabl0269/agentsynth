@@ -113,6 +113,11 @@ public:
     /** Widest file-to-engine rate ratio (and its reciprocal) honoured; beyond it the ratio is clamped. */
     static constexpr int kMaxRatio = 8;
 
+    /** Frames held from where a looped clip restarts (~0.68 s at 48 kHz): by the wrap a long clip's ring has slid past
+     *  that point, and these play while the ring is refilled. A power of two. */
+    static constexpr int kLoopHeadFrames = 1 << 15;
+    static_assert((kLoopHeadFrames & (kLoopHeadFrames - 1)) == 0, "kLoopHeadFrames must be a power of two");
+
     /** Interleaved channels per ring frame. Fixed: "Track Audio" is a stereo node. */
     static constexpr int kNumChannels = 2;
 
@@ -147,6 +152,15 @@ public:
         // signal. `mutable` because the audio thread writes it through a `const StreamHandle*`:
         // conceptually it is telling the service where playback is, not mutating the stream.
         mutable std::atomic<std::int64_t> wantedFrame{0};
+
+        // Where the transport loop restarts this clip (-1 none), published by the audio thread like wantedFrame.
+        mutable std::atomic<std::int64_t> loopReturnFrame{-1};
+
+        // The held loop head: frames [headStartFrame, headEndFrame), or nothing while headStartFrame is -1.
+        // Written only by the prefetch thread, in the ring's order (withdrawn first, start published last).
+        std::atomic<float*> headData{nullptr};
+        std::atomic<std::int64_t> headStartFrame{-1};
+        std::atomic<std::int64_t> headEndFrame{0};
 
         // True once a reader is open for `clipId`. False for an assigned-but-unopenable slot, which
         // then renders silence exactly like an unassigned one.
@@ -252,6 +266,10 @@ public:
     int readFrames(const StreamHandle* handle, std::int64_t sourceFrame, float* left, float* right,
                    int numFrames) const noexcept;
 
+    /** While the transport loops: the source frame this clip is read from after each wrap. The prefetch thread holds
+     *  the audio from there, so the wrap is served without waiting for the disk. */
+    void setLoopReturnFrame(const StreamHandle* handle, std::int64_t sourceFrame) const noexcept;
+
     /** A clip that follows the song's tempo: `numFrames` from source position `sourcePosition` (playback frames),
      *  played `ratio` source frames per output frame at the same pitch (clamped to ClipWarp::kMaxRatio either way).
      *  A call that starts where the last one for this clip ended continues it; any other position seeks. Steers the
@@ -308,6 +326,8 @@ private:
         // fileRate / engineRate and the length in playback frames; see applyRateMapping().
         double ratio = 1.0;
         std::int64_t playbackLengthFrames = 0;
+        std::unique_ptr<float[]> headStorage; // owns what handle.headData points at
+        std::int64_t headStart = -1;          // mirror of handle.headStartFrame
         // Mirrors of the window atomics, so the fill path reasons about plain integers and the
         // atomics are written exactly once per transition.
         std::int64_t windowStart = 0;
@@ -355,8 +375,13 @@ private:
     void applyPendingAssignments();
     void retireStream(ClipStream& stream);
     void applyRateMapping(ClipStream& stream);
-    int fillDirect(ClipStream& stream, float* ring, int frames);
-    int fillResampled(ClipStream& stream, float* ring, int frames);
+    // Read `frames` playback frames starting at `from` into `dest`, each at slot `frame & mask`.
+    int fillDirect(ClipStream& stream, float* dest, std::int64_t mask, std::int64_t from, int frames);
+    int fillResampled(ClipStream& stream, float* dest, std::int64_t mask, std::int64_t from, int frames);
+    bool serviceLoopHead(ClipStream& stream);
+    void dropLoopHead(ClipStream& stream);
+    bool copyFromLoopHead(const StreamHandle& handle, std::int64_t sourceFrame, float* left, float* right,
+                          int numFrames) const noexcept;
     void openStream(ClipStream& stream, const Assignment& assignment);
     bool serviceStream(ClipStream& stream);
 
