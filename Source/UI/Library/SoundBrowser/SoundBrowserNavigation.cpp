@@ -20,7 +20,8 @@ juce::String SoundBrowserComponent::placeNameOf(const juce::String& placeId) con
         return "Used recently";
     if (placeId == kShapesId)
         return "Shapes";
-    for (const auto& place : index_.snapshot()->places)
+    const auto snap = index_.snapshot();
+    for (const auto& place : snap->places)
         if (place.id == placeId)
             return place.name;
     return placeId;
