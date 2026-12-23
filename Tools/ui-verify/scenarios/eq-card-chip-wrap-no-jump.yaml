@@ -48,18 +48,17 @@ steps:
   - wait: {settleMs: 300}
   - click: {id: "card:Parametric EQ > eqAddBand"}
   - wait: {settleMs: 300}
-  - click: {id: "card:Parametric EQ > eqAddBand"}
-  - wait: {settleMs: 300}
   - remember: {id: "card:Parametric EQ > Mix", field: bounds, as: mix-one-row}
   - remember: {id: "card:Parametric EQ", field: bounds, as: card-one-row}
   - glide: {name: chips-wrap, frames: 14, do: {click: {id: "card:Parametric EQ > eqAddBand"}}}
   - wait: {settleMs: 600}
-  - expect: {id: "card:Parametric EQ > eqChip11", exists: true}
+  - expect: {id: "card:Parametric EQ > eqChip10", exists: true}
+  - expect: {id: "card:Parametric EQ", bounds: {differsFrom: card-one-row}}
   - mark: {check: 1, name: chips-wrapped}
   - screenshot: {id: "card:Parametric EQ", name: card-two-chip-rows}
   - key: {keys: cmd+z}
   - wait: {settleMs: 700}
-  - expect: {id: "card:Parametric EQ > eqChip11", exists: false}
+  - expect: {id: "card:Parametric EQ > eqChip10", exists: false}
   - expect: {id: "card:Parametric EQ", bounds: {remembered: card-one-row}}
   - expect: {id: "card:Parametric EQ > Mix", bounds: {remembered: mix-one-row}}
   - mark: {check: 2, name: folded-back}

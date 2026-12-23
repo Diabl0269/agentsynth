@@ -8,6 +8,7 @@
 #include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -86,6 +87,7 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
     };
     addAndMakeVisible(*addChip_);
     makeIconButtons();
+    makeDeleteCross();
 
     curve_.onSelectPastLast = [this] { addChip_->grabKeyboardFocus(); };
     curve_.addListener(this);
@@ -93,6 +95,12 @@ EQBandStrip::EQBandStrip(EQCurveComponent& curve)
 }
 
 EQBandStrip::~EQBandStrip() {
+    // Destroying a chip that holds focus hands focus to a sibling while the members are half destroyed.
+    removeMouseListener(this);
+    for (auto* chips : {&chips_, &leaving_})
+        for (auto& [band, chip] : *chips)
+            chip->onFocusChanged = nullptr;
+    addChip_->onFocusChanged = nullptr;
     curve_.onSelectPastLast = nullptr;
     curve_.removeListener(this);
 }
@@ -299,11 +307,123 @@ EQBandStrip::Chip* EQBandStrip::chipForKey(int key) const {
     return it == chips_.end() ? nullptr : it->second.get();
 }
 
-// Chips fill a row left to right and wrap to the next when the next one would pass the edge. With `openKey` the chip
-// of that key is laid out open and every other closed, whatever is selected now (heightForWidth's worst case).
-std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width, int openKey) const {
+void EQBandStrip::makeDeleteCross() {
+    cross_ = std::make_unique<EQChipDeleteCross>();
+    cross_->setComponentID("eqChipDelete");
+    cross_->onDelete = [this] { deleteFromCross(); };
+    addChildComponent(*cross_);
+    crossFade_ = std::make_unique<FadeVisibility>(std::vector<juce::Component*>{cross_.get()});
+    // The chips are the strip's children and their buttons its grandchildren: the pointer is followed from here.
+    addMouseListener(this, true);
+}
+
+juce::Button& EQBandStrip::getDeleteCross() const { return *cross_; }
+
+juce::Rectangle<int> EQBandStrip::crossBoundsFor(const Chip& chip) const {
+    return {chip.getX() - kCrossOverhang, chip.getY() - kCrossOverhang, EQChipDeleteCross::kSize,
+            EQChipDeleteCross::kSize};
+}
+
+// The chip, or its cross, under `point` (strip coordinates); -1 for none. The + chip has no band to delete.
+int EQBandStrip::bandAt(juce::Point<int> point) const {
+    if (cross_->isVisible() && crossBand_ >= 0 && cross_->getBounds().contains(point))
+        return crossBand_;
+    for (const auto& [band, chip] : chips_)
+        if (chip->getBounds().contains(point))
+            return band;
+    return -1;
+}
+
+void EQBandStrip::followPointer(const juce::MouseEvent& e) {
+    const int band = bandAt(e.getEventRelativeTo(this).getPosition());
+    if (band >= 0 && band != hoverBand_)
+        focusLeads_ = false; // the newest of pointer and keyboard wins
+    hoverBand_ = band;
+    updateCross();
+}
+
+// The overhang lies over the card and takes no click of its own, except where the cross is.
+bool EQBandStrip::hitTest(int x, int y) {
+    return (x >= kCrossOverhang && y >= kCrossOverhang) ||
+           (cross_ != nullptr && cross_->isVisible() && cross_->getBounds().contains(x, y));
+}
+
+void EQBandStrip::mouseEnter(const juce::MouseEvent& e) { followPointer(e); }
+void EQBandStrip::mouseMove(const juce::MouseEvent& e) { followPointer(e); }
+void EQBandStrip::mouseExit(const juce::MouseEvent& e) { followPointer(e); }
+
+void EQBandStrip::chipFocusChanged() {
+    int focused = -1;
+    for (const auto& [band, chip] : chips_)
+        if (chip->hasKeyboardFocus(true))
+            focused = band;
+    if (focused >= 0 && focused != focusBand_)
+        focusLeads_ = true;
+    focusBand_ = focused;
+    updateCross();
+}
+
+// Fades in on a chip, out when no chip asks for it. After a delete the chips slide under a still pointer: the cross
+// stays away until they have landed, so one click deletes one band.
+void EQBandStrip::updateCross() {
+    if (cross_ == nullptr)
+        return;
+    if (settling_ && !deletePending_ && !isGlideAnimatingForTest())
+        settling_ = false;
+    int band = focusLeads_ && focusBand_ >= 0 ? focusBand_ : hoverBand_ >= 0 ? hoverBand_ : focusBand_;
+    if (band >= 0 && chips_.find(band) == chips_.end())
+        band = -1;
+    if (settling_) {
+        crossBand_ = -1;
+        crossFade_->snapTo(false);
+        return;
+    }
+    if (band >= 0) {
+        if (band != crossBand_)
+            crossFade_->snapTo(false); // on a new chip it fades in again, never jumps across
+        crossBand_ = band;
+        cross_->setTitle("Delete band " + juce::String(band + 1));
+        cross_->setBounds(crossBoundsFor(*chips_.at(band)));
+        cross_->toFront(false);
+        crossFade_->setShown(true);
+    } else {
+        if (crossBand_ >= 0 && chips_.find(crossBand_) != chips_.end())
+            cross_->setBounds(crossBoundsFor(*chips_.at(crossBand_)));
+        crossFade_->setShown(false);
+    }
+}
+
+// Deferred like the chip's Delete key: the removal retires the chip under the cross.
+void EQBandStrip::deleteFromCross() {
+    const int band = crossBand_;
+    if (band < 0)
+        return;
+    const auto* chip = chipForKey(band);
+    const bool hadFocus = chip != nullptr && chip->hasKeyboardFocus(true);
+    settling_ = true;
+    deletePending_ = true;
+    hoverBand_ = -1;
+    updateCross();
+    juce::Component::SafePointer<EQBandStrip> self(this);
+    juce::MessageManager::callAsync([self, band, hadFocus] {
+        if (self == nullptr)
+            return;
+        self->deletePending_ = false;
+        if (hadFocus)
+            self->deleteFromChip(band);
+        else
+            self->curve_.removeBand(band);
+        self->updateCross();
+    });
+}
+
+// Chips fill a row left to right and wrap to the next when the next one would pass the edge. A row is filled by the
+// chips' closed widths plus room to open its widest one, so which row a chip is on never depends on which is open.
+std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width) const {
     std::vector<Place> places;
-    int x = 0;
+    int x = 0;         // the next chip's place, from the widths as they are now
+    int closedEnd = 0; // the same with every chip of the row closed
+    int openExtra = 0; // the most any chip of the row grows by
     int y = 0;
     // + sits at the right edge of the first row and never moves; the band chips flow in the width left of it.
     const auto* add = chipForKey(kAddKey);
@@ -311,33 +431,26 @@ std::vector<EQBandStrip::Place> EQBandStrip::layoutFor(int width, int openKey) c
     const int flowW = std::max(width - addW - kGap, 1);
     for (const int key : shownBandsInOrder()) {
         const auto* chip = chipForKey(key);
-        const int w = chip == nullptr          ? 40
-                      : openKey == kLiveWidths ? chip->idealWidth()
-                      : key == openKey         ? chip->openWidth()
-                                               : chip->closedWidth();
-        if (x > 0 && x + w > flowW) {
-            x = 0;
+        const int closed = chip != nullptr ? chip->closedWidth() : 40;
+        const int extra = chip != nullptr ? chip->openWidth() - closed : 0;
+        if (closedEnd > 0 && closedEnd + closed + std::max(openExtra, extra) > flowW) {
+            x = closedEnd = openExtra = 0;
             y += kChipH + kGap;
         }
-        places.push_back({key, {x, y, w, kChipH}});
+        const int w = chip != nullptr ? chip->idealWidth() : closed;
+        places.push_back({key, {kCrossOverhang + x, kCrossOverhang + y, w, kChipH}});
         x += w + kGap;
+        closedEnd += closed + kGap;
+        openExtra = std::max(openExtra, extra);
     }
-    places.push_back({kAddKey, {std::max(width - addW, 0), 0, addW, kChipH}});
+    places.push_back({kAddKey, {kCrossOverhang + std::max(width - addW, 0), kCrossOverhang, addW, kChipH}});
     return places;
 }
 
-// The tallest of the layouts with each chip open in turn (and none open): opening a chip can push the last chip of
-// its row onto a new one, and a card that grew or shrank on a click would pop, so that row is kept from the start.
 int EQBandStrip::heightForWidth(int width) const {
-    width = std::max(width, 1);
     int bottom = kChipH;
-    auto tallest = [&bottom](const std::vector<Place>& places) {
-        for (const auto& place : places)
-            bottom = std::max(bottom, place.bounds.getBottom());
-    };
-    tallest(layoutFor(width, kAddKey));
-    for (const int key : shownBandsInOrder())
-        tallest(layoutFor(width, key));
+    for (const auto& place : layoutFor(std::max(width, 1)))
+        bottom = std::max(bottom, place.bounds.getBottom() - kCrossOverhang);
     return bottom;
 }
 
@@ -349,10 +462,14 @@ void EQBandStrip::refresh() {
         if (std::find(shown.begin(), shown.end(), it->first) == shown.end()) {
             if (curve_.getChipHoveredBand() == it->first)
                 curve_.setChipHoveredBand(-1); // the chip under the pointer is going: its readout goes with it
-            retireChip(it->first, std::move(it->second));
-            glide_->erase(it->first);
-            resting_.erase(it->first);
+            // Out of the map before it is retired: retargeting repaints, and updateCross must not find a null chip.
+            const int band = it->first;
+            auto gone = std::move(it->second);
             it = chips_.erase(it);
+            focusBand_ = hoverBand_ = -1;
+            retireChip(band, std::move(gone));
+            glide_->erase(band);
+            resting_.erase(band);
         } else {
             ++it;
         }
@@ -369,23 +486,16 @@ void EQBandStrip::refresh() {
                     curve_.showTypeMenu(c->getScreenBounds());
             };
             chip->onArrow = [this, b](bool right) { stepChipFocus(b, right); };
-            // Deferred: removing the band retires this very chip, which must not be torn down inside its own handler.
-            chip->onDoubleClick = [this, b] {
-                juce::Component::SafePointer<EQBandStrip> self(this);
-                juce::MessageManager::callAsync([self, b] {
-                    if (self != nullptr)
-                        self->curve_.removeBand(b);
-                });
-            };
             chip->onContextMenu = [this, b] { showChipMenu(b); };
             chip->onDelete = [this, b] { deleteFromChip(b); };
+            chip->onFocusChanged = [this] { chipFocusChanged(); };
             chip->onOtherKey = [this, b](const juce::KeyPress& key) { return forwardKeyToCurve(b, key); };
             chip->onKeyState = [this](bool down) { curve_.keyStateChanged(down); };
             chip->onHover = [this, b](bool over) { curve_.setChipHoveredBand(over ? b : -1); };
             chip->liveTooltip = [this, b] {
                 const auto& now = curve_.getBands()[(size_t)b];
                 return describeEqBand(b, eqBandTypeName(now.type), now.enabled, now.freqHz, now.gainDb, now.q) +
-                       ". Alt-click: " + (now.enabled ? "off" : "on") + ", double-click: delete";
+                       ". Alt-click: " + (now.enabled ? "off" : "on");
             };
             addAndMakeVisible(*chip);
         }
@@ -430,7 +540,7 @@ void EQBandStrip::pruneLeaving() {
 // Gives every chip its resting place for the current width. A chip that has moved glides from where it is drawn; a new
 // chip grows out of its own middle.
 void EQBandStrip::placeChips(bool animate) {
-    const auto places = layoutFor(getWidth() > 0 ? getWidth() : 1000);
+    const auto places = layoutFor(rowsWidth());
     const bool reflow = std::any_of(places.begin(), places.end(), [this](const Place& place) {
         const auto old = resting_.find(place.key);
         return old != resting_.end() && old->second.getY() != place.bounds.getY();
@@ -449,9 +559,10 @@ void EQBandStrip::placeChips(bool animate) {
             }
         } else if (animate && reflow && oldRest != resting_.end() &&
                    oldRest->second.getPosition() != place.bounds.getPosition()) {
-            // A pick that moves a chip to another row: every chip that changes place grows in at its new place from
-            // that place's right edge, and the rest only change width. Places never overlap and widths change
-            // linearly, so no chip crosses another on any frame (gliding, a wrapping chip would cross both rows).
+            // A band added, removed or passing another can move a chip to another row: every chip that changes place
+            // grows in at its new place from that place's right edge, and the rest only change width. Places never
+            // overlap and widths change linearly, so no chip crosses another on any frame (gliding, a wrapping chip
+            // would cross both rows).
             glide_->at(place.key).retarget(
                 place.key, juce::Rectangle<float>(target.getRight(), target.getY(), 0.0f, target.getHeight()), target);
         } else if (animate && oldRest != resting_.end() && oldRest->second != place.bounds) {
@@ -463,7 +574,7 @@ void EQBandStrip::placeChips(bool animate) {
     }
     applyDrawnBounds();
 
-    const int height = heightForWidth(getWidth() > 0 ? getWidth() : 1000);
+    const int height = heightForWidth(rowsWidth());
     if (height != lastHeight_) {
         lastHeight_ = height;
         if (onPreferredHeightChanged)
@@ -482,6 +593,7 @@ void EQBandStrip::applyDrawnBounds() {
         const auto drawn = glide_->drawnAt(key, rest.toFloat());
         chip->setBounds(drawn.toNearestInt());
     }
+    updateCross();
 }
 
 void EQBandStrip::resized() { placeChips(false); }

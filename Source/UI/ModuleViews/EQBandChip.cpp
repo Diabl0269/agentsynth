@@ -64,6 +64,36 @@ void EQChipIconButton::paintButton(juce::Graphics& g, bool, bool) {
     paintFocusRing(g, getLocalBounds().toFloat(), *this, (float)getHeight() * 0.5f);
 }
 
+EQChipDeleteCross::EQChipDeleteCross()
+    : juce::Button("Delete band") {
+    setWantsKeyboardFocus(false);
+    setMouseClickGrabsKeyboardFocus(false);
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    setTooltip("Delete this band (Delete or Backspace)");
+}
+
+// Hover and press thicken the stroke, as the icons inside the chip do; nothing fills behind them.
+void EQChipDeleteCross::paintButton(juce::Graphics& g, bool over, bool down) {
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto disc = getLocalBounds().toFloat().reduced(0.5f);
+    g.setColour(colors.surface);
+    g.fillEllipse(disc);
+    g.setColour(colors.textMuted);
+    g.drawEllipse(disc, 1.0f);
+    paintCrossGlyph(g, disc.reduced(3.0f), colors.textPrimary, down ? 1.35f : over ? 1.2f : 1.0f);
+}
+
+// A double-click's second press must not delete the band that has just taken this place.
+void EQChipDeleteCross::mouseDown(const juce::MouseEvent& e) {
+    repeatClick_ = e.getNumberOfClicks() > 1;
+    juce::Button::mouseDown(e);
+}
+
+void EQChipDeleteCross::clicked() {
+    if (!std::exchange(repeatClick_, false) && onDelete)
+        onDelete();
+}
+
 EQBandChip::EQBandChip(int band)
     : juce::Button("Band")
     , band_(band) {
@@ -311,9 +341,21 @@ void EQBandChip::mouseDown(const juce::MouseEvent& e) {
         onContextMenu();
 }
 
-void EQBandChip::mouseDoubleClick(const juce::MouseEvent& e) {
-    if (!e.mods.isPopupMenu() && onDoubleClick)
-        onDoubleClick();
+void EQBandChip::focusGained(FocusChangeType cause) {
+    juce::Button::focusGained(cause);
+    if (onFocusChanged)
+        onFocusChanged();
+}
+
+void EQBandChip::focusLost(FocusChangeType cause) {
+    juce::Button::focusLost(cause);
+    if (onFocusChanged)
+        onFocusChanged();
+}
+
+void EQBandChip::focusOfChildComponentChanged(FocusChangeType) {
+    if (onFocusChanged)
+        onFocusChanged();
 }
 
 juce::String EQBandChip::getTooltip() { return liveTooltip ? liveTooltip() : juce::Button::getTooltip(); }
