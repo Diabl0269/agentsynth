@@ -135,6 +135,10 @@ void TimelineClipLaneArea::glideRestoredClips() {
 
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);
+    else if (doc_ != nullptr && !change.replaced)
+        enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, int row) {
+            return computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats);
+        });
     std::erase_if(noteGlide_, [&](const auto& kv) { return now.find(kv.first) == now.end(); });
     clipPlaces_ = std::move(now);
     clipNoteStarts_ = std::move(noteStartsNow);

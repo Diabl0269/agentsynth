@@ -560,6 +560,7 @@ void BottomDockComponent::paintTabFocusRing(juce::Graphics& g) {
     const auto outer = buttonForTab(activeTab_).getBounds().toFloat();
     const float thickness = synth::ui::focusRingThickness(theme);
     const float ringRadius = theme.metrics.pillRadius;
+    stripFocus_.getProperties().set(synth::ui::kFocusRingAreaProperty, buttonForTab(activeTab_).getBounds().toString());
     // The ring's stroke is centred thickness / 2 inside the edge, the band's centre-line thickness + gap / 2 inside it:
     // the same centre for both curves, so the band's radius is the ring's less the distance between the centre-lines.
     const float bandRadius = juce::jmax(0.0f, ringRadius - (thickness + kFocusFillGap * 0.5f - thickness * 0.5f));

@@ -401,6 +401,8 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     columnsUnbound_ = false;
     masterColumnUnbound_ = false;
     noteColumnSetComing(snapshot);
+    const auto standing =
+        !committingColumnDrag_ && canAnimateColumnMotion() ? stripPlaces() : std::vector<StripPlace>{};
     // A drag still held would be left waiting on a header that is about to be destroyed; a drop
     // settling in (or being committed by endColumnDrag) survives, its columns are re-found by uuid.
     if (!committingColumnDrag_ && (columnReorder_.isDragging() || columnReorder_.isPressed()))
@@ -519,6 +521,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     syncRowVisuals(); // again, now the columns have a height to scroll the focused row into
     if (std::exchange(autoColumnFinish_, false))
         finishColumnChange();
+    glideReorderedStrips(standing);
 
     // An insert or send row that came or went in a rebuilt column opens or closes where it was.
     const auto rowMotions = std::exchange(pendingRowMotions_, {});

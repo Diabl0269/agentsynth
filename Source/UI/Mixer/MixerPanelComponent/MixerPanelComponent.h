@@ -577,6 +577,14 @@ private:
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
     std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
+    // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
+    struct StripPlace {
+        juce::String uuid;
+        float x = 0.0f;
+        bool trackless = false;
+    };
+    std::vector<StripPlace> stripPlaces() const;
+    void glideReorderedStrips(const std::vector<StripPlace>& before);
     void selectFromStripPress(const juce::MouseEvent& e, int index);
     bool extendStripSelection(int direction);       // Shift+Left / Shift+Right
     void claimTrackSelection(synth::TrackId track); // the strip's track becomes the mixer's own selection if not yet
@@ -830,6 +838,7 @@ private:
     std::vector<juce::String> reorderUuids_;         // animator keys -> strip uuids, at press time
     std::vector<juce::String> busUuidsInOrder_;      // every track-less strip/bus uuid (hidden too), in shown order
     bool reorderingBuses_ = false;                   // the active drag moves track-less columns
+    bool reorderingAll_ = false;                     // the glide moves every scrolling strip, of both groups
     std::vector<synth::TrackId> reorderFirstTracks_; // animator keys -> first feeding track
     juce::String liftedUuid_;                        // the column drawn lifted (dragged, then settling)
     unsigned columnGenerationSeen_ = 0;

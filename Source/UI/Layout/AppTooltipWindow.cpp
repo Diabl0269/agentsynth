@@ -276,13 +276,27 @@ juce::String AppTooltipWindow::getTipFor(juce::Component& c) {
     // so the target under it is lost and the drag ends with no drop.
     if (isAnyMouseButtonDown())
         return {};
-    auto tip = withoutDrawnName(c, juce::TooltipWindow::getTipFor(c));
+    auto* client = appInFrontForTest_ ? dynamic_cast<juce::TooltipClient*>(&c) : nullptr;
+    auto tip = withoutDrawnName(c, client != nullptr ? client->getTooltip() : juce::TooltipWindow::getTipFor(c));
     if (tip.isEmpty())
         return tip;
     if (suppresses(c))
         return {};
     lastTip_ = tip;
     return tip;
+}
+
+void AppTooltipWindow::paintOverChildren(juce::Graphics&) {
+    shownTip_ = lastTip_;
+    shownBounds_ = getBounds();
+}
+
+juce::String AppTooltipWindow::leavingTipTextForTest() const {
+    return hasLeavingGhostForTest() ? ghost_->text() : juce::String();
+}
+
+juce::Rectangle<int> AppTooltipWindow::leavingTipBoundsForTest() const {
+    return hasLeavingGhostForTest() ? ghost_->getBounds() : juce::Rectangle<int>();
 }
 
 bool AppTooltipWindow::isFading() const noexcept { return fadingIn_ || hasLeavingGhostForTest(); }
@@ -341,9 +355,13 @@ void AppTooltipWindow::beginFadeOut() {
     fadingIn_ = false;
     setAlpha(1.0f); // hidden now; the next showing starts from its own frame 0
     auto* parent = getParentComponent();
-    if (parent == nullptr || lastTip_.isEmpty() || startAlpha <= 0.0f || !shouldAnimate())
+    const bool painted = shownTip_.isNotEmpty();
+    const auto text = painted ? shownTip_ : lastTip_;
+    const auto bounds = painted ? shownBounds_ : getBounds();
+    shownTip_.clear();
+    if (parent == nullptr || text.isEmpty() || startAlpha <= 0.0f || !shouldAnimate())
         return;
-    ghost_ = std::make_unique<Ghost>(lastTip_, getBounds(), startAlpha);
+    ghost_ = std::make_unique<Ghost>(text, bounds, startAlpha);
     ghost_->leave(*parent);
 }
 

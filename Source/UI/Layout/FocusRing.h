@@ -32,6 +32,10 @@ inline const juce::Identifier kFocusRingOwnerIsParentProperty{"focusRingOwnerIsP
 // A component that paints its own band between fill and ring (the dock tab) sets this so its fill does not step in too.
 inline const juce::Identifier kFocusFillHasOwnBandProperty{"focusFillHasOwnBand"};
 
+// A component whose ring is drawn away from its own bounds (the dock's tab strip rings its active tab) sets this to
+// that area, in its parent's coordinates, as Rectangle::toString; test mode's no-pop check reads it.
+inline const juce::Identifier kFocusRingAreaProperty{"focusRingArea"};
+
 // Whether `fill` would swallow the ring's accent stroke (it is the accent, or too near it to tell apart).
 bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme);
 
