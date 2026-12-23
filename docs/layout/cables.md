@@ -266,6 +266,33 @@ checks. Only the cable under the pointer is drawn hovered: of several cables int
 cable and the knob's ring, not its siblings (the knob's own hover lights every cable into it). See [modulation rings on knobs](../modules/modulation.md#modulation-rings-on-knobs) for the
 ring-side treatment and the hover chip.
 
+### Cable scope
+
+Resting the pointer on a cable for 350 ms fades in a small box beside it (`CableScopePopup`, 168 x 84 px, in the
+editor's space so the zoom never scales it) with the source's name and a live waveform of what **that cable** carries:
+its own output channel, never the source card's one scope feed, which for a Math or a Comparator shows another output.
+A modulation cable is read after its attenuverter, so the picture is the modulation that arrives. The waveform is the
+card scope's own component (`ScopeComponent`) on the engine's one [cable probe](../architecture/audio-engine.md#cable-probe).
+
+- **Which cable.** `CableScopeController` (owned by `CanvasMemo`, stepped by the editor's 30 Hz tick, no timer of its own)
+  takes the cable the [port connections panel](#port-connections-panel) highlights, else the hovered one. The panel's
+  highlight follows the row that holds the keyboard focus (its remove button, or a modulation row's amount), so that is
+  the keyboard path. The box then stands beside the nearest spot to the wire's middle that is in view and not behind the
+  panel; a wire wholly behind the panel puts it past the panel's edge, where the caption says which cable it is.
+- **What it shows.** An audio cable (`VisibleCable::signal`) shows the last 1,024 samples; every other signal shows the
+  last 2 seconds, so an LFO has a shape (the box opens mostly empty and fills over those 2 seconds). A MIDI cable shows nothing.
+- **A cable that carries several channels** (a poly bus, a summed voice fan, a joined stereo pair) shows one channel at a
+  time: it starts on the first, stays while that one sounds and, once it has been silent for 50 ms, moves to the
+  loudest. The picture is always a signal that exists, and a note on voice 5 or a sound panned hard right still draws.
+- **When it goes.** The pointer leaving the cable, a press on the canvas (a pan, a drag, a menu), a pan or zoom, an open
+  menu or dialog, the cable or its module going. After a press, pan or zoom it waits for the next mouse move, since the
+  pointer may stand on another cable by then.
+- **Tooltips.** Over a cable with a scope the canvas' general hint gives way (it would lie over the box). A poly badge
+  or curve chip keeps its own tooltip, and the scope stays away there.
+- **The box never takes the mouse**, or the canvas would see the pointer leave the cable and hide it again.
+- **Cost.** Nothing runs while no cable is looked at: the scope's 60 Hz timer lives only while the box is visible, and
+  the probe is aimed one tick after the pointer comes to rest, so a sweep over many cables aims at none.
+
 ## Shaped outputs
 
 An output jack whose modulation cables have a bent response curve wears a thin ring round its dot (radius 7.5 px,

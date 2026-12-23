@@ -91,6 +91,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
         {"Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp", "ModChipFade"},
         // The box every drag readout draws (the morph map's value, the Draw pen's count beside the pointer).
         {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
+        // The live scope beside a cable: a child of the canvas, faded by its FadeVisibility.
+        {"Source/UI/Graph/CableScope/CableScopePopup.cpp", "fade_.setShown"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };
