@@ -32,6 +32,7 @@ while :; do
     missed=0
     released=0
     while IFS=$'\t' read -r id conclusion name; do
+        [ -n "$id" ] || continue # a superseded run has no jobs at all
         case "$conclusion" in
             success)
                 [ "$name" = "Tag and Release" ] && released=1
