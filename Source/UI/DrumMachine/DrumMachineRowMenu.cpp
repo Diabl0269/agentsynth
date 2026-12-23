@@ -30,10 +30,10 @@ juce::String stepsText(int steps) { return juce::String(steps) + (steps == 1 ? "
 // the clip's own step count is the same as "Clip length". Swing: "Clip swing" then 0% to 100% in tens.
 juce::PopupMenu DrumMachineComponent::buildRowMenu(int pitch) const {
     juce::PopupMenu menu, length, swing;
-    const int stored = storedRowLength(pitch);
-    length.addItem(kRowMenuClipLength, "Clip length", true, stored == 0);
+    const double stored = storedRowLength(pitch); // between two steps when the length was set on another grid
+    length.addItem(kRowMenuClipLength, "Clip length", true, stored <= 0.0);
     for (int n = 1; n <= std::min(getStepCount(), synth::Clip::kMaxRowLengthSteps); ++n)
-        length.addItem(kRowMenuLengthBase + n, stepsText(n), true, stored == n);
+        length.addItem(kRowMenuLengthBase + n, stepsText(n), true, std::abs(stored - n) < drumgrid::kBeatEpsilon);
 
     const bool own = hasRowSwing(pitch);
     const int ownPercent = juce::roundToInt(swingToPercent(getRowSwing(pitch)));

@@ -218,6 +218,9 @@ void ShortcutManager::addGeneralDefaultBindings() {
 
 // The focus-region keys: the Tab cycle and the direct-focus chords (General).
 void ShortcutManager::addFocusDefaultBindings() {
+    // Project templates: File menu and Cmd+K; the key is the user's to give.
+    bindings["newFromTemplate"] = juce::KeyPress();
+    bindings["saveProjectAsTemplate"] = juce::KeyPress();
     // Tab/Shift+Tab cycle keyboard focus between the app's currently OPEN focus regions
     // (Library, Canvas, Timeline, AI Panel, Mod Matrix — see Source/UI/Layout/FocusRegion.h; a closed
     // region is skipped, never opened, by the cycle itself). Bare Tab is free to claim: this
@@ -359,18 +362,22 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
     bindings["timelineZoomPrevious"] = juce::KeyPress('z', alt | shift, 0);
 }
 
-// Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Cmd+Alt+Shift+T shows or hides
-// them, Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from the
-// active lane into the composite and Cmd+Alt+Shift+K keeps the composite. Plain Up / Down / Left / Right / Enter work
-// inside a lane as well.
-void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+// Take lanes under an audio track with recorded takes (docs/timeline/take-comping.md): Ctrl+L shows or hides them (the
+// Takes button in the track header does the same; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord
+// adds Alt), Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from
+// the active lane into the composite, Cmd+Alt+Shift+K keeps the composite and plain T solos the focused lane's take
+// (Ableton's audition key). Plain Up / Down / Left / Right / Enter work inside a lane as well.
+void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool isMac) {
     addMetronomeOptionsBinding(bindings);
     addZoomFitBindings(bindings);
     addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
-    bindings["timelineToggleTakeLanes"] = juce::KeyPress('t', takeChord | juce::ModifierKeys::shiftModifier, 0);
+    bindings["timelineToggleTakeLanes"] =
+        isMac ? juce::KeyPress('l', juce::ModifierKeys::ctrlModifier, 0)
+              : juce::KeyPress('l', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier, 0);
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);
     bindings["timelineTakeLaneDown"] = juce::KeyPress(juce::KeyPress::downKey, takeChord, 0);
+    bindings["timelineSoloTake"] = juce::KeyPress('t', juce::ModifierKeys(), 0);
     bindings["timelineCompBar"] = juce::KeyPress(juce::KeyPress::returnKey, takeChord, 0);
     bindings["timelineKeepComposite"] = juce::KeyPress('k', takeChord | juce::ModifierKeys::shiftModifier, 0);
 }
@@ -491,7 +498,7 @@ void ShortcutManager::addTimelineDefaultBindings() {
     bindings["timelineFreezeTrack"] = juce::KeyPress(
         'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier,
         0);
-    addTakeLaneBindings(bindings);
+    addTakeLaneBindings(bindings, defaultsPlatform == DefaultsPlatform::Mac);
     // Ctrl+E shows the focused track's module. A REAL ctrlModifier on every platform (Cmd+E is taken on the Mac, and
     // off the Mac Cmd is Ctrl, so the one literal chord is the same everywhere). The Mixer's "mixerToggleEq" also
     // carries Ctrl+E on the Mac; conflicts are per category and the track row claims the key first, so neither moves.

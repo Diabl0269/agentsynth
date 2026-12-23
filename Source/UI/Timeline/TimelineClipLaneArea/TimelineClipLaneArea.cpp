@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
@@ -625,7 +626,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
-        g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
+        g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));

@@ -394,3 +394,32 @@ TEST(MotionFollow, TheResponseCurveFollowsOnFramesWhileItMovesAndRunsNoneAtRest)
     EXPECT_FALSE(pump.isRunning());
     EXPECT_EQ(view.getRecomputeCountForTest(), settled + 5) << "quiet frames recompute nothing";
 }
+
+// Regression test for FRO3096: the knob turned to the restored Cutoff while the curve above it jumped there in a frame.
+TEST(FrequencyResponseFollowsItsKnobs, TheCurveTravelsWithTheKnobARestoreGlides) {
+    FilterModule filter;
+    filter.prepareToPlay(kSampleRate, kBlock);
+    setValue(filter, "cutoff", 100.0f);
+    setValue(filter, "resonance", 0.5f);
+    runBlock(filter, -1, 0.0f);
+    FrequencyResponseComponent view(filter);
+    std::optional<DrawnControl> cutoff;
+    view.drawnControl = [&](const char* id) { return juce::String(id) == "cutoff" ? cutoff : std::nullopt; };
+    const auto peakHz = [&] {
+        const auto db = plotted(view);
+        return synth::ui::FrequencyGrid::indexToFreq(FrequencyResponseComponent::findPeakBin(db.data(), 1024), 1024);
+    };
+    EXPECT_NEAR(peakHz(), 100.0f, 5.0f);
+
+    cutoff = DrawnControl{0.2, 0.8, 100.0f, 1.0f};
+    EXPECT_NEAR(peakHz(), 100.0f, 5.0f) << "the restore ran, the sound has not caught up";
+    setValue(filter, "cutoff", 10000.0f);
+    runBlock(filter, -1, 0.0f);
+    EXPECT_NEAR(peakHz(), 100.0f, 5.0f) << "the first frame is still at the old value";
+    EXPECT_TRUE(view.tick()) << "the frames keep coming while the knob travels";
+    cutoff->proportion = 0.5;
+    EXPECT_NEAR(peakHz(), 1000.0f, 50.0f) << "half way, by octaves";
+    cutoff.reset();
+    EXPECT_NEAR(peakHz(), 10000.0f, 500.0f);
+    EXPECT_FALSE(view.tick()) << "at rest nothing runs";
+}

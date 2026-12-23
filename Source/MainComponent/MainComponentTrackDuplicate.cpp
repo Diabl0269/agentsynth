@@ -8,6 +8,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/GraphRebuildBatch.h"
 #include "AudioEngine/AudioEngine.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentInternal.h"
 #include "Modules/AttenuverterModule.h"
@@ -208,7 +209,7 @@ std::vector<juce::AudioProcessorGraph::NodeID> MainComponent::nodesAttachedToTra
     if (source == nullptr || source->bindingUuid.isEmpty())
         return {};
 
-    const auto owners = resolveAutomationOwners();
+    const auto owners = laneHomes_->cableOwners();
     const synth::ui::ConnectionIndex cables(graph); // read-only walks below; the insert and rewire come after
     const auto dock = outputDockNodes(graph, cables);
     std::set<juce::uint32> owned;

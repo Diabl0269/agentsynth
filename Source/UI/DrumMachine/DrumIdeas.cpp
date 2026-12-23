@@ -2,6 +2,8 @@
 // character per sixteenth: X an accent, x a hit, o a ghost, . nothing.
 
 #include "DrumIdeas.h"
+#include "DrumGrid.h"
+#include "Modules/Envelope/NoteLength.h"
 
 #include <algorithm>
 #include <cmath>
@@ -195,10 +197,6 @@ int cellOfNote(const synth::MidiNote& note, double stepBeats) {
 bool isKick(int pitch) noexcept { return pitch == 35 || pitch == 36; }
 bool isSnare(int pitch) noexcept { return pitch == 38 || pitch == 40; }
 
-int Grid::stepsPerBar() const noexcept {
-    return std::max(1, static_cast<int>(std::lround(beatsPerBar / std::max(kEpsilon, stepBeats))));
-}
-
 juce::String styleName(Style style) {
     static const char* const names[] = {"House", "Techno", "Hip hop", "Trap",      "Drum and bass", "Breakbeat",
                                         "Rock",  "Funk",   "Disco",   "Reggaeton", "Afrobeat",      "Lo-fi"};
@@ -276,6 +274,9 @@ std::vector<synth::MidiNote> fillHits(Fill fill, double barStart, double barEnd)
                 kRollFirstVelocity + (count > 1 ? (kRollLastVelocity - kRollFirstVelocity) * i / (count - 1) : 0);
             auto note = makeHit(start, kSixteenthBeats, kSnare, velocity);
             note.repeat = i >= count - 2 ? 2 : 1;
+            // A roll divides its own sixteenth, whatever grid is on screen when it is added.
+            if (note.repeat > 1)
+                note.repeatStep = {0, {synth::NoteKind::straight, kFillDenominator}};
             hits.push_back(note);
         } else {
             hits.push_back(makeHit(start, kSixteenthBeats, kTomPitches[std::min(3, i / 2)], kTomVelocity));
@@ -338,7 +339,7 @@ struct VaryState {
     // A random step of the clip that is not a bar's first beat or a backbeat, as a start in beats; negative when none.
     double randomOffStep() {
         for (int attempt = 0; attempt < 12; ++attempt) {
-            const int total = std::max(1, static_cast<int>(std::lround(grid.lengthBeats / grid.stepBeats)));
+            const int total = drumgrid::stepCount(grid.lengthBeats, grid.stepBeats);
             const double start = rng.nextInt(total) * grid.stepBeats;
             const double fraction = barFraction(start, grid);
             if (!nearFraction(fraction, 0.0) && !nearFraction(fraction, 0.25) && !nearFraction(fraction, 0.75) &&
@@ -572,7 +573,7 @@ Variation randomize(const std::vector<synth::MidiNote>& notes, const Grid& grid,
     for (const int pitch : {kClap, kClosedHat, kOpenHat, kTom, kCymbal, kCowbell})
         rows.push_back(oddsFor(pitch, density));
 
-    const int total = std::max(1, static_cast<int>(std::lround(grid.lengthBeats / grid.stepBeats)));
+    const int total = drumgrid::stepCount(grid.lengthBeats, grid.stepBeats);
     for (int step = 0; step < total; ++step) {
         const double start = step * grid.stepBeats;
         if (start >= grid.lengthBeats - kEpsilon)

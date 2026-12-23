@@ -155,6 +155,7 @@ public:
 private:
     class PadKnob : public CardKnobSlider {
     public:
+        PadKnob() { stopGlidingOnRestore(); } // the panel glides its knobs itself: a pad pick moves them too
         std::function<void()> onEscape;
         /** The parameter's own change moved the knob (a pick, an undo, automation): the proportion shown before
          *  and the new one. */

@@ -22,8 +22,9 @@ if [ "$1" = "run" ]; then
     exit 0
 fi
 case "$2 $4" in
+    *check-runs//*) exit 1 ;;
     *annotations*) echo "$STUB_MESSAGE" ;;
-    *attempts/*) printf '1\t%s\tTag and Release\n2\tcancelled\tBuild macos-latest\n' "${STUB_RELEASE:-skipped}" ;;
+    *attempts/*) [ -n "${STUB_NO_JOBS:-}" ] || printf '1\t%s\tTag and Release\n2\tcancelled\tBuild macos-latest\n' "${STUB_RELEASE:-skipped}" ;;
     *workflows/*) echo "${STUB_NEWEST:-7}" ;;
     *" .run_attempt") echo "$attempt" ;;
     *" .status") echo completed ;;
@@ -56,8 +57,9 @@ check() { # check <name> <want-exit> <want-reruns> [VAR=value...]
 check "no runner, then green" 0 1 STUB_GREEN_AT=2
 check "never a runner: gives up after three attempts" 1 2
 check "a real failure is not retried" 0 0 STUB_MESSAGE="Process completed with exit code 1."
+check "a superseded run with no jobs is left alone" 0 0 STUB_NO_JOBS=1
 check "a newer release run replaces this one" 0 0 STUB_NEWEST=8
-check "an already released run finishes its appcast anyway" 0 1 STUB_NEWEST=8 STUB_RELEASE=success STUB_GREEN_AT=2
+check "a released run is not re-run either once a newer one exists" 0 0 STUB_NEWEST=8 STUB_RELEASE=success
 
 # `!contains(needs.X.result, 'failure')` is true for a cancelled job too.
 if grep -nE '!contains\(needs\.' "$ROOT"/.github/workflows/*.yml; then

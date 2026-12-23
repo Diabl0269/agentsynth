@@ -89,6 +89,7 @@ struct ClipboardNote {
     double nudge = 0.0;
     int condHit = 1;
     int condOf = 1;
+    synth::OwnStep repeatStep, nudgeStep;
 };
 
 // Effective (possibly mid-drag) clip-relative geometry / velocity for one note — read by

@@ -1,4 +1,4 @@
-# FRO2223: the drum clip header's captions ("Steps per bar", "Swing", "Humanise") keep one token gap (6 px) before
+# FRO2223: the drum clip header's captions ("Grid", "Swing", "Humanise") keep one token gap (6 px) before
 # their field, and the header groups sit 12 px apart, in each of the four themes.
 #
 # What a user does: opens a project with a Drum Kit clip, opens the clip's drum machine and looks at the header; then,
@@ -19,7 +19,7 @@ steps:
   - click: {id: trackDrumMachineButton}
   - wait: {}
   - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
-  - expect: {id: drumStepsPerBar, showing: true}
+  - expect: {id: drumGridStep, showing: true}
   - expect: {id: drumSwing, showing: true}
   - expect: {id: drumHumanise, showing: true}
   - screenshot: {id: timelineDrumMachine, name: 1-header-obsidian, scale: 3}

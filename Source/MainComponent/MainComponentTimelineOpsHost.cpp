@@ -3,10 +3,12 @@
 // MainComponentSetup.cpp; TimelineOps::apply calls recordBatch around the whole batch and
 // addInstrumentTrack from inside it.
 #include "MainComponentTimelineOpsHost.h"
+#include "LaneHomeModel.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "Mixer/ChannelGainStaging/ChannelGainStaging.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/NewModulePlacement/NewModulePlacement.h"
 
@@ -35,13 +37,38 @@ MainComponentTimelineOpsHost::addInstrumentTrack(const juce::String& name, const
 bool MainComponentTimelineOpsHost::recordBatch(const std::function<void()>& mutation) {
     transportRecorded_ = false;
     bool pushed = false;
+    const auto stripsBefore = synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph());
     {
         const AppUndoManager::ScopedUndoGroup group(owner_.undoManager);
         pushed = owner_.undoManager.recordGraphTimelineAndMacroChange(owner_.audioEngine.getGraph(), owner_.timelineDoc,
                                                                       owner_.graphEditor.getMacros(), mutation);
+        owner_.reconcileTimelineAfterGraphChange();
+        if (pushed)
+            stageNewChannels(stripsBefore);
     }
-    owner_.reconcileTimelineAfterGraphChange();
     return pushed || transportRecorded_;
+}
+
+// After a batch that added channels: the fader of each new channel whose peak is over the target comes down to it
+// (docs/ai/gain-staging.md), recorded into the batch's undo step. Nothing renders when no clip has notes.
+void MainComponentTimelineOpsHost::stageNewChannels(const std::set<juce::AudioProcessorGraph::NodeID>& before) {
+    auto& graph = owner_.audioEngine.getGraph();
+    std::set<juce::AudioProcessorGraph::NodeID> added;
+    for (const auto id : synth::gainstaging::channelStripIds(graph))
+        if (before.count(id) == 0)
+            added.insert(id);
+    for (const auto& trim : synth::gainstaging::planChannelTrims(owner_.audioEngine, owner_.timelineDoc, added)) {
+        auto* node = graph.getNodeForId(trim.strip);
+        if (node == nullptr)
+            continue;
+        for (auto* param : node->getProcessor()->getParameters())
+            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
+                ranged != nullptr && ranged->paramID == "gain") {
+                ranged->setValueNotifyingHost(ranged->convertTo0to1((float)trim.toDb));
+                owner_.undoManager.recordParameterChange(graph, trim.strip, "gain", (float)trim.fromDb,
+                                                         (float)trim.toDb);
+            }
+    }
 }
 
 // Inside recordBatch: applies the tempo and records it as a transport undo step (joined to the batch's by the
@@ -83,10 +110,10 @@ void MainComponentTimelineOpsHost::placeNewModules(const std::vector<juce::Audio
     synth::placeNewModulesBesideConnections(owner_.graphEditor, created);
 }
 
-// Inside recordBatch: lanes a writeLane op created on the shared Automation track move to the track that plays their
-// module, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
+// Inside recordBatch: lanes a writeLane op created on the shared Automation track move to where their module
+// sits, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
 // move is part of the batch's one undo step.
-void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.moveLanesToOwningTracks(); }
+void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.laneHomes_->moveUnassignedLanesHome(); }
 
 // Inside recordBatch, after placeNewModules: the plan's custom module, grouped and folded with its face by the
 // canvas' own grouping (docs/ai/patch-format.md#the-module-request), so it is part of the batch's one undo step.

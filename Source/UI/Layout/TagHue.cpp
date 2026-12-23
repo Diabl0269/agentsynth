@@ -7,10 +7,19 @@ namespace synth::ui {
 
 const std::vector<TagStyle>& tagTable() {
     static const std::vector<TagStyle> table = {
-        {"Module", TagHue::Module},  {"Track", TagHue::Track},         {"Snippet", TagHue::Module},
-        {"Preset", TagHue::Preset},  {"Track preset", TagHue::Preset}, {"Bus preset", TagHue::Preset},
-        {"Marker", TagHue::Marker},  {"Action", TagHue::Action},       {"Project", TagHue::AppChrome},
-        {"View", TagHue::AppChrome}, {"Setting", TagHue::AppChrome},   {"New", TagHue::New},
+        {"Module", TagHue::Module},
+        {"Track", TagHue::Track},
+        {"Snippet", TagHue::Module},
+        {"Preset", TagHue::Preset},
+        {"Track preset", TagHue::Preset},
+        {"Bus preset", TagHue::Preset},
+        {"Marker", TagHue::Marker},
+        {"Action", TagHue::Action},
+        {"Project", TagHue::AppChrome},
+        {"Template", TagHue::AppChrome},
+        {"View", TagHue::AppChrome},
+        {"Setting", TagHue::AppChrome},
+        {"New", TagHue::New},
     };
     return table;
 }

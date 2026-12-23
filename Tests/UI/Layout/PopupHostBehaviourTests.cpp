@@ -235,12 +235,7 @@ struct ModeGuard {
     AnimationMode before_;
 };
 
-bool pumpUntil(const std::function<bool()>& done) {
-    const auto deadline = juce::Time::getMillisecondCounter() + 3000;
-    while (!done() && juce::Time::getMillisecondCounter() < deadline)
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
-    return done();
-}
+bool pumpUntil(const std::function<bool()>& done) { return done() || synth::test::waitUntil(done); }
 
 void drainMessageQueue() {
     for (int pass = 0; pass < 3; ++pass) {

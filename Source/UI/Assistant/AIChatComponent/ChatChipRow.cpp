@@ -75,8 +75,9 @@ struct ChatChipRow::Chip {
     explicit Chip(std::function<void()> remove)
         : keys(std::move(remove)) {}
     ChipButton button;
-    juce::String full;  // the whole words; the button shows them cut to fit
-    juce::String brief; // the words without their type prefix, shown instead of `full` when it has to be cut
+    juce::String full;   // the whole words; the button shows them cut to fit
+    juce::String brief;  // the words without their type prefix, shown instead of `full` when it has to be cut
+    bool always = false; // Entry::always
     std::unique_ptr<juce::Button> close = makeWordReplyButton(WordReplyButtonKind::Remove);
     ChipRemoveKeys keys;
     bool closeOver = false;
@@ -137,6 +138,7 @@ void ChatChipRow::apply(Chip& chip, const Entry& entry) {
     chip.button.setTitle(entry.title);
     chip.button.setTooltip(entry.tooltip);
     chip.button.badge = entry.badge;
+    chip.always = entry.always;
     chip.button.repaint();
 }
 
@@ -260,6 +262,13 @@ std::vector<int> ChatChipRow::chipWidths() const {
     for (const auto& chip : chips_)
         widths.push_back(naturalWidth(*chip));
     return widths;
+}
+
+std::vector<bool> ChatChipRow::chipsAlwaysShown() const {
+    std::vector<bool> always;
+    for (const auto& chip : chips_)
+        always.push_back(chip->always);
+    return always;
 }
 
 ChatChipRow::Change ChatChipRow::setLayout(std::vector<juce::Rectangle<int>> chips, juce::Rectangle<int> more,
@@ -447,7 +456,7 @@ void ChatChipRow::resized() {
         if (!drawn)
             continue;
         const float alpha = chip.alphaAt(arrived());
-        // Only the top row takes the arriving slide: on the second it would start over the first.
+        // Only the top row takes the arriving slide: on a lower one it would start over the row above.
         const int rise = slide + (chip.to.getY() == 0 ? juce::roundToInt(travel * (1.0f - alpha)) : 0);
         chip.button.setAlpha(alpha);
         chip.button.setBounds(chip.at(moved()).translated(0, -rise));

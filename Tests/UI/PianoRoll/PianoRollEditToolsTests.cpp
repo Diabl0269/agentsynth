@@ -91,6 +91,7 @@ TEST(PianoRollToolTest, SplitRightHalfInheritsThePerHitDrumSettings) {
     ASSERT_TRUE(f.doc.setNoteChance(id, 40));
     ASSERT_TRUE(f.doc.setNoteRepeat(id, 3, true));
     ASSERT_TRUE(f.doc.setNoteNudge(id, -0.25));
+    ASSERT_TRUE(f.doc.setClipStepsPerBar(clipId, 32));
     ASSERT_TRUE(f.doc.setNoteCondition(id, 2, 4));
 
     f.roll.setActiveTool(EditTool::Split);
@@ -105,6 +106,8 @@ TEST(PianoRollToolTest, SplitRightHalfInheritsThePerHitDrumSettings) {
     EXPECT_DOUBLE_EQ(right.nudge, -0.25);
     EXPECT_EQ(right.condHit, 2);
     EXPECT_EQ(right.condOf, 4);
+    EXPECT_EQ(right.repeatStep.name(), "16") << "still measured on the grid it was written on";
+    EXPECT_EQ(right.nudgeStep.name(), "16");
 }
 
 TEST(PianoRollToolTest, SplitTooCloseToAnEdgeIsANoOpWithNoUndoStep) {

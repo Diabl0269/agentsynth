@@ -4,8 +4,8 @@
 // of Filter, Compressor, Multiband Compressor, Limiter and Gate, built from the code defaults the way the app builds
 // them. Each card has its designed sections in order and its named widgets; the gain-reduction view is placed on the
 // Compressor and Limiter; Key Track never dims; every control is a Tab stop with a title and tooltip; the
-// size estimate equals the real card. The Filter has its response picture on top with two icon toggles on its
-// top-right corner, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
+// size estimate equals the real card. The Filter has a row of two icon toggles on top, its response picture under
+// the row, exactly 8 px above the mode row (Type, Poly), then the lanes; Show Scope is a chip in the card
 // header.
 
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
@@ -199,14 +199,14 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_TRUE(response->getWantsKeyboardFocus());
     EXPECT_TRUE(spectrum->getWantsKeyboardFocus());
 
-    // Both sit inside the picture's top-right corner, the Response icon in the corner itself.
+    // Both stand in a row above the picture, flush with its right edge, the Response icon last, and cover none of it
     // (the painted chip, which stands in the middle of its larger component).
     const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
-    EXPECT_TRUE(picture->getBounds().contains(chipOf(response)));
-    EXPECT_TRUE(picture->getBounds().contains(chipOf(spectrum)));
-    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3);
-    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_LT(chipOf(response).getBottom(), picture->getY());
+    EXPECT_LT(chipOf(spectrum).getBottom(), picture->getY());
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight());
     EXPECT_LT(chipOf(spectrum).getRight(), chipOf(response).getX());
+    EXPECT_GE(chipOf(response).getX() - chipOf(spectrum).getRight(), 4) << "the two chips stand clear of each other";
     EXPECT_EQ(spectrum->getY(), response->getY());
 
     // The tooltips name the action first and never echo it twice; the title is what a screen reader hears.
@@ -229,10 +229,8 @@ TEST(FilterDynamicsDefaultLayout, ThePictureHoldsItsTwoIconTogglesOnTheTopRightC
     EXPECT_FALSE(spectrum->isVisible());
     EXPECT_FALSE(spectrum->getToggleState()) << "hiding the picture clears the spectrum backdrop";
     EXPECT_TRUE(response->isVisible());
-    EXPECT_EQ(built.card->getHeight(),
-              shownHeight - (synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight));
-    EXPECT_EQ(chipOf(response).getY(), picture->getY() + 3) << "the icon stays where it was";
-    EXPECT_EQ(chipOf(response).getRight(), picture->getRight() - 3);
+    EXPECT_EQ(built.card->getHeight(), shownHeight - synth::cardbody::kFilterPictureHeight);
+    EXPECT_EQ(chipOf(response).getRight(), picture->getRight()) << "the icon stays where it was";
     EXPECT_EQ(synth::cardBodyModeRowBand(*built.body)->getStart() - picture->getBottom(), synth::cardbody::kBlockGap)
         << "the gap stays one block gap";
     response->setToggleState(true, juce::sendNotificationSync);
@@ -256,8 +254,7 @@ TEST(FilterDynamicsDefaultLayout, ACardThatHidTheResponseKeepsItHiddenAndANewOne
     EXPECT_FALSE(childOfType<FrequencyResponseComponent>(*hidden)->isVisible());
     EXPECT_FALSE(iconToggle(*hidden, synth::cardbody::kShowResponseText)->getToggleState());
     EXPECT_TRUE(childOfType<FrequencyResponseComponent>(*shown)->isVisible());
-    EXPECT_EQ(shown->getHeight() - hidden->getHeight(),
-              synth::cardbody::kFilterPictureHeight - synth::cardbody::kFilterPictureStripHeight);
+    EXPECT_EQ(shown->getHeight() - hidden->getHeight(), synth::cardbody::kFilterPictureHeight);
 }
 
 TEST(FilterDynamicsDefaultLayout, TheCustomTypeAddsShiftAndDepthToTheShapeLaneAndKeepsTheCardReachable) {

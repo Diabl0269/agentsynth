@@ -5,6 +5,7 @@
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
 #include <cmath>
 
@@ -53,12 +54,12 @@ void TimelineAutomationLanes::wireHeader(AutomationLaneHeaderComponent& header, 
     };
 }
 
-// The lanes of `track` that have a row (a modulator's amount lane has none), in track order.
-std::vector<synth::LaneId> TimelineAutomationLanes::shownLanesOf(const synth::Track& track) const {
+// In track order; a modulator's amount lane has no row.
+std::vector<synth::LaneId> TimelineAutomationLanes::shownLanesOf(const synth::Track& track, synth::LaneId of) const {
     std::vector<synth::LaneId> ids;
-    for (const auto& lane : track.lanes)
-        if (!isAmountLane(lane.id) && headers_.count(lane.id) > 0)
-            ids.push_back(lane.id);
+    for (const auto* lane : displayLanes(track))
+        if (!isAmountLane(lane->id) && headers_.count(lane->id) > 0 && sectionOf(lane->id) == sectionOf(of))
+            ids.push_back(lane->id);
     return ids;
 }
 
@@ -68,9 +69,10 @@ std::vector<float> TimelineAutomationLanes::laneStartsFor(const synth::Track& tr
     std::map<synth::LaneId, float> startOf;
     const auto origin = rowOrigin_.find(track.id);
     float y = origin != rowOrigin_.end() ? static_cast<float>(origin->second) : 0.0f;
-    for (const auto& lane : track.lanes) {
-        startOf[lane.id] = y;
-        y += static_cast<float>(laneBlockHeight(lane));
+    for (const auto& block : blocksOf(track)) {
+        if (block.lane != nullptr)
+            startOf[block.lane->id] = y;
+        y += static_cast<float>(block.height);
     }
     std::vector<float> starts;
     for (const auto id : ids)
@@ -93,7 +95,7 @@ void TimelineAutomationLanes::beginLaneDrag(synth::LaneId lane, int screenY) {
     const auto* track = doc_ != nullptr ? doc_->getTrackForLane(lane) : nullptr;
     if (track == nullptr)
         return;
-    const auto ids = shownLanesOf(*track);
+    const auto ids = shownLanesOf(*track, lane);
     const int key = indexOfLane(ids, lane);
     if (key < 0)
         return;
@@ -251,7 +253,7 @@ bool TimelineAutomationLanes::moveLaneBy(synth::LaneId lane, int delta) {
     auto* header = headerFor(lane);
     if (track == nullptr || header == nullptr || laneDrag_.isReordering())
         return false;
-    const auto ids = shownLanesOf(*track);
+    const auto ids = shownLanesOf(*track, lane);
     const int from = indexOfLane(ids, lane);
     const int to = from + delta;
     if (from < 0 || to < 0 || to >= (int)ids.size())
@@ -269,7 +271,7 @@ bool TimelineAutomationLanes::moveLaneBy(synth::LaneId lane, int delta) {
     const auto* moved = doc_->getTrack(trackId);
     if (moved == nullptr)
         return true;
-    const auto order = shownLanesOf(*moved);
+    const auto order = shownLanesOf(*moved, lane);
     const int key = indexOfLane(order, lane);
     if (key < 0)
         return true;

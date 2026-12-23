@@ -8,14 +8,16 @@
 //                         macro-boundary auto ports and a Track In's auto channel. The cable drag calls it on a
 //                         release; the panel calls it for a picked jack.
 //  * connectToJack/Knob   what a panel pick does: one undo step, the new cable growing out of its source jack.
-//  * addModuleAndConnect  a new module beside the jack's card, its first compatible jack cabled to it: the card, its
-//                         place, the cable and any macro join, as ONE undo step.
+//  * addModuleAndConnect  a new module beside the jack's card (or where a cable was released), cabled to the jack:
+//                         the card, its place, the cable and any macro join, as ONE undo step.
 //
 // docs/layout/cables.md#port-connections-panel.
 
 #include "PortConnectionList.h"
 #include <optional>
 #include <vector>
+
+class ModuleBase;
 
 namespace synth::ui {
 
@@ -44,10 +46,22 @@ public:
     static bool connectToKnob(GraphEditor& editor, const PortRef& jack, juce::AudioProcessorGraph::NodeID destNode,
                               int destChannel);
 
-    /** A new module of factory type `typeName` beside `jack`'s card, its first jack that can take `jack`'s cable
-     *  cabled to it, as ONE undo step. The new node, or an invalid id when it could not be made. */
+    /** Where a module goes when a cable was released on the canvas, and the jack or knob of it the cable lands on. */
+    struct DropTarget {
+        juce::Point<int> canvasPos; // the card's near edge lands here
+        juce::String port;          // jackForPortName's name
+    };
+
+    /** A new module of factory type `typeName`, cabled to `jack`, as ONE undo step: beside `jack`'s card on its first
+     *  jack that can take the cable, or with `drop` at that point on that named jack. A `drop` inside an expanded
+     *  macro's border joins that macro. The new node, or an invalid id when it could not be made. */
     static juce::AudioProcessorGraph::NodeID addModuleAndConnect(GraphEditor& editor, const PortRef& jack,
-                                                                 const juce::String& typeName);
+                                                                 const juce::String& typeName,
+                                                                 std::optional<DropTarget> drop = std::nullopt);
+
+    /** The visible jack of `module` named `port` on its `wantInput` side: a jack label, a modulation target's name (a
+     *  knob) or "Audio" for its first audio jack. MIDI answers the MIDI channel index; -1 when it has none. */
+    static int jackForPortName(const ModuleBase& module, const juce::String& port, bool wantInput, bool isMidi);
 
     /** The first visible jack of a throwaway `typeName` module that can take a cable from `jack` (an output wants an
      *  input of the same kind and the other way round); -1 when it has none. MIDI answers the MIDI channel index. */

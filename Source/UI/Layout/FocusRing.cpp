@@ -71,13 +71,14 @@ bool showsFocusFillStep(const juce::Component& comp) {
     return showsFocusRing(*owner);
 }
 
-float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme) {
-    return showsFocusFillStep(comp) ? focusRingThickness(theme) + kFocusFillGap : 0.0f;
+float focusFillInset(const juce::Component& comp, const synth::theme::Theme& theme, float gap) {
+    return showsFocusFillStep(comp) ? focusRingThickness(theme) + gap : 0.0f;
 }
 
 juce::Rectangle<float> focusSteppedFill(const juce::Component& comp, const synth::theme::Theme& theme,
-                                        juce::Rectangle<float> fill, juce::Rectangle<float> ringArea, float amount) {
-    const float inset = focusFillInset(comp, theme) * juce::jlimit(0.0f, 1.0f, amount);
+                                        juce::Rectangle<float> fill, juce::Rectangle<float> ringArea, float amount,
+                                        float gap) {
+    const float inset = focusFillInset(comp, theme, gap) * juce::jlimit(0.0f, 1.0f, amount);
     if (inset <= 0.0f)
         return fill;
     const auto stepped = fill.getIntersection(ringArea.reduced(inset));

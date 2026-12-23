@@ -125,7 +125,7 @@ void TimelineTrackHeaderComponent::resized() {
         layoutFolderRow();
         return;
     }
-    if (isSectionHeader()) { // one short row: arrow, "Unassigned automation", lane badge
+    if (isSectionHeader()) { // one short row: arrow, "Patch", count badge
         auto row = getLocalBounds().reduced(kRowPadding, 0).withTrimmedLeft(kRowPadding);
         layoutFoldArrowAndBadges(row);
         nameLabel_.setBounds(row);
@@ -173,7 +173,8 @@ void TimelineTrackHeaderComponent::resized() {
                                        juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
         bottomRow.removeFromRight(kRowPadding);
     }
-    if (const float p = drumButtonFade_.progress(); p > 0.0f) { // the Drum Kit track's Drum machine button
+    detail::layoutTakesButton(takesButton_.get(), bottomRow, kRowPadding); // an audio track with takes: left of Freeze
+    if (const float p = drumButtonFade_.progress(); p > 0.0f) {            // the Drum Kit track's Drum machine button
         const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
         drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
             width, juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
@@ -224,7 +225,7 @@ void TimelineTrackHeaderComponent::layoutFoldArrowAndBadges(juce::Rectangle<int>
     kindBadgeBounds_ = isSectionHeader() ? juce::Rectangle<int>() : row.removeFromLeft(kKindBadgeWidth);
     laneBadgeBounds_ = {};
     if (laneCount > 0 && isSectionHeader()) {
-        const int width = laneCountBadgeWidth(laneCount);
+        const int width = countBadgeWidth(patchCountText(patchVoiceCount_, laneCount));
         laneBadgeBounds_ = row.removeFromRight(width).withSizeKeepingCentre(width, kLaneBadgeHeight);
     }
 }
@@ -237,7 +238,7 @@ void TimelineTrackHeaderComponent::paint(juce::Graphics& g) {
         g.setColour(colours.border);
         g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
         if (const auto* t = track())
-            paintLaneCountBadge(g, laneBadgeBounds_, shownLaneCount(), *this);
+            paintCountBadge(g, laneBadgeBounds_, patchCountText(patchVoiceCount_, shownLaneCount()), *this);
         return;
     }
 

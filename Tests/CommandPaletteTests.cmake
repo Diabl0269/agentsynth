@@ -10,3 +10,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/TagHueTests.cpp
 )
 include(${CMAKE_CURRENT_SOURCE_DIR}/UndoHistoryTests.cmake) # the Undo History, chained for the same cap
+include(${CMAKE_CURRENT_SOURCE_DIR}/ProjectTemplateTests.cmake) # project templates, chained for the same cap

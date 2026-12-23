@@ -9,6 +9,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AppUndoManager.h"
 #include "MainComponent/MainComponent.h"
+#include "Modules/Envelope/NoteLength.h"
 #include "ProjectBundle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "TimelinePanelTestFixture.h"
@@ -417,9 +418,13 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     ASSERT_TRUE(f.doc.setNoteChance(note, 40));
     ASSERT_TRUE(f.doc.setNoteCondition(note, 2, 4));
     ASSERT_TRUE(f.doc.setClipHumanise(clip, 0.3));
+    ASSERT_TRUE(f.doc.setClipDrumStep(clip, {synth::NoteKind::triplet, 16}));
     ASSERT_TRUE(f.doc.setClipDrumStyle(clip, 5));
     ASSERT_TRUE(f.doc.setClipRowLength(clip, 42, 12));
     ASSERT_TRUE(f.doc.setClipRowSwing(clip, 42, 0.7));
+    ASSERT_TRUE(f.doc.setClipSwing(clip, 0.6));
+    ASSERT_TRUE(f.doc.setNoteNudge(note, 0.2));
+    ASSERT_TRUE(f.doc.setClipStepsPerBar(clip, 32));
 
     f.select({clip});
     ASSERT_TRUE(f.panel.copySelectedClips());
@@ -430,13 +435,19 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     const auto* copy = f.doc.getClip(pasted[0]);
     ASSERT_NE(copy, nullptr);
     EXPECT_DOUBLE_EQ(copy->humanise, 0.3);
+    EXPECT_EQ(copy->stepsPerBar, 32) << "the grid rides along a paste";
+    EXPECT_EQ(copy->swingStep.name(), "1/16T") << "each setting keeps the grid it was written on";
+    EXPECT_EQ(copy->humaniseStep.name(), "16");
     EXPECT_EQ(copy->drumStyle, 5) << "the Ideas genre rides along a paste";
     ASSERT_EQ(copy->drumRows.size(), 1u);
     EXPECT_EQ(copy->drumRows[0].lengthSteps, 12);
     EXPECT_DOUBLE_EQ(copy->drumRows[0].swing, 0.7);
+    EXPECT_EQ(copy->drumRows[0].lengthStep.name(), "1/16T");
+    EXPECT_EQ(copy->drumRows[0].swingStep.name(), "1/16T");
     ASSERT_EQ(copy->notes.size(), 1u);
     EXPECT_EQ(copy->notes[0].chance, 40);
     EXPECT_EQ(copy->notes[0].condOf, 4);
+    EXPECT_EQ(copy->notes[0].nudgeStep.name(), "1/16T");
 }
 
 TEST(TimelineClipClipboardTest, CopyPasteRoundTripsEveryAudioFieldAndTheMuteFlag) {

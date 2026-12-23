@@ -1,4 +1,5 @@
 #include "ChatNameLinks.h"
+#include "SelectionContext.h"
 #include <algorithm>
 
 namespace synth::namelinks {
@@ -44,7 +45,9 @@ std::vector<Link> findPoints(const juce::String& text, const std::vector<int>& l
     std::vector<Link> links;
     for (int i = 0; i < text.length(); ++i) {
         const auto c = text[i];
-        if (c < '1' || c > '3' || std::find(live.begin(), live.end(), (int)(c - '0')) == live.end())
+        static_assert(selectionctx::kMaxPoints <= 9, "a point's number is one digit");
+        if (c < '1' || c > (juce::juce_wchar)('0' + selectionctx::kMaxPoints) ||
+            std::find(live.begin(), live.end(), (int)(c - '0')) == live.end())
             continue;
         const auto before = i > 0 ? text[i - 1] : juce::juce_wchar(' ');
         const auto after = i + 1 < text.length() ? text[i + 1] : juce::juce_wchar(' ');

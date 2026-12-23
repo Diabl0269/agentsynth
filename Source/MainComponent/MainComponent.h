@@ -71,7 +71,6 @@
 #include <memory>
 #include <optional>
 #include <vector>
-
 class AudioEngine;
 class GraphEditor;
 class TimelineMidiSourceModule; // Modules/TimelineMidiSourceModule.h
@@ -83,6 +82,7 @@ namespace midi {
 struct ControlSurfaces; // MidiRemote/Surface/SurfaceController.h
 }
 class HostedPluginSleepGuard; // Plugin/Hosting/HostedPluginSleepGuard.h
+class LaneHomeModel;          // MainComponent/LaneHomeModel.h
 class SystemSleepWatcher;     // Plugin/Hosting/SystemSleepWatcher.h
 namespace telemetry {
 class TelemetryService; // Telemetry/TelemetryService.h
@@ -425,8 +425,9 @@ private:
     bool isWelcomeScreenHidden() const;
 
     void pluginScanCompleted(const synth::PluginScanService::Result& result) override;
-
     void aiPatchAboutToApply() override;
+    void aiRestoreAboutToStart() override;
+    void aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) override;
     void aiPatchApplied() override;
 
     // ---- Timeline app wiring ----
@@ -438,17 +439,13 @@ private:
     bool fullReconcileFollows() const;
     int fullReconcileFollowsDepth_ = 0; // see MainComponentTimeline.cpp's fullReconcileFollows()
     bool fullReconcileRunning_ = false;
-    // Which track plays which node (MainComponentAutomationOwner.cpp): where an automation lane goes.
-    std::map<juce::String, synth::TrackId> resolveAutomationOwners() const;
-    synth::TrackId trackForNewLane(const juce::String& nodeUuid);
-    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or trackForNewLane()'s, ONE undo.
+    // The one place a lane is bound (MainComponentAutomationLanes.cpp): on `target` or its module's track, ONE undo.
     synth::LaneId addLaneUndoable(const juce::String& uuid, const juce::String& paramId, int paramIndex,
                                   const synth::AutomationLane::RangeSnapshot& range,
                                   std::optional<synth::TrackId> target);
     // addLaneUndoable() for a parameter resolved on the live graph (own module or hosted plugin).
     synth::LaneId addLaneForOption(const synth::ui::TrackHeaderHost::PluginLaneOption& option,
                                    std::optional<synth::TrackId> target);
-    void moveLanesToOwningTracks();      // load-time: lanes saved on the Automation track follow their module
     void migrateSectionsToAmountLanes(); // load-time, once: retired LFO sections lanes become amount lanes
     bool wasSectionsLane(const synth::Track& track, const synth::AutomationLane& level);
     void migrateSectionsLane(synth::LaneId levelId, synth::TrackId trackId);
@@ -660,11 +657,12 @@ private:
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
-    friend struct MainComponentAudioImport;     // audio import and the Sounds view's load
-    friend struct MainComponentConvertToMelody; // Convert to melody: the analysis result and its one undo step
-    friend struct MainComponentRenderToAudio;   // Render to audio track: the offline render and its one undo step
-    friend struct MainComponentCommandPalette;  // Cmd+K: finds and runs actions, views, modules, tracks and settings
-    friend struct MainComponentUndoHistory;     // the Undo History panel: every step, a click jumps there
+    friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
+    friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step
+    friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
+    friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
+    friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
+    friend struct MainComponentProjectTemplates; // Save as Template and New from Template
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
@@ -680,7 +678,7 @@ private:
     // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
     bool openFromFile(const juce::File& file, bool append = false);
-    bool loadBundleFromFile(const juce::File& bundleDir);
+    bool loadBundleFromFile(const juce::File& bundleDir, bool asTemplate = false);
     bool loadAutosaveFromFile(const juce::File& bundleDir);
     void applyAutosaveRecoveryAnswer(AutosaveRecoveryChoice choice, const juce::File& bundleDir);
     void promptAutosaveRecovery(std::function<void(AutosaveRecoveryChoice)> onChoice);
@@ -814,6 +812,7 @@ private:
     synth::ModuleCardLayoutStore moduleCardLayoutStore; // likewise: every built-in card resolves against it
     std::unique_ptr<GraphEditor> graphEditorOwner_;     // heap-held so this header need not include GraphEditor.h
     GraphEditor& graphEditor;
+    std::unique_ptr<synth::LaneHomeModel> laneHomes_; // which track each module's automation lanes sit on
     std::unique_ptr<synth::ModuleCardLayoutBinding> moduleCardLayoutBinding_; // after graphEditor: dies first
 
     std::unique_ptr<synth::ui::WelcomeScreenComponent> welcomeScreen_; // null in Hosted mode; added last (on top)
@@ -974,8 +973,7 @@ private:
     synth::ui::PanelSlide aiPanelSlide_;
     synth::ui::PanelSlide timelineSlide_;
 
-    static constexpr double kPanelSlideMs = 190.0; // shared by all three slides
-
+    static constexpr double kPanelSlideMs = 190.0;            // shared by all three slides
     synth::ui::MainViewSwapMotion mainViewSwapMotion_{*this}; // layers over the main area and the panel body
 
     const synth::ui::PanelSlide& panelSlide(SlidingPanel p) const noexcept;

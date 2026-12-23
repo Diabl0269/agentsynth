@@ -94,10 +94,13 @@ static juce::String focusedNameIn(const juce::Component& owner) {
     return {};
 }
 
-// Test mode: a hidden child (id `drumMachineState`) reports `hitCount` (cells holding a hit), `hits` (each row's steps
-// as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide runs),
-// `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the editor,
-// empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
+// Test mode: a hidden child (id `drumMachineState`) reports `stepCount`, `hitCount` (cells holding a hit), `hits` (each
+// row's steps as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide
+// runs), `playsAt` (the beat in the clip each swung or nudged hit plays at, `pitch@beat,...`), `repeatsAt` (the beat of
+// every strike of each repeated hit, `pitch@beat+beat,...`), `rowEnds` (each drum's
+// own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the
+// focused control inside the editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each
+// row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -122,6 +125,7 @@ public:
         }
         into.setProperty("heard", owner_.hearNotes_->heardCount());
         into.setProperty("hitCount", static_cast<int>(owner_.cells_.size()));
+        into.setProperty("stepCount", owner_.getStepCount());
         into.setProperty("stackedCells",
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
@@ -141,6 +145,30 @@ public:
             rowColours.add(juce::String(slot.lane.pitch) + ":" +
                            owner_.drawnRowColour(slot.lane.pitch).toDisplayString(false));
         into.setProperty("rowColours", rowColours.joinIntoString(","));
+        juce::StringArray playsAt, repeatsAt, rowEnds;
+        const auto beatText = [](double beat) {
+            return juce::String(beat, 5).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+        };
+        const auto at = [&](int pitch, double beat) { return juce::String(pitch) + "@" + beatText(beat); };
+        for (const auto& [key, velocity] : velocities) {
+            const int pitch = static_cast<int>(key / 1000000), step = static_cast<int>(key % 1000000);
+            const auto marks = owner_.getCellMarks(owner_.rowOfPitch(pitch), step);
+            if (marks.playsOffStart)
+                playsAt.add(at(pitch, (step + marks.playOffset) * owner_.getStepBeats()));
+            const auto& hits = owner_.cells_.at(key);
+            const double first = step + (marks.playsOffStart ? marks.playOffset : hits.offset);
+            juce::StringArray strikes;
+            for (int i = 0; hits.repeat > 1 && i < hits.repeat; ++i)
+                strikes.add(beatText((first + hits.repeatCells * i / hits.repeat) * owner_.getStepBeats()));
+            if (!strikes.isEmpty())
+                repeatsAt.add(juce::String(pitch) + "@" + strikes.joinIntoString("+"));
+        }
+        for (const auto& slot : owner_.slots_)
+            if (const double length = owner_.shownRowLength(slot.lane.pitch); length > 0.0)
+                rowEnds.add(at(slot.lane.pitch, length * owner_.getStepBeats()));
+        into.setProperty("playsAt", playsAt.joinIntoString(","));
+        into.setProperty("repeatsAt", repeatsAt.joinIntoString(","));
+        into.setProperty("rowEnds", rowEnds.joinIntoString(","));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());

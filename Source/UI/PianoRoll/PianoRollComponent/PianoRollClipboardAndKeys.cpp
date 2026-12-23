@@ -57,6 +57,8 @@ std::vector<PianoRollComponent::ClipboardNote> PianoRollComponent::captureSelect
         entry.nudge = note.nudge;
         entry.condHit = note.condHit;
         entry.condOf = note.condOf;
+        entry.repeatStep = note.repeatStep;
+        entry.nudgeStep = note.nudgeStep;
         entries.push_back(entry);
     }
 
@@ -107,6 +109,8 @@ bool PianoRollComponent::buildPastedNotes(const std::vector<ClipboardNote>& entr
         note.nudge = entry.nudge;
         note.condHit = entry.condHit;
         note.condOf = entry.condOf;
+        note.repeatStep = entry.repeatStep;
+        note.nudgeStep = entry.nudgeStep;
         out.push_back(note);
         placedAny = true;
     }

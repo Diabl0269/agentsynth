@@ -32,6 +32,8 @@ class TransportService;
 namespace synth::ui {
 
 struct TrackHeaderHost;
+struct PatchSection;
+class PatchHeadingRow;
 
 // The automation lanes that fold out under their tracks in the timeline panel: which tracks are
 // open, the row geometry that adds to the track layout, and one lane header (header column) plus
@@ -81,6 +83,24 @@ public:
     void setExpanded(synth::TrackId track, bool expanded);
     /** Several tracks at once: one sync and one layout change, so their lanes animate together. */
     void setExpanded(const std::vector<synth::TrackId>& tracks, bool expanded);
+
+    // ---- The Patch section's headings (TimelineAutomationLanesPatch.cpp) ----
+    /** Where the headings come from; unset (or empty) lists the Automation track's lanes flat. */
+    std::function<std::vector<PatchSection>()> patchSectionsSource;
+    /** For each lane of a module other tracks use too, their names; marks those lanes' headers. */
+    std::function<std::map<synth::LaneId, juce::String>()> sharedUsersSource;
+    bool isSectionCollapsed(const juce::String& key) const { return collapsedSections_.count(key) > 0; }
+    void setSectionCollapsed(const juce::String& key, bool collapsed);
+    /** Opens the heading that holds `lane`, if one does. */
+    void openSectionOf(synth::LaneId lane);
+    /** The voices heading the Automation track's lanes; 0 for any other track. */
+    int voiceCountOf(synth::TrackId track) const;
+    /** The `index`th heading row on screen, in drawn order, or nullptr. */
+    PatchHeadingRow* headingRow(int index) const;
+    /** True while a lane or heading is gliding to a new home. */
+    bool isLaneTravelAnimating() const noexcept { return !travel_.empty(); }
+    /** Call before a load moves lanes to their homes: nothing on screen counts as having moved. */
+    void forgetPlacedBlocks();
 
     // ---- Doc sync and geometry ----
     /** Re-derives the pools and the row geometry from the doc. Call on every doc notification. */
@@ -380,23 +400,51 @@ private:
     };
     LeavingSweep leavingSweep_;
 
-    // A lane block that left an open track (deleted, moved to another track, undone), shrinking away after `after` (the
-    // lane above it that stayed; invalid for the top).
+    // A block that left an open track (deleted, moved, undone), shrinking away after `after` (the block above it that
+    // stayed; empty for the top). Keys are laneMotionKey or headingMotionKey.
     struct LeavingLane {
-        synth::LaneId lane;
+        juce::String key;
         synth::TrackId track;
-        synth::LaneId after;
+        juce::String after;
         int height = 0;
         FoldTween presence{1.0f, 0.0f, 1.0f};
         std::unique_ptr<BlockPicture> header; // in the header column
         std::unique_ptr<BlockPicture> body;   // in the lanes region
     };
-    // One block of a track's fold-out in order: a lane (`lane`) or a leaving block (`leaving`), and its height now.
+    // One block of a track's fold-out in order: a lane, a heading or a leaving block, and its height now.
     struct BlockRef {
         const synth::AutomationLane* lane = nullptr;
         const LeavingLane* leaving = nullptr;
         int height = 0;
+        const PatchSection* heading = nullptr;
     };
+    // What a track's fold-out lists, top to bottom: `lane` or `heading`.
+    struct Entry {
+        const synth::AutomationLane* lane = nullptr;
+        const PatchSection* heading = nullptr;
+    };
+    std::vector<Entry> entriesOf(const synth::Track& track) const;
+    // The lanes of `track` with a place on screen (a closed heading hides its own), in drawn order.
+    std::vector<const synth::AutomationLane*> displayLanes(const synth::Track& track) const;
+    const PatchSection* sectionOf(synth::LaneId lane) const;
+    const std::vector<PatchSection>& sections() const;
+    bool refreshPatchSections();
+    void syncHeadingRows();
+    int headingHeight(const PatchSection& section) const;
+    int placeHeadingRow(const PatchSection& section, int y, int height, int width);
+    static juce::String headingMotionKey(const juce::String& sectionKey);
+    // Which track and heading each block belongs to: a block whose home changes is shown where it goes.
+    std::map<juce::String, juce::String> blockHomes() const;
+    std::map<synth::TrackId, std::vector<juce::String>> blockOrder() const;
+    std::map<juce::String, bool> prepareTravel(); // key of each block that glides -> it changed home
+    void startTravel(const std::map<juce::String, bool>& movers);
+    void raiseRehomedBlocks();
+    void tintTravellingLanes(); // each gliding lane's colour, as far along as the lane is
+    void notePlacedColours();   // what a later move blends from; not read while an undo is still restoring
+    // Draws one lane's surfaces `progress` of the way from `from` to their own colour; no `from` ends the blend.
+    void followLaneColour(synth::LaneId lane, std::optional<juce::Colour> from, float progress);
+    int travelledY(const juce::String& key, int slotY);
+    void settleRestore();
     std::vector<BlockRef> blocksOf(const synth::Track& track) const;
     bool canAnimateBlocks() const;
     void easeRowCrowd(ModulatorRow& row);
@@ -408,7 +456,11 @@ private:
     void frameBlockMotion(float t);
     void landBlockMotion();
     void noteLaneBlockChanges(const std::map<synth::TrackId, std::vector<synth::LaneId>>& shown);
-    void retireLaneBlock(synth::LaneId lane, synth::TrackId track, synth::LaneId after);
+    void retireBlock(const juce::String& key, juce::Component* header, juce::Component* body, int height,
+                     synth::TrackId track, const juce::String& after);
+    void noteHeadingChanges(const std::map<synth::TrackId, std::vector<juce::String>>& order, bool animate);
+    juce::String blockAfter(synth::TrackId track, const juce::String& key,
+                            const std::map<synth::TrackId, std::vector<juce::String>>& order) const;
     void placeLeavingLaneHeader(const LeavingLane& leaving, int y, int width);
     void placeLeavingLaneBodies(const TimelineRowLayout& layout);
     int leavingRowsHeightAt(synth::LaneId lane, int slot) const;
@@ -542,10 +594,12 @@ private:
     void discardLaneDrag();
     void onLaneDragFrame();
     float laneDragPointerY(int screenY) const;
-    std::vector<synth::LaneId> shownLanesOf(const synth::Track& track) const;
+    // The rows a drag of `lane` may reorder among: its track's, or in the Patch section its heading's.
+    std::vector<synth::LaneId> shownLanesOf(const synth::Track& track, synth::LaneId lane) const;
     std::vector<float> laneStartsFor(const synth::Track& track, const std::vector<synth::LaneId>& ids) const;
     void syncAddRows();
     void refreshPooled();
+    void refreshSharedMarks();
     void updateSelectedReadout(synth::LaneId lane);
     juce::Colour unassignedColour() const;
     void laneRangeChanged();
@@ -562,9 +616,26 @@ private:
     LaneRangeSelection laneRange_;
     LanePointClipboard pointClipboard_; // Cmd+C/X/V across every lane editor
 
-    LaneControlSet laneControls_;                  // outlives the headers and rows whose strips listen to it
-    std::set<synth::TrackId> expanded_;            // MIDI/Audio tracks the user opened
-    std::set<synth::TrackId> collapsedUnassigned_; // Automation tracks the user closed
+    LaneControlSet laneControls_;       // outlives the headers and rows whose strips listen to it
+    std::set<synth::TrackId> expanded_; // MIDI/Audio tracks the user opened
+    std::unique_ptr<std::vector<PatchSection>> patchSections_; // the Automation track's headings, as last derived
+    std::set<juce::String> collapsedSections_;                 // headings the user closed, by PatchSection::key
+    std::map<juce::String, std::unique_ptr<PatchHeadingRow>> headingRows_; // by PatchSection::key
+    std::map<synth::TrackId, std::vector<juce::String>> shownOrder_;       // each open track's block keys
+    std::map<juce::String, juce::String> blockHomes_; // each block's track and heading, when last settled
+    std::map<synth::TrackId, std::vector<juce::String>> settledOrder_; // each open track's blocks, when last settled
+    std::map<juce::String, int> restY_;                                // each block's header y, as last placed
+    // A block gliding from the y it stood at to its slot.
+    struct Travel {
+        int from = 0;
+        bool rehomed = false;                   // changed track or heading: drawn over the blocks it only displaces
+        std::optional<juce::Colour> fromColour; // a lane's colour when it set off, blended on the same clock
+        FoldTween tween{0.0f, 1.0f, 0.0f};
+    };
+    std::map<juce::String, Travel> travel_;
+    std::map<juce::String, juce::Colour> placedColour_; // each lane's colour after the last settled sync
+    std::map<synth::LaneId, int> travelShift_;          // how far from its slot each gliding lane was last placed
+    std::set<synth::TrackId> collapsedUnassigned_;      // Automation tracks the user closed
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneEditor>> editors_;
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneHeaderComponent>> headers_;
     std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_; // bottom edge of each lane and modulator row

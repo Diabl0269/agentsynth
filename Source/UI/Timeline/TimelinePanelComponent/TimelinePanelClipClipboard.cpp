@@ -82,8 +82,11 @@ bool TimelinePanelComponent::copySelectedClips() {
         entry.sourceStartSeconds = clip->sourceStartSeconds;
         entry.sourceBpm = clip->sourceBpm;
         entry.stepsPerBar = clip->stepsPerBar;
+        entry.drumStep = clip->drumStep;
         entry.swing = clip->swing;
         entry.humanise = clip->humanise;
+        entry.swingStep = clip->swingStep;
+        entry.humaniseStep = clip->humaniseStep;
         entry.drumStyle = clip->drumStyle;
         entry.drumRows = clip->drumRows;
         entry.mutedPitches = clip->mutedPitches;
@@ -174,15 +177,17 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
             doc_->setClipMuted(newId, entry.muted);
             if (entry.stepsPerBar != synth::Clip::kDefaultStepsPerBar)
                 doc_->setClipStepsPerBar(newId, entry.stepsPerBar);
+            if (entry.drumStep.isSet())
+                doc_->setClipDrumStep(newId, entry.drumStep);
             if (entry.swing != synth::Clip::kStraightSwing)
-                doc_->setClipSwing(newId, entry.swing);
+                doc_->setClipSwing(newId, entry.swing, entry.swingStep);
             if (entry.humanise != 0.0)
-                doc_->setClipHumanise(newId, entry.humanise);
+                doc_->setClipHumanise(newId, entry.humanise, entry.humaniseStep);
             if (entry.drumStyle != synth::Clip::kNoDrumStyle)
                 doc_->setClipDrumStyle(newId, entry.drumStyle);
             for (const auto& row : entry.drumRows) {
-                doc_->setClipRowLength(newId, row.pitch, row.lengthSteps);
-                doc_->setClipRowSwing(newId, row.pitch, row.swing);
+                doc_->setClipRowLength(newId, row.pitch, row.lengthSteps, row.lengthStep);
+                doc_->setClipRowSwing(newId, row.pitch, row.swing, row.swingStep);
             }
             for (const int pitch : entry.mutedPitches)
                 doc_->setClipPitchMuted(newId, pitch, true);
@@ -385,8 +390,11 @@ bool TimelinePanelComponent::copyRange() {
             entry.sourceStartSeconds = fragment->sourceStartSeconds;
             entry.sourceBpm = fragment->sourceBpm;
             entry.stepsPerBar = fragment->stepsPerBar;
+            entry.drumStep = fragment->drumStep;
             entry.swing = fragment->swing;
             entry.humanise = fragment->humanise;
+            entry.swingStep = fragment->swingStep;
+            entry.humaniseStep = fragment->humaniseStep;
             entry.drumStyle = fragment->drumStyle;
             entry.drumRows = fragment->drumRows;
             entry.mutedPitches = fragment->mutedPitches;

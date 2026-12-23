@@ -300,6 +300,8 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select Take Lane Above";
     if (actionId == "timelineTakeLaneDown")
         return "Select Take Lane Below";
+    if (actionId == "timelineSoloTake")
+        return "Solo Focused Take";
     if (actionId == "timelineCompBar")
         return "Swipe Bar into Composite";
     if (actionId == "timelineKeepComposite")
@@ -403,6 +405,17 @@ juce::String addRenameReplaceActionName(const juce::String& actionId) {
 }
 
 // Clip keyboard mode. "Next Clip" also carries a track header into that track's clips.
+// Show Undo History and the two project-template actions.
+juce::String historyAndTemplateActionName(const juce::String& actionId) {
+    if (actionId == "toggleUndoHistory")
+        return "Show Undo History";
+    if (actionId == "saveProjectAsTemplate")
+        return "Save Project as Template";
+    if (actionId == "newFromTemplate")
+        return "New Project from Template";
+    return {};
+}
+
 juce::String clipKeyboardActionName(const juce::String& actionId) {
     if (actionId == "timelineClipPrevious")
         return "Previous Clip";
@@ -560,8 +573,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return name;
     if (actionId == "toggleSidePane")
         return "Show/Hide Side Pane";
-    if (actionId == "toggleUndoHistory")
-        return "Show Undo History";
+    if (const auto name = historyAndTemplateActionName(actionId); name.isNotEmpty())
+        return name;
     if (actionId == "zoomInHorizontal")
         return "Zoom In";
     if (actionId == "zoomOutHorizontal")
