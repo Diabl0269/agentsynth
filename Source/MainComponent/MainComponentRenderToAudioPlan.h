@@ -25,6 +25,8 @@ struct MainComponentRenderToAudio::Item {
         file;                   // where this item's strip render lands in the project (shared by items on one strip)
     bool fileOwner = false;     // the first item on a strip moves the file; later ones reuse its asset
     double offsetSeconds = 0.0; // the clip's start within the rendered file
+    double fadeInBeats = 0.0;   // the clip's edge fades where the render is not silent (RenderEdgeDeclick.h)
+    double fadeOutBeats = 0.0;
     std::optional<synth::TrackId> dropTrack; // the existing Audio track the render lands on, else a new one
     double dropStartBeat = 0.0;
     std::shared_ptr<void> hold; // the span's RenderSpan::hold, released when this item goes

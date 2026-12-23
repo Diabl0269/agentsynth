@@ -279,8 +279,9 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // songKey context line and the setSongKey op), 9 new and edited Sequencers stay on Follow Song Key, 10 a part is played
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
-// carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions.
-static constexpr int kProjectGeneratePromptVersion = 13;
+// carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions, 14 the plan
+// may carry a "module" request.
+static constexpr int kProjectGeneratePromptVersion = 14;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "
@@ -311,12 +312,8 @@ juce::var AIIntegrationService::buildProjectRequestBody(const juce::String& text
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body.getDynamicObject()->setProperty("songKey", key);
     // The user's Knowledge notes (docs/ai/knowledge.md): up to 8 lines, omitted when there are none.
-    if (const auto lines = knowledgeLines(); !lines.isEmpty()) {
-        juce::Array<juce::var> list;
-        for (const auto& line : lines)
-            list.add(line);
-        body.getDynamicObject()->setProperty("tasteProfile", juce::var(list));
-    }
+    if (const auto taste = tasteProfileVar(); !taste.isVoid())
+        body.getDynamicObject()->setProperty("tasteProfile", taste);
     // Pins the server prompt this build understands: version 2 teaches addInstrumentTrack's "envelope" and
     // "instrumentParams", 3 adds the whole-track rules, 4 the song layout the server expands into ordinary
     // clips, 5 the tempo and markers (setTempo and addMarker ops), 6 the Drum Kit track, 7 a sequencer's
@@ -350,6 +347,16 @@ juce::String AIIntegrationService::buildProjectAugmentedContent(const juce::Stri
     sections.add("Automation targets:\n```json\n" + juce::JSON::toString(body["paramTargets"], true) + "\n```");
     sections.add(body["userPrompt"].toString());
     return sections.joinIntoString("\n\n");
+}
+
+juce::var AIIntegrationService::tasteProfileVar() const {
+    const auto lines = knowledgeLines();
+    if (lines.isEmpty())
+        return {};
+    juce::Array<juce::var> list;
+    for (const auto& line : lines)
+        list.add(line);
+    return juce::var(list);
 }
 
 // ONE intent, two transports: hosted -> the project.generate capability

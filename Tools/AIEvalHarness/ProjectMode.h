@@ -37,7 +37,7 @@
 
 namespace project_mode {
 
-enum class Shape { pluck, filterEnvelope, acid, wobbleExisting, fullTrack, pattern, kickFour };
+enum class Shape { pluck, filterEnvelope, acid, wobbleExisting, fullTrack, pattern, kickFour, oneModule };
 
 struct Scenario {
     const char* name;
@@ -131,6 +131,9 @@ inline const std::vector<Scenario>& scenarios() {
         {"kick-four", "add a four-on-the-floor kick on a new track", Shape::kickFour, nullptr},
         {"kick-then-bass", "add a wobbly bass with some cool pattern", Shape::pattern, nullptr, nullptr,
          "add a four-on-the-floor kick on a new track"},
+        // Last, so the eight scenarios above keep their numbers: a plan that previews valid must ask for the module.
+        {"one-module", "make me a wobble bass as one module with cutoff, wobble and speed on the front",
+         Shape::oneModule, nullptr},
     };
     return s;
 }
@@ -207,6 +210,7 @@ struct PreviewOnlyHost : synth::TimelineOpsHost {
         return std::nullopt;
     }
     bool recordBatch(const std::function<void()>&) override { return false; }
+    bool canBuildCustomModules() const override { return true; }
 };
 
 // Called for each plan that previews valid (--save-projects): applies and saves it, returns the line to print
@@ -260,6 +264,9 @@ inline synth::soundshape::ShapeCheck scoreShape(Shape shape, const juce::var& pl
         return synth::soundshape::checkWobbleExisting(plan, existingPatch);
     case Shape::fullTrack:
         return checkFullTrack(plan);
+    case Shape::oneModule:
+        return plan.hasProperty("module") ? synth::soundshape::ShapeCheck{true, {}}
+                                          : synth::soundshape::ShapeCheck{false, "the plan has no \"module\" key"};
     case Shape::pattern:
     case Shape::kickFour: {
         juce::StringArray repairs;

@@ -14,9 +14,14 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kMapWidth = 252;
-// 150 plus the 9 px the modulation bars and the sliders' menu points take from the plot, so the plot keeps its height.
-constexpr int kMapHeight = 159;
+constexpr int kMapWidth = 252; // the curve view's width
+constexpr const char* kSquareKey = "squareMorphMaps";
+// Each entry names its scope, in the words the card layout editor uses ("This module", "All <type> modules").
+constexpr const char* kSquareThisText = "Square map (this module)";
+constexpr const char* kSquareAllText = "Square map (all Filter and LFO modules)";
+// The dots' travel keeps its old height (118 px): that plus the room the dots keep from the border (2 x kDotInset),
+// the margin above and the sliders, their bars and menu points below.
+constexpr int kMapHeight = 176;
 constexpr int kCurveHeight = 110;
 constexpr int kPickButtonWidth = 84; // "Pick shape", beside Edit shapes
 constexpr int kPickButtonGap = 4;
@@ -41,6 +46,11 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         lastGeneration_ = adapter_->getGeneration();
         sync(); // the count may have crossed the map's default
     };
+    // While the cursor moves, the sliders' bars and the curve view under it follow on the same display-rate frames.
+    controller_->onFollowFrame = [this] {
+        pushStripModulation();
+        syncCurveView(false);
+    };
     map_.setShortcuts(host_.shortcuts);
     map_.showMenu = [this](juce::PopupMenu& menu, juce::Rectangle<int> area) {
         if (map_.menuOpenedFromKeyboard() && host_.showMenuAt)
@@ -48,6 +58,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         else
             host_.showMenu(menu); // a right-click opens it at the pointer
     };
+    map_.extendMenu = [this](juce::PopupMenu& menu) { extendMapMenu(menu); };
     map_.onStripMenu = [this](MorphMap::Axis axis, juce::Rectangle<int> area) { openStripMenu(axis, area); };
     map_.setShowLabels(false);
     map_.setCursorVisible(true);
@@ -73,6 +84,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     for (juce::Component* part : {static_cast<juce::Component*>(&map_), static_cast<juce::Component*>(&editButton_),
                                   static_cast<juce::Component*>(&pickButton_), static_cast<juce::Component*>(&toggle_)})
         host_.card->addChildComponent(part);
+    squareAnchor_.setInterceptsMouseClicks(false, false);
+    squareAnchor_.setAccessible(false);
+    toggle_.addChildComponent(squareAnchor_); // a child of a pill, so the card's own child list is unchanged
 
     auto attach = [this](synth::CardBlockFade& fade, std::vector<juce::Component*> targets) {
         fade.attach(
@@ -90,6 +104,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
         attach(editFade_, {&editButton_, &pickButton_, &toggle_});
     }
     attach(mapFade_, {&map_});
+    attach(squareFade_, {&squareAnchor_});
     lastGeneration_ = adapter_->getGeneration();
 }
 
@@ -101,6 +116,7 @@ void MorphShapesCard::detach() {
     window_ = nullptr;
     editFade_.reset();
     mapFade_.reset();
+    squareFade_.reset();
     curveFade_.reset();
 }
 
@@ -119,6 +135,8 @@ void MorphShapesCard::sync() {
     toggle_.setToggleState(wanted, juce::dontSendNotification);
     editFade_.setShown(custom, *host_.settling, host_.relayout, host_.makeRoom);
     mapFade_.setShown(custom && wanted, *host_.settling, host_.relayout, host_.makeRoom);
+    lastSquare_ = isSquareMap();
+    squareFade_.setShown(lastSquare_, *host_.settling, host_.relayout, host_.makeRoom);
     if (host_.curveView) {
         const bool curveWantedNow = curveWanted();
         curveToggle_.setToggleState(curveWantedNow, juce::dontSendNotification);
@@ -134,13 +152,15 @@ void MorphShapesCard::poll() {
         lastCustom_ = custom;
         sync();
     }
+    if (isSquareMap() != lastSquare_) // another card's "Square map for all"
+        sync();
     if (const int generation = adapter_->getGeneration(); generation != lastGeneration_) {
         lastGeneration_ = generation;
         controller_->refresh();
         sync();
     }
     pushStripModulation();
-    controller_->syncCursor();
+    controller_->pollCursor();
     syncCurveView(false);
 }
 
@@ -162,12 +182,13 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
     }
     y += blockHeight(editFade_, settling, synth::cardbody::kRowHeight + synth::cardbody::kBlockGap);
     y = layoutPillRow(y, x, width, apply, settling);
+    lastMapWidth_ = width;
     if (mapFade_.isAttached() && map_.isVisible()) {
         if (apply) {
-            const int w = juce::jmin(width, kMapWidth);
-            map_.setBounds(x + (width - w) / 2, y, w, blockHeight(mapFade_, settling, kMapHeight));
+            auto bounds = mapBoundsFor(x, y, width, isSquareMap());
+            map_.setBounds(bounds.withHeight(blockHeight(mapFade_, settling, mapFullHeight(settling))));
         }
-        y += blockHeight(mapFade_, settling, kMapHeight + synth::cardbody::kBlockGap);
+        y += blockHeight(mapFade_, settling, mapFullHeight(settling) + synth::cardbody::kBlockGap);
     }
     if (host_.curveView && curveFade_.isAttached() && curveView_.isVisible()) {
         if (apply) {
@@ -349,6 +370,65 @@ void MorphShapesCard::paintShapeDropHint(juce::Graphics& g, juce::Rectangle<floa
     g.setColour(theme.colors.textPrimary);
     g.setFont(font);
     g.drawText(label, pill.reduced(8.0f, 0.0f), juce::Justification::centred, true);
+}
+
+int MorphShapesCard::defaultMapHeight() noexcept { return kMapHeight; }
+
+juce::Rectangle<int> MorphShapesCard::mapBoundsFor(int x, int y, int width, bool square) {
+    if (!square)
+        return {x, y, width, kMapHeight};
+    const int side = juce::jmin(width, kMaxSquareSide);
+    return {x + (width - side) / 2, y, side, MorphMap::squareHeightFor(side)};
+}
+
+bool MorphShapesCard::appSquareDefault() const {
+    auto* properties = host_.appProperties ? host_.appProperties() : nullptr;
+    return properties != nullptr && properties->getUserSettings() != nullptr &&
+           properties->getUserSettings()->getBoolValue(kSquareKey, false);
+}
+
+bool MorphShapesCard::isSquareMap() const {
+    return effectiveSquare(module_.getCardViewState().squareMap, appSquareDefault());
+}
+
+void MorphShapesCard::setSquareMap(bool square) {
+    host_.rememberView([square](synth::CardViewState& state) { state.squareMap = square; });
+    sync();
+}
+
+void MorphShapesCard::setSquareMapForAll(bool square) {
+    if (auto* properties = host_.appProperties ? host_.appProperties() : nullptr;
+        properties != nullptr && properties->getUserSettings() != nullptr) {
+        properties->getUserSettings()->setValue(kSquareKey, square ? "1" : "0");
+        properties->getUserSettings()->saveIfNeeded();
+    }
+    host_.rememberView([](synth::CardViewState& state) { state.squareMap.reset(); });
+    sync();
+}
+
+/** The map's own right-click items, after the dot items (and alone on empty space): this module's choice, then the
+    app-wide default, each saying its scope. The second turns the default on, or off when it is already on and this
+    module follows it. */
+void MorphShapesCard::extendMapMenu(juce::PopupMenu& menu) {
+    juce::Component::SafePointer<juce::Component> alive(host_.card);
+    const bool square = isSquareMap();
+    const bool appSquare = appSquareDefault();
+    const bool following = !module_.getCardViewState().squareMap.has_value();
+    menu.addItem(kSquareThisText, true, square, [this, alive, square] {
+        if (alive != nullptr)
+            setSquareMap(!square);
+    });
+    const bool allOn = appSquare && following;
+    menu.addItem(kSquareAllText, true, allOn, [this, alive, allOn] {
+        if (alive != nullptr)
+            setSquareMapForAll(!allOn);
+    });
+}
+
+/** The map's full height now: the default plus the square's extra, which fades in with the choice. */
+int MorphShapesCard::mapFullHeight(bool settling) const {
+    const int extra = MorphMap::squareHeightFor(juce::jmin(lastMapWidth_, kMaxSquareSide)) - kMapHeight;
+    return kMapHeight + squareFade_.height(extra, settling);
 }
 
 } // namespace synth::ui

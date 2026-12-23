@@ -483,7 +483,7 @@ const std::set<std::string> kPlainTransportMoves = {
     "transportNudgeForwardBar", "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker",
     "transportJumpToPreviousMarker",
     // Opens the timeline itself, like setSongKey.
-    "transportEditTempoAtPlayhead"};
+    "transportEditTempoAtPlayhead", "transportToggleTempoLane"};
 
 bool isTimelineOnly(const std::string& category, const std::string& actionId) {
     return category == "Timeline" || actionId == "selectNextTrack" || actionId == "selectPreviousTrack";

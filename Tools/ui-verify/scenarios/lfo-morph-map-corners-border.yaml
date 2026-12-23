@@ -1,0 +1,106 @@
+# Feature: the Custom LFO card's morph map keeps its dots and cursor, with their
+# rings, clear of the map's focus border at every corner.
+#
+# What a user does: opens a Custom LFO of three shapes, drives the dots and the cursor into the corners with the arrow
+# keys and gives the map the keyboard (the screenshot shows the border with all four corners clear of it).
+record: true
+save_project: lfo-map-corners
+steps:
+  - openProject: {path: "${FIXTURES}/fro1741-lfo-morph.agsproj"}
+  - wait: {settleMs: 800}
+  - key: {keys: "cmd+-"}
+  - key: {keys: "cmd+-"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1 > Show Morph Map", toggleState: true, within_ms: 3000}
+  - key: {keys: shift+left, target: morphDot0}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+right, target: morphDot1}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+up}
+  - key: {keys: shift+right, target: morphDot2}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+right}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+left, target: morphCursor}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+left}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: shift+down}
+  - key: {keys: "x", target: "Morph map"}
+  - wait: {}
+  - mark: {check: 1, name: lfo-corners-in-border}
+  - screenshot: {id: morphMap, name: lfo-four-corners-border}

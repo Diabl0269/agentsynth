@@ -345,6 +345,67 @@ TEST(ParametricEQSavedModel, ATrustedRestoreTurnsAnAddedBandBackOff) {
     EXPECT_EQ(eq.getBandSlope(4), 48);
 }
 
+// Any write that takes a band's On from on to off (automation, MIDI Learn on the chip's power button, the host)
+// switches it off and keeps it; only setBandEnabled(false) deletes it.
+TEST(ParametricEQSwitchedOff, ARawOnWriteToOffKeepsTheBand) {
+    ParametricEQModule eq;
+    eq.setBandEnabled(2, true);
+    juce::AudioProcessorParameter* on = nullptr;
+    for (auto* param : eq.getParameters())
+        if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(param);
+            withId && withId->paramID == "band3On")
+            on = param;
+    ASSERT_NE(on, nullptr);
+    on->setValueNotifyingHost(0.0f);
+    EXPECT_FALSE(eq.isBandEnabled(2));
+    EXPECT_TRUE(eq.isBandShown(2)) << "the band keeps its chip";
+    on->setValueNotifyingHost(1.0f);
+    EXPECT_TRUE(eq.isBandEnabled(2));
+    eq.setBandEnabled(2, false);
+    EXPECT_FALSE(eq.isBandShown(2)) << "a delete frees the slot";
+}
+
+// A load writes off to every free slot; a slot that was never on is not marked kept.
+TEST(ParametricEQSwitchedOff, ALoadMarksNoFreeSlotKept) {
+    GraphEQ source("00000000-0000-4000-8000-0000000000e2");
+    source.eq().setBandEnabled(0, true);
+    const auto saved = synth::AIStateMapper::nodeToJSON(*source.node);
+    GraphEQ target("00000000-0000-4000-8000-0000000000e2");
+    ASSERT_TRUE(target.restore(saved));
+    EXPECT_TRUE(target.eq().isBandEnabled(0));
+    for (int b = 1; b < ParametricEQModule::kMaxBands; ++b)
+        EXPECT_FALSE(target.eq().isBandShown(b)) << "band " << b + 1;
+    EXPECT_TRUE(target.eq().getExtraState().isVoid());
+}
+
+// Undo and redo of a switch-off and of a delete each land back on exactly what was there.
+TEST(ParametricEQSwitchedOff, UndoAndRedoOfASwitchOffAndOfADeleteRoundTrip) {
+    GraphEQ g("00000000-0000-4000-8000-0000000000e3");
+    auto& eq = g.eq();
+    eq.setBandEnabled(1, true);
+    const auto playing = synth::AIStateMapper::nodeToJSON(*g.node);
+    eq.setBandSwitchedOff(1);
+    const auto switchedOff = synth::AIStateMapper::nodeToJSON(*g.node);
+    eq.setBandEnabled(1, false);
+    const auto deleted = synth::AIStateMapper::nodeToJSON(*g.node);
+
+    ASSERT_TRUE(g.restore(switchedOff)); // undo the delete
+    EXPECT_TRUE(eq.isBandShown(1));
+    EXPECT_FALSE(eq.isBandEnabled(1));
+    ASSERT_TRUE(g.restore(playing)); // undo the switch-off
+    EXPECT_TRUE(eq.isBandEnabled(1));
+    EXPECT_TRUE(eq.getExtraState().isVoid());
+    ASSERT_TRUE(g.restore(switchedOff)); // redo the switch-off
+    EXPECT_TRUE(eq.isBandShown(1));
+    EXPECT_FALSE(eq.isBandEnabled(1));
+    ASSERT_TRUE(g.restore(deleted)); // redo the delete
+    EXPECT_FALSE(eq.isBandShown(1)) << "a redone delete leaves a free slot, not a kept band";
+    ASSERT_TRUE(g.restore(playing)); // undo straight from the delete back to playing
+    EXPECT_TRUE(eq.isBandEnabled(1));
+    ASSERT_TRUE(g.restore(deleted));
+    EXPECT_FALSE(eq.isBandShown(1)) << "on straight to deleted marks nothing kept";
+}
+
 // A model-authored patch reaches every band now, the same way it reaches the first four.
 TEST(ParametricEQSavedModel, AnUntrustedPatchSetsAnyBand) {
     ParametricEQModule eq;

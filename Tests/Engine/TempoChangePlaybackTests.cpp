@@ -96,6 +96,24 @@ TEST(TempoChangePlaybackTest, ATempoDropAtBarNineSlowsTheSongFromThereOn) {
     EXPECT_NEAR(at[41], 32 * 24000 + 9 * 48000, 2);
 }
 
+// A ramp from 120 to 60 over the first four bars: every click sounds where the integral of 60 / bpm puts its beat.
+TEST(TempoChangePlaybackTest, ARampSlowsEveryBeatAsTheIntegralSays) {
+    Render render;
+    ASSERT_TRUE(render.load(R"([{"bar": 4, "bpm": 60, "ramp": true}])"));
+    const auto audio = render.clicks(22.0);
+    writeIfAsked(audio);
+
+    const auto at = onsets(audio);
+    ASSERT_GE(at.size(), 21u);
+    const double k = -60.0 / 16.0; // bpm per beat
+    for (size_t beat = 0; beat <= 16; ++beat) {
+        const double seconds = 60.0 / k * std::log1p(k * (double)beat / 120.0);
+        EXPECT_NEAR(at[beat], seconds * kSampleRate, 2) << "beat " << beat;
+    }
+    for (size_t beat = 17; beat < 21; ++beat)
+        EXPECT_NEAR(at[beat] - at[beat - 1], 48000, 2) << "60 bpm after the ramp, beat " << beat;
+}
+
 TEST(TempoChangePlaybackTest, AMeterChangeMovesTheAccentedDownbeat) {
     Render render;
     ASSERT_TRUE(render.load(R"([{"bar": 1, "timeSigNum": 3, "timeSigDen": 4}])"));

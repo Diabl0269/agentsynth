@@ -259,8 +259,8 @@ live macro.
 **FRO235 (2026-09-27 founder decision): both manual delete affordances now agree by default.**
 Right-click "Delete Port", the port connections panel's "Delete port" and the Configure I/O dialog's own "Delete Port" button all call
 `MacroGroupController::deleteMacroPortManually`, which drops the cable by default — the same
-behaviour as any other node delete — rather than splicing it. A Preferences toggle, **"When
-deleting a macro port by hand, splice the cable back together instead of dropping it"**
+behaviour as any other node delete — rather than splicing it. A Preferences toggle, **"Deleting a macro
+port by hand reconnects its cable"**
 (`GraphEditor::setSpliceCableOnMacroPortDeleteEnabled`, persisted as
 `"macroSpliceCableOnPortDelete"`, OFF by default), switches BOTH paths to splicing
 (`spliceOutMacroPort`, the same helper ungroup and auto-delete-on-last-cable share) instead. The
@@ -433,8 +433,7 @@ Beside them sits **"Drag inside a macro's outline to move the macro instead of p
 (`"moveMacroOnHullDrag"`, defaults OFF), also a plain on/off; see
 [`docs/layout/macro-cards.md`](../layout/macro-cards.md#the-expanded-hull).
 
-A fourth, **"When deleting a macro port by hand, splice the cable back together instead of
-dropping it"** (`"macroSpliceCableOnPortDelete"`, FRO235), governs the two MANUAL delete
+A fourth, **"Deleting a macro port by hand reconnects its cable"** (`"macroSpliceCableOnPortDelete"`, FRO235), governs the two MANUAL delete
 affordances above (Configure I/O's own Delete Port, and the port's own right-click Delete Port) —
 unlike the two T148 toggles, it defaults OFF: dropping the cable is the same behaviour any other
 node delete already has, so the new automation here is the OPT-IN splice, not the drop.

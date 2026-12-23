@@ -2,7 +2,9 @@
 // time it opens (a module added since shows up), ranked by CommandPaletteRows, and every pick runs the code the same
 // thing runs elsewhere: an action its command, a view its toggle, a "+" row the Add list's own pick.
 #include "MainComponentCommandPalette.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
@@ -378,6 +380,7 @@ void MainComponentCommandPalette::addActionEntries() {
         runners_.push_back([this, command] { mc_.commandManager.invokeDirectly(command, true); });
     }
     addSplitAtPlayheadEntry();
+    addAudioClipProcessEntries();
     addZoomFitEntries();
     addMidiFunctionEntries();
 }
@@ -446,6 +449,35 @@ void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
                 m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
         }
     });
+}
+
+// Reverse and Normalize act on the selected audio clips, like their keys, which only the timeline takes: their own rows
+// with the key's text, greyed out while no audio clip is selected. A pick shows the timeline first, then acts.
+void MainComponentCommandPalette::addAudioClipProcessEntries() {
+    auto& lane = mc_.timelinePanel.getClipLaneArea();
+    const auto* doc = lane.getTimelineDoc();
+    bool anyAudio = false;
+    if (doc != nullptr)
+        for (const auto id : mc_.timelinePanel.getClipSelection().getSelected())
+            if (const auto* clip = doc->getClip(id); clip != nullptr && !clip->assetRef.isEmpty())
+                anyAudio = true;
+    const auto add = [&](const char* actionId, const char* keywords, bool reverse) {
+        PaletteEntry entry;
+        entry.kind = PaletteKind::Action;
+        entry.key = juce::String("action:") + actionId;
+        entry.text = ShortcutManager::getActionDescription(actionId);
+        entry.hint = ShortcutManager::keyPressToDisplayString(mc_.shortcutManager.getBinding(actionId));
+        entry.keywords = keywords;
+        entry.enabled = anyAudio;
+        entries_.push_back(entry);
+        runners_.push_back([this, reverse] {
+            mc_.showBottomDockTabFromShortcut(Tab::Timeline);
+            auto& clips = mc_.timelinePanel.getClipLaneArea();
+            reverse ? clips.clipProcess().reverseSelected() : clips.clipProcess().normalizeSelected();
+        });
+    };
+    add("timelineClipReverse", "audio clip backwards riser process", true);
+    add("timelineClipNormalize", "audio clip level loudest peak gain volume process", false);
 }
 
 void MainComponentCommandPalette::addPlaceEntries() {
@@ -670,6 +702,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
              m.getGraphEditor().cablesOnTop = on;
              m.getGraphEditor().repaint();
          }},
+        {synth::ui::kPadTargetCableKey, synth::ui::kPadTargetCableName, "drum pad instrument link ring glow cables",
+         false, nullptr},
         {"alignmentGuidesEnabled", "Show alignment guides", "snap guides drag canvas", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAlignmentGuidesEnabled(on); }},
         {"doubleClickPortDisconnect", "Double-click port to disconnect", "jack cable unplug", true,
@@ -704,9 +738,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {"macroAutoDeletePortsOnLastCable", "Auto-delete macro ports when their last cable is removed",
          "macro ports cable remove", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setAutoDeleteMacroPortsOnLastCableEnabled(on); }},
-        {"macroSpliceCableOnPortDelete",
-         "When deleting a macro port by hand, splice the cable back together instead of dropping it",
-         "macro port delete splice", false,
+        {"macroSpliceCableOnPortDelete", "Deleting a macro port by hand reconnects its cable",
+         "macro port delete splice cable back together instead of dropping", false,
          [](MainComponent& m, bool on) { m.getGraphEditor().setSpliceCableOnMacroPortDeleteEnabled(on); }},
         {"macroDragWithoutCmd", "Drag modules into and out of macros without Cmd", "macro membership reparent", true,
          [](MainComponent& m, bool on) { m.getGraphEditor().setMacroDragWithoutCmdEnabled(on); }},

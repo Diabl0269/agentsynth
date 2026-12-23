@@ -235,6 +235,11 @@ public:
     juce::TextButton& agentKeyNewButtonForTest() { return agentKeyNewButton; }
     juce::ComboBox& agentSetupComboForTest() { return agentSetupCombo; }
     const juce::Label& agentServerStatusForTest() const { return agentServerStatusLabel; }
+    // "Let agents use Agent Synth's AI": shown only while the server switch is on; off by default.
+    bool isAgentAiEnabled() const { return agentAiToggle.getToggleState(); }
+    void setAgentAiEnabled(bool enabled); // as a click on the switch: saves the choice and tells the server
+    juce::ToggleButton& agentAiToggleForTest() { return agentAiToggle; }
+    const juce::Label& agentAiPlainLineForTest() const { return agentAiPlainLine; }
 
     // Privacy group (docs/development/usage-statistics.md). The toggle writes kShareUsageStatsSettingKey and, at once,
     // creates or deletes the usage statistics id and queue file; MainComponent also hears it through the settings file.
@@ -486,6 +491,10 @@ private:
     void pressAgentNewKey();
     void pressAgentCopySetup();
     void refreshAgentServerStatus(const juce::String& error);
+    // The second switch (...AgentAi.cpp), under the key rows: an agent may ask Agent Synth's own AI.
+    void setupAgentAiControls();
+    void layoutAgentAiRows(int& y, int contentWidth, int left, bool rowsShown);
+    void applyAgentAiSwitch(bool on);
     void persistUnloadPluginsDuringSleep(bool enabled);
     // The Plugins group, chained from setupPatchSaveLocationControls() before the Privacy group.
     void setupPluginSleepControls();
@@ -697,6 +706,7 @@ private:
     juce::ToggleButton showShapedOutputsToggle{"Show shaped outputs"};
     juce::ToggleButton alignmentGuideToggle{"Show alignment guides"};
     juce::ToggleButton cablesOnTopToggle{"Draw cables on top of modules"};
+    juce::ToggleButton padTargetCableToggle; // named by kPadTargetCableName
     // One line, one control: the old label + two-item ComboBox said the same thing in two widgets
     // and read as a mode picker rather than the on/off it actually is. The per-module override
     // button below shares this row (see resized()) rather than stacking under it — the two are one
@@ -718,8 +728,7 @@ private:
     juce::ToggleButton macroAutoDeletePortsOnLastCableToggle{"Auto-delete macro ports when their last cable is "
                                                              "removed"};
     // OFF by default, unlike the macro auto-port pair above — see its getter/setter declarations for why.
-    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"When deleting a macro port by hand, splice the cable "
-                                                          "back together instead of dropping it"};
+    juce::ToggleButton macroSpliceCableOnPortDeleteToggle{"Deleting a macro port by hand reconnects its cable"};
     juce::ToggleButton macroDragWithoutCmdToggle{"Drag modules into and out of macros without Cmd"};
     juce::ToggleButton moveMacroOnHullDragToggle{"Drag inside a macro's outline to move the macro instead of panning"};
     juce::ToggleButton packMacrosOnCollapseToggle{"Collapsing also packs macros together"};
@@ -832,6 +841,8 @@ private:
     juce::ComboBox agentKeyLifetimeCombo, agentSetupCombo;
     juce::TextEditor agentKeyDaysEditor;
     juce::TextButton agentKeyNewButton{"New key"};
+    juce::ToggleButton agentAiToggle{"Let agents use Agent Synth's AI (counts against your AI uses)"};
+    juce::Label agentAiPlainLine;
     juce::ToggleButton shareUsageStatsToggle{"Share anonymous usage statistics"};
     juce::Label usageStatsPlainLine; // the visible plain-words explanation under the toggle
     std::unique_ptr<synth::ui::TextLinkButton> usageStatsLearnMoreButton;

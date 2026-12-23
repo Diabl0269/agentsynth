@@ -62,6 +62,7 @@ struct AudioClipEditorHost;
 class AudioClipEditorComponent;
 class ModMatrixPicker;      // Forward declaration (Source/UI/Graph/ModMatrixPicker.h): the add-automation picker
 class TimelineSectionStrip; // Forward declaration (Source/UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h)
+class TempoLane;            // Forward declaration (Source/UI/Timeline/TempoLane/TempoLane.h)
 template <typename Id>
 class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelectionModel.h): keeps its reach low
 } // namespace ui
@@ -98,7 +99,7 @@ class TimelineViewFit;
 class TimelinePanelComponent
     : public juce::Component
     , public DockBackSlot
-    , private synth::TimelineDoc::Listener
+    , public synth::TimelineDoc::Listener // public: a channel strip's M re-runs it (MainComponentSetupTimeline.cpp)
     , private juce::ChangeListener
     // ONE shared timer for the header column's channel-chip meters -- see timerCallback() below.
     , private juce::Timer {
@@ -377,11 +378,8 @@ public:
     void setZoomScrollInverted(bool inverted) noexcept;
     bool isZoomScrollInverted() const noexcept { return zoomScrollInverted_; }
 
-    /** The user's bindings for this panel's OWN keys: the seven tool digits, the snap toggle, the loop
-     *  toggle and loop-the-selection. Non-owning and may stay null -- with no manager installed
-     *  keyPressed() falls back to the hardcoded Cubase defaults. Escape and anything the app
-     *  dispatches as a command (Cmd+C/V/X/D, Space, the grid commands) are not resolved through
-     *  here -- see its definition in TimelinePanelComponent.cpp for the rest of the contract. */
+    /** The user's bindings for this panel's OWN keys (tool digits, snap, loop, loop-the-selection); non-owning, may
+     *  stay null (then the hardcoded Cubase defaults). Commands the app dispatches are not resolved here. */
     void setShortcutManager(ShortcutManager* manager);
     const ShortcutManager* getShortcutManager() const noexcept { return shortcuts_; }
 
@@ -389,6 +387,7 @@ public:
     TimelineViewFit& viewFit(); // zoom to song, selection or loop, and back (TimelinePanelViewFit.cpp)
     TimelineRulerComponent& getRuler() noexcept { return ruler_; }
     TimelineSectionStrip& getSectionStrip() noexcept; // defined in the .cpp: the strip header stays out of here
+    TempoLane& getTempoLane() noexcept { return *tempoLane_; }
     // Re-reads the "show the Sections strip" setting and re-lays out when the strip's height must change.
     void refreshSectionsStripSetting();
     TimelinePlayheadOverlay& getPlayhead() noexcept { return playhead_; }
@@ -564,7 +563,8 @@ public:
     void focusAddTrackButton();
     /** True while "Add Track" holds keyboard focus (or, in test mode, was last focused through this panel). */
     bool isAddTrackButtonFocused() const;
-    /** Keys for "Add Track" while it holds focus; false for any other focus owner or an unclaimed key. */
+    /** Keys for the Add row (Tempo, "Add Track") while one holds focus; false for any other owner or an unclaimed key.
+     */
     bool handleAddTrackButtonKey(const juce::KeyPress& key);
     /** The "Add Track" picker's close callback (rationale beside the definition). */
     void finishAddTrackMenu(int result, bool openedFromKeyboard);
@@ -807,8 +807,8 @@ private:
     synth::ui::ClipSelectionModel clipSelection_;
     TimelineRulerComponent ruler_{viewState_};
     // Above the ruler, same x origin; 0 px while the piano roll or drum editor is open or the setting is off.
-    std::unique_ptr<TimelineSectionStrip>
-        sectionStrip_; // built in the constructor; forward-declared to keep header reach low
+    std::unique_ptr<TimelineSectionStrip> sectionStrip_; // built in the constructor
+    std::unique_ptr<TempoLane> tempoLane_; // pinned under the ruler; its button on the Add row (tempo-lane.md)
     int sectionStripHeight() const;
     // Over gridLanesBounds_, the rect this panel's paint() fills with the grid; a child added before playhead_, so
     // z-order reads grid -> clips -> playhead with no second place ever painting the grid.

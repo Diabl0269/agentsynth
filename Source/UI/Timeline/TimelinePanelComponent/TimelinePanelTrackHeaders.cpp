@@ -13,11 +13,13 @@
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 
 #include "AppUndoManager.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -52,6 +54,7 @@ void TimelinePanelComponent::setTrackHeaderHost(TrackHeaderHost* host) {
     };
     clipLaneArea_.kitsExistProvider = [this] { return trackHeaderHost_ == nullptr || trackHeaderHost_->anyDrumKit(); };
     clipLaneArea_.refreshKitRows();
+    clipLaneArea_.setChannelLinkSurface(host != nullptr ? host->getChannelLinkSurface() : nullptr);
     routingPane_.setHost(host);
     automationLanes_.setHost(host); // lane headers name their parameter and module through it
     // Headers are constructed with the host, so any that already exist have to be rebuilt against
@@ -96,6 +99,10 @@ void TimelinePanelComponent::applyAddTrackMenuChoice(int menuId) {
     // with no graph node behind it), so it must not be gated on the host check below.
     if (menuId == kAddMarkerMenuId) {
         addMarkerAtPlayhead();
+        return;
+    }
+    if (menuId == kAddFolderMenuId) {
+        groupSelectedTracks(); // the row menu's Group: one undo step, the row grows in, focus lands on it
         return;
     }
 
@@ -294,6 +301,18 @@ juce::PopupMenu TimelinePanelComponent::buildAddTrackMenu() {
         menu.addSubMenu("Bus from Preset", busPresetMenu);
     }
     menu.addItem(kInsertTrackPresetFromFileMenuId, "Insert Track Preset from File...");
+
+    // A folder gathers tracks that exist, so the Add list offers the row menu's Group under its name and key, and while
+    // no track is picked it stays listed, greyed, with what to do first (AddTrackPicker's disabled detail).
+    menu.addSeparator();
+    juce::PopupMenu::Item folder("Group Tracks into Folder");
+    folder.itemID = kAddFolderMenuId;
+    folder.isEnabled = !selectedTracks().empty();
+    const auto groupKey = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineGroupTracks")
+                                                : juce::KeyPress('g', juce::ModifierKeys::commandModifier, 0);
+    if (groupKey.isValid())
+        folder.shortcutKeyDescription = groupKey.getTextDescriptionWithIcons();
+    menu.addItem(std::move(folder));
 
     // Separated because it is not a track at all: a marker adds no row to the header column and
     // nothing to the graph, it drops a flag on the ruler.
@@ -798,10 +817,27 @@ bool TimelinePanelComponent::isAddTrackButtonFocused() const {
 
 // Entered from the top, Up goes to the panel root and Down to the first row. Entered from the last row,
 // Up goes back to it (to the panel root when there are no tracks) and Down is consumed (the button is
-// the last stop). Return presses it; Space is left alone and bubbles up to toggle playback.
+// the last stop). Return presses it; Space is left alone and bubbles up to toggle playback. The Tempo button shares
+// the row: Left from Add lands on it, Right from it comes back, and Up and Down from it go where they go from Add.
 bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) {
-    if (!isAddTrackButtonFocused() || key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
+    if (key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
         return false;
+    auto& tempo = tempoLane_->toggleButton();
+    if (tempo.hasKeyboardFocus(false)) {
+        if (key.isKeyCode(juce::KeyPress::leftKey))
+            return true; // the row's first stop
+        if (!key.isKeyCode(juce::KeyPress::rightKey) && !key.isKeyCode(juce::KeyPress::upKey) &&
+            !key.isKeyCode(juce::KeyPress::downKey))
+            return false;
+        focusAddTrackButton();
+        return key.isKeyCode(juce::KeyPress::rightKey) || handleAddTrackButtonKey(key);
+    }
+    if (!isAddTrackButtonFocused())
+        return false;
+    if (key.isKeyCode(juce::KeyPress::leftKey) && tempo.isShowing()) {
+        tempo.grabKeyboardFocus();
+        return true;
+    }
     if (key.isKeyCode(juce::KeyPress::returnKey)) {
         addTrackButton_.triggerClick();
         return true;

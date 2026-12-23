@@ -99,22 +99,25 @@ juce::Rectangle<int> CardLayoutEditTab::restingBarBounds() const {
     return {(getWidth() - width) / 2, kGlow, width, CardLayoutEditBar::kHeight};
 }
 
-void CardLayoutEditTab::setShown(float shown) {
-    shown_ = juce::jlimit(0.0f, 1.0f, shown);
+void CardLayoutEditTab::setGrow(float scale) {
+    grow_ = juce::jmax(0.0f, scale);
     resized();
-    repaint();
 }
 
 void CardLayoutEditTab::resized() {
-    const int below = juce::roundToInt((1.0f - shown_) * (float)kRise);
-    bar_.setBounds(restingBarBounds().translated(0, below));
+    bar_.setBounds(restingBarBounds());
+    // About the bar's bottom centre where it meets the card's top edge (this component's foot), in the parent's pixels.
+    const auto pivot = juce::Point<float>((float)getX() + (float)getWidth() * 0.5f, (float)(getY() + kRoom));
+    setTransform(grow_ == 1.0f ? juce::AffineTransform()
+                               : juce::AffineTransform::scale(grow_, grow_, pivot.x, pivot.y));
+    repaint();
 }
 
 // The glow is drawn pixel by pixel rather than as a DropShadow: its reach is kGlow above the bar, but to each side and
 // below it only as far as there is room (the holder's edge, the card's top edge), so it fades to nothing there instead
 // of ending in a straight cut or washing over the card's title.
 void CardLayoutEditTab::paint(juce::Graphics& g) {
-    if (shown_ <= 0.0f || getWidth() <= 0)
+    if (grow_ <= 0.0f || getWidth() <= 0)
         return;
     const auto bar = bar_.getBounds().toFloat();
     const float radius = CardLayoutEditBar::kCornerRadius;

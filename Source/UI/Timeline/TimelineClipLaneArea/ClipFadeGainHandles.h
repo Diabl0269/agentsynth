@@ -142,6 +142,7 @@ private:
     synth::ClipId clip_;
     Values start_, preview_;
     int pressY_ = 0;
+    int grabDx_ = 0; // px from the grabbed fade's end to the pointer at the press
     std::map<std::int64_t, std::vector<synth::CrossfadeFades>> crossfades_; // per track, rebuilt each paint
 };
 

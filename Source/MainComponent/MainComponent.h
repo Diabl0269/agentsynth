@@ -380,9 +380,7 @@ private:
     // ---- Command table: backs getAllCommands/getCommandInfo/perform (MainComponentCommandTable.cpp) ----
     struct CommandSpec {
         juce::CommandID id;
-        const char* name;
-        const char* description;
-        const char* category;
+        const char *name, *description, *category;
         const char* actionId;                               // nullptr = menu-only, no default keypress
         std::function<bool(const MainComponent&)> isActive; // empty = always active
         std::function<bool(MainComponent&)> run;            // returns what perform() returns for this case
@@ -394,6 +392,7 @@ private:
     static std::vector<CommandSpec> buildSnapNoteValueCommandRows(); // the triplet and dotted Set Grid commands
     static std::vector<CommandSpec> buildFocusAndHelpCommandRows();
     static std::vector<CommandSpec> buildTransportCommandRows();
+    static std::function<bool(MainComponent&)> openOnceTimelineShown(std::function<void(MainComponent&)> open);
     static std::vector<CommandSpec> buildSelectionStepCommandRows();
     static std::vector<CommandSpec> buildViewSwapCommandRows();
 
@@ -665,6 +664,7 @@ private:
     friend struct MainComponentConvertToMelody; // Convert to melody: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;   // Render to audio track: the offline render and its one undo step
     friend struct MainComponentCommandPalette;  // Cmd+K: finds and runs actions, views, modules, tracks and settings
+    friend struct MainComponentUndoHistory;     // the Undo History panel: every step, a click jumps there
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
@@ -675,6 +675,7 @@ private:
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
+    void wireDrumKitCardHooks();
 
     // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
@@ -979,17 +980,16 @@ private:
 
     const synth::ui::PanelSlide& panelSlide(SlidingPanel p) const noexcept;
     synth::ui::PanelSlide& panelSlide(SlidingPanel p) noexcept;
-
     /** THE panel-toggle seam: callers flip the flag, persist it, refresh the toolbar, then call this. */
     void beginPanelSlide();
     // Grows the dock or Own panel so the mixer's sections fit; call only when the mixer is newly shown.
     void fitMixerHostToSections();
     void applyPanelSlideFrame(float t);
     void finishPanelSlide();
-
     void setAlignmentGuidesEnabled(bool enabled);
     std::unique_ptr<synth::ToastHost> toast_; // transient message + Undo, over the surface its source names
     std::unique_ptr<struct MainComponentCommandPalette> commandPalette_; // Cmd+K (MainComponentCommandPalette.cpp)
+    std::unique_ptr<struct MainComponentUndoHistory> undoHistory_;       // MainComponentUndoHistory.cpp
     std::unique_ptr<struct MainComponentNameLinks> nameLinks_; // names in Synthy's replies (MainComponentNameLinks.cpp)
 
     // Constructed last so all child components exist. Do NOT set tooltips here.

@@ -5,6 +5,7 @@
 // TimelineClipLane*.cpp files in this directory hold the rest of the class.
 
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneProcess.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -48,6 +49,8 @@ bool TimelineClipLaneArea::keyPressed(const juce::KeyPress& key) {
     if (handleKeyboardClipKey(key))
         return true;
     if (matchesRenderToAudioKey(key) && renderSelectionToAudio())
+        return true;
+    if (process_->handleKey(key))
         return true;
 
     // P = loop the selection (Cubase's locators-to-selection). Rebindable through

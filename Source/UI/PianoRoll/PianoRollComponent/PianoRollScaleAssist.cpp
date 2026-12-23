@@ -10,6 +10,7 @@
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
 #include "AppUndoManager.h"
+#include "Music/NoteNames.h"
 #include "Music/SongKey.h"
 #include "PianoRollInternal.h"
 #include "Timeline/FitToKey.h"
@@ -42,8 +43,14 @@ void PianoRollComponent::setPropertiesFile(juce::PropertiesFile* props) {
     // The velocity strip's remembered visibility (absent = shown). Without a properties file the
     // current, session-only state is kept.
     if (props != nullptr) {
-        setVelocityLaneHeight(
-            props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight));
+        // The stacked lanes as last left; without them, one Velocity lane at the remembered strip height.
+        const int height = props->getIntValue(detail::velocityLaneHeightKey(), PianoRollVelocityLane::kDefaultHeight);
+        auto lanes = ControllerLaneSet::fromString(props->getValue(detail::controllerLanesKey()),
+                                                   PianoRollVelocityLane::kMinHeight);
+        if (lanes.size() == 0)
+            lanes = ControllerLaneSet({{ControllerLaneSet::kVelocity, height}});
+        velocityLane_->restoreLanes(lanes);
+        setVelocityLaneHeight(velocityLane_->desiredHeight());
         // Like the scale panel, a restore lands at once.
         setVelocityLaneVisible(props->getBoolValue(detail::velocityLaneVisibleKey(), true), /*animate=*/false);
     }
@@ -312,16 +319,14 @@ juce::String PianoRollComponent::keyLabelFor(int pitch, KeyLabelMode mode, int r
     if (pitch < 0 || pitch > 127)
         return {};
     const int pitchClass = ((pitch % 12) + 12) % 12;
-    const int octave = pitch / 12 - 1;
     // Below the readability floor, or in OctavesOnly, only the C rows get a label at all — the
     // pre-scale-feature behaviour.
     if (rowHeightPx < 9 || mode == KeyLabelMode::OctavesOnly) {
         if (pitchClass != 0)
             return {};
-        return "C" + juce::String(octave);
+        return synth::noteNameWithOctave(pitch);
     }
-    static const char* const kNoteNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    return juce::String(kNoteNames[pitchClass]) + juce::String(octave);
+    return synth::noteNameWithOctave(pitch);
 }
 
 juce::Rectangle<int> PianoRollComponent::gridRegion() const noexcept {

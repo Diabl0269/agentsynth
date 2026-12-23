@@ -119,7 +119,8 @@ public:
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
 
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Same contract as MixerColumnComponent::grabAccessibilityFocus() -- moves
      *  VoiceOver's cursor to Master's own fader when Master becomes the keyboard-walked focus. */

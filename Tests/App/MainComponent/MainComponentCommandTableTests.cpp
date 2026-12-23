@@ -32,6 +32,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::toggleKnowledge,
     AppCommands::undo,
     AppCommands::redo,
+    AppCommands::toggleUndoHistory,
     AppCommands::toggleModMatrix,
     AppCommands::toggleMinimap,
     AppCommands::toggleAiPanel,
@@ -134,6 +135,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::transportJumpToPreviousMarker,
     AppCommands::editTempoAtPlayhead,
     AppCommands::transportMetronomeOptions,
+    AppCommands::toggleTempoLane,
     // buildSelectionStepCommandRows(), appended after the transport rows.
     AppCommands::selectNextModule,
     AppCommands::selectPreviousModule,

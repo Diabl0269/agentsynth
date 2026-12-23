@@ -17,6 +17,9 @@ class MidiRemoteProjectDoc; // Forward declaration (Source/MidiRemote/RemoteMode
 class MixerViewDoc;         // Forward declaration (Source/Mixer/MixerViewDoc.h)
 struct TransportDoc;        // Forward declaration (Source/Transport/TransportDoc.h)
 } // namespace synth
+namespace undo_label {
+struct StepLabel; // AppUndoManagerStepLabels.h
+}
 
 bool timelineRestoreChangesTracks(const synth::TimelineDoc& doc, const juce::var& state);
 
@@ -70,9 +73,11 @@ public:
                                                 const juce::var& beforeExtraState, const juce::var& afterExtraState,
                                                 const juce::String& paramId, float oldValue, float newValue);
 
-    /** Records an already-applied node extra-state edit; undo/redo replay before/after via setExtraState. */
+    /** Records an already-applied node extra-state edit; undo/redo replay before/after via setExtraState. `stepName`
+     *  (may be empty) is the step's name in the undo history. */
     void recordNodeExtraStateChange(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                                    const juce::var& beforeExtraState, const juce::var& afterExtraState);
+                                    const juce::var& beforeExtraState, const juce::var& afterExtraState,
+                                    const juce::String& stepName = {});
 
     /**
      * @brief Records a module position change (drag on the canvas).
@@ -284,6 +289,20 @@ public:
     bool canRedo() const { return undoManager.canRedo(); }
     bool undo();
     bool redo();
+
+    /** One step as the Undo History lists it: `id` stays the same for as long as the step is in the history. */
+    struct HistoryStep {
+        int id = 0;
+        juce::String label, detail;
+    };
+    /** `done` can be undone, oldest first; `undone` can be redone, the next redo first. */
+    struct History {
+        std::vector<HistoryStep> done, undone;
+    };
+    History getHistory() const;
+    /** Undoes (`steps` < 0) or redoes (> 0) that many steps as ONE restore: one canvas glide, one dirty-state change.
+     *  Returns how many steps it moved; 0 while a restore runs. */
+    int jumpBy(int steps);
     bool isRestoring() const noexcept { return restoring_; }
     /** True while an undo or redo runs, and after it until the next edit begins: for a view that catches up later. */
     bool isLatestStepRestore() const noexcept { return restoring_ || editSerial_ == editSerialAtRestore_; }
@@ -336,9 +355,12 @@ public:
     [[nodiscard]] std::shared_ptr<void> addRestoreSettledHook(std::function<void()> hook);
 
 private:
-    // Undo or redo one step, retracting the cables it takes away.
-    bool applyHistoryStep(bool redoStep);
-    bool performAction(juce::UndoableAction* action); // THE one push: nothing else calls undoManager.perform()
+    // Undo (count < 0) or redo `count` steps as one restore, retracting the cables they take away; returns the steps.
+    int applyHistorySteps(int count);
+    // THE one push: nothing else calls undoManager.perform(). `label` names the step it opens (see the .cpp).
+    bool performAction(juce::UndoableAction* action);
+    bool performAction(juce::UndoableAction* action, const undo_label::StepLabel& label);
+    int stepSerial_ = 0; // the id of the last step named
     juce::var captureGraph(juce::AudioProcessorGraph& graph) {
         return graphSnapshots_.capture(graph); // every graph snapshot, never a fresh graphToJSON
     }

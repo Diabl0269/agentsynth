@@ -38,6 +38,7 @@ private:
 } // namespace
 
 void MainComponent::wireKnowledge() {
+    aiChatComponent.getKnowledgeStore().setUndo([this] { undoManager.undo(); });
     aiChatComponent.getKnowledgeStore().setRecorder(
         [this](const synth::knowledge::State& before, const synth::knowledge::State& after, bool songScoped) {
             const bool wasClean = undoManager.getEditSerial() == savedEditSerial_;

@@ -41,7 +41,7 @@ steps:
   - expect: {id: "card:Wavetable", contains: {cabledTargets: Position}, within_ms: 3000}
   - audioPump: {run: true}
   - expect: {id: wavetableDisplay, offKnob: true, within_ms: 4000}
-  - expect: {id: wavetableDisplay, timerHz: 30, within_ms: 4000}
+  - expect: {id: wavetableDisplay, above: {positionFramesPerSecond: 25}, within_ms: 4000}   # display-rate frames, not a 30 Hz tick
   - getState: {id: wavetableDisplay}
   - glide: {name: frame-follows-lfo, frames: 24, do: {getState: {id: wavetableDisplay}}}
   - expect: {id: wavetableDisplay, drawnOffKnob: true, within_ms: 4000}   # the still shows a frame off the knob's
@@ -52,7 +52,7 @@ steps:
   - expect: {id: wavetableDisplay, offKnob: false, within_ms: 3000}
   - expect: {id: wavetableDisplay, drawnOffKnob: false, within_ms: 3000}
   - expect: {id: wavetableDisplay, shownFrame: 1, within_ms: 3000}
-  - expect: {id: wavetableDisplay, timerHz: 15, within_ms: 3000}
+  - expect: {id: wavetableDisplay, positionFramesPerSecond: 0, within_ms: 3000}
   - getState: {id: wavetableDisplay}
   - mark: {check: 2, name: settles-on-knob}
   - audioPump: {run: false}

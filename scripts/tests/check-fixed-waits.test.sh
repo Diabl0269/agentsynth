@@ -159,6 +159,27 @@ TEST(A, B) {
 EOF
 assert_pass "an assertion more than 8 code lines after the pump is out of range"
 
+reset_repo
+write_file Tests/ATests.cpp <<EOF
+TEST(A, B) {
+    start();
+    juce::Thread::sleep(200);
+    EXPECT_TRUE(done());
+}
+EOF
+assert_fail "a fixed juce::Thread::sleep followed by EXPECT_ is flagged with file:line" "Tests/ATests.cpp:3:"
+
+reset_repo
+write_file Tests/ATests.cpp <<EOF
+TEST(A, B) {
+    start();
+    for (int i = 0; i < 50 && !done(); ++i)
+        juce::Thread::sleep(20);
+    EXPECT_TRUE(done());
+}
+EOF
+assert_pass "a juce::Thread::sleep inside a polling loop is not flagged"
+
 # --- not flagged ------------------------------------------------------------------------------------
 
 reset_repo

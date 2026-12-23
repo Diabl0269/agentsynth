@@ -1,0 +1,61 @@
+# FRO3063: the selected EQ band chip opens to show its power and headphones buttons; a band switched off keeps its chip,
+# dimmed with a dashed outline; Alt-click switches any chip; the solo lets go when another band is picked. The old
+# On / Solo / Type row and the gap under it are gone: Freq, Gain and Q sit right under the strip, Mix, Pan and Output
+# in one row.
+#
+# What a user does: adds nine bands on the card's curve, picks band 2 (it opens, the others glide aside), switches it
+# off with its power button, picks band 5 (band 2 closes and stays dimmed, band 5 opens), solos band 5 with its
+# headphones, picks band 6 (the solo ends), then Alt-clicks band 3 (it switches off, band 6 stays selected).
+motion: true
+pop_check: {off: "the chip glides are filmed by the glide steps and checked by EQBandStrip unit tests"}
+record: true
+save_project: eq-chip-power-solo
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 30, y: 110, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 70, y: 50, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 110, y: 100, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 150, y: 40, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 190, y: 120, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 230, y: 60, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 270, y: 95, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 310, y: 45, clicks: 2}
+  - wait: {settleMs: 250}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 350, y: 105, clicks: 2}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", bandCount: 9, within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ 2", name: 1-nine-bands-band9-open}
+  - glide: {name: pick-band-2, frames: 14, do: {click: {id: "card:Parametric EQ 2 > eqChip2"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", selectedBand: 2, openChip: 2, within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ 2", name: 2-band2-open}
+  - click: {id: "card:Parametric EQ 2 > eqChipPower"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", bandCount: 8, offChips: [2], within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ 2", name: 3-band2-switched-off}
+  - glide: {name: pick-band-5, frames: 14, do: {click: {id: "card:Parametric EQ 2 > eqChip5"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", selectedBand: 5, openChip: 5, offChips: [2], within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ 2", name: 4-band5-open-band2-kept-dimmed}
+  - click: {id: "card:Parametric EQ 2 > eqChipSolo"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", soloBand: 5, within_ms: 2000}
+  - screenshot: {id: "card:Parametric EQ 2 > eqCardStrip", name: 5-band5-soloed}
+  - click: {id: "card:Parametric EQ 2 > eqChip6"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", selectedBand: 6, soloBand: 0, within_ms: 2000}
+  - click: {id: "card:Parametric EQ 2 > eqChip3", mods: alt}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Parametric EQ 2", name: 6-alt-click-band3-off}
+  # Band 6 stays selected (the unit tests hold that; the selection is not saved, so the reopen check names only this):
+  # saved and reopened, the two switched-off bands keep their chips.
+  - expect: {id: "card:Parametric EQ 2 > eqCardStrip", offChips: [2, 3], within_ms: 2000}

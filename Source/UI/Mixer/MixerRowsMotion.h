@@ -57,6 +57,7 @@ public:
         juce::String name;
         bool sourcesBadge = false; // the header badges the replaced column showed, which the new one fades from
         int receivesCount = 0;
+        bool linked = false; // the replaced column showed the link chip
         juce::String eqUuid; // the EQ the curve showed, empty when none
         float eqDim = 0.0f;  // how dimmed it was drawn
     };

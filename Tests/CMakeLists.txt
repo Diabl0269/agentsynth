@@ -11,6 +11,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 add_executable(Tests
     TestMain.cpp
+    WindowsCrashReportTests.cpp
     UI/Layout/LayoutUtilTests.cpp
     UI/Layout/LayoutUtilDisplacementTests.cpp
     UI/Layout/LayoutUtilOutputDockTests.cpp
@@ -496,6 +497,7 @@ add_executable(Tests
     UI/Theme/FaderRenderTests.cpp
     UI/Theme/UiTextWidthTests.cpp
     UI/Theme/MenuCornerTests.cpp
+    UI/Theme/GlyphInkCentreTests.cpp
     UI/Theme/AlertIconBoundsTests.cpp
     UI/Theme/IconLibraryTests.cpp
     UI/Chrome/StatusBarTests.cpp
@@ -616,6 +618,7 @@ add_executable(Tests
     UI/PianoRoll/PianoRollVelocitySlideTests.cpp
     Music/MusicalScaleTests.cpp
     Music/MusicalScaleChordTests.cpp
+    Music/NoteNamesTests.cpp
     UI/PianoRoll/NoteColourTests.cpp
     Modules/ModuleMidiFlagsTests.cpp
     App/FocusArbitration/FocusArbitrationClipboardTests.cpp

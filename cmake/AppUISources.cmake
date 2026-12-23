@@ -106,6 +106,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
     Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
     Source/UI/Timeline/MetronomeOptionsPanel.h
     Source/UI/Timeline/MetronomeOptionsPanel.cpp
     Source/UI/Timeline/TimelineRowLayout.h
@@ -196,6 +197,8 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneInternal.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKitRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLanePainting.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
@@ -353,6 +356,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/FocusVisible.h
+    Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -691,13 +696,11 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp
     Source/UI/ModuleViews/EQBandStrip.h
+    Source/UI/ModuleViews/EQBandChip.h
+    Source/UI/ModuleViews/EQBandChip.cpp
     Source/UI/ModuleViews/EQBandStrip.cpp
     Source/UI/ModuleViews/EQBandTypeMenu.h
     Source/UI/ModuleViews/EQBandTypeMenu.cpp
-    Source/UI/ModuleViews/EQBandTypePill.h
-    Source/UI/ModuleViews/EQBandTypePill.cpp
-    Source/UI/ModuleViews/EQSoloButton.h
-    Source/UI/ModuleViews/EQSoloButton.cpp
     Source/UI/ModuleViews/ModuleViewAccessibility.h
     Source/UI/ModuleViews/EQWindow.h
     Source/UI/ModuleViews/SampleWaveformComponent.h

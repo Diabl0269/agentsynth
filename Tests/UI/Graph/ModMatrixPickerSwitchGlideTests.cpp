@@ -131,3 +131,70 @@ TEST(ModMatrixPickerSwitchGlide, OnlyTheSharedPainterDrawsASwitch) {
         EXPECT_FALSE(std::regex_search(text, pattern)) << path << " paints its own switch; use SwitchGlide";
     }
 }
+
+// ---- Dimmed rows (the Undo History's undone steps) ----
+
+namespace {
+
+struct SourceHost {
+    juce::Component parent;
+    std::unique_ptr<ModMatrixPicker> picker;
+    std::vector<ModMatrixPicker::Item> rows;
+    int picked = 0;
+
+    SourceHost() {
+        picker = std::make_unique<ModMatrixPicker>("step", std::vector<ModMatrixPicker::Item>{}, -1,
+                                                   [this](int id) { picked = id; });
+        picker->setRowSource([this](const juce::String&) { return ModMatrixPicker::QueryRows{rows, {}}; });
+        parent.setSize(400, 400);
+        parent.addAndMakeVisible(*picker);
+        picker->setBounds(0, 0, 360, 300);
+    }
+    void set(std::vector<ModMatrixPicker::Item> next) {
+        rows = std::move(next);
+        picker->refreshRows(-1);
+    }
+};
+
+ModMatrixPicker::Item step(int id, const juce::String& text, bool dimmed = false) {
+    ModMatrixPicker::Item item;
+    item.id = id;
+    item.text = text;
+    item.dimmed = dimmed;
+    item.keepsOpen = true;
+    return item;
+}
+
+} // namespace
+
+TEST(ModMatrixPickerDimmedRows, ADimmedRowIsStillPickableAndFadesAcrossWhenItChanges) {
+    FadeAnimateGuard guard;
+    SourceHost h;
+    h.set({step(1, "Mute track"), step(2, "Add track")});
+    EXPECT_EQ(h.picker->getVisibleItemDimAmountForTest(0).value_or(-1.0f), 0.0f);
+    h.set({step(1, "Mute track", true), step(2, "Add track")});
+    EXPECT_EQ(h.picker->getVisibleItemDimAmountForTest(0).value_or(-1.0f), 0.0f) << "the fade starts where it was";
+    stepMotion(0.5f);
+    const float mid = h.picker->getVisibleItemDimAmountForTest(0).value_or(-1.0f);
+    EXPECT_GT(mid, 0.0f);
+    EXPECT_LT(mid, 1.0f);
+    stepMotion(1.0f);
+    EXPECT_EQ(h.picker->getVisibleItemDimAmountForTest(0).value_or(-1.0f), 1.0f);
+    EXPECT_TRUE(h.picker->isVisibleItemPickableForTest(0));
+    h.picker->chooseVisibleItemForTest(0);
+    EXPECT_EQ(h.picked, 1);
+}
+
+TEST(ModMatrixPickerDimmedRows, ARowARefreshDropsLeavesTheListAndTheRestKeepTheirOrder) {
+    FadeAnimateGuard guard;
+    SourceHost h;
+    h.set({step(3, "Solo track", true), step(2, "Mute track"), step(1, "Add track")});
+    h.set({step(4, "Arm track"), step(2, "Mute track"), step(1, "Add track")});
+    const auto texts = h.picker->getVisibleItemTextsForTest();
+    ASSERT_EQ(texts.size(), 3u) << "the dropped row is no longer listed or pickable";
+    EXPECT_EQ(texts[0], "Arm track");
+    EXPECT_EQ(texts[1], "Mute track");
+    stepMotion(1.0f);
+    h.set({step(4, "Arm track"), step(2, "Mute track"), step(1, "Add track")});
+    EXPECT_EQ(h.picker->getVisibleItemTextsForTest().size(), 3u);
+}

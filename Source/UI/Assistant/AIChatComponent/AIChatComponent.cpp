@@ -1,5 +1,6 @@
 #include "AIChatComponent.h"
 #include "AI/UpgradeUrl.h"
+#include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
@@ -51,6 +52,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     selection_ = std::make_unique<SelectionChips>(*this);
     editVersions_ = std::make_unique<EditVersions>(*this);
     planRetry_ = std::make_unique<PlanRetry>(*this);
+    agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
     // deterministically rather than depending on JUCE's position-ordered descent into children
@@ -332,6 +334,7 @@ void AIChatComponent::timerCallback() {
 
     // Request has timed out.
     cancelRequest();
+    agentAsks_->failed("No answer from Agent Synth's AI after " + juce::String(requestTimeoutMs / 1000) + " s.");
     recordFailure(activeTurn_, "The request timed out.");
     takeRetriedNotice();
     AIProvider::AIError error;
@@ -463,6 +466,7 @@ bool AIChatComponent::keyPressed(const juce::KeyPress& key) {
 }
 
 void AIChatComponent::handleUserCancel() {
+    agentAsks_->cancelled();
     if (songBuildIndex >= 0) {
         cancelSongBuild();
         return;

@@ -62,7 +62,7 @@ TEST(ClipFadeGainHandles, DraggingTheFadeInHandleSetsTheFadeOnReleaseAsOneUndoSt
     HandleBed bed;
     const int serial = bed.undo.getEditSerial();
     const auto from = bed.centreOfHandle(Handle::FadeIn);
-    const juce::Point<float> to{(float)bed.state.beatToX(2.0), from.y};
+    const juce::Point<float> to{from.x + (float)(bed.state.beatToX(2.0) - bed.state.beatToX(0.0)), from.y};
     bed.pressAndDrag(Handle::FadeIn, to);
 
     EXPECT_TRUE(bed.handles().isDragging());
@@ -80,11 +80,37 @@ TEST(ClipFadeGainHandles, DraggingTheFadeInHandleSetsTheFadeOnReleaseAsOneUndoSt
 TEST(ClipFadeGainHandles, TheFadeOutHandleSetsTheFadeFromTheClipEnd) {
     HandleBed bed;
     const auto from = bed.centreOfHandle(Handle::FadeOut);
-    const juce::Point<float> to{(float)bed.state.beatToX(6.0), from.y};
+    const juce::Point<float> to{from.x - (float)(bed.state.beatToX(8.0) - bed.state.beatToX(6.0)), from.y};
     bed.pressAndDrag(Handle::FadeOut, to);
     bed.release(to, from);
     EXPECT_EQ(bed.stored().fadeOutBeats, 2.0);
     EXPECT_EQ(bed.stored().fadeInBeats, 0.0);
+}
+
+// Regression test for FRO3029: a fade handle at fade 0 sits inside the clip's edge, and the first move shifted the fade
+// by that gap as well as by the move.
+TEST(ClipFadeGainHandles, AFadeHandleFollowsThePointerFromWhereItWasGrabbedWithNoJumpOnTheFirstMove) {
+    HandleBed bed;
+    for (const bool fadeIn : {true, false}) {
+        const auto h = fadeIn ? Handle::FadeIn : Handle::FadeOut;
+        const auto from = bed.centreOfHandle(h);
+        const float dx = fadeIn ? 1.0f : -1.0f;
+        bed.pressAndDrag(h, {from.x + dx, from.y});
+        const double beats =
+            fadeIn ? bed.handles().getPreviewForTest().fadeInBeats : bed.handles().getPreviewForTest().fadeOutBeats;
+        EXPECT_LT(beats, 0.5) << "one pixel moved is a sliver of fade, not the handle's distance from the edge";
+        bed.release({from.x + dx, from.y}, from);
+        bed.doc.setClipFades(bed.clip, 0.0, 0.0);
+        bed.undo.undo();
+    }
+    // Grabbed off-centre on the handle, the fade end stays under the same offset.
+    const auto from = bed.centreOfHandle(Handle::FadeIn);
+    const juce::Point<float> grab{from.x + 3.0f, from.y};
+    bed.lane.mouseDown(leftClick(bed.lane, grab));
+    bed.lane.mouseDrag(
+        leftDrag(bed.lane, {grab.x + (float)(bed.state.beatToX(2.0) - bed.state.beatToX(0.0)), from.y}, grab));
+    EXPECT_EQ(bed.handles().getPreviewForTest().fadeInBeats, 2.0);
+    bed.lane.cancelDrag();
 }
 
 TEST(ClipFadeGainHandles, FadesStayInsideTheClipAndNeverCrossEachOther) {

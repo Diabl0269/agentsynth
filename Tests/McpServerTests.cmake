@@ -6,6 +6,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpHttpTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpProtocolTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpPatchToolsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpAskToolsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Assistant/AIChatComponent/AIChatComponentAgentAskTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/Mcp/McpServerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp
 )

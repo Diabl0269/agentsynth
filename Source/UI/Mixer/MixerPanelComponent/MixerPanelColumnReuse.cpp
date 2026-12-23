@@ -66,6 +66,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
     StripColumnState state;
     state.colourEditable = colourRouteFor(column.feedingTracks, column.uuid) != ColourRoute::None;
     state.zone = viewDoc_->getZone(channelId);
+    state.linkedWith = linkedNamesFor(channelId);
     const auto sources = sourcesTextFor(column);
     std::optional<juce::Colour> previousColour;
 
@@ -79,6 +80,9 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
         if (keep) {
             widget->setMutedByFolder(mutedByFolderFor(column));
             widget->refreshMuteSoloVisual();
+            // The link chip changes in place (it fades), so linking never rebuilds a strip or its selection wash.
+            known->second.linkedWith = state.linkedWith;
+            widget->setLinkedWith(state.linkedWith);
             return widget;
         }
         stripColumnState_.erase(widget.get());
@@ -131,6 +135,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
             onGraphMutated();
     };
     widget->onLiveStateChanged = [this] {
+        refreshLiveMixerVisuals(); // a linked strip's M and S follow this one's press
         if (onLiveMixerStateChanged)
             onLiveMixerStateChanged();
     };
@@ -149,6 +154,10 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->onQuerySoloMidiMapping = [this, nodeId = column.nodeId]() -> juce::String {
         return onQuerySoloMidiMapping ? onQuerySoloMidiMapping(nodeId) : juce::String();
     };
+    widget->linkGroupProvider = [this, channelId] { return viewDoc_->getLinkGroup(channelId); };
+    widget->setLinkedWith(state.linkedWith);
+    widget->setLinkShortcutText(linkShortcutText());
+    widget->onLinkChipClicked = [this, channelId] { unlinkChannel(channelId); };
     widget->setHeaderContextMenu([this, channelId](const juce::MouseEvent&) { showChannelMenu(channelId); });
     widget->setColourEditable(state.colourEditable, colourShortcutText());
     widget->setPanShortcutText(panShortcutText());

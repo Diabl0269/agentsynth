@@ -41,6 +41,8 @@ class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMoni
 class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -203,6 +205,20 @@ public:
     void refreshSoloGate();
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }
+
+    // ---- Output pairs (docs/mixer/output-pairs.md). MESSAGE THREAD. ----
+    /** The UI's one call: sets the strip's pair (not an undo step on its own), turns the pair's device outputs on when
+     *  they are off, and re-routes. False when `node` is not a Channel Strip. */
+    bool setStripOutputPair(juce::AudioProcessorGraph::NodeID node, const synth::OutputPair& pair);
+    /** The outputs the open device offers, Main first; Main alone with no device and in the plugin. */
+    std::vector<synth::OutputPair> availableOutputPairs() const;
+    /** Whether `pair` plays where it says right now; false means the strip falls back to Main. */
+    bool isOutputPairLive(const synth::OutputPair& pair) const;
+    /** False in the plugin, whose host owns a fixed output layout. */
+    bool canRouteOutputPairs() const noexcept { return !isHosted(); }
+    /** Re-reads every strip's pair against the device and arms or disarms its direct out. */
+    void refreshOutputRouting();
+    const synth::DirectOutBus& getDirectOutsForTest() const noexcept { return *directOuts_; }
 
     // MESSAGE THREAD. Re-publishes which modules have a cable on a Sidechain (Key) input.
     void refreshSidechainKeys();
@@ -645,6 +661,15 @@ private:
     std::atomic<int> soloedStripCount_{0};
 
     void timerCallback() override;
+    std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null
+    int deviceOutputNames_ = 0;                       // message thread: the device's physical outputs, active or not
+    juce::BigInteger deviceActiveOutputs_; // message thread: the ones open now, in the order the callback gets them
+    std::uint64_t outputRoutingSignature_ = 0;
+    std::uint64_t openedForRoutingSerial_ = 0; // the strip pairs whose outputs were last opened
+    void openOutputsTheStripsChose();
+    std::uint64_t currentOutputRoutingSignature() const;
+    void noteDeviceOutputs(juce::AudioIODevice* device);
+    bool openDeviceOutputs(const std::vector<synth::OutputPair>& pairs);
     // What refreshNormalling last saw of the sources' silence. Message thread only.
     std::uint64_t silentSourcesSignature_ = 0;
     mutable std::optional<std::set<juce::uint32>> heardVoiceNodes_; // message thread; empty after a graph change

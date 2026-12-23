@@ -133,7 +133,7 @@ runs the four ratchet guards there. A branch that is not behind main skips it. A
 is best effort (about 15 s of network stall at most); a gate in the sandbox or offline uses the copy it has.
 A branch that conflicts with `origin/main` fails the gate (CI could not merge it either): rebase first. If
 the merge itself cannot be built the step warns and is skipped; it never fails the gate on its own
-trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it with the other guards.
+trouble. `scripts/tests/trial-merge.test.sh` covers it. `--fast` skips it.
 
 ## Deliberately not reproduced
 
@@ -299,8 +299,11 @@ filtered suite while iterating) takes no slot, so keep such runs short.
 `bash scripts/ci-local.sh --fast` is for iterating. It checks formatting of changed files only, builds
 only `Tests`, and runs only the suites whose test files include a changed header or changed themselves
 (`scripts/lib/changed-tests.py`, reading the build's own dependency data). A build-input change, or one
-reaching over 40% of the test files, runs the full suite. It skips the guards and the script self-tests
-entirely and prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
+reaching over 40% of the test files, runs the full suite. It runs the quick guards in parallel (a few seconds) but skips the slow ones (`check-docs`, `check-doc-paths`,
+`check-tests-in-cmake`, `check-incomplete-unique-ptr`, `check-unity-clashes`; the list is `SLOW_GUARDS` in
+`scripts/ci-local.sh`) and the trial merge. Of the script self-tests it runs only the tree-scanning ones (`tree_scanning`
+in `ci-local.sh`; they scan the real tree, a few seconds in parallel, and catch what CI's Lint job catches on a changed
+script) and skips the fixture-based ones. It prints that it did, leaving them to the full gate (the pre-push hook) and CI. CI still runs
 everything, so `--fast` passing is not a promise that CI passes.
 
 `--fast` builds no app bundle and does not rebuild `Tools/AIEvalHarness`, so it ends by warning (never failing)
@@ -372,7 +375,7 @@ the option on while `base_dir` is set. See [ci-pipeline.md](ci-pipeline.md#optim
 
 ## Build commit
 
-Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`.
+Every macOS build of `AgentSynth` writes the key `BuildCommit` into the bundle's `Contents/Info.plist` as a `POST_BUILD` step (`cmake/BuildCommit.cmake`, `scripts/write-build-commit.sh`, before dev-signing so the signature covers it): the full `git rev-parse HEAD` of the source tree, `-dirty` appended when tracked files differ from HEAD, `unknown` outside git. Read it with `/usr/libexec/PlistBuddy -c "Print :BuildCommit" "<app>/Contents/Info.plist"`. A CMake regenerate of the build folder (any configure, `--fast` included) copies CMake's own generated `Info.plist` over the bundle's, since the key makes them differ: the key goes and the signature no longer matches, so macOS kills the app at launch (exit 137, `codesign --verify`: "invalid Info.plist"). The script therefore also keeps the commit beside the bundle (`Agent Synth.app.build-commit`), and `ci-local.sh --fast` puts it back with `write-build-commit.sh --restore` and re-signs when it finds the key gone. Test: `scripts/tests/write-build-commit.test.sh`.
 
 `scripts/run-latest.sh [build-dir]` is the way to run the newest build by hand: it builds, refuses a bundle whose `BuildCommit` is not `HEAD` (`RUN_LATEST_ALLOW_STALE=1` overrides), warns on a dirty tree, asks a running Agent Synth to quit (never kills it; exits 4 if it stays open), starts the new bundle with `open -n` (a plain `open` on a running bundle only raises the old process) and prints the commit and build time. Test: `scripts/tests/run-latest.test.sh`.
 

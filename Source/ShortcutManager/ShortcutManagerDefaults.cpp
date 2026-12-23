@@ -189,6 +189,7 @@ void ShortcutManager::addGeneralDefaultBindings() {
     bindings["transportJumpToNextMarker"] = juce::KeyPress();
     bindings["transportJumpToPreviousMarker"] = juce::KeyPress();
     bindings["transportEditTempoAtPlayhead"] = juce::KeyPress();
+    bindings["transportToggleTempoLane"] = juce::KeyPress();
     // Selection stepping -- unbound like the transport family, reachable from MIDI Remote.
     bindings["selectNextModule"] = juce::KeyPress();
     bindings["selectPreviousModule"] = juce::KeyPress();
@@ -323,6 +324,11 @@ void ShortcutManager::addClipLevelDefaultBindings() {
     bindings["timelineClipFadeOutShorter"] = juce::KeyPress(juce::KeyPress::rightKey, ctrlAlt, 0);
     bindings["timelineClipGainUp"] = juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0);
     bindings["timelineClipGainDown"] = juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0);
+    // Shift+Opt+R / N: an audio clip's two process verbs (Reverse, Normalize), free everywhere in the app.
+    bindings["timelineClipReverse"] =
+        juce::KeyPress('r', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
+    bindings["timelineClipNormalize"] =
+        juce::KeyPress('n', juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 }
 
 namespace {
@@ -340,10 +346,13 @@ void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings
 
 // Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
 // Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
-// without Cmd.
+// without Cmd (Undo, Redo and Show Undo History hold it with Cmd).
 void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
     const auto shift = juce::ModifierKeys::shiftModifier;
     const auto alt = juce::ModifierKeys::altModifier;
+    // Option+Cmd+Z is the Undo History panel (General), on Undo's and Redo's key: Logic opens its Undo History with
+    // Option+Z, which here is Zoom to Loop. Filed here with the other 'z' keys.
+    bindings["toggleUndoHistory"] = juce::KeyPress('z', juce::ModifierKeys::commandModifier | alt, 0);
     bindings["timelineZoomToSelection"] = juce::KeyPress('z', juce::ModifierKeys::noModifiers, 0);
     bindings["timelineZoomToSong"] = juce::KeyPress('z', shift, 0);
     bindings["timelineZoomToLoop"] = juce::KeyPress('z', alt, 0);
@@ -713,6 +722,9 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerPanLeft"] = juce::KeyPress(juce::KeyPress::leftKey, mixerPanMods, 0);
     bindings["mixerPanRight"] = juce::KeyPress(juce::KeyPress::rightKey, mixerPanMods, 0);
     bindings["mixerToggleChannelHidden"] = juce::KeyPress('h', juce::ModifierKeys::noModifiers, 0);
+    // Bare G links the focused strip with the selected strips (their faders, mute and solo then move together), or
+    // unlinks it when it is already linked.
+    bindings["mixerToggleChannelLink"] = juce::KeyPress('g', juce::ModifierKeys::noModifiers, 0);
     // Bare B bypasses the focused send or insert row; it is only read while a row holds the panel's row focus.
     bindings["mixerToggleRowBypass"] = juce::KeyPress('b', juce::ModifierKeys::noModifiers, 0);
     // Shift+B -- the focused strip's EQ bypass, from the column itself (B belongs to the focused row).

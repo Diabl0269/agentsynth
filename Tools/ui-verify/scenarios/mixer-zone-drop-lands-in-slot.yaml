@@ -18,6 +18,9 @@ steps:
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}
   - wait: {}
+  # Off the Redo button the runner's undo check clicked, so its tooltip is gone before the next step is watched.
+  - hover: {id: window, x: 1, y: 1}
+  - wait: {settleMs: 400}
   - click: {id: timelineAddTrackButton}
   - wait: {}
   - click: {id: "modMatrixPicker > Oscillator, Track"}

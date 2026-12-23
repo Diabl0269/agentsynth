@@ -16,6 +16,7 @@
 #include "TestMode/TestModePopWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -523,6 +524,18 @@ StepResult cmdSnippetFilePick(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"path", file.getFullPathName()}}));
 }
 
+// What picking a file in the Knowledge card's Import... dialog does, without the dialog: it answers `path` until the
+// command is sent again with no path.
+StepResult cmdKnowledgeFilePick(const juce::var& args, Scratch&, int) {
+    const juce::String path = args.getProperty("path", {}).toString();
+    synth::ui::knowledgeImportSeams() = {};
+    if (path.isEmpty())
+        return StepResult::done(object({{"path", juce::String()}}));
+    const juce::File file(path);
+    synth::ui::knowledgeImportSeams().prompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
 StepResult cmdWaitForIdle(const juce::var& args, Scratch& s, int attempt) {
     const double timeoutMs = args.hasProperty("timeoutMs") ? static_cast<double>(args["timeoutMs"]) : 5000.0;
     const double settleMs = args.hasProperty("settleMs") ? static_cast<double>(args["settleMs"]) : 100.0;
@@ -667,6 +680,7 @@ CommandTable CommandTable::standard() {
     table.add("openProject", {cmdOpenProject});
     table.add("saveProject", {cmdSaveProject});
     table.add("snippetFilePick", {cmdSnippetFilePick});
+    table.add("knowledgeFilePick", {cmdKnowledgeFilePick});
     table.add("skipPluginForNextLoad", {cmdSkipPluginForNextLoad});
     table.add("systemWillSleep", {cmdSystemWillSleep});
     table.add("systemDidWake", {cmdSystemDidWake});

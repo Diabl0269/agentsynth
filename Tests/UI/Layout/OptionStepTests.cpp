@@ -143,7 +143,9 @@ TEST(OptionStepCards, OptionDownAndUpWalkEveryControlOfEveryModuleCard) {
             // A point keeps Option for moving itself, so it is left with Tab.
             deliverUp(*stops[i], *card, isPointItem(*stops[i]) ? kTab : kOptionDown);
             EXPECT_EQ(card->getRecordedFocusForTest(), stops[i + 1])
-                << type << " / " << nameOf(*stops[i]) << ": Option+Down did not step on";
+                << type << " / " << nameOf(*stops[i]) << ": Option+Down did not step on to " << nameOf(*stops[i + 1])
+                << " but to "
+                << (card->getRecordedFocusForTest() != nullptr ? nameOf(*card->getRecordedFocusForTest()) : "nothing");
         }
         for (size_t i = stops.size(); i-- > 1;) {
             deliverUp(*stops[i], *card, isPointItem(*stops[i]) ? kShiftTab : kOptionUp);

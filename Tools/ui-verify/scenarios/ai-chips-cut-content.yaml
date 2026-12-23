@@ -1,0 +1,80 @@
+# Chips above the request field that do not fit show their content, not their type prefix. At the panel's own width the
+# user has a track, a clip and a preset in the selection chips, two long replies to quoted words and the quote "Replying to <card>":
+# every chip is cut, and each label starts with its own words ("Clip 1, bars 1-2", "Make the slow...", "Edit plan"), never
+# only "Selected: ..." or "Replying to...".
+# Check 1: all three groups together, cut, each readable.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is the cut chips once they have landed"}
+save_project: fro2980 chips
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Oscillator","params":{"waveform":"Saw"}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add an oscillator"}
+  - key: {keys: return}
+  - expect: {id: aiCardReply, showing: true, within_ms: 8000}
+  - wait: {settleMs: 1500}
+  # Two long replies to quoted words of the sent message.
+  - drag: {from: "You: add an oscillator > chatMessageText", to: "You: add an oscillator > chatMessageText", fromX: 1, fromY: 6, toX: 22, toY: 6}
+  - wait: {settleMs: 600}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "make the slow filter sweep wobble more at the drop"}
+  - click: {id: aiWordReplyAdd}
+  - wait: {settleMs: 600}
+  - drag: {from: "You: add an oscillator > chatMessageText", to: "You: add an oscillator > chatMessageText", fromX: 30, fromY: 6, toX: 60, toY: 6}
+  - wait: {settleMs: 600}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "fewer strings please, and a second chorus at the end"}
+  - click: {id: aiWordReplyAdd}
+  - wait: {settleMs: 600}
+  # A track, a clip and a preset from the + menu.
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 500}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Track 1"}, within_ms: 3000}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "Clip 1"}, within_ms: 3000}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: down}
+  - key: {keys: right}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {added: "Preset:"}, within_ms: 3000}
+  # The card quote.
+  - click: {id: aiCardReply}
+  - expect: {id: aiReplyQuote, contains: {quote: "Replying to Edit plan"}, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - expect: {id: aiWordReplies, contains: {chips: "2"}}
+  - mark: {check: 1, name: chips-cut}

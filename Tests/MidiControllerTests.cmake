@@ -4,4 +4,6 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/ControllerLanes/ControllerLanesDocTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/ControllerLanes/ControllerLanesPlaybackTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/PianoRoll/PianoRollControllerLaneTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/PianoRoll/PianoRollControllerLaneStackTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/PianoRoll/ControllerLaneSetTests.cpp
 )

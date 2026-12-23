@@ -1,5 +1,6 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentPlanRetry.h"
@@ -90,8 +91,10 @@ void AIChatComponent::setProjectLoading(bool loading) {
     if (projectLoading_ == loading)
         return;
     projectLoading_ = loading;
-    if (loading)
+    if (loading) {
         dropCardSnapshots();
+        agentAsks_->cleared();
+    }
     // A request in flight keeps Send disabled either way; its reply re-enables it (unless a load is running again).
     sendButton.setEnabled(!loading && !isWaitingForResponse);
     sendButton.setTooltip(loading ? kSendLoadingTooltip : kSendTooltip);
@@ -147,6 +150,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
         cardReply_->stamp(messages.back());
         wordReplies_->stamp(messages.back());
         selection_->stamp(messages.back());
+        agentAsks_->stamp(messages.back());
         editVersions_->noteSent(messages.back());
     }
     // Cancel takes Send's place and the thinking-status timer (which also enforces the request timeout) covers every
@@ -237,6 +241,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     // A retried request's notice leaves as its outcome arrives, whatever that is.
     const auto retried = takeRetriedNotice();
     std::optional<juce::String> retryReason; // set when the answer's plan was refused and the request may go out again
+    std::optional<size_t> answerIndex;       // the answer this added, for an agent's job
     // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
     // this far: the user's own Cancel stops the waiting first, so the provider dropped this one itself (replaced mid
     // request).
@@ -268,6 +273,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
         retryReason = planRetry_->reasonToRetry(messages.back(), plan);
+        answerIndex = messages.size() - 1;
 
         // Local-first — every session writes here regardless of plan, right after the assistant
         // turn lands and `messages` reflects the full exchange. Not in the service's own callback:
@@ -297,6 +303,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
     focusNewestRetry();
+    agentAsks_->answered(answerIndex, error, retryReason.has_value());
     if (retryReason)
         planRetry_->retry(turn, *retryReason);
 }

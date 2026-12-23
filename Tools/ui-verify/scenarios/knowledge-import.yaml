@@ -1,0 +1,103 @@
+# The Knowledge card's Import...: a notes file adds a set of notes, each with the fact it rests on.
+#
+# What a user does: opens the card (empty), presses Import... and picks a file of three notes (they grow in, two with a muted
+# reason, all with an Imported badge; the toast says "Added 3 notes"; check 1), undoes and redoes the set, picks a file that is
+# no notes file (the toast says so and nothing changes; check 2), picks a file of eight more, one of which the list has
+# (check 3: seven come in and the last line says the first 8 of the 10 notes), then edits the first note: it becomes From
+# you and its reason goes (check 4). Last, the card in each theme (check 5: Obsidian, Neon, Warm, Daylight).
+# The file dialog itself is the system's; `knowledgeFilePick` answers it.
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}   # undo off: the scenario does its own; the CPU readout ticks on its own
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - knowledgeFilePick: {path: "${FIXTURES}/Knowledge/import-three.json"}
+  - slow_motion: {factor: 2}   # the rows' glide is easy to miss between two screen frames
+  - glide: {name: notes-imported, frames: 30, do: {click: {id: knowledgeImport}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: knowledgeRowText, text: "Slow, dark pads", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: three-notes-with-reasons}
+  - glide: {name: import-undone, frames: 12, do: {key: {keys: "cmd+z"}}}
+  - expect: {id: knowledgeRowText, exists: false, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - glide: {name: import-redone, frames: 12, do: {key: {keys: "cmd+shift+z"}}}
+  - expect: {id: knowledgeRowText, text: "Slow, dark pads", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - knowledgeFilePick: {path: "${FIXTURES}/Knowledge/import-not-notes.json"}
+  - click: {id: knowledgeImport}   # no glide: capturing one outlasts the toast on a busy machine
+  - expect: {id: "knowledgeToast > toastState", shown: true, message: "That file isn't a list of notes", within_ms: 3000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: not-a-notes-file}
+  - knowledgeFilePick: {path: "${FIXTURES}/Knowledge/import-more.json"}
+  - glide: {name: more-notes-imported, frames: 16, do: {click: {id: knowledgeImport}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: first-eight-of-ten}
+  - knowledgeFilePick: {}
+  - key: {keys: escape}
+  - expect: {id: knowledgeCard, exists: false, within_ms: 3000}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - click: {id: knowledgeRowEdit}
+  - expect: {id: knowledgeRowEditor, showing: true, within_ms: 3000}
+  - key: {keys: "cmd+a"}
+  - type: {text: "Slow, bright pads"}
+  - glide: {name: edited-note-loses-its-reason, frames: 12, do: {key: {keys: "cmd+return"}}}
+  - expect: {id: knowledgeRowText, text: "Slow, bright pads", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: edited-note-is-from-you}
+  - mark: {check: 5, name: knowledge-import-obsidian}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: knowledge-import-neon}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: knowledge-import-warm}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}   # the card has finished closing before Settings opens
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - key: {keys: down}
+  - key: {keys: return, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: knowledge-import-daylight}

@@ -58,6 +58,8 @@ Only the standalone app has the switch. The plugin inside a DAW never opens the 
 | `get_module_catalog` | `{types?}`. One line per module type a patch may use (purpose, port numbers, parameter count); with `types`, those modules' parameters, ranges and choices ([reply size](#reply-size)). |
 | `get_patch_schema` | The JSON schema of a patch ([patch-format](patch-format.md)). |
 | `apply_patch` | `{patch, mode}`: `merge` (default) adds to and edits the current patch, `replace` builds it anew. |
+| `ask_agent_synth` | `{request}`. Sends `request` (1-2000 characters) to Agent Synth's own AI as a chat message and returns a job number at once ([asking Agent Synth's AI](#asking-agent-synths-ai)). |
+| `get_ask_result` | `{job}`. `Working: ...`, `Done: ...` or `Failed: ...` (a tool error) for that job. |
 
 `apply_patch` runs `AIIntegrationService::applyAgentPatch`, which is the chat's own Apply (`applyPatch`) with one
 difference: the chat's last request does not turn an agent's replace into a merge (the agent read the whole patch, not
@@ -72,8 +74,40 @@ patch goes through exactly what a model's does:
 - the "Still loading" gate while a project opens.
 
 A refusal comes back as a tool error whose text is the reason, so the agent can correct its patch and try again.
-Nothing else in the app is reachable: no files, no project open or save, no timeline, and none of the test-mode
-commands.
+Besides these and the chat's own send behind the second switch ([below](#asking-agent-synths-ai)), nothing else in the
+app is reachable: no files, no project open or save, no direct timeline edits, and none of the test-mode commands.
+
+## Asking Agent Synth's AI
+
+An agent can also ask the app's own AI for a song or a big edit. That spends the person's AI uses, so it sits behind a
+second switch, **Let agents use Agent Synth's AI (counts against your AI uses)**, which shows under the key rows only
+while the server is on and is **off by default** (`agentAiEnabled`, `PreferencesSettingsTabAgentAi.cpp`; the
+controller reads it at start and the switch tells it at once). Both tools are listed whenever the app has a chat to
+ask; with the switch off `ask_agent_synth` is refused with the place to turn it on.
+
+- **Start, then poll; never wait.** The server takes one connection at a time and runs every tool on the message thread
+  under a 60 s deadline, while a song takes minutes. So `ask_agent_synth` starts a job and returns at once ("Sent to
+  Agent Synth's AI as a chat message (job 3) ... Call get_ask_result with {"job": 3} every 10 seconds"), and
+  `get_ask_result` answers `Working: <what it is doing>` (for a song, `building the song, step k of n`), `Done:
+  <what changed>` or `Failed: <why>`. Jobs are numbered from 1; the last 20 are kept.
+- **Exactly a typed message.** The chat's `AgentAskTarget` (`AIChatComponentAgentAsk.cpp`) sends through the same
+  `sendRequest` as Send: the same routing (song, edit, patch or chat), the same model text and request body, the
+  person's sign-in and the server's quota. The bubble carries a **From your agent** badge
+  ([chat-component](chat-component.md#requests-from-an-agent)). Nothing on the server changes.
+- **Refused before anything is sent**, as a tool error: a project opening, the chat busy (a request out, a song building
+  or re-planning, a song plan waiting for Build, which would read the request as a change to that plan), signed out
+  ("Sign in to Agent Synth first: open the AI panel and press Sign in."), no uses left ("No AI uses left this month
+  (30 of 30 used). Nothing was sent."). A local (Ollama) provider has no quota and is allowed.
+- **Run to the end like the person pressing the buttons.** An edit plan the preview accepts is applied with the card's
+  own Apply (one undo step; the card reads Applied with Undo); a song plan is built with the plan card's Build (one undo
+  step), unless the known uses left are fewer than the plan's price: then `Failed: The song needs N uses and you have M
+  left; nothing was built. The plan is in the AI chat.` A plan the plan retry asks for again stays Working.
+- **What it costs** is what the same message typed costs: 1 use for an edit or an answer, the plan's price for a song.
+  Done says so with the count left (`It used 1 AI use; M left.`), read from the account's `UsageSummary` when the agent
+  asks, and only for the hosted service with a known count.
+- **How a job ends early:** Cancel in the chat (`Failed: Cancelled in the AI chat.`), a new chat, a restored chat, an
+  opened project or a new or preset document (`Failed: The chat was cleared or another project opened.`; a late answer is then shown but never
+  applied), a timeout, a failed request or a quota notice (`Failed:` with the reason).
 
 ## Reply size
 
@@ -126,14 +160,17 @@ rows fade in with the switch like the status line, are Tab stops with names and 
 |---|---|---|
 | `Source/AI/Mcp/McpHttp` | HTTP framing, the gate, responses | `Tests/AI/Mcp/McpHttpTests.cpp` |
 | `Source/AI/Mcp/McpProtocol` | JSON-RPC dispatch | `Tests/AI/Mcp/McpProtocolTests.cpp` |
-| `Source/AI/Mcp/McpPatchTools` | the four tools | `Tests/AI/Mcp/McpPatchToolsTests.cpp` (undo, refusals) |
+| `Source/AI/Mcp/McpPatchTools` | the four patch tools, and the ask tools when there is a chat | `Tests/AI/Mcp/McpPatchToolsTests.cpp` (undo, refusals) |
+| `Source/AI/Mcp/McpAskTools`, `McpAgentAsk.h` | `ask_agent_synth` / `get_ask_result` and the chat's interface | `Tests/AI/Mcp/McpAskToolsTests.cpp` (the switch, limits, results, over loopback) |
+| `AIChatComponentAgentAsk.cpp` | an agent's request through the chat, auto apply and build, how jobs end | `Tests/UI/Assistant/AIChatComponent/AIChatComponentAgentAskTests.cpp` |
 | `Source/AI/Mcp/McpToolReplies` | reply size: the short catalog, a large patch | `McpPatchToolsTests.cpp` |
 | `Source/Net/SocketWrite.h` | whole, SIGPIPE-safe replies, shared with the test-mode server | `McpServerTests.cpp`, `Tests/TestMode/TestModeServerTests.cpp` |
 | `Source/AI/Mcp/McpServer` | the socket thread | `Tests/AI/Mcp/McpServerTests.cpp` (large, abandoned and unread replies), `McpPatchToolsTests.cpp` (the controller over real loopback requests) |
 | `Source/AI/Mcp/McpAccessKey` | lifetime rules, key file, setup text per agent | `Tests/AI/Mcp/McpAccessKeyTests.cpp` |
 | `Source/AI/Mcp/McpServerController` | on/off, the kept key and port, New key | `McpPatchToolsTests.cpp` (restart, expiry, New key, busy port) |
-| `PreferencesSettingsTabAgentServer.cpp`, `...AgentServerKey.cpp` | the Settings rows | `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp` |
+| `PreferencesSettingsTabAgentServer.cpp`, `...AgentServerKey.cpp`, `...AgentAi.cpp` | the Settings rows | `Tests/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAgentServerTests.cpp` |
 
-In test mode the switch's `getState` (`id: agentServerToggle`) has `running`, `port`, `url`, `connectCommand`, `keyDays`, `keyExpiresMs` and `portNote`, and
+In test mode the switch's `getState` (`id: agentServerToggle`) has `running`, `port`, `url`, `connectCommand`, `keyDays`, `keyExpiresMs`, `portNote` and `agentAi` (the second switch; its own id is `agentAiToggle`), and
 the scenario step `mcp` ([ui-verify](../../Tools/ui-verify/README.md)) runs a real MCP client
-(`Tools/ui-verify/mcp_client.py`) against it: `Tools/ui-verify/scenarios/agent-server-builds-a-patch.yaml`.
+(`Tools/ui-verify/mcp_client.py`) against it: `Tools/ui-verify/scenarios/agent-server-builds-a-patch.yaml`, and
+`agent-asks-ai.yaml` for an ask applied and undone.

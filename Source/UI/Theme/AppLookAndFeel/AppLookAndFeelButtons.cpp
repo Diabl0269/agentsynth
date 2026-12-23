@@ -4,6 +4,7 @@
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
@@ -39,6 +40,19 @@ juce::Rectangle<float> steppedInFill(const juce::Button& button, juce::Rectangle
         .withTrimmedRight(juce::jmax(0.0f, right - ((float)button.getWidth() - bounds.getRight())))
         .withTrimmedTop(juce::jmax(0.0f, top - bounds.getY()))
         .withTrimmedBottom(juce::jmax(0.0f, bottom - ((float)button.getHeight() - bounds.getBottom())));
+}
+} // namespace
+
+namespace {
+// The ringed state (ButtonStateEase::kRingProperty): a 2 px edge in the lit colour over the border, the middle left
+// empty, so "held by something else" reads apart from both lit and a disabled control. A lit fill eases in over it.
+void paintStateRing(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour ink, float radius) {
+    if (ink.getAlpha() == 0)
+        return;
+    constexpr float kRingWidth = 2.0f;
+    g.setColour(ink);
+    g.drawRoundedRectangle(bounds.reduced(kRingWidth * 0.5f - 0.5f), juce::jmax(0.0f, radius - kRingWidth * 0.5f),
+                           kRingWidth);
 }
 } // namespace
 
@@ -88,6 +102,7 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
                             : c.border;
     g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+    paintStateRing(g, bounds, onFill.withMultipliedAlpha(dim * amounts.ring), m.pillRadius);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);
 }
 
@@ -101,19 +116,30 @@ juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton& button, int butto
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool /*shouldDrawButtonAsHighlighted*/,
                                     bool /*shouldDrawButtonAsDown*/) {
     g.setFont(getTextButtonFont(button, button.getHeight()));
-    const auto textOff = button.findColour(juce::TextButton::textColourOffId);
-    const auto textOn = button.findColour(juce::TextButton::textColourOnId);
-    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
-    g.setColour(ButtonStateEase::mix(textOff, textOn, ButtonStateEase::current(button).on).withMultipliedAlpha(alpha));
-
+    g.setColour(textButtonInk(button));
     g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
 }
 
+juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
+    const auto textOff = button.findColour(juce::TextButton::textColourOffId);
+    const auto textOn = button.findColour(juce::TextButton::textColourOnId);
+    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
+    // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
+    const auto amounts = ButtonStateEase::current(button);
+    const auto restInk =
+        ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
+    return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);
+}
+
 juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
+    return textButtonLabelArea(button, button.getWidth());
+}
+
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button, int width) {
     // A negative inset gives back some of the 4 px each side (a segment too narrow to spare them).
     const int left = 4 + static_cast<int>(button.getProperties()[kTextInsetLeftProperty]);
     const int right = 4 + static_cast<int>(button.getProperties()[kTextInsetRightProperty]);
-    return {left, 0, juce::jmax(0, button.getWidth() - left - right), button.getHeight()};
+    return {left, 0, juce::jmax(0, width - left - right), button.getHeight()};
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,
@@ -322,6 +348,7 @@ void paintIconButtonBackground(juce::Graphics& g, const synth::ui::IconButton& b
             g.setColour(wash);
             g.fillRoundedRectangle(bounds, radius);
         }
+        button.paintUnderBorder(g, bounds, radius);
         g.setColour(
             ButtonStateEase::blend(amounts, [&](bool on, bool, bool) { return framedBorder(theme, button, on); }));
         g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
@@ -381,7 +408,8 @@ void AppLookAndFeel::drawIconButton(juce::Graphics& g, synth::ui::IconButton& bu
 
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                       bool /*shouldDrawButtonAsDown*/) {
-    paintToggleButton(g, button, shouldDrawButtonAsHighlighted, button.hasKeyboardFocus(false));
+    paintToggleButton(g, button, shouldDrawButtonAsHighlighted,
+                      button.hasKeyboardFocus(false) && synth::ui::focusMarksShown());
 }
 
 void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& button,

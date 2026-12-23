@@ -1,7 +1,9 @@
 // MainComponentFocusRegions.cpp -- the focus-region registry's contents and Tab-cycle order. The order follows the
 // layout: toolbar, library, the view in the main area, the dock's tab strip, the views in the dock, then the AI
-// panel and the Mod Matrix. Rebuilt on every detach, redock and main-view change.
+// panel, the Undo History and the Mod Matrix. Rebuilt on every detach, redock and main-view change.
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Library/LibrarySidebarViews.h"
@@ -98,6 +100,14 @@ void MainComponent::rebuildFocusRegions() {
                                  if (!isAiPanelVisible && toggleAiPanelButton.onClick)
                                      toggleAiPanelButton.onClick();
                              }});
+    // Left of the AI panel on screen, after it in the cycle so the AI panel keeps its place. Opens through its own
+    // show command (Opt+Cmd+Z), as the AI panel does.
+    if (auto* history = MainComponentUndoHistory::panelOf(*this))
+        focusRegions_.addRegion({"undoHistory", history, [history] { return history->wantsOpen(); },
+                                 [this, history] {
+                                     if (!history->wantsOpen())
+                                         MainComponentUndoHistory::toggle(*this);
+                                 }});
     // No `open` callback: no direct-focus shortcut targets the Mod Matrix, and Tab-cycling never opens a region. Open
     // only while it is on screen: the panel stays toggled on when the canvas it slides over is hidden, and focus
     // cannot land on a panel that is not showing.

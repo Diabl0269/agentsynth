@@ -16,6 +16,7 @@ constexpr const char* kLoopEnabled = "loopEnabled";
 constexpr const char* kSongKey = "songKey";
 constexpr const char* kChanges = "tempoChanges";
 constexpr const char* kBar = "bar";
+constexpr const char* kRamp = "ramp";
 
 bool readNumber(const juce::DynamicObject& obj, const char* key, double& out) {
     const auto v = obj.getProperty(key);
@@ -47,6 +48,8 @@ juce::var changesToVar(const TempoChangeList& changes) {
             item->setProperty(kTimeSigNum, change.numerator);
             item->setProperty(kTimeSigDen, change.denominator);
         }
+        if (change.ramp)
+            item->setProperty(kRamp, true);
         out.add(juce::var(item));
     }
     return out;
@@ -69,6 +72,12 @@ TempoChangeList changesFromVar(const juce::var& v) {
         if ((obj->hasProperty(kTimeSigNum) || obj->hasProperty(kTimeSigDen)) &&
             (!readInt(*obj, kTimeSigNum, change.numerator) || !readInt(*obj, kTimeSigDen, change.denominator)))
             return {};
+        if (obj->hasProperty(kRamp)) {
+            const auto ramp = obj->getProperty(kRamp);
+            if (!ramp.isBool())
+                return {};
+            change.ramp = static_cast<bool>(ramp);
+        }
         out.items[(std::size_t)out.count++] = change;
     }
     return isValidTempoChangeList(out) ? out : TempoChangeList{};
@@ -91,6 +100,8 @@ bool isValidTempoChangeList(const TempoChangeList& changes) noexcept {
         if (meter && (c.numerator < 1 || c.numerator > 64 || !isNoteValueDenominator(c.denominator)))
             return false;
         if (!tempo && !meter)
+            return false;
+        if (c.ramp && !tempo)
             return false;
     }
     return true;
