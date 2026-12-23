@@ -1,9 +1,17 @@
 // "Make a sound" end to end through MainComponent (docs/timeline/take-comping.md#make-a-sound): the flatten of a comp
 // to one file (and that it sounds like the comp it came from), the panel's keyboard path, Create as ONE undo step, a
-// saved project that comes back with the file and the Sampler's mode, the shortcut and the clip menu's entry.
+// saved project that comes back with the file and the Sampler's mode, the shortcut and the clip menu's entry. Then New
+// audio clip and Cut into slices: the new track sounds like what it was made from, is one undo step and comes back with
+// the project.
+#include "MainComponent/MakeASoundSlices.h"
 #include "MakeASoundTestFixture.h"
 
 using namespace make_a_sound_test;
+using synth::makeasound::kBlendFrames;
+using synth::makeasound::kFirstSliceKey;
+using synth::makeasound::kMaxSlices;
+using synth::makeasound::planSlices;
+using synth::makeasound::Slice;
 
 TEST_F(MakeASoundTest, FlatteningACompRendersOneFileThatNullsAgainstTheCompAndChangesNothingElse) {
     const auto track = addTrackWithTakes();
@@ -351,6 +359,7 @@ TEST_F(MakeASoundTest, WritesTheGrainsAndLoopedRendersOfARealCompWhenAsked) {
     ASSERT_TRUE(flatten(source, span->startBeat, span->endBeat, file))
         << MainComponentRenderToAudio::flattenProblem(*mc, source);
 
+    writeCompAndItsCopies(*span, file, outDir);
     const std::vector<int> notes{60, 64, 67}; // C3, E3, G3
     for (const auto kind : {Kind::Grains, Kind::Looped}) {
         const auto audio = synth::makeasound::renderNotes(file.wavFile, kind, notes, kRate, 1.5, 1.0);
@@ -369,4 +378,324 @@ TEST_F(MakeASoundTest, WritesTheGrainsAndLoopedRendersOfARealCompWhenAsked) {
     }
     if (saveAs != nullptr)
         EXPECT_TRUE(mc->saveProjectForTest(juce::File(saveAs)));
+}
+
+namespace {
+
+int trackIndex(const synth::TimelineDoc& doc, const juce::String& name) {
+    const auto& tracks = doc.getTracks();
+    for (int i = 0; i < (int)tracks.size(); ++i)
+        if (tracks[(size_t)i].name == name)
+            return i;
+    return -1;
+}
+
+} // namespace
+
+TEST_F(MakeASoundTest, ANewAudioClipNullsAgainstTheCompAndIsOneUndoStepUnderTheSource) {
+    const auto track = addTrackWithTakes();
+    auto& doc = mc->getTimelineDoc();
+    synth::maincomponent::AudioTake file;
+    ASSERT_TRUE(flatten(track, 0.0, 8.0, file));
+    const auto flat = readTakeWav(file.wavFile);
+    const auto comp = bounce("comp", flat.sampleRate);
+    ASSERT_GT(comp.audio.getMagnitude(0, 0, (int)comp.lengthInSamples), 0.05f);
+    const auto tracks = doc.getTracks().size();
+    const auto nodes = mc->getAudioEngine().getGraph().getNumNodes();
+    const auto sourceName = doc.getTrack(track)->name;
+    mc->getUndoManager().clearUndoHistory();
+
+    ASSERT_TRUE(MainComponentMakeASound::buildClipTrack(*mc, {track, 0.0, 8.0}, file));
+    ASSERT_EQ(doc.getTracks().size(), tracks + 1);
+    const int made = trackIndex(doc, sourceName + " audio");
+    ASSERT_EQ(made, 1) << "right under its source";
+    const auto& added = doc.getTracks()[(size_t)made];
+    EXPECT_EQ(added.kind, synth::TrackKind::Audio);
+    ASSERT_EQ(added.clips.size(), 1u);
+    EXPECT_EQ(added.clips[0].assetRef, file.assetRef);
+    EXPECT_DOUBLE_EQ(added.clips[0].startBeat, 0.0);
+    EXPECT_DOUBLE_EQ(added.clips[0].lengthBeats, 8.0);
+    EXPECT_EQ(samplerCount(*mc), 0);
+
+    doc.setTrackMuted(track, true);
+    const auto played = bounce("new-clip", flat.sampleRate);
+    const double residual = peakDifferenceDb(comp, played);
+    std::printf("[ NULL TEST ] new audio clip against the comp, residual %.2f dBFS\n", residual);
+    EXPECT_LT(residual, -60.0);
+    doc.setTrackMuted(track, false);
+
+    mc->getUndoManager().undo();
+    EXPECT_EQ(doc.getTracks().size(), tracks);
+    EXPECT_EQ(mc->getAudioEngine().getGraph().getNumNodes(), nodes) << "the channel goes with the track";
+    EXPECT_FALSE(mc->getUndoManager().canUndo()) << "the whole Create was ONE undo step";
+    mc->getUndoManager().redo();
+    ASSERT_EQ(doc.getTracks().size(), tracks + 1);
+    EXPECT_TRUE(file.wavFile.existsAsFile());
+}
+
+TEST_F(MakeASoundTest, ANewAudioClipStartsWhereTheSoundStartedAndComesBackWithTheProject) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundle));
+    mc->simulateAddAudioTrackClick();
+    auto& doc = mc->getTimelineDoc();
+    const auto track = doc.getTracks().back().id;
+    addPlainClip(doc, track, bundle, 2.0, 4.0);
+    const auto sourceName = doc.getTrack(track)->name;
+    const auto span = MainComponentMakeASound::spanOfTrack(*mc, track);
+    ASSERT_TRUE(span.has_value());
+    synth::maincomponent::AudioTake file;
+    ASSERT_TRUE(flatten(track, span->startBeat, span->endBeat, file));
+    const auto flat = readTakeWav(file.wavFile);
+    const auto before = bounce("source", flat.sampleRate);
+    ASSERT_GT(before.audio.getMagnitude(0, 0, (int)before.lengthInSamples), 0.05f);
+
+    ASSERT_TRUE(MainComponentMakeASound::buildClipTrack(*mc, *span, file));
+    doc.setTrackMuted(track, true);
+    ASSERT_TRUE(mc->saveProjectForTest(bundle));
+    EXPECT_TRUE(file.wavFile.isAChildOf(bundle) && file.wavFile.existsAsFile());
+
+    mc->newPatchForTest();
+    ASSERT_TRUE(mc->openProjectForTest(bundle));
+    const int made = trackIndex(doc, sourceName + " audio");
+    ASSERT_GE(made, 0);
+    ASSERT_EQ(doc.getTracks()[(size_t)made].clips.size(), 1u);
+    EXPECT_DOUBLE_EQ(doc.getTracks()[(size_t)made].clips[0].startBeat, 2.0);
+    EXPECT_EQ(doc.getTracks()[(size_t)made].clips[0].assetRef, file.assetRef);
+    const auto reloaded = bounce("reloaded", flat.sampleRate);
+    EXPECT_LT(peakDifferenceDb(before, reloaded), -60.0) << "the saved clip plays as the source did";
+}
+
+TEST_F(MakeASoundTest, ThePanelsNewAudioClipTileListensAndCreatesFromTheKeyboardAndKeepsItsFile) {
+    KeptPanel kept;
+    const auto track = addTrackWithTakes();
+    ASSERT_TRUE(MainComponentMakeASound::open(*mc, {track, 0.0, 8.0}, {0, 0, 10, 10}, nullptr));
+    auto* panel = dynamic_cast<synth::ui::MakeASoundPanel*>(kept.content.get());
+    ASSERT_NE(panel, nullptr);
+    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+    while (!panel->isReady() && juce::Time::getMillisecondCounter() < deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+    auto* tile = panel->tile(Kind::NewClip);
+    ASSERT_NE(tile, nullptr);
+    const auto flat = MainComponentMakeASound::flattenedFileForTest(*mc);
+
+    EXPECT_TRUE(dispatchKey(*tile, juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys(), ' ')));
+    EXPECT_EQ(MainComponentMakeASound::listenCountForTest(*mc), 1);
+    const auto tracks = mc->getTimelineDoc().getTracks().size();
+    EXPECT_TRUE(dispatchKey(*tile, juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys(), 0)));
+    EXPECT_EQ(mc->getTimelineDoc().getTracks().size(), tracks + 1);
+    kept.content.reset();
+    mc.reset();
+    EXPECT_TRUE(flat.existsAsFile()) << "the clip plays this file, so it stays";
+}
+
+namespace {
+
+// Decaying bursts of noise-like tone, one starting at each of `seconds`.
+float burstsAt(const std::vector<double>& seconds, int frame) {
+    float value = 0.0f;
+    const double t = frame / kRate;
+    for (size_t i = 0; i < seconds.size(); ++i) {
+        const double since = t - seconds[i];
+        if (since >= 0.0 && since < 0.2)
+            value += 0.5f * (float)(std::exp(-since * 25.0) *
+                                    std::sin(2.0 * juce::MathConstants<double>::pi * (300.0 + 90.0 * i) * since + 1.2));
+    }
+    return value;
+}
+
+juce::AudioBuffer<float> bursts(const std::vector<double>& seconds, double length) {
+    juce::AudioBuffer<float> audio(2, (int)(length * kRate));
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            audio.setSample(ch, i, burstsAt(seconds, i));
+    return audio;
+}
+
+const synth::Track* madeSliceTrack(const synth::TimelineDoc& doc) {
+    for (const auto& track : doc.getTracks())
+        if (track.name.endsWith(" slices"))
+            return &track;
+    return nullptr;
+}
+
+// An audio track with one clip holding bursts at `seconds` (a clip of `beats` beats at 120 bpm).
+synth::TrackId addBurstTrack(MainComponent& mc, const juce::File& bundle, const std::vector<double>& seconds,
+                             double beats) {
+    EXPECT_TRUE(mc.saveProjectForTest(bundle));
+    mc.simulateAddAudioTrackClick();
+    auto& doc = mc.getTimelineDoc();
+    const auto track = doc.getTracks().back().id;
+    EXPECT_TRUE(sampler_test::writeWav(bundle.getChildFile("Audio/bursts.wav"), (int)(beats * 0.5 * kRate), 2, kRate,
+                                       [&seconds](int, int frame) { return burstsAt(seconds, frame); }));
+    doc.setClipAsset(doc.addClip(track, 0.0, beats, "bursts"), "Audio/bursts.wav", 0.0);
+    return track;
+}
+
+} // namespace
+
+TEST(MakeASoundSlicePlan, CutsAtTheHitsInOrderAndAtACompsEdgesInstead) {
+    const auto audio = bursts({0.0, 0.5, 1.0, 1.5}, 2.0);
+    const auto hits = planSlices(audio, kRate, {}, {});
+    ASSERT_EQ(hits.size(), 4u);
+    const double expected[] = {0.0, 0.5, 1.0, 1.5};
+    for (size_t i = 0; i < hits.size(); ++i) {
+        EXPECT_NEAR((double)hits[i].start / kRate, expected[i], 0.006) << i;
+        EXPECT_EQ(hits[i].end, i + 1 < hits.size() ? hits[i + 1].start : audio.getNumSamples()) << i;
+    }
+    const std::vector<std::int64_t> edges{(std::int64_t)(0.75 * kRate)};
+    const auto comped = planSlices(audio, kRate, edges, {});
+    ASSERT_EQ(comped.size(), 2u);
+    EXPECT_EQ(comped[1].start, edges[0]);
+}
+
+TEST(MakeASoundSlicePlan, ASteadySoundIsCutOnTheFallbackAndSilenceIsLeftOutButCutBackInto) {
+    juce::AudioBuffer<float> steady(2, (int)(2.0 * kRate));
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < steady.getNumSamples(); ++i)
+            steady.setSample(ch, i, 0.3f);
+    const std::vector<std::int64_t> beats{(std::int64_t)(0.5 * kRate), (std::int64_t)kRate};
+    ASSERT_EQ(planSlices(steady, kRate, {}, beats).size(), 3u);
+
+    // Sound, 1.4 s of silence, sound: no hit detector needed to cut where it comes back.
+    juce::AudioBuffer<float> gap(2, (int)(3.0 * kRate));
+    gap.clear();
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < gap.getNumSamples(); ++i)
+            if (i < (int)(0.6 * kRate) || i >= (int)(2.0 * kRate))
+                gap.setSample(ch, i, 0.3f);
+    const auto slices = planSlices(gap, kRate, {(std::int64_t)(1.0 * kRate)}, {});
+    ASSERT_EQ(slices.size(), 2u) << "the all-silent piece is left out";
+    EXPECT_EQ(slices[1].start, (std::int64_t)(2.0 * kRate) - kBlendFrames);
+
+    juce::AudioBuffer<float> silent(2, 1000);
+    silent.clear();
+    EXPECT_TRUE(planSlices(silent, kRate, {}, {}).empty());
+}
+
+TEST(MakeASoundSlicePlan, NeverMakesMoreSlicesThanThereAreKeys) {
+    juce::AudioBuffer<float> steady(2, (int)(10.0 * kRate));
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 0; i < steady.getNumSamples(); ++i)
+            steady.setSample(ch, i, 0.3f);
+    std::vector<std::int64_t> cuts;
+    for (int i = 1; i < 200; ++i)
+        cuts.push_back(i * (std::int64_t)(0.05 * kRate));
+    const auto slices = planSlices(steady, kRate, cuts, {});
+    ASSERT_EQ((int)slices.size(), kMaxSlices);
+    EXPECT_EQ(slices.front().start, 0);
+    EXPECT_EQ(slices.back().end, steady.getNumSamples());
+    for (size_t i = 1; i < slices.size(); ++i)
+        ASSERT_EQ(slices[i].start, slices[i - 1].end) << "joined, never dropped";
+}
+
+TEST_F(MakeASoundTest, SlicesGoOnAKeyEachAndTheirClipNullsAgainstTheSoundInOneUndoStep) {
+    // A gap longer than a second in the middle: the Sampler must not give up on the voice that spans it.
+    const auto track = addBurstTrack(*mc, bundle, {0.0, 0.5, 1.25, 2.75, 3.5}, 8.0);
+    auto& doc = mc->getTimelineDoc();
+    synth::maincomponent::AudioTake file;
+    ASSERT_TRUE(flatten(track, 0.0, 8.0, file));
+    const auto flat = readTakeWav(file.wavFile);
+    const auto source = bounce("source", flat.sampleRate);
+    ASSERT_GT(source.audio.getMagnitude(0, 0, (int)source.lengthInSamples), 0.05f);
+    const auto tracks = doc.getTracks().size();
+    const auto nodes = mc->getAudioEngine().getGraph().getNumNodes();
+    mc->getUndoManager().clearUndoHistory();
+
+    const auto span = MainComponentMakeASound::spanOfTrack(*mc, track);
+    ASSERT_TRUE(span.has_value());
+    ASSERT_TRUE(MainComponentMakeASound::buildSlicesTrack(*mc, *span, file.wavFile));
+    const auto* made = madeSliceTrack(doc);
+    ASSERT_NE(made, nullptr);
+    EXPECT_EQ(made->kind, synth::TrackKind::Midi);
+    EXPECT_EQ(doc.getTracks()[1].id, made->id) << "right under its source";
+    ASSERT_EQ(made->clips.size(), 1u);
+    const auto notes = made->clips[0].notes;
+    ASSERT_GE(notes.size(), 5u);
+    for (size_t i = 0; i < notes.size(); ++i) {
+        EXPECT_EQ(notes[i].pitch, kFirstSliceKey + (int)i) << "a key each, in order";
+        EXPECT_EQ(notes[i].velocity, 127);
+        if (i > 0)
+            EXPECT_GT(notes[i].startBeat, notes[i - 1].startBeat);
+    }
+    ASSERT_EQ(samplerCount(*mc), 1);
+    auto& sampler = *samplerOnTrack(*mc);
+    EXPECT_EQ(playModeOf(sampler), SamplerModule::kModeInstrument);
+    ASSERT_EQ(sampler.getInstrumentRegions().size(), notes.size());
+    for (const auto& region : sampler.getInstrumentRegions()) {
+        EXPECT_EQ(region.loKey, region.hiKey);
+        EXPECT_TRUE(juce::File(region.samplePath).isAChildOf(bundle));
+    }
+
+    doc.setTrackMuted(track, true);
+    const auto replay = bounce("replay", flat.sampleRate);
+    // The first blend is the one part with nothing to add the attack to. It starts where the sound does, which is after
+    // the mix's own latency.
+    int first = 0;
+    while (first < (int)source.lengthInSamples && std::abs(source.audio.getSample(0, first)) < 1.0e-4f)
+        ++first;
+    ASSERT_LT(first, 512);
+    float worst = 0.0f;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = first + kBlendFrames; i < (int)source.lengthInSamples; ++i)
+            worst = std::max(worst, std::abs(source.audio.getSample(ch, i) - replay.audio.getSample(ch, i)));
+    const double residual = worst > 0.0f ? 20.0 * std::log10((double)worst) : -200.0;
+    std::printf("[ NULL TEST ] slices replay (%d slices) against the sound, residual %.2f dBFS\n", (int)notes.size(),
+                residual);
+    EXPECT_LT(residual, -60.0);
+    doc.setTrackMuted(track, false);
+
+    mc->getUndoManager().undo();
+    EXPECT_EQ(doc.getTracks().size(), tracks) << "one undo removes the track and its clip";
+    EXPECT_EQ(mc->getAudioEngine().getGraph().getNumNodes(), nodes);
+    EXPECT_EQ(samplerCount(*mc), 0);
+    EXPECT_FALSE(mc->getUndoManager().canUndo()) << "the whole Create was ONE undo step";
+    mc->getUndoManager().redo();
+    ASSERT_EQ(samplerCount(*mc), 1);
+    EXPECT_EQ(samplerOnTrack(*mc)->getInstrumentRegions().size(), notes.size());
+
+    ASSERT_TRUE(mc->saveProjectForTest(bundle));
+    mc->newPatchForTest();
+    ASSERT_TRUE(mc->openProjectForTest(bundle));
+    ASSERT_EQ(samplerCount(*mc), 1);
+    EXPECT_EQ(samplerOnTrack(*mc)->getInstrumentRegions().size(), notes.size());
+    ASSERT_NE(madeSliceTrack(doc), nullptr);
+    EXPECT_EQ(madeSliceTrack(doc)->clips[0].notes.size(), notes.size());
+    doc.setTrackMuted(track, true);
+    const auto reloaded = bounce("reloaded", flat.sampleRate);
+    EXPECT_LT(peakDifferenceDb(replay, reloaded), -60.0) << "the reopened project plays the same slices";
+}
+
+TEST_F(MakeASoundTest, ACompIsCutAtItsSegmentEdges) {
+    const auto track = addTrackWithTakes(); // take 2 swiped in over beats 2-4
+    synth::maincomponent::AudioTake file;
+    ASSERT_TRUE(flatten(track, 0.0, 8.0, file));
+    const auto span = MainComponentMakeASound::spanOfTrack(*mc, track);
+    ASSERT_TRUE(span.has_value());
+    ASSERT_TRUE(MainComponentMakeASound::buildSlicesTrack(*mc, *span, file.wavFile));
+    const auto* made = madeSliceTrack(mc->getTimelineDoc());
+    ASSERT_NE(made, nullptr);
+    const auto& notes = made->clips[0].notes;
+    ASSERT_EQ(notes.size(), 3u);
+    EXPECT_NEAR(notes[1].startBeat, 2.0, 1.0e-3);
+    EXPECT_NEAR(notes[2].startBeat, 4.0, 1.0e-3);
+}
+
+TEST_F(MakeASoundTest, ThePanelsSlicesTileListensAndCreatesFromTheKeyboardAndLeavesOnlyTheSlices) {
+    KeptPanel kept;
+    const auto track = addBurstTrack(*mc, bundle, {0.0, 0.5, 1.0}, 4.0);
+    ASSERT_TRUE(MainComponentMakeASound::open(*mc, {track, 0.0, 4.0}, {0, 0, 10, 10}, nullptr));
+    auto* panel = dynamic_cast<synth::ui::MakeASoundPanel*>(kept.content.get());
+    ASSERT_NE(panel, nullptr);
+    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+    while (!panel->isReady() && juce::Time::getMillisecondCounter() < deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+    auto* tile = panel->tile(Kind::Slices);
+    ASSERT_NE(tile, nullptr);
+    const auto flat = MainComponentMakeASound::flattenedFileForTest(*mc);
+    EXPECT_TRUE(dispatchKey(*tile, juce::KeyPress(juce::KeyPress::spaceKey, juce::ModifierKeys(), ' ')));
+    EXPECT_EQ(MainComponentMakeASound::listenCountForTest(*mc), 1);
+    EXPECT_TRUE(dispatchKey(*tile, juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys(), 0)));
+    EXPECT_EQ(samplerCount(*mc), 1);
+    kept.content.reset();
+    mc.reset();
+    EXPECT_FALSE(flat.existsAsFile()) << "nothing plays the flattened file, only its slices";
 }

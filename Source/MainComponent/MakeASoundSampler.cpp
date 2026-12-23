@@ -48,6 +48,8 @@ juce::String title(Kind kind) {
         return "Play as grains";
     case Kind::Looped:
         return "Looped instrument";
+    case Kind::Slices:
+        return "Cut into slices";
     case Kind::NewClip:
         return "New audio clip";
     }
@@ -60,6 +62,8 @@ juce::String trackNameSuffix(Kind kind) {
         return "grains";
     case Kind::Looped:
         return "loop";
+    case Kind::Slices:
+        return "slices";
     case Kind::NewClip:
         return "audio";
     }

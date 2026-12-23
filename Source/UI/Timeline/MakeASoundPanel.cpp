@@ -14,7 +14,7 @@ constexpr int kButtonHeight = 26;
 
 using Kind = synth::makeasound::Kind;
 
-constexpr Kind kTileOrder[] = {Kind::Grains, Kind::Looped, Kind::NewClip};
+constexpr Kind kTileOrder[] = {Kind::Grains, Kind::Looped, Kind::Slices, Kind::NewClip};
 
 juce::String blurbFor(Kind kind) {
     switch (kind) {
@@ -22,6 +22,8 @@ juce::String blurbFor(Kind kind) {
         return "A cloud of tiny grains drifts through your clip. Hold a key.";
     case Kind::Looped:
         return "Your clip loops on every key, so you can play it as notes.";
+    case Kind::Slices:
+        return "One piece per key, and a clip that plays them back.";
     case Kind::NewClip:
         return "The sound as one clip on a new audio track.";
     }
@@ -34,6 +36,8 @@ juce::String tileId(Kind kind) {
         return "makeASoundGrains";
     case Kind::Looped:
         return "makeASoundLooped";
+    case Kind::Slices:
+        return "makeASoundSlices";
     case Kind::NewClip:
         return "makeASoundNewClip";
     }
@@ -52,7 +56,9 @@ MakeASoundTile::MakeASoundTile(synth::makeasound::Kind kind, const juce::String&
     create_.setComponentID(getComponentID() + "Create");
     listen_.setTitle("Listen to " + title_);
     create_.setTitle("Create " + title_);
-    setButtonTooltip(listen_, kind == Kind::NewClip ? "Hear the clip first" : "Hear it for a few notes first");
+    setButtonTooltip(listen_, kind == Kind::NewClip  ? "Hear the clip first"
+                              : kind == Kind::Slices ? "Hear the slices in order"
+                                                     : "Hear it for a few notes first");
     setButtonTooltip(create_, "Make a track with it");
     for (auto* button : {&listen_, &create_}) {
         button->setWantsKeyboardFocus(true);

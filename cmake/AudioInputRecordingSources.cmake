@@ -18,6 +18,8 @@ target_sources(AppUI PRIVATE
     Source/MainComponent/MainComponentRenderToAudio.cpp
     Source/MainComponent/MainComponentRenderToAudio.h
     Source/MainComponent/MainComponentMakeASound.h
+    Source/MainComponent/MakeASoundSlices.cpp
+    Source/MainComponent/MakeASoundSlices.h
     Source/MainComponent/MakeASoundSampler.cpp
     Source/MainComponent/MakeASoundSampler.h
     Source/UI/Timeline/MakeASoundPanel.cpp

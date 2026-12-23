@@ -189,6 +189,38 @@ protected:
         return wav;
     }
 
+    // comp.wav (the source alone), then new-audio-clip.wav and slices-replay.wav: what each Create plays in its place.
+    void writeCompAndItsCopies(const MainComponentMakeASound::Span& span, const synth::maincomponent::AudioTake& file,
+                               const juce::File& outDir) {
+        auto& doc = mc->getTimelineDoc();
+        std::vector<std::pair<synth::TrackId, bool>> mutes;
+        for (const auto& track : doc.getTracks())
+            mutes.push_back({track.id, track.muted});
+        for (const auto& mute : mutes)
+            doc.setTrackMuted(mute.first, mute.first != span.track);
+        const auto write = [&](const juce::String& name) {
+            synth::BounceOptions options;
+            options.startBeat = span.startBeat;
+            options.endBeat = span.endBeat;
+            options.tailSeconds = 0.0;
+            options.sampleRate = kRate;
+            options.bitDepth = 24;
+            const auto result = synth::BounceExporter::bounce(mc->getAudioEngine(), outDir.getChildFile(name), options);
+            EXPECT_TRUE(result.ok) << result.message;
+        };
+        write("comp.wav");
+        ASSERT_TRUE(MainComponentMakeASound::buildClipTrack(*mc, span, file));
+        doc.setTrackMuted(span.track, true);
+        write("new-audio-clip.wav");
+        mc->getUndoManager().undo();
+        ASSERT_TRUE(MainComponentMakeASound::buildSlicesTrack(*mc, span, file.wavFile));
+        doc.setTrackMuted(span.track, true);
+        write("slices-replay.wav");
+        mc->getUndoManager().undo();
+        for (const auto& mute : mutes)
+            doc.setTrackMuted(mute.first, mute.second);
+    }
+
     static double peakDifferenceDb(const synth::test::TakeWav& a, const synth::test::TakeWav& b) {
         float diff = 0.0f;
         const auto n = (int)std::min(a.lengthInSamples, b.lengthInSamples);

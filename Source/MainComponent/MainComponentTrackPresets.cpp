@@ -45,12 +45,11 @@ juce::Point<int> presetDropPosition(juce::AudioProcessorGraph& graph) {
 // the same "one-line string not worth a header dependency" reason every other cross-file settings key in this
 // codebase is (see MainComponentFileIO.cpp's own kAutosaveEnabledKey). The two writers/readers MUST agree on the
 // string values (see docs/mixer/track-presets.md#saving-and-setting-a-default).
-constexpr const char* kMixerDefaultTrackPresetAudioKey = "mixerDefaultTrackPresetAudio";
-constexpr const char* kMixerDefaultTrackPresetInstrumentKey = "mixerDefaultTrackPresetInstrument";
+constexpr const char* kRememberedAudioPresetKey = "mixerDefaultTrackPresetAudio";
+constexpr const char* kRememberedInstrumentPresetKey = "mixerDefaultTrackPresetInstrument";
 
 const char* mixerDefaultTrackPresetKey(synth::TrackPresetKind kind) {
-    return kind == synth::TrackPresetKind::Instrument ? kMixerDefaultTrackPresetInstrumentKey
-                                                      : kMixerDefaultTrackPresetAudioKey;
+    return kind == synth::TrackPresetKind::Instrument ? kRememberedInstrumentPresetKey : kRememberedAudioPresetKey;
 }
 
 } // namespace

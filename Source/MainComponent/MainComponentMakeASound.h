@@ -45,13 +45,16 @@ struct MainComponentMakeASound {
                      juce::Component* returnFocus = nullptr);
     static void close(MainComponent& mc);
 
-    /** Hears `kind` through the Sounds preview: an instrument on three notes, a clip as it is. */
+    /** Hears `kind` through the Sounds preview: an instrument on three notes, slices in order, a clip as it is. */
     static void listen(MainComponent& mc, synth::makeasound::Kind kind);
     /** Builds the track under the source from the flattened file as ONE undo step and closes the panel; false when it
      *  could not. */
     static bool create(MainComponent& mc, synth::makeasound::Kind kind);
     /** The step itself: a Sampler track holding `wav` as `kind`, right under `span`'s track. */
     static bool buildTrack(MainComponent& mc, const Span& span, const juce::File& wav, synth::makeasound::Kind kind);
+    /** Cut into slices' step: a Sampler track under `span`'s with a slice of `wav` per key and a clip replaying them.
+     */
+    static bool buildSlicesTrack(MainComponent& mc, const Span& span, const juce::File& wav);
     /** New audio clip's step: an audio track under `span`'s with `file` as one clip at the span's start. */
     static bool buildClipTrack(MainComponent& mc, const Span& span, const synth::maincomponent::AudioTake& file);
 

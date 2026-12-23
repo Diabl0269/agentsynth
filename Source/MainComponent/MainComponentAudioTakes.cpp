@@ -10,6 +10,7 @@
 #include "MainComponentRenderToAudio.h"
 #include "MainComponentRenderToAudioPlan.h"
 #include "MainComponentTypes.h"
+#include "MakeASoundSlices.h"
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/SamplerModule.h"
@@ -581,6 +582,90 @@ int MainComponentMakeASound::listenCountForTest(MainComponent& mc) {
     return state.session != nullptr ? state.session->listenCount : 0;
 }
 
+namespace {
+
+// The beats' frames in a file flattened from `span`: what a slice cut falls back to.
+std::vector<std::int64_t> beatFrames(const synth::TempoMapData& tempo, const Span& span, double rate) {
+    std::vector<std::int64_t> frames;
+    const double from = tempo.secondsFromBeat(span.startBeat);
+    for (double beat = std::floor(span.startBeat) + 1.0; beat < span.endBeat; beat += 1.0)
+        frames.push_back((std::int64_t)std::llround((tempo.secondsFromBeat(beat) - from) * rate));
+    return frames;
+}
+
+// A comp's segment edges as frames, when the span is a comp made of several: none otherwise.
+std::vector<std::int64_t> compEdgeFrames(const synth::Track& track, const synth::TempoMapData& tempo, const Span& span,
+                                         double rate) {
+    std::vector<std::int64_t> frames;
+    if (span.source != Span::Source::Comp)
+        return frames;
+    const double from = tempo.secondsFromBeat(span.startBeat);
+    for (const auto& set : track.takeSets) {
+        if (set.soloTake >= 0 || set.comp.size() < 2)
+            continue;
+        for (const auto& segment : set.comp)
+            for (const double beat : {segment.startBeat, segment.endBeat})
+                if (beat > span.startBeat && beat < span.endBeat)
+                    frames.push_back((std::int64_t)std::llround((tempo.secondsFromBeat(beat) - from) * rate));
+    }
+    return frames;
+}
+
+struct Sliced {
+    juce::AudioBuffer<float> audio;
+    double rate = 0.0;
+    std::vector<synth::makeasound::Slice> slices;
+};
+
+// The flattened file and where it gets cut; no slices when it cannot be read or is silent.
+Sliced sliceFlattened(MainComponent& mc, const synth::TempoMapData& tempo, const Span& span, const juce::File& wav) {
+    Sliced out;
+    const auto* track = mc.getTimelineDoc().getTrack(span.track);
+    if (track != nullptr && synth::makeasound::readSound(wav, out.audio, out.rate))
+        out.slices = synth::makeasound::planSlices(out.audio, out.rate, compEdgeFrames(*track, tempo, span, out.rate),
+                                                   beatFrames(tempo, span, out.rate));
+    return out;
+}
+
+// One WAV per slice beside the project's takes; none (and nothing left behind) when one cannot be written.
+template <typename ChooseFiles>
+std::vector<synth::maincomponent::AudioTake> writeSliceFiles(const Sliced& sliced, ChooseFiles&& chooseFiles) {
+    std::vector<synth::maincomponent::AudioTake> written;
+    for (const auto& slice : sliced.slices) {
+        synth::maincomponent::AudioTake take;
+        if (!chooseFiles(take, written) ||
+            !synth::makeasound::writeSound(take.wavFile, synth::makeasound::sliceAudio(sliced.audio, slice),
+                                           sliced.rate)) {
+            for (const auto& file : written)
+                file.wavFile.deleteFile();
+            take.wavFile.deleteFile();
+            return {};
+        }
+        written.push_back(take);
+    }
+    return written;
+}
+
+// A clip over the span whose notes play the slices where they were cut from.
+void addSliceClip(synth::TimelineDoc& doc, synth::TrackId track, const Span& span, const Sliced& sliced,
+                  const synth::TempoMapData& tempo, const juce::String& name) {
+    const auto clip = doc.addClip(track, span.startBeat, span.endBeat - span.startBeat, name);
+    const double from = tempo.secondsFromBeat(span.startBeat);
+    const auto beatOf = [&](std::int64_t frame) {
+        return tempo.beatFromSeconds(from + (double)frame / sliced.rate) - span.startBeat;
+    };
+    for (size_t i = 0; i < sliced.slices.size(); ++i) {
+        synth::MidiNote note;
+        note.startBeat = std::max(0.0, beatOf(sliced.slices[i].start));
+        note.lengthBeats = beatOf(sliced.slices[i].end) - note.startBeat;
+        note.pitch = synth::makeasound::kFirstSliceKey + (int)i;
+        note.velocity = 127; // the slices' own level
+        doc.addNote(clip, note);
+    }
+}
+
+} // namespace
+
 void MainComponentMakeASound::listen(MainComponent& mc, Kind kind) {
     auto& state = stateOf(mc, mc.makeASound_);
     if (state.session == nullptr || !state.session->file.wavFile.existsAsFile())
@@ -592,8 +677,16 @@ void MainComponentMakeASound::listen(MainComponent& mc, Kind kind) {
         preview.play(state.session->file.wavFile, false);
         return;
     }
-    auto audio =
-        synth::makeasound::renderNotes(state.session->file.wavFile, kind, kListenNotes, preview.getSampleRate());
+    juce::AudioBuffer<float> audio;
+    if (kind == Kind::Slices) {
+        const auto sliced = sliceFlattened(mc, mc.audioEngine.getTransport().getTempoMap(), state.session->span,
+                                           state.session->file.wavFile);
+        if (!sliced.slices.empty())
+            audio = synth::makeasound::previewSlices(sliced.audio, sliced.slices, sliced.rate);
+    } else {
+        audio =
+            synth::makeasound::renderNotes(state.session->file.wavFile, kind, kListenNotes, preview.getSampleRate());
+    }
     if (audio.getNumSamples() > 0)
         preview.playRendered(std::move(audio));
 }
@@ -676,16 +769,64 @@ bool MainComponentMakeASound::buildClipTrack(MainComponent& mc, const Span& span
     return pushed && built;
 }
 
+// The Sampler track Create builds for an instrument, plus the clip that replays the slices. One recorded change.
+bool MainComponentMakeASound::buildSlicesTrack(MainComponent& mc, const Span& span, const juce::File& wav) {
+    const auto tempo = mc.audioEngine.getTransport().getTempoMap();
+    const auto sliced = sliceFlattened(mc, tempo, span, wav);
+    const auto* source = mc.timelineDoc.getTrack(span.track);
+    if (source == nullptr || sliced.slices.empty()) {
+        mc.statusBar.showMessage("There is nothing to slice in this sound");
+        return false;
+    }
+    const auto files = writeSliceFiles(
+        sliced, [&mc](auto& take, const auto& written) { return mc.chooseTakeFiles(take, written, "slice"); });
+    juce::StringArray paths;
+    for (const auto& file : files)
+        paths.add(file.wavFile.getFullPathName());
+    const auto discard = [&files, &mc] {
+        for (const auto& file : files)
+            file.wavFile.deleteFile();
+        mc.statusBar.showMessage("Could not make a sound from this clip");
+        return false;
+    };
+    auto sampler = std::unique_ptr<juce::AudioProcessor>(synth::AIStateMapper::createModule("Sampler").release());
+    auto* module = dynamic_cast<SamplerModule*>(sampler.get());
+    if (module == nullptr || !synth::makeasound::configureSliceSampler(*module, paths, sliced.rate))
+        return discard();
+    const auto name = nameForNewTrack(mc.timelineDoc, source->name, Kind::Slices);
+    auto staged = std::make_shared<std::unique_ptr<juce::AudioProcessor>>(std::move(sampler));
+    bool built = false;
+    const MainComponent::TrackGrowInScope growIn(mc);
+    const bool pushed = mc.undoManager.recordGraphTimelineAndMacroChange(
+        mc.audioEngine.getGraph(), mc.timelineDoc, mc.graphEditor.getMacros(), [&] {
+            built = mc.buildInstrumentTrackBody(staged, name, false, {}, {}).has_value();
+            if (!built)
+                return;
+            const auto newTrack = mc.timelineDoc.getTracks().back().id;
+            addSliceClip(mc.timelineDoc, newTrack, span, sliced, tempo, name);
+            const int below = indexOfTrack(mc.timelineDoc, span.track) + 1;
+            if (below > 0)
+                mc.timelineDoc.moveTrack(newTrack, below);
+        });
+    mc.reconcileTimelineAfterGraphChange();
+    if (!pushed || !built)
+        return discard();
+    mc.statusBar.showMessage("Made " + name);
+    return true;
+}
+
 bool MainComponentMakeASound::create(MainComponent& mc, Kind kind) {
     auto& state = stateOf(mc, mc.makeASound_);
     const auto session = state.session;
     if (session == nullptr || !session->file.wavFile.existsAsFile())
         return false;
-    const bool built = kind == Kind::NewClip ? buildClipTrack(mc, session->span, session->file)
-                                             : buildTrack(mc, session->span, session->file.wavFile, kind);
+    const auto& wav = session->file.wavFile;
+    const bool built = kind == Kind::NewClip  ? buildClipTrack(mc, session->span, session->file)
+                       : kind == Kind::Slices ? buildSlicesTrack(mc, session->span, wav)
+                                              : buildTrack(mc, session->span, wav, kind);
     if (!built)
         return false;
-    session->kept = true;
+    session->kept = kind != Kind::Slices; // the slices are their own files
     state.slot.close();
     return true;
 }
