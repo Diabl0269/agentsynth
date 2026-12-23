@@ -70,6 +70,7 @@ void MixerPanelComponent::beginColumnDrag(const juce::String& uuid, const juce::
     if (pressed == columnEntries_.end())
         return;
     reorderingBuses_ = pressed->feedingTracks.empty();
+    reorderingAll_ = false;
     std::vector<ReorderDragAnimator::Slot> slots;
     int pressedKey = -1;
     for (const auto& entry : columnEntries_) {
@@ -91,7 +92,7 @@ void MixerPanelComponent::beginColumnDrag(const juce::String& uuid, const juce::
 
 bool MixerPanelComponent::inActiveReorderGroup(const ColumnEntry& entry) const {
     return entry.kind == ColumnEntry::Kind::Strip && entry.zone == synth::MixerZone::Scrolling &&
-           entry.feedingTracks.empty() == reorderingBuses_;
+           (reorderingAll_ || entry.feedingTracks.empty() == reorderingBuses_);
 }
 
 // The pointer is read in desktop coordinates before anything moves: the event comes from the dragged column's own
@@ -504,6 +505,7 @@ bool MixerPanelComponent::moveSelectedStrips(int direction) {
     reorderUuids_.clear();
     reorderFirstTracks_.clear();
     reorderingBuses_ = false;
+    reorderingAll_ = false;
     std::vector<ReorderDragAnimator::Slot> slots;
     for (const auto& entry : columnEntries_) {
         if (!inActiveReorderGroup(entry))
@@ -555,6 +557,48 @@ void MixerPanelComponent::settleColumnsAfterMove(const std::vector<juce::String>
     startColumnFramesIfNeeded();
     placeColumns(content_.getHeight(), false);
     content_.repaint();
+}
+
+std::vector<MixerPanelComponent::StripPlace> MixerPanelComponent::stripPlaces() const {
+    std::vector<StripPlace> places;
+    for (const auto& entry : columnEntries_)
+        if (entry.kind == ColumnEntry::Kind::Strip && entry.zone == synth::MixerZone::Scrolling)
+            places.push_back(
+                {entry.uuid, static_cast<float>(entry.zoneIndex * kColumnPitch), entry.feedingTracks.empty()});
+    return places;
+}
+
+// The same strips in another order glide from where they stood, like a keyboard move: after an undo or redo, and after
+// an edit that moves a strip between the track and bus groups (Delete track with Keep macro). Strips that came or went
+// are the column motion's (MixerPanelColumnMotion.cpp) and are left to it.
+void MixerPanelComponent::glideReorderedStrips(const std::vector<StripPlace>& before) {
+    if (before.empty() || prefersReducedMotion() || columnReorder_.isDragging())
+        return;
+    std::vector<juce::String> was, now;
+    std::vector<ReorderDragAnimator::Slot> slots;
+    for (const auto& place : before) {
+        was.push_back(place.uuid);
+        slots.push_back({place.x, static_cast<float>(kMixerColumnWidth)});
+    }
+    bool regrouped = false;
+    for (const auto& place : stripPlaces()) {
+        now.push_back(place.uuid);
+        for (const auto& old : before)
+            regrouped = regrouped || (old.uuid == place.uuid && old.trackless != place.trackless);
+    }
+    if (!restoredRebuild_ && !regrouped)
+        return;
+    if (was.size() < 2 || was == now || !std::is_permutation(was.begin(), was.end(), now.begin(), now.end()))
+        return;
+    columnFrames_.stop();
+    columnReorder_.cancel();
+    liftedUuid_ = {};
+    reorderingAll_ = true;
+    reorderUuids_ = was;
+    reorderFirstTracks_.clear();
+    columnReorder_.begin(slots, 0, 0.0f, slots[0].start - 2.0f * ReorderDragAnimator::kDragThresholdPx, true);
+    columnReorder_.dragTo(slots[0].start); // nothing is lifted
+    settleColumnsAfterMove(was);
 }
 
 } // namespace synth::ui

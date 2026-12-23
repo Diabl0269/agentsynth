@@ -1,9 +1,12 @@
 #pragma once
 
 #include "MixerFaderSlider.h"
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class AppUndoManager;
 
@@ -59,6 +62,9 @@ public:
      *  are (MixerColumnComponent::unbindFromGraph nulls onClick). */
     bool nudge(float deltaDb);
 
+    /** The other linked strips' gain parameters, asked as each gesture starts (docs/mixer/channel-link.md). */
+    std::function<std::vector<juce::AudioParameterFloat*>()> linkedPeers;
+
     /** Counts only unbind() calls that actually detached a live parameter (param_ was non-null at
      *  entry) -- a defensive no-op unbind() on an already-unbound fader never bumps this. Lets a
      *  test prove the pre-restore hook (MixerPanelComponent::unbindAllColumns(), reached via
@@ -104,6 +110,9 @@ private:
     void showLevel(float db);
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
+    void beginLinkedGesture();
+    void endLinkedGesture();
+    void followPeers(float deltaDb);
 
     MixerFaderSlider slider_;
     juce::String nudgeShortcutText_ = defaultNudgeShortcutText();
@@ -116,6 +125,17 @@ private:
     AppUndoManager* undoManager_ = nullptr;
     juce::AudioParameterFloat* param_ = nullptr;
     bool gestureActive_ = false;
+
+    struct LinkedPeer {
+        juce::AudioParameterFloat* param = nullptr;
+        float startDb = 0.0f;
+    };
+    std::vector<LinkedPeer> peers_;
+    float gestureStartDb_ = 0.0f;
+    std::optional<float> nudgeDeltaDb_;
+    /** Above zero while a peer is being moved: a peer's own fader then makes no undo bracket (the leader's covers it).
+     */
+    static int followDepth_;
 
     static int liveUnbindCallCountForTest_;
 

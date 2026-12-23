@@ -12,8 +12,7 @@ finds every Cmd shortcut, "transpose" finds the piano-roll block) and a top stri
 the shared collapsible-list pattern it mirrors. Which sections are folded is remembered across Settings windows and launches (user setting `shortcutsFolded`). The whole tab works from the keyboard: Tab visits the search box, the strip, each
 section header and each row's binding button (named "<Action> shortcut"), and while a row is listening
 that button keeps focus and takes every key, Space and Return included. Export/import round-trip every binding as JSON;
-Reset restores the defaults below. A native macOS menu bar (File + Edit) provides Undo/Redo via
-`ApplicationCommandManager`.
+Reset restores the defaults below. A native macOS menu bar (File + Edit) provides Undo/Redo via `ApplicationCommandManager`.
 
 Not every action reaches the settings tab's rows the same way it reaches a keypress — see
 [**Command vs surface actions**](#command-vs-surface-actions) below, the split that matters for a key that "does nothing."
@@ -310,6 +309,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportNudgeBackBar` / `transportNudgeForwardBar` | Move Cursor Back (Bar) / Move Cursor Forward (Bar) | As above, by one bar of the current time signature (`numerator × 4 / denominator` beats — 4 in 4/4, 3 in 3/4, 3 in 6/8) |
 | `transportJumpToLoopStart` / `transportJumpToLoopEnd` | Jump to Loop Start / Jump to Loop End | Relocates to the left / right loop locator. A no-op when the locators span no range (end at or before start) |
 | `transportEditTempoAtPlayhead` | Tempo / Time Signature Change at Playhead | Unbound by default. Opens the ruler's editor for the playhead's bar ([`transport.md`](../timeline/transport.md#tempo-and-time-signature-changes)) |
+| `transportToggleTempoLane` | Show / Hide Tempo Lane | Unbound by default. Opens or folds the tempo lane under the ruler ([`tempo-lane.md`](../timeline/tempo-lane.md)); the Tempo button on the Add row does the same |
 | `transportJumpToNextMarker` / `transportJumpToPreviousMarker` | Jump to Next Marker / Jump to Previous Marker | Relocates to the nearest `TimelineDoc` marker strictly ahead of / behind the current position. A no-op past the last marker (next) or before the first (previous) — it never wraps |
 
 The label "Play / Stop" is shared by `togglePlayback` and its alias so the toggle sits next to
@@ -452,9 +452,7 @@ selection or pan mechanism was added.
 
 ## Timeline
 
-Two different kinds of binding share this category — see
-[**Command vs surface actions**](#command-vs-surface-actions) for why that split exists and what it
-means for rebinding.
+Two different kinds of binding share this category — see [**Command vs surface actions**](#command-vs-surface-actions) for why that split exists and what it means for rebinding.
 
 **Panel keys** (surface-resolved — consulted directly by `TimelinePanelComponent::keyPressed()`,
 and, for the loop-selection key, `TimelineClipLaneArea::keyPressed()` too; L is the global `transportToggleLoop`).
@@ -544,6 +542,8 @@ header's Right, `TimelineTrackHeaderComponent::keyPressed`). See [`timeline/focu
 | Opt+X (Alt+X on Windows and Linux) | Split Clips at Playhead (`timelineSplitAtPlayhead`) — cuts every selected clip at the playhead, or every clip the playhead is inside when none is selected, as one undo step; works playing or paused, from any timeline focus (a clip, a track row, the ruler). Also "Split at playhead" in the clip menu and in the command palette ([split at playhead](../timeline/clips.md#split-at-playhead)) |
 | Z / Shift+Z / Alt+Z / Alt+Shift+Z | Zoom to Selection / Song / Loop / Previous Zoom (`timelineZoomToSelection`, `timelineZoomToSong`, `timelineZoomToLoop`, `timelineZoomPrevious`) — fits the selected clips (else the Range span), the whole song or the loop edge to edge, gliding there; the last one goes back to the zoom before the fit. Also rows in the command palette ([zoom to fit](../timeline/view.md#keyboard-zoom-and-grid-commands)) |
 | Shift+Cmd+J | Make Section from Range (`timelineMakeSection`) — the live Range tool selection becomes a named section on the Sections strip above the ruler, one undo step, its name open for typing. Also "Make section" in the range menu ([sections](../timeline/sections.md)). |
+| Shift+Opt+R (Shift+Alt+R on Windows and Linux) | Reverse Selected Audio Clips (`timelineClipReverse`) — each selected audio clip plays its audio backwards from a rendered copy, one undo step. Also "Reverse" in the clip menu and a command palette row ([reverse and normalize](../timeline/clips.md#reverse-and-normalize)) |
+| Shift+Opt+N (Shift+Alt+N on Windows and Linux) | Normalize Selected Audio Clips (`timelineClipNormalize`) — each selected audio clip's gain is set so its loudest peak reaches -1 dBFS (no audio written), one undo step. Also "Normalize" in the clip menu and a command palette row |
 | Shift+Cmd+R (Ctrl+Alt+Shift+R off the Mac) | Render Range or Selected Clips to Audio Track (`timelineRenderToAudioTrack`) — the live Range tool selection, else the selected clips, rendered to new audio tracks ([render to audio track](../timeline/render-to-audio.md)). Also in the range menu and the clip menu |
 | Alt+↑ / Alt+↓ | Move Automation Lane Up / Down (`timelineMoveLaneUp` / `timelineMoveLaneDown`) — the lane whose header controls or curve editor hold focus swaps with its neighbour within its track, one undo step ([automation](../timeline/automation.md#reordering-lanes)). The same chord as every other "move this item one place" key (a canvas card, a mixer row). In a curve editor with points selected it moves the points instead; with none selected, the lane. An install that saved the old Cmd+Alt+↑/↓ moves to it once, unless it was rebound. On a focused modulator row it moves the row within its lane, and past the lane's end into the next lane on screen that can take it, across tracks, focus following it |
 | Esc | Back to the clip's track header. Fixed, like Delete (not in the action table); the clip stays selected |
@@ -577,7 +577,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |
 | Shift+B | Bypass the focused strip's EQ (`mixerToggleEqBypass`), the button beside its curve. One undo step. Same conditions as E; works in row mode too ([EQ bypass](../mixer/eq-thumbnail.md#bypassing-the-eq-from-the-strip)) |
-| C, Option+Shift+Left / Option+Shift+Right, H | The focused strip's colour picker (`mixerOpenColour`), its pan a tenth left or right per press, one undo step each (`mixerPanLeft`, `mixerPanRight`), and hiding the column, the focus moving to its neighbour (`mixerToggleChannelHidden`; in the side pane's list H shows or hides the cursor row); [strip focus](../mixer/strip-focus.md#colour) |
+| C, Option+Shift+Left / Option+Shift+Right, H | The focused strip's colour picker (`mixerOpenColour`), its pan a tenth left or right per press, one undo step each (`mixerPanLeft`, `mixerPanRight`), and hiding the column, the focus moving to its neighbour (`mixerToggleChannelHidden`; in the side pane's list H shows or hides the cursor row); [strip focus](../mixer/strip-focus.md#colour) **G** (`mixerToggleChannelLink`, "Link or Unlink Mixer Channels") links the selected strips so their faders, mute and solo move together, or unlinks the focused strip when it is linked; with fewer than two selected it shows a hint ([`mixer/channel-link.md`](../mixer/channel-link.md)). |
 | M | Mute Focused Track (`timelineMuteFocusedTrack`) — same action id and `performTrackEdit`-equivalent undo bracket the Timeline row's M key uses; Master has its own mute, Direct has none |
 | S | Solo Focused Track (`timelineSoloFocusedTrack`) — strips only, always through `AudioEngine::setChannelStripSoloed`, never a direct `setSoloed()` (`Source/CLAUDE.md`'s mixer-solo invariant); no-op on Direct/Master |
 | R | Arm Focused Track (`timelineArmFocusedTrack`) — only when the focused strip is linked to exactly one track (`MixerColumn.linkedToTrack`); routes through `MainComponent::performTrackEdit`, never a direct `TimelineDoc` write |

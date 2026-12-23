@@ -98,6 +98,11 @@ std::optional<std::pair<juce::Point<int>, int>> ModuleComponent::eqLaneStop(cons
     return std::make_pair(eqBand_->lanesOrigin(), rank);
 }
 
+void ModuleComponent::setEqChipBadges(const std::vector<int>& channels) {
+    if (eqBand_ != nullptr)
+        eqBand_->setBadgedChannels(channels);
+}
+
 void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
     auto capture = [safeThis](bool isStart) {

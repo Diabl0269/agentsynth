@@ -35,7 +35,7 @@ public:
         const auto& theme = synth::theme::themeOf(*this);
         const auto& c = theme.colors;
         // The ringed block's fill steps in, so the accent ring never merges into an accent fill.
-        const bool ringed = index_ == owner_.current_ && owner_.hasKeyboardFocus(false);
+        const bool ringed = index_ == owner_.current_ && synth::ui::showsFocusRing(owner_);
         const float step = ringed ? synth::ui::focusRingThickness(theme) + 1.0f : 0.0f;
         if (owner_.look_ == Look::Bar) {
             auto bar = getLocalBounds().toFloat().withSizeKeepingCentre((float)getWidth(), (float)kBarHeight);

@@ -1,5 +1,6 @@
 #include "MidiClipFile.h"
 #include "Timeline/ControllerLanes.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -319,6 +320,8 @@ juce::MidiMessageSequence buildConductorSequence(const MidiClipFile::Arrangement
             juce::MidiMessage::tempoMetaEvent((int)std::min<long long>(0xffffff, std::llround(60.0e6 / event.bpm)));
         tempo.setTimeStamp(tick);
         sequence.addEvent(tempo);
+        if (event.tempoOnly)
+            continue;
         auto signature = juce::MidiMessage::timeSignatureMetaEvent(event.numerator, event.denominator);
         signature.setTimeStamp(tick);
         sequence.addEvent(signature);
@@ -383,6 +386,31 @@ bool MidiClipFile::exportArrangementToFile(const TimelineDoc& doc, const Arrange
         return false;
 
     return exportArrangement(doc, options, *stream);
+}
+
+// A file holds only jumps, so a ramp is written as a step every sixteenth, each at the average tempo of its own
+// sixteenth: every step then ends exactly when the song does, and the file's beats keep the song's time.
+void MidiClipFile::setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map) {
+    constexpr double kRampStepBeats = 0.25;
+    const auto& first = map.segment(0);
+    options.bpm = first.ramps() ? map.averageBpm(0.0, std::min(kRampStepBeats, first.lengthBeats)) : first.bpm;
+    options.timeSigNumerator = first.numerator;
+    options.timeSigDenominator = first.denominator;
+    options.tempoEvents.clear();
+    for (int i = 0; i < map.segmentCount(); ++i) {
+        const auto& s = map.segment(i);
+        if (i > 0) {
+            const double bpm =
+                s.ramps() ? map.averageBpm(s.startBeat, s.startBeat + std::min(kRampStepBeats, s.lengthBeats)) : s.bpm;
+            options.tempoEvents.push_back({s.startBeat, bpm, s.numerator, s.denominator, false});
+        }
+        if (!s.ramps())
+            continue;
+        const double end = s.startBeat + s.lengthBeats;
+        for (double beat = s.startBeat + kRampStepBeats; beat < end - 1.0e-9; beat += kRampStepBeats)
+            options.tempoEvents.push_back(
+                {beat, map.averageBpm(beat, std::min(beat + kRampStepBeats, end)), s.numerator, s.denominator, true});
+    }
 }
 
 } // namespace synth

@@ -4,6 +4,8 @@
 # their own list so Tests/CMakeLists.txt stays under the file-size cap.
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderLivePreviewTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/MidiRecorderInputFilterTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMidiInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackAudioInputTests.cpp

@@ -5,6 +5,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "Transport/TransportService.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Layout/PanelResizeHandle.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLaneEditor.h"
@@ -16,6 +17,8 @@ namespace synth::ui {
 
 namespace {
 constexpr int kVelocityItem = 1000; // menu id; a controller's id is its number + 1
+constexpr int kAddItem = 1001;
+constexpr int kRemoveItem = 1002;
 constexpr int kSelectorMaxWidth = 56;
 constexpr const char* kScratchNode = "controller";
 constexpr const char* kScratchParam = "value";
@@ -59,7 +62,14 @@ public:
         };
     }
     bool keyPressed(const juce::KeyPress& key) override {
-        if (!isEnabled() || !key.isKeyCode(juce::KeyPress::returnKey) || !onClick)
+        if (!isEnabled())
+            return false;
+        if ((key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey)) &&
+            owner_.onRemoveRequested) {
+            owner_.onRemoveRequested();
+            return true;
+        }
+        if (!key.isKeyCode(juce::KeyPress::returnKey) || !onClick)
             return false;
         onClick();
         return true;
@@ -82,7 +92,7 @@ public:
     juce::String getTooltip() override {
         const int shown = owner_.shownController();
         return (shown < 0 ? juce::String("Velocity") : synth::controllerTitle(shown)) +
-               ": choose what the strip draws (velocity or a MIDI controller)";
+               ": choose what this lane draws (velocity or a MIDI controller). Delete removes the lane";
     }
 
 private:
@@ -94,7 +104,8 @@ PianoRollControllerLane::PianoRollControllerLane(TimelineViewState& view, const 
     , snapSource_(snapSource)
     , clipboard_(std::make_unique<LanePointClipboard>())
     , editor_(std::make_unique<AutomationLaneEditor>(view))
-    , selector_(std::make_unique<Selector>(*this)) {
+    , selector_(std::make_unique<Selector>(*this))
+    , remove_(std::make_unique<IconButton>("Remove lane", synth::theme::Glyph::Close, IconButton::Style::Bare)) {
     setComponentID("pianoRollControllerLane");
     setInterceptsMouseClicks(false, true); // the velocity sticks under this keep their own clicks
     scratchTrack_ = scratch_.addTrack(synth::TrackKind::Automation, "Controller");
@@ -121,8 +132,45 @@ PianoRollControllerLane::PianoRollControllerLane(TimelineViewState& view, const 
     editor_->addMouseListener(this, false);
     addChildComponent(*editor_);
     addAndMakeVisible(*selector_);
+    remove_->setWantsKeyboardFocus(true);
+    remove_->onClick = [this] {
+        if (onRemoveRequested)
+            onRemoveRequested();
+    };
+    addAndMakeVisible(*remove_);
     addChildComponent(leaving_); // above the curve and the chip, while the lane just left fades out
+    // Last, so the top edge stays draggable over the curve.
+    handle_.onResize = [this](int desired) {
+        if (onResize)
+            onResize(desired);
+    };
+    handle_.onResizeCommitted = [this](int desired) {
+        if (onResizeCommitted)
+            onResizeCommitted(desired);
+    };
+    addAndMakeVisible(handle_);
     selector_->setButtonText(shortTitle(controller_));
+    setPlace(0, 1);
+}
+
+// Ids and names by place, set again at every layout, so a lane that moved up after a removal answers to its new place
+// (test mode finds the top lane as "pianoRollLaneSelector", the second as "pianoRollLaneSelector2").
+void PianoRollControllerLane::setPlace(int index, int count) {
+    index_ = index;
+    count_ = count;
+    const auto suffix = index == 0 ? juce::String() : juce::String(index + 1);
+    setComponentID("pianoRollControllerLane" + suffix);
+    selector_->setComponentID("pianoRollLaneSelector" + suffix);
+    editor_->setComponentID("pianoRollControllerCurve" + suffix);
+    remove_->setComponentID("pianoRollRemoveLane" + suffix);
+    const auto lane =
+        count > 1 ? "Lane " + juce::String(index + 1) + " under the notes" : juce::String("Lane under the notes");
+    selector_->setTitle(lane);
+    const auto shown = showsCurve() ? synth::controllerTitle(controller_) : juce::String("Velocity");
+    remove_->setTitle("Remove the " + shown + " lane");
+    remove_->setTooltip(
+        count > 1 ? "Remove this lane (Delete on its chip)"
+                  : "Hide the lanes under the notes (Delete on the chip); the Velocity chip shows them again");
 }
 
 PianoRollControllerLane::~PianoRollControllerLane() {
@@ -132,6 +180,7 @@ PianoRollControllerLane::~PianoRollControllerLane() {
 }
 
 juce::Button& PianoRollControllerLane::selector() noexcept { return *selector_; }
+juce::Button& PianoRollControllerLane::removeButton() noexcept { return *remove_; }
 
 // A lane of the shown controller's own, so an empty one rests its flat line at that controller's default.
 void PianoRollControllerLane::rebuildScratchLane() {
@@ -248,7 +297,7 @@ void PianoRollControllerLane::showController(int controller) {
         return;
     cancelGesture();
     if (auto* strip = getParentComponent())
-        leaving_.capture(*strip);
+        leaving_.capture(*strip, getBounds()); // this lane's own band of the strip, sticks and all
     controller_ = controller;
     selector_->setButtonText(shortTitle(controller_));
     if (showsCurve()) {
@@ -256,6 +305,7 @@ void PianoRollControllerLane::showController(int controller) {
         editor_->setActiveLane(scratchLane_);
         editor_->setTitle(synth::controllerTitle(controller_) + " curve");
     }
+    setPlace(index_, count_);
     sync();
     if (onShownChanged)
         onShownChanged();
@@ -276,20 +326,32 @@ std::vector<int> PianoRollControllerLane::offeredControllers() const {
     return out;
 }
 
+// Velocity, then the offered controllers, skipping whatever another lane shows (one lane per thing shown).
 void PianoRollControllerLane::cycleLane() {
-    const auto offered = offeredControllers();
-    if (!showsCurve())
-        return showController(offered.front());
-    const auto at = std::find(offered.begin(), offered.end(), controller_);
-    showController(at == offered.end() || std::next(at) == offered.end() ? kVelocity : *std::next(at));
+    std::vector<int> ring{kVelocity};
+    for (const int c : offeredControllers())
+        ring.push_back(c);
+    std::vector<int> free;
+    for (const int c : ring)
+        if (c == controller_ || !laneShowing || laneShowing(c) < 0)
+            free.push_back(c);
+    const auto at = std::find(free.begin(), free.end(), controller_);
+    if (at == free.end())
+        return showController(free.front());
+    showController(std::next(at) == free.end() ? free.front() : *std::next(at));
 }
 
+// An item another lane shows says which lane: picking it swaps the two lanes, so nothing is ever greyed out.
 juce::PopupMenu PianoRollControllerLane::buildMenu() const {
+    const auto label = [this](int c, const juce::String& name) {
+        const int other = laneShowing && c != controller_ ? laneShowing(c) : -1;
+        return other < 0 ? name : name + " (swap with lane " + juce::String(other + 1) + ")";
+    };
     juce::PopupMenu menu;
-    menu.addItem(kVelocityItem, "Velocity", true, !showsCurve());
+    menu.addItem(kVelocityItem, label(kVelocity, "Velocity"), true, !showsCurve());
     menu.addSeparator();
     for (const int c : offeredControllers())
-        menu.addItem(c + 1, synth::controllerTitle(c), true, c == controller_);
+        menu.addItem(c + 1, label(c, synth::controllerTitle(c)), true, c == controller_);
     juce::PopupMenu other;
     for (int first = 0; first <= synth::kMaxClipController; first += 20) {
         const int last = juce::jmin(first + 19, synth::kMaxClipController);
@@ -299,14 +361,30 @@ juce::PopupMenu PianoRollControllerLane::buildMenu() const {
         other.addSubMenu("CC " + juce::String(first) + " to " + juce::String(last), range);
     }
     menu.addSubMenu("Other controller", other);
+    menu.addSeparator();
+    menu.addItem(kAddItem, "Add lane", onAddRequested != nullptr);
+    menu.addItem(kRemoveItem, count_ > 1 ? "Remove this lane" : "Hide the lanes", onRemoveRequested != nullptr);
     return menu;
 }
 
 void PianoRollControllerLane::applyMenuResult(int result) {
-    if (result == kVelocityItem)
-        showController(kVelocity);
-    else if (result > 0)
-        showController(result - 1);
+    if (result == kAddItem) {
+        if (onAddRequested)
+            onAddRequested();
+        return;
+    }
+    if (result == kRemoveItem) {
+        if (onRemoveRequested)
+            onRemoveRequested();
+        return;
+    }
+    const int picked = result == kVelocityItem ? kVelocity : result - 1;
+    if (result <= 0)
+        return;
+    if (onPick)
+        onPick(picked);
+    else
+        showController(picked);
 }
 
 bool PianoRollControllerLane::cancelGesture() {
@@ -345,7 +423,12 @@ void PianoRollControllerLane::resized() {
     const int left = juce::jmax(2, ring);
     selector_->setBounds(left, juce::jmax(PanelResizeHandle::kHeight + 2, ring),
                          juce::jlimit(0, kSelectorMaxWidth, gutter_ - left - 2), kSelectorHeight);
+    // The remove button sits at the gutter's bottom-left, clear of the velocity scale's right-aligned numbers; the
+    // stack's add button follows it on the last lane.
+    remove_->setBounds(left, getHeight() - juce::jmax(3, ring) - kButtonSize, kButtonSize, kButtonSize);
     editor_->setBounds(getLocalBounds().withTrimmedLeft(gutter_));
+    handle_.setBounds(0, 0, getWidth(), PanelResizeHandle::kHeight);
+    handle_.setPaintInset(ring);
 }
 
 } // namespace synth::ui

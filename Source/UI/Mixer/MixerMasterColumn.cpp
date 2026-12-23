@@ -13,6 +13,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -290,6 +291,8 @@ void MixerMasterColumn::refreshLiveVisuals() {
     refreshPanLawButton();
 }
 
+bool MixerMasterColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerMasterColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -449,7 +452,7 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
     paintMidiLearnOverlays(g);
     paintAutomatedMarkers(g);
 
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

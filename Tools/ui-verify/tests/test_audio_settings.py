@@ -35,6 +35,13 @@ class AudioSettingTests(unittest.TestCase):
             with self.assertRaises(run.ScenarioError, msg=bad):
                 run.parse_scenario("settings: {audio: {inputs: %s}}\nsteps:\n  - wait: {}\n" % bad, "x")
 
+    def test_outputs_give_the_silent_device_more_outputs(self):
+        s = run.parse_scenario("settings: {audio: {outputs: 6}}\nsteps:\n  - wait: {}\n", "x")
+        self.assertTrue(s.settings["audioDeviceState"].endswith(' silentOutputs="6"/>'))
+        for bad in ("0", "33", "yes", "true"):
+            with self.assertRaises(run.ScenarioError, msg=bad):
+                run.parse_scenario("settings: {audio: {outputs: %s}}\nsteps:\n  - wait: {}\n" % bad, "x")
+
     def test_a_bad_audio_setting_is_refused_at_parse_time(self):
         for bad in ("{rate: 48000, sampleRate: 1}", "{rate: 0}", "{block: big}", "{latency: -1}", "[1]"):
             with self.assertRaises(run.ScenarioError, msg=bad):

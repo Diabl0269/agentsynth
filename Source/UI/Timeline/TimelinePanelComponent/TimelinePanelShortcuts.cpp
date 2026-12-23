@@ -13,6 +13,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/ClipSplitAtPlayhead.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/MakeSectionKey.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineViewFit.h"
@@ -277,6 +278,7 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
         transport_->setLoop(span->first, span->second, arm || transport_->getPositionSnapshot().looping);
         ruler_.repaint();
         sectionStrip_->repaint();
+        tempoLane_->viewChanged();
         return true;
     }
 

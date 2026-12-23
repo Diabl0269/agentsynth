@@ -73,9 +73,11 @@ public:
                                                 const juce::var& beforeExtraState, const juce::var& afterExtraState,
                                                 const juce::String& paramId, float oldValue, float newValue);
 
-    /** Records an already-applied node extra-state edit; undo/redo replay before/after via setExtraState. */
+    /** Records an already-applied node extra-state edit; undo/redo replay before/after via setExtraState. `stepName`
+     *  (may be empty) is the step's name in the undo history. */
     void recordNodeExtraStateChange(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId,
-                                    const juce::var& beforeExtraState, const juce::var& afterExtraState);
+                                    const juce::var& beforeExtraState, const juce::var& afterExtraState,
+                                    const juce::String& stepName = {});
 
     /**
      * @brief Records a module position change (drag on the canvas).

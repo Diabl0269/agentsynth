@@ -7,7 +7,7 @@
 // panel, never real focus on a child, so the panel stays the mixer's single focusable leaf.
 namespace synth::ui {
 
-enum class MixerRowKind { Insert, Send, Eq };
+enum class MixerRowKind { Insert, Send, Eq, Output };
 
 struct MixerRowRef {
     MixerRowKind kind = MixerRowKind::Insert;

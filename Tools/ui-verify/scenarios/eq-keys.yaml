@@ -33,13 +33,13 @@ steps:
   - key: {keys: s, target: eqWindowCurve}
   - wait: {settleMs: 700}
   - expect: {id: eqWindowStrip, soloBand: 4, soloRing: 1.0, othersDimmed: 1.0, within_ms: 2000}
-  - expect: {id: eqWindowSolo, toggleState: true}
+  - expect: {id: "eqWindowStrip > eqChipSolo", toggleState: true}
   - expect: {id: eqCardStrip, soloBand: 4}
   - mark: {check: 1, name: solo-by-s}
   - key: {keys: s, target: eqWindowCurve}
   - wait: {settleMs: 700}
   - expect: {id: eqWindowStrip, soloBand: 0, soloRing: 0.0, othersDimmed: 0.0, within_ms: 2000}
-  - expect: {id: eqWindowSolo, toggleState: false}
+  - expect: {id: "eqWindowStrip > eqChipSolo", toggleState: false}
   - key: {keys: s, target: eqWindowCurve}
   - wait: {settleMs: 500}
   - expect: {id: eqWindowStrip, soloBand: 4}
@@ -87,7 +87,7 @@ steps:
   - wait: {settleMs: 900}
   - expect: {id: eqWindowCurve, exists: false, within_ms: 3000}
   # (d) On the card: focus the card's curve, then Option+arrows move the band, Up/Down change Q; the card stays put.
-  - expect: {id: "card:Parametric EQ 2", canvasBounds: "2371 1072 560 512"}
+  - expect: {id: "card:Parametric EQ 2", canvasBounds: "2371 1072 560 386"}
   - click: {id: eqCardCurve, x: 5, y: 5}
   - wait: {settleMs: 400}
   - key: {keys: "4", target: eqCardCurve}
@@ -108,7 +108,7 @@ steps:
   - key: {keys: "up", target: eqCardCurve}
   - wait: {settleMs: 600}
   - expect: {id: eqCardStrip, contains: {gainDb: "-4.54", q: "0.5946"}}
-  - expect: {id: "card:Parametric EQ 2", canvasBounds: "2371 1072 560 512"}
+  - expect: {id: "card:Parametric EQ 2", canvasBounds: "2371 1072 560 386"}
   - key: {keys: s, target: eqCardCurve}
   - wait: {settleMs: 700}
   - expect: {id: eqCardStrip, soloBand: 4, within_ms: 2000}

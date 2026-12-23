@@ -267,6 +267,9 @@ void MainComponent::timerCallback() {
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
     const auto position = audioEngine.getTransport().getPositionSnapshot();
+    // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
+    if (midiRecorder.isRecording())
+        midiRecorder.drainLive();
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 

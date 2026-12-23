@@ -1,10 +1,11 @@
 #pragma once
 
-// KnowledgeCardRow.h -- one note of the Knowledge card: its switch, the note's words (up to three lines), a reach badge
-// and a source badge, a pencil and a cross. Pencil or Enter turns the row into a multi-line editor with a reach choice
-// and Save (the display and the editor cross-fade while the row's height glides to the editor's, and grows with the
-// text). Cmd+Enter saves, Enter is a new line, Esc keeps the old text. The row is the keyboard stop; the switch and the
-// two buttons are for the pointer. docs/ai/knowledge.md.
+// KnowledgeCardRow.h -- one note of the Knowledge card: its switch, the note's words (up to three lines), the reason it
+// rests on when it has one (muted, up to two lines), a reach badge and a source badge, a pencil and a cross. Pencil or
+// Enter turns the row into a multi-line editor with a reach choice and Save (the display and the editor cross-fade
+// while the row's height glides to the editor's, and grows with the text). Cmd+Enter saves, Enter is a new line, Esc
+// keeps the old text. The row is the keyboard stop; the switch and the two buttons are for the pointer.
+// docs/ai/knowledge.md.
 #include "AI/KnowledgeStore.h"
 #include "UI/Assistant/KnowledgeCard/HeightGlide.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeSwitch.h"
@@ -32,9 +33,11 @@ class KnowledgeCardRow final
     : public juce::Component
     , public juce::SettableTooltipClient {
 public:
-    /** A one-line note's row height at rest (a taller note, or an open editor, glides to its own). */
+    /** The row height at rest of a one-line note with no reason (a taller note, or an open editor, glides to its own).
+     */
     static constexpr int kHeight = 48;
     static constexpr int kMaxDisplayLines = 3;
+    static constexpr int kMaxWhyLines = 2;
 
     KnowledgeCardRow(KnowledgeStore& store, const juce::String& noteId);
     ~KnowledgeCardRow() override;
@@ -81,6 +84,7 @@ public:
     juce::Button& reachChipForTest() noexcept { return reachChip_; }
     NoteTextEditor& editorForTest() noexcept { return editor_; }
     const juce::Label& textLabelForTest() const noexcept { return text_; }
+    const juce::Label& whyLabelForTest() const noexcept { return why_; }
     const juce::Label& hintLabelForTest() const noexcept { return hint_; }
     const juce::Label& counterLabelForTest() const noexcept { return counter_; }
     bool isCounterShownForTest() const { return counterFade_.isShown(); }
@@ -102,7 +106,9 @@ private:
     void layoutDisplay(juce::Rectangle<int> content, int textHeight);
     void retarget(bool animate);
     int displayLines() const;
-    int displayHeightFor(int lines) const;
+    int whyLines() const;
+    int displayHeight() const;
+    juce::String wholeTextTooltip() const;
     int editHeight() const;
     void editorTextChanged();
     void refreshCounter();
@@ -111,6 +117,7 @@ private:
     juce::String noteId_;
     KnowledgeSwitch switch_;
     juce::Label text_;
+    juce::Label why_;
     Badge reachBadge_{BadgeKind::Everywhere};
     Badge sourceBadge_{BadgeKind::FromYou};
     KnowledgeGlyphButton editButton_;

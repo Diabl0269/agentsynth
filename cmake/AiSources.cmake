@@ -32,6 +32,8 @@ target_sources(Core PRIVATE
     Source/AI/AIIntegrationService/AIIntegrationServiceProjectEditLaneTarget.cpp
     Source/AI/KnowledgeNote.h
     Source/AI/KnowledgeNote.cpp
+    Source/AI/KnowledgeNotesFile.h
+    Source/AI/KnowledgeNotesFile.cpp
     Source/AI/KnowledgeProjectDoc.h
     Source/AI/KnowledgeProjectDoc.cpp
     Source/AI/KnowledgeStore.h

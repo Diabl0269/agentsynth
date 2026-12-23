@@ -380,9 +380,7 @@ private:
     // ---- Command table: backs getAllCommands/getCommandInfo/perform (MainComponentCommandTable.cpp) ----
     struct CommandSpec {
         juce::CommandID id;
-        const char* name;
-        const char* description;
-        const char* category;
+        const char *name, *description, *category;
         const char* actionId;                               // nullptr = menu-only, no default keypress
         std::function<bool(const MainComponent&)> isActive; // empty = always active
         std::function<bool(MainComponent&)> run;            // returns what perform() returns for this case
@@ -394,6 +392,7 @@ private:
     static std::vector<CommandSpec> buildSnapNoteValueCommandRows(); // the triplet and dotted Set Grid commands
     static std::vector<CommandSpec> buildFocusAndHelpCommandRows();
     static std::vector<CommandSpec> buildTransportCommandRows();
+    static std::function<bool(MainComponent&)> openOnceTimelineShown(std::function<void(MainComponent&)> open);
     static std::vector<CommandSpec> buildSelectionStepCommandRows();
     static std::vector<CommandSpec> buildViewSwapCommandRows();
 
@@ -676,6 +675,7 @@ private:
     synth::TrackId trackPlayingNode(juce::AudioProcessorGraph::NodeID kit);
     /** Shows the Timeline and opens the drum machine on the track playing the Drum Kit `kit`. */
     void openDrumMachineForKit(juce::AudioProcessorGraph::NodeID kit);
+    void wireDrumKitCardHooks();
 
     // ---- File handlers, minus the dialogs ----
     bool saveToFile(const juce::File& file);
