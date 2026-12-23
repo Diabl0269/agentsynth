@@ -13,15 +13,18 @@ namespace synth::ui {
 
 template <typename T>
 class KeyedTween;
+class EQChipDeleteCross;
+class FadeVisibility;
 
 /** The chips under an EQ curve: one per band that is on or switched off and kept (dimmed, dashed), in band order, and a
  * + chip pinned at the right edge of the first row that adds a band (it never moves as chips are added; keyboard order
- * still ends on it). Left/Right between chips also select that band; double-click or right-click > Delete band on a
- * chip removes it. A chip is tinted by the band's kind; pressing it selects the band on the curve, and the selection
- * follows the curve both ways. Chips glide to their new places when bands pass each other in frequency, and wrap to
- * further rows when the width asks for it. Slot identity stays the band index: the order is for display only. The
- * selected chip opens to hold the power and headphones buttons (getPowerButton, getSoloButton); Alt-click on any chip
- * switches it on or off. Units: EQBandStrip.cpp, EQBandChip.cpp. */
+ * still ends on it). Left/Right between chips also select that band; the cross on the chip under the pointer or holding
+ * focus, Delete on a focused chip, or right-click > Delete band removes it. A chip is tinted by the band's kind;
+ * pressing it selects the band on the curve, and the selection follows the curve both ways. Chips glide to their new
+ * places when bands pass each other in frequency, and wrap to further rows when the width asks for it. Slot identity
+ * stays the band index: the order is for display only. The selected chip opens to hold the power and headphones buttons
+ * (getPowerButton, getSoloButton); Alt-click on any chip switches it on or off. Units: EQBandStrip.cpp,
+ * EQBandChip.cpp. */
 class EQBandStrip
     : public juce::Component
     , private EQCurveComponent::Listener {
@@ -29,13 +32,25 @@ public:
     explicit EQBandStrip(EQCurveComponent& curve);
     ~EQBandStrip() override;
 
-    /** The height the chips need at `width` with any one of them open (one row, or more when they wrap): picking a
-     *  band never changes it. */
+    /** How far the strip's bounds reach past its rows of chips, up and to the left: the room for the delete cross. */
+    static constexpr int kCrossOverhang = 4;
+    /** The height the rows of chips need at `width` with any one of them open: picking a band never changes it, nor
+     *  which row a chip is on. */
     int heightForWidth(int width) const;
+    /** Places the rows of chips at `rows`; a host uses this, not setBounds, which would leave the cross no room. */
+    void setRowsBounds(juce::Rectangle<int> rows) {
+        setBounds(rows.withLeft(rows.getX() - kCrossOverhang).withTop(rows.getY() - kCrossOverhang));
+    }
     /** Called when the chips now need a different height at the current width, so the host can re-lay itself out. */
     std::function<void()> onPreferredHeightChanged;
 
     void resized() override;
+    bool hitTest(int x, int y) override;
+    void mouseEnter(const juce::MouseEvent& e) override;
+    void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    /** The delete cross: hidden unless a chip is under the pointer or holds focus. */
+    juce::Button& getDeleteCross() const;
 
     /** The bands as shown, left to right and top to bottom (not counting the + chip). */
     std::vector<int> getChipBands() const;
@@ -80,8 +95,15 @@ private:
     void hostIconButtons();
     void deleteFromChip(int band);
     bool forwardKeyToCurve(int band, const juce::KeyPress& key);
-    static constexpr int kLiveWidths = -1;
-    std::vector<Place> layoutFor(int width, int openKey = kLiveWidths) const;
+    std::vector<Place> layoutFor(int width) const;
+    int rowsWidth() const { return getWidth() > 0 ? getWidth() - kCrossOverhang : 1000; }
+    void makeDeleteCross();
+    juce::Rectangle<int> crossBoundsFor(const Chip& chip) const;
+    int bandAt(juce::Point<int> point) const;
+    void followPointer(const juce::MouseEvent& e);
+    void chipFocusChanged();
+    void updateCross();
+    void deleteFromCross();
     Chip* chipForKey(int key) const;
     void refresh();
     void placeChips(bool animate);
@@ -102,6 +124,14 @@ private:
     std::unique_ptr<Glide> glide_;
     ArrowKeyNavigation arrows_;
     int lastHeight_ = 0;
+    std::unique_ptr<EQChipDeleteCross> cross_;
+    std::unique_ptr<FadeVisibility> crossFade_;
+    int crossBand_ = -1; // the chip the cross is on
+    int hoverBand_ = -1;
+    int focusBand_ = -1;
+    bool focusLeads_ = false;
+    bool settling_ = false; // a cross delete is still moving chips
+    bool deletePending_ = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQBandStrip)
 };

@@ -1,6 +1,6 @@
 // EQCurveDeleteSelectionTests.cpp -- where the selection goes when a band is deleted, from every way of deleting it:
 // the Delete key with the curve focused and with a chip focused (real key delivery through the window's own peer), a
-// double-click on the dot, and the chip's double-click and Delete band menu item. The band that takes the selection is
+// double-click on the dot, and the chip's cross and Delete band menu item. The band that takes the selection is
 // the next one in the order the chips show (creation order, never frequency), else the previous, and Cmd+Z brings back
 // the band and its selection.
 #include "../Layout/NativeWindowTestGuard.h"
@@ -134,8 +134,8 @@ TEST(EQDeleteSelection, DeleteOnTheLastBandLeftSelectsNothing) {
 }
 
 // The mouse ways of deleting a band hand the selection on exactly like the key (the dot's double-click, and the chip's
-// double-click and Delete band item, which both call removeBand).
-TEST(EQDeleteSelection, ADoubleClickOnADotOrAChipSelectsTheNextChipToo) {
+// cross and Delete band item, which both call removeBand).
+TEST(EQDeleteSelection, ADotDoubleClickOrAChipCrossSelectsTheNextChipToo) {
     WindowRig rig(kScrambled);
     rig.curve().setSelectedBand(1);
     rig.curve().removeBand(1);

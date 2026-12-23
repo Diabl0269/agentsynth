@@ -537,19 +537,6 @@ TEST(EQBandStrip, ArrowsOnTheChipsAlsoSelectThatBandAndLandingOnThePlusLeavesThe
     EXPECT_EQ(rig.curve->getSelectedBand(), 6);
 }
 
-// A mouse delete path on the chips; each is one undo step, like the dot's double-click.
-TEST(EQBandStrip, DoubleClickingAChipDeletesItsBandAsOneUndoStep) {
-    StripRig rig;
-    const auto e = mouse(*rig.strip->getChip(10), {5.0f, 5.0f});
-    rig.strip->getChip(10)->mouseDoubleClick(e);
-    synth::test::waitUntil([&] { return !rig.eq.isBandEnabled(10); });
-    EXPECT_FALSE(rig.eq.isBandEnabled(10));
-    EXPECT_TRUE(rig.eq.isBandEnabled(0));
-    EXPECT_TRUE(rig.eq.isBandEnabled(6));
-    EXPECT_EQ(rig.starts, 1) << "one undo step";
-    EXPECT_EQ(rig.ends, 1);
-}
-
 TEST(EQBandStrip, RightClickingAChipOpensItsMenuAndThePlusChipHasNone) {
     StripRig rig;
     std::vector<int> asked;
@@ -569,7 +556,7 @@ TEST(EQBandStrip, ThePlusChipStaysAtTheRightEdgeAsBandsAreAdded) {
     synth::ui::EQBandStrip strip(*rig.curve);
     strip.setBounds(0, 0, 600, 24);
     const auto home = strip.getAddChip()->getBounds();
-    EXPECT_EQ(home.getRight(), 600);
+    EXPECT_EQ(home.getRight(), 600); // the strip's own edge: the rows start kCrossOverhang in
     for (int b = 2; b < 8; ++b) {
         rig.eq.setBandFreq(b, 40.0f * std::pow(1.3f, (float)b));
         rig.eq.setBandEnabled(b, true);
