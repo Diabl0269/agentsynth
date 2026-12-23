@@ -45,23 +45,30 @@ void TimelineTransportBar::setMetronomeOptions(const MetronomeOptions& options) 
     settings->setValue(kHalfBeatKey, metronomeOptions_->halfBeat);
 }
 
-// The popover grows out of the metronome button; its own options button is the trigger, so a press on it while the
-// popover is open closes it (never re-opens). A second request through the key or the menu closes it the same way.
+// The popover grows out of the metronome button, which is its trigger: a press on it while the popover is open closes
+// it (never re-opens, never toggles the click). A second request through the key or the menu closes it the same way.
+// The release that ends a hold is not a press outside, so the popover the hold opened stays.
 const MetronomeOptions& TimelineTransportBar::getMetronomeOptions() const noexcept { return *metronomeOptions_; }
 
 void TimelineTransportBar::openMetronomeOptions() {
     const auto make = [this]() -> std::unique_ptr<juce::Component> {
-        auto panel = std::make_unique<MetronomeOptionsPanel>(*metronomeOptions_);
+        auto panel = std::make_unique<MetronomeOptionsPanel>(*metronomeOptions_, countInBars_);
         panel->onChange = [safe = juce::Component::SafePointer<TimelineTransportBar>(this)](const MetronomeOptions& o) {
             if (safe != nullptr)
                 safe->setMetronomeOptions(o);
+        };
+        panel->onCountInChange = [safe = juce::Component::SafePointer<TimelineTransportBar>(this)](int bars) {
+            if (safe != nullptr)
+                safe->setCountInBars(bars);
         };
         return panel;
     };
     if (optionsSlot_ == nullptr)
         optionsSlot_ = std::make_unique<PopoverSlot>();
+    juce::Component::SafePointer<MetronomeButton> button(&metronomeButton_);
     optionsSlot_->open(make, metronomeButton_.getScreenBounds(), &metronomeButton_,
-                       {.trigger = &metronomeOptionsButton_});
+                       {.trigger = &metronomeButton_,
+                        .holdGestureDown = [button] { return button != nullptr && button->isHoldGestureDown(); }});
 }
 
 juce::Component* TimelineTransportBar::getOpenMetronomeOptions() const {

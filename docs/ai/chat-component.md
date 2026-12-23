@@ -296,7 +296,11 @@ copies the quoted words.
 - **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
   chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
-  px) of words; past that the last ones are counted by one "+n". `slotHeight(width)` eases the second row in and out
+  px) of words; past that the last ones are counted by one "+n". A chip that has to be cut shows its content, not its
+  type prefix: `ChatChipRow::Entry::shortText` ("Filter, Reverb" for "Selected: Filter, Reverb", from
+  `selectionctx::chipShortText`; the card quote chip shows the card title for "Replying to <title>") replaces the whole
+  words only when they do not fit, while the width a chip asks for is still measured on the whole words. The tooltip
+  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the second row in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
   `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a
@@ -353,7 +357,8 @@ two rows (see [Chips](#reply-on-words)):
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
-  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them.
+  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
+  the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
@@ -401,7 +406,10 @@ two rows (see [Chips](#reply-on-words)):
   the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
 - **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
-  Reduce Motion), like the word chips.
+  Reduce Motion), like the word chips. A chip whose words change glides to the new width over 160 ms while
+  `ChipWordsButton` fades the old words out and the new ones in; what both begin with ("Selected: LFO 1") stays at full
+  strength, and the words are fitted once, for the width the chip is heading for. The card quote chip does the same when
+  the reply moves to another card. Reduce Motion fades the chip over in place (80 ms); Animations Off is instant.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.

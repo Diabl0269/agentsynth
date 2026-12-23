@@ -488,7 +488,9 @@ slider drag is one undo step (the settings are part of the module's extra state)
   the map: the cursor or any dot, the response stays while the button is on. The choice is remembered
   (`shapewindowprefs::responseKey`) and it starts off. It follows Cutoff, the cursor and their modulation live (the
   editor's tick re-reads it and repaints only on a change); the map's cursor follows Morph X/Y modulation the same way,
-  on the card and in the window, while a drag or an arrow key still sets the knobs. It sits in the same backdrop
+  on the card and in the window, while a drag or an arrow key still sets the knobs. While the cursor moves (automation,
+  an LFO) it is drawn on display-rate frames, not at the card's 15 Hz tick, so it glides; the card's response curve
+  does the same ([animation](../layout/animation.md#the-time-bounded-animation-rule), `MotionFramePump`). It sits in the same backdrop
   painter as the spectrum, so both can show at once. A screen reader hears "Showing the filter's current response"
   when it is switched on. The LFO's window has no response (`ShapeListAdapter::hasResponse`, true for the Filter only).
 - **Pick shape** stamps the vowel (ah, ee, oo, eh, ih) or animal (wolf, crow, frog) curve onto the selected shape. Its
@@ -592,7 +594,7 @@ With `filterType` Custom the Filter card (`DefaultCardLayoutsFilterDynamics.cpp`
   shows only in Custom; the choice is remembered on the module (`CardViewState::showMorphMap`, saved as
   `"cardView"."morphMap"`); with no choice the map shows from two shapes up and is hidden with one. Show Curve is
   remembered as `CardViewState::showCurveView` (`"cardView"."curveView"`); with no choice it shows from two shapes up.
-- **Morph map** (252 x 159, under the pills) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
+- **Morph map** (the card's whole content width x 176, under the pills; an exact square of at most 400 px when **Square map** is on: right-click a dot or empty space for **Square map (this module)** (saved as `cardView.squareMap`) and **Square map (all Filter and LFO modules)** (the app-wide default `squareMorphMaps`, which also clears the module's own choice; the module's choice beats the default). The height glides through `squareFade_`; the plot's dots stay inside its border at every corner, see [visualizers](../layout/visualizers.md)) with thin **Morph X** (bottom edge) and **Morph Y** (left edge) sliders
   hugging it; the right edge is left free. The slider thumbs sit at the cursor; a drag, a click or the arrow keys set
   that one parameter (one host gesture and one undo step).
 - **Curve view** (252 x 110, under the map; `MorphShapesCardCurve.cpp`): the selected dot's shape

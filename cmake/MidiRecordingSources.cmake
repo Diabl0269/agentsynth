@@ -6,6 +6,8 @@ target_sources(Core PRIVATE
     Source/AudioEngine/MidiInputSources.h
     Source/Timeline/MidiRecorder.cpp
     Source/Timeline/MidiRecorder.h
+    Source/Timeline/MidiTakeLog.cpp
+    Source/Timeline/MidiTakeLog.h
     Source/Modules/ModuleBase.cpp
     Source/Modules/VCAModuleSleep.cpp
     Source/Modules/ExternalMidiModule.cpp

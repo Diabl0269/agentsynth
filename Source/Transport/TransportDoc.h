@@ -15,9 +15,11 @@ struct TempoChange {
     double bpm = 0.0;
     int numerator = 0; // numerator and denominator are both set or both 0
     int denominator = 0;
+    bool ramp = false; // the tempo glides from the previous tempo into `bpm`, arriving at `bar`; needs a bpm
 
     bool operator==(const TempoChange& o) const noexcept {
-        return bar == o.bar && bpm == o.bpm && numerator == o.numerator && denominator == o.denominator;
+        return bar == o.bar && bpm == o.bpm && numerator == o.numerator && denominator == o.denominator &&
+               ramp == o.ramp;
     }
 };
 
@@ -65,7 +67,8 @@ struct TempoChangeList {
     }
 };
 
-/** True when every change is in range, on its own bar from bar 2 on, ascending, and changes something. */
+/** True when every change is in range, on its own bar from bar 2 on, ascending, changes something, and a ramp sets a
+ *  tempo. */
 bool isValidTempoChangeList(const TempoChangeList& changes) noexcept;
 
 /** The transport state a project persists: tempo, time signature, their changes, loop and the song key. Play state and

@@ -1,6 +1,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <functional>
@@ -396,6 +397,21 @@ void PreferencesSettingsTab::setupCanvasDisplayToggles() {
     cablesOnTopToggle.setTooltip("When on, connected cables are drawn in front of the module cards. When off (the "
                                  "default) they pass behind the cards. A cable you are dragging is always in front.");
     cablesOnTopToggle.onClick = [this] { persistCablesOnTop(cablesOnTopToggle.getToggleState()); };
+
+    // Read by the Drum Kit card each time it shows the mark, so a change needs nothing pushed.
+    contentHost.addAndMakeVisible(padTargetCableToggle);
+    padTargetCableToggle.setButtonText(synth::ui::kPadTargetCableName);
+    padTargetCableToggle.setToggleState(
+        appProperties.getUserSettings()->getBoolValue(synth::ui::kPadTargetCableKey, false),
+        juce::dontSendNotification);
+    padTargetCableToggle.setTooltip(
+        "When on, pointing at a Drum Kit pad that plays another instrument, or picking it by key, also draws a cable "
+        "from the pad to it. The cable is only a picture: nothing is patched. Off (the default): the glow alone.");
+    padTargetCableToggle.onClick = [this] {
+        appProperties.getUserSettings()->setValue(synth::ui::kPadTargetCableKey,
+                                                  padTargetCableToggle.getToggleState() ? "1" : "0");
+        appProperties.getUserSettings()->saveIfNeeded();
+    };
 }
 
 void PreferencesSettingsTab::persistShowCurvesOnCables(bool enabled) {
@@ -798,12 +814,13 @@ void PreferencesSettingsTab::layoutGraphGroups(int& y, int contentWidth, bool& p
 
     // Group 3b: cables on top of the cards
     {
-        const bool visible = groupMatches({&cablesOnTopToggle});
-        setGroupVisible({&cablesOnTopToggle}, visible);
+        const bool visible = groupMatches({&cablesOnTopToggle, &padTargetCableToggle});
+        setGroupVisible({&cablesOnTopToggle, &padTargetCableToggle}, visible);
         beginGroup(visible);
         if (visible) {
             cablesOnTopToggle.setBounds({0, y, contentWidth, 24});
-            y += 24;
+            padTargetCableToggle.setBounds({0, y + 24, contentWidth, 24});
+            y += 48;
         }
         pendingDivider = pendingDivider || visible;
     }

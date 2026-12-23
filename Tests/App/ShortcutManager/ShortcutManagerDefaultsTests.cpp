@@ -83,6 +83,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerPanLeft",
         "mixerPanRight",
         "mixerToggleChannelHidden",
+        "mixerToggleChannelLink",
         "mixerToggleRowBypass",
         "mixerToggleEqBypass",
         "mixerMoveRowUp",
@@ -183,9 +184,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
+        "timelineClipReverse",
+        "timelineClipNormalize",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
-        "timelineMoveLaneUp",
+        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
         // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
@@ -256,6 +258,7 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToNextMarker",
         // The tempo change editor, also on the ruler and in the command palette.
         "transportEditTempoAtPlayhead",
+        "transportToggleTempoLane",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

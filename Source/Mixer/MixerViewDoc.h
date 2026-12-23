@@ -66,15 +66,31 @@ public:
     /** `currentIds` sorted so saved ids come first in saved order, then the unknown ones in input order. */
     std::vector<juce::String> orderBuses(const std::vector<juce::String>& currentIds) const;
 
+    /** Channel links (docs/mixer/channel-link.md): a group of strips whose faders, mute and solo move together. A UI
+     *  level link only, it changes no signal path. Every group has two or more members and a channel is in at most one.
+     *  Master and Direct cannot be linked. */
+    using LinkGroup = std::vector<juce::String>;
+    /** The members of the group `channelId` belongs to (itself included, in the order they were linked); empty when it
+     *  is in none. */
+    LinkGroup getLinkGroup(const juce::String& channelId) const;
+    bool isLinked(const juce::String& channelId) const { return !getLinkGroup(channelId).empty(); }
+    const std::vector<LinkGroup>& getLinkGroups() const noexcept { return links_; }
+    /** Makes `ids` (empty, duplicate, Master and Direct dropped; at least two must remain) one group. Each takes its
+     *  leave from the group it was in, and a group left with one member dissolves. Returns false and changes nothing
+     *  with fewer than two usable ids. */
+    bool linkChannels(const std::vector<juce::String>& ids);
+    /** Takes `channelId` out of its group; a group left with one member dissolves. False when it was in none. */
+    bool unlinkChannel(const juce::String& channelId);
+
     /** Drops every entry whose id is not in `aliveIds`, keeping the two fixed ids. */
     void retainOnly(const std::vector<juce::String>& aliveIds);
 
     bool isEmpty() const noexcept {
-        return zones_.empty() && hidden_.empty() && busOrder_.empty() && pinnedOrder_.empty();
+        return zones_.empty() && hidden_.empty() && busOrder_.empty() && pinnedOrder_.empty() && links_.empty();
     }
     bool operator==(const MixerViewDoc& other) const {
         return zones_ == other.zones_ && hidden_ == other.hidden_ && busOrder_ == other.busOrder_ &&
-               pinnedOrder_ == other.pinnedOrder_;
+               pinnedOrder_ == other.pinnedOrder_ && links_ == other.links_;
     }
     bool operator!=(const MixerViewDoc& other) const { return !(*this == other); }
 
@@ -87,6 +103,7 @@ private:
     std::set<juce::String> hidden_;
     std::vector<juce::String> busOrder_;
     std::vector<juce::String> pinnedOrder_; // ids of pinned channels only; ranks are compared within a zone
+    std::vector<LinkGroup> links_;          // each group has 2+ distinct ids; no id is in two groups
 };
 
 } // namespace synth

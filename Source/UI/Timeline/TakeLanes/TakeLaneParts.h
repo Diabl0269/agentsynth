@@ -5,6 +5,7 @@
 #include "UI/Timeline/TimelineViewState.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -12,6 +13,8 @@
 // The two parts of a take lane (docs/timeline/take-comping.md): a cell in the header column and a row in the lanes
 // region. TimelineTakeLanes owns both and keeps them in step with the document.
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 /** The S on a take lane: the track header's solo look (a TextButton in the theme's solo colour, eased by the shared
  *  button state), a Tab stop whose Return and Space press it at once, and that tells its lane when it takes focus. */
@@ -32,11 +35,17 @@ class TakeHeader
 public:
     TakeHeader();
 
+    TakeHeader();
+    ~TakeHeader() override;
+
     /** `playing` marks a lane that the comp plays somewhere. */
     void setContent(const juce::String& label, const juce::String& title, const juce::String& tooltip,
                     juce::Colour trackColour, bool playing);
     /** The S: lit when `soloed`; `title` is its screen-reader name, `tooltip` its hover text. */
     void setSolo(bool soloed, const juce::String& title, const juce::String& tooltip);
+    /** The track colour as drawn now: it eases on a mute (DrawnMuted.h). */
+    juce::Colour drawnColour() const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     std::function<void()> onPress; // click
     std::function<void()> onSolo;  // the S was pressed (click, Space or Enter)
     TakeSoloButton& soloButton() noexcept { return solo_; }
@@ -53,6 +62,7 @@ private:
     TakeSoloButton solo_;
     juce::String label_;
     juce::Colour colour_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_;
     bool playing_ = false;
 };
 
@@ -70,9 +80,13 @@ class TakeBody
     , public juce::SettableTooltipClient {
 public:
     TakeBody(TimelineViewState& view, std::function<double()> beatsPerBar, std::function<double()> secondsPerBeat);
+    ~TakeBody() override;
 
     void setModel(TakeLaneModel model, const juce::String& title);
     const TakeLaneModel& getModel() const noexcept { return model_; }
+    /** The model's colour as drawn now: it eases on a mute (DrawnMuted.h). */
+    juce::Colour drawnColour() const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** (beat range, then repaint) the swipe in progress, for tests and the keyboard preview. */
     std::optional<std::pair<double, double>> pendingRange() const noexcept { return pending_; }
 
@@ -102,6 +116,7 @@ private:
     std::function<double()> beatsPerBar_;
     std::function<double()> secondsPerBeat_;
     TakeLaneModel model_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_;
     std::optional<std::pair<double, double>> pending_;
     double anchor_ = 0.0;
     bool dragging_ = false;

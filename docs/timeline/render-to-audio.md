@@ -54,6 +54,20 @@ The file is a 24-bit stereo WAV at the engine's current sample rate with a 2 sec
 span, and dragging its right edge reveals the tail (clip resize has no cap at the file's length). All sources render in one pass over
 the union of the spans; each clip starts at its own offset in that file (`sourceStartSeconds`).
 
+**Pre-roll.** The render does not start from a freshly switched-on graph. Before the first written block it plays up to 8 seconds
+unwritten, so a gliding oscillator's first note glides in from the note before it, and LFO phases and delay and reverb tails are
+where playback has them (`synth::planRenderPreRoll`, [stem export options](../mixer/stem-export.md#render-options)):
+
+- A range that is the transport's loop (it starts on the loop start and ends inside the loop) pre-rolls the end of the loop and
+  wraps into the range with the transport's own loop wrap, so the render sounds like the second pass of the loop.
+- Any other range after beat 0 pre-rolls the music before it (at most 8 seconds, never before beat 0).
+- The pre-roll is a whole number of blocks; under one block there is none. A pre-roll that has to start at the first block of the
+  song begins inside it, so a note that starts in the song's first 11 ms is not in the pre-roll.
+
+**Clip edges.** Where the rendered file is not silent at the clip's start or end (the peak within 1 ms of the edge is above
+-60 dBFS), that edge gets a 4 ms fade (`RenderEdgeDeclick`), the length other DAWs use for "create fades on clip edges", stored as
+the clip's ordinary fade in or out; a silent edge gets none. Without it the cut of a held note is a one-sample step, heard at every loop wrap.
+
 The clip length in beats is the span at the project tempo. A tempo change inside the span is rendered as heard, but the clip then
 plays the audio as-is: it does not follow later tempo changes (no warping).
 

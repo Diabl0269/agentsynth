@@ -76,7 +76,7 @@ import runner_expect, runner_generated, runner_glide, runner_load, runner_points
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
-import runner_mcp, runner_stub  # noqa: E402
+import runner_mcp, runner_signals, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
                              _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
@@ -996,4 +996,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    runner_signals.exit_on_signals()
     sys.exit(main())

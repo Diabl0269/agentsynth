@@ -245,7 +245,7 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
     currentBlock.blockStartSample = samplePosition;
     currentBlock.numSamples = numSamples;
     currentBlock.startPpq = ppqPosition;
-    currentBlock.bpm = here.bpm;
+    currentBlock.bpm = map.bpmAtBeat(ppqPosition);
     currentBlock.sampleRate = tempoMap.getSampleRate();
     currentBlock.timeSigNumerator = here.numerator;
     currentBlock.timeSigDenominator = here.denominator;
@@ -307,7 +307,7 @@ void TransportService::averageBlockTempo(BlockTimeInfo& block, double nextPpq) n
         return;
     const int rest = block.numSamples - block.loopWrapSample;
     block.bpmAfterWrap = map.singleTempoIn(block.loopStartPpq, nextPpq) || rest <= 0
-                             ? map.segmentAtBeat(block.loopStartPpq).bpm
+                             ? map.bpmAtBeat(block.loopStartPpq)
                              : (nextPpq - block.loopStartPpq) * 60.0 * block.sampleRate / (double)rest;
     block.endPpq = block.loopEndPpq + (nextPpq - block.loopStartPpq); // the loop end plus what played after the wrap
 }
@@ -321,7 +321,7 @@ void TransportService::publishSnapshot() noexcept {
     const auto& map = tempoMap.data();
     const auto& here = map.segmentAtBeat(ppqPosition);
     const std::int64_t bar = map.barAtBeat(ppqPosition);
-    shared.bpm.store(here.bpm);
+    shared.bpm.store(map.bpmAtBeat(ppqPosition));
     shared.barIndex.store(bar);
     shared.barStartPpq.store(map.beatOfBar(bar));
     shared.sampleRate.store(tempoMap.getSampleRate());

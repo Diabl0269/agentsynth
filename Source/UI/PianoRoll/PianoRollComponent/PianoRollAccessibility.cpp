@@ -103,7 +103,7 @@ void PianoRollComponent::refreshAccessibilityValue() {
 }
 
 void PianoRollComponent::paintFocusedNoteRing(juce::Graphics& g) {
-    if (!focusRingForced_ && !hasKeyboardFocus(false))
+    if (!focusRingForced_ && !showsFocusRing(*this))
         return;
     auto rect = getNoteRect(getFocusedNote());
     // With no note to ring (an empty clip) the ring surrounds the grid, so focus on the roll never shows nothing.
@@ -169,9 +169,8 @@ void PianoRollComponent::initHeaderChips() {
         stops.push_back(&hearNotes_->button());
         std::stable_sort(stops.begin(), stops.end(), [](auto* a, auto* b) { return a->getX() < b->getX(); });
         stops.push_back(&velocityBox_);
-        if (auto* controller = velocityLane_->controllerLane())
-            stops.push_back(&controller->selector());
-        stops.push_back(&velocityLane_->plotStop());
+        for (auto* stop : velocityLane_->tabStops()) // per lane: its chip, remove (add on the last) and plot
+            stops.push_back(stop);
         return stops;
     });
 }

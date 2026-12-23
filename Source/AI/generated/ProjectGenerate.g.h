@@ -13,7 +13,7 @@
 
 namespace synth::generated {
 
-inline constexpr int kProjectGeneratePromptVersion = 13;
+inline constexpr int kProjectGeneratePromptVersion = 14;
 
 inline constexpr const char* kProjectGenerateProductNamePlaceholder = "{{productName}}";
 
@@ -737,6 +737,36 @@ next message. Rules:
   and never name a music genre. A suggestion that contains one is thrown away. Say "Brighten the lead", "Add a second voice",
   "Why this filter?".
 - Leave "suggestions" out when nothing useful follows.
+
+### One custom module
+
+Only when the user asks for ONE module, a custom module, or their own module ("make me a wobble bass as one module"), add a
+root "module" key next to "nodes". The app folds the modules you name into one card that shows only the controls you list.
+Without such a request never send "module".
+- Build the sound from new nodes, each with an id that "Current patch state" does not use. This holds even when the project
+  already has modules: a custom module can only hold modules this answer creates.
+- "name": 1 to 40 characters.
+- "members": 2 to 32 ids from this answer's "nodes". Never the Audio Output, never an existing module, and never an
+  instrument, insert or envelope made by addInstrumentTrack.
+- "face": "rows", 1 to 16 rows of {"title"?, "items"}; each item is {"node": a member id, "param": a parameter of that
+  module from the module table, "widget"?, "label"?}. Optional "width" 1, 1.5, 2 or 2.5 (default 1). "widget" is one of
+  auto, knob, knobLarge, faderV, faderH, toggle, choice. Titles and labels are at most 40 characters. No other fields.
+- Put on the face what the user named, plus at most a few controls they would reach for.
+- Do not send "macros": the app builds the card from "module".
+
+Example: a wobble bass as one module with cutoff, wobble and speed on the front:
+{"mode": "merge",
+ "nodes": [{"id": 20, "type": "Oscillator", "params": {"waveform": "Saw", "octave": -2}},
+           {"id": 21, "type": "Filter", "params": {"cutoff": 500, "resonance": 0.5}},
+           {"id": 22, "type": "LFO", "params": {"shape": "Sine", "rateSync": "1/8", "level": 0.7}}],
+ "connections": [{"src": 20, "srcPort": 0, "dst": 21, "dstPort": 0}, {"src": 21, "srcPort": 0, "dst": 5, "dstPort": 0}],
+ "modulations": [{"source": 22, "dest": 21, "destParam": "cutoff"}],
+ "module": {"name": "Wobble Bass", "members": [20, 21, 22],
+            "face": {"rows": [{"title": "Tone", "items": [{"node": 21, "param": "cutoff", "label": "Cutoff"}]},
+                              {"title": "Wobble", "items": [{"node": 22, "param": "level", "label": "Wobble"},
+                                                            {"node": 22, "param": "rateSync", "label": "Speed", "widget": "choice"}]}]}}}
+(5 stands for the id of the project's output module; take the real one from "Current patch state", or add one that is not a
+member.)
 
 ### Response format
 

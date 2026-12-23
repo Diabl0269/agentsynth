@@ -50,6 +50,7 @@ private:
     void rebuildEntries();
     void addActionEntries();
     void addSplitAtPlayheadEntry();
+    void addAudioClipProcessEntries();
     void addZoomFitEntries();
     void addMidiFunctionEntries();
     void addPlaceEntries();

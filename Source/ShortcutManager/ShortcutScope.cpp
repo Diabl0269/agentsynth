@@ -95,6 +95,8 @@ const std::vector<Row>& rows() {
              "timelineClipDuplicateLinked",
              "timelineSplitAtPlayhead",
              "timelineRenderToAudioTrack",
+             "timelineClipReverse",
+             "timelineClipNormalize",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",
              "timelineClipFadeInShorter",
@@ -132,8 +134,8 @@ const std::vector<Row>& rows() {
         // ---- Panel: the mixer's focused column and rows.
         add({"mixerEnterRows", "mixerFocusTopBar"}, panel(kNavigation));
         add({"mixerOpenEq", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-             "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass", "mixerToggleEqBypass",
-             "mixerMoveRowUp", "mixerMoveRowDown"},
+             "mixerToggleChannelLink", "mixerNudgeFaderUp", "mixerNudgeFaderDown", "mixerToggleRowBypass",
+             "mixerToggleEqBypass", "mixerMoveRowUp", "mixerMoveRowDown"},
             panel(kFocusedItem));
 
         // ---- Panel: editors and tool windows.

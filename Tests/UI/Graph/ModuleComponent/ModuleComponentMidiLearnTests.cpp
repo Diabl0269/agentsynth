@@ -15,6 +15,7 @@
 #include "Modules/OscillatorModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/ModuleViews/EQBandStrip.h"
 
 #include <algorithm>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -202,7 +203,7 @@ TEST_F(ModuleComponentTest, RightClickBypassShowsMidiLearnAndDoesNotToggleBypass
     EXPECT_EQ(bypassedParam->get(), before) << "a right click must never toggle Bypass";
 }
 
-TEST_F(ModuleComponentTest, EqCardBandToggleIsLearnableThroughTheGenericRegistryNoCardSpecificWiring) {
+TEST_F(ModuleComponentTest, EqCardBandPowerButtonIsLearnableThroughTheGenericRegistryNoCardSpecificWiring) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -210,13 +211,16 @@ TEST_F(ModuleComponentTest, EqCardBandToggleIsLearnableThroughTheGenericRegistry
     card.setSize(340, 600);
     editor.onMidiLearnRequested = [](juce::AudioProcessorGraph::NodeID, const juce::String&) {};
 
-    // band 0's "On" toggle -- ModuleComponentEQCard.cpp positions it, but createControls() built it
-    // as an ordinary generic toggle, so it must already be registered (docs/control/midi-remote-ui.md's
-    // "each card's own control creation registers its controls with the same registry the generic
-    // path uses ... mouseDown needs no card-specific branches").
+    // The band's On is the power button on the selected chip; the card rebinds it (rebindMidiLearnable) to the
+    // selected band's parameter, so it is registered with the same registry the generic path uses.
+    synth::ui::EQBandStrip* strip = nullptr;
+    for (auto* child : card.getChildren())
+        if (auto* s = dynamic_cast<synth::ui::EQBandStrip*>(child))
+            strip = s;
+    ASSERT_NE(strip, nullptr);
     auto* onParam = dynamic_cast<juce::AudioParameterBool*>(findParameterByID(&eq, "band1On"));
     ASSERT_NE(onParam, nullptr);
-    EXPECT_EQ(card.findMidiLearnableParamForTest(findToggle(card, onParam->getName(100))), onParam);
+    EXPECT_EQ(card.findMidiLearnableParamForTest(&strip->getPowerButton()), onParam);
 }
 
 // ============================================================================

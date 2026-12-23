@@ -147,11 +147,13 @@ std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const
         }
         if (selectionctx::isAdded(part.kind)) {
             out.push_back({selectionctx::chipText(part), "Added: " + named,
-                           selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it"});
+                           selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it", 0,
+                           selectionctx::chipShortText(part)});
             continue;
         }
         out.push_back({selectionctx::chipText(part), "Selection: " + named,
-                       selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back});
+                       selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back, 0,
+                       selectionctx::chipShortText(part)});
     }
     return out;
 }

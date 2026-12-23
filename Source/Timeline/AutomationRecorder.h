@@ -347,6 +347,7 @@ private:
     void applyEvent(const Event& event);
     void openGestureSpan(const Event& event);
     void closeGestureSpan(const Event& event);
+    void followKnobOnEmptyLane(std::int64_t laneId);
     void appendValue(const Event& event);
 
     void takeHold(std::int64_t laneId, juce::AudioProcessorParameter* param);

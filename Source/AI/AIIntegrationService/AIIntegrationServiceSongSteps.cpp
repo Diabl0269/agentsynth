@@ -81,6 +81,8 @@ AIProvider::RequestId AIIntegrationService::planSong(const juce::String& text, c
         body->setProperty("previousPlan", previousPlan);
     if (const auto key = songKeyContext(); key.isNotEmpty())
         body->setProperty("songKey", key);
+    if (const auto taste = tasteProfileVar(); !taste.isVoid())
+        body->setProperty("tasteProfile", taste);
     // Only a new plan carries the melody; a re-plan's server reads it from the previous plan.
     juce::String sentMelodyName;
     std::int64_t sentMelodyClip = 0;
@@ -140,6 +142,8 @@ AIProvider::RequestId AIIntegrationService::buildSong(const juce::String& reques
     body->setProperty("sections", true);
     body->setProperty("plan", reply.plan.raw);
     body->setProperty("token", reply.token);
+    if (const auto taste = tasteProfileVar(); !taste.isVoid())
+        body->setProperty("tasteProfile", taste);
 
     // Shared between the line handler and the end-of-stream handler: whichever sees the terminal event first reports.
     struct Run {

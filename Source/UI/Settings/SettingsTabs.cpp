@@ -22,7 +22,7 @@ SettingsTabs::StripFocus::StripFocus(SettingsTabs& owner)
 }
 
 void SettingsTabs::StripFocus::paint(juce::Graphics& g) {
-    if (!owner_.isStripFocused())
+    if (!owner_.isStripRingShown())
         return;
     if (auto* button = owner_.getTabbedButtonBar().getTabButton(owner_.getCurrentTabIndex()))
         synth::ui::paintFocusRingAlways(g, button->getBounds().toFloat(), *this, 3.0f);

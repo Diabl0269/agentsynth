@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AudioEngine/SilentAudioDeviceInputs.h"
@@ -26,7 +27,8 @@
 #include <algorithm>
 
 AudioEngine::AudioEngine(HostMode mode)
-    : hostMode_(mode) {
+    : hostMode_(mode)
+    , directOuts_(std::make_unique<synth::DirectOutBus>()) {
     // Install the transport as the graph's playhead exactly once, here. JUCE's
     // AudioProcessorGraph re-applies graph.getPlayHead() to every node processor on every render
     // pass, so every module — including nodes re-created later by a preset load or an undo restore
@@ -225,6 +227,7 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
         refreshMidiWiring();
         refreshExternalMidiNodes();
         refreshAudioInputGate();
+        refreshOutputRouting();
         return;
     }
 
@@ -464,6 +467,8 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
             deviceOutputLatencySamples_.store(device->getOutputLatencyInSamples(), std::memory_order_relaxed);
             trackWorkers_->prepare(mainProcessorGraph, device->getWorkgroup(), sampleRate, blockSize,
                                    (int)deviceChannelPointers_.size());
+            noteDeviceOutputs(device);
+            refreshOutputRouting();
             return;
         }
         flushPendingGraphRelease();
@@ -489,6 +494,9 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
         trackWorkers_->prepare(mainProcessorGraph, device->getWorkgroup(), sampleRate, blockSize,
                                (int)deviceChannelPointers_.size());
         preparedFormat_ = {true, sampleRate, blockSize, activeInputs, activeOutputs};
+        // Before the first block: a strip routed past Main must already point at the outputs this device opened.
+        noteDeviceOutputs(device);
+        refreshOutputRouting();
     }
 }
 

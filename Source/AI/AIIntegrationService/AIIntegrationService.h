@@ -474,6 +474,8 @@ private:
     int projectPromptVersionOverride = 0;
     std::function<juce::StringArray()> knowledgeSource;
     juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
+    // The Knowledge notes as a "tasteProfile" list for a request body; void (field omitted) when there are none.
+    juce::var tasteProfileVar() const;
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

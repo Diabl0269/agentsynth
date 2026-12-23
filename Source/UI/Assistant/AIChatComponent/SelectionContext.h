@@ -237,6 +237,26 @@ inline juce::String chipText(const Part& part) {
     return part.full;
 }
 
+/** The chip's words without their type prefix ("Filter, Reverb"), shown when the chip is cut; empty when the chip's
+ *  words are already only content ("Bars 9-16", "4 notes in Bass"). */
+inline juce::String chipShortText(const Part& part) {
+    switch (part.kind) {
+    case Kind::cards:
+    case Kind::clips:
+    case Kind::tracks:
+    case Kind::pinned:
+    case Kind::preset:
+    case Kind::sample:
+        return part.full;
+    case Kind::bars:
+    case Kind::notes:
+    case Kind::point:
+    case Kind::project:
+        return {};
+    }
+    return {};
+}
+
 /** Everything the part names, for its tooltip and screen-reader description. */
 inline juce::String fullText(const Part& part) {
     switch (part.kind) {

@@ -41,16 +41,18 @@ class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 // see kRecordRedArgb.
 //
 // Metronome + count-in: `metronomeButton_` is a direct on/off toggle (no owner-side veto, unlike
-// record). `countInCombo_` ("Off"/"1 bar"/"2 bars") is read by MainComponent's record flow at the
-// moment Record is clicked. Both persist themselves via setApplicationProperties.
+// record) with a side menu: its corner notch, a corner press or a held press opens the options popover, which also
+// holds the count-in ("Off"/"1 bar"/"2 bars", read by MainComponent's record flow at the moment Record is clicked).
+// Both persist themselves via setApplicationProperties.
 namespace synth {
 struct MetronomeOptions; // Transport/MetronomeOptions.h, included by the .cpps: this header is wide
 }
 
 namespace synth::ui {
 
-class FineDrag;    // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
-class PopoverSlot; // UI/Layout/PopupHost.h
+class FineDrag;        // UI/Controls/FineDrag/FineDrag.h, included by the .cpp: this header is wide
+class PopoverSlot;     // UI/Layout/PopupHost.h
+class SideMenuGesture; // UI/Chrome/ToolbarButton/SideMenuMark.h
 
 // "Record also starts playback" (default ON): the Settings key, read at use time by the record flow and the tooltip.
 inline constexpr const char* kRecordStartsPlaybackKey = "recordStartsPlayback";
@@ -117,7 +119,8 @@ public:
     // The metronome's options (click volume, sound, accent, only while recording, half beats): settings like
     // "timelineMetronomeEnabled", persisted on every change and applied to the engine's Metronome the same
     // either-order way. openMetronomeOptions() grows the options popover out of the metronome button (a second call
-    // closes it); the options button, the right-click menu and the Metronome Options action all call it.
+    // closes it); the metronome button's corner press and hold, the right-click menu and the Metronome Options action
+    // all call it.
     void openMetronomeOptions();
     void setMetronomeOptions(const MetronomeOptions& options);
     const MetronomeOptions& getMetronomeOptions() const noexcept;
@@ -127,6 +130,12 @@ public:
     // 0 = off, 1 = one bar, 2 = two bars. Read by MainComponent's record flow at the moment Record
     // is clicked — never cached by the caller.
     int getCountInBars() const noexcept { return countInBars_; }
+    /** Clamped to 0-2; persisted, shown in the metronome button's tooltip and in the open options popover. */
+    void setCountInBars(int bars);
+
+    /** The display text of the metronome toggle's and the options' keys (empty: unbound); the metronome button's
+     *  tooltip names both, with the current count-in. */
+    void setMetronomeShortcuts(const juce::String& toggleKey, const juce::String& optionsKey);
 
     // Return to Start: a click asks the owner to run the app's own `transportReturnToStart` command, so the
     // button and the command (shortcut, MIDI) can never drift apart. Unset (tests, headless), it just locates
@@ -139,8 +148,8 @@ public:
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }
     juce::Button& getMetronomeButton() noexcept { return metronomeButton_; }
-    juce::Button& getMetronomeOptionsButton() noexcept { return metronomeOptionsButton_; }
-    juce::ComboBox& getCountInCombo() noexcept { return countInCombo_; }
+    /** The metronome button's side-menu gesture; tests stand in for its hold timer. */
+    SideMenuGesture& getMetronomeMenuGesture() noexcept { return metronomeButton_.getMenuGesture(); }
 
     // "BAR.BEAT.TICKS" — 1-based bar (zero-padded to 3 digits), 1-based beat (unpadded), and ticks
     // = 1/960 of a beat (zero-padded to 3 digits). Pure — no JUCE GUI dependency, so it is testable
@@ -230,6 +239,28 @@ private:
         Glyph glyph_;
     };
 
+    // The metronome: a GlyphButton with the shared side-menu notch in its lower-right corner. A left press in the
+    // corner, or one held for SideMenuGesture::kHoldMs, opens the options; a plain click toggles the click. A
+    // right-click is never the gesture's: it is left to the bar's one context menu (TimelineTransportBarMidiLearn.cpp).
+    class MetronomeButton : public GlyphButton {
+    public:
+        MetronomeButton();
+        ~MetronomeButton() override;
+        /** The owner opens the options popover here. */
+        std::function<void()> onOpenOptions;
+        SideMenuGesture& getMenuGesture() noexcept { return *gesture_; }
+        /** True from a hold that opened the options until that press is released. */
+        bool isHoldGestureDown() const noexcept;
+        void paintUnderBorder(juce::Graphics& g, juce::Rectangle<float> chip, float radius) const override;
+        void mouseDown(const juce::MouseEvent& e) override;
+        void mouseDrag(const juce::MouseEvent& e) override;
+        void mouseUp(const juce::MouseEvent& e) override;
+        void mouseExit(const juce::MouseEvent& e) override;
+
+    private:
+        std::unique_ptr<SideMenuGesture> gesture_;
+    };
+
     // ---- MIDI Learn private helpers -- see the public section above for the wiring -------------
     void refreshMidiLearnBadges();
     /** Mirrors MixerColumnComponent::repaintArmedMidiLearnOutline -- called from
@@ -279,6 +310,7 @@ private:
     };
 
     void restoreMetronomeOptions(juce::PropertiesFile& settings);
+    void refreshMetronomeTooltip();
     double currentBpmForDrag() const noexcept;
     void applyDraggedBpm(double anchorBpm, float deltaY);
     void refreshReadout(const synth::TransportService::PositionSnapshot& snapshot);
@@ -291,10 +323,7 @@ private:
     GlyphButton playStopButton_{"timelineTransportPlayStop", GlyphButton::Glyph::PlayStop};
     GlyphButton recordButton_{"timelineTransportRecord", GlyphButton::Glyph::Record};
     GlyphButton loopButton_{"timelineTransportLoop", GlyphButton::Glyph::Loop};
-    GlyphButton metronomeButton_{"timelineTransportMetronome", GlyphButton::Glyph::Metronome};
-    synth::ui::IconButton metronomeOptionsButton_{"timelineTransportMetronomeOptions", synth::theme::Glyph::MenuDots,
-                                                  synth::ui::IconButton::Style::Bare};
-    juce::ComboBox countInCombo_;
+    MetronomeButton metronomeButton_;
     BpmDragLabel bpmLabel_{*this};
     synth::ui::NonModalLabel timeSigLabel_;
     SongKeyField songKeyField_;
@@ -311,6 +340,8 @@ private:
     std::unique_ptr<MetronomeOptions> metronomeOptions_; // made in the constructor, so this header holds only the name
     std::unique_ptr<PopoverSlot> optionsSlot_;           // made on first use (TimelineTransportBarMetronomeOptions.cpp)
     int countInBars_ = 0;
+    juce::String metronomeToggleKey_; // setMetronomeShortcuts: the tooltip is rebuilt when the count-in changes
+    juce::String metronomeOptionsKey_;
     juce::ApplicationProperties* appProperties_ = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(TimelineTransportBar)

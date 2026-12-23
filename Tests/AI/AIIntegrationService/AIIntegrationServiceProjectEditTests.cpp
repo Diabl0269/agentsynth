@@ -499,12 +499,12 @@ TEST_F(AIIntegrationServiceProjectEditTest, HostedRequestIsProjectGenerateWithTh
         EXPECT_EQ(juce::JSON::toString(body[key]), juce::JSON::toString(arrange[key])) << key;
     EXPECT_EQ(juce::JSON::toString(service->buildProjectRequestBody("a wobbly bass")), juce::JSON::toString(body));
     EXPECT_EQ((int)arrange["promptVersion"], 2) << "the timeline.generate prompt that teaches the drum-hit note fields";
-    EXPECT_EQ((int)body["promptVersion"], 13) << "the server prompt that asks for follow-up suggestions";
+    EXPECT_EQ((int)body["promptVersion"], 14) << "the server prompt that offers the custom module request";
 
     service->setProjectPromptVersion(3); // the eval harness measuring a newer server prompt
     EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 3);
     service->setProjectPromptVersion(0);
-    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 13) << "0 restores the default";
+    EXPECT_EQ((int)service->buildProjectRequestBody("a wobbly bass")["promptVersion"], 14) << "0 restores the default";
 }
 
 TEST_F(AIIntegrationServiceProjectEditTest, LocalRequestComposesTheSameSectionsAndOffersTheWidenedSchema) {
@@ -763,6 +763,16 @@ TEST_F(AIIntegrationServiceProjectEditTest, FlatSequencerAccentsAreNotedOnThePla
 
 // -- the local path sends the app's own small prompt -------------------------------------------------
 
+TEST_F(AIIntegrationServiceProjectEditTest, ALocalRequestForOneModuleIsTaughtTheModuleRequestAndOthersAreNot) {
+    auto providerPtr = std::make_unique<PlanCapturingProvider>();
+    providerPtr->hosted = false;
+    service->setProvider(std::move(providerPtr));
+    EXPECT_TRUE(service->buildLocalProjectSystemPrompt("a wobble bass as one module").contains("One custom module"));
+    EXPECT_FALSE(service->buildLocalProjectSystemPrompt("a wobbly bass").contains("One custom module"));
+    service->setLocalSongRequest(true);
+    EXPECT_FALSE(service->buildLocalProjectSystemPrompt("a house track as one module").contains("One custom module"));
+}
+
 TEST_F(AIIntegrationServiceProjectEditTest, LocalSystemMessageIsTheSmallPromptThenAModuleTableCutToTheRequest) {
     auto providerPtr = std::make_unique<PlanCapturingProvider>();
     providerPtr->hosted = false;
@@ -813,6 +823,24 @@ TEST_F(AIIntegrationServiceProjectEditTest, ProjectEditSchemaOffersTheSongLayout
     EXPECT_FALSE(schema.getProperty("required", {}).getArray()->contains("song"));
     const juce::String json = juce::JSON::toString(schema, true);
     EXPECT_FALSE(json.contains("{}")) << "an empty subschema mangles Ollama's grammar";
+}
+
+TEST_F(AIIntegrationServiceProjectEditTest,
+       ProjectEditSchemaOffersAClosedOptionalModuleRequestAndTheSongSchemaDoesNot) {
+    const juce::var schema = AIStateMapper::getProjectEditSchema();
+    const juce::var module = schema.getProperty("properties", {}).getProperty("module", {});
+    ASSERT_TRUE(module.isObject());
+    EXPECT_FALSE(schema.getProperty("required", {}).getArray()->contains("module"));
+    EXPECT_FALSE((bool)module.getProperty("additionalProperties", true)) << "closed, as the gate is";
+    const auto* required = module.getProperty("required", {}).getArray();
+    ASSERT_NE(required, nullptr);
+    for (const char* key : {"name", "members", "face"})
+        EXPECT_TRUE(required->contains(key)) << key;
+    EXPECT_EQ((int)module.getProperty("properties", {}).getProperty("members", {}).getProperty("minItems", 0), 2);
+    EXPECT_EQ((int)module.getProperty("properties", {}).getProperty("members", {}).getProperty("maxItems", 0), 32);
+    EXPECT_FALSE(juce::JSON::toString(schema, true).contains("{}")) << "an empty subschema mangles Ollama's grammar";
+    EXPECT_FALSE(AIStateMapper::getLocalSongSchema().getProperty("properties", {}).hasProperty("module"))
+        << "a whole song is never one module";
 }
 
 namespace {

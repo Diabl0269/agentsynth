@@ -5,12 +5,14 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
 #include "MainComponentShortcutHints.h"
 #include "PatchSaveLocation.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ProjectBundle.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
@@ -122,6 +124,8 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // and so do the mixer's inserts (a module patched into a track's chain shows at once).
         timelinePanel.refreshModulators();
         bottomDock.rebuildIfStaleMixerViews();
+        if (auto* history = MainComponentUndoHistory::panelOf(*this); history != nullptr && history->isVisible())
+            history->refresh(); // a new step grows in at the top; an undo dims the row it took back
         return;
     }
 
@@ -263,6 +267,9 @@ void MainComponent::timerCallback() {
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
     const auto position = audioEngine.getTransport().getPositionSnapshot();
+    // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
+    if (midiRecorder.isRecording())
+        midiRecorder.drainLive();
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 

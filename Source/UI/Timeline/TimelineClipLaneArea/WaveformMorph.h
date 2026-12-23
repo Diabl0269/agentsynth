@@ -1,0 +1,77 @@
+// WaveformMorph.h -- an audio clip whose waveform changes under it (Reverse, Normalize, Relink, and the undo or redo of
+// any of them) shows the old waveform fading into the new one in place, never a pop. The lane records what each audio
+// clip was last DRAWN from (a gain drag's preview included, so committing a drag changes nothing visible), and when a
+// document refresh finds a clip now rests on other audio or at another gain, the old picture fades out over the new
+// (FadeAmount: 110 ms, 80 ms under Reduce Motion, none with Animations Off). Message thread only.
+#pragma once
+
+#include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "UI/Layout/FadeAmount.h"
+#include <cmath>
+#include <map>
+
+namespace synth::ui {
+
+class WaveformMorph {
+public:
+    explicit WaveformMorph(juce::Component& owner)
+        : fade_(owner) {
+        fade_.onSettled = [this] { from_.clear(); };
+    }
+
+    /** What a clip's waveform was drawn from: its audio, where in it, and the gain the picture was scaled by. */
+    struct Look {
+        juce::String assetRef;
+        double sourceStartSeconds = 0.0;
+        double gainDb = 0.0;
+        bool operator==(const Look& o) const noexcept {
+            return assetRef == o.assetRef && sourceStartSeconds == o.sourceStartSeconds &&
+                   std::abs(gainDb - o.gainDb) < 1e-9;
+        }
+    };
+
+    /** The paint of `clip` drew its waveform at `gainDb` (the drawn gain, which a drag's preview overrides). */
+    void notePainted(const synth::Clip& clip, double gainDb) {
+        drawn_[clip.id.value] = {clip.assetRef, clip.sourceStartSeconds, gainDb};
+    }
+
+    /** After a document change: every audio clip that rests on another look than the one last drawn starts a fade from
+     *  that look. A clip never drawn (off screen, new) simply appears. */
+    void sync(const synth::TimelineDoc& doc) {
+        bool started = false;
+        for (const auto& track : doc.getTracks())
+            for (const auto& clip : track.clips) {
+                const auto seen = drawn_.find(clip.id.value);
+                if (clip.assetRef.isEmpty() || seen == drawn_.end() || seen->second.assetRef.isEmpty())
+                    continue;
+                if (seen->second == Look{clip.assetRef, clip.sourceStartSeconds, clip.gainDb})
+                    continue;
+                from_[clip.id.value] = seen->second;
+                started = true;
+            }
+        if (!started)
+            return;
+        fade_.snapTo(true);
+        fade_.setShown(false);
+        if (!fade_.isFading())
+            from_.clear(); // landed at once: Animations Off, or no one is looking
+    }
+
+    /** The look to fade out of for `id`, or null when it is not morphing. */
+    const Look* from(synth::ClipId id) const {
+        const auto found = from_.find(id.value);
+        return found != from_.end() ? &found->second : nullptr;
+    }
+    /** How visible the old picture is now: 1 at the start of the fade, 0 when it is done. */
+    float oldAmount() const noexcept { return fade_.value(); }
+    bool isMorphing() const noexcept { return !from_.empty(); }
+    /** The call frames come through (the owner repaints from it). */
+    FadeAmount& fade() noexcept { return fade_; }
+
+private:
+    FadeAmount fade_;
+    std::map<std::int64_t, Look> drawn_;
+    std::map<std::int64_t, Look> from_;
+};
+
+} // namespace synth::ui

@@ -75,6 +75,7 @@ public:
     explicit Row(ModMatrixPicker& owner)
         : owner_(owner) {
         fade.onFrame = [this] { owner_.onRowFadeFrame(); };
+        getProperties().set("stackedListRow", true); // rows stack edge to edge; the layout sweep knows the mark
         actionButton_.setComponentID("rowAction");
         addChildComponent(actionButton_);
         actionButton_.onPress = [this] {
@@ -90,6 +91,13 @@ public:
     int entry() const noexcept { return entry_; }
     float switchAmount() const noexcept { return switchGlide_.amount(); }
     float tickAmount() const noexcept { return tickGlide_.amount(); }
+    float dimAmount() const noexcept { return dimGlide_.amount(); }
+    bool isDimmed() const noexcept { return dimmed_; }
+    // The row turned muted or plain while the list stayed open (a step undone or redone): its text fades across.
+    void glideDim() {
+        dimGlide_.retarget(!dimmed_, false);
+        dimGlide_.retarget(dimmed_, true);
+    }
     int itemId() const noexcept { return header_ ? -1 : itemId_; }
     // The tick moved onto or off this row while the list stayed open: it fades from where it was.
     void glideTick() {
@@ -128,6 +136,8 @@ public:
         backRow_ = item.backRow;
         ticked_ = item.ticked;
         tickGlide_.retarget(ticked_, false);
+        dimmed_ = item.dimmed;
+        dimGlide_.retarget(dimmed_, false);
         isNew_ = item.isNew;
         tag_ = item.tag;
         hint_ = item.hint;
@@ -188,7 +198,9 @@ public:
             g.fillRoundedRectangle(bounds.toFloat().reduced((float)kHighlightInset, 1.0f), 3.0f);
         }
         // The row a combo currently holds is set apart by colour and weight, not by a glyph.
-        const auto textColour = !isEnabled() ? palette_.muted : isCurrent_ ? palette_.accent : palette_.text;
+        const auto plain = isCurrent_ ? palette_.accent : palette_.text;
+        const auto textColour =
+            !isEnabled() ? palette_.muted : plain.interpolatedWith(palette_.muted, dimGlide_.amount());
         const auto font = rowFont();
         const auto fill = palette_.accent.withAlpha(0.28f);
         auto content = contentArea();
@@ -336,6 +348,8 @@ private:
     int itemId_ = -1;
     SwitchGlide switchGlide_{*this};
     SwitchGlide tickGlide_{*this}; // used only for its eased 0..1: the tick's opacity
+    SwitchGlide dimGlide_{*this};  // likewise: how far the text has faded to the muted colour
+    bool dimmed_ = false;
     RowActionButton actionButton_;
     bool isCurrent_ = false;
     bool ticked_ = false;

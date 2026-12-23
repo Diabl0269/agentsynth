@@ -4,7 +4,9 @@
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/MetronomeOptionsPanel.h"
 #include <algorithm>
 #include <cmath>
 
@@ -31,12 +33,6 @@ constexpr int kCaptionGap = 6;
 // The tempo and time signature labels stop this far above the bar's bottom edge, which with the 2 px inset of the
 // Add Track button under the bar leaves a caption gap between the two.
 constexpr int kLabelHeightInset = 4;
-// The metronome group (options button, count-in combo, gap before BPM) is 85 px wide, as the count-in combo and its
-// gaps alone were before the options button: the bar's content does not grow, so on a narrow timeline panel the time
-// signature does not move toward the tool strip.
-constexpr int kCountInComboWidth = 56;
-constexpr int kOptionsButtonWidth = 14; // the options button beside the metronome
-constexpr int kOptionsGap = 4;          // either side of the options button: it belongs to the metronome
 
 // Persistence keys — restored/persisted in setApplicationProperties(), the same idiom
 // TimelinePanelComponent uses for its own "timelineSnap" key.
@@ -163,14 +159,15 @@ TimelineTransportBar::TimelineTransportBar()
 
     // The bar's own mouseDown() is the right-click MIDI Learn menu (TimelineTransportBarMidiLearn.cpp): it only hears
     // a glyph button's click when it is registered on the button, or no menu opens.
-    for (auto* button : {&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
+    for (GlyphButton* button :
+         std::initializer_list<GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
         button->addMouseListener(this, false);
 
     addAndMakeVisible(metronomeButton_);
     metronomeButton_.setTitle("Metronome");
     metronomeButton_.setComponentID("timelineTransportMetronome");
     metronomeButton_.setClickingTogglesState(false); // this bar owns the visual explicitly below
-    metronomeButton_.setTooltip("Metronome click (summed after the graph - never recorded or bounced)");
+    metronomeButton_.onOpenOptions = [this] { openMetronomeOptions(); };
     metronomeButton_.onClick = [this] {
         const bool newState = !metronomeButton_.getToggleState();
         metronomeButton_.setToggleState(newState, juce::dontSendNotification);
@@ -179,30 +176,6 @@ TimelineTransportBar::TimelineTransportBar()
             metronome_->setEnabled(newState);
         if (appProperties_ != nullptr && appProperties_->getUserSettings() != nullptr) {
             appProperties_->getUserSettings()->setValue(kMetronomeEnabledKey, newState);
-            appProperties_->saveIfNeeded();
-        }
-    };
-
-    addAndMakeVisible(metronomeOptionsButton_);
-    metronomeOptionsButton_.setTitle("Metronome Options");
-    metronomeOptionsButton_.setComponentID("timelineTransportMetronomeOptions");
-    metronomeOptionsButton_.setDescription("Open the metronome's click volume, sound, accent and recording options");
-    metronomeOptionsButton_.setTooltip("Click volume, sound, accent, only while recording, half beats");
-    metronomeOptionsButton_.onClick = [this] { openMetronomeOptions(); };
-
-    addAndMakeVisible(countInCombo_);
-    countInCombo_.setComponentID("timelineTransportCountIn");
-    countInCombo_.setTooltip("Count-in before recording");
-    // Compact: no chevron, text centred in the full 56 px; "2 bars" does not fit beside a chevron at this width.
-    countInCombo_.getProperties().set(synth::theme::AppLookAndFeel::kCompactComboProperty, true);
-    countInCombo_.addItem("Off", 1);
-    countInCombo_.addItem("1 bar", 2);
-    countInCombo_.addItem("2 bars", 3);
-    countInCombo_.setSelectedId(1, juce::dontSendNotification);
-    countInCombo_.onChange = [this] {
-        countInBars_ = countInCombo_.getSelectedId() - 1;
-        if (appProperties_ != nullptr && appProperties_->getUserSettings() != nullptr) {
-            appProperties_->getUserSettings()->setValue(kCountInBarsKey, countInBars_);
             appProperties_->saveIfNeeded();
         }
     };
@@ -251,8 +224,8 @@ TimelineTransportBar::TimelineTransportBar()
 
     // The labels and buttons are centred in the strip at different heights, which would sort them by top edge.
     synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
-                                     &metronomeButton_, &metronomeOptionsButton_, &countInCombo_, &bpmLabel_,
-                                     &timeSigLabel_, &songKeyField_});
+                                     &metronomeButton_, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+    refreshMetronomeTooltip();
 }
 
 //==============================================================================
@@ -294,7 +267,7 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
     countInBars_ = juce::jlimit(0, 2, settings->getIntValue(kCountInBarsKey, 0));
 
     metronomeButton_.setToggleState(pendingMetronomeEnabled_, juce::dontSendNotification);
-    countInCombo_.setSelectedId(countInBars_ + 1, juce::dontSendNotification);
+    refreshMetronomeTooltip();
 
     restoreMetronomeOptions(*settings);
 
@@ -302,6 +275,36 @@ void TimelineTransportBar::setApplicationProperties(juce::ApplicationProperties*
         metronome_->setEnabled(pendingMetronomeEnabled_);
         metronome_->setOptions(*metronomeOptions_);
     }
+}
+
+// The count-in lives in the options popover, so it is kept here and shown in the button's tooltip and the open panel.
+void TimelineTransportBar::setCountInBars(int bars) {
+    countInBars_ = juce::jlimit(0, 2, bars);
+    if (appProperties_ != nullptr && appProperties_->getUserSettings() != nullptr) {
+        appProperties_->getUserSettings()->setValue(kCountInBarsKey, countInBars_);
+        appProperties_->saveIfNeeded();
+    }
+    if (auto* panel = dynamic_cast<MetronomeOptionsPanel*>(getOpenMetronomeOptions()))
+        panel->setCountInBars(countInBars_);
+    refreshMetronomeTooltip();
+}
+
+void TimelineTransportBar::setMetronomeShortcuts(const juce::String& toggleKey, const juce::String& optionsKey) {
+    metronomeToggleKey_ = toggleKey;
+    metronomeOptionsKey_ = optionsKey;
+    refreshMetronomeTooltip();
+}
+
+// Two lines: what the button toggles (with its key), then the count-in it records with and how the options open (with
+// their key). Through setGlyphTooltip, so a MIDI mapping's line stays under them.
+void TimelineTransportBar::refreshMetronomeTooltip() {
+    const juce::String countIn = countInBars_ == 0 ? "Off" : (countInBars_ == 1 ? "1 bar" : "2 bars");
+    setGlyphTooltip(
+        metronomeButton_,
+        formatShortcutHint("Metronome click (summed after the graph - never recorded or bounced)",
+                           metronomeToggleKey_) +
+            "\n" +
+            formatShortcutHint("Count-in: " + countIn + ". Options: press the corner or hold", metronomeOptionsKey_));
 }
 
 //==============================================================================
@@ -399,13 +402,9 @@ void TimelineTransportBar::resized() {
     placeButton(loopButton_);
     bounds.removeFromLeft(kGap * 2);
 
+    // The metronome stands alone (its options and the count-in are under its corner menu), a group gap either side.
     placeButton(metronomeButton_);
-    bounds.removeFromLeft(kOptionsGap);
-    metronomeOptionsButton_.setBounds(
-        bounds.removeFromLeft(kOptionsButtonWidth).withSizeKeepingCentre(kOptionsButtonWidth, buttonSize));
-    bounds.removeFromLeft(kOptionsGap);
-    countInCombo_.setBounds(bounds.removeFromLeft(kCountInComboWidth));
-    bounds.removeFromLeft(kGap);
+    bounds.removeFromLeft(kGap * 2);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
     bpmLabel_.setBounds(bounds.removeFromLeft(kBpmLabelWidth).withSizeKeepingCentre(kBpmLabelWidth, labelHeight));

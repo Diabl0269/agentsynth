@@ -3,20 +3,33 @@
 // the automation lane's stripe and the modulator row's tag. Every surface that shows the colour glides in step, each on
 // its own tween. drawn() is the red channel (0..255) of the colour as drawn; the two colours differ in red by
 // construction (docs/layout/undo-glide.md).
+//
+// Below the registry: every surface that colours a track by its drawn-muted state (DrawnMuted.h) fades on a forward
+// mute edit and back on its undo, for every cause: the track's own M, its folder's M, the clip's own mute and a solo on
+// another track. Each (surface, cause) runs in a fresh app: settle, edit, one mid-frame strictly between the two
+// resting looks, the muted resting look, then undo with its own mid-frame and the first look back. A surface that
+// switched in one frame (the colour-only one-frame pop) fails the mid-frame check
+// (docs/timeline/tracks.md#muted-looks).
 #include "../../TestWait.h"
 #include "../Timeline/AutomationLanes/AutomationLanesModulatorHost.h"
 #include "../Timeline/TimelinePanel/TimelinePanelTestFixture.h"
+#include "AppUndoManager.h"
 #include "BottomDockActiveTabResetGuard.h"
+#include "FadeVisibilityTestGuard.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UndoGlideSurfaces.h"
+#include <gtest/gtest.h>
 
 namespace undo_glide_test {
 
@@ -205,3 +218,253 @@ void appendTrackColourEntries(std::vector<Entry>& list) {
 }
 
 } // namespace undo_glide_test
+
+namespace mute_glide_test {
+
+namespace {
+
+using synth::ui::ButtonStateEase;
+using synth::ui::RestoredColourGlide;
+
+enum class Surface { headerSwatch, clips, mixerStrip, laneHeader, muteButton };
+enum class Cause { own, folder, clip, soloElsewhere };
+
+const char* nameOf(Surface s) {
+    switch (s) {
+    case Surface::headerSwatch:
+        return "track header swatch";
+    case Surface::clips:
+        return "clips";
+    case Surface::mixerStrip:
+        return "mixer strip colour";
+    case Surface::laneHeader:
+        return "automation lane stripe";
+    case Surface::muteButton:
+        return "M button";
+    }
+    return "";
+}
+
+const char* nameOf(Cause c) {
+    switch (c) {
+    case Cause::own:
+        return "own M";
+    case Cause::folder:
+        return "folder M";
+    case Cause::clip:
+        return "clip mute";
+    case Cause::soloElsewhere:
+        return "solo elsewhere";
+    }
+    return "";
+}
+
+struct OffScreenGlides {
+    OffScreenGlides() { RestoredColourGlide::setAnimateOffScreenForTest(true); }
+    ~OffScreenGlides() { RestoredColourGlide::setAnimateOffScreenForTest(false); }
+};
+
+/** Two audio tracks, A (with a clip and an automation lane) and B; A optionally in a folder. Mixer shown. */
+class MuteRig {
+public:
+    ~MuteRig() { mc_.setLookAndFeel(nullptr); }
+    explicit MuteRig(bool inFolder) {
+        mc_.setLookAndFeel(&lookAndFeel_);
+        mc_.setSize(1400, 900);
+        mc_.getAudioEngine().suspendDeviceCallback();
+        mc_.getBottomDock().getMixerPanel().setVisible(true); // a hidden mixer defers its rebuilds
+        mc_.newPatchForTest();
+        mc_.simulateAddAudioTrackClick();
+        mc_.simulateAddAudioTrackClick();
+        panel().setSize(1400, 700);
+        a_ = doc().getTracks()[0].id;
+        b_ = doc().getTracks()[1].id;
+        clip_ = doc().addClip(a_, 0.0, 4.0, "Clip");
+        lane_ = doc().addLane(a_, "lane-node", "gain", {});
+        panel().setTrackAutomationExpanded(a_, true);
+        if (inFolder) {
+            panel().selectTracks({a_}, a_);
+            panel().keyPressed(juce::KeyPress('g', juce::ModifierKeys::commandModifier, 0));
+            for (const auto& t : doc().getTracks())
+                if (t.kind == synth::TrackKind::Folder)
+                    folder_ = t.id;
+        }
+        settle();
+        auto& mixer = mc_.getBottomDock().getMixerPanel();
+        mixer.setSize(1400, 300);
+        mixer.rebuild();
+        mixer.resized();
+        settle();
+    }
+
+    void apply(Cause cause) {
+        switch (cause) {
+        case Cause::own:
+            header(a_)->getMuteButton().onClick();
+            break;
+        case Cause::folder:
+            header(folder_)->getMuteButton().onClick();
+            break;
+        case Cause::clip:
+            mc_.getUndoManager().recordTimelineChange(doc(), [&] { doc().setClipMuted(clip_, true); });
+            break;
+        case Cause::soloElsewhere:
+            header(b_)->getSoloButton().onClick();
+            break;
+        }
+        flush();
+    }
+    bool undo() {
+        const bool done = mc_.getUndoManager().undo();
+        flush();
+        return done;
+    }
+
+    /** How far the surface is drawn toward muted, as one number that differs between the two resting looks. */
+    double drawn(Surface s) {
+        switch (s) {
+        case Surface::headerSwatch:
+            return header(a_)->getDrawnColour().getAlpha();
+        case Surface::clips:
+            return panel()
+                .getClipLaneArea()
+                .drawnClipColour(*doc().getTrack(a_), indexOf(a_), *doc().getClip(clip_))
+                .getAlpha();
+        case Surface::mixerStrip:
+            return column() != nullptr ? column()->getDrawnHeaderColour().getAlpha() : -1.0;
+        case Surface::laneHeader: {
+            auto* lane = panel().laneHeaderForTest(lane_);
+            return lane != nullptr ? lane->getDrawnColour().getAlpha() : -1.0;
+        }
+        case Surface::muteButton: {
+            auto& m = header(a_)->getMuteButton();
+            paintOnce(m); // the ease retargets at paint
+            const auto amounts = ButtonStateEase::current(m);
+            return amounts.on + amounts.ring;
+        }
+        }
+        return -1.0;
+    }
+
+    /** One display frame of every fade in flight, a third of the way. */
+    void stepMid() {
+        for (auto* g : glides())
+            g->stepForTest(50.0);
+        ButtonStateEase::stepAllForTest(0.4f);
+    }
+    void settle() {
+        flush();
+        for (auto* g : glides())
+            g->stepForTest(1000.0);
+        ButtonStateEase::stepAllForTest(1.0f);
+    }
+
+private:
+    synth::TimelineDoc& doc() { return mc_.getTimelineDoc(); }
+    synth::ui::TimelinePanelComponent& panel() { return mc_.getTimelinePanel(); }
+    int indexOf(synth::TrackId id) {
+        const auto& tracks = doc().getTracks();
+        for (int i = 0; i < (int)tracks.size(); ++i)
+            if (tracks[(size_t)i].id == id)
+                return i;
+        return -1;
+    }
+    synth::ui::TimelineTrackHeaderComponent* header(synth::TrackId id) {
+        for (int i = 0; i < panel().getTrackHeaderCount(); ++i)
+            if (panel().getTrackHeaderAt(i)->getTrackId() == id)
+                return panel().getTrackHeaderAt(i);
+        return nullptr;
+    }
+    synth::ui::MixerColumnComponent* column() { return mc_.getBottomDock().getMixerPanel().getStripColumnForTest(0); }
+    std::vector<RestoredColourGlide*> glides() {
+        std::vector<RestoredColourGlide*> out;
+        if (auto* h = header(a_))
+            out.push_back(&h->colourGlide());
+        out.push_back(&panel().getClipLaneArea().getColourGlideForTest().glide);
+        if (auto* c = column())
+            out.push_back(&c->headerColourGlide());
+        if (auto* lane = panel().laneHeaderForTest(lane_))
+            out.push_back(&lane->colourGlide());
+        return out;
+    }
+    static void paintOnce(juce::Component& c) {
+        if (c.getWidth() <= 0 || c.getHeight() <= 0)
+            c.setSize(24, 20);
+        juce::Image image(juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        c.paintEntireComponent(g, false);
+    }
+    static void flush() {
+        for (int i = 0; i < 3; ++i)
+            synth::test::flushMessageQueue();
+    }
+
+    OffScreenGlides offScreen_;
+    FadeAnimateGuard buttonEases_;             // the M's fill and ring ease as on screen
+    synth::theme::AppLookAndFeel lookAndFeel_; // the app's button drawing, which runs the eases
+    BottomDockActiveTabResetGuardMDT resetGuard_;
+    MainComponent mc_{std::make_unique<MockProviderTL>()};
+    synth::TrackId a_, b_, folder_;
+    synth::ClipId clip_;
+    synth::LaneId lane_;
+};
+
+bool strictlyBetween(double v, double a, double b) { return v > std::min(a, b) && v < std::max(a, b); }
+
+/** Which surfaces each cause reaches: the clip's own mute dims its clip only; a solo elsewhere lights no M. */
+std::vector<Surface> surfacesFor(Cause cause) {
+    switch (cause) {
+    case Cause::clip:
+        return {Surface::clips};
+    case Cause::soloElsewhere:
+        return {Surface::headerSwatch, Surface::clips, Surface::laneHeader}; // the mixer shows solo on its strips' S
+    default:
+        return {Surface::headerSwatch, Surface::clips, Surface::mixerStrip, Surface::laneHeader, Surface::muteButton};
+    }
+}
+
+} // namespace
+
+} // namespace mute_glide_test
+
+using mute_glide_test::Cause;
+using mute_glide_test::MuteRig;
+using mute_glide_test::nameOf;
+using mute_glide_test::strictlyBetween;
+using mute_glide_test::surfacesFor;
+
+// Regression test for FRO2866: a mute switched the stripe, swatch and clips to the dimmed colour in one frame.
+TEST(MuteGlideSurfaces, EverySurfaceFadesAMuteForwardAndBackOnUndoForEveryCause) {
+    for (const auto cause : {Cause::own, Cause::folder, Cause::clip, Cause::soloElsewhere}) {
+        for (const auto surface : surfacesFor(cause)) {
+            SCOPED_TRACE(std::string(nameOf(surface)) + " / " + nameOf(cause));
+            MuteRig rig(cause == Cause::folder);
+            const double unmuted = rig.drawn(surface);
+            EXPECT_GE(unmuted, 0.0) << "the surface is on screen";
+            if (unmuted < 0.0)
+                continue;
+
+            rig.apply(cause);
+            const double mid = rig.drawn(surface);
+            rig.stepMid();
+            const double partway = rig.drawn(surface);
+            rig.settle();
+            const double muted = rig.drawn(surface);
+            EXPECT_NE(muted, unmuted) << "the mute changes how the surface is drawn";
+            if (muted == unmuted)
+                continue;
+            EXPECT_TRUE(strictlyBetween(partway, unmuted, muted) || strictlyBetween(mid, unmuted, muted))
+                << "a frame between unmuted " << unmuted << " and muted " << muted << "; saw " << mid << " then "
+                << partway;
+
+            EXPECT_TRUE(rig.undo());
+            const double undone = rig.drawn(surface); // the first paint after the undo (an M's ease starts there)
+            rig.stepMid();
+            const double back = rig.drawn(surface);
+            EXPECT_TRUE(strictlyBetween(back, unmuted, muted) || strictlyBetween(undone, unmuted, muted))
+                << "undo fades back too; saw " << undone << " then " << back;
+            rig.settle();
+            EXPECT_EQ(rig.drawn(surface), unmuted) << "and lands where it started";
+        }
+    }
+}
