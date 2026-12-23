@@ -392,6 +392,7 @@ TEST_F(TimelineValidatorTest, RichDocumentFromToVarStillValidates) {
     c.setProperty("linkGroup", 5);
     c.setProperty("sourceBpm", 120.0);
     c.setProperty("stepsPerBar", 32);
+    c.setProperty("drumStep", "1/16T");
     c.setProperty("swing", 0.6);
     c.setProperty("humanise", 0.1);
     c.setProperty("mutedPitches", juce::Array<juce::var>{juce::var(36)});

@@ -208,8 +208,8 @@ coordinates on every event, and the commit goes out once, on release.
 ### Undo and redo glide
 
 The rule: **anything that glides forward glides on undo and redo.** An undo that jumps looks like a different
-app from the edit it reverses. The two entry points are `AppUndoManager::undo()` and `redo()` (the Cmd+Z / Cmd+Shift+Z
-path); nothing else needs to know. Each surface, how it detects the restore and the Reduce Motion behaviour:
+app from the edit it reverses. The entry points are `AppUndoManager::undo()` and `redo()` (the Cmd+Z / Cmd+Shift+Z
+path), plus `runAsRestore()` for an AI edit and the steps back and forth through it; nothing else needs to know. Each surface, how it detects the restore and the Reduce Motion behaviour:
 [undo-glide.md](undo-glide.md). **`Tests/UI/Layout/UndoGlideSurfaces.h` is the checklist:** every undoable move surface has
 an entry there and one test walks them all, so a new move surface adds its entry in the same change. A Poly click
 (the pill, the track header switch) glides like undo of it: card, then cables, and back in reverse ([order](undo-glide.md#cables-after-their-card))
@@ -251,7 +251,7 @@ every surface that animates a delete:
   1 px accent outline around it fades (400 ms). Redo of a delete exits again.
 - The phases never overlap, so no frame shows two cards on top of each other, except an undo or redo that removes a card clear of every landing (a take-out's macro port card): it runs exit and gap together (`ExitEnterTimeline::exitWithGap`, `CardGlideAnimator::exitsBlockMoves`) so the module slides on the first frame; the grow waits for both. A delete and a macro border exit keep the exit first.
 - **Reduce Motion** (`prefersReducedMotion()`): a plain fade in place instead of the shrink or grow.
-- **Opt-in snapshot:** the delete paths (`GraphEditor::deleteSelection`, `requestDeleteModule`) open a
+- **Opt-in snapshot:** the delete paths (`GraphEditor::deleteSelection`; `requestDeleteModule`, a mixer row's Remove and the card layout editor's cancel through `removeWithCardExit`, `UI/Graph/CardRemovalAnimation.h`) open a
   `CardGlideAnimator::Scope` and call `noteExit()` for each card before the removal. An undo/redo scope
   (`Scope(animator, restore=true)`) pictures nothing up front: a restore that frees nodes tears down only those nodes'
   cards in `GraphEditor::detachModuleComponentsFor()`, which pictures each with `noteExit()` first (the

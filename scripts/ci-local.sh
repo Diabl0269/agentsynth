@@ -461,6 +461,12 @@ step "Configure ($BUILD_DIR)"
 # Linux job does, for compile coverage). This is the pre-push gate, so catching a harness that
 # stopped compiling BEFORE the push is worth the extra targets; ccache makes repeat runs cheap.
 cmake_args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DENABLE_AI_HARNESS=ON -DAGENTSYNTH_AUTOMATION=ON)
+# A removed SDK (Xcode update) in a cached configure fails the juceaide build (FRO3200).
+# shellcheck source=scripts/lib/stale-sdk.sh
+source "$REPO_ROOT/scripts/lib/stale-sdk.sh"
+for dir in "$BUILD_DIR" "$BUILD_DIR-ci-flags"; do
+    stale_sdk_drop_cache "$dir"
+done
 # Only pick a generator on the FIRST configure. Once build-ci-local/CMakeCache.txt exists, CMake
 # is locked to whatever generator created it -- re-passing -G Ninja against an existing Makefiles
 # (or vice versa) cache is a hard "does not match the generator used previously" error with no

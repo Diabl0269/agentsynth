@@ -169,6 +169,9 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->eqBypassShortcutText = [this] { return eqBypassShortcutText(); };
     wireInsertReorder(widget->getInsertList(), column.nodeId);
     widget->getSendList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    widget->getSendList().onRowPressed = [this, list = &widget->getSendList()](int row) {
+        pressRow(*list, MixerRowKind::Send, row);
+    };
     content_.addAndMakeVisible(*widget);
     // Only the scrolling group reorders: a pinned column stays where the zone puts it.
     if (state.zone == synth::MixerZone::Scrolling)
@@ -182,6 +185,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
 // row -1, which clears a settle that nothing will play. A null `columnNode` is Master's list, whose node is read when
 // the settle is queued.
 void MixerPanelComponent::wireInsertReorder(MixerInsertList& list, juce::AudioProcessorGraph::NodeID columnNode) {
+    list.onRowPressed = [this, &list](int row) { pressRow(list, MixerRowKind::Insert, row); };
     list.holdRebuild = [this](int delta) { rebuildHoldDepth_ += delta; };
     list.onSettlePending = [this, columnNode](int finalRow, float fromY) {
         const auto node = columnNode != juce::AudioProcessorGraph::NodeID{} || masterColumn_ == nullptr

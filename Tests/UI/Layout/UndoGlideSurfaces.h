@@ -130,6 +130,10 @@ std::unique_ptr<Surface> makeMixerSendRowMove();
 std::unique_ptr<Surface> makeMixerInsertBypassDim();
 /** The Drum Kit pad panel's Level knob (a pad pick glides the same knobs; see DrumKitPadGlideTests). */
 std::unique_ptr<Surface> makeDrumPadKnob();
+/** A card's knob, a card's fader and a mixer column's fader: the drawn value travels (UndoGlideSurfacesSliders.cpp). */
+std::unique_ptr<Surface> makeCardKnob();
+std::unique_ptr<Surface> makeCardFader();
+std::unique_ptr<Surface> makeMixerFader();
 /** Every surface that draws a note's velocity: the drum grid's hit fill (an accent, a loudness step), the drum
  * machine's lane bar and the piano roll's velocity stick (UndoGlideSurfacesVelocity.cpp). drawn() is the height in
  * velocity units (the lane bar's in pixels). */

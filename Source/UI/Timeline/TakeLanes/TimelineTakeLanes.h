@@ -14,14 +14,15 @@
 
 namespace synth::ui {
 
-// The take lanes that fold out under an audio track holding recorded takes (docs/timeline/take-comping.md): a slim
-// "N takes" strip under the track, and, opened, one lane per take with the comp's played stretches lit. The panel owns
-// one; it adds getBodies() over its lanes region and gives it the header list its header cells live in. Open state is
-// runtime-only (never saved). Message thread only.
+class TrackTakesButton;
+
+// The take lanes that fold out under an audio track holding recorded takes (docs/timeline/take-comping.md): the Takes
+// button in the track's header shows or hides them, and, opened, one 30 px lane per take sits directly under the track
+// row with the comp's played stretches lit. The panel owns one; it adds getBodies() over its lanes region and gives it
+// the header list its header cells live in. Open state is runtime-only (never saved). Message thread only.
 class TimelineTakeLanes {
 public:
-    static constexpr int kSummaryHeight = 20; // the "N takes" strip, px (not zoom-scaled)
-    static constexpr int kRowHeight = 30;     // one take lane, px
+    static constexpr int kRowHeight = 30; // one take lane, px (not zoom-scaled)
 
     TimelineTakeLanes(TimelineViewState& viewState, juce::Component& headerParent);
     ~TimelineTakeLanes();
@@ -34,8 +35,14 @@ public:
     std::function<double()> secondsPerBeat; // the song's, for what a beat of a take's file lasts
     std::function<double()> beatsPerBar;
     std::function<double()> playheadBeat;
-    /** A lane or the strip took keyboard focus: the panel's selected track follows. */
+    /** A lane took keyboard focus: the panel's selected track follows. */
     std::function<void(synth::TrackId)> onTrackFocused;
+    /** The track's Takes button in its header (made on first use when `create`, else null when it has none yet). */
+    std::function<TrackTakesButton*(synth::TrackId, bool create)> takesButtonFor;
+    /** The display text of the show/hide action's current binding, for the button's tooltip. */
+    std::function<juce::String()> toggleShortcutText;
+    /** Up from the first lane: the keyboard goes back up to the track's header (its Takes button). */
+    std::function<void(synth::TrackId)> onFocusLeaveUp;
 
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
     juce::Component& getBodies() noexcept;
@@ -43,17 +50,18 @@ public:
 
     /** Re-derives the cells and rows from the doc (call on every doc change). */
     void sync(bool animate = true);
-    /** Per-track height of the strip and the open lanes, in doc track order, px. */
+    /** Per-track height of the open lanes (0 while closed), in doc track order, px. */
     std::vector<int> extraHeights() const;
     int blockHeight(synth::TrackId track) const;
-    /** Places `track`'s strip with its top at content y `firstY`, and the lane headers under it. `shown` is false while
-     *  the track's own row is folded away (a closed folder), `alpha` its row's presence. */
+    /** Places the lane headers of `track` with the first one's top at content y `firstY` (the track row's bottom edge)
+     *  and refreshes its Takes button. `shown` is false while the track's own row is folded away (a closed folder),
+     *  `alpha` its row's presence. */
     void placeHeadersFor(synth::TrackId track, int firstY, int width, bool shown, float alpha);
     /** Places every lane row from `layout`, offset by the vertical scroll. */
     void placeBodies(const TimelineRowLayout& layout);
 
     bool hasTakes(synth::TrackId track) const;
-    /** True when the track's strip or one of its lanes holds keyboard focus. */
+    /** True when one of the track's lanes holds keyboard focus. */
     bool holdsFocus(synth::TrackId track) const;
     bool isExpanded(synth::TrackId track) const { return expanded_.count(track.value) > 0; }
     void setExpanded(synth::TrackId track, bool expanded);
@@ -63,8 +71,8 @@ public:
     /** How open the lanes are, 0 to 1 (mid-fold in between). */
     float openness(synth::TrackId track) const { return fold_.openness(track); }
 
-    /** Moves the keyboard focus one stop up (-1) or down (+1) through the track's strip and lanes, opening the lanes
-     *  first when they are closed. False when the track has no takes. */
+    /** Moves the keyboard focus one lane up (-1) or down (+1), opening the lanes first when they are closed; Up from
+     * the first lane goes back to the track's header. False when the track has no takes. */
     bool moveFocus(synth::TrackId track, int direction);
     /** The active lane swipes the bar under the playhead into the composite. */
     bool compBarFromActiveLane();
@@ -74,7 +82,6 @@ public:
     bool keepComposite(synth::TrackId track);
 
     TakeBody* bodyFor(synth::TrackId track, int setId, int take) const;
-    TakeHeader* summaryFor(synth::TrackId track) const;
     TakeHeader* headerFor(synth::TrackId track, int setId, int take) const;
     /** Test seams. */
     void landFoldForTest() { fold_.landForTest(); }
@@ -101,6 +108,7 @@ private:
     void makeLane(const Key& key);
     void refreshLane(const Key& key, const synth::Track& track, int trackIndex);
     juce::Component* focusStopOf(const Key& key) const;
+    void syncTakesButton(synth::TrackId track);
 
     TimelineViewState& viewState_;
     juce::Component& headerParent_;
@@ -108,9 +116,7 @@ private:
     std::unique_ptr<Bodies> bodies_;
     TrackFolderFold fold_;
     std::set<std::int64_t> expanded_;
-    std::map<std::int64_t, std::unique_ptr<TakeHeader>> summaries_;
     std::map<Key, Lane> lanes_;
-    std::int64_t activeTrack_ = 0;
     Key active_{0, 0, 0};
     bool hasActive_ = false;
 };

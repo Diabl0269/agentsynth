@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 // MixerFaderSlider.h (docs/mixer/fader.md): MixerFader's own juce::Slider subclass,
@@ -32,9 +33,9 @@
 
 namespace synth::ui {
 
-class MixerFaderSlider : public juce::Slider {
+class MixerFaderSlider : public RestoreGlidingSlider {
 public:
-    MixerFaderSlider() = default;
+    MixerFaderSlider() { glideOnRestore(); }
 
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;

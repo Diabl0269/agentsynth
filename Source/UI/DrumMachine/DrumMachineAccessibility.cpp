@@ -94,10 +94,10 @@ static juce::String focusedNameIn(const juce::Component& owner) {
     return {};
 }
 
-// Test mode: a hidden child (id `drumMachineState`) reports `hitCount` (cells holding a hit), `hits` (each row's steps
-// as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide runs),
-// `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the editor,
-// empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
+// Test mode: a hidden child (id `drumMachineState`) reports `stepCount`, `hitCount` (cells holding a hit), `hits` (each
+// row's steps as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide
+// runs), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the
+// editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -122,6 +122,7 @@ public:
         }
         into.setProperty("heard", owner_.hearNotes_->heardCount());
         into.setProperty("hitCount", static_cast<int>(owner_.cells_.size()));
+        into.setProperty("stepCount", owner_.getStepCount());
         into.setProperty("stackedCells",
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));

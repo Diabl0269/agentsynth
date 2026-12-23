@@ -100,7 +100,8 @@ juce::Rectangle<int> DrumMachineComponent::cellBounds(int row, int step) const {
     if (c == nullptr || slotIndexForRow(row) < 0 || step < 0 || step >= getStepCount())
         return {};
     const double stepLen = getStepBeats();
-    return cellRectForSpan(row, step * stepLen, stepLen);
+    const double start = step * stepLen;
+    return cellRectForSpan(row, start, std::min(stepLen, c->lengthBeats - start)); // the last cell stops with the clip
 }
 
 juce::Rectangle<int> DrumMachineComponent::cellRectForSpan(int row, double startBeatInClip, double lengthBeats) const {

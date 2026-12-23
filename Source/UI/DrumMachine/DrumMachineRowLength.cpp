@@ -147,7 +147,7 @@ bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {
             continue;
         const int pitch = keyboardRowPitch();
         if (pitch >= 0)
-            changeRowLength(pitch, action.direction * (action.byBar ? stepsPerBar() : 1));
+            changeRowLength(pitch, action.direction * (action.byBar ? wholeStepsPerBar() : 1));
         return true;
     }
     return false;

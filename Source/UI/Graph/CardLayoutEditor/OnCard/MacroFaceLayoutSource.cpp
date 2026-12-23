@@ -11,6 +11,7 @@
 #include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -267,12 +268,14 @@ void MacroFaceLayoutSource::restoreBanks() {
         if (bankOf(uuid) != nullptr)
             added.push_back(editor->getMacroController().resolveMemberNodeId(uuid));
     // Not GraphEditor::removeNodesNow: its port sweeps would take the macro's uncabled jacks along.
-    if (!added.empty()) {
-        editor->detachModuleComponentsFor(added);
-        for (const auto node : added)
-            editor->getAudioEngine().getGraph().removeNode(node);
-    }
-    editor->updateComponents();
+    removeWithCardExit(*editor, added, [&] {
+        if (!added.empty()) {
+            editor->detachModuleComponentsFor(added);
+            for (const auto node : added)
+                editor->getAudioEngine().getGraph().removeNode(node);
+        }
+        editor->updateComponents();
+    });
 }
 
 void MacroFaceLayoutSource::sessionDone() {

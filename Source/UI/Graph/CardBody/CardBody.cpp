@@ -32,6 +32,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -460,6 +461,7 @@ void CardBody::createKnob(CardBodyItem& item, juce::RangedAudioParameter& param)
     host_->bindLearnableControl(*knob, &param, item.node);
     host_->wireKnobGestures(*knob, *knob, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *knob));
+    knob->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (isFloat)
         applyAdsrTimeSkew(*knob, param);
     applyLayoutRange(*knob, param, item.range);
@@ -564,6 +566,7 @@ void CardBody::createFader(CardBodyItem& item, juce::RangedAudioParameter& param
     host_->bindLearnableControl(*fader, &param, item.node);
     host_->wireKnobGestures(*fader, *fader, &param, item.node);
     sliderAttachments_.add(new juce::SliderParameterAttachment(param, *fader));
+    fader->glideOnRestore(synth::ui::restoreGlideKey(*item.module, param));
     if (dynamic_cast<juce::AudioParameterFloat*>(&param) != nullptr)
         applyAdsrTimeSkew(*fader, param);
     applyLayoutRange(*fader, param, item.range);

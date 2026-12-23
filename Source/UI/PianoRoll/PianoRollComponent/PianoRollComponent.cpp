@@ -59,6 +59,7 @@
 
 #include "PianoRollComponent.h"
 #include "AppUndoManager.h"
+#include "PianoRollGrooveState.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
 #include "Transport/TransportService.h"

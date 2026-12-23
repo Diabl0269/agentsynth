@@ -567,6 +567,9 @@ private:
     int columnIndexOf(const juce::Component* c) const; // the column holding `c`, or -1
     /** A press anywhere in a column (a control, the header or empty space) focuses that column. */
     void focusColumnFromClick(const juce::MouseEvent& e);
+    void pressRow(juce::Component& list, MixerRowKind kind, int row);
+    void pressRowOfControl(juce::Component& control);
+    bool popupHoldsKeys() const;
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
     bool deleteFocusedTracks(); // Backspace or Delete

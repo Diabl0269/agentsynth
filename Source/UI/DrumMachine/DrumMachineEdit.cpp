@@ -142,11 +142,12 @@ void DrumMachineComponent::toggleHit(int pitch, int step, bool accent) {
         removeHits(pitch, step);
 }
 
-void DrumMachineComponent::setStepsPerBar(int stepsPerBarValue) {
-    if (clip() == nullptr || !synth::Clip::isValidStepsPerBar(stepsPerBarValue))
+void DrumMachineComponent::setDrumStep(const juce::String& name) {
+    synth::DrumStep step;
+    if (clip() == nullptr || !synth::DrumStep::fromName(name, step))
         return;
     const auto id = clipId_;
-    record([this, id, stepsPerBarValue] { doc_->setClipStepsPerBar(id, stepsPerBarValue); });
+    record([this, id, step] { doc_->setClipDrumStep(id, step); });
     refreshFromDoc();
 }
 

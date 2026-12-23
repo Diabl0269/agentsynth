@@ -409,6 +409,19 @@ void refreshCanvasAfterRestore(GraphEditor& ge, const std::set<juce::AudioProces
 
 AppUndoManager::AppUndoManager() {}
 
+// A module an AI edit adds is numbered with the rest at once, as one the user adds is, so the card that grows in never
+// changes its title on the way.
+void AppUndoManager::refreshCanvasInRestore() {
+    if (graphEditor == nullptr)
+        return;
+    if (newNodes_ == NewNodes::comeBack) {
+        refreshCanvasAfterRestore(*graphEditor, idsBeforeRestore_);
+        return;
+    }
+    graphEditor->getAudioEngine().updateModuleNames();
+    graphEditor->updateComponents();
+}
+
 // The canvas an undo or redo keeps in step: it detaches the cards of the nodes a restore frees and reconciles the rest
 // afterwards. A GraphEditor built with this manager registers itself, so a restore can never free a module under a
 // live card. Held weakly: the editor may go first.

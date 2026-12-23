@@ -22,10 +22,12 @@ Takes that are not in the composite still count as assets: `forEachStoredVariati
 
 ## The lanes
 
-An audio track with takes gets a 20 px strip ("N takes") under its row; clicking it, or Cmd+Alt+Shift+T, folds out one 30 px lane per take (200 ms, shared `TrackFolderFold` motion, cropped not squashed, honours Reduce Motion). Fold state is not saved. Automation lanes sit below the takes block.
+An audio track with takes gets a **Takes button** in its header, in the bottom row left of Freeze, beside the binding chip (`TrackTakesButton`: stacked lines and the take count). It appears only on a track that has takes. Pressing it, or Ctrl+L (Ctrl+Alt+L off the Mac, where Cmd is Ctrl and Ctrl+L is Auto Arrange), folds out one 30 px lane per take directly under the track row; there is no summary row, and nothing is reserved while the lanes are closed. The fold is 200 ms with the shared `TrackFolderFold` motion (cropped not squashed, honours Reduce Motion), and the button's accent fill fades in and out with it. Fold state is not saved. Automation lanes sit below the takes block.
+
+The icon and the count are centred on one horizontal line (`TrackTakesButton::layoutFor` is the one place that decides it). The header never widens: the button takes its slot from the binding chip. Under `kMinHeightForCount` (14 px, the smallest track heights) the number is dropped and the icon stands alone; the tooltip then says the count. Tab reaches the button (accent focus ring), Space and Enter press it, Up from the first lane returns to it. Its screen-reader name is "Show takes of Vocal, 3 takes" or "Hide takes of ...", its tooltip "Show takes (Ctrl+L)" / "Hide takes (Ctrl+L)" with the live binding.
 
 - **Swipe**: drag across a lane; the range snaps to the grid, is clamped to the take, and on release plays that take (`swipeTakeComp`, one `performTrackEdit`). Played stretches are outlined, the rest dimmed.
-- **Keys** (rebindable): in a lane, Left/Right slide a bar range (it starts at the bar under the playhead), Shift+Left/Right stretch it, Enter swipes, Esc cancels, Up/Down move between lanes. Actions: Show or Hide Take Lanes (Cmd+Alt+Shift+T), Select Take Lane Above/Below (Cmd+Alt+Up/Down), Swipe Bar into Composite (Cmd+Alt+Return: the bar under the playhead from the active lane), Keep Composite (Cmd+Alt+Shift+K).
+- **Keys** (rebindable): in a lane, Left/Right slide a bar range (it starts at the bar under the playhead), Shift+Left/Right stretch it, Enter swipes, Esc cancels, Up/Down move between lanes. Actions: Show or Hide Take Lanes (Ctrl+L), Select Take Lane Above/Below (Cmd+Alt+Up/Down), Swipe Bar into Composite (Cmd+Alt+Return: the bar under the playhead from the active lane), Keep Composite (Cmd+Alt+Shift+K).
 - **Keep composite** (`keepTakeComposite`) forgets the takes and leaves the clips as they are.
 
 Each lane has an accessible name ("Take 2 of Vocal, plays 3.0 of 8.0 beats"), a tooltip and a focus ring.

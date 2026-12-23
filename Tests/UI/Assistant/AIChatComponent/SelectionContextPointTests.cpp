@@ -3,6 +3,7 @@
 // built in number order after the other kinds, read back (a reopened chat keeps the line), worded for the chip, the
 // tooltip and the sent message's dim line, and no name can start a line of its own.
 
+#include "UI/Assistant/AIChatComponent/ChatNameLinks.h"
 #include "UI/Assistant/AIChatComponent/SelectionContext.h"
 #include <gtest/gtest.h>
 
@@ -37,7 +38,8 @@ TEST(SelectionContextPoint, BuildThenParseGivesPointsAfterEveryOtherKindInNumber
 TEST(SelectionContextPoint, SeveralPointsAreAllowedWhereOtherKindsKeepOne) {
     const auto snapshot = snapshotOf({sc::pointPart(1, "A"), sc::pointPart(2, "B"), sc::pointPart(3, "C")});
     EXPECT_EQ(snapshot.parts.size(), 3u);
-    EXPECT_FALSE(sc::pointPart(4, "D").has_value()) << "up to three per message";
+    EXPECT_TRUE(sc::pointPart(9, "I").has_value());
+    EXPECT_FALSE(sc::pointPart(10, "J").has_value()) << "up to nine per message";
     EXPECT_FALSE(sc::pointPart(0, "D").has_value());
     EXPECT_FALSE(sc::pointPart(1, "  \n ").has_value()) << "a point with no words is no point";
 }
@@ -56,7 +58,7 @@ TEST(SelectionContextPoint, TheWordsEachSurfaceShows) {
 
 TEST(SelectionContextPoint, AnUnknownHeadOrABadPointLineIsStillRejected) {
     EXPECT_FALSE(sc::parse("[Selected in the project]\nSomething: x\n[End selection]\n").has_value());
-    EXPECT_FALSE(sc::parse("[Selected in the project]\nPoint 4: x\n[End selection]\n").has_value())
+    EXPECT_FALSE(sc::parse("[Selected in the project]\nPoint 10: x\n[End selection]\n").has_value())
         << "number out of range";
     EXPECT_FALSE(sc::parse("[Selected in the project]\nPoint x: y\n[End selection]\n").has_value());
     EXPECT_FALSE(sc::parse("[Selected in the project]\nPoint 1:\n[End selection]\n").has_value());
@@ -71,4 +73,17 @@ TEST(SelectionContextPoint, ANameWithLineBreaksCannotStartALineOfItsOwn) {
     ASSERT_EQ(parsed->snapshot.parts.size(), 1u) << "one point in, one point out";
     EXPECT_EQ(parsed->snapshot.parts[0].number, 1);
     EXPECT_EQ(parsed->field, "mine");
+}
+
+TEST(SelectionContextPoint, NineNumbersLinkAndTheirLookalikesStillDoNot) {
+    const std::vector<int> live{1, 2, 3, 4, 5, 6, 7, 8, 9};
+    const auto linked = [&](const juce::String& text) {
+        juce::StringArray runs;
+        for (const auto& link : synth::namelinks::findPoints(text, live, {}))
+            runs.add(text.substring(link.range.getStart(), link.range.getEnd()));
+        return runs.joinIntoString("|");
+    };
+    EXPECT_EQ(linked("Why does 4 mask 9, and box 7 or Point 5?"), "4|9|box 7|Point 5");
+    for (const char* lookalike : {"in 4/4 time", "bars 5-8", "bars 1-48", "12 voices", "1.5 s", "7:00", "50% wet"})
+        EXPECT_EQ(linked(lookalike), "") << lookalike;
 }

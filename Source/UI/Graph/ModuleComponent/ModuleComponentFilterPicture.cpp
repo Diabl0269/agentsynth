@@ -5,10 +5,12 @@
 // docs/layout/filter-picture.md.
 #include "ModuleComponent.h"
 #include "Modules/FilterModule.h"
+#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Layout/ActionTexts.h"
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
 namespace {
@@ -23,6 +25,15 @@ void ModuleComponent::createFilterPicture() {
     if (filter == nullptr)
         return;
     freqResponseComponent = std::make_unique<FrequencyResponseComponent>(*filter);
+    freqResponseComponent->drawnControl = [this](const char* paramId) -> std::optional<synth::ui::DrawnControl> {
+        const auto* body = getCardBody();
+        auto* knob = body != nullptr ? dynamic_cast<juce::Slider*>(body->findWidget(paramId)) : nullptr;
+        if (knob == nullptr || !synth::ui::isValueGliding(*knob))
+            return std::nullopt;
+        return synth::ui::DrawnControl{synth::ui::drawnProportionOf(*knob),
+                                       knob->valueToProportionOfLength(knob->getValue()),
+                                       (float)synth::ui::drawnValueOf(*knob), synth::ui::drawnAlphaOf(*knob)};
+    };
     addAndMakeVisible(freqResponseComponent.get()); // shown by default; restoreCardView() hides it for a card that was
 
     freqResponseToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::response,

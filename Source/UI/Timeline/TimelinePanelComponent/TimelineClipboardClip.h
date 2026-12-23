@@ -31,6 +31,7 @@ struct TimelineClipboardClip {
     double sourceStartSeconds = 0.0;
     double sourceBpm = 0.0; // the tempo a warped audio clip follows the song from; 0 plays at its own speed
     int stepsPerBar = synth::Clip::kDefaultStepsPerBar;
+    synth::DrumStep drumStep;
     double swing = synth::Clip::kStraightSwing;
     double humanise = 0.0;
     int drumStyle = synth::Clip::kNoDrumStyle;

@@ -619,8 +619,11 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     tempoLane_->sync(); // an undo, the popover or a load changed the tempo
     // The lanes grid's bar spacing comes from the time signature too — but only that, so a mere
     // loop change costs the ruler strip alone.
-    if (timeSigChanged)
+    if (timeSigChanged) {
         repaint();
+        if (drum_ != nullptr && drum_->grid.isOpen())
+            drum_->grid.refreshFromDoc(); // a bar-divided drum grid changes its cells with the bar
+    }
 }
 
 // The panel listens to the doc and rebuilds/refreshes the track headers on every notification --

@@ -23,6 +23,7 @@
 #include "UI/Timeline/TrackFolderAction.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackRoutingMenus.h"
+#include "UI/Timeline/TrackTakesButton.h"
 
 namespace synth::ui {
 

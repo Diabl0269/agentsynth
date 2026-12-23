@@ -9,6 +9,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollClipboardAndKeys.cpp
+    Source/UI/PianoRoll/PianoRollComponent/PianoRollGroove.cpp
+    Source/UI/PianoRoll/GrooveFeelPanel.h
+    Source/UI/PianoRoll/GrooveFeelPanel.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollMouse.cpp
     Source/UI/PianoRoll/PianoRollComponent/PianoRollVelocity.cpp
     Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h

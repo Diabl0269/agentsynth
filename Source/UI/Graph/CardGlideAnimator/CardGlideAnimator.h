@@ -157,8 +157,8 @@ public:
     /** The phase timeline of the live animation. */
     const synth::ui::ExitEnterTimeline& timeline() const noexcept { return timeline_; }
     /** Cables after their card (docs/layout/animation.md): how long until every card the live animation brings in has
-     *  grown, which is how long cables arriving with it are held. 0 with nothing entering, and for a step that also
-     *  takes cards away (exit and entry keep one movement). */
+     *  grown, which is how long cables arriving with it are held. 0 with nothing entering, and for a
+     *  step whose cards slide while others leave (exitWithGap keeps one movement). */
     double msUntilEntersGrown() const noexcept;
     /** Macro borders ride the cards (docs/layout/undo-glide.md): the span a border that closes or opens with the cards
      * of the live phased timeline moves in, and where that timeline stands now; none for a timeline whose cards slide
@@ -172,7 +172,7 @@ public:
         float scale = 1.0f;
     };
     std::optional<DrawnBox> exitEnterBox() const noexcept;
-    /** The other half: cables leaving with a card pull back first. A timeline that only takes cards away and has not
+    /** The other half: cables leaving with a card pull back first. A timeline that takes cards away and has not
      *  started yet holds its exit for `ms` (ExitEnterTimeline::leadMs); true when it did. */
     bool leadExitsBy(double ms);
     /** Runs `fn` once the outermost open Scope has closed and armed its timeline (at once when none is open). */

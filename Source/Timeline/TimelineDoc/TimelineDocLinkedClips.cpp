@@ -1,7 +1,7 @@
 // Concern: linked clips — MIDI clips that share one musical content.
 //
 // What a link shares follows the "linked / shared clip" model of the common DAWs: the CONTENT is
-// shared (the notes, the clip's length and the drum machine's steps per bar and per-drum mute/solo), while everything
+// shared (the notes, the clip's length and the drum machine's grid and per-drum mute/solo), while everything
 // about where and how a copy plays is its own (name, position, track, mute, gain, fades). Editing the notes of any
 // member — through any note mutator, from the piano roll, quantise, the velocity lane or an import — rewrites every
 // other member inside the SAME applyMutation, so the edit is one revision, one notification and therefore one undo step
@@ -62,6 +62,7 @@ void TimelineDoc::syncLinkedClips(const Clip& source) {
                 continue;
             clip.lengthBeats = source.lengthBeats;
             clip.stepsPerBar = source.stepsPerBar;
+            clip.drumStep = source.drumStep;
             clip.swing = source.swing;
             clip.humanise = source.humanise;
             clip.drumStyle = source.drumStyle;

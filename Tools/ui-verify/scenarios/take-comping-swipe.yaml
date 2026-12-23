@@ -3,10 +3,10 @@
 #
 # What a user does:
 #   1. Opens a project whose Vocal track holds four loop-recording passes (the composite plays the last one).
-#   2. Clicks the "4 takes" strip under the track: four take lanes fold out below it.
+#   2. Clicks the Takes button in the track header (stacked lines and 4): four take lanes fold out right under the row.
 #   3. Swipes across the second lane across its first bar: that stretch of the composite now plays take 2.
 #   4. Undoes (one step) and redoes it.
-#   5. Collapses the lanes with the strip, saves and reopens: the takes and the composite come back.
+#   5. Collapses the lanes with the button, saves and reopens: the takes and the composite come back.
 record: true
 motion: true
 save_project: take-comping
@@ -18,9 +18,9 @@ steps:
   - wait: {}
   - click: {id: Show Timeline in the main area}
   - wait: {}
-  - expect: {id: "Takes of Vocal: 4 takes, hidden", visible: true, within_ms: 3000}
-  - mark: {check: 1, name: takes-strip-under-the-track}
-  - click: {id: "Takes of Vocal: 4 takes, hidden"}
+  - expect: {id: "Show takes of Vocal, 4 takes", visible: true, within_ms: 3000}
+  - mark: {check: 1, name: takes-button-in-the-track-header}
+  - click: {id: "Show takes of Vocal, 4 takes"}
   - wait: {}
   - wait: {}
   - mark: {check: 2, name: four-take-lanes-open}
@@ -33,7 +33,7 @@ steps:
   - key: {keys: cmd+shift+z}
   - wait: {}
   - mark: {check: 5, name: redo-brings-the-swipe-back}
-  - click: {id: "Takes of Vocal: 4 takes, shown"}
+  - click: {id: "Hide takes of Vocal, 4 takes"}
   - wait: {}
   - wait: {}
   - mark: {check: 6, name: lanes-folded-away}
@@ -41,4 +41,4 @@ steps:
   - openProject: {path: "${SCRATCH}/take-comping-saved.agsproj"}
   - wait: {}
   - expect: {count: {prefix: "trackNameLabel", equals: 1}, within_ms: 2000}
-  - mark: {check: 7, name: takes-strip-after-reopen}
+  - mark: {check: 7, name: takes-button-after-reopen}
