@@ -819,6 +819,22 @@ TEST(MorphMapDepth, PageKeysStepTheDepthOfTheRingOrTheFocusedDot) {
     EXPECT_LT(rig.shapeDepth(0), 0.5f);
 }
 
+TEST(MorphMapDepth, TheDepthSliderTabsAfterTheMorphYSliderAndOpensItsKnobMenuFromTheKeyboard) {
+    DepthRig rig;
+    rig.set3D(true);
+    auto axis = MorphMap::Axis::None;
+    rig.map.onStripMenu = [&axis](MorphMap::Axis a, juce::Rectangle<int>) { axis = a; };
+    auto* depth = rig.map.getStripStop(MorphMap::Axis::Z);
+    EXPECT_GT(depth->getExplicitFocusOrder(), rig.map.getStripStop(MorphMap::Axis::Y)->getExplicitFocusOrder());
+    rig.map.addToDesktop(0);
+    rig.map.setVisible(true);
+    depth->grabKeyboardFocus();
+    if (!depth->hasKeyboardFocus(false))
+        GTEST_SKIP() << "no keyboard focus in this environment";
+    ASSERT_TRUE(rig.map.showContextMenuForKeyboardFocus());
+    EXPECT_EQ(axis, MorphMap::Axis::Z);
+}
+
 TEST(MorphMapDepth, TheSliderStepsUpWithTheUpArrowAndNamesWhatItSets) {
     DepthRig rig;
     rig.set3D(true);
