@@ -39,6 +39,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/MenuSwitchRow.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -581,21 +582,53 @@ juce::String MixerColumnComponent::describeOutput() const {
 // Every pair the device has, the chosen one ticked. A chosen pair the device lacks stays listed (ticked, with the
 // reason) so the menu shows where the setting went; one that is only switched off in the Audio tab can be picked
 // again, which switches its outputs back on.
+// The switch beside an output pair: the device's outputs on or off. A device other than the one the menu listed makes
+// it unavailable.
+static synth::ui::MenuSwitch outputSwitch(AudioEngine& engine, const synth::OutputPair& pair) {
+    const auto deviceName = [&engine] {
+        auto* device = engine.getDeviceManager().getCurrentAudioDevice();
+        return device != nullptr ? device->getName() : juce::String();
+    };
+    MenuSwitch control;
+    control.read = [&engine, pair, deviceName, listedOn = deviceName()] {
+        MenuSwitchState state;
+        state.available = deviceName() == listedOn && listed(engine.availableOutputPairs(), pair);
+        state.on = state.available && engine.isDeviceOutputPairOn(pair);
+        state.canFlip = !state.on || engine.canTurnOffDeviceOutputPair(pair);
+        return state;
+    };
+    control.flip = [&engine, pair](bool on) { engine.setDeviceOutputPairOn(pair, on); };
+    control.tooltip = "Use this pair of outputs on your audio interface";
+    control.blockedTip = "The last output that is on cannot be turned off";
+    if (!pair.isMain()) // Main is where an off pair plays
+        control.offPickedTip = "Off in Audio settings: playing on Main 1/2";
+    return control;
+}
+
 void MixerColumnComponent::appendOutputItems(juce::PopupMenu& menu) {
     auto* strip = outputStrip();
     if (strip == nullptr)
         return;
     const auto wanted = strip->getOutputPair();
     const auto pairs = audioEngine_->availableOutputPairs();
+    // No switches in the plugin (its host owns the outputs) or with no device open.
+    const bool switches =
+        audioEngine_->canRouteOutputPairs() && audioEngine_->getDeviceManager().getCurrentAudioDevice() != nullptr;
     juce::Component::SafePointer<MixerColumnComponent> safeThis(this);
+    int itemId = 1;
     for (const auto& pair : pairs) {
         juce::String text = synth::outputPairLabel(pair);
-        if (pair == wanted && !audioEngine_->isOutputPairLive(pair))
-            text << " (off in Audio settings: playing on Main 1/2)";
-        menu.addItem(text, true, pair == wanted, [safeThis, pair] {
+        const auto pick = [safeThis, pair] {
             if (safeThis != nullptr)
                 safeThis->setOutputPair(pair);
-        });
+        };
+        if (switches) {
+            addMenuSwitchRow(menu, itemId++, text, pair == wanted, outputSwitch(*audioEngine_, pair), pick);
+            continue;
+        }
+        if (pair == wanted && !audioEngine_->isOutputPairLive(pair))
+            text << " (off in Audio settings: playing on Main 1/2)";
+        menu.addItem(text, true, pair == wanted, pick);
     }
     if (!listed(pairs, wanted))
         menu.addItem(synth::outputPairLabel(wanted) + " (not on this device: playing on Main 1/2)", false, true,
@@ -612,7 +645,8 @@ void MixerColumnComponent::showOutputMenu() {
         showOutputMenuHook_(menu);
         return;
     }
-    menu.showMenuAsync(contextMenuOptions(outputButton_.getScreenBounds()));
+    // Anchored to the chip itself, so a second click on the chip closes the menu instead of reopening it.
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&outputButton_));
 }
 
 // Recorded like the pan mode: the strip's extra state before and after, under a name the undo history shows. Picking

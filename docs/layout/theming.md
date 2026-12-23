@@ -700,7 +700,7 @@ implemented in `AppLookAndFeel`:
   `tooltipWindow{ this }`). The tooltip `ColourIds` and the `drawTooltip` override live in
   `AppLookAndFeel`; this instance is what causes them to take effect. Feature code calls
   `setTooltip()` on individual controls. **No second `TooltipWindow` should be created anywhere
-  else.**
+  else**, apart from the pop-up menu switch rows' own ([Menu switch rows](#menu-switch-rows)).
 
 **MidiKeyboardComponent is themed by the card, not by `applyTheme()`.** `juce_audio_utils` is not
 linked into `Core` — it would bloat the headless test binary — so `AppLookAndFeel::applyTheme()`
@@ -745,6 +745,27 @@ and `AppLookAndFeel::knobStyleFor` / `faderStyleFor` walk the parent chain for t
 does for the family. `refreshControlStyle` (`ControlStyleCards.h`) runs when a card is built, in every
 `updateComponents` pass (so undo and redo restore it) and when `MainComponent` sees the setting text change.
 Controls with no card above them (the mixer strips, the controller surfaces) keep the app-wide style.
+
+## Menu switch rows
+
+`synth::ui::addMenuSwitchRow` (`Source/UI/Layout/MenuSwitchRow.h`) is the pop-up menu row with a trailing on/off
+switch. The track Input menu and the mixer Output menu use it, so both look and behave the same.
+
+- The switch is `SwitchGlide`; the name fades from muted to full with it. The row has one width in both states, so
+  the menu never resizes.
+- A click on the switch flips it and the menu stays open. A click on the rest of the row picks it, when it can be
+  picked (an off input cannot).
+- Up and Down reach every row, off ones included; Space flips; Return picks; Esc closes the menu.
+- The row reads the real state (`MenuSwitch::read`, ten times a second) and never flips on its own, so a refused
+  microphone permission or an unplugged interface shows as it is. With the device gone the switch is dimmed and does
+  nothing.
+- The menu is its own desktop window, so it shows the switches' tooltips through its own `AppTooltipWindow`. Up,
+  Down and Space hide the tip until the pointer moves again, so it never covers the row the keys went to.
+- `showSwitch = false` makes an action row (the Input menu's "Turn on all its inputs"): the menu stays open while
+  the switches change things, so the row turns muted, with `blockedTip` as its reason, once it is not pickable.
+- A screen reader hears the name and state ("In 3, off", "In 1, on, selected"), with press and toggle actions.
+- The row is a `CustomComponent` that JUCE does not trigger itself, or a click on the switch would close the menu.
+  One key listener on the menu window therefore moves the highlight across the whole menu.
 
 ## Implementation notes
 
