@@ -5,8 +5,10 @@
 #include "../Layout/RealKeyDelivery.h"
 #include "DrumIdeasPanelFixture.h"
 #include "UI/DrumMachine/DrumIdeasCounts.h"
+#include "UI/DrumMachine/DrumIdeasSliderRow.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 using drum_test::IdeasFixture;
 using synth::ui::DrumIdeasPanel;
@@ -260,6 +262,16 @@ TEST(DrumIdeasSidesTest, BothSidesAndEveryStateAreOneSizeAndNothingOverlaps) {
             }
         }
     };
+    // The longest strings, measured in the fonts they are drawn with.
+    const auto width = [](const juce::Font& font, const juce::String& text) {
+        return juce::GlyphArrangement::getStringWidth(font, text);
+    };
+    const auto caption = f.panel->getTakeCaptionLabel(0).getFont();
+    EXPECT_LE(width(caption, "same hits, new loudness"), (float)f.panel->getTakeCaptionLabel(0).getWidth());
+    EXPECT_GE(caption.getHeight(), 12.0f) << "explaining text is not tiny";
+    const auto end = synth::theme::AppLookAndFeel::uiFont(synth::ui::DrumIdeasSliderRow::kEndFont);
+    EXPECT_LE(width(end, "Few"), (float)synth::ui::DrumIdeasSliderRow::kFewWidth);
+    EXPECT_LE(width(end, "Many"), (float)synth::ui::DrumIdeasSliderRow::kManyWidth);
     check("empty");
     f.panel->getEveryFourthToggle().setToggleState(true, juce::dontSendNotification);
     f.panel->getStarterButton(Style::DrumAndBass).onClick();

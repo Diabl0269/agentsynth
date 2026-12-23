@@ -8,10 +8,7 @@ namespace synth::ui {
 namespace {
 constexpr int kLabelHeight = 16;
 constexpr int kSliderHeight = 22;
-constexpr int kFewWidth = 32;
-constexpr int kManyWidth = 40;
 constexpr float kNameFont = 11.5f;
-constexpr float kSmallFont = 10.5f;
 } // namespace
 
 DrumIdeasSliderRow::DrumIdeasSliderRow(const juce::String& name, const juce::String& tooltip)
@@ -58,7 +55,7 @@ void DrumIdeasSliderRow::resized() {
 void DrumIdeasSliderRow::paint(juce::Graphics& g) {
     const auto& c = theme::themeOf(*this).colors;
     g.setColour(c.textMuted);
-    g.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
+    g.setFont(theme::AppLookAndFeel::uiFont(kEndFont));
     auto row = getLocalBounds().withTrimmedTop(kLabelHeight).withHeight(kSliderHeight);
     g.drawText("Few", row.removeFromLeft(kFewWidth), juce::Justification::centredLeft, false);
     g.drawText("Many", row.removeFromRight(kManyWidth), juce::Justification::centredRight, false);

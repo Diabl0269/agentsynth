@@ -13,7 +13,7 @@
 namespace synth::ui {
 
 namespace {
-constexpr float kLabelFont = 10.5f;
+constexpr float kLabelFont = 12.5f;
 constexpr int kMaxMiniSteps = 64;
 constexpr float kLitWashAlpha = 0.2f;
 } // namespace

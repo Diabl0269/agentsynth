@@ -345,7 +345,7 @@ jumps; with Animations off or off screen both land at once. Menus use the shared
 
 The Ideas button opens a popover grown out of it (`DrumIdeasPanel`, a `CallOutBox` with the shared reveal) holding
 starters, fills and one of two sides picked by a switch ("Change this pattern" or "Randomize a new pattern"), each with
-a slider, three takes and "Use this". The panel is one size (452 by 420) on both sides and in every state. The pattern
+a slider, three takes and "Use this". The panel is one size (452 by 414) on both sides and in every state. The pattern
 logic is plain functions over notes (`DrumIdeas.cpp`, the counts in `DrumIdeasCounts.cpp`), deterministic for a seed
 (real use seeds from the time); what a side remembers is `DrumIdeasState`. Every starter, fill and "Use this" is ONE
 undo step; nothing else touches the clip. New hits grow in from left to right, 8 ms per column (none under

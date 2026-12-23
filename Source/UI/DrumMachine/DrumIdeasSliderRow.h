@@ -10,6 +10,9 @@ namespace synth::ui {
 class DrumIdeasSliderRow : public juce::Component {
 public:
     static constexpr int kHeight = 38;
+    static constexpr int kFewWidth = 32;
+    static constexpr int kManyWidth = 40;
+    static constexpr float kEndFont = 12.5f; ///< "Few" and "Many"
 
     DrumIdeasSliderRow(const juce::String& name, const juce::String& tooltip);
 

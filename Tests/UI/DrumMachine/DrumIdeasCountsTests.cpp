@@ -199,3 +199,22 @@ TEST(DrumIdeasStateTest, AnEmptyClipHasNoKickAndSnareToKeep) {
             anyKick = anyKick || isKick(note.pitch);
     EXPECT_TRUE(anyKick) << "a new pattern on an empty clip still has a kick";
 }
+
+// The count beside "Hits that play" and the takes read one keep rule, also once the clip has been emptied.
+TEST(DrumIdeasStateTest, TheCountMatchesTheTakesWithKeepOnAnEmptiedClip) {
+    const auto grid = barsOf(1);
+    auto state = makeState();
+    state.setKeep(true);
+    state.sync(starter(Style::House, grid), grid);
+    EXPECT_TRUE(state.keepsKickAndSnare());
+    state.sync({}, grid);
+    const double density = state.amount(Side::Randomize) / 100.0;
+    const int counted = expectedHits(state.base(Side::Randomize), grid, density, state.keepsKickAndSnare());
+    double made = 0.0;
+    for (int round = 0; round < 40; ++round) {
+        state.make(Side::Randomize);
+        for (const auto& take : state.takes(Side::Randomize))
+            made += static_cast<double>(take.size());
+    }
+    EXPECT_NEAR(counted, made / 120.0, 2.0);
+}

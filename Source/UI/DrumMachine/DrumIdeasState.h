@@ -32,7 +32,7 @@ public:
     void setAmount(Side side, int percent) { of(side).amount = percent; }
     int amount(Side side) const { return of(side).amount; }
     void setKeep(bool keep) { keep_ = keep; }
-    /** The toggle, which an empty pattern overrules: there is no kick or snare to keep. */
+    /** The toggle, which an empty pattern overrules (nothing to keep): the takes and the count both use this. */
     bool keepsKickAndSnare() const { return keep_ && !base(Side::Randomize).empty(); }
 
     /** Three new takes of the clip. */

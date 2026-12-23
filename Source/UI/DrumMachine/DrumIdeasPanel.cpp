@@ -18,13 +18,13 @@ constexpr int kLabelHeight = 16;
 constexpr int kRowGap = 4;
 constexpr int kDividerGap = 10;
 constexpr int kSwitchHeight = 24;
-constexpr int kHintHeight = 28; // two lines of the 10.5 px hint
+constexpr int kHintHeight = 32; // two lines of the hint
 constexpr int kActHeight = 24;
 constexpr int kMakeWidth = 140;
-constexpr int kTakeHeight = 44;
-constexpr int kCaptionHeight = 14;
+constexpr int kTakeHeight = 48;
+constexpr int kCaptionHeight = 16;
 constexpr int kStarterColumns = 4;
-constexpr float kSmallFont = 10.5f;
+constexpr float kSmallFont = 12.5f;
 constexpr float kHeadingFont = 11.5f;
 
 const char* const kSideNames[] = {"change", "randomize"};
@@ -126,7 +126,7 @@ void DrumIdeasPanel::setupSides() {
     addAndMakeVisible(sideSwitch_);
 
     sliderRows_[0] = std::make_unique<DrumIdeasSliderRow>(
-        "Hits that change", "How many hits a take changes: Few moves one or two, Many changes a lot. Left and Right");
+        "Hits that change", "How many hits a take changes: Few is a light touch, Many changes a lot. Left and Right");
     sliderRows_[1] = std::make_unique<DrumIdeasSliderRow>(
         "Hits that play", "How many hits a new pattern has: Few is sparse, Many is busy. Left and Right");
     for (int i = 0; i < 2; ++i) {
@@ -281,7 +281,8 @@ void DrumIdeasPanel::layoutHeader(juce::Rectangle<int>& area) {
 
     const auto heading = [&area](juce::Label& label, juce::Label& note) {
         auto row = area.removeFromTop(kLabelHeight);
-        label.setBounds(row.removeFromLeft(110));
+        label.setBounds(row.removeFromLeft(
+            juce::roundToInt(std::ceil(juce::GlyphArrangement::getStringWidth(label.getFont(), label.getText()))) + 4));
         note.setBounds(row);
     };
     heading(startersLabel_, startersNote_);

@@ -45,7 +45,7 @@ class DrumIdeasPanel
     , private juce::Timer {
 public:
     static constexpr int kWidth = 452;
-    static constexpr int kHeight = 420;
+    static constexpr int kHeight = 414;
     static constexpr int kTakes = drumideas::kTakes;
 
     explicit DrumIdeasPanel(std::function<DrumIdeasContext()> context);
@@ -98,6 +98,7 @@ public:
     DrumMiniGrid& getTakeGrid(int index) noexcept { return *takeGrids_[(size_t)index]; }
     juce::TextButton& getUseButton(int index) noexcept { return *uses_[(size_t)index]; }
     juce::String getTakeCaption(int index) const { return captions_[(size_t)index].getText(); }
+    juce::Label& getTakeCaptionLabel(int index) noexcept { return captions_[(size_t)index]; }
     /** The lit style's index (-1 when none). */
     int getSelectedStyle() const noexcept { return selectedStyle_; }
     /** Lights the chip of `style` (-1: none). */

@@ -69,7 +69,7 @@ void DrumIdeasState::sync(const Notes& notes, const Grid& grid) {
 
 void DrumIdeasState::generate(Side side) {
     auto& state = of(side);
-    const bool keep = keep_ && !state.base.empty();
+    const bool keep = keepsKickAndSnare();
     const double amount = state.amount / 100.0;
     state.takes.clear();
     for (const int seed : state.seeds)
