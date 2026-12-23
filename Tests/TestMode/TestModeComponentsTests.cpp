@@ -21,6 +21,10 @@ TEST(TestModeComponents, FindsByComponentIdThenNameThenTitle) {
 }
 
 TEST(TestModeComponents, FindsAMenuRowByWhatAScreenReaderSays) {
+    // A real menu window lays itself out against a monitor, and a row has no accessibility handler without a native
+    // window handle: with no display JUCE segfaults in the former and returns none for the latter.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "needs a display";
     Rig rig;
     if (!rig.show())
         GTEST_SKIP() << "no native window in this environment";
