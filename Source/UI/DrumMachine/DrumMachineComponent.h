@@ -15,6 +15,7 @@
 #include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
+#include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/EdgeScrollTimer.h"
@@ -48,6 +49,8 @@ class TransportService;
 // notes the piano roll shows; docs/timeline/drum-machine.md has the cell mapping and the gesture table.
 namespace synth::ui {
 
+class RestoredColourGlide;
+
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
@@ -57,6 +60,7 @@ class DrumMachineComponent
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
     , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
     , public ClipLoopHooks {
 public:
     static constexpr int kToolbarHeight = 20;
@@ -87,6 +91,8 @@ public:
     static constexpr int kRowMenuReset = 3;
     static constexpr int kRowMenuHidePad = 4;        ///< with a Drum Kit: hide the row's pad
     static constexpr int kRowMenuShowPadBase = 2000; ///< 2000 + i shows hidden pad i (0-based)
+    static constexpr int kRowMenuColour = 5;         ///< with a Drum Kit: the colour picker for the row's pad
+    static constexpr int kRowMenuDefaultColour = 6;
 
     struct Cell {
         int row = -1;
@@ -100,7 +106,7 @@ public:
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
-    void setUndoManager(AppUndoManager* undoManager) noexcept { undoManager_ = undoManager; }
+    void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
@@ -255,12 +261,16 @@ public:
     void applyRowMenuChoice(int pitch, int itemId);
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
+    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    juce::Colour drawnRowColour(int pitch) const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
 
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
     juce::Button& getIdeasButton() noexcept { return ideasButton_; }
     void openIdeasPanel();
-    /** Fills the clip with `style`'s pattern, as one undo step (the grid becomes 16 steps per bar, 32 for Trap). */
+    /** Fills the clip with `style`'s pattern, as one undo step (a grid that cannot hold it becomes a straight one). */
     void fillWithStarter(drumideas::Style style);
     void randomizePattern(double density, bool keepKickAndSnare, int seed);
     /** Replaces the last beat (snare roll) or two (tom fill) of the clip's last bar, or of every 4th bar, as one step.
@@ -282,7 +292,7 @@ public:
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
     /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
     juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
-    juce::ComboBox& getStepsCombo() noexcept { return stepsCombo_; }
+    NoteLengthBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }
     bool isHitMotionActive(int row, int step) const;
@@ -403,9 +413,11 @@ private:
     // DrumMachineComponent.cpp
     const synth::Clip* clip() const;
     double beatsPerBar() const;
-    int stepsPerBar() const;
+    int wholeStepsPerBar() const; ///< the cells nearest one bar, at least one
+    void showGridChoice();
     void syncLanes(bool animate);
     bool pullKitRows();
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();
@@ -435,7 +447,7 @@ private:
     void setCellVelocity(int pitch, int step, int velocity);
     void toggleAccent(int pitch, int step);
     void toggleHit(int pitch, int step, bool accent);
-    void setStepsPerBar(int stepsPerBar);
+    void setDrumStep(const juce::String& name);
     void setMuted(int pitch, bool muted);
     void setSoloed(int pitch, bool soloed);
     void audition(int pitch, int velocity);
@@ -477,7 +489,7 @@ private:
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
-    const char* stepsCaption() const; ///< the words drawn before the Steps per bar dropdown
+    int gridBoxWidth(bool compact);
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp
@@ -496,6 +508,8 @@ private:
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
+    void recolourRows();
+    void openRowColourPicker(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     void commitLane(DrumLaneKind kind, const std::vector<DrumHitLane::Hit>& changed);
     void layoutBottom();
     void startLaneMotion();
@@ -531,8 +545,8 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps, const juce::String& announcement,
-                        int drumStyle = -1);
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
+                        const juce::String& announcement, int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
     float changedAmount(drumgrid::CellKey key) const;
@@ -582,6 +596,7 @@ private:
     double scrollY_ = 0.0;
     bool showAll_ = false;
     KitRows kitRows_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     bool hasKit_ = false;
 
     std::vector<LaneSlot> slots_;
@@ -643,7 +658,7 @@ private:
 
     ClipsBackButton backButton_{"Close the drum machine and go back to the clips (Esc)"};
     CardSegmentedSwitch viewSwitch_;
-    juce::ComboBox stepsCombo_;
+    NoteLengthBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
     juce::TextButton ideasButton_{"Ideas"};
     std::unique_ptr<ClipLoopPreview> clipLoop_;
@@ -656,7 +671,6 @@ private:
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;
-    bool shortStepsCaption_ = false; ///< the header is too narrow to say "Steps per bar"
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMachineComponent)
 };

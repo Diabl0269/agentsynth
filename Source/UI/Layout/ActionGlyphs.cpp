@@ -1,5 +1,6 @@
 // Concern: the shared painters for actions drawn on several surfaces (see ActionGlyphs.h).
 #include "UI/Layout/ActionGlyphs.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
@@ -189,6 +190,19 @@ void paintPlusGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour
     g.setColour(ink);
     g.drawLine({at(6.0f, 2.2f), at(6.0f, 9.8f)}, thickness);
     g.drawLine({at(2.2f, 6.0f), at(9.8f, 6.0f)}, thickness);
+}
+
+// Three stacked lines (full, 70%, 85% of the width). The outer lines sit flush with the square's top and bottom, so the
+// ink's vertical extent is the whole square and its centre is the square's centre.
+void paintTakesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const auto glyph = squareIn(area);
+    const float thickness = std::max(1.0f, glyph.getHeight() * 0.18f);
+    const float widths[3] = {1.0f, 0.7f, 0.85f};
+    g.setColour(ink);
+    for (int row = 0; row < 3; ++row) {
+        const float top = glyph.getY() + (glyph.getHeight() - thickness) * (float)row * 0.5f;
+        g.fillRoundedRectangle(glyph.getX(), top, glyph.getWidth() * widths[row], thickness, thickness * 0.4f);
+    }
 }
 
 // The lit disc: a radial light from the top left (38% to 10% of `ink`), a 1 px rim at

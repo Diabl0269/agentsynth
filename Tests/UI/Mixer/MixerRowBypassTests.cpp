@@ -472,10 +472,10 @@ struct EqRig : HeaderRig {
 
 } // namespace
 
-TEST(MixerEqBypassTest, TheButtonSitsBesideTheCurveInTheInsertRowsBypassColumn) {
+TEST(MixerEqBypassTest, TheButtonSitsBesideTheCurveInTheInsertRowsRightColumn) {
     EqRig rig;
     ASSERT_TRUE(rig.button().isVisible());
-    auto* rowButton = rig.column().getInsertList().getBypassButtonForTest(rig.eqRow());
+    auto* rowButton = rig.column().getInsertList().getRemoveButtonForTest(rig.eqRow());
     ASSERT_NE(rowButton, nullptr);
     const auto inColumn = rig.column().getLocalArea(rowButton, rowButton->getLocalBounds());
     EXPECT_EQ(rig.button().getX(), inColumn.getX());

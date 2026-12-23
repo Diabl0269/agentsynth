@@ -143,6 +143,9 @@ jobs:
       # (choco retries, then a checksum-pinned direct download). Its outage path only ever runs
       # during a Chocolatey outage, so it is exercised here against a fake choco. ~2s, no network.
       run: bash scripts/tests/ci-install-nsis.test.sh
+    - name: Test release gate and runner retry
+      # The retry only ever runs when GitHub has no runner, so it is exercised here against a fake gh.
+      run: bash scripts/tests/retry-release-runners.test.sh
     - name: Check string literals are ASCII-safe
       # juce::String decodes a `const char*` as Latin-1, so a non-ASCII literal ships as mojibake
       # ("Rename…" rendered "Renameâ€¦"). A compiler cannot catch it and no test asserted on it.

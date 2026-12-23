@@ -127,7 +127,7 @@ bool DrumMachineComponent::changeRowLength(int pitch, int deltaSteps) {
     if (target == edge || next == rawRowLength(pitch))
         return false;
     setRowLength(pitch, next);
-    const auto name = drumLaneForPitch(pitch).name;
+    const auto name = drumLaneFor(kitRows(), pitch).name;
     announce(next > 0 ? name + " length " + juce::String(next) + (next == 1 ? " step" : " steps")
                       : name + " follows the clip's length");
     return true;
@@ -147,7 +147,7 @@ bool DrumMachineComponent::handleRowLengthKey(const juce::KeyPress& key) {
             continue;
         const int pitch = keyboardRowPitch();
         if (pitch >= 0)
-            changeRowLength(pitch, action.direction * (action.byBar ? stepsPerBar() : 1));
+            changeRowLength(pitch, action.direction * (action.byBar ? wholeStepsPerBar() : 1));
         return true;
     }
     return false;

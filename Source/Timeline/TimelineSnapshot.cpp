@@ -2,6 +2,7 @@
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/ControllerLanes.h"
 #include "Timeline/GrooveMath.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TrackFolders.h"
 #include <algorithm>
@@ -190,7 +191,7 @@ void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& 
     const auto& mutedPitches = clip.mutedPitches;
     const auto& soloPitches = clip.soloPitches;
     const double bar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const ClipGrid grid{clip, bar, bar / static_cast<double>(std::max(1, clip.stepsPerBar)), linkIndex};
+    const ClipGrid grid{clip, bar, clip.stepBeats(bar), linkIndex};
     const int barCycles = std::max(1, static_cast<int>(std::ceil(clip.lengthBeats / bar - kEps)));
 
     for (const auto& note : clip.notes) {
@@ -354,7 +355,8 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
         info.firstAudioClip = static_cast<int>(snapshot->audioClips.size());
 
         if (track.kind == TrackKind::Audio) {
-            for (const auto& clip : track.clips) {
+            // A soloed take plays alone in place of its set's comp clips (docs/timeline/take-comping.md#the-lanes).
+            for (const auto& clip : clipsAsPlayed(track)) {
                 // Same exclusion as the note half: a muted clip gets no AudioClipInfo entry at
                 // all, so the streamer never even assigns it a stream, let alone reads its file.
                 if (clip.muted)

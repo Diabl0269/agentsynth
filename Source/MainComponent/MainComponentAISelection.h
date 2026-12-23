@@ -43,3 +43,7 @@ void wireAIContextSources(synth::AIChatComponent& chat, std::function<synth::ui:
 /** The control the keyboard focus is on, as "<control> on <owner>" (a card's knob, a mixer strip's fader); empty when
  *  focus is on none. Read before the AI panel opens, which takes the focus. */
 juce::String focusedControlLabel();
+
+/** The ask-about-selection key from outside the AI panel: `control` is focusedControlLabel() as read before the panel
+ *  opened, `panelWasOpen` false (the key opened it) always adds. */
+void toggleAISelectionContext(synth::AIChatComponent& chat, const juce::String& control, bool panelWasOpen);

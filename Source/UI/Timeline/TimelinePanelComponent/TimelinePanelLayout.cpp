@@ -85,6 +85,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     clipSizingButton_->setApplicationProperties(props); // the clip edge sizing mode, kept across projects
     pianoRoll_.getHearNotes().setSettings(props);
     drum_->grid.getHearNotes().setSettings(props);
+    drum_->grid.getStepsCombo().setApplicationProperties(props);
+    snapCombo_.setApplicationProperties(props);
     if (appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr) {
         ruler_.setPropertiesFile(nullptr);
         sectionStrip_->setPropertiesFile(nullptr);

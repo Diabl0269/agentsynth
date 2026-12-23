@@ -704,8 +704,11 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
 - **The combo** says "No input" (muted text), "In 2 (mono)", "In 3 + 4", "Whole mix" (the master, through the
   Rec Tap) or the name of another track. Its menu: "No input"; a "Mono · <device>" section with In 1 to In N; a
   "Stereo · <device>" section with In 1 + 2, In 3 + 4 and so on; an "Another track" submenu; "Whole mix"; "Audio settings..." (opens Settings on its Audio tab). An
-  input that is turned off is listed but disabled and says so ("In 3 (off)", "In 3 + 4 (off)": a pair is off when
-  either jack is), and "Turn on all its inputs" sits right under the "Mono" header, where the grey rows are. With
+  jack and pair row ends in an on/off switch ([menu switch rows](../layout/theming.md#menu-switch-rows)) that turns
+  the jacks on or off on the device, the same setting as Use in Settings > Audio; a pair's switch is on only when
+  both jacks are. An off row keeps its name, muted, and cannot be picked. Where there is no switch (the plugin, or a
+  jack past the eight the app can turn on) an off input is listed disabled and says so ("In 3 (off)"). "Turn on all
+  its inputs" sits right under the "Mono" header. With
   no other track to record, "Another track" is disabled and reads "Another track (no other tracks)". Every
   disabled row of the menu states why in its own words (`AudioInputMenuOffRowsTests.cpp`). A pick stores
   the input and the name of the device open now (`TimelineDoc::setTrackAudioInput`) through `performTrackEdit`:
@@ -725,9 +728,9 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
   `TimelineDoc::setTrackAudioInput` accepts a source only when it exists, is not the target itself and is not an
   Automation track; `synth::isTrackInputConnected` (`Source/Timeline/TrackAudioInput.h`) is the rule.
 - **Inputs off** (the device has inputs, none turned on, which is how the app starts: audio input is opt-in):
-  the jack items give way to a disabled "The inputs of <device> are turned off." and "Turn on its inputs", which
-  asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`). That lands as a device
-  change, which refreshes the pane. No device with inputs at all: a disabled "No audio input device found".
+  "Turn on its inputs" asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`), and
+  the rows are listed below it with their switches off, so one can be turned on alone. That lands as a device change,
+  which refreshes the pane. In the plugin the jack items give way to the disabled "turned off" line. No device with inputs at all: a disabled "No audio input device found".
   A Bluetooth microphone is never chosen over a wired one
   ([settings](../layout/settings-preferences.md#the-audio-tab)); when every input is Bluetooth, a fading line in
   the `warning` colour under the Input row says that using it puts the headphones into call mode

@@ -1,21 +1,34 @@
-// TimelineTakeLanesTests.cpp: take lanes under an audio track (docs/timeline/take-comping.md) -- the strip and the
-// lanes pushing the rows below them down, the swipe by the real mouse path and by keys, one undo step per swipe, the
-// rebindable keys, the accessible names and a saved project that comes back with its takes. A real panel inside a
+// TimelineTakeLanesTests.cpp: take lanes under an audio track (docs/timeline/take-comping.md) -- the Takes button and
+// the lanes pushing the rows below them down, the swipe by the real mouse path and by keys, one undo step per swipe,
+// the rebindable keys, the accessible names and a saved project that comes back with its takes. A real panel inside a
 // MainComponent; an off-screen owner lands every fold at once, so positions are exact.
 #include "../Layout/BottomDockActiveTabResetGuard.h"
 #include "../MidiRemote/MidiRemoteMockProvider.h"
 #include "AppUndoManager.h"
 #include "MainComponent/MainComponent.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "Timeline/TakeComp.h"
 #include "TimelinePanel/TimelinePanelTestEvents.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TakeLanes/TakeLaneParts.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
+#include "UI/Timeline/TrackTakesButton.h"
+#include <cmath>
 #include <gtest/gtest.h>
+#include <optional>
 
 using synth::TrackId;
 
 namespace {
+// The default toggle chord differs per platform (Ctrl+L on Mac, Ctrl+Alt+L elsewhere).
+juce::KeyPress takeToggleKey() {
+    const auto mods = ShortcutManager::hostDefaultsPlatform() == ShortcutManager::DefaultsPlatform::Mac
+                          ? juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)
+                          : juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier);
+    return juce::KeyPress('l', mods, 0);
+}
 
 struct TakeRig {
     BottomDockActiveTabResetGuardMDT resetGuard;
@@ -69,22 +82,27 @@ struct TakeRig {
 
 } // namespace
 
-TEST(TimelineTakeLanesTests, TheStripAndTheLanesPushTheRowsBelowDownAndFoldOpenAndShut) {
+// Regression test for FRO2914: the take lanes used to sit under a 20 px "N takes" strip; now they start at the track's
+// bottom edge and nothing is reserved while they are closed.
+TEST(TimelineTakeLanesTests, TheLanesStartAtTheTrackEdgeAndPushTheRowsBelowDownAndFoldOpenAndShut) {
     TakeRig r(false);
-    const int rowHeight = r.panel->getTrackHeaderAt(0)->getHeight();
     const int belowBefore = r.panel->getTrackHeaderAt(1)->getY();
     r.addTakes();
     using L = synth::ui::TimelineTakeLanes;
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight) << "the strip alone";
-    ASSERT_NE(r.lanes().summaryFor(r.track), nullptr);
-    EXPECT_EQ(r.lanes().summaryFor(r.track)->getY(), r.panel->getTrackHeaderAt(0)->getY() + rowHeight);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore) << "closed lanes take no room: no summary row";
+    EXPECT_EQ(r.lanes().blockHeight(r.track), 0);
 
     r.lanes().setExpanded(r.track, true);
     r.lanes().landFoldForTest();
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight + 4 * L::kRowHeight);
+    const auto* first = r.lanes().headerFor(r.track, r.setId, 0);
+    ASSERT_NE(first, nullptr);
+    EXPECT_EQ(first->getY(), r.panel->getTrackHeaderAt(0)->getBottom()) << "the first lane sits right under the row";
+    EXPECT_EQ(r.lanes().bodyFor(r.track, r.setId, 0)->getY(),
+              r.panel->getTrackHeaderAt(0)->getBottom() - (int)std::lround(r.panel->getViewState().trackScrollY));
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + 4 * L::kRowHeight);
     r.lanes().setExpanded(r.track, false);
     r.lanes().landFoldForTest();
-    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore + L::kSummaryHeight);
+    EXPECT_EQ(r.panel->getTrackHeaderAt(1)->getY(), belowBefore);
     EXPECT_FALSE(r.lanes().toggle(r.doc().getTracks()[1].id)) << "a track with no takes has nothing to show";
 }
 
@@ -138,12 +156,10 @@ TEST(TimelineTakeLanesTests, TheKeysMoveABarRangeAndSwipeIt) {
 TEST(TimelineTakeLanesTests, TheRebindableKeysShowTheLanesStepThroughThemAndSwipeTheBarAtThePlayhead) {
     TakeRig r;
     r.panel->focusTrackRow(r.track);
-    const auto altT = juce::KeyPress(
-        't', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier,
-        0);
-    ASSERT_TRUE(r.panel->keyPressed(altT));
+    const auto ctrlL = takeToggleKey();
+    ASSERT_TRUE(r.panel->keyPressed(ctrlL));
     EXPECT_TRUE(r.lanes().isExpanded(r.track));
-    EXPECT_TRUE(r.panel->keyPressed(altT));
+    EXPECT_TRUE(r.panel->keyPressed(ctrlL));
     EXPECT_FALSE(r.lanes().isExpanded(r.track));
 
     r.open();
@@ -163,7 +179,7 @@ TEST(TimelineTakeLanesTests, KeepingTheCompositeDropsTheLanesAndLeavesTheClips) 
     ASSERT_TRUE(r.lanes().keepComposite(r.track));
     EXPECT_TRUE(r.doc().getTrack(r.track)->takeSets.empty());
     EXPECT_EQ((int)r.doc().getTrack(r.track)->clips.size(), clips);
-    EXPECT_EQ(r.lanes().summaryFor(r.track), nullptr);
+    EXPECT_EQ(r.lanes().laneCount(r.track), 0);
     ASSERT_TRUE(r.mc.getUndoManager().undo());
     EXPECT_EQ(r.doc().getTrack(r.track)->takeSets.size(), 1u);
 }
@@ -171,10 +187,12 @@ TEST(TimelineTakeLanesTests, KeepingTheCompositeDropsTheLanesAndLeavesTheClips) 
 TEST(TimelineTakeLanesTests, EveryCellHasAnAccessibleNameAndATooltip) {
     TakeRig r;
     r.open();
-    auto* summary = r.lanes().summaryFor(r.track);
-    ASSERT_NE(summary, nullptr);
-    EXPECT_TRUE(summary->getTitle().contains("4 takes"));
-    EXPECT_TRUE(summary->getTooltip().isNotEmpty());
+    auto* button =
+        dynamic_cast<synth::ui::TrackTakesButton*>(r.panel->getTrackHeaderAt(0)->findChildWithID("trackTakesButton"));
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->getTitle().contains("4 takes")) << button->getTitle();
+    EXPECT_TRUE(button->getTitle().startsWith("Hide takes")) << "open: the next press hides them";
+    EXPECT_TRUE(button->getTooltip().isNotEmpty());
     for (int i = 0; i < 4; ++i) {
         auto* body = r.lanes().bodyFor(r.track, r.setId, i);
         auto* header = r.lanes().headerFor(r.track, r.setId, i);
@@ -196,8 +214,137 @@ TEST(TimelineTakeLanesTests, AProjectLoadedWithTakesComesBackWithItsStripAndComp
     ASSERT_TRUE(fresh.doc().fromVar(saved));
     ASSERT_EQ(fresh.doc().getTrack(r.track)->takeSets.size(), 1u);
     EXPECT_EQ(fresh.doc().getTrack(r.track)->takeSets[0].comp, r.doc().getTrack(r.track)->takeSets[0].comp);
-    EXPECT_NE(fresh.lanes().summaryFor(r.track), nullptr) << "the strip shows on load";
-    EXPECT_EQ(fresh.panel->getTrackHeaderAt(1)->getY(), fresh.panel->getTrackHeaderAt(0)->getY() +
-                                                            fresh.panel->getTrackHeaderAt(0)->getHeight() +
-                                                            synth::ui::TimelineTakeLanes::kSummaryHeight);
+    auto* button = fresh.panel->getTrackHeaderAt(0)->findChildWithID("trackTakesButton");
+    ASSERT_NE(button, nullptr);
+    EXPECT_TRUE(button->isVisible()) << "the Takes button shows on load";
+    EXPECT_EQ(fresh.panel->getTrackHeaderAt(1)->getY(),
+              fresh.panel->getTrackHeaderAt(0)->getY() + fresh.panel->getTrackHeaderAt(0)->getHeight())
+        << "closed lanes reserve nothing";
+}
+
+// ---- The S on each lane: solo one take, press again for the composite. ----
+
+namespace {
+synth::ui::TakeSoloButton& soloOf(TakeRig& r, int take) {
+    auto* header = r.lanes().headerFor(r.track, r.setId, take);
+    EXPECT_NE(header, nullptr);
+    return header->soloButton();
+}
+
+// A real press and release through the button's own mouse handlers, at its centre.
+void clickByMouse(juce::Component& c) {
+    const juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier);
+    const auto centre = c.getLocalBounds().toFloat().getCentre();
+    c.mouseDown(makeClickEvent(c, centre, left));
+    c.mouseUp(makeClickEvent(c, centre, juce::ModifierKeys()));
+}
+} // namespace
+
+TEST(TimelineTakeLanesTests, EachLaneHasAnSAtTheRightOfItsNameWithARealHitArea) {
+    TakeRig r;
+    r.open();
+    for (int i = 0; i < 4; ++i) {
+        auto* header = r.lanes().headerFor(r.track, r.setId, i);
+        auto& solo = soloOf(r, i);
+        EXPECT_TRUE(solo.isShowing() || solo.isVisible()) << "take " << i + 1;
+        EXPECT_GE(solo.getWidth(), 20);
+        EXPECT_GE(solo.getHeight(), 14);
+        EXPECT_TRUE(header->getLocalBounds().contains(solo.getBounds()));
+        EXPECT_GT(solo.getX(), header->getWidth() / 2) << "at the right, beside the take name";
+        EXPECT_EQ(solo.getButtonText(), "S");
+        EXPECT_EQ(solo.findColour(juce::TextButton::buttonOnColourId), synth::theme::themeOf(solo).colors.trackSoloOn)
+            << "lit in the solo colour the track header's S uses, not the accent";
+    }
+}
+
+TEST(TimelineTakeLanesTests, ARealClickOnTheSSolosThatTakeAndAnotherClickPlaysTheCompositeAgain) {
+    TakeRig r;
+    r.open();
+    EXPECT_EQ(r.set().soloTake, -1);
+    clickByMouse(soloOf(r, 1));
+    EXPECT_EQ(r.set().soloTake, 1);
+    EXPECT_TRUE(soloOf(r, 1).getToggleState()) << "its S is lit";
+    EXPECT_FALSE(soloOf(r, 0).getToggleState());
+    EXPECT_EQ(synth::clipsAsPlayed(*r.doc().getTrack(r.track)).size(), 1u);
+    EXPECT_EQ(synth::clipsAsPlayed(*r.doc().getTrack(r.track))[0].assetRef, "Audio/take-2.wav");
+
+    clickByMouse(soloOf(r, 3)); // another take replaces it: one soloed per set
+    EXPECT_EQ(r.set().soloTake, 3);
+    EXPECT_FALSE(soloOf(r, 1).getToggleState());
+    EXPECT_TRUE(soloOf(r, 3).getToggleState());
+
+    clickByMouse(soloOf(r, 3));
+    EXPECT_EQ(r.set().soloTake, -1);
+    EXPECT_FALSE(soloOf(r, 3).getToggleState());
+}
+
+TEST(TimelineTakeLanesTests, SpaceAndEnterOnAFocusedSToggleItAtOnce) {
+    TakeRig r;
+    r.open();
+    auto& solo = soloOf(r, 2);
+    EXPECT_TRUE(solo.getWantsKeyboardFocus()) << "Tab reaches it";
+    EXPECT_FALSE(solo.getMouseClickGrabsKeyboardFocus()) << "a click never pulls the keys off the row";
+    EXPECT_TRUE(solo.keyPressed(juce::KeyPress(juce::KeyPress::spaceKey)));
+    EXPECT_EQ(r.set().soloTake, 2);
+    EXPECT_TRUE(solo.keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
+    EXPECT_EQ(r.set().soloTake, -1);
+}
+
+TEST(TimelineTakeLanesTests, TheSoloKeyIsRebindableDefaultsToTAndSolosTheActiveLane) {
+    ShortcutManager manager;
+    manager.resetToDefaults();
+    EXPECT_EQ(manager.getBinding("timelineSoloTake"), juce::KeyPress('t', juce::ModifierKeys(), 0));
+
+    TakeRig r;
+    r.open();
+    r.panel->focusTrackRow(r.track);
+    EXPECT_FALSE(r.panel->keyPressed(juce::KeyPress('t', juce::ModifierKeys(), 0))) << "no lane is active yet";
+    r.lanes().bodyFor(r.track, r.setId, 2)->onFocused();
+    ASSERT_TRUE(r.panel->keyPressed(juce::KeyPress('t', juce::ModifierKeys(), 0)));
+    EXPECT_EQ(r.set().soloTake, 2);
+    ASSERT_TRUE(r.panel->keyPressed(juce::KeyPress('t', juce::ModifierKeys(), 0)));
+    EXPECT_EQ(r.set().soloTake, -1) << "the same key again plays the composite";
+
+    soloOf(r, 1).onFocused(); // focus on an S makes its lane the active one
+    ASSERT_TRUE(r.panel->keyPressed(juce::KeyPress('t', juce::ModifierKeys(), 0)));
+    EXPECT_EQ(r.set().soloTake, 1);
+}
+
+TEST(TimelineTakeLanesTests, TheSHasATooltipATitleAndAToggledStateForTheScreenReader) {
+    TakeRig r;
+    r.open();
+    const auto trackName = r.doc().getTrack(r.track)->name;
+    auto& solo = soloOf(r, 1);
+    EXPECT_EQ(solo.getTitle(), "Solo Take 2 of " + trackName);
+    EXPECT_EQ(solo.getTooltip(), "Solo this take (T)");
+    EXPECT_TRUE(solo.isToggleable()) << "the screen reader gets on and off";
+    EXPECT_FALSE(solo.getToggleState());
+    r.lanes().toggleSolo(r.track, r.setId, 1);
+    EXPECT_TRUE(solo.getToggleState());
+}
+
+TEST(TimelineTakeLanesTests, SoloIsOneUndoStepLikeTheTrackSoloAndIsSavedWithTheProject) {
+    TakeRig r;
+    r.open();
+    clickByMouse(soloOf(r, 1));
+    ASSERT_EQ(r.set().soloTake, 1);
+    const auto saved = r.doc().toVar();
+    TakeRig fresh(false);
+    ASSERT_TRUE(fresh.doc().fromVar(saved));
+    EXPECT_EQ(fresh.doc().getTrack(r.track)->takeSets[0].soloTake, 1) << "the audition state comes back with the file";
+
+    ASSERT_TRUE(r.mc.getUndoManager().undo());
+    EXPECT_EQ(r.set().soloTake, -1);
+    EXPECT_TRUE(r.mc.getUndoManager().redo());
+    EXPECT_EQ(r.set().soloTake, 1);
+}
+
+TEST(TimelineTakeLanesTests, ACompClipOfASoloedSetDrawsTheTakeSoloHint) {
+    TakeRig r;
+    r.open();
+    const auto& track = *r.doc().getTrack(r.track);
+    const auto& comp = track.clips[0];
+    EXPECT_EQ(synth::clipLabelOf(track, comp), comp.name);
+    r.lanes().toggleSolo(r.track, r.setId, 1);
+    EXPECT_EQ(synth::clipLabelOf(*r.doc().getTrack(r.track), r.doc().getTrack(r.track)->clips[0]), "Take 2 (solo)");
 }

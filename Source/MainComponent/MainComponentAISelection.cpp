@@ -134,6 +134,10 @@ void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shor
     });
 }
 
+void toggleAISelectionContext(synth::AIChatComponent& chat, const juce::String& control, bool panelWasOpen) {
+    chat.selectionChips().toggle(synth::selectionctx::pinnedPart(control), panelWasOpen);
+}
+
 juce::String focusedControlLabel() {
     auto* focused = juce::Component::getCurrentlyFocusedComponent();
     if (const auto card = synth::ui::asksynthy::cardControlLabel(focused); card.isNotEmpty())

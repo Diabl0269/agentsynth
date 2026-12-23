@@ -21,7 +21,6 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/InsertGap/InsertGapKeyboard.h"
 #include "UI/Graph/ModDot/ModDotController.h"
-#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadShown.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Library/LibrarySidebarViews.h"
@@ -405,21 +404,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     // Built-in cards resolve their per-type default against this store, and a default written from the
     // layout editor re-lays out every card of that type.
     moduleCardLayoutBinding_ = std::make_unique<synth::ModuleCardLayoutBinding>(graphEditor, moduleCardLayoutStore);
-    // A Drum Kit card's "Drum machine" button: enabled while a track plays the kit; the press shows the Timeline.
-    graphEditor.drumKit.openSoundPacks = [this] { launchSettingsWindow("Sound packs"); };
-    graphEditor.drumKit.findInSounds = [this](const juce::String& query) { showSoundsSearching(query); };
-    graphEditor.drumKit.hasTrack = [this](juce::AudioProcessorGraph::NodeID id) {
-        return trackPlayingNode(id).isValid();
-    };
-    graphEditor.drumKit.openDrumMachine = [this](juce::AudioProcessorGraph::NodeID id) { openDrumMachineForKit(id); };
-    graphEditor.drumKit.confirmHidePad = [this](juce::AudioProcessorGraph::NodeID id, int note,
-                                                const juce::String& name, std::function<void()> proceed) {
-        const int hits = synth::ui::drumHitsOnNote(timelineDoc, note, [this, id](synth::TrackId track) {
-            const auto* node = trackModuleNode(track);
-            return node != nullptr && node->nodeID == id;
-        });
-        synth::ui::askBeforeHidingDrum(*this, appProperties, name, hits, std::move(proceed));
-    };
+    wireDrumKitCardHooks();
     // A hosted-plugin card's "Open Editor" button. Mirrors onAutomateParameterRequested's
     // shape — GraphEditor owns neither the module lookup nor the window manager.
     graphEditor.onOpenPluginEditorRequested = [this](juce::AudioProcessorGraph::NodeID nodeId) {

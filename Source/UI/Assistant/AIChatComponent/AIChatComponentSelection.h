@@ -21,7 +21,7 @@ enum class ChipGroup { card, words, selection };
  * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
  * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
  * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
- * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 3;
+ * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 9;
  * the app owns what each box covers and its outline, and hears of a chip's x, its hover and the send through `points`.
  */
 struct AIChatComponent::SelectionChips : private juce::Timer {
@@ -46,6 +46,14 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
      *  `pinned` part (Kind::pinned) joins the chips and stays until it is sent or removed. */
     void askAbout(const std::optional<selectionctx::Part>& pinned = {});
     int askCount() const noexcept { return asks_; }
+    /** The ask-about-selection key: adds what it names to the message, or takes it off when it is already there.
+     *  `control` is the control that had the keys (Kind::pinned); with none, the control the key named last, else the
+     *  selection. `panelWasOpen` false (the key had to open the panel) always adds. */
+    void toggle(const std::optional<selectionctx::Part>& control, bool panelWasOpen);
+    /** The selection half of toggle(), which the + menu's Selection item shares. */
+    void toggleSelection(bool panelWasOpen);
+    /** True when something is selected and every part of it is a chip. */
+    bool selectionOn() const;
     /** The keys were rebound: the chips' tooltips name the new key. */
     void refreshTooltips();
     /** A new or restored chat: nothing hidden, nothing armed or in flight. */
@@ -79,11 +87,11 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
         std::function<void()> cleared;      ///< A new or restored chat: every point is gone.
     };
     PointHooks points;
-    /** The lowest number (1 to 3) no chip holds, or 0 when all three are taken. */
+    /** The lowest number (1 to 9) no chip holds, or 0 when all nine are taken. */
     int nextPointNumber() const;
     /** How many point chips the field holds. */
     int pointCount() const noexcept { return (int)points_.size(); }
-    /** Puts a point chip (`number` 1 to 3, `full` its words) with the selection chips; false when it cannot be one. */
+    /** Puts a point chip (`number` 1 to 9, `full` its words) with the selection chips; false when it cannot be one. */
     bool addPoint(int number, const juce::String& full);
     /** Takes the chip of point `number` away (the app removed it); the keys move on as for an x. */
     void removePoint(int number);
@@ -137,6 +145,8 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
 private:
     void timerCallback() override { poll(); }
     void sync();
+    void focusField();
+    bool liveWasShown() const; // false: a selection made since the last read has no chip yet
     void relightPoint(int index);
     void installContextMenu();
     void installFieldContext();
@@ -147,6 +157,7 @@ private:
     selectionctx::Snapshot live_;
     selectionctx::Snapshot shown_;
     juce::StringArray pinned_;               // names asked about, shown as one chip
+    juce::String keyPin_;                    // the control the key named last: a second press takes it off again
     std::vector<selectionctx::Part> points_; // the boxes drawn, by number
     std::vector<selectionctx::Part> added_;  // presets, samples, the whole project: added from the + menu
     int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none

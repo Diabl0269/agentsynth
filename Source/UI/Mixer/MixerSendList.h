@@ -37,6 +37,7 @@ namespace synth::ui {
 
 struct MixerRowLook;
 class MixerRowLookGlide;
+class MixerRowReveal;
 
 class MixerSendList
     : public juce::Component
@@ -54,6 +55,11 @@ public:
     /** Fires after a mutation changed the graph -- the caller runs its own post-topology-change
      *  reconcile, same contract as MixerInsertList::onMutated. */
     std::function<void()> onMutated;
+    /** Fired as a press lands on the list, before any menu it opens, with the row (-1: none), and before a row's own
+     *  button rebuilds the list. */
+    std::function<void(int row)> onRowPressed;
+    /** The row at `position` in this list's coordinates, or -1. */
+    int rowIndexAt(juce::Point<int> position) const;
     /** Fires with the new send's slot while an add is applied, before any rebuild it causes. */
     std::function<void(int slot)> onSendAdded;
     /** The row showing send slot `slot`, or -1. */
@@ -173,8 +179,14 @@ public:
      *  channel mute button, so a test can click it through the real mouse path. */
     juce::Button* getMuteButtonForTest(int rowIndex) const;
     int getRowCountForTest() const noexcept { return (int)entries_.size(); }
-    /** Where the row's "x" is painted and pressed. */
+    /** Where the row's delete cross is drawn. */
     juce::Rectangle<int> getRemoveBoundsForTest(int rowIndex) const;
+    juce::Button* getRemoveButtonForTest(int rowIndex) const;
+    /** Where the row's name ends (truncated there), and how far its icons are out, 0 to 1. */
+    int getRowNameRightForTest(int rowIndex) const { return getWidth() - rowNameTrim(rowIndex); }
+    float getRowRevealForTest(int rowIndex) const;
+    /** How strongly the painted Pre/Post word shows, 0 to 1. */
+    float getPreFaderAlphaForTest(int rowIndex) const { return preFaderAlpha(rowIndex); }
     /** The transparent, name-only "Add send" proxy -- see AddSendAccessibilityProxy's own
      *  comment. Always exists; only actually reachable (setVisible(true)) while canAddSend(). */
     juce::Component& getAddSendAccessibilityComponentForTest() noexcept { return addSendProxy_; }
@@ -257,6 +269,7 @@ private:
         std::unique_ptr<SpaceClaimingButton<juce::TextButton>> muteButton;
         // The bypass icon toggle, sitting between the knobs and the M button.
         std::unique_ptr<MixerIconButton> bypassButton;
+        std::unique_ptr<juce::Button> removeButton;
     };
 
     // paint() above draws the "+ Send" row itself (plain text, no component), so VoiceOver/
@@ -269,7 +282,6 @@ private:
         }
     };
 
-    int rowIndexAt(juce::Point<int> position) const;
     /** Whether `position` is on a row's target name (a grab handle), not its buttons or knobs. */
     bool isNameArea(juce::Point<int> position) const;
     void updateHoverCursor(juce::Point<int> position);
@@ -282,6 +294,11 @@ private:
     void beginRowDrag(int rowIndex, const juce::MouseEvent& event);
     void commitRowDrag(int pressedRow);
     void rebuildKnobs();
+    /** How far from the right edge the row's name stops now: at rest only what a state keeps out, else all. */
+    int rowNameTrim(int rowIndex) const;
+    float preFaderAlpha(int rowIndex) const;
+    bool isPanOffCentre(int rowIndex) const;
+    void pressFromButton(int rowIndex);
     void showTargetMenu(int rowIndex);
     void showRowTargetOnCanvas(int rowIndex);
     void showAddMenu();
@@ -304,6 +321,7 @@ private:
     std::vector<synth::MixerSendEntry> entries_;
     bool focusNewRow_ = false; // set around a user's pick; the add then reports its row
     std::vector<Row> rows_;
+    std::unique_ptr<MixerRowReveal> reveal_;
     juce::AudioProcessorGraph::NodeID stripNodeId_;
     AddSendAccessibilityProxy addSendProxy_;
     /** The painted "+ Send" row fades with the proxy (its opacity is the text's); see paint(). */

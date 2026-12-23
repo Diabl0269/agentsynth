@@ -435,7 +435,9 @@ void AccountService::runRefreshEntitlementFlow(const juce::String& accessTokenFo
     if (threadShouldExit() || cancelRequested.load())
         return;
 
-    const auto entitlement = authClient.fetchEntitlement(accessTokenForRefresh, cancelRequested);
+    const auto entitlement = retryingOn401(accessTokenForRefresh, [this](const juce::String& token) {
+        return authClient.fetchEntitlement(token, cancelRequested);
+    });
     if (!entitlement.ok) {
         juce::Logger::writeToLog("AccountService: refreshEntitlement failed (non-fatal): " +
                                  entitlement.transportError);
@@ -464,7 +466,9 @@ void AccountService::runRefreshPromptLearningFlow(const juce::String& accessToke
     if (threadShouldExit() || cancelRequested.load())
         return;
 
-    const auto pref = authClient.fetchPromptLearningPreference(accessTokenForRefresh, cancelRequested);
+    const auto pref = retryingOn401(accessTokenForRefresh, [this](const juce::String& token) {
+        return authClient.fetchPromptLearningPreference(token, cancelRequested);
+    });
     if (!pref.ok) {
         juce::Logger::writeToLog("AccountService: refreshPromptLearningOptIn failed (non-fatal): " +
                                  pref.transportError);
@@ -486,7 +490,9 @@ void AccountService::runSetPromptLearningFlow(const juce::String& accessTokenFor
     if (threadShouldExit() || cancelRequested.load())
         return;
 
-    const auto pref = authClient.setPromptLearningPreference(accessTokenForRefresh, optedIn, cancelRequested);
+    const auto pref = retryingOn401(accessTokenForRefresh, [this, optedIn](const juce::String& token) {
+        return authClient.setPromptLearningPreference(token, optedIn, cancelRequested);
+    });
     if (!pref.ok) {
         juce::Logger::writeToLog("AccountService: setPromptLearningOptIn failed (non-fatal): " + pref.transportError);
         return;

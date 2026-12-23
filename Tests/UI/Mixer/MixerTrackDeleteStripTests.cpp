@@ -549,6 +549,36 @@ TEST(MixerTrackSelection, OptionArrowGlidesTheStripsThroughTheColumnDragMotion) 
     synth::ui::setReducedMotionForTest(std::nullopt);
 }
 
+TEST(MixerTrackSelection, UndoAndRedoOfAStripMoveGlideTheStripsToo) {
+    SelRig rig;
+    synth::ui::setReducedMotionForTest(true); // the move itself lands at once
+    rig.mixer().forceColumnMotionForTest(true);
+    rig.press(0);
+    ASSERT_TRUE(rig.key(juce::KeyPress::rightKey, kAlt));
+    ASSERT_FALSE(rig.mixer().isColumnReorderActiveForTest());
+    synth::ui::setReducedMotionForTest(false);
+    ASSERT_TRUE(rig.undo().undo());
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide back";
+    synth::ui::setReducedMotionForTest(true);
+    ASSERT_TRUE(rig.undo().redo());
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
+// Keep macro leaves the channel without a track, so its strip changes places: it glides there, like any strip move.
+TEST(MixerTrackSelection, KeepingTheMacroGlidesItsStripToItsNewPlace) {
+    SelRig rig;
+    synth::ui::test_hooks::deleteTrackMacroConfirmHookForTest() = [](const auto&, auto done) {
+        done(synth::ui::DeleteTrackMacroChoice::keepMacro, false);
+    };
+    rig.mixer().forceColumnMotionForTest(true);
+    synth::ui::setReducedMotionForTest(false);
+    rig.press(1);
+    ASSERT_TRUE(rig.key(juce::KeyPress::backspaceKey, 0));
+    ASSERT_EQ(rig.doc().getTracks().size(), 3u);
+    EXPECT_TRUE(rig.mixer().isColumnReorderActiveForTest()) << "the strips glide to their new places";
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
 // ---- Shift+arrows, body presses, and the timeline's own pick ----
 
 TEST(MixerTrackSelection, ShiftArrowsExtendTheSelectionAcrossStripsAndTheOtherWayShrinksIt) {
@@ -704,12 +734,12 @@ TEST(MixerTrackSelection, APressOnAnotherStripsFaderMovesTheRingThereAndKeepsThe
     rig.press(0);
     auto* first = rig.mixer().getStripColumnForTest(0);
     auto* second = rig.mixer().getStripColumnForTest(1);
-    ASSERT_TRUE(first->isKeyboardFocusedForTest());
+    ASSERT_TRUE(first->isKeyboardFocusRingShown());
     auto& fader = second->getFaderForTest().getSlider();
     rig.mixer().pressStripAtForTest(1, second->getLocalArea(&fader, fader.getLocalBounds()).getCentre(),
                                     juce::ModifierKeys());
-    EXPECT_FALSE(first->isKeyboardFocusedForTest()) << "the old strip's ring goes";
-    EXPECT_TRUE(second->isKeyboardFocusedForTest()) << "the keys act on the fader's strip, and it rings";
+    EXPECT_FALSE(first->isKeyboardFocusRingShown()) << "the old strip's ring goes";
+    EXPECT_TRUE(second->isKeyboardFocusRingShown()) << "the keys act on the fader's strip, and it rings";
     EXPECT_EQ(rig.selected(), Tracks({t[0]})) << "a fader press is the fader's: the selection stays";
     ASSERT_TRUE(rig.key('m', 0));
     EXPECT_TRUE(second->getMuteButtonForTest().getToggleState()) << "M acts on the ringed strip";

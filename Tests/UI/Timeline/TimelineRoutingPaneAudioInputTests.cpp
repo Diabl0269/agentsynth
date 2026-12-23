@@ -43,6 +43,12 @@ struct FakeInputs : synth::ui::TrackAudioInputSurface {
     synth::AudioInputStatus getAudioInputStatus() override { return status; }
     float readInputPeak(int) override { return peak; }
     void enableDeviceInputs() override { ++enableCalls; }
+    void setDeviceInputsUsed(int firstJack, int numJacks, bool used) override {
+        auto mask = status.activeMask;
+        for (int c = firstJack; c < firstJack + numJacks; ++c)
+            mask = used ? mask | (1u << c) : mask & ~(1u << c);
+        setDevice(status.deviceName, status.deviceInputs, mask);
+    }
     void openAudioSettings() override { ++settingsCalls; }
 };
 
@@ -289,7 +295,7 @@ TEST(TimelineRoutingPaneAudioInputTest, PickingAnotherTrackIsOneUndoStepAndADele
     EXPECT_TRUE(pane.getAudioInputTextForTest().warning);
 }
 
-TEST(TimelineRoutingPaneAudioInputTest, TurnedOffInputsAreDisabledAndCanBeTurnedOn) {
+TEST(TimelineRoutingPaneAudioInputTest, TurnedOffInputsKeepTheirRowAndCanBeTurnedOn) {
     AudioPanel f;
     const auto id = f.doc.addTrack(TrackKind::Audio, "Vox");
     ASSERT_TRUE(f.doc.setTrackAudioInput(id, device(2, 1, "Scarlett 4i4")));
@@ -301,21 +307,20 @@ TEST(TimelineRoutingPaneAudioInputTest, TurnedOffInputsAreDisabledAndCanBeTurned
     EXPECT_TRUE(pane.getAudioInputButtonForTest().getTooltip().contains("turned off"));
 
     const auto items = openMenu(pane);
-    EXPECT_FALSE(find(items, "In 3 (off)")->enabled);
-    EXPECT_FALSE(find(items, "In 3 + 4 (off)")->enabled);
-    EXPECT_TRUE(find(items, "In 1 + 2")->enabled);
-    ASSERT_NE(find(items, "In 3 (turned off)"), nullptr) << "the track's own choice stays on the menu, ticked";
-    EXPECT_TRUE(find(items, "In 3 (turned off)")->ticked);
+    ASSERT_NE(find(items, "In 3"), nullptr) << "a turned-off input keeps its row, with a switch";
+    EXPECT_TRUE(find(items, "In 3")->ticked) << "the track's own choice stays ticked on it";
+    ASSERT_NE(find(items, "In 3 + 4"), nullptr);
+    EXPECT_EQ(find(items, "In 3 (turned off)"), nullptr) << "no second entry for it";
     ASSERT_NE(find(items, "Turn on all its inputs"), nullptr);
     pane.applyAudioInputChoice(find(items, "Turn on all its inputs")->id);
     EXPECT_EQ(f.host.inputs.enableCalls, 1);
-    pane.applyAudioInputChoice(AudioInputMenuIds::kNotConnected);
-    EXPECT_FALSE(f.undo.canUndo()) << "picking the current choice again changes nothing";
+    pane.applyAudioInputChoice(AudioInputMenuIds::kFirstMono + 3);
+    EXPECT_FALSE(f.undo.canUndo()) << "a turned-off input cannot be picked";
 
     f.host.inputs.setDevice("Scarlett 4i4", 4, 0);
     const auto off = textsOf(openMenu(pane));
-    EXPECT_NE(std::find(off.begin(), off.end(), "The inputs of Scarlett 4i4 are turned off."), off.end());
     EXPECT_NE(std::find(off.begin(), off.end(), "Turn on its inputs"), off.end());
+    EXPECT_NE(std::find(off.begin(), off.end(), "In 1"), off.end()) << "each input can still be turned on alone";
     pane.applyAudioInputChoice(AudioInputMenuIds::kAudioSettings);
     EXPECT_EQ(f.host.inputs.settingsCalls, 1);
 }

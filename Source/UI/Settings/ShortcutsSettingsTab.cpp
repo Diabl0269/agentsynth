@@ -251,19 +251,19 @@ ShortcutsSettingsTab::ShortcutsSettingsTab(ShortcutManager& sm, juce::Applicatio
         });
     };
 
-    // The rows and headers fade as they enter and leave a layout; each frame lays out again (rebuildLayout).
+    // The rows and headers fade as they enter and leave a layout; each frame lays out again, once for them all.
     for (size_t i = 0; i < descLabels.size(); ++i) {
         rowFades_.push_back(std::make_unique<synth::ui::FadeVisibility>(
             std::initializer_list<juce::Component*>{descLabels[i].get(), bindButtons[i].get()}));
-        rowFades_.back()->onFrame = [this] { rebuildLayout(); };
+        rowFades_.back()->onFrame = [this] { fadeLayout_.triggerAsyncUpdate(); };
     }
     for (auto& header : headerButtons) {
         headerFades_.push_back(
             std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{header.get()}));
-        headerFades_.back()->onFrame = [this] { rebuildLayout(); };
+        headerFades_.back()->onFrame = [this] { fadeLayout_.triggerAsyncUpdate(); };
     }
     noMatchFade_ = std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{&noMatchHint_});
-    noMatchFade_->onFrame = [this] { rebuildLayout(); };
+    noMatchFade_->onFrame = [this] { fadeLayout_.triggerAsyncUpdate(); };
 }
 
 //==============================================================================
@@ -306,6 +306,8 @@ void ShortcutsSettingsTab::resized() {
 }
 
 void ShortcutsSettingsTab::rebuildLayout() {
+    ++layoutPasses_;
+    fadeLayout_.cancelPendingUpdate(); // this pass is the one they asked for
     layout.clear();
 
     const auto query = normalisedQuery(searchEditor.getText());

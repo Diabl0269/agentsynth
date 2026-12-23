@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DrawnValueFollower.h"
 #include "FilterSpectrumAnalyser.h"
 #include "FrequencyGrid.h"
 #include "Modules/Filter/CustomFilterBlend.h"
@@ -10,7 +11,9 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 namespace synth::ui {
 bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
@@ -119,13 +122,16 @@ public:
         float cutoff = filterModule.getCurrentCutoff();
         float resonance = filterModule.getModulatedResonance();
         float drive = filterModule.getModulatedDrive();
+        float shift = filterModule.getModulatedShift();
+        float depth = filterModule.getModulatedDepth();
         int filterType = filterModule.getCurrentFilterType();
+        const bool travelling = followDrawnControls(cutoff, resonance, drive, shift, depth);
 
         const bool custom = filterType == FilterModule::kCustomTypeIndex;
         const CustomState customNow{filterModule.getModulatedMorphX(),
                                     filterModule.getModulatedMorphY(),
-                                    filterModule.getModulatedShift(),
-                                    filterModule.getModulatedDepth(),
+                                    shift,
+                                    depth,
                                     cutoff,
                                     resonance,
                                     filterModule.getCustomShapesGeneration(),
@@ -142,8 +148,11 @@ public:
             repaint();
             return true;
         }
-        return false;
+        return travelling;
     }
+
+    /** How the card draws the control of `paramId` while a restore glides it; the curve then travels with it. */
+    std::function<std::optional<synth::ui::DrawnControl>(const char* paramId)> drawnControl;
 
     /** Custom type only: a double-click on the view (the card opens the shape editor on the nearest shape). */
     std::function<void()> onCustomDoubleClick;
@@ -175,6 +184,8 @@ public:
     float getMagnitudeDbForTest(int index) const { return magnitudes[(size_t)index]; }
 
     void paint(juce::Graphics& g) override {
+        if (lastFilterType < 0)
+            tick(); // a view just built (a restore that made the card again) is painted before its first timer tick
         auto bounds = getLocalBounds().toFloat();
         float w = bounds.getWidth();
         float h = bounds.getHeight();
@@ -238,6 +249,9 @@ public:
         // of a resonant low-pass (and any other steep roll-off).
         juce::Path curvePath;
         juce::Path fillPath;
+        const bool fading = curveAlpha < 1.0f;
+        if (fading)
+            g.beginTransparencyLayer(curveAlpha);
 
         bool first = true;
         for (int i = 0; i < numPoints; ++i) {
@@ -299,6 +313,9 @@ public:
                 }
             }
         }
+
+        if (fading)
+            g.endTransparencyLayer();
 
         // Draw live spectrum (green) — uses its own dB range for visibility
         if (showSpectrum) {
@@ -363,6 +380,38 @@ private:
         synth::customfilter::ResonanceMode mode = synth::customfilter::ResonanceMode::Peak;
         bool operator==(const CustomState&) const = default;
     } lastCustom;
+
+    // Each value travels with its knob on a restore; the curve fades in place under Reduce Motion.
+    synth::ui::DrawnValueFollower cutoffFollower{/*logarithmic=*/true}, resonanceFollower, driveFollower, shiftFollower,
+        depthFollower;
+    float curveAlpha = 1.0f;
+
+    /** Moves each value back to where its knob is drawn; true while one of them travels or fades. */
+    bool followDrawnControls(float& cutoff, float& resonance, float& drive, float& shift, float& depth) {
+        if (!drawnControl)
+            return false;
+        bool travelling = false;
+        float alpha = 1.0f;
+        const auto follow = [&](const char* id, synth::ui::DrawnValueFollower& follower, float& value, float plotted,
+                                bool isPlotted) {
+            const auto control = drawnControl(id);
+            travelling = travelling || control.has_value();
+            alpha = juce::jmin(alpha, control.has_value() ? control->alpha : 1.0f);
+            value = follower.follow(value, isPlotted ? std::optional<float>(plotted) : std::nullopt, control);
+        };
+        const bool curvePlotted = lastFilterType >= 0;
+        const bool customPlotted = lastCustom.generation >= 0;
+        follow("cutoff", cutoffFollower, cutoff, lastCutoff, curvePlotted);
+        follow("resonance", resonanceFollower, resonance, lastResonance, curvePlotted);
+        follow("drive", driveFollower, drive, lastDrive, curvePlotted);
+        follow("shift", shiftFollower, shift, lastCustom.shift, customPlotted);
+        follow("depth", depthFollower, depth, lastCustom.depth, customPlotted);
+        if (alpha != curveAlpha) {
+            curveAlpha = alpha;
+            repaint();
+        }
+        return travelling;
+    }
 
     // Spectrum analyzer
     bool showSpectrum = false;

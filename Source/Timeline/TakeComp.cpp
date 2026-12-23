@@ -161,6 +161,78 @@ bool isCompClipOf(const TakeSet& set, const juce::String& assetRef, double start
     return std::any_of(set.takes.begin(), set.takes.end(), [&](const Take& t) { return t.assetRef == assetRef; });
 }
 
+const TakeSet* soloedSetOf(const Track& track, const Clip& clip) noexcept {
+    for (const auto& set : track.takeSets)
+        if (set.soloTake >= 0 && isCompClipOf(set, clip.assetRef, clip.startBeat))
+            return &set;
+    return nullptr;
+}
+
+juce::String takeClipName(const TakeSet& set, int take) {
+    const auto& name = set.takes[(size_t)take].name;
+    return name.isNotEmpty() ? name : "Take " + juce::String(take + 1);
+}
+
+Clip soloClipOf(const Track& track, const TakeSet& set) {
+    const auto& take = set.takes[(size_t)set.soloTake];
+    Clip out;
+    const Clip* first = nullptr;
+    const Clip* last = nullptr;
+    std::int64_t maxId = 0;
+    for (const auto& clip : track.clips) {
+        maxId = std::max(maxId, clip.id.value);
+        if (!isCompClipOf(set, clip.assetRef, clip.startBeat))
+            continue;
+        first = first != nullptr ? first : &clip;
+        last = &clip;
+    }
+    if (first != nullptr) {
+        out = *first;
+        out.fadeOutBeats = last->fadeOutBeats;
+        out.muted = first->muted;
+    } else {
+        out.id = ClipId{maxId + 1};
+    }
+    out.name = takeClipName(set, set.soloTake);
+    out.assetRef = take.assetRef;
+    out.startBeat = take.startBeat;
+    out.lengthBeats = take.lengthBeats;
+    out.sourceStartSeconds = take.sourceStartSeconds;
+    return out;
+}
+
+juce::String clipLabelOf(const Track& track, const Clip& clip) {
+    const auto* set = clip.assetRef.isEmpty() ? nullptr : soloedSetOf(track, clip);
+    return set != nullptr ? takeClipName(*set, set->soloTake) + " (solo)" : clip.name;
+}
+
+std::vector<Clip> clipsAsPlayed(const Track& track) {
+    std::vector<Clip> out;
+    std::vector<Clip> solos;
+    for (const auto& set : track.takeSets)
+        if (set.soloTake >= 0)
+            solos.push_back(soloClipOf(track, set));
+    for (const auto& clip : track.clips)
+        if (solos.empty() || soloedSetOf(track, clip) == nullptr)
+            out.push_back(clip);
+    if (solos.empty())
+        return out;
+    out.insert(out.end(), solos.begin(), solos.end());
+    std::stable_sort(out.begin(), out.end(), [](const Clip& a, const Clip& b) { return a.startBeat < b.startBeat; });
+    return out;
+}
+
+bool toggleSoloTake(TimelineDoc& doc, TrackId track, int setId, int take) {
+    const auto* found = findSet(doc, track, setId);
+    if (found == nullptr || take < 0 || take >= (int)found->takes.size())
+        return false;
+    auto sets = doc.getTrack(track)->takeSets;
+    for (auto& s : sets)
+        if (s.id == setId)
+            s.soloTake = s.soloTake == take ? -1 : take;
+    return doc.setTakeSets(track, std::move(sets));
+}
+
 int addTakeSet(TimelineDoc& doc, TrackId track, std::vector<Take> takes, double secondsPerBeat) {
     const auto* t = doc.getTrack(track);
     if (t == nullptr || t->kind != TrackKind::Audio || takes.size() < 2 || (int)takes.size() > TakeSet::kMaxTakes)

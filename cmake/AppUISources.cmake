@@ -243,6 +243,10 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerRowFocus.h
     Source/UI/Mixer/MixerRowsMotion.h
     Source/UI/Mixer/MixerRowsMotion.cpp
+    Source/UI/Mixer/MixerRowReveal.h
+    Source/UI/Mixer/MixerRowReveal.cpp
+    Source/UI/Mixer/MixerRowRemoveButton.h
+    Source/UI/Graph/CardRemovalAnimation.h
     Source/UI/Mixer/MixerSendList.h
     Source/UI/Mixer/MixerSendList.cpp
     Source/UI/Mixer/MixerSendListRows.cpp
@@ -356,6 +360,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/FocusVisible.h
+    Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -772,6 +778,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModMatrixPicker.cpp
     Source/UI/Graph/ModMatrixPicker.h
     Source/UI/Layout/SwitchGlide.h
+    Source/UI/Layout/MenuSwitchRow.h
+    Source/UI/Layout/MenuSwitchRow.cpp
     Source/UI/Layout/TagHue.cpp
     Source/UI/Layout/TagHue.h
     Source/UI/Settings/AudioSettingsTab/AudioSettingsTab.cpp

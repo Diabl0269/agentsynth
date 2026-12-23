@@ -24,7 +24,10 @@ class CardKnobSlider
     : public FineDragSlider
     , public CardControlGestures {
 public:
-    CardKnobSlider() { setWantsKeyboardFocus(true); }
+    CardKnobSlider() {
+        setWantsKeyboardFocus(true);
+        glideOnRestore();
+    }
 
     /** A drag's value passes through it when set (the Filter cutoff's Snap to notes); unset keeps the drag's. */
     std::function<double(double)> snapHook;

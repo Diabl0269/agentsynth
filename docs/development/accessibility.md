@@ -13,7 +13,7 @@ Every new or changed control:
    sits inside a focus region that moves between its items with the arrow keys (the mixer panel is
    one focusable leaf; its columns are reached with Left/Right, Down moves from a column into its insert, send
    and EQ rows and Up back, Shift+Up/Down nudges the fader; the small icon buttons that take no key of their
-   own -- a column's colour dot and sources badge, and each row's bypass button -- are Tab stops too). It acts on
+   own -- a column's colour dot and sources badge, and each row's bypass button and delete cross -- are Tab stops too). It acts on
    Space/Enter or the arrow keys the way a native control would, and every new key is a rebindable
    action (below). The exceptions are the arrow keys of a list of controls (below), the Settings window's
    Cmd+1..9 (a fixed positional key; see Switching tabs and Tab strips), and a key inside a focused editor that a native control would also
@@ -127,6 +127,18 @@ box. There is no keyboard cable creation: the panel's Add destination connects.
 | A whole panel or focus region | `paintFocusRegionOutline` (`Source/UI/Layout/FocusRegion.h`) - translucent, panel-weight outline |
 | A small control (button, toggle, knob, slider, custom widget) | `paintFocusRing` (`Source/UI/Layout/FocusRing.h`) - solid accent ring, 1.5x the theme border weight (2.5x on a light theme, where a thin ring vanishes against a white control) |
 
+### The ring is for the keyboard
+
+A mouse press moves keyboard focus as always but shows no ring; the next key shows it, on whatever the keys act on, and
+acts there at once (what `:focus-visible` does on the web). A text field or a combo box keeps its ring after a press,
+since typing goes there, and so do the thin region outlines: they say which panel has the keys. A modifier held alone is
+not a key. One app-wide watcher (`Source/UI/Layout/FocusVisible.h`, installed by `MainComponent`) holds the answer;
+`showsFocusRing` and `paintFocusRing` already ask it, and a painter that calls `paintFocusRingAlways` for a mark that
+stands for keyboard focus asks `showsFocusRing(*this)` or `focusMarksShown()` first, never `hasKeyboardFocus` alone and
+never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
+of every class in every focus region of every scene and compares the window after the press and after the next key; a
+painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
+
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
 dock tab `kTabFocusRingGap` (`BottomDockTabModel.h`) inside its edge, where a band of the strip's background colour keeps
@@ -135,7 +147,7 @@ ring against it, the tab's gap, and 4.5:1 for the icons on the active tab.
 `FocusRingSweepTests.cpp` measures every focusable control in every theme (thickness, flush or stood off, centred, clear of its text); a control that paints its ring in its own bounds is flush with them (the Library sidebar's Modules/Sounds switch is its own track, the sidebar leaves the air round it; an icon in a header button keeps `kHeaderIconEdgeIndent` clear of the ring). The gaps it still lists are controls whose selected or on state is filled with the accent to the edge, so a ring over it shows thin, and the pill search fields, whose ring stands off outside their bounds; the list only shrinks.
 
 A ring that follows a tracked item rather than the component's own focus (the piano roll's focused
-note) calls `paintFocusRingAlways`, which draws the same ring without the focus check.
+note) calls `paintFocusRingAlways`, which draws the same ring without the focus check (the painter makes the check above).
 
 A control that is only painted (no child component), such as the piano roll's header chips, gets a
 transparent child button over it: it is the Tab stop and carries the name, role and tooltip, while

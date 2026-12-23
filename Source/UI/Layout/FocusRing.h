@@ -32,6 +32,10 @@ inline const juce::Identifier kFocusRingOwnerIsParentProperty{"focusRingOwnerIsP
 // A component that paints its own band between fill and ring (the dock tab) sets this so its fill does not step in too.
 inline const juce::Identifier kFocusFillHasOwnBandProperty{"focusFillHasOwnBand"};
 
+// A component whose ring is drawn away from its own bounds (the dock's tab strip rings its active tab) sets this to
+// that area, in its parent's coordinates, as Rectangle::toString; test mode's no-pop check reads it.
+inline const juce::Identifier kFocusRingAreaProperty{"focusRingArea"};
+
 // Whether `fill` would swallow the ring's accent stroke (it is the accent, or too near it to tell apart).
 bool fillHidesFocusRing(juce::Colour fill, const synth::theme::Theme& theme);
 
@@ -69,14 +73,15 @@ void paintFocusRingAlways(juce::Graphics& g, juce::Rectangle<float> area, const 
 
 // Strokes the keyboard-focus ring of a small control: a solid, full-alpha `accent` ring (1.5x the
 // theme's border weight) around `area`, inset by half its thickness so it never clips against the
-// component's own edge. Draws nothing unless `comp` itself holds keyboard focus (descendants do not
+// component's own edge. Draws nothing unless showsFocusRing(comp) (focus on a descendant does not
 // count). `cornerRadius` 0 draws a square ring. The colour comes from the component's AppLookAndFeel
 // theme, falling back to orange when it has none. Use this for buttons, toggles, knobs and sliders;
 // whole panels use paintFocusRegionOutline (FocusRegion.h), which is softer.
 void paintFocusRing(juce::Graphics& g, juce::Rectangle<float> area, const juce::Component& comp,
                     float cornerRadius = 0.0f);
 
-// Whether `comp` paints its focus ring now: it holds keyboard focus, or a test asked every ring to show.
+// Whether `comp` paints its focus ring now: it holds keyboard focus and the last input was a key, not a press
+// (focusMarksShownOn, FocusVisible.h), or a test asked every ring to show.
 bool showsFocusRing(const juce::Component& comp);
 
 // Tests: every paintFocusRing paints as if its component held focus (a headless window cannot take focus).

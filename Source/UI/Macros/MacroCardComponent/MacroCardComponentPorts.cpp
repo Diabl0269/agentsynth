@@ -10,6 +10,7 @@
 #include "MacroCardComponent.h"
 #include "MacroFaceGeometry.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Graph/AccentGlow.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -447,10 +448,8 @@ void MacroCardComponent::paintCableDropHint(juce::Graphics& g, const synth::Macr
     const auto& hint = *paintedHint_;
     const auto accent = themeColors.accent;
     const auto bounds = getLocalBounds().toFloat();
-    g.setColour(accent.withMultipliedAlpha(0.25f * alpha));
-    g.drawRoundedRectangle(bounds.reduced(2.0f), synth::ui::kMacroCardCornerRadius, 4.0f);
-    g.setColour(accent.withMultipliedAlpha(alpha));
-    g.drawRoundedRectangle(bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius, 2.0f);
+    synth::ui::paintAccentGlow(g, bounds.reduced(1.0f), synth::ui::kMacroCardCornerRadius, accent, 1.0f, alpha);
+    g.setColour(accent.withMultipliedAlpha(alpha)); // the jack marks below
 
     constexpr float kDot = 10.0f;
     const auto layout = owner.getMacroController().macroCardPortLayout(macro.id);

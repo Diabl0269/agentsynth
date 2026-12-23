@@ -23,8 +23,12 @@ So here too: **a track sent to 3/4 goes straight there, not through Master** (no
 - Click the chip, or with the Mixer focused walk into the strip's rows (Down) to its last row, **Output**, and press
   Return. Shift+F10 on a strip also has an **Output** submenu.
 - The menu lists the pairs the current device has, the chosen one ticked. Picking one opens those outputs on the
-  device (the same setting as the Outputs ticks in Settings > Audio) and is one undo step, named
+  device (the same setting as the Outputs switches in Settings > Audio) and is one undo step, named
   "Set <channel> output to 3/4".
+- Each pair ends in an on/off switch ([menu switch rows](../layout/theming.md#menu-switch-rows)) that turns those
+  outputs on or off on the device without choosing them. The switch is on only when both outputs are. The last output
+  that is on cannot be turned off: its switch is dimmed and its tooltip says why. Picking a pair that is off turns it
+  on. The plugin has no switches.
 - The chip names the pair ("Main", "3/4", "7"); its tooltip and screen-reader text say the full label.
 
 ## When the pair is not there
@@ -35,7 +39,8 @@ Main** instead of going silent, and keeps its choice:
 
 - the chip shows the pair in the warning colour, and its tooltip says "3/4 is not available, so this channel plays on
   Main 1/2";
-- the menu keeps the pair ticked with the reason ("not on this device" or "off in Audio settings");
+- the menu keeps the pair ticked, with its switch off and a row tooltip saying "Off in Audio settings: playing on Main
+  1/2" (the label stays short), or, for a pair the device lacks, with the reason "not on this device";
 - when the device has the pair again, the channel goes back to it.
 
 A pair chosen without the menu (a project that opens, an undo, a redo) opens its outputs once, and so does a device

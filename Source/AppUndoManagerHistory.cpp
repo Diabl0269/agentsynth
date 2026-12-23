@@ -6,25 +6,47 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/KeyGlide/SliderValueGlide.h"
 #include <algorithm>
 #include <cstdlib>
 
-// Undo and redo bump the edit serial for the same reason a fresh edit does: after a save, an undo moves the
-// document AWAY from what is on disk, so it has to read as modified. A cable the step takes away retracts on
-// the canvas rather than vanishing and one it brings back grows out of its source jack
+// What the canvas and the controls looked like before a restore, and the motion from there to where it left them. A
+// cable the step takes away retracts rather than vanishing and one it brings back grows out of its source jack
 // (GraphEditor::retractCablesGoneSince).
+struct AppUndoManager::RestoreMotion {
+    explicit RestoreMotion(GraphEditor* canvas)
+        : editor(canvas) {
+        if (canvas == nullptr)
+            return;
+        cables = canvas->snapshotCablesForRetract();
+        hulls = canvas->snapshotPaintedHulls();
+        folds = canvas->getMacroController().snapshotFoldState();
+        selectedMacros = canvas->getMacroController().selectedMacroIds();
+    }
+    void play() const {
+        if (editor == nullptr)
+            return;
+        editor->retractCablesGoneSince(cables, /*growAdded=*/true);
+        editor->glideHullsFrom(hulls); // a macro border a take-out or join moved glides back like it glided out
+        // A collapse or expand the step reverses folds the modules in or out again, like the edit did.
+        editor->getMacroController().foldChangedMacros(folds);
+        // A macro that was selected stays selected when the step changes which nodes are its members.
+        editor->getMacroController().restoreSelectedMacro(selectedMacros);
+    }
+
+    juce::Component::SafePointer<GraphEditor> editor;
+    std::vector<graph_editor_types::VisibleCable> cables;
+    MacroHullGlide::Hulls hulls;
+    decltype(std::declval<GraphEditor&>().getMacroController().snapshotFoldState()) folds{};
+    std::vector<juce::String> selectedMacros;
+};
+
+// Undo and redo bump the edit serial for the same reason a fresh edit does: after a save, an undo moves the
+// document AWAY from what is on disk, so it has to read as modified.
 int AppUndoManager::applyHistorySteps(int count) {
     if (count == 0)
         return 0;
-    juce::Component::SafePointer<GraphEditor> ge(graphEditor);
-    const auto cablesBefore =
-        ge != nullptr ? ge->snapshotCablesForRetract() : std::vector<graph_editor_types::VisibleCable>();
-    const auto hullsBefore = ge != nullptr ? ge->snapshotPaintedHulls() : MacroHullGlide::Hulls();
-    // A collapse or expand the step reverses folds the modules in or out again, like the edit did.
-    const auto foldsBefore = ge != nullptr ? ge->getMacroController().snapshotFoldState() : nullptr;
-    // A macro that was selected stays selected when the step changes which nodes are its members.
-    const auto macrosSelectedBefore =
-        ge != nullptr ? ge->getMacroController().selectedMacroIds() : std::vector<juce::String>();
+    const RestoreMotion motion(graphEditor.getComponent());
     beginRestore();
     int moved = 0;
     // One restore bracket for every step: the before/after hooks, the glide scope and the edit serial each run once.
@@ -36,14 +58,39 @@ int AppUndoManager::applyHistorySteps(int count) {
         ++moved;
     }
     const bool did = moved > 0;
+    if (did)
+        ++editSerial_;
     endRestore(did);
-    if (did && ge != nullptr) {
-        ge->retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
-        ge->glideHullsFrom(hullsBefore); // a macro border a take-out or join moved glides back like it glided out
-        ge->getMacroController().foldChangedMacros(foldsBefore);
-        ge->getMacroController().restoreSelectedMacro(macrosSelectedBefore);
+    if (did)
+        motion.play();
+    settleRestore();
+    return moved;
+}
+
+// A new edit that puts the project somewhere it can be compared with (the AI chat's versions, a card's Undo and Apply
+// again, an AI edit landing): it moves what is on screen exactly as undo and redo do, and is still one ordinary step on
+// the undo stack, so the serial is the edit's own. `edit` updates the canvas itself, inside the bracket.
+void AppUndoManager::runAsRestore(NewNodes newNodes, const std::function<void()>& edit) {
+    if (restoring_) {
+        edit();
+        return;
     }
+    const RestoreMotion motion(graphEditor.getComponent());
+    const int serialBefore = editSerial_;
+    beginRestore();
+    newNodes_ = newNodes;
+    edit();
+    const bool did = editSerial_ != serialBefore;
+    endRestore(did);
+    if (did)
+        motion.play();
+    settleRestore();
+}
+
+// Last in every bracket, once isRestoring() is false again.
+void AppUndoManager::settleRestore() {
     tracksLeavingFired_ = false;
+    newNodes_ = NewNodes::comeBack;
     // Before the track list settles, so the views it measures have caught up. A hook whose owner went is dropped.
     restoreSettledHooks_.erase(std::remove_if(restoreSettledHooks_.begin(), restoreSettledHooks_.end(),
                                               [](const auto& hook) { return hook.expired(); }),
@@ -54,7 +101,6 @@ int AppUndoManager::applyHistorySteps(int count) {
             (*hook)();
     if (trackListSettled_)
         trackListSettled_(); // a track the step removed shrinks away and one it brought back grows in
-    return moved;
 }
 
 bool AppUndoManager::undo() { return applyHistorySteps(-1) > 0; }
@@ -84,14 +130,15 @@ AppUndoManager::History AppUndoManager::getHistory() const {
     return history;
 }
 
-// Both undo() and redo() land here (docs/layout/animation.md "Undo and redo glide"). isRestoring() lets views glide
-// rather than snap while it runs. The glide scope captures the cards' bounds before the restore and arms a slide from
-// them afterwards, so the canvas moves back the way the edit moved forward. A card matches by component, or by node id
-// when the restore rebuilt the cards (the whole-graph fallback does; taking a module out of a macro does not: it keeps
-// every node, so no card is rebuilt, ScaleHang.AnUndoOrRedoOfAMacroDropMakesRoomInOnePass...);
-// a card the restore removes shrinks away and one it creates grows back (CardGlideAnimatorGhosts.cpp).
+// Undo, redo and runAsRestore() all land here (docs/layout/animation.md "Undo and redo glide"). isRestoring() lets
+// views glide rather than snap while it runs. The glide scope captures the cards' bounds before the restore and arms a
+// slide from them afterwards, so the canvas moves back the way the edit moved forward. A card matches by component, or
+// by node id when the restore rebuilt the cards (the whole-graph fallback does; taking a module out of a macro does
+// not: it keeps every node, so no card is rebuilt, ScaleHang.AnUndoOrRedoOfAMacroDropMakesRoomInOnePass...); a card the
+// restore removes shrinks away and one it creates grows back (CardGlideAnimatorGhosts.cpp).
 void AppUndoManager::beginRestore() {
     restoring_ = true;
+    sliderGlides_ = std::make_shared<synth::ui::SliderGlideBracket>();
     idsBeforeRestore_.clear();
     if (graphEditor.getComponent() != nullptr)
         for (auto* node : graphEditor->getAudioEngine().getGraph().getNodes())
@@ -104,10 +151,14 @@ void AppUndoManager::endRestore(bool did) {
     if (stepAfterRestorePending_ && afterRestore_)
         afterRestore_(); // still inside the restore, as each action's own call was
     stepHooksOpen_ = stepAfterRestorePending_ = false;
+    // The knobs first: a card that slides is drawn as a picture taken now, which must show the old values.
+    const auto sliders = std::exchange(sliderGlides_, nullptr);
+    sliders->hold();
     glideScope_.reset(); // arms the slide from the captured bounds to the restored ones
+    sliders->release();
     restoring_ = false;
     if (did) {
-        editSerialAtRestore_ = ++editSerial_;
+        editSerialAtRestore_ = editSerial_;
         ++restoreSerial_;
     }
 }
