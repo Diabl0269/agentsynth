@@ -133,7 +133,8 @@ bool readPitchList(const juce::var& v, std::vector<int>& out) {
 }
 
 // A clip's per-drum overrides: absent -> none; present, an array of {pitch, length?, swing?} with distinct pitches.
-bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
+bool readDrumRows(const juce::var& v, Clip& clip) {
+    auto& out = clip.drumRows;
     const juce::Array<juce::var>* list = nullptr;
     if (!readOptionalArray(v, list))
         return false;
@@ -152,6 +153,8 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
             return false;
         if (row.lengthSteps == 0 && row.swing < 0.0)
             return false; // a row with nothing to say is never written
+        if (!readRowSteps(*rowObj, row, clip))
+            return false;
         out.push_back(row);
     }
     std::sort(out.begin(), out.end(), [](const Clip::DrumRow& a, const Clip::DrumRow& b) { return a.pitch < b.pitch; });
@@ -160,17 +163,18 @@ bool readDrumRows(const juce::var& v, std::vector<Clip::DrumRow>& out) {
            }) == out.end();
 }
 
-void writeDrumRows(juce::DynamicObject& obj, const std::vector<Clip::DrumRow>& rows) {
-    if (rows.empty())
+void writeDrumRows(juce::DynamicObject& obj, const Clip& clip) {
+    if (clip.drumRows.empty())
         return;
     juce::Array<juce::var> items;
-    for (const auto& row : rows) {
+    for (const auto& row : clip.drumRows) {
         juce::DynamicObject::Ptr r = new juce::DynamicObject();
         r->setProperty("pitch", row.pitch);
         if (row.lengthSteps != 0)
             r->setProperty("length", row.lengthSteps);
         if (row.swing >= 0.0)
             r->setProperty("swing", row.swing);
+        writeRowSteps(*r, row, clip);
         items.add(juce::var(r.get()));
     }
     obj.setProperty("drumRows", items);
@@ -244,7 +248,8 @@ bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalDouble(obj.getProperty("swing"), clip.swing) || !Clip::isValidSwing(clip.swing))
         return false;
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
-        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip.drumRows))
+        !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip) ||
+        !readClipSteps(obj, clip))
         return false;
     if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
         return false;
@@ -273,7 +278,8 @@ void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
         obj.setProperty("humanise", clip.humanise);
     if (clip.drumStyle != Clip::kNoDrumStyle)
         obj.setProperty("drumStyle", clip.drumStyle);
-    writeDrumRows(obj, clip.drumRows);
+    writeClipSteps(obj, clip);
+    writeDrumRows(obj, clip);
     writePitchList(obj, "mutedPitches", clip.mutedPitches);
     writePitchList(obj, "soloPitches", clip.soloPitches);
 }
@@ -563,6 +569,7 @@ juce::var writeClipVar(const Clip& clip) {
         n->setProperty("channel", note.channel);
         n->setProperty("muted", note.muted); // additive; absent loads as false
         writeNoteDrumFields(*n, note);
+        writeNoteSteps(*n, note, clip);
         noteVars.add(juce::var(n.get()));
     }
     c->setProperty("notes", noteVars);
@@ -631,7 +638,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
             !readOptionalDouble(nObj->getProperty("lengthBeats"), note.lengthBeats) ||
             !readOptionalInt(nObj->getProperty("pitch"), note.pitch) ||
             !readOptionalInt(nObj->getProperty("velocity"), note.velocity) ||
-            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note))
+            !readOptionalInt(nObj->getProperty("channel"), note.channel) || !readNoteFlags(*nObj, note) ||
+            !readNoteSteps(*nObj, note, clip))
             return false;
         if (!isValidNote(note))
             return false;
