@@ -243,18 +243,26 @@ TEST(CableProbe, SwitchingCablesUnderALiveRenderNeverMixesTwoSignals) {
     for (int i = 0; i < 400; ++i) {
         const bool first = i % 2 == 0;
         engine.watchCable({(first ? a : b)->nodeID.uid, 0});
-        juce::Thread::yield();
-        engine.getCableProbe().ring().copyTo(ring);
         const float expected = first ? 0.25f : 0.75f;
-        for (const float x : ring) {
-            mixed += x != 0.0f && x != expected ? 1 : 0;
-            seen += x == expected ? 1 : 0;
-        }
+        // A yield alone gives the render thread no guaranteed turn (Windows), so wait for its first block.
+        const auto deadline = juce::Time::getMillisecondCounter() + 1000u;
+        bool rendered = false;
+        do {
+            juce::Thread::yield();
+            engine.getCableProbe().ring().copyTo(ring);
+            for (const float x : ring) {
+                mixed += x != 0.0f && x != expected ? 1 : 0;
+                rendered = rendered || x == expected;
+            }
+        } while (!rendered && juce::Time::getMillisecondCounter() < deadline);
+        seen += rendered ? 1 : 0;
+        if (!rendered)
+            break; // fails below instead of waiting out every switch
     }
     stop = true;
     audio.join();
     engine.audioDeviceStopped();
     engine.shutdown();
     EXPECT_EQ(mixed, 0);
-    EXPECT_GT(seen, 0) << "no block rendered while a cable was watched, so this proved nothing";
+    EXPECT_EQ(seen, 400) << "a watched cable got no block, so the switches proved nothing";
 }
