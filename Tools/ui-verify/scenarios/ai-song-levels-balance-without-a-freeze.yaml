@@ -11,6 +11,7 @@ steps:
   - wait: {}
   - click: {id: "Show Panel"}
   - click: {id: "Show AI"}
+  - click: {id: "dockTab:Mixer"}
   - wait: {}
   - accountUsage: {state: pro, used: 7}
   - songCard:
@@ -18,11 +19,15 @@ steps:
       steps: 6
       envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Loud Lead","instrument":"Oscillator","poly":true,"instrumentParams":{"waveform":"Saw","level":1.0,"unison":7},"inserts":[{"type":"Filter","params":{"cutoff":20000,"outputLevel":12}}]},{"op":"placeClips","track":"Loud Lead","clips":[{"startBeat":0,"lengthBeats":480,"notes":[{"startBeat":0,"lengthBeats":480,"pitch":36,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":43,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":48,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":55,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":60,"velocity":127},{"startBeat":0,"lengthBeats":480,"pitch":67,"velocity":127}]}]}]}'
   - expect: {id: statusBar, contains: {message: "Balancing channel levels"}, within_ms: 3000}
-  # The window still answers while it measures: a key moves the song on and the status bar keeps counting.
-  - key: {keys: space}
+  - remember: {id: "Loud Lead fader", as: untrimmed}
+  # The window still answers while it measures: a fader moves under the pointer and keeps where it was put.
+  - drag: {from: "Master fader", fromX: 12, fromY: 37, to: "Master fader", toX: 12, toY: 60}
+  - remember: {id: "Master fader", as: moved}
+  - expect: {id: statusBar, contains: {message: "Balancing channel levels"}, within_ms: 1000}
   - wait: {settleMs: 600}
   - mark: {check: 1, name: levels-being-measured, before_s: 4}
-  - key: {keys: space}
   - expect: {id: statusBar, contains: {message: "Channel levels balanced"}, within_ms: 120000}
   - wait: {settleMs: 400}
+  - expect: {id: "Master fader", value: {remembered: moved}}
+  - expect: {id: "Loud Lead fader", value: {differsFrom: untrimmed}}
   - mark: {check: 1, name: levels-balanced, before_s: 3}
