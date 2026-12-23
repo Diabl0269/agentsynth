@@ -14,6 +14,7 @@
 
 namespace synth::ui {
 class PluginOffBadge;
+class TrackTakesButton;
 class TimelineTrackHeaderComponent;
 } // namespace synth::ui
 
@@ -23,6 +24,10 @@ namespace synth::ui::detail {
 // removes its slot and gap from `row`. Defined in TimelineTrackHeaderComponent.cpp, so the layout unit need not
 // include the badge header.
 void layoutPluginOffBadge(PluginOffBadge& badge, juce::Rectangle<int>& row, int gap);
+
+// Places the Takes button at the right end of `row` when it is showing, `gap` before what follows, and removes its slot
+// from `row`. Defined in TimelineTrackHeaderComponentTakes.cpp.
+void layoutTakesButton(TrackTakesButton* button, juce::Rectangle<int>& row, int gap);
 
 // `menu` with "Ask Synthy about this" at its end: picking it selects the header's track unless it is selected already.
 // Defined in TimelineTrackHeaderComponentBulk.cpp.

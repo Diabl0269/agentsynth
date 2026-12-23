@@ -2,6 +2,7 @@
 // one action is drawn by one painter on every surface, so these tests compare the surfaces' pixels with the painter's,
 // and fail when a second painter for the same action appears in Source/.
 #include "../SourceScan.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Layout/ActionGlyphs.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"
