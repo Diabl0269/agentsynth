@@ -1,0 +1,70 @@
+# A Drum Kit pad's colour belongs to the pad: swapping the Snare's sound keeps it, picking a colour from the pad's
+# swatch changes the card's dot and the clip editor's row together, undo and redo ease it, and the saved project keeps
+# it (the reopen check). The clip editor's row menu offers the same edit.
+#
+# What a user does:
+#   1. Opens the project with a Drum Kit track, unfolds its card and opens the drum machine on the track.
+#   2. Picks the Snare pad and changes its sound to Clap from the Sound menu: the dot and the row keep their colour.
+#   3. Presses the pad's colour swatch and takes the green favourite: the dot and the Snare row turn green together.
+#   4. Presses Cmd+Z (both ease back) and Cmd+Shift+Z (both ease to green).
+#   5. Right-clicks the Snare row: Change colour... and Use the default colour are there.
+record: true
+motion: true
+save_project: fro1399 pad colour
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - click: {id: "macroCard:Drum Kit 1", x: 262, y: 18}            # the card's open chevron
+  - wait: {settleMs: 1000}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: "card:Drum Kit > drumPads", x: 95, y: 22, mods: [shift]}   # pad 2, the snare
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {padColours: "2:D9C44A"}, within_ms: 1500}
+  - expect: {id: drumMachineState, contains: {rowColours: "38:D9C44A"}}
+  - screenshot: {id: screen, name: snare-before}
+  - click: {id: "card:Drum Kit > drumPadSound"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: menu, name: sound-menu}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Kit > drumPads", pickedSound: 39, contains: {padColours: "2:D9C44A"}, within_ms: 2000}
+  - expect: {id: drumMachineState, contains: {rowColours: "38:D9C44A"}}
+  - mark: {check: 1, name: sound-swapped-colour-kept}
+  - hover: {id: window, x: 1100, y: 120}                             # rest the pointer on bare canvas
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Drum Kit > drumPadColour"}
+  - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - click: {id: colourPickerPopup, x: 70, y: 288, instant: "picking a swatch sets the colour at once; the undo and redo below are what is filmed"}   # the green favourite
+  - wait: {settleMs: 500}
+  - click: {id: window, x: 1100, y: 120, instant: "the picker closes on a click away"}
+  - expect: {id: colourPickerPopup, exists: false, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padColours: "2:7FD962"}}
+  - expect: {id: drumMachineState, contains: {rowColours: "38:7FD962"}}
+  - mark: {check: 2, name: new-colour-on-pad-and-row}
+  - screenshot: {id: screen, name: snare-recoloured}
+  - glide: {name: colour-undo, frames: 12, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, contains: {rowColours: "38:D9C44A"}, within_ms: 1500}
+  - mark: {check: 3, name: colour-undone}
+  - glide: {name: colour-redo, frames: 12, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: colour-redone}
+  - hover: {id: window, x: 1100, y: 120}                             # rest the pointer on bare canvas
+  - wait: {settleMs: 1200}
+  - click: {id: drumRowName38, button: right}
+  - wait: {settleMs: 500}
+  - screenshot: {id: menu, name: row-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padColours: "2:7FD962"}}

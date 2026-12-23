@@ -54,6 +54,7 @@ private:
     };
 
     Controls& controlsFor(const DrumLane& lane);
+    static void nameToggles(Controls& controls, const juce::String& name);
     void applyThemeColours();
     void layoutControls();
 

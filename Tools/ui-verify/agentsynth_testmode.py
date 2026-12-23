@@ -98,7 +98,9 @@ class TestModeApp:
                 "scripts/ci-local.sh (or configure with -DAGENTSYNTH_AUTOMATION=ON) rather than borrowing another build" % executable
             )
         visible_args = ["--automation-visible"] if self.visible else []
-        args = [executable, "--automation", "0", "--settings-dir", self.settings_dir] + SAFETY_ARGS + visible_args + self.extra_args
+        # The app quits by itself once this process is gone: a killed runner never reaches stop().
+        parent_args = ["--automation-parent", str(os.getpid())]
+        args = [executable, "--automation", "0", "--settings-dir", self.settings_dir] + parent_args + SAFETY_ARGS + visible_args + self.extra_args
         env = dict(os.environ, **SAFETY_ENV)
         if self.test_account:
             args += ["--test-account"]

@@ -31,6 +31,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/EditVersionViews.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditVersions.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditVersions.cpp
+    Source/UI/Assistant/AIChatComponent/ChipWordsButton.h
+    Source/UI/Assistant/AIChatComponent/ChipWordsButton.cpp
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.h
     Source/UI/Assistant/AIChatComponent/ReplyQuoteStrip.cpp
     Source/UI/Assistant/AIChatComponent/ChatNameLinks.h

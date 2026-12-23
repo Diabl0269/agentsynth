@@ -23,6 +23,7 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/DrawnMuted.h"
@@ -172,7 +173,7 @@ public:
             g.setColour(themeColors().accent);
             g.drawRoundedRectangle(card()->getBounds().toFloat().expanded(2.0f), 8.0f, 2.0f);
         }
-        if (textView.focusedByKeyboard())
+        if (textView.focusedByKeyboard() && synth::ui::focusMarksShown())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
     }
 

@@ -10,6 +10,7 @@
 #include "UI/Assistant/AIChatComponent/AIChatComponentWordReply.h"
 #include "UI/Assistant/AIChatComponent/ChatChipFlow.h"
 #include "UI/Assistant/AIChatComponent/ChatChipRow.h"
+#include "UI/Assistant/AIChatComponent/ChipWordsButton.h"
 #include "UI/Assistant/AIChatComponent/ReplyQuoteStrip.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
@@ -233,4 +234,168 @@ TEST_F(AIChatComponentTest, CutChipsOfAllThreeGroupsShowTheirContentNotTheTypePr
                     stated = label->getText().substring(1).getIntValue();
         EXPECT_EQ(stated, hiddenCount) << where;
     }
+}
+
+namespace {
+// One selection chip on show with the app's look, its words changed as the selection does.
+struct WordsRig {
+    explicit WordsRig(synth::ui::AnimationMode mode)
+        : animate(mode) {
+        juce::LookAndFeel::setDefaultLookAndFeel(&lf);
+        row =
+            std::make_unique<ChatChipRow>(ChatChipRow::Look{"row", "Row", "chip", "remove", "more", "Remove", nullptr});
+        parent.setSize(400, 60);
+        parent.setVisible(true);
+        parent.addChildComponent(*row);
+        row->setSize(400, ChatChipRow::kHeight);
+        show("LFO 1");
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    }
+    ~WordsRig() {
+        row.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
+    }
+    // Lays the chip out as wide as its words, or `width` when given.
+    ChatChipRow::Change show(const juce::String& names, int width = 0) {
+        row->setEntries({{"Selected: " + names, "t", "tip", 0, names}});
+        const auto change =
+            row->setLayout({{0, 0, width > 0 ? width : row->chipWidths()[0], ChatChipRow::kHeight}}, {}, 0);
+        row->play(change);
+        return change;
+    }
+    synth::ChipWordsButton& chip() { return dynamic_cast<synth::ChipWordsButton&>(row->chip(0)); }
+    juce::Image picture() { return chip().createComponentSnapshot(chip().getLocalBounds(), true, 1.0f); }
+
+    FadeAnimateGuard animate;
+    synth::theme::AppLookAndFeel lf;
+    juce::Component parent;
+    std::unique_ptr<ChatChipRow> row;
+};
+
+bool sameColumns(const juce::Image& a, const juce::Image& b, int from, int to) {
+    for (int y = 4; y < a.getHeight() - 4; ++y)
+        for (int x = from; x < to; ++x)
+            if (std::abs(a.getPixelAt(x, y).getBrightness() - b.getPixelAt(x, y).getBrightness()) > 0.1f)
+                return false;
+    return true;
+}
+
+// How much ink the columns hold. The words settle by up to half a pixel as the chip glides (they are centred in a
+// whole-pixel width), which moves ink about but keeps its amount; a fade loses some.
+float inkIn(const juce::Image& image, int from, int to) {
+    const float ground = image.getPixelAt(image.getWidth() / 2, 3).getBrightness();
+    float ink = 0.0f;
+    for (int y = 4; y < image.getHeight() - 4; ++y)
+        for (int x = from; x < to; ++x)
+            ink += std::abs(image.getPixelAt(x, y).getBrightness() - ground);
+    return ink;
+}
+} // namespace
+
+// Regression test: the words swapped in one frame while the chip glided, and were cut anew at every width on the way.
+TEST_F(AIChatComponentTest, AChipWhoseWordsChangeGlidesAndCrossFadesThem) {
+    WordsRig rig(synth::ui::AnimationMode::full);
+    const int one = rig.chip().getWidth();
+    const auto before = rig.picture();
+    EXPECT_TRUE(rig.show("LFO 1, LFO 2").moves);
+    EXPECT_EQ(rig.chip().getWidth(), one) << "starts where it was";
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting("Selected: LFO 1"), 1.0f) << "with the words it had";
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting("Selected: LFO 1, LFO 2"), 0.0f);
+    EXPECT_TRUE(sameColumns(before, rig.picture(), 26, one - 26)) << "the first frame is the picture from before";
+
+    int last = one;
+    float strength = 0.0f;
+    const float sharedInk = inkIn(before, 26, one - 28);
+    ASSERT_GT(sharedInk, 0.0f);
+    for (const float t : {0.1f, 0.2f, 0.4f, 1.0f}) { // eased out, so most of the way is early
+        rig.row->stepChangeForTesting(t);
+        EXPECT_GT(rig.chip().getWidth(), last) << t;
+        EXPECT_GT(rig.chip().strengthForTesting("Selected: LFO 1, LFO 2"), strength) << t;
+        EXPECT_EQ(rig.chip().getButtonText(), "Selected: LFO 1, LFO 2") << "never cut on the way";
+        EXPECT_NEAR(inkIn(rig.picture(), 26, one - 28) / sharedInk, 1.0f, 0.08f)
+            << "the shared start never blinks, at " << t;
+        last = rig.chip().getWidth();
+        strength = rig.chip().strengthForTesting("Selected: LFO 1, LFO 2");
+    }
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting("Selected: LFO 1"), 0.0f);
+
+    rig.show("LFO 1");
+    rig.row->stepChangeForTesting(0.3f);
+    EXPECT_LT(rig.chip().getWidth(), last);
+    EXPECT_GT(rig.chip().getWidth(), one) << "it narrows the same way";
+}
+
+TEST_F(AIChatComponentTest, AChipChangedAgainMidWayGoesOnFromWhatIsDrawn) {
+    WordsRig rig(synth::ui::AnimationMode::full);
+    rig.show("LFO 1, LFO 2");
+    rig.row->stepChangeForTesting(0.3f);
+    const int width = rig.chip().getWidth();
+    const float was = rig.chip().strengthForTesting("Selected: LFO 1");
+    ASSERT_GT(was, 0.0f);
+    rig.show("LFO 1");
+    EXPECT_EQ(rig.chip().getWidth(), width);
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting("Selected: LFO 1"), was);
+    EXPECT_GT(rig.chip().strengthForTesting("Selected: LFO 1, LFO 2"), 0.0f);
+}
+
+TEST_F(AIChatComponentTest, WordsThatChangeInAChipOfTheSameWidthCrossFadeToo) {
+    WordsRig rig(synth::ui::AnimationMode::full);
+    rig.show("Oscillator 1", 110);
+    rig.row->stepChangeForTesting(1.0f);
+    const auto was = rig.chip().getButtonText();
+    EXPECT_TRUE(rig.show("Reverb, Oscillator 1", 110).moves);
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting(was), 1.0f);
+    rig.row->stepChangeForTesting(0.3f);
+    EXPECT_GT(rig.chip().strengthForTesting(was), 0.0f);
+    EXPECT_LT(rig.chip().strengthForTesting(was), 1.0f);
+}
+
+TEST_F(AIChatComponentTest, ChangedWordsOnlyFadeUnderReduceMotionAndLandAtOnceWithAnimationsOff) {
+    {
+        WordsRig rig(synth::ui::AnimationMode::reduced);
+        const auto change = rig.show("LFO 1, LFO 2");
+        EXPECT_TRUE(change.leaves && change.arrives);
+        EXPECT_EQ(rig.chip().getWidth(), rig.row->chipWidths()[0]) << "nothing glides";
+        EXPECT_FLOAT_EQ(rig.chip().getAlpha(), 0.0f);
+        EXPECT_GE(rig.row->leavingCount(), 1);
+    }
+    WordsRig rig(synth::ui::AnimationMode::off);
+    rig.show("LFO 1, LFO 2");
+    EXPECT_EQ(rig.chip().getWidth(), rig.row->chipWidths()[0]);
+    EXPECT_FLOAT_EQ(rig.chip().strengthForTesting("Selected: LFO 1, LFO 2"), 1.0f);
+    EXPECT_FLOAT_EQ(rig.chip().getAlpha(), 1.0f);
+}
+
+// The sibling chip: replying to another card while the quote is on show.
+TEST_F(AIChatComponentTest, TheReplyQuoteGlidesAndCrossFadesToAnotherCardsName) {
+    FadeAnimateGuard animate;
+    juce::Component parent;
+    parent.setSize(500, 60);
+    parent.setVisible(true);
+    synth::ReplyQuoteStrip strip;
+    parent.addChildComponent(strip);
+    const auto lay = [&] { strip.place({0, 0, juce::jmin(500, strip.preferredWidth()), ChatChipRow::kHeight}); };
+    strip.onLayoutChanged = lay;
+    const auto width = [&] { return strip.chip().getWidth(); };
+    auto& words = dynamic_cast<synth::ChipWordsButton&>(strip.chip());
+    strip.show("Edit plan");
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    const int small = width();
+    strip.show("Song plan with a long name");
+    EXPECT_EQ(width(), small);
+    EXPECT_FLOAT_EQ(words.strengthForTesting("Replying to Edit plan"), 1.0f);
+    strip.stepChangeForTesting(0.5f);
+    EXPECT_GT(width(), small);
+    EXPECT_GT(words.strengthForTesting("Replying to Edit plan"), 0.0f);
+    strip.stepChangeForTesting(1.0f);
+    const int large = width();
+    EXPECT_EQ(large, strip.preferredWidth());
+    strip.show("Edit plan");
+    strip.stepChangeForTesting(0.5f);
+    EXPECT_LT(width(), large);
+    EXPECT_GT(width(), small);
+    EXPECT_TRUE(strip.getLocalBounds().contains(strip.chip().getBounds())) << "not cut off while it narrows";
+    strip.stepChangeForTesting(1.0f);
+    EXPECT_EQ(width(), small);
+    EXPECT_EQ(strip.getWidth(), small);
 }
