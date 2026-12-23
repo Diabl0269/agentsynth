@@ -1,5 +1,5 @@
 #pragma once
-// The scene AutomationLaneHomeTests.cpp and AutomationLaneRehomeTests.cpp share.
+// The scene the tests of AutomationLaneHomeTests.cpp share.
 
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../TimelinePanel/TimelinePanelTestFixture.h"
