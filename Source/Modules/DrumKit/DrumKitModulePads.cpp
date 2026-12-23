@@ -287,6 +287,14 @@ int DrumKitModule::hidePadsAgain() {
     return hidden;
 }
 
+// Card and editor chrome only, so nothing is published to the audio thread.
+bool DrumKitModule::setPadColour(int index, std::uint32_t argb) {
+    if (index < 0 || index >= kMaxPads || pads_.pads[(size_t)index].colour == argb)
+        return false;
+    pads_.pads[(size_t)index].colour = argb;
+    return true;
+}
+
 bool DrumKitModule::setPad(int index, const synth::drums::Pad& pad) {
     if (index < 0 || index >= kMaxPads)
         return false;
@@ -348,6 +356,7 @@ void DrumKitModule::resetPad(int index) {
     }
     p.note = now.note;
     p.shown = now.shown;
+    p.colour = now.colour; // the colour belongs to the pad, not to what it plays
     p.revealed = now.revealed;
     p.instrumentPitch = now.instrumentPitch;
     setPad(index, p);

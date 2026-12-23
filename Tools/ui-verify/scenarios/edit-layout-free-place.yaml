@@ -1,0 +1,62 @@
+# In Edit Layout, Shift+drag places a lane card's control anywhere on the card, Shift+Alt+arrows do the same by keys, and
+# Cmd+Z glides it back. Check 1: Feedback placed far from its slot, the undo glides, and the key moves.
+#
+# What a user does: opens a project with a Delay, picks Edit Layout..., Shift+drags Feedback across the card, presses
+# Cmd+Z, redoes it, moves it with Shift+Alt+arrows and presses Done.
+record: true
+motion: true
+# The automatic undo and redo replay clicks the toolbar, which takes focus from the control between key presses;
+# Cmd+Z and redo are steps of their own below.
+pop_check: {undo: false}
+save_project: FRO2605 free place
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2267-four-cards-spaced.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2267-four-cards-spaced.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the cards in the stills"}
+  - wait: {}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - screenshot: {id: "card:Delay", name: before}
+  - drag: {from: "layoutOutline:feedback", to: "card:Delay", toX: 55, toY: 108, mods: shift, steps: 24, instant: "the control follows the pointer and lands where it was let go"}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 700, y: 888}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: free-drag}
+  - slow_motion: {factor: 3}
+  - glide: {name: undo-strip, frames: 40, crop: {x: 995, y: 110, w: 285, h: 370}, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: undo-glide}
+  - slow_motion: {factor: 1}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 900}
+  - click: {id: "layoutOutline:feedback", instant: "a click focuses the control so the lane keys act on it"}
+  - wait: {settleMs: 500}
+  # Scripted presses are further apart than the settle time, so each is its own 1 px write, not a held arrow.
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - key: {keys: "shift+alt+right", instant: "a 1 px move"}
+  - hover: {id: window, x: 700, y: 888}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: key-moves}
+  - click: {id: "Done", instant: "Done keeps the layout"}
+  - wait: {settleMs: 900}
+  - screenshot: {id: "card:Delay", name: after-done}

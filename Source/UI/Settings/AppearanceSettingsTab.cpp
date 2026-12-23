@@ -117,7 +117,7 @@ public:
 
     bool keyPressed(const juce::KeyPress& key) override {
         const int n = swatchCount();
-        if (n <= 0)
+        if (n <= 0 || key.getModifiers().isAltDown())
             return false;
         const int code = key.getKeyCode();
         if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
@@ -653,14 +653,6 @@ void AppearanceSettingsTab::resized() {
     const int consumedHeight = kScratchHeight - bounds.getHeight();
     contentHost.setBounds(0, 0, juce::jmax(layoutWidth, contentViewport.getWidth()),
                           juce::jmax(consumedHeight, contentViewport.getHeight()));
-}
-
-juce::String AppearanceSettingsTab::getSelectedThemeId() const {
-    const int row = themeList.getSelectedRow();
-    const auto& themes = themeManager.getThemes();
-    if (row < 0 || row >= (int)themes.size())
-        return {};
-    return themes[(size_t)row].id;
 }
 
 void AppearanceSettingsTab::selectThemeRow(int row) {

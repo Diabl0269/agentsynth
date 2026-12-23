@@ -9,6 +9,7 @@
 #include "../ModMatrixPickerFirstRow.h"
 #include "Modules/Sampler/SoundPackLibrary.h"
 #include "Modules/SamplerModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.h"
@@ -436,7 +437,7 @@ TEST(SamplerMapWindow, OpensFromTheEditMapButton) {
     EXPECT_EQ(openMap(scene, again), nullptr) << "one map per card";
 }
 
-TEST(SamplerMapWindow, ADoubleClickOnTheStripOpensTheMap) {
+TEST(SamplerMapWindow, ADoubleClickOnTheCardBackgroundOpensTheMapAndOnTheKeysPlaysOnly) {
     PackRoot packs;
     Scene scene;
     scene.setMode(SamplerModule::kModeInstrument);
@@ -445,8 +446,15 @@ TEST(SamplerMapWindow, ADoubleClickOnTheStripOpensTheMap) {
     synth::ui::test_hooks::samplerMapWindowHookForTest() = [&view](std::unique_ptr<SamplerMapView> v) {
         view = std::move(v);
     };
+    auto& card = scene.card();
     auto& strip = scene.chrome().getKeyStrip();
-    strip.mouseDoubleClick(cardbody_test::mouseAt(strip, {5.0f, 5.0f}, juce::ModifierKeys(), 2));
+    // The second press of a pair on a key reaches the card with the key strip as its source: it plays, never opens.
+    auto onKey = cardbody_test::mouseAt(strip, {5.0f, 5.0f}, juce::ModifierKeys(), 2);
+    card.mouseDoubleClick(onKey);
+    EXPECT_EQ(view, nullptr) << "two quick presses on a key must not open the map";
+    // Empty card background, below the strip, source = the card itself.
+    auto onCard = cardbody_test::mouseAt(card, {8.0f, (float)card.getHeight() - 4.0f}, juce::ModifierKeys(), 2);
+    card.mouseDoubleClick(onCard);
     synth::ui::test_hooks::samplerMapWindowHookForTest() = nullptr;
     ASSERT_NE(view, nullptr);
     EXPECT_EQ(scene.chrome().getMapView(), view.get());

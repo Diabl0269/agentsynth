@@ -97,12 +97,12 @@ AudioEngine::AudioInputInfo AudioEngine::getAudioInputInfo() {
     }
     const auto setup = deviceManager.getAudioDeviceSetup();
     info.deviceName = setup.inputDeviceName;
-    if (info.deviceName.isEmpty()) {
-        if (auto* type = deviceManager.getCurrentDeviceTypeObject()) {
-            const auto names = type->getDeviceNames(true);
-            info.deviceName = synth::chooseInputDeviceToEnable({}, setup.outputDeviceName, names,
-                                                               names[type->getDefaultDeviceIndex(true)]);
-        }
+    if (auto* type = deviceManager.getCurrentDeviceTypeObject()) {
+        // With inputs on, the open device is the answer. With them off the name may be a default JUCE filled in.
+        if (setup.inputChannels.isZero() || info.deviceName.isEmpty())
+            info.deviceName = synth::chooseInputDeviceOf(*type, setup.inputDeviceName, setup.outputDeviceName,
+                                                         inputLayout_.pickedInput(), *deviceTransports_);
+        info.onlyBluetoothInputs = synth::onlyBluetoothInputs(type->getDeviceNames(true), *deviceTransports_);
     }
     info.deviceInputs = std::max(countDeviceInputs(info.deviceName), info.activeInputs);
     info.layout = inputLayout_.slotsFor(deviceManager.getCurrentAudioDeviceType(), info.deviceName, info.deviceInputs);
@@ -115,7 +115,8 @@ void AudioEngine::enableDeviceInputs() {
     if (isHosted())
         return;
     const auto permission = juce::RuntimePermissions::recordAudio;
-    if (juce::RuntimePermissions::isRequired(permission) && !juce::RuntimePermissions::isGranted(permission)) {
+    if (!silentAudioDevice_ && juce::RuntimePermissions::isRequired(permission) &&
+        !juce::RuntimePermissions::isGranted(permission)) {
         juce::RuntimePermissions::request(permission, [weak = juce::WeakReference<AudioEngine>(this)](bool granted) {
             if (granted && weak != nullptr)
                 weak->applyInputEnabledSetup();
@@ -140,7 +141,8 @@ void AudioEngine::setDeviceInputsUsed(int firstJack, int numJacks, bool used) {
                 true);
     };
     const auto permission = juce::RuntimePermissions::recordAudio;
-    if (used && juce::RuntimePermissions::isRequired(permission) && !juce::RuntimePermissions::isGranted(permission)) {
+    if (used && !silentAudioDevice_ && juce::RuntimePermissions::isRequired(permission) &&
+        !juce::RuntimePermissions::isGranted(permission)) {
         juce::RuntimePermissions::request(permission, [apply](bool granted) {
             if (granted)
                 apply();
@@ -175,9 +177,8 @@ juce::String AudioEngine::applyInputEnabledSetup() {
     if (type == nullptr)
         return "No audio device";
     const auto setup = deviceManager.getAudioDeviceSetup();
-    const auto names = type->getDeviceNames(true);
-    const auto inputDevice = synth::chooseInputDeviceToEnable(setup.inputDeviceName, setup.outputDeviceName, names,
-                                                              names[type->getDefaultDeviceIndex(true)]);
+    const auto inputDevice = synth::chooseInputDeviceOf(*type, setup.inputDeviceName, setup.outputDeviceName,
+                                                        inputLayout_.pickedInput(), *deviceTransports_);
     if (inputDevice.isEmpty())
         return "No input device";
     return deviceManager.setAudioDeviceSetup(

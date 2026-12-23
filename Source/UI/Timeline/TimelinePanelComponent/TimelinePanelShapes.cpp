@@ -105,9 +105,11 @@ void TimelinePanelComponent::refreshShapeTooltips() {
         shortcutHintFor(shortcuts_, "timelineToolDraw",
                         juce::KeyPress('0' + editToolKeyDigit(EditTool::Draw), juce::ModifierKeys(), 0));
     const auto menuKey = shortcutHintFor(shortcuts_, kShapeMenuActionId, shapeMenuFallbackKey());
-    auto tip = synth::ui::formatShortcutHint(juce::String(editToolName(EditTool::Draw)) +
-                                                 ". Right-click, hold or press the corner to open more shapes",
-                                             drawKey);
+    auto tip = synth::ui::formatShortcutHint(
+        juce::String(editToolName(EditTool::Draw)) +
+            ". Right-click, hold or press the corner to open more shapes. With Snap off, Option+drag up or down, "
+            "or [ and ], sets the cycles",
+        drawKey);
     if (menuKey.isNotEmpty())
         tip += juce::String::fromUTF8(" \xc2\xb7 shapes: ") + menuKey;
     penButton_->setTooltip(tip);
@@ -115,9 +117,22 @@ void TimelinePanelComponent::refreshShapeTooltips() {
     penButton_->setDescription(synth::ui::formatShortcutHint("More shapes", menuKey));
 }
 
+// With Draw active `[` and `]` belong to the app from every focus owner of the timeline: they step the box being
+// drawn (or the next box's count), and are taken even when nothing can step, so macOS never plays its error beep.
+// A text field keeps them (it has already typed them, or is not editing); Cmd/Ctrl chords are not these keys.
+static bool isDrawCountKey(const juce::KeyPress& key) {
+    return key == juce::KeyPress('[') || key == juce::KeyPress(']');
+}
+
 // Runs before the tool digits in keyPressed(): with no manager installed, a Shift+3 whose text character
 // is missing would otherwise read as the bare 3 (Split).
 bool TimelinePanelComponent::handleDrawShapeKey(const juce::KeyPress& key) {
+    // The Draw tool's own [ and ] (cycle count), claimed here so every focus owner of the timeline takes them.
+    if (activeTool_ == EditTool::Draw && isDrawCountKey(key) &&
+        dynamic_cast<juce::TextInputTarget*>(juce::Component::getCurrentlyFocusedComponent()) == nullptr) {
+        automationLanes_.stepDrawCount(key);
+        return true;
+    }
     for (auto shape : kAllDrawShapes) {
         if (matchesAction(key, shapeActionIdFor(shape), shapeFallbackKey(shape))) {
             pickDrawShape(shape);

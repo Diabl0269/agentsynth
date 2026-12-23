@@ -13,23 +13,37 @@ struct SongSession {
 
     juce::String requestText;
     songsteps::PlanReply reply;
+    juce::String sentMelodyName;     // the melody the first plan request carried; kept through re-plans
+    std::int64_t sentMelodyClip = 0; // the timeline clip id of that melody (0 when unknown); kept through re-plans
+    // The session came back from a saved chat, so the clip id may belong to another project: the clip only counts when
+    // it still has the melody's name.
+    bool melodyClipNeedsNameMatch = false;
     int lengthIndex = 1; // 0 short (2 min), 1 medium (3 min), 2 long (4+)
     int detailIndex = 1; // 0 light, 1 full, 2 rich
     Phase phase = Phase::ready;
 
-    juce::String notice; // one line under the buttons: the plan timed out, a re-plan failed
-    int usesLeft = -1;   // -1 when the account is unknown
-    int usesLimit = -1;
-
+    juce::String notice;           // one line under the buttons: the plan timed out, a re-plan failed
+    bool noticeIsError = false;    // the notice is a failure: it goes when the account signs in or out
+    bool needsSignIn = false;      // the account is signed out on a hosted provider: the card asks to sign in
+    bool waitingForSignIn = false; // Build was pressed while signed out: a sign-in builds this card
     songsteps::BuildModel model;
     bool listOpen = false;
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.
     juce::String detailsText;
+    // The same details as data, which the card draws as rows (SongDetails in SongDetailsText.h); detailsText is its
+    // plain text.
+    juce::var details; // songsteps::SongDetails::toVar()
     bool detailsOpen = false;
     // The thumbs on the built song: 0 none, 1 up, 2 down (AIChatComponent::PatchRatingUiState), and the comment.
     int rating = 0;
     juce::String ratingComment;
     bool cancelled = false;
+    // The built song's edit plan is kept with the message, so the card offers "Apply again".
+    bool canApplyAgain = false;
+    // The live project around the build is kept for this session, so the card offers Undo while the song is in the
+    // project and Apply again once it is taken out (the rest of the time, only Apply again).
+    bool undoable = false;
+    bool undone = false;
     juce::String failureText;
     juce::uint32 buildStartMs = 0;
     juce::uint32 buildEndMs = 0;

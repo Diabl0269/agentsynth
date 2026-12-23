@@ -1,5 +1,6 @@
 // The Filter card's small curve view of the shape under the morph cursor: on a dot it shows and edits that shape
 // (one undo step per drag), between dots it shows the blend and refuses edits, and the Show Curve pill is remembered.
+#include "../../Layout/ChipSweepSupport.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "ModuleComponentTestFixture.h"
@@ -8,6 +9,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include <algorithm>
@@ -53,6 +55,8 @@ TEST_F(ModuleComponentTest, CurveViewIsShownByDefaultWithSeveralShapes) {
     EXPECT_TRUE(rig.curve().isVisible());
     EXPECT_TRUE(rig.custom().getCurveToggle().getToggleState());
     EXPECT_EQ(rig.custom().getCurveToggle().getButtonText(), "Show Curve");
+    // The card's own tip replaces the curve editor's, so it names the fine move itself.
+    EXPECT_TRUE(rig.curve().getTooltip().contains(synth::ui::fineChordLabel())) << rig.curve().getTooltip();
 }
 
 // Regression test for FRO1334: the Custom card had no way to see the shape under the morph cursor.
@@ -93,7 +97,7 @@ TEST_F(ModuleComponentTest, DraggingAPointInTheCurveViewIsOneUndoStepAndTheSound
     ASSERT_EQ(rig.custom().curveViewShape(), 1);
     auto& curve = rig.curve();
     ASSERT_GT(curve.getWidth(), 0);
-    const CurveEditorGeometry geometry(curve.getModel(), curve.getLocalBounds().toFloat(), [] {
+    const CurveEditorGeometry geometry(curve.getModel(), curve.plotBounds(), [] {
         CurveGeometryConfig config;
         config.explicitVisibleRange = 1.0;
         config.zeroSegmentPx = 0.0f;
@@ -735,7 +739,7 @@ TEST_F(ModuleComponentTest, DraggingInTheCurveViewWritesTheSelectedDotAndLeavesT
     rig.moveCursor(defaults.shapes[0].position[0], defaults.shapes[0].position[1]);
     clickDot(rig, 2);
     auto& curve = rig.curve();
-    const CurveEditorGeometry geometry(curve.getModel(), curve.getLocalBounds().toFloat(), [] {
+    const CurveEditorGeometry geometry(curve.getModel(), curve.plotBounds(), [] {
         CurveGeometryConfig config;
         config.explicitVisibleRange = 1.0;
         config.zeroSegmentPx = 0.0f;
@@ -770,4 +774,31 @@ TEST_F(ModuleComponentTest, SelectingTheCursorAgainBringsBackTheViewThatFollowsT
 
     rig.moveCursor(defaults.shapes[1].position[0], defaults.shapes[1].position[1]);
     EXPECT_EQ(rig.custom().curveViewShape(), 1) << "and on a dot, that dot";
+}
+
+// The curve window's Snap and Snap mode chips keep room for their focus ring (the other inline chips are swept in
+// MixerPanelComponentTests.cpp).
+TEST_F(ModuleComponentTest, TheModCurveWindowSnapChipsHaveRingRoomSoALitChipStaysWholeAfterAClick) {
+    const chipsweep::AnimationsOff animationsOff;
+    int measured = 0;
+    chipsweep::forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            BoxRig rig;
+            ModCurveWindowContent content(rig.target);
+            content.setLookAndFeel(&lf);
+            content.setSize(580, 445);
+            content.resized();
+            chipsweep::Window window(content);
+            for (ToolbarButton* chip : {static_cast<ToolbarButton*>(&content.snapButton()),
+                                        static_cast<ToolbarButton*>(&content.snapModeButton())}) {
+                SCOPED_TRACE(chip->getName());
+                ASSERT_TRUE(chip->isVisible()); // not isShowing: headless Linux has no native window
+                EXPECT_GE(chip->getHeight(), (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::Inline).chipHeight +
+                                                 synth::ui::kChipRingPad);
+                measured += chipsweep::expectLitChipWhole(content, *chip, theme, window, false);
+            }
+            content.setLookAndFeel(nullptr);
+        });
+    EXPECT_GT(measured, 20);
 }

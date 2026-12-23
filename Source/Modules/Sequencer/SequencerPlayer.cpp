@@ -35,8 +35,22 @@ int velocityOf(const SequencerStep& step, const SequencerSettings& settings) noe
 void SequencerPlayer::reset() noexcept {
     pendingCount_ = 0;
     hitCount_ = 0;
+    filterChangeCount_ = 0;
+    filterValue_ = 0.0f;
     lastHitKey_ = -1;
     activeStep_ = 0;
+}
+
+void SequencerPlayer::writeFilterCv(float* out, int numSamples) noexcept {
+    int from = 0;
+    for (int i = 0; i < filterChangeCount_; ++i) {
+        const int at = std::clamp(filterChanges_[(size_t)i].offset, from, numSamples);
+        std::fill(out + from, out + at, filterValue_);
+        from = at;
+        filterValue_ = filterChanges_[(size_t)i].value;
+    }
+    std::fill(out + from, out + numSamples, filterValue_);
+    filterChangeCount_ = 0;
 }
 
 void SequencerPlayer::flush(juce::MidiBuffer& midi) {
@@ -145,10 +159,14 @@ void SequencerPlayer::playHit(const Hit& hit, const SequencerPattern& pattern, c
         removeHeld(i);
     }
 
-    if (!settings.poly)
+    if (!settings.poly) {
         midi.addEvent(juce::MidiMessage::controllerEvent(kChannel, kFilterCc,
                                                          std::clamp((int)std::lround(step.filter * 127.0f), 0, 127)),
                       offset);
+        // The same value as the Sequencer's Mod jack, on the same sample as the note-on.
+        if (filterChangeCount_ < kMaxHits)
+            filterChanges_[(size_t)filterChangeCount_++] = {offset, std::clamp(step.filter, 0.0f, 1.0f)};
+    }
     const auto velocity = (juce::uint8)velocityOf(step, settings);
     for (int i = 0; i < chord.count; ++i)
         midi.addEvent(juce::MidiMessage::noteOn(kChannel, chord.notes[(size_t)i], velocity), offset);
@@ -174,6 +192,7 @@ void SequencerPlayer::renderBlock(const SequencerClockBlock& block, const Sequen
                                   const SequencerScaleSnap& snap, const SequencerSettings& settings,
                                   juce::MidiBuffer& midi, int numSamples, const SequencerCables* cables) {
     hitCount_ = 0;
+    filterChangeCount_ = 0;
     const int steps = std::clamp(settings.steps, 1, kMaxSequencerSteps);
     SequencerSettings safe = settings;
     safe.steps = steps;

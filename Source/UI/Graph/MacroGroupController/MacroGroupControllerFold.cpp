@@ -34,13 +34,15 @@ constexpr size_t kMaxRenderedPictures = 16;
 
 // Each preview's box on `card` standing at `origin` (canvas coordinates): the card's own layout, shifted there. Only
 // the card's size shapes its preview area, so this also places the boxes of a card a nested macro has not folded into.
-std::vector<juce::Rectangle<float>> boxesOnCard(MacroCardComponent& card, juce::Point<int> origin,
-                                                const std::vector<Preview>& previews) {
+std::vector<juce::Rectangle<float>> boxesOnCard(Controller& controller, MacroCardComponent& card,
+                                                juce::Point<int> origin, const std::vector<Preview>& previews) {
     std::vector<juce::Rectangle<int>> bounds;
     bounds.reserve(previews.size());
     for (const auto& p : previews)
         bounds.push_back(p.bounds);
-    auto boxes = macro_preview::boxes(bounds, card.getPreviewArea());
+    // A card that draws its face: each unit goes to its own controls (or the card's centre), not to a preview box.
+    auto boxes = card.isShowingFace() ? card.faceMemberBoxes(controller.macroPreviewUuids(previews))
+                                      : macro_preview::boxes(bounds, card.getPreviewArea());
     for (auto& box : boxes)
         box.translate(static_cast<float>(origin.x), static_cast<float>(origin.y));
     return boxes;
@@ -119,7 +121,7 @@ Fold::Before captureBefore(Controller& controller, const CardGlideAnimator& glid
         // A card the glide still moves is drawn on its way: an unfold starts there (Plan::startShift).
         if (const auto gliding = glide.currentRectFor(card); !gliding.isEmpty())
             before.cardOffset = gliding.getPosition() - card->getPosition();
-        const auto boxes = boxesOnCard(*card, card->getPosition(), previews);
+        const auto boxes = boxesOnCard(controller, *card, card->getPosition(), previews);
         for (size_t i = 0; i < previews.size() && i < boxes.size(); ++i) {
             Fold::Module m = previews[i].isMacro() ? macroUnit(previews[i]) : Fold::Module{};
             m.nodeUid = previews[i].nodeUid;
@@ -239,7 +241,7 @@ private:
             plan.timeScale = timeScale_;
         }
         const auto previews = controller_.macroMemberPreviews(macroId);
-        const auto boxes = boxesOnCard(*card, cardRect.getPosition(), previews);
+        const auto boxes = boxesOnCard(controller_, *card, cardRect.getPosition(), previews);
         std::vector<Fold::Module> modules;
         double delay = 0.0;
         for (const auto& m : before.modules) {
@@ -274,8 +276,9 @@ private:
         if (macro == nullptr || card == nullptr)
             return;
         const auto previews = controller_.macroMemberPreviews(macroId);
-        const auto nestedBoxes = beforeUnits == nullptr ? boxesOnCard(*card, cardRect.getPosition(), previews)
-                                                        : std::vector<juce::Rectangle<float>>();
+        const auto nestedBoxes = beforeUnits == nullptr
+                                     ? boxesOnCard(controller_, *card, cardRect.getPosition(), previews)
+                                     : std::vector<juce::Rectangle<float>>();
         const size_t index = plans_.size();
         plans_.emplace_back();
         std::vector<Fold::Module> modules;

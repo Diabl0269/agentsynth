@@ -7,6 +7,7 @@
 #include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"

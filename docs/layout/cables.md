@@ -40,6 +40,10 @@ anything 100 px or more apart is the plain half-run curve, a near-vertical cable
 sideways, and a short hop (a macro's interior jack to a member) doesn't overshoot into a kink. Backward
 cables use a handle of the full backward run clamped to 50 to 300 px (`kCableMaxBackHandle`), which keeps
 the loop out of the output visibly to the right of its card, so a cable never leaves over its own card or arrives from below.
+**The wall.** The canvas clips what is left of x = 0, so `cableEndHandle` shortens the input-end handle just enough
+that a loop into a card near the wall stays `kCableWallInset` inside it (continuously, so nothing jumps while a card
+is dragged). Next to the wall there is no room beside the card, so that cable enters from above, behind the card.
+Guard: `CablePathWall.*`.
 
 `buildVisibleCables()` returns a **memoized `const&`**: it is rebuilt only when
 `GraphEditor::repaintCanvas()` invalidates the memo or the routing set changes (see
@@ -80,10 +84,10 @@ each matched endpoint from its LIVE anchor, so a slide started mid-drag stays at
 
 A cable that goes away does not vanish, and one that comes back does not blink in. `CableRetractAnimator`
 (`Source/UI/Graph/CableRetractAnimator/`) is pure state, armed by `GraphEditor::retractCablesGoneSince(before,
-growAdded)` with the cables drawn before a change (`snapshotCablesForRetract()`), and driven by one 220 ms tween.
+growAdded)` with the cables drawn before a change (`snapshotCablesForRetract()`), and driven by one tween: 320 ms when a cable retracts, 220 ms otherwise.
 
 - **Retract.** A cable no longer drawn pulls back into its source jack (`easeInOutCubic`), staying fully opaque
-  until 60% of the tween and then fading to 0 linearly. Callers: `disconnectCable`, `disconnectPort`,
+  until 87% of the tween (its end is then within 1% of the jack) and then fading to 0 linearly over the rest. Callers: `disconnectCable`, `disconnectPort`,
   `removeModulator` (and so the mod dot panel's remove button), `MacroGroupController::deleteMacroPortManually`
   (through the `GraphCanvasHost` seam), a delete that removes a macro (its cables retract while the
   card shrinks away) and `AppUndoManager::undo()`/`redo()`, so Cmd+Z taking a cable away
@@ -121,7 +125,9 @@ a cable passes behind a card it crosses. Two things change that:
 - **The "xN" pill of a poly bus** sits beside the wire's midpoint, slid along the wire to the nearest spot no card
   covers (`cable_curve_chips::polyBadgeRectIfClear`). When cards cover the wire end to end (Poly MIDI right beside the
   card it feeds) no spot is clear, and the pill is painted in `paintOverChildren` over the cards, so the whole label
-  always shows.
+  always shows. Hovering it shows a tooltip that explains it ("Poly bus: 8 voices travel on this one cable, one per
+  note that can sound at once"; `cable_curve_chips::tooltipAt`, set from `GraphEditor::mouseMove`, which restores the
+  canvas hint elsewhere); a curve chip has one too. Guard: `PolyBadgeTooltip.*`.
 
 Both the default and the on-top layer run the one `GraphContentComponent::paintCables`, so they cannot drift. Hit-testing is geometric
 ([Hit-testing](#hit-testing)) and does not depend on the layer; a click inside a card still goes to the card.
@@ -154,12 +160,15 @@ predictable offset from the ring, never a hand-rolled approximation.
 [hover-correlation](#hover) key.
 
 **Fallback when the knob is out of view.** A knob on a tab that is not shown paints no ring and no dot, and its
-cable cannot end on it. A target that also has a gutter jack (most Wavetable knobs) keeps that jack drawn on every tab
+cable cannot end on it. A target that also has a gutter jack (a stored tabbed layout, such as the old Wavetable pages) keeps that jack drawn on every tab
 (`knobAnchorForVisibleInputJack` never binds a tabbed knob's jack, so the jack column is the same on every tab), and
 its cable ends on the knob while the knob's tab is shown and on the jack otherwise. A knob-only target (every Pluck and
 Mallet knob, the Wavetable's Unison, a Drum Kit pad knob) has no jack to fall back on: its cable parks at the card's
 the control that brings its knob back, as a folded More row's does: the left edge of the tab button holding the knob
-(2 px inside it, level with its middle), or the left edge of the pad's tile in the Drum Kit's pad grid (a pad hidden
+(`kParkedEdgeMargin`, 10 px from the button's outer edge to the dot's left edge, so the dot's centre is 13.5 px in; level with its
+middle; a tab that holds a dot keeps its title clear of it), or the right edge of the pad's tile in the Drum Kit's pad grid
+(same margin from the tile's right edge; level with the tile's middle, on a tall tile and a short one; the pad's name is trimmed on
+the right to clear it; a pad hidden
 from the card falls back to 10 px in from the card's left edge, level with the top of the pad panel). Several parked
 cables on one tab button or tile each take their own place, 6 px apart in channel order and kept inside it
 (`ModuleComponent::parkedCableEnd`, ranked per button in `GraphEditor::reanchorCablesToKnobTargets`), so they never
@@ -178,9 +187,8 @@ knob-bound target, a click within a few px of the dot claims the same
 begin/drag/endConnectionDrag gesture a real input jack starts — see
 `ModuleComponent::wantsCablePickupGestureFor`/`handleCablePickupGesture`, wired onto the knob itself
 (`CardKnobSlider::wantsCablePickupGesture`/`onCablePickupGesture`) rather than into
-`getPortForPoint`, exactly like the ring-amount-drag gesture already sitting on the same knob. The Filter's
-and LFO's morph map sliders land Morph X / Y cables the same way, the dot pushed out past the slider's modulation bar
-([custom-filter](../modules/custom-filter.md#card)).
+`getPortForPoint`, exactly like the ring-amount-drag gesture already sitting on the same knob. Morph X / Y cables
+always land on the Morph knobs, never on the morph map's sliders ([custom-filter](../modules/custom-filter.md#card)).
 When the knob has at least one attenuverter routing, a plain press on the dot is NOT a pickup any
 more: it is the [mod-dot drag](../modules/modulation.md#the-mod-dot-drag-an-amount-from-the-landing-dot)
 (the amount of the last-chosen source), and **Cmd+press** keeps the cable pickup. A dot with no
@@ -189,7 +197,7 @@ on a plain press.
 
 **Invalidation.** The knob-landing pass runs on every `rebuildVisibleCables()`, so it follows a
 moved/resized card automatically (both already call `repaintCanvas()`), and a knob moved inside its card (the on-card
-layout editor) through `ModuleComponent::childBoundsChanged`. A Wavetable tab-page switch
+layout editor) through `ModuleComponent::childBoundsChanged`. A tab-page switch
 changes which knob is visible without moving or resizing the card, so it explicitly calls
 `GraphEditor::notifyModuleContentChanged()` (a public wrapper around the otherwise-private
 `repaintCanvas()`) to invalidate the memo too.
@@ -258,6 +266,30 @@ checks. Only the cable under the pointer is drawn hovered: of several cables int
 cable and the knob's ring, not its siblings (the knob's own hover lights every cable into it). See [modulation rings on knobs](../modules/modulation.md#modulation-rings-on-knobs) for the
 ring-side treatment and the hover chip.
 
+## Shaped outputs
+
+An output jack whose modulation cables have a bent response curve wears a thin ring round its dot (radius 7.5 px,
+stroke 1.6 px, the theme's text colour): the ring says "something leaving here is shaped" without a cable chip. It
+shows on every card type with modulation outputs, in every theme.
+
+- **What bends it.** Any `AttenuverterChain` cable from that output whose curve is not straight (read with
+  `ModCurveEditTarget`), or, on a Macros card, that knob's own curve (`getMacroCurve(index)`). Direct CV and poly-bus
+  cables have no curve and never count. A folded macro and a custom card face have no ring.
+- **Counting is the editor's, not the card's.** `shaped_outputs::tick` (`GraphEditorShapedOutputs.cpp`) runs on the
+  editor's 30 Hz tick, counts the bent cables per card and output jack from the memoised cable list, and hands each
+  card its counts (`ModuleComponent::setShapedOutputs`); a card repaints only when its own count changed. A card's
+  paint never calls `buildVisibleCables()`.
+- **Motion.** Each ring is a `FadeAmount` (160 ms in, 110 ms out, 80 ms under Reduce Motion, none under Animations
+  Off) painted in the card's live layer over its picture, so a frame re-rasters nothing (`ShapedOutputRing`,
+  `ModuleComponentShapedRing.cpp`).
+- **Hover.** The jack's tip reads "1 shaped cable" or "<n> shaped cables" (cables, not channels); with only the Macros
+  knob's own curve bent it reads "Curve on all cables".
+- **Preference.** "Show shaped outputs" (Preferences > Canvas, key `showShapedOutputs`, default on; also in the command
+  palette). Off shows no ring. With it on, a Macros knob's own curve is also set and shown as the first row, "All
+  cables", of that output's jack panel ([below](#port-connections-panel)).
+- **Test mode.** Each card's `getState` has `shapedCables`, `shapedKnobs`, `ringAlpha` (the strongest ring, 3 decimals)
+  and `rings` (`channel:alpha`). Guards: `ShapedOutputRingTests`, scenario `shaped-output-ring.yaml`.
+
 ## Port connections panel
 
 A plain click on any jack (audio, CV or MIDI; a regular module, a macro boundary port node, Track In, Audio Output) opens a
@@ -267,6 +299,12 @@ It is built from the [mod dot menu](../modules/modulation.md#the-mod-dot-menu)'s
 through the shared `launchInFrame`, which grows out of the jack and shrinks back, closes on a click outside or Esc), width
 (`ModDotPage::kWidth`), palette, row look and remove button.
 
+- **All cables row (Macros outputs only).** On the output jack of a Macros card the first row is "All cables" with the
+  knob's own curve chip (`PortAllCablesRow`, the same `ModCurveChip` the cable rows use): it opens the curve box on
+  that knob's curve, one undo step per gesture, and the curve bends every cable from the jack ahead of each cable's own.
+  No other jack has it.
+- **Keyboard.** A jack is a Tab stop; Return opens its panel, which takes the keys, and Esc closes it and returns the
+  keys to the jack ([accessibility](../development/accessibility.md)).
 - **One row per connection.** A collapsed stereo pair keeps a raw edge per leg (or a mono source feeds both legs), which
   the canvas draws as separate cables landing on one jack. `listPortConnections` merges cables with the same far module,
   far jack, signal and kind into one row (`PortConnection::group` keeps every cable), so the list shows the Filter once;
@@ -399,7 +437,7 @@ deleted is not brought back. The Filter card's per-note hook (`filterPitchHooks`
 
 ## Right-click menu
 
-Right-clicking a cable opens a menu with **Disconnect Cable** and, on a mono modulation cable, **Edit curve...** (see [the modulation curve](../modules/modulation.md#the-modulation-curve); built by `GraphEditorCableMenu.cpp`, poly bus cables get no item). With the preference Show curves on cables on, a 26 x 18 chip sits beside each attenuverter cable's midpoint knob (`GraphEditorCableCurveChips.cpp`); a press on it opens the box and never starts a knob drag. It is mouse only. Before this the only way to remove a
+Right-clicking a cable opens a menu with **Disconnect Cable** and, on a mono modulation cable, **Edit curve...** (see [the modulation curve](../modules/modulation.md#the-modulation-curve); built by `GraphEditorCableMenu.cpp`, poly bus cables get no item). With the preference Show curves on cables on, a 26 x 18 chip sits beside each attenuverter cable's midpoint knob (`GraphEditorCableCurveChips.cpp`); a press on it opens the box and never starts a knob drag. `cable_curve_chips::layout` places every chip at once: right of its own knob, or, where that spot is on another cable's knob grab area (15 px) or another chip, the nearest free spot beside its own knob (left, above, below, then stepped away), so cables that share a source or a target (an LFO into Cutoff, Resonance and Drive) each show a chip that can be seen and pressed. The paint, the hit test, the tooltip and the morph repaint all read that one layout. It is mouse only. Before this the only way to remove a
 connection was to right-click one of its *ports*, which is not where users aim.
 
 `GraphEditor::disconnectCable()` removes every graph edge behind the cable as **one** undoable

@@ -6,6 +6,8 @@
 // (construction/geometry, scale assist, painting, edit tools, audition, clipboard, mouse).
 
 #include "PianoRollComponent.h"
+#include "Timeline/MidiFunctions.h"
+#include "UI/Layout/ClipLoopPreview.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -115,6 +117,8 @@ bool PianoRollComponent::matchesAction(const juce::KeyPress& key, const juce::St
 }
 
 bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
+    if (clipLoop_->handleKey(key))
+        return true;
     // Q IS QUANTISE HERE, and J is snap. Cubase parity, and the user's call: on a note editor the
     // bare, most reachable key should be the verb you reach for constantly, not an on/off switch you
     // set once a session. Snap is still the SHARED "timelineSnapToggle" action rather than a
@@ -146,6 +150,19 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "pianoRollQuantiseLength", modKey('q', juce::ModifierKeys::altModifier))) {
         flashQuantiseLengthButton();
         performQuantiseLength();
+        return true;
+    }
+    // Shift+Q: the Groove chip's menu, opened at the chip (Tab then Return reaches the same chip).
+    if (matchesAction(key, "pianoRollQuantiseGroove", modKey('q', juce::ModifierKeys::shiftModifier))) {
+        showGrooveMenu();
+        return true;
+    }
+    if (matchesAction(key, "pianoRollMidiFunctions", modKey('f', juce::ModifierKeys::shiftModifier))) {
+        showFunctionsMenu();
+        return true;
+    }
+    if (const auto request = functionRequestForKey(key)) {
+        performMidiFunction(*request); // swallowed even when nothing changes: the key is this roll's
         return true;
     }
     if (matchesAction(key, "timelineSnapToggle", plainKey('j'))) {
@@ -188,6 +205,16 @@ bool PianoRollComponent::keyPressed(const juce::KeyPress& key) {
         if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
             return false;
         toggleVelocityLane();
+        return true;
+    }
+
+    if (matchesAction(key, "pianoRollNextLane", nextLaneKey())) {
+        if (dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()) != nullptr)
+            return false;
+        if (auto* controller = velocityLane_->laneAt(velocityLane_->keyLane())) { // the lane the keys are in
+            setVelocityLaneVisible(true); // a lane picked on a hidden strip would be picked unseen
+            controller->cycleLane();
+        }
         return true;
     }
 
@@ -284,7 +311,10 @@ bool PianoRollComponent::isScrollInverted() const noexcept { return scrollInvert
 void PianoRollComponent::setZoomScrollInverted(bool inverted) noexcept { zoomScrollInverted_ = inverted; }
 bool PianoRollComponent::isZoomScrollInverted() const noexcept { return zoomScrollInverted_; }
 
-void PianoRollComponent::setShortcutManager(const ShortcutManager* manager) noexcept { shortcuts_ = manager; }
+void PianoRollComponent::setShortcutManager(const ShortcutManager* manager) noexcept {
+    shortcuts_ = manager;
+    clipLoop_->setShortcutManager(manager);
+}
 const ShortcutManager* PianoRollComponent::getShortcutManager() const noexcept { return shortcuts_; }
 
 } // namespace synth::ui

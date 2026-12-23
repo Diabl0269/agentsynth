@@ -24,6 +24,8 @@ public:
     std::function<void()> onBegin;
     std::function<void(float value)> onChange;
     std::function<void()> onEnd;
+    /** True from a mouse press until its release (already true inside the press's onBegin); never for a key step. */
+    bool isDragging() const noexcept { return dragging_; }
 
     void paint(juce::Graphics& g) override;
     void mouseDown(const juce::MouseEvent& e) override;

@@ -252,10 +252,10 @@ private:
     ModDotHoverFade hover_;
 };
 
-/** "Expand all" / "Collapse all": accent text, no box. With a glyph (the Back link) it is drawn like a half of the Add
- *  source split button: the coloured icon, then the label, on a hover fill. Icon-only (the panels' "Disconnect all"):
- *  a square kIconSide button showing just the coloured glyph on the hover fill; `name` is its screen-reader title and
- *  tooltip. */
+/** "Expand all" / "Collapse all": the quiet card pill (the Secondary text button). With a glyph (the Back link) it is
+ * drawn like a half of the Add source split button: the coloured icon, then the label, on a hover fill. Icon-only (the
+ * panels' "Disconnect all"): a square kIconSide button showing just the coloured glyph on the hover fill; `name` is its
+ * screen-reader title and tooltip. */
 class ModDotLinkButton final : public juce::Button {
 public:
     struct IconOnly {};
@@ -286,7 +286,7 @@ public:
                        juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(12.5f)), text_)) +
                    kGlyphSize + kGlyphGap + 2 * kGlyphPad;
         return juce::roundToInt(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.5f)), text_)) +
-               12;
+               2 * kPillPadX;
     }
     bool keyPressed(const juce::KeyPress& key) override {
         if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey) {
@@ -325,13 +325,25 @@ public:
             paintFocusRing(g, area, *this, 6.0f);
             return;
         }
-        g.setColour(over ? p.accent : p.accent.withAlpha(0.85f));
+        // The quiet card pill (TextLinkRole::Secondary): a raised fill and a border that lift on the hover fade, 20 px
+        // high.
+        const auto pill = getLocalBounds().toFloat().withSizeKeepingCentre((float)getWidth(),
+                                                                           (float)juce::jmin(getHeight(), kPillHeight));
+        const float lift = down ? 1.0f : hover_.value();
+        g.setColour(p.hover.brighter(0.12f * lift + (down ? 0.13f : 0.0f)));
+        g.fillRoundedRectangle(pill, 4.0f);
+        g.setColour(p.border.interpolatedWith(p.disabled, lift));
+        g.drawRoundedRectangle(pill.reduced(0.5f), 4.0f, 1.0f);
+        g.setColour(p.text);
         g.setFont(juce::Font(juce::FontOptions(11.5f)));
         g.drawText(text_, getLocalBounds(), juce::Justification::centred);
-        paintFocusRing(g, getLocalBounds().toFloat(), *this, 6.0f);
+        paintFocusRing(g, pill, *this, 4.0f);
     }
 
 private:
+    // The Secondary text button pill (TextLinkButton.h): 20 px high, 8 px of text pad each side.
+    static constexpr int kPillHeight = 20;
+    static constexpr int kPillPadX = 8;
     static constexpr int kGlyphSize = 14;
     static constexpr int kGlyphGap = 6;
     static constexpr int kGlyphPad = 10;

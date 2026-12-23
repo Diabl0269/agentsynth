@@ -5,6 +5,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 // Immutable description of one audio block's position on the timeline, computed
 // once per callback by TransportService::tick() before the graph runs. Audio-thread
 // consumers read it for the duration of that block only; it is POD so publishing a
@@ -41,7 +43,18 @@ struct BlockTimeInfo {
     // no second range. Mutually exclusive with loopWrapSample >= 0.
     bool wrapsAtBlockEnd = false;
 
+    // -- Tempo and meter changes -----------------------------------------------
+    // `bpm` is the tempo of the samples before any wrap: exact inside one tempo, and the block's average when a
+    // change falls inside it, so startPpq + n * beatsPerSample() still lands on the block's true end.
+    // The transport's map, valid for this block only; null in a hand-built block.
+    const TempoMapData* tempoMap = nullptr;
+    double bpmAfterWrap = 0.0;         // the tempo of the samples after the wrap; 0 = same as bpm
+    std::int64_t nextStartSample = -1; // where the next block starts; -1 in a hand-built block
+    double nextStartPpq = -1.0;
+
     double beatsPerSample() const noexcept { return bpm / (60.0 * sampleRate); }
+    double bpmFrom(bool afterWrap) const noexcept { return afterWrap && bpmAfterWrap > 0.0 ? bpmAfterWrap : bpm; }
+    double beatsPerSampleAfterWrap() const noexcept { return bpmFrom(true) / (60.0 * sampleRate); }
 };
 
 static_assert(std::is_trivially_copyable_v<BlockTimeInfo>,

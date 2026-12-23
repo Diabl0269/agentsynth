@@ -41,6 +41,9 @@ void AppLookAndFeel::applyTheme(const Theme& newTheme) {
         (theme.type.uiFamily != newTheme.type.uiFamily) || (theme.type.monoFamily != newTheme.type.monoFamily);
 
     theme = newTheme;
+    // Process-wide, so a look-and-feel built later at a freed one's address never repeats its serial.
+    static std::uint64_t lastSerial = 0;
+    themeSerial_ = ++lastSerial;
 
     const auto& c = theme.colors;
 
@@ -118,6 +121,8 @@ void AppLookAndFeel::applyTheme(const Theme& newTheme) {
     setColour(juce::TextEditor::textColourId, c.textPrimary);
     setColour(juce::TextEditor::outlineColourId, c.border);
     setColour(juce::TextEditor::highlightColourId, c.accent.withAlpha(0.30f));
+    // The selected text keeps the theme's text colour: the default scheme's white vanishes on a light theme's tint.
+    setColour(juce::TextEditor::highlightedTextColourId, c.textPrimary);
 
     setColour(juce::ScrollBar::thumbColourId, c.border.brighter(0.3f));
 

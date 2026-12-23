@@ -3,6 +3,7 @@
 #include "MixerZonesRow.h"
 
 #include "UI/Layout/DragCursor.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/SearchMatch.h"
 #include "UI/Layout/UIAnimation.h"
@@ -53,6 +54,7 @@ void MixerZonesRow::setChannel(const MixerZoneChannel& channel) {
                         : channel_.zone == synth::MixerZone::Right ? "Right zone"
                                                                    : "Scrolling";
     setTitle(channel_.name);
+    setComponentID("mixerZoneRow:" + channel_.name); // test mode finds the row by it
     setDescription(zone + (channel_.hidden ? ", hidden. " : ". ") +
                    "Drag to another group to pin it, or press Alt+Up or Alt+Down. Space shows or hides it.");
     eye_.setToggleState(!channel_.hidden, juce::dontSendNotification);
@@ -102,7 +104,7 @@ void MixerZonesRow::paint(juce::Graphics& g) {
         g.fillRoundedRectangle(bounds.toFloat().reduced(1.0f), 3.0f);
     }
 
-    if (cursor_) {
+    if (cursor_ && focusMarksShown()) {
         g.setColour(accent);
         g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.0f), 3.0f, 1.5f);
     }
@@ -136,6 +138,7 @@ MixerZonesGroupHeader::MixerZonesGroupHeader(synth::MixerZone zone)
     : zone_(zone) {
     setInterceptsMouseClicks(false, false);
     setTitle(titleFor(zone));
+    setComponentID("mixerZoneHeader:" + titleFor(zone));
 }
 
 juce::String MixerZonesGroupHeader::titleFor(synth::MixerZone zone) {

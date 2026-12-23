@@ -1,0 +1,63 @@
+# A knob's modulation menu without aiming at the mod dot: Return on the focused knob, Shift+F10 then Return, and the
+# right-click menu's "Modulate" item all open the panel beside the knob; Esc closes it and the keys stay on the knob.
+#
+# What a user does:
+#   1. Opens a project whose Filter Cutoff is modulated; Resonance is not.
+#   2. Steps into the Filter card by keyboard and Tabs to Resonance, presses Return: the panel opens beside the knob.
+#   3. Adds an LFO from the panel's list by keys, then Esc: a dot appears and the knob has the keyboard.
+#   4. Shift+F10 opens the knob's menu beside it with Modulate highlighted; Return opens the panel again.
+#   5. Right-clicks the knob: the menu lists Modulate with its key.
+motion: true
+# The runner's undo/redo check clicks the toolbar, which closes the panel this scenario is checking.
+pop_check: {undo: false}
+record: true
+save_project: knob-mod-menu
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: Resonance}
+  - wait: {}
+  - expect: {id: Resonance, hasFocus: true, within_ms: 2000}
+  - glide: {name: return-opens-panel, frames: 14, do: {key: {keys: return}}}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: return-opens-panel}
+  - screenshot: {name: return-opens-panel}
+  - glide: {name: escape-shrinks-panel, frames: 14, do: {key: {keys: escape}}}
+  - expect: {id: modDotPopover, exists: false, within_ms: 2000}
+  - expect: {id: Resonance, hasFocus: true, within_ms: 2000}
+  - screenshot: {name: focus-back-on-knob}
+  - key: {keys: return}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - expect: {id: "Add source", hasFocus: true, within_ms: 2000}   # the panel opens with the keys on a control
+  - key: {keys: return}     # Add source: the list unfolds
+  - wait: {settleMs: 500}
+  - type: {text: lfo}
+  - wait: {settleMs: 300}
+  - glide: {name: lfo-source-grows, frames: 14, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Resonance modulation, 1 source", exists: true, within_ms: 2000}
+  - expect: {id: modDotPopover, exists: true}
+  - screenshot: {id: modDotPopover, name: lfo-added-panel}
+  - mark: {check: 1, name: lfo-added}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - expect: {id: modDotPopover, exists: false, within_ms: 2000}
+  - click: {id: Resonance}
+  - key: {keys: shift+f10}
+  - wait: {settleMs: 600}
+  - screenshot: {name: shift-f10-menu}
+  - mark: {check: 3, name: shift-f10-menu}
+  - key: {keys: return}
+  - expect: {id: modDotPopover, exists: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: return-picks-modulate}
+  - key: {keys: escape}
+  - wait: {settleMs: 500}
+  - click: {id: Resonance, button: right}
+  - wait: {settleMs: 600}
+  - screenshot: {name: right-click-menu}
+  - mark: {check: 2, name: right-click-menu}
+  - key: {keys: escape}
+  - wait: {}

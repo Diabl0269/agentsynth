@@ -5,12 +5,17 @@
 // audition, clipboard, zoom).
 
 #include "PianoRollComponent.h"
+#include "PianoRollNoteMenu.h"
+#include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/ScrollPolicy.h"
+#include "UI/Timeline/SnapWithinView.h"
 #include <algorithm>
 #include <cmath>
 
@@ -30,6 +35,7 @@ bool velocityLaneFollows(const std::unique_ptr<PianoRollVelocityLane>& lane) {
 // ---- Mouse ----
 
 void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
+    limitHint_->press();
     wheel_.stop();
     autoScrollTimer_->press(e.getPosition());
     grabKeyboardFocus();
@@ -48,8 +54,13 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
         return;
     // A macOS Ctrl+left-click still arrives as the LEFT button with ctrlModifier set (JUCE only maps
     // buttonNumber 1 to the right button), so the velocity-scrub chord below is not filtered here.
+    if (e.mods.isRightButtonDown()) { // a true right button; Ctrl+click stays the velocity-scrub chord
+        if (const auto note = hitTestNote(e.getPosition()))
+            pianoroll::showNoteMenu(*this, note->id, std::nullopt);
+        return;
+    }
     if (!e.mods.isLeftButtonDown())
-        return; // no right-click menu in v1
+        return;
 
     const auto pos = e.getPosition();
     // The beat/pitch under the pointer RIGHT NOW, captured before any of the branches below run —
@@ -95,7 +106,7 @@ void PianoRollComponent::mouseDown(const juce::MouseEvent& e) {
     // "clicking a note plays it" must not depend on which modifier happened to be down. Confined to
     // the Select tool — an Erase/Mute/Split/Glue click is not a request to hear anything, and those
     // tools returned above. The velocity is the note's OWN, so a quiet note previews quiet.
-    if (hit) {
+    if (hit && hearNotes_->shouldHear()) {
         if (const auto* note = doc_->getNote(hit->id))
             startAudition(note->pitch, note->velocity);
     }
@@ -245,13 +256,19 @@ void PianoRollComponent::updateDragPreviewFromLastPointer() {
     }
 
     const auto pos = pointerKeptInGrid();
+    // The visible span in the clip's own beats: a coarse snap never rounds a dragged edge to a line past the grid.
+    const auto gridRect = gridRegion();
+    const double viewLow = xToBeat((double)gridRect.getX()) - clip->startBeat;
+    const double viewHigh = xToBeat((double)std::max(gridRect.getX(), gridRect.getRight() - 1)) - clip->startBeat;
+    const double beatsPerBar = currentBeatsPerBar();
 
     if (dragMode_ == DragMode::DrawNew) {
         // The pencil's anchor never moves — only the length follows the pointer, snapped exactly
         // the way a right-edge resize is, so drawing and then resizing a note feel identical.
         const double grid = currentGridBeats();
         const double minLen = grid > 0.0 ? grid : kMinNoteLengthBeats;
-        const double snappedEnd = snappedBeatAt(xToBeat((double)pos.x) - clip->startBeat);
+        const double snappedEnd =
+            snapBeatWithin(viewState_, xToBeat((double)pos.x) - clip->startBeat, beatsPerBar, viewLow, viewHigh);
         double length = std::max(snappedEnd - drawStartBeat_, minLen);
         length = std::min(length, std::max(0.0, clip->lengthBeats - drawStartBeat_));
         drawLengthBeats_ = length;
@@ -275,8 +292,12 @@ void PianoRollComponent::updateDragPreviewFromLastPointer() {
         // does for a right-edge resize. Latched at mouse-down (moveUnquantized_), never re-read from
         // the live modifiers — a gesture must not change meaning half way through because Cmd was
         // released.
-        const double targetAnchorStart =
-            moveUnquantized_ ? anchorOriginalStart + deltaBeatsRaw : snappedBeatAt(anchorOriginalStart + deltaBeatsRaw);
+        // The grabbed spot is what must stay visible: the note's start sits left of it by the grab offset.
+        const double grab = (mouseDownBeat_ - clip->startBeat) - anchorOriginalStart;
+        const double targetAnchorStart = moveUnquantized_
+                                             ? anchorOriginalStart + deltaBeatsRaw
+                                             : snapBeatWithin(viewState_, anchorOriginalStart + deltaBeatsRaw,
+                                                              beatsPerBar, viewLow - grab, viewHigh - grab);
         double delta = targetAnchorStart - anchorOriginalStart;
 
         // Clamp the shared delta so the WHOLE group stays inside [0, clipLength) — the same
@@ -344,7 +365,8 @@ void PianoRollComponent::updateDragPreviewFromLastPointer() {
         // Cmd bypasses the grid ENTIRELY (11.2): the raw beat under the pointer, and the floor drops
         // to the editor's absolute minimum, so the drag is continuous rather than stepping. Latched
         // at mouse-down (resizeUnquantized_), never re-read from the live modifiers.
-        const double targetEnd = resizeUnquantized_ ? rawEnd : snappedBeatAt(rawEnd);
+        const double targetEnd =
+            resizeUnquantized_ ? rawEnd : snapBeatWithin(viewState_, rawEnd, beatsPerBar, viewLow, viewHigh);
         const double minLen = (resizeUnquantized_ || grid <= 0.0) ? kMinNoteLengthBeats : grid;
         // NO upper clamp to the clip's length (11.1): a note may be dragged out past the clip's end,
         // and the mouse-up asks whether to grow the clip to fit (askToExtendClipToFitNotes). The
@@ -358,6 +380,7 @@ void PianoRollComponent::updateDragPreviewFromLastPointer() {
         previewDeltaVelocity_ = mouseDownPos_.y - pos.y;
     }
 
+    refreshLimitHint();
     repaint();
 }
 
@@ -427,9 +450,12 @@ void PianoRollComponent::mouseUp(const juce::MouseEvent&) {
     // outlives it — stopped unconditionally rather than only from the branches below, since a
     // marquee/pendingEmptyClick release reaches this point too and the timer must not care which.
     autoScrollTimer_->stop();
+    limitHint_->hide();
     // Same "unconditional, before any branch returns" reasoning, and for a sharper reason: EVERY
     // early return below is a path a note-on must not survive. A no-op when nothing is sounding.
-    stopAudition();
+    // The release after a double-click add must not cut the note it just started.
+    if (!hearNotes_->isReleasePending())
+        stopAudition();
     endKeysColumnPress(); // releases the virtual key's pressed paint; the note-off came from above
 
     if (dragMode_ == DragMode::Marquee) {

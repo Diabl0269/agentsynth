@@ -3,6 +3,7 @@
 // Audio node creation, asset relinking, and parameter automation lane creation.
 // MainComponent is declared in MainComponent.h; the rest of its implementation lives in the
 // sibling MainComponent*.cpp units next to this one.
+#include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -11,6 +12,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/TimelineAudioSourceModule.h"
@@ -19,6 +21,7 @@
 #include "Timeline/AssetManager.h"
 #include "Timeline/AutomationBinding.h"
 #include "Timeline/TimelineReconciler.h"
+#include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <map>
@@ -184,6 +187,8 @@ void MainComponent::commitMidiRecording() {
     // nothing) — not something either caller (the transport bar's Record-off click, and the 10 Hz
     // poll's auto-commit-on-stop) needs to react to differently, so it is deliberately ignored here.
     midiRecorder.stopAndCommit(timelineDoc, undoManager);
+    // The preview goes in the same tick the clip lands: its notes are the clip's (MidiRecorder::livePreview).
+    timelinePanel.getClipLaneArea().getLiveMidiTakes().clear();
     if (midiRecorder.hadOverrun())
         statusBar.showMessage("Dropped MIDI events during recording");
     timelinePanel.getTransportBar().setRecordingState(false);
@@ -307,6 +312,8 @@ void MainComponent::newPatch() {
     pendingTransport_.songKey.reset();
     // ...and starts with Master pinned right and nothing hidden; the reconcile below rebuilds the mixer.
     bottomDock.getMixerPanel().getViewDoc() = synth::MixerViewDoc::forNewProject();
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(
+        {}); // a new song has no notes of its own and Knowledge is on for it
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory();
     markDocumentClean();
@@ -318,7 +325,11 @@ void MainComponent::newPatch() {
     hideWelcomeScreen();
 }
 
-void MainComponent::startFreshUndoHistory() { undoManager.clearUndoHistory(); }
+// Every New and Open runs this once the document is in, so it is also where the curve glyphs forget the old one.
+void MainComponent::startFreshUndoHistory() {
+    undoManager.clearUndoHistory();
+    synth::ui::glyph_morph::forgetDocument();
+}
 
 // The graph node carrying this uuid, or nullptr.
 juce::AudioProcessorGraph::Node* MainComponent::findNodeByUuid(const juce::String& uuid) const {
@@ -699,7 +710,7 @@ void MainComponent::automateParameter(juce::AudioProcessorGraph::NodeID nodeId, 
     synth::AutomationLane::RangeSnapshot range;
     range.minValue = param->getNormalisableRange().start;
     range.maxValue = param->getNormalisableRange().end;
-    range.defaultValue = param->convertFrom0to1(param->getDefaultValue());
+    range.defaultValue = param->convertFrom0to1(param->getValue());
     const synth::LaneId laneId = addLaneUndoable(uuid, paramId, -1, range, std::nullopt);
     if (!laneId.isValid())
         return;

@@ -19,6 +19,7 @@
 #include "Modules/ModuleBase.h"
 #include "MorphShapesCard/MorphShapesCard.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "ShapedOutputRing.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CableColour.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -27,18 +28,24 @@
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/CardEditorKeyButton.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Layout/ZoomFrozenCachedImage.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
@@ -50,8 +57,15 @@ using namespace detail;
 
 void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
     into.setProperty("selected", owner.isNodeSelected(nodeId));
+    into.setProperty("outOfView", synth::ui::isScrolledOutOfView(*this)); // its displays skip their ticks
     if (freqResponseComponent != nullptr)
         freqResponseComponent->addSpectrumTestState(into);
+    if (morphCard_ != nullptr) // the cursor's display-rate frames that moved it in the last second
+        into.setProperty("morphCursorFramesPerSecond",
+                         morphCard_->getController().getFollowPump().movedFramesPerSecond());
+    // The loudest sample of the card's scope feed: 0 means it draws nothing.
+    if (auto* base = dynamic_cast<ModuleBase*>(module); base != nullptr && base->getVisualBuffer() != nullptr)
+        into.setProperty("visualBufferPeak", (double)base->getVisualBuffer()->peakMagnitude());
     into.setProperty("modHoverChip", synth::ui::modHoverChipShows(owner, nodeId));
     const auto chipStack =
         synth::ui::modChipStack(owner, nodeId, dynamic_cast<ModuleBase*>(module),
@@ -61,6 +75,7 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
         chipRows.add(row.text);
     into.setProperty("modHoverChipRows", chipRows);
     into.setProperty("modHoverChipAlpha", ringFades_.chip().alpha());
+    getShapedRing().addState(into);
     // Where each row is painted ("x,y,w,h", card coordinates), so a scenario can see the stack stays inside the card.
     juce::Array<juce::var> chipRects;
     for (const auto& r : synth::ui::modHoverChipRects(
@@ -106,14 +121,17 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
                     cabledTargets.addIfNotAlreadyThere(target.name);
     into.setProperty("cabledTargets", cabledTargets.joinIntoString(", "));
     // The cards whose audio reaches this one's inputs, so a scenario can tell what a drop wired and what it left alone.
-    juce::StringArray audioFrom;
+    juce::StringArray audioFrom, midiFrom;
     auto& graph = owner.getAudioEngine().getGraph();
     for (const auto& connection : graph.getConnections())
-        if (connection.destination.nodeID == nodeId && !connection.destination.isMIDI())
+        if (connection.destination.nodeID == nodeId)
             if (auto* source = graph.getNodeForId(connection.source.nodeID))
-                audioFrom.addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
+                (connection.destination.isMIDI() ? midiFrom : audioFrom)
+                    .addIfNotAlreadyThere(owner.getModuleTitle(source->nodeID, source->getProcessor()));
     audioFrom.sort(true);
+    midiFrom.sort(true);
     into.setProperty("audioFrom", audioFrom.joinIntoString(", "));
+    into.setProperty("midiFrom", midiFrom.joinIntoString(", "));
     // The input jacks with a cable, by the label the card shows (a Pitch jack has no modulation target to list above).
     juce::StringArray cabledInputs;
     if (auto* base = dynamic_cast<ModuleBase*>(module))
@@ -154,7 +172,7 @@ void ModuleComponent::addTestModeState(juce::DynamicObject& into) const {
 juce::Point<int> ModuleComponent::getMidiPortCenter(bool isOutput) const {
     if (isMacroPortType(getType(module)))
         return {macroPortJackX(!isOutput), midiJackY(module)};
-    return {isOutput ? getWidth() - 10 : 10, midiJackY(module)};
+    return {synth::ui::jackCentreX(getWidth(), !isOutput), midiJackY(module)};
 }
 
 ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGraph::NodeID nId, GraphEditor& owner,
@@ -163,6 +181,8 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     , nodeId(nId)
     , owner(owner)
     , undoManager(undoMgr) {
+    midiLearnableRegistry_ = std::make_unique<synth::ui::MidiLearnableRegistry>();
+    moduleSerial_ = serialOf(m);
 
     // See the member's own comment and detachFromProcessor() for why this is captured
     // up front rather than re-derived later (by the time detachFromProcessor() runs, the node may
@@ -192,7 +212,10 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
                 scopeComponent = std::make_unique<ScopeComponent>(*vb);
                 addAndMakeVisible(scopeComponent.get());
 
-                scopeToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowScopeText);
+                scopeToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::scope,
+                                                                          synth::ui::actiontext::kShowScope,
+                                                                          synth::ui::actiontext::kShowScopeTip);
+                scopeToggle->setComponentID("scopeToggle");
                 scopeToggle->setToggleState(false, juce::dontSendNotification);
                 scopeComponent->setVisible(false);
                 attachBlockFade(scopeFade_, {scopeComponent.get()});
@@ -217,30 +240,12 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
                     rebindMidiLearnable(*slider, ranged);
     }
 
-    if (auto* filterMod = dynamic_cast<FilterModule*>(module)) {
-        freqResponseComponent = std::make_unique<FrequencyResponseComponent>(*filterMod);
-        addAndMakeVisible(freqResponseComponent.get());
-
-        // Same pattern as the scope: hidden by default so a Filter card does not pay for a
-        // 30 Hz response/spectrum timer until the user asks for it.
-        freqResponseToggle = std::make_unique<juce::ToggleButton>(synth::cardbody::kShowResponseText);
-        freqResponseToggle->setToggleState(false, juce::dontSendNotification);
-        synth::ui::setButtonTooltip(*freqResponseToggle, synth::ui::actiontext::kShowResponseTip);
-        freqResponseComponent->setVisible(false);
-        freqResponseToggle->onClick = [this] { setResponseShown(freqResponseToggle->getToggleState()); };
-        addAndMakeVisible(freqResponseToggle.get());
-
-        spectrumToggle = std::make_unique<juce::ToggleButton>(synth::ui::actiontext::kShowSpectrum);
-        spectrumToggle->setToggleState(false, juce::dontSendNotification);
-        synth::ui::setButtonTooltip(*spectrumToggle, synth::ui::actiontext::kShowSpectrumFilterTip);
-        spectrumToggle->onClick = [this] { setSpectrumShown(spectrumToggle->getToggleState()); };
-        addChildComponent(spectrumToggle.get()); // hidden until the response view is shown
-        attachBlockFade(responseFade_, {freqResponseComponent.get(), spectrumToggle.get()});
-    }
+    createFilterPicture(); // the Filter only
 
     if (auto* eqMod = dynamic_cast<ParametricEQModule*>(module)) {
         eqCurveComponent = std::make_unique<EQCurveComponent>(*eqMod);
         eqCurveComponent->setComponentID("eqCardCurve");
+        eqCurveComponent->deselectOnPressOutside(*this); // a press on the card's empty area ends the band selection
         wireEqGestureCallbacks(*eqCurveComponent);
         eqCurveComponent->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
         addAndMakeVisible(eqCurveComponent.get());
@@ -248,23 +253,30 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
 
         // The spectrum is this curve's backdrop, so it starts on (the analyser gates itself on
         // actual signal, so an idle patch still costs no repaints).
-        spectrumToggle = std::make_unique<juce::ToggleButton>(synth::ui::actiontext::kShowSpectrum);
+        spectrumToggle = std::make_unique<synth::ui::CardIconToggle>(synth::ui::CardIconToggle::Glyph::spectrum,
+                                                                     synth::ui::actiontext::kShowSpectrum,
+                                                                     synth::ui::actiontext::kShowSpectrumEqTip);
         spectrumToggle->setToggleState(eqCurveComponent->getShowSpectrum(), juce::dontSendNotification);
-        synth::ui::setButtonTooltip(*spectrumToggle, synth::ui::actiontext::kShowSpectrumEqTip);
         spectrumToggle->onClick = [this] { setSpectrumShown(spectrumToggle->getToggleState()); };
         addAndMakeVisible(spectrumToggle.get());
 
-        eqPopOutButton = std::make_unique<juce::TextButton>("Open EQ Window");
+        // The two icons sit over the curve's top right corner, so they paint after it.
+        eqPopOutButton = std::make_unique<synth::ui::CardEditorKeyButton<synth::ui::CardIconToggle>>(
+            synth::ui::CardIconToggle::Glyph::detach, "Open EQ Window", "Edit in a larger window");
         eqPopOutButton->setComponentID("eqPopOut");
-        eqPopOutButton->setTooltip("Edit this EQ in a larger resizable window");
+        eqPopOutButton->setClickingTogglesState(false); // it opens a window; it holds no state
         eqPopOutButton->onClick = [this] { openEqWindow(); };
         addAndMakeVisible(eqPopOutButton.get());
+        spectrumToggle->toFront(false);
+        eqPopOutButton->toFront(false);
     }
 
-    // On a card whose layout has a footer row, the chrome toggles are pills in that row.
+    // On a card whose layout has a footer row (or a lane card's mode row), the chrome toggles are pills in it.
     if (cardBody_ != nullptr && cardBody_->hasFooter())
         for (auto* toggle : footerChromeToggles())
             synth::ui::setTogglePillStyle(*toggle, true);
+    else if (cardBody_ != nullptr && cardBody_->hasModeRow())
+        cardBody_->setModeRowChromeToggles(footerChromeToggles());
 
     // Attenuverter has no header at all; a macro-port widget has no header CHROME —
     // "no module header chrome and no body" — so neither gets bypass/mute/delete/Dual I/O buttons.
@@ -272,8 +284,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         // MidiLearnableDrawableButton: plain juce::DrawableButton fires its click on a
         // RIGHT click too (Button::mouseDown/mouseUp have no isPopupMenu() guard), which would
         // toggle bypass/mute/Dual I/O before the addMouseListener(this) below ever sees the press.
-        bypassButton =
-            std::make_unique<detail::MidiLearnableDrawableButton>("Bypass", juce::DrawableButton::ImageFitted);
+        bypassButton = std::make_unique<detail::HeaderChipButton>("Bypass", juce::DrawableButton::ImageFitted);
         bypassButton->setClickingTogglesState(true);
         bypassButton->setTooltip("Bypass");
         addAndMakeVisible(*bypassButton);
@@ -285,14 +296,13 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
             muteButton->addMouseListener(this, false);
         }
 
-        deleteButton = std::make_unique<juce::DrawableButton>("Delete", juce::DrawableButton::ImageFitted);
+        deleteButton = std::make_unique<detail::HeaderChipPlainButton>("Delete", juce::DrawableButton::ImageFitted);
         deleteButton->setTooltip("Delete module");
         deleteButton->onClick = [this] { this->owner.requestDeleteModule(this->nodeId); };
         addAndMakeVisible(*deleteButton);
 
         if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && mb->hasDualIOParameter()) {
-            dualIOButton =
-                std::make_unique<detail::MidiLearnableDrawableButton>("Dual I/O", juce::DrawableButton::ImageFitted);
+            dualIOButton = std::make_unique<detail::HeaderChipButton>("Dual I/O", juce::DrawableButton::ImageFitted);
             dualIOButton->setClickingTogglesState(true);
             updateDualIOTooltip();
             addAndMakeVisible(*dualIOButton);
@@ -301,6 +311,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
             if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(module))
                 dualIOButton->setVisible(hosted->hasStereoPairInstance());
         }
+        detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
     createSamplerControls();
@@ -308,11 +319,17 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
 
     setTitle(cardTitle());
     setComponentID("card:" + cardTitle()); // the stable id the test mode finds a card by; finishTitleRename keeps it
-    // Buffered to image (docs/layout/rendering.md) through our own cache so a zoom gesture can pin the
-    // raster scale — see ZoomFrozenCachedImage. Do NOT add setBufferedToImage() back anywhere on
-    // this component: JUCE asserts if a custom cache is already installed (juce_Component.cpp:567).
+    // Buffered to image (docs/layout/rendering.md) through our own cache so a zoom can pin the raster scale. Never add
+    // setBufferedToImage() on this component: JUCE asserts if a custom cache is installed (juce_Component.cpp:567).
     {
         auto cache = std::make_unique<synth::ui::ZoomFrozenCachedImage>(*this);
+        // The rings move with the sound, so they draw over the picture (docs/layout/rendering.md, live layer).
+        cache->setLivePainter(
+            [this] { return modDropTargetChannel != -1 || !ringFades_.drawsNothing() || hasJackMarks(); },
+            [this](juce::Graphics& g) {
+                paintModulationRings(g, dynamic_cast<ModuleBase*>(module), synth::theme::themeOf(*this).colors.accent,
+                                     true);
+            });
         rasterCache = cache.get();
         setCachedComponentImage(cache.release()); // Component takes ownership
     }
@@ -363,7 +380,7 @@ void ModuleComponent::detachFromProcessor() {
             processorAlive = true;
         } else {
             for (auto* node : owner.getAudioEngine().getGraph().getNodes()) {
-                if (node->getProcessor() == module) {
+                if (isBoundTo(node->getProcessor())) {
                     processorAlive = true;
                     break;
                 }
@@ -464,24 +481,23 @@ void ModuleComponent::applyHeaderButtonIcons() {
     if (lf == nullptr)
         return;
 
-    if (bypassButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleBypass))
-            bypassButton->setImages(d.get());
-    }
-    if (muteButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleMute))
-            muteButton->setImages(d.get());
-    }
-    if (deleteButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleDelete))
-            deleteButton->setImages(d.get());
-    }
-    if (dualIOButton) {
-        if (auto d = lf->getIcon(synth::theme::Icon::ModuleDualIO))
-            dualIOButton->setImages(d.get());
-    }
+    // Each icon arrives tinted for its own use (IconLibrary); the chip re-inks it for every state, so the tint it was
+    // given is what gets replaced. Delete keeps its red.
+    const auto& colors = lf->getTheme().colors;
+    const auto setChipIcon = [&](juce::DrawableButton* button, synth::theme::Icon icon, juce::Colour tint,
+                                 bool keepsOwnColour) {
+        if (button == nullptr)
+            return;
+        if (auto d = lf->getIcon(icon))
+            synth::ui::setCardChipImages(*button, *d, tint, lf->getTheme(), keepsOwnColour);
+    };
+    using synth::theme::Icon;
+    setChipIcon(bypassButton.get(), Icon::ModuleBypass, colors.textMuted, false);
+    setChipIcon(muteButton.get(), Icon::ModuleMute, colors.warning, false);
+    setChipIcon(deleteButton.get(), Icon::ModuleDelete, colors.error, true);
+    setChipIcon(dualIOButton.get(), Icon::ModuleDualIO, colors.textMuted, false);
     if (hostedOutputs_ != nullptr) // the Outputs button wears the routing icon
-        hostedOutputs_->setIcon(lf->getIcon(synth::theme::Icon::ModuleDualIO).get());
+        hostedOutputs_->setIcon(lf->getIcon(Icon::ModuleDualIO).get());
 }
 
 void ModuleComponent::refreshWaveformComboIcons() {
@@ -620,17 +636,23 @@ void ModuleComponent::timerCallback() {
     // (docs/layout/rendering.md#gated-timers-not-free-running-ones). Idle modules (no signal, no modulation) produce no
     // repaint, so the parent content.repaint() from GraphEditor composites the cached image cheaply.
 
-    // 1. RMS changed meaningfully: only the header's activity LED reads it. The threshold is deliberately coarse
-    //    (0.05): a steady tone's tick-to-tick jitter must not count as activity changing.
-    if (std::abs(cachedRMS - lastPaintedRMS) > 0.05f) {
-        lastPaintedRMS = cachedRMS;
-        repaint(detail::activityLedArea());
+    // 1. The activity LED: only it reads the level, and only its drawn state (shown, alpha) matters. A loud signal
+    //    pins the alpha at 1 and a quiet one at 0.3, so a level that moves without changing the dot repaints nothing.
+    {
+        const auto* bypassable = dynamic_cast<ModuleBase*>(module);
+        const auto led = detail::activityLedState(cachedRMS, bypassable != nullptr && bypassable->isBypassed());
+        if (!synth::ui::isScrolledOutOfView(*this) &&
+            detail::activityLedNeedsRepaint({lastPaintedLedAlpha_ > 0.0f, lastPaintedLedAlpha_}, led)) {
+            lastPaintedLedAlpha_ = led.shown ? led.alpha : 0.0f;
+            repaint(detail::activityLedArea());
+        }
     }
 
     // 2. Active modulation targeting this module (Serum mod rings): the driven controls only. A knob's ring
     //    fades in with its first modulation and out with its last (ModRingFades), so the fades follow the
-    //    routings on this same tick; a ring whose amount changed under a still source repaints too.
-    repaintMovingModulation(ringFades_.sync(owner.getCachedModDisplayInfo(), nodeId));
+    //    routings on this same tick; a ring whose amount changed under a still source repaints too. While a modulation
+    //    moves, ModRingPump steps the rings at display rate too.
+    tickModulationRings();
 
     // NOTE: a visible animated child (scope/freqResponse/eqCurve) is intentionally not a repaint reason here.
     // FrequencyResponseComponent, EQCurveComponent and ScopeComponent manage their own repaints via their own
@@ -648,7 +670,7 @@ void ModuleComponent::timerCallback() {
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
     if (midiLearnArmedParamId_.isNotEmpty()) {
-        for (const auto& e : midiLearnableRegistry_.entries()) {
+        for (const auto& e : midiLearnableRegistry_->entries()) {
             if (e.param != nullptr && e.paramId == midiLearnArmedParamId_) {
                 repaint(getLocalArea(e.component, e.component->getLocalBounds()).expanded(2));
                 ++midiLearnArmedRepaintCount_;
@@ -802,7 +824,7 @@ int ModuleComponent::destChannelForKnob(juce::RangedAudioParameter* param, const
         return hosted->modChannelForParam(id.fromFirstOccurrenceOf(":", false, false));
     // A Drum Kit pad knob drives whichever pad is picked: its registry entry names that pad's parameter now.
     if (auto* slots = dynamic_cast<synth::ModSlotHost*>(module))
-        for (const auto& entry : midiLearnableRegistry_.entries())
+        for (const auto& entry : midiLearnableRegistry_->entries())
             if (entry.component == &knob && !entry.hosted)
                 return slots->modChannelForParam(entry.paramId);
     return -1;
@@ -817,29 +839,6 @@ juce::AudioProcessorGraph::NodeID ModuleComponent::firstAttenuverterForChannel(i
             return info.attenuverterNodeID;
     }
     return {};
-}
-
-// CardControlGestures::wantsModAmountGesture: claim the gesture when this control drives an
-// attenuverter AND the click is either Alt-modified or lands within +-5px of the ring's own radius (the
-// same geometry paintModulationRings draws it at -- see modRingCentreFor/modRingRadiusFor), or, on a
-// fader, on its modulation bar's strip. `knob` is the control itself (its local bounds and layout give
-// the ring centre).
-bool ModuleComponent::wantsModAmountGestureFor(juce::RangedAudioParameter* param, const juce::Slider& knob,
-                                               const juce::MouseEvent& e) const {
-    if (firstAttenuverterForChannel(destChannelForKnob(param, knob)).uid == 0)
-        return false;
-    if (e.mods.isAltDown())
-        return true;
-    if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
-        return fader->hitsModBar(e.position);
-
-    const auto bounds = knob.getLocalBounds().toFloat();
-    const float radius = modRingRadiusFor(bounds);
-    if (radius <= 0.0f)
-        return false;
-    const auto centre = modRingCentreFor(knob, bounds);
-    const float dist = centre.getDistanceFrom(e.position);
-    return std::abs(dist - radius) <= 5.0f;
 }
 
 // CardKnobSlider::onModAmountGesture: phase 0 (down) captures undo and remembers which

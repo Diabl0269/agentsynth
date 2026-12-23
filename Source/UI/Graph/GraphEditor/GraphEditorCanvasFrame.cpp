@@ -6,6 +6,7 @@
 
 #include "GraphEditor.h"
 
+#include "TestMode/TestModeStateSource.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -13,8 +14,50 @@
 #include <set>
 #include <tuple>
 
+namespace {
+// A hidden 1x1 child (id "canvasFrameState") reporting the frame and every layout unit for test mode: where the frame
+// is drawn now, the leftmost/topmost unit edge, and how many units sit outside it.
+class CanvasFrameStateProbe
+    : public juce::Component
+    , public synth::testmode::StateSource {
+public:
+    explicit CanvasFrameStateProbe(const GraphEditor& editor)
+        : editor_(editor) {
+        setComponentID("canvasFrameState");
+        setInterceptsMouseClicks(false, false);
+        setWantsKeyboardFocus(false);
+        setAccessible(false);
+    }
+    void addTestModeState(juce::DynamicObject& into) const override {
+        const auto frame = editor_.getCanvasFrameRect();
+        int outside = 0, leftmost = 0, topmost = 0, count = 0;
+        for (const auto& unit : editor_.getMacroController().buildLayoutUnits({})) {
+            outside += frame.contains(unit.rect.toFloat()) ? 0 : 1;
+            leftmost = count == 0 ? unit.rect.getX() : juce::jmin(leftmost, unit.rect.getX());
+            topmost = count == 0 ? unit.rect.getY() : juce::jmin(topmost, unit.rect.getY());
+            ++count;
+        }
+        into.setProperty("frameX", frame.getX());
+        into.setProperty("frameY", frame.getY());
+        into.setProperty("frameWidth", frame.getWidth());
+        into.setProperty("frameHeight", frame.getHeight());
+        into.setProperty("unitCount", count);
+        into.setProperty("leftmostUnitX", leftmost);
+        into.setProperty("topmostUnitY", topmost);
+        into.setProperty("unitsOutsideFrame", outside);
+        into.setProperty("allInsideFrame", outside == 0 && frame.getX() <= 0.0f && frame.getY() <= 0.0f);
+    }
+
+private:
+    const GraphEditor& editor_;
+};
+} // namespace
+
 void GraphEditor::configureCanvasFrame() {
     canvasFrame_.onChanged = [this] { content.repaint(); };
+    canvasFrameProbe_ = std::make_unique<CanvasFrameStateProbe>(*this);
+    addChildComponent(*canvasFrameProbe_);
+    canvasFrameProbe_->setBounds(0, 0, 1, 1);
 }
 
 void GraphEditor::applyContentBounds() {
@@ -89,6 +132,18 @@ void GraphEditor::beginCanvasEdgeDrag() {
 // overshoot, so the dragged cards end up where the pointer left them relative to the rest. The view pans by the same
 // amount, so nothing moves on screen except the frame growing out to the left/top. Runs inside the finalize's own
 // undo record, before placement resolves the drop against the slid neighbours.
+// A card that has no room left of the card it feeds without crossing the origin wall (Poly MIDI turned on beside a card
+// near the left edge): every card on the canvas slides right by `dx` so the new card lands in the room made at x >= 0.
+// The view stays put, so the new card shows at the wall and the rest of the patch moves right. Runs inside the
+// caller's undo record.
+void GraphEditor::slidePatchRightForNewCard(int dx) {
+    if (dx <= 0)
+        return;
+    for (const auto& unit : macroController_.buildLayoutUnits({}))
+        macroController_.moveUnitBy(unit.key, {dx, 0});
+    macroController_.dockMacroPortWidgets();
+}
+
 void GraphEditor::slidePatchForEdgeDrop() {
     const auto d = edgeDrag_.takeOvershoot();
     if (d.isOrigin())

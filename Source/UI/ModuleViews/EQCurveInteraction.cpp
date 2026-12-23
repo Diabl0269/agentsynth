@@ -13,20 +13,28 @@ namespace {
 using Module = ParametricEQModule;
 } // namespace
 
+// What is seen is what is grabbed: the stack is walked from the top, and the first dot whose painted disc covers the
+// point wins. Only off every disc does the nearest centre within the wider grab radius count.
 int EQCurveComponent::hitTestBand(juce::Point<float> p) const {
-    int best = -1;
-    float bestDistanceSq = kHitRadius * kHitRadius;
-    for (int b = 0; b < Module::kMaxBands; ++b) {
+    const auto order = getStackOrder();
+    int nearest = -1;
+    const float scale = dotScale();
+    float nearestDistanceSq = kHitRadius * kHitRadius * scale * scale;
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        const int b = *it;
         if (!lastBands[(size_t)b].enabled)
             continue;
         const float distanceSq = bandPosition(lastBands[(size_t)b]).getDistanceSquaredFrom(p);
-        // On a tie the selected band wins, so a stack of dots never traps the one being edited.
-        if (distanceSq < bestDistanceSq || (distanceSq <= bestDistanceSq && b == selectedBand)) {
-            best = b;
-            bestDistanceSq = distanceSq;
+        // 1: half the ring's stroke
+        const float disc = (kHandleRadius + kDotActiveGrow * getHaloLook(b) + 1.0f) * scale;
+        if (distanceSq <= disc * disc)
+            return b;
+        if (distanceSq < nearestDistanceSq || (nearest < 0 && distanceSq <= nearestDistanceSq)) {
+            nearest = b;
+            nearestDistanceSq = distanceSq;
         }
     }
-    return best;
+    return nearest;
 }
 
 // Slots 1-4 keep their home-frequency picking (and their own types); past four the lowest free slot is reused as a
@@ -103,7 +111,7 @@ bool EQCurveComponent::duplicateSelectedBand() {
 }
 
 void EQCurveComponent::removeBand(int band) {
-    if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandEnabled(band))
+    if (band < 0 || band >= Module::kMaxBands || !eqModule.isBandShown(band))
         return;
     if (eqModule.getSoloBand() == band) {
         ownsSolo_ = false;
@@ -116,27 +124,35 @@ void EQCurveComponent::removeBand(int band) {
     if (hold_->selection.contains(band)) { // it leaves the selection; the others stay
         auto rest = hold_->selection.selected();
         rest.erase(std::remove(rest.begin(), rest.end(), band), rest.end());
-        const int cursor = rest.empty() ? -1 : (selectedBand == band ? rest.back() : selectedBand);
-        setSelection(std::move(rest), cursor, cursor);
+        if (rest.empty()) {
+            selectNextAfterRemoval(band); // the sole selection was deleted: the next chip takes it, as Delete does
+        } else {
+            const int cursor = selectedBand == band ? rest.back() : selectedBand;
+            setSelection(std::move(rest), cursor, cursor);
+        }
     }
 }
 
 void EQCurveComponent::dragBandTo(int band, juce::Point<float> p) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
+    raiseBands({}, band);
     eqModule.setBandFreq(band, freqAtX(p.x));
     eqModule.setBandGain(band, gainAtY(p.y));
     refreshFromModule();
+    holdReadout(band);
 }
 
 void EQCurveComponent::nudgeBandQ(int band, float amount) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
+    raiseBands({}, band);
     const float updated = lastBands[(size_t)band].q * std::pow(2.0f, amount);
     beginGesture();
     eqModule.setBandQ(band, updated);
     endGesture();
     refreshFromModule();
+    holdReadout(band);
 }
 
 // Every selected band that is on moves, each stopping at its own limit; the dots ease to their new places. A press that
@@ -166,7 +182,7 @@ bool EQCurveComponent::nudgeSelectedBand(float octaves, float dbDelta) {
 void EQCurveComponent::selectBand(int band) {
     if (band < 0 || band >= Module::kMaxBands)
         return;
-    if (!eqModule.isBandEnabled(band)) {
+    if (!eqModule.isBandShown(band)) {
         beginGesture();
         eqModule.setBandEnabled(band, true);
         endGesture();
@@ -196,10 +212,58 @@ void EQCurveComponent::refreshFromModule() {
 
 bool EQCurveComponent::bandsDiffer(const Module::BandSnapshots& a, const Module::BandSnapshots& b) {
     for (size_t i = 0; i < a.size(); ++i)
-        if (a[i].enabled != b[i].enabled || a[i].freqHz != b[i].freqHz || a[i].gainDb != b[i].gainDb ||
-            a[i].q != b[i].q || a[i].type != b[i].type || a[i].slopeDbPerOct != b[i].slopeDbPerOct)
+        if (a[i].enabled != b[i].enabled || a[i].shown != b[i].shown || a[i].freqHz != b[i].freqHz ||
+            a[i].gainDb != b[i].gainDb || a[i].q != b[i].q || a[i].type != b[i].type ||
+            a[i].slopeDbPerOct != b[i].slopeDbPerOct)
             return true;
     return false;
+}
+
+// Listens to every press inside the scope. A press on a control (a button, a chip, a knob, anything that takes keyboard
+// focus) is that control's own, and one on the curve is the curve's; anything else, the card's or window's empty area,
+// ends the selection, so keys never move bands nobody is looking at. A right-click opens a menu and keeps it.
+class EQCurveComponent::OutsidePress : public juce::MouseListener {
+public:
+    OutsidePress(EQCurveComponent& curve, juce::Component& scope)
+        : curve_(curve)
+        , scope_(&scope) {
+        scope.addMouseListener(this, true);
+    }
+    ~OutsidePress() override {
+        if (scope_ != nullptr)
+            scope_->removeMouseListener(this);
+    }
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (e.mods.isPopupMenu() || curve_.getSelectedBands().empty() || scope_ == nullptr)
+            return;
+        for (auto* c = e.originalComponent; c != nullptr && c != scope_.getComponent(); c = c->getParentComponent())
+            if (c == &curve_ || isControl(*c))
+                return;
+        curve_.collapseToSelectedBand();
+    }
+
+private:
+    static bool isControl(juce::Component& c) {
+        return c.getWantsKeyboardFocus() || dynamic_cast<juce::Button*>(&c) != nullptr ||
+               dynamic_cast<juce::Slider*>(&c) != nullptr || dynamic_cast<juce::ComboBox*>(&c) != nullptr ||
+               dynamic_cast<juce::TextEditor*>(&c) != nullptr;
+    }
+
+    EQCurveComponent& curve_;
+    juce::Component::SafePointer<juce::Component> scope_;
+};
+
+// The open chip follows the selected band, never focus or a stray click: an empty click only ends a group, so the band
+// keeps its chip open.
+void EQCurveComponent::collapseToSelectedBand() {
+    if (getSelectedBands().size() > 1)
+        setSelectedBand(selectedBand);
+}
+
+void EQCurveComponent::deselectOnPressOutside(juce::Component& scope) {
+    outsidePress_.reset();
+    outsidePress_ = std::make_shared<OutsidePress>(*this, scope);
 }
 
 void EQCurveComponent::mouseMove(const juce::MouseEvent& e) {
@@ -207,6 +271,7 @@ void EQCurveComponent::mouseMove(const juce::MouseEvent& e) {
     if (band != hoveredBand) {
         hoveredBand = band;
         setMouseCursor(band >= 0 ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+        syncReadouts();
         repaint();
     }
 }
@@ -215,6 +280,7 @@ void EQCurveComponent::mouseExit(const juce::MouseEvent&) {
     if (hoveredBand != -1) {
         hoveredBand = -1;
         setMouseCursor(juce::MouseCursor::NormalCursor);
+        syncReadouts();
         repaint();
     }
 }
@@ -223,6 +289,10 @@ void EQCurveComponent::mouseExit(const juce::MouseEvent&) {
 // beginGesture happens on the first mouseDrag. A right-click on a dot selects it and opens its type menu. A press on
 // empty space arms a box (Shift, Cmd or Ctrl keeps the selection); Shift- or Cmd-click on a dot toggles it.
 void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
+    struct Resync {
+        EQCurveComponent& curve;
+        ~Resync() { curve.syncReadouts(); } // the dragged band's readout follows the press, whichever path returns
+    } resync{*this};
     dragBand = hitTestBand(e.position);
     collapseOnRelease_ = false;
     dragStart_.clear();
@@ -232,6 +302,7 @@ void EQCurveComponent::mouseDown(const juce::MouseEvent& e) {
             hold_->box.press(e.getPosition(), additive, hold_->selection.selected());
         return;
     }
+    raiseBands({}, dragBand);
     if (e.mods.isAltDown() &&
         !e.mods.isPopupMenu()) { // Option-click auditions the dot (and ends it) instead of dragging
         const int band = std::exchange(dragBand, -1);
@@ -278,6 +349,10 @@ void EQCurveComponent::mouseDrag(const juce::MouseEvent& e) {
         dragBoxTo(e.position);
         return;
     }
+    // A click that wobbles a pixel or two is still a click: until the pointer is past the drag threshold a press on one
+    // of several selected bands moves nothing and keeps waiting to collapse the group onto that band on release.
+    if (!gestureActive && collapseOnRelease_ && !e.mouseWasDraggedSinceMouseDown())
+        return;
     if (!gestureActive) {
         beginGesture();
         gestureActive = true;
@@ -304,13 +379,16 @@ void EQCurveComponent::mouseUp(const juce::MouseEvent&) {
     dragStart_.clear();
     dragBand = -1;
     if (hold_->box.release() == synth::ui::PointBoxGesture::Release::click)
-        setSelectedBand(-1);
+        collapseToSelectedBand();
+    syncReadouts();
 }
 
 void EQCurveComponent::mouseDoubleClick(const juce::MouseEvent& e) {
     const int band = hitTestBand(e.position);
     if (band >= 0)
         removeBand(band);
+    else if (onMarginDoubleClick && !plotArea().contains(e.position))
+        onMarginDoubleClick(e); // the margin around the plot is the card's background, not the curve
     else
         addPointAt(e.position);
 }

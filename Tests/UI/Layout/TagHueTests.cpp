@@ -171,7 +171,7 @@ TEST(TagHue, APaintedTagIsTheNewSizeAndTheRowKeepsItsHeight) {
 TEST(TagHue, OnlyTagHueDrawsATagOutlineAndNoRowPaintsATagInMuted) {
     const auto texts = synth::test::source_scan::sourceTexts();
     const std::regex outline(R"(drawRoundedRectangle\([^;]*\))");
-    const auto& picker = texts.at("Source/UI/Graph/ModMatrixPicker.cpp");
+    const auto& picker = texts.at("Source/UI/Graph/ModMatrixPickerRow.h");
     EXPECT_EQ(picker.find("kTagFontSize"), std::string::npos) << "the tag's size lives in TagHue.h";
     const auto from = picker.find("void paintTag(");
     ASSERT_NE(from, std::string::npos);

@@ -6,12 +6,14 @@
 // (docs/layout/layout.md#edge-scroll-while-dragging)
 
 #include "../../../Macros/MacroContainer/MacroContainerTestHelpers.h"
+#include "../../Layout/NativeWindowTestGuard.h"
 #include "../../Layout/ViewportDragFollow.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FilterModule.h"
 #include "Modules/OscillatorModule.h"
 #include "Project/ViewDoc.h"
+#include "TestMode/TestModeInput.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeLimitMarker.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScroll.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
@@ -217,7 +219,7 @@ TEST(CanvasEdgeScroll, TheCanvasNeverScrollsPastItsOriginWhileTheCardIsHeldAtThe
 // Regression test for FRO799: a card dragged in from the module library did not scroll the canvas either.
 TEST(CanvasEdgeScroll, ALibraryDragHeldAtTheBottomEdgeScrollsAndTheGhostFollows) {
     Canvas c;
-    c.osc(100, 100);
+    addModuleAt(c.editor, c.engine, synth::AIStateMapper::createModule("Drum Kit"), 100, 100);
     struct Source : juce::Component {
     } source;
     juce::DragAndDropTarget::SourceDetails details("Oscillator", &source, juce::Point<int>(400, 590));
@@ -255,7 +257,7 @@ struct CableAtEdge {
     juce::Point<int> press;
 
     explicit CableAtEdge(Side side) {
-        const auto id = c.osc(400, 300);
+        const auto id = c.osc(300, 300);
         card = findComponent(c.editor, id);
         synth::ViewDoc view = c.editor.getViewDoc();
         view.panX = side == Side::Left ? -300.0f : 0.0f; // left and top start scrolled away from the origin
@@ -506,7 +508,7 @@ TEST(CanvasEdgeScrollCost, ATickThatCannotPanBringsASkippedPreviewUpToDate) {
     AudioEngine engine;
     GraphEditor editor{engine, nullptr};
     editor.setSize(800, 600);
-    addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 40, 40);
+    addModuleAt(editor, engine, synth::AIStateMapper::createModule("Drum Kit"), 40, 40);
     editor.updateComponents();
     double nowMs = 0.0;
     editor.getDragDropController().setClockForTest([&] { return nowMs; });
@@ -687,4 +689,47 @@ TEST(CanvasEdgeScrollCost, DISABLED_PrintsWhatATickCostsOnARealProject) {
         card->mouseUp(mouseAt(*card, press, press, true));
         report("module card drag", kTicks, tickMs, paintMs);
     }
+}
+
+// The pointer the edge scroll reads is the real one, not the position of the event after the card moved under it: a
+// card dragged a long way in one event (a quick flick) is nowhere near the edge zone, and the canvas must not scroll.
+// The drag goes through a native window's peer like a hand's, with no test pointer set. (bug kind
+// harness-mode-divergence)
+class CanvasEdgeScrollRealPointer : public NeedsDisplayTest {};
+
+TEST_F(CanvasEdgeScrollRealPointer, ACardFlickedAcrossTheViewDoesNotScrollItUntilThePointerReachesTheEdgeZone) {
+    const bool previousOrder = juce::ComponentPeer::ignoreWindowOrderForHitTests;
+    juce::ComponentPeer::ignoreWindowOrderForHitTests = true;
+    {
+        AudioEngine engine;
+        GraphEditor editor{engine, nullptr};
+        editor.setSize(800, 600);
+        editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        editor.setVisible(true);
+        addModuleAt(editor, engine, std::make_unique<FilterModule>(), 1800, 1400); // room to scroll into
+        const auto id = addModuleAt(editor, engine, std::make_unique<OscillatorModule>(), 40, 200);
+        auto* card = findComponent(editor, id);
+        ASSERT_NE(card, nullptr);
+
+        const auto at = [&](juce::Point<int> p, bool down) {
+            juce::String error;
+            EXPECT_TRUE(synth::testmode::sendMouse({&editor, p, {}, down}, error)) << error;
+        };
+        const auto grab =
+            editor.getLocalPoint(card, juce::Point<int>(card->getWidth() / 2, ModuleComponent::kHeaderHeight + 10));
+        at(grab, true);
+        const float panStart = editor.getViewDoc().panX;
+        at({grab.x + 30, grab.y}, true); // a first small step starts the drag
+        at({600, grab.y}, true);         // one long move: the pointer is 200 px short of the edge zone (x >= 752)
+        for (int i = 0; i < 10; ++i)
+            editor.getEdgeScroll().tickForTest();
+        EXPECT_FLOAT_EQ(editor.getViewDoc().panX, panStart) << "the canvas scrolled with the pointer mid-view";
+
+        at({790, grab.y}, true); // now inside the zone
+        for (int i = 0; i < 10; ++i)
+            editor.getEdgeScroll().tickForTest();
+        EXPECT_LT(editor.getViewDoc().panX, panStart) << "the canvas scrolls with the pointer in the zone";
+        at({790, grab.y}, false);
+    }
+    juce::ComponentPeer::ignoreWindowOrderForHitTests = previousOrder;
 }

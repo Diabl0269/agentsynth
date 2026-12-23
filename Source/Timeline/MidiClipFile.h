@@ -9,6 +9,8 @@
 
 namespace synth {
 
+class TempoMapData;
+
 /**
  * @brief Standard MIDI File (SMF) import/export for timeline clips.
  *
@@ -65,15 +67,13 @@ public:
         std::vector<ImportedTrack> tracks; // empty tracks are never included
     };
 
-    // Parses a Standard MIDI File (type 0 or 1) from a stream — NOT only from a File, so a future
-    // caller can feed an in-memory .mid blob straight from a model response. See the class
-    // comment for the pairing/tempo/bounds contract. Rejects (ok=false):
+    // Parses a Standard MIDI File (type 0 or 1) from a stream, so a caller can feed an in-memory .mid
+    // blob. See the class comment for the pairing/tempo/bounds contract. Rejects (ok=false):
     //  - a stream that isn't a valid SMF (bad header, truncated) — message is generic, no crash;
     //  - a file using SMPTE time format — message mentions "SMPTE";
     //  - any track whose note count would exceed TimelineDoc::kMaxNotesPerClip — rejects the WHOLE
     //    import, not just that track.
     static ImportResult importFromStream(juce::InputStream& stream);
-    static ImportResult importFromFile(const juce::File& file);
 
     // Convenience: creates one clip per non-empty ImportedTrack on `trackId`, all starting at the
     // same `startBeat` (stacked, not sequenced — the caller decides layout). Each clip's length is
@@ -97,12 +97,21 @@ public:
     static bool exportClip(const TimelineDoc& doc, ClipId clipId, juce::OutputStream& stream);
     static bool exportClipToFile(const TimelineDoc& doc, ClipId clipId, const juce::File& file);
 
-    // What exportArrangement writes besides the notes. TimelineDoc has no tempo map, so the caller
-    // (the transport's current values) supplies one constant tempo and time signature.
+    // What exportArrangement writes besides the notes. TimelineDoc holds no tempo, so the caller supplies
+    // the song's tempo and time signature, and their changes.
     struct ArrangementExportOptions {
         double bpm = 120.0;
         int timeSigNumerator = 4;
         int timeSigDenominator = 4;
+        // Later values, ascending by absolute beat; each event carries the tempo and signature from there on.
+        struct TempoEvent {
+            double beat = 0.0;
+            double bpm = 120.0;
+            int numerator = 4;
+            int denominator = 4;
+            bool tempoOnly = false; // a step inside a ramp: no time signature written with it
+        };
+        std::vector<TempoEvent> tempoEvents;
         // Absolute beats [start, end). When set, the file is TRIMMED to it: notes wholly outside are
         // dropped, notes crossing a boundary are cut at it, and range start becomes tick 0.
         std::optional<std::pair<double, double>> rangeBeats;
@@ -113,6 +122,9 @@ public:
     // (audio and automation tracks are skipped). Muted tracks, clips and notes contribute no notes,
     // matching playback; a muted track is still emitted, empty. Returns false on a non-finite or
     // non-positive bpm or time signature, a range with end <= start, or a failed stream write.
+    /** Fills the tempo, signature and tempoEvents from the song's map; a ramp becomes a tempo step every sixteenth. */
+    static void setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map);
+
     static bool exportArrangement(const TimelineDoc& doc, const ArrangementExportOptions& options,
                                   juce::OutputStream& stream);
     static bool exportArrangementToFile(const TimelineDoc& doc, const ArrangementExportOptions& options,

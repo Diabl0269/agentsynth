@@ -90,14 +90,17 @@ public:
                                                     int bucketCount, int numColumns);
 
     /** Like aggregateToColumns, but with fewer buckets than columns the outline is linearly interpolated between bucket
-     *  centres instead of repeating a bucket (no flat steps when zoomed in). Identical to it otherwise. */
+     *  centres instead of repeating a bucket (no flat steps when zoomed in). Identical to it otherwise. Only the
+     *  columns [firstWanted, firstWanted + numWanted) are returned (numWanted below 0: all from firstWanted). */
     static std::vector<std::pair<float, float>> smoothToColumns(const std::vector<std::pair<float, float>>& buckets,
                                                                 int numChannels, int firstBucket, int bucketCount,
-                                                                int numColumns);
+                                                                int numColumns, int firstWanted = 0,
+                                                                int numWanted = -1);
 
     /** RMS twin of smoothToColumns. */
     static std::vector<float> smoothRmsToColumns(const std::vector<float>& rms, int numChannels, int firstBucket,
-                                                 int bucketCount, int numColumns);
+                                                 int bucketCount, int numColumns, int firstWanted = 0,
+                                                 int numWanted = -1);
 
     /** Exact per-column results from raw samples (see PeaksFile.cpp for the column span and channel fold). */
     struct SampleColumns {

@@ -43,6 +43,13 @@ struct MenuContent {
  *  `content.learn` is null. See MidiLearnMenu.cpp for the exact shape. */
 void appendMidiLearnMenuItems(juce::PopupMenu& menu, const MenuContent& content);
 
+/** The one wording of a control's mapping in its tooltip: "MIDI: <label>" (the module cards, the transport bar and
+ *  any other mapped control share it). */
+juce::String midiMappingTooltipLine(const juce::String& label);
+
+/** `base`, then `midiMappingTooltipLine(label)` on its own line; `base` alone when `label` is empty. */
+juce::String tooltipWithMidiMapping(const juce::String& base, const juce::String& label);
+
 /** The Preferences "Show MIDI badges on mapped controls" switch (default on). Message thread only;
  *  MainComponent pushes it on launch and on every settings change. It gates paintMidiMappedBadge()
  *  below, so the module cards, mixer and transport bar all honour it without knowing about it. */

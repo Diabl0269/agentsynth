@@ -1,0 +1,29 @@
+# The drum machine's changed-cell outline sits exactly on the cell's rounded edge: the hit's lane colour never shows past
+# it at the corners. Pick the House starter (filled Kick, Clap, Hat and Open Hat rows), undo (the cells empty, outlined)
+# and redo (the hits come back, outlined). Proof changed-outline is the screen right
+# after the redo.
+motion: true
+pop_check: {off: "the proof marks an outline that lasts 0.8 s; the pop watch spends longer than that after each key"}
+record: true
+save_project: fro2778 changed outline
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - click: {id: drumIdeas}
+  - wait: {}
+  - click: {id: House}
+  - wait: {}
+  - key: {keys: escape}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, hitCount: 0, within_ms: 1500}
+  - key: {keys: cmd+shift+z}
+  - mark: {check: 1, name: changed-outline}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}

@@ -1,0 +1,58 @@
+# The Macros XY pad with its Uni / Bi chips: an axis strip above the plot (Y) and below it (X), each chip at its strip's
+# end, so the cursor reaches every corner without passing under one. The X chip flips by a click and the Y chip by
+# Shift+U; the chip's word, the zero line and the signed readout follow, and undo takes each back.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro2773 macro xy pad chips
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Uni", toggleState: false}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Uni", toggleState: false}
+  - screenshot: {id: "card:Macros XY", name: xy-card-loads}
+  - glide: {name: to-top-left, frames: 10, do: {drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 2, toY: 20}}, instant: "the cursor follows the pointer at once, nothing animates in between"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 0.00  Y 1.00"}
+  - hover: {id: window, x: 1000, y: 40}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-top-left}
+  - mark: {check: 1, name: cursor-top-left-chips-outside-plot}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 102, toY: 20, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-top-right}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 102, toY: 120, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-bottom-right}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 2, toY: 120, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-bottom-left}
+  - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 0.50  Y 0.50"}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 3}
+  - glide: {name: x-chip-uni-to-bi, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {click: {id: "card:Macros XY > XY pad > polarityChip0"}}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Bi", toggleState: true, within_ms: 3000}
+  - expect: {id: cardXYPadState, bipolarMarkX: 1.0, bipolarMarkY: 0.0, drawnReadout: "X 0.00  Y 0.50", within_ms: 3000}
+  - hover: {id: window, x: 1000, y: 40}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: x-bipolar}
+  - mark: {check: 2, name: x-chip-uni-to-bi}
+  - glide: {name: x-chip-undo, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip0", text: "Uni", toggleState: false, within_ms: 3000}
+  - expect: {id: cardXYPadState, bipolarMarkX: 0.0, drawnReadout: "X 0.50  Y 0.50", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: x-undone}
+  - mark: {check: 3, name: x-undone}
+  - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}   # keyboard focus back on the pad; the cursor is already there
+  - expect: {id: "card:Macros XY > XY pad", hasFocus: true}
+  - wait: {settleMs: 400}
+  - glide: {name: y-key-uni-to-bi, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: shift+u}}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Bi", toggleState: true, within_ms: 3000}
+  - expect: {id: cardXYPadState, bipolarMarkY: 1.0, bipolarMarkX: 0.0, drawnReadout: "X 0.50  Y 0.00", within_ms: 3000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: y-bipolar}
+  - mark: {check: 4, name: y-key-uni-to-bi}
+  - glide: {name: y-key-undo, frames: 32, crop: {x: 1030, y: 255, w: 120, h: 160}, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Uni", toggleState: false, within_ms: 3000}
+  - expect: {id: cardXYPadState, bipolarMarkY: 0.0, drawnReadout: "X 0.50  Y 0.50", within_ms: 3000}
+  - wait: {settleMs: 600}

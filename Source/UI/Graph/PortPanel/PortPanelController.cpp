@@ -3,6 +3,8 @@
 
 #include "PortPanelController.h"
 
+#include <utility>
+
 #include "AudioEngine/AudioEngine.h"
 #include "PortConnectionsPanel.h"
 #include "PortConnector.h"
@@ -97,6 +99,32 @@ void PortPanelController::open(ModuleComponent& card, const ModuleComponent::Por
     open(card, port.area, refFor(card, port));
 }
 
+void PortPanelController::openFromKeyboard(ModuleComponent& card, const ModuleComponent::Port& port,
+                                           juce::Component& returnFocus) {
+    if (isOpenFor(refFor(card, port))) {
+        close();
+        return;
+    }
+    open(card, port); // replacing another panel hands the keys back to that one's jack first
+    returnFocus_ = &returnFocus;
+}
+
+// The panel took the keys when it opened; when it goes they return to the jack that opened it, unless the user moved
+// them on already.
+void PortPanelController::restoreFocus() {
+    const auto target = std::exchange(returnFocus_, nullptr);
+    if (target == nullptr)
+        return;
+    if (restoreFocusHookForTest) {
+        restoreFocusHookForTest(*target);
+        return;
+    }
+    juce::MessageManager::callAsync([target] {
+        if (target != nullptr && target->isShowing())
+            target->grabKeyboardFocus();
+    });
+}
+
 void PortPanelController::open(juce::Component& anchor, juce::Rectangle<int> jackArea, const PortRef& port) {
     cancelPendingOpen();
     // A jack clicked again while a panel is still fading out: the fade is cut short, the new panel takes the spot.
@@ -104,6 +132,7 @@ void PortPanelController::open(juce::Component& anchor, juce::Rectangle<int> jac
         old->finishClosingNow();
     frame_ = nullptr;
     close();
+    returnFocus_ = nullptr; // a panel opened another way leaves the keys where they are when it closes
     launch(anchor, jackArea, std::make_unique<PortConnectionsPanel>(editor_, *this, port));
 }
 
@@ -118,6 +147,7 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
             dismissed_ = true;
             clearHighlight();
             clearPreview();
+            restoreFocus();
         };
         panelLauncher(std::move(panel), anchor, jack);
         return;
@@ -139,6 +169,7 @@ void PortPanelController::launch(juce::Component& anchor, juce::Rectangle<int> j
                     dismissed_ = true;
                     clearHighlight();
                     clearPreview();
+                    restoreFocus();
                     closeFrame();
                 };
         };
@@ -198,22 +229,6 @@ std::optional<juce::Point<float>> canvasAnchor(ModuleComponent& card, const Port
         jack.isMidi ? card.getMidiPortCenter(!jack.isInput) : card.getPortCenter(jack.jack, jack.isInput);
     return origin + centre.toFloat();
 }
-
-// A macro port of a COLLAPSED macro is drawn as a dot on the macro's card; its own (hidden) module card is elsewhere.
-std::optional<juce::Point<float>> collapsedMacroPortAnchor(GraphEditor& editor, const PortRef& jack) {
-    auto& macros = editor.getMacroController();
-    const auto owner = macros.macroPortOwnerFor(jack.node);
-    if (owner.macro == nullptr || owner.port == nullptr || !owner.macro->collapsed)
-        return std::nullopt;
-    auto* macroCard = macros.getMacroCard(owner.macro->id);
-    if (macroCard == nullptr || !macroCard->isVisible())
-        return std::nullopt;
-    for (const auto& dot : macros.macroCardPortLayout(owner.macro->id))
-        if (dot.nodeUuid == owner.port->nodeUuid && (dot.visibleJack < 0 || dot.visibleJack == jack.jack) &&
-            dot.isInput == jack.isInput)
-            return macroCard->getBounds().getPosition().toFloat() + dot.jackPos.toFloat();
-    return std::nullopt;
-}
 } // namespace
 
 void PortPanelController::setPreview(const PortRef& from, const PortTarget* target) {
@@ -221,7 +236,7 @@ void PortPanelController::setPreview(const PortRef& from, const PortTarget* targ
     preview_.reset();
     auto* fromCard = cardFor(from.node);
     auto* toCard = target != nullptr && !target->isNew() && !target->connected ? cardFor(target->node) : nullptr;
-    const auto macroDot = collapsedMacroPortAnchor(editor_, from);
+    const auto macroDot = editor_.getMacroController().collapsedCardJackAnchor(from.node, from.jack, from.isInput);
     if ((fromCard != nullptr || macroDot.has_value()) && toCard != nullptr) {
         const auto here = macroDot.has_value() ? macroDot : canvasAnchor(*fromCard, from, -1);
         const auto there =

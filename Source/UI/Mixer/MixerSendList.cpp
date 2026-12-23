@@ -16,7 +16,9 @@
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Layout/UIAnimation.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <utility>
 
 namespace synth::ui {
 
@@ -30,6 +32,7 @@ ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
 } // namespace
 
 void MixerSendList::setUpChildren() {
+    setComponentID("mixerSendList");
     setInterceptsMouseClicks(true, true);
     addSendProxy_.setInterceptsMouseClicks(false, false);
     addSendProxy_.setTitle("Add send");
@@ -257,7 +260,7 @@ void MixerSendList::paintRow(juce::Graphics& g, int rowIndex, float lift) {
     paintReorderLift(g, row.toFloat(), lift, surface, accent);
 
     const float rowAlpha = rowGlideAlpha(rowIndex);
-    auto remove = row.removeFromRight(kRemoveWidth);
+    auto remove = row.removeFromRight(mixer_columns::kToggleColumnWidth);
     g.setColour(muted.withMultipliedAlpha(rowAlpha));
     g.drawText("x", remove, juce::Justification::centred, false);
 
@@ -332,7 +335,7 @@ void MixerSendList::placeRows() {
     for (int i = 0; i < (int)rows_.size(); ++i) {
         auto& row = rows_[(size_t)i];
         auto bounds = getLocalBounds().withY((int)std::lround(rowTop(i))).withHeight(kRowHeight);
-        bounds.removeFromRight(kRemoveWidth + kToggleWidth);
+        bounds.removeFromRight(mixer_columns::kToggleColumnWidth + kToggleWidth);
         if (row.muteButton != nullptr)
             row.muteButton->setBounds(bounds.removeFromRight(kMuteWidth).reduced(1));
         if (row.bypassButton != nullptr)
@@ -361,7 +364,8 @@ bool MixerSendList::isNameArea(juce::Point<int> position) const {
     // toggle and the target name, so a press never reaches this list on any of them -- only the
     // shape of the "everything past them is the name" test moves.
     const int fromRight = getWidth() - position.x;
-    return fromRight > kRemoveWidth + kToggleWidth + kMuteWidth + kBypassWidth + kKnobWidth + kPanKnobWidth;
+    return fromRight >
+           mixer_columns::kToggleColumnWidth + kToggleWidth + kMuteWidth + kBypassWidth + kKnobWidth + kPanKnobWidth;
 }
 
 void MixerSendList::updateHoverCursor(juce::Point<int> position) {
@@ -406,9 +410,9 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
     }
 
     const int fromRight = getWidth() - event.x;
-    if (fromRight <= kRemoveWidth)
+    if (fromRight <= mixer_columns::kToggleColumnWidth)
         removeRow(row);
-    else if (fromRight <= kRemoveWidth + kToggleWidth)
+    else if (fromRight <= mixer_columns::kToggleColumnWidth + kToggleWidth)
         togglePreFaderForRow(row);
     else if (isNameArea(event.getPosition())) {
         // A press on the name area could be a plain click (open the target menu, as before) or the
@@ -545,12 +549,13 @@ void MixerSendList::showAddMenu() {
     menu.addItem("New bus...", createBus != nullptr, false, [this] {
         if (createBus != nullptr)
             if (const auto bus = createBus(); bus != NodeID{})
-                addSendTo(bus);
+                addSendAndFocus(synth::SendTarget{bus, false});
     });
     menu.addSeparator();
     for (const auto target : targets)
-        menu.addItem(targetNameFor(target), true, false, [this, target] { addSendTo(target); });
-    appendKeyTargetItems(menu, [this](synth::SendTarget target) { addSendTo(target); });
+        menu.addItem(targetNameFor(target), true, false,
+                     [this, target] { addSendAndFocus(synth::SendTarget{target, false}); });
+    appendKeyTargetItems(menu, [this](synth::SendTarget target) { addSendAndFocus(target); });
 
     showMenuHook_(menu);
 }
@@ -574,10 +579,32 @@ void MixerSendList::mutateAndNotify(const std::function<bool()>& mutation) {
         onMutated();
 }
 
+int MixerSendList::rowOfSlot(int slot) const {
+    for (int row = 0; row < (int)entries_.size(); ++row)
+        if (entries_[(size_t)row].slot == slot)
+            return row;
+    return -1;
+}
+
 void MixerSendList::addSendTo(NodeID target) { addSendTo(synth::SendTarget{target, false}); }
 
+void MixerSendList::addSendAndFocus(const synth::SendTarget& target) {
+    juce::Component::SafePointer<MixerSendList> alive(this); // the add can rebuild the mixer and free this list
+    focusNewRow_ = true;
+    addSendTo(target);
+    if (alive != nullptr)
+        alive->focusNewRow_ = false;
+}
+
 void MixerSendList::addSendTo(const synth::SendTarget& target) {
-    mutateAndNotify([&] { return graph_ != nullptr && synth::addSend(*graph_, stripNodeId_, target) >= 0; });
+    int slot = -1;
+    // Told from inside the edit, not after it: the edit's own graph change can rebuild the mixer and free this list.
+    mutateAndNotify([&] {
+        slot = graph_ != nullptr ? synth::addSend(*graph_, stripNodeId_, target) : -1;
+        if (slot >= 0 && std::exchange(focusNewRow_, false) && onSendAdded)
+            onSendAdded(slot);
+        return slot >= 0;
+    });
 }
 
 void MixerSendList::removeRow(int rowIndex) {

@@ -63,7 +63,10 @@ void MainComponentAudioImport::stretchAudioClip(MainComponent& mc, synth::ClipId
         return;
     }
     const auto snap = mc.audioEngine.getTransport().getPositionSnapshot();
-    const double bpm = snap.bpm > 0.0 ? snap.bpm : kFallbackBpm;
+    const auto& tempo = mc.audioEngine.getTransport().getTempoMap();
+    const double bpm = tempo.hasTempoChanges() ? tempo.averageBpm(clip->startBeat, clip->startBeat + newLengthBeats)
+                       : snap.bpm > 0.0        ? snap.bpm
+                                               : kFallbackBpm;
     const auto window = windowFor(mc, *clip, newLengthBeats, 60.0 / bpm);
     const juce::File source =
         window ? mc.audioEngine.getAudioClipStreamer().resolveAssetRef(window->sourceRef) : juce::File();
@@ -142,14 +145,20 @@ void MainComponentAudioImport::writePeaksFor(MainComponent& mc, const juce::Stri
 void MainComponentAudioImport::backfillMissingPeaks(MainComponent& mc) {
     std::vector<AudioAndPeaks> missing;
     std::set<juce::String> seen;
-    for (const auto& track : mc.timelineDoc.getTracks())
-        for (const auto& clip : track.clips) {
-            if (clip.assetRef.isEmpty() || !seen.insert(clip.assetRef).second)
-                continue;
-            auto target = audioAndPeaksFor(mc, clip.assetRef);
-            if (target.audio != juce::File() && !target.peaks.existsAsFile())
-                missing.push_back(std::move(target));
-        }
+    const auto consider = [&](const juce::String& assetRef) {
+        if (assetRef.isEmpty() || !seen.insert(assetRef).second)
+            return;
+        auto target = audioAndPeaksFor(mc, assetRef);
+        if (target.audio != juce::File() && !target.peaks.existsAsFile())
+            missing.push_back(std::move(target));
+    };
+    for (const auto& track : mc.timelineDoc.getTracks()) {
+        for (const auto& clip : track.clips)
+            consider(clip.assetRef);
+        for (const auto& set : track.takeSets) // a take the composite leaves out still shows its waveform in its lane
+            for (const auto& take : set.takes)
+                consider(take.assetRef);
+    }
     if (missing.empty())
         return;
 

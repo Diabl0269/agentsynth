@@ -1,0 +1,112 @@
+{
+ "schemaVersion": 1,
+ "nodes": [
+  {
+   "id": 900002,
+   "type": "Oscillator",
+   "uuid": "2c51eebf-1116-4777-a459-a4410f5d695f",
+   "params": {
+    "bypassed": false,
+    "dualIO": false,
+    "waveform": "Saw",
+    "octave": 0,
+    "coarse": 0,
+    "fine": 0,
+    "level": 0.899999976158142,
+    "poly": true,
+    "unison": 1,
+    "detune": 30.000003814697266,
+    "pan": 0,
+    "pulseWidth": 50,
+    "glide": 0,
+    "muted": false,
+    "phase": 0,
+    "randomPhase": 100,
+    "blend": 0.75,
+    "width": 0.999998986721039,
+    "glideMode": "Always",
+    "glideCurve": "Linear",
+    "legato": false,
+    "rateMode": "Follow notes",
+    "fixedRate": 49.999977111816406
+   },
+   "position": {
+    "x": 0,
+    "y": 40
+   }
+  },
+  {
+   "id": 900006,
+   "type": "Filter",
+   "uuid": "f398f37c-1621-4bf6-9e92-c0a0a5d70a7e",
+   "params": {
+    "bypassed": false,
+    "dualIO": false,
+    "cutoff": 499.9999694824219,
+    "resonance": 0.25,
+    "drive": 1,
+    "filterType": "LPF24",
+    "poly": false,
+    "keyTrack": 30.000001907348633,
+    "morphX": 0.5,
+    "morphY": 0.5,
+    "shift": 0,
+    "depth": 1,
+    "outputLevel": 1,
+    "muted": false,
+    "mix": 1,
+    "pan": 0
+   },
+   "position": {
+    "x": 0,
+    "y": 480
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": 900002,
+   "srcPort": 0,
+   "dst": 900006,
+   "dstPort": 0,
+   "isMidi": false
+  }
+ ],
+ "modulations": [],
+ "timeline": {
+  "version": 1,
+  "nextTrackId": 3,
+  "nextClipId": 3,
+  "nextLaneId": 1,
+  "nextNoteId": 49,
+  "nextMarkerId": 1,
+  "tracks": [],
+  "markers": []
+ },
+ "macros": [],
+ "midiRemote": {
+  "version": 1,
+  "assignments": [],
+  "controllers": []
+ },
+ "mixerPanLaw": "compensated",
+ "mixerView": {
+  "zones": {
+   "master": "right"
+  },
+  "hidden": []
+ },
+ "transport": {
+  "bpm": 90,
+  "timeSigNum": 4,
+  "timeSigDen": 4,
+  "loopStartBeat": 0,
+  "loopEndBeat": 4,
+  "loopEnabled": false
+ },
+ "view": {
+  "zoom": 1.0,
+  "panX": 80,
+  "panY": 20
+ }
+}

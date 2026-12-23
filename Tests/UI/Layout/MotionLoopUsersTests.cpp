@@ -5,6 +5,7 @@
 // and goes in kNotALoop with a reason.
 #include "../SourceScan.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponent.h"
+#include "UI/Assistant/AIChatComponent/SpinnerDot.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <gtest/gtest.h>
@@ -75,9 +76,17 @@ TEST_F(ReducedMotionLoopRate, TheMidiLearnOutlineBreathesSlowerUnderReducedAndHo
     EXPECT_NEAR(midiLearnArmedOutlineAlpha(2000.0), 1.0f, 1e-4f);
 }
 
-TEST_F(ReducedMotionLoopRate, TheWaitingDotPulsesSlowerUnderReduced) {
+TEST_F(ReducedMotionLoopRate, TheWaitingDotHoldsStillUnderReduced) {
+    juce::Component host;
+    juce::VBlankAnimatorUpdater updater(&host);
+    synth::SpinnerDot dot;
     synth::ui::setAnimationMode(AnimationMode::full);
     EXPECT_DOUBLE_EQ(synth::AIChatComponent::waitingDotHalfCycleMs(), 600.0);
+    dot.startPulse(updater);
+    EXPECT_TRUE(dot.isPulsing());
+    dot.stopPulse(updater);
     synth::ui::setAnimationMode(AnimationMode::reduced);
-    EXPECT_NEAR(synth::AIChatComponent::waitingDotHalfCycleMs(), 2000.0, 1e-6);
+    dot.startPulse(updater);
+    EXPECT_FALSE(dot.isPulsing()) << "reduced motion stops all pulsing";
+    EXPECT_FLOAT_EQ(dot.alphaForTesting(), 1.0f) << "the dot stays lit";
 }

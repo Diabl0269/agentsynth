@@ -1,6 +1,6 @@
 # A modulation row in a jack's connections panel is one 30 px line: dot, name, amount bar, percent, curve, timeline, bin.
 #
-# What a user does: opens a project where an LFO drives a VCA's CV and a Filter's Cutoff, and clicks the LFO's output
+# What a user does: opens a project where an LFO drives a VCA's Level and a Filter's Cutoff, and clicks the LFO's output
 # dot. The panel lists each target on ONE line (it used to take two) and Tab walks a row left to right.
 motion: true
 record: true
@@ -8,11 +8,11 @@ save_project: "LFO to VCA CV and Filter Cutoff"
 steps:
   - openProject: {path: "${FIXTURES}/port-panel-mod-rows.agsproj"}
   - wait: {}
-  - glide: {name: one-line-rows-open, frames: 12, do: {click: {id: "card:LFO 1", x: 268, y: 57}}}
+  - glide: {name: one-line-rows-open, frames: 12, do: {click: {id: "card:LFO 1 > jack:out:CV"}}}
   - wait: {settleMs: 200}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - expect: {id: "portConnectionsPanel > Filter · Cutoff amount", showing: true}
-  - expect: {id: "portConnectionsPanel > Show VCA · CV in timeline", showing: true}
+  - expect: {id: "portConnectionsPanel > Show VCA · Level in timeline", showing: true}
   - mark: {check: 1, name: one-line-rows}
   - screenshot: {id: portConnectionsPanel, name: one-line-rows-panel}
   - glide: {name: one-line-rows-closes, frames: 10, do: {key: {keys: escape}}}

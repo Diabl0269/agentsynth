@@ -12,6 +12,7 @@
 class AudioEngine;
 class GraphEditor;
 namespace synth::ui {
+class ExitEnterListArrivals;
 class ExitEnterListMotion;
 class ModMatrixLists;
 struct ExitEnterListRow;
@@ -136,6 +137,7 @@ private:
     std::unique_ptr<synth::ui::ExitEnterListMotion> rowMotion_;
     std::unique_ptr<synth::ui::ModMatrixRowSnapshot> clearedRows_; // the rows a clearRows() took away, to shrink from
     bool rowMotionForced_ = false;
+    std::unique_ptr<synth::ui::ExitEnterListArrivals> rowArrivals_; // added rows: each moves with its space
     bool canAnimateRows() const;
     std::vector<synth::ui::ExitEnterListRow> rowMotionRows() const;
     std::unique_ptr<synth::ui::ModMatrixRowSnapshot> snapshotRows() const;

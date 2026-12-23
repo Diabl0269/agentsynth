@@ -1,0 +1,35 @@
+# A Bi controller (the Grid card's Pan, saved bipolar at -30 %) in all four themes: the centre tick in the text colour,
+# the arc from 12 o'clock and the jack's plus-minus sign read on each.
+record: true
+save_project: fro1856 macros bipolar themes
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Macros Grid > M2", title: "Pan, bipolar", bipolarMark: 1.0, text: "-30 %"}
+  - click: {id: "card:Macros XY > XY pad > polarityChip1"}   # one pad chip Bi, one Uni
+  - expect: {id: "card:Macros XY > XY pad > polarityChip1", text: "Bi", within_ms: 3000}
+  - hover: {id: window, x: 1000, y: 40}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Macros Grid", name: theme-obsidian}
+  - mark: {check: 1, name: theme-obsidian}
+  - screenshot: {id: "card:Macros XY", name: xy-obsidian}
+  - mark: {check: 1, name: xy-obsidian}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Macros Grid", name: theme-neon}
+  - mark: {check: 2, name: theme-neon}
+  - screenshot: {id: "card:Macros XY", name: xy-neon}
+  - mark: {check: 2, name: xy-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Macros Grid", name: theme-warm}
+  - mark: {check: 3, name: theme-warm}
+  - screenshot: {id: "card:Macros XY", name: xy-warm}
+  - mark: {check: 3, name: xy-warm}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 400}
+  - screenshot: {id: "card:Macros Grid", name: theme-daylight}
+  - mark: {check: 4, name: theme-daylight}
+  - screenshot: {id: "card:Macros XY", name: xy-daylight}
+  - mark: {check: 4, name: xy-daylight}

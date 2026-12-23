@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <juce_core/juce_core.h>
+#include <vector>
 
 // The timeline's ids, enums and small value types, for code that names them without needing the
 // document model. TimelineDoc.h includes this.
@@ -47,19 +49,21 @@ using MarkerId = detail::TimelineId<detail::MarkerIdTag>;
 using SectionId = detail::TimelineId<detail::SectionIdTag>;
 using PlacementId = detail::TimelineId<detail::PlacementIdTag>;
 
-// Serialised as an int, so these numbers are format. Values 3..15 are reserved for future
+// Serialised as an int, so these numbers are format. Values 4..15 are reserved for future
 // kinds; a file carrying one is rejected by fromVar rather than coerced into a kind this
 // build understands.
 enum class TrackKind : int {
     Midi = 0,
     Audio = 1,      // Track Audio clip: docs/modules/modules.md#track-audio-module-timeline-audio-source-hidden
     Automation = 2, // holds lanes no single track owns; always last ("Unassigned automation")
+    Folder = 3,     // a row that groups the tracks right below it (Track::folder); plays nothing, owns no clips
 };
 
 static_assert(static_cast<int>(TrackKind::Midi) == 0, "TrackKind is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(TrackKind::Audio) == 1, "TrackKind is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(TrackKind::Automation) == 2,
               "TrackKind is serialised as an int - renumbering breaks files");
+static_assert(static_cast<int>(TrackKind::Folder) == 3, "TrackKind is serialised as an int - renumbering breaks files");
 
 // Interpolation from a breakpoint to the next one. Serialised as an int (same contract as
 // TrackKind: the numbers are format).
@@ -67,13 +71,19 @@ enum class BreakpointCurve : int {
     Hold = 0,
     Linear = 1,
     Bezier = 2, // reserved — reads/writes the `tension` field, no evaluator yet
+    Jump = 3,   // the mirror of Hold: the segment plays its RIGHT point's value from its very start
 };
+
+// The highest curve number a file or an op may hold; loading checks the range [Hold, kLastBreakpointCurve].
+inline constexpr int kLastBreakpointCurve = static_cast<int>(BreakpointCurve::Jump);
 
 static_assert(static_cast<int>(BreakpointCurve::Hold) == 0,
               "BreakpointCurve is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(BreakpointCurve::Linear) == 1,
               "BreakpointCurve is serialised as an int - renumbering breaks files");
 static_assert(static_cast<int>(BreakpointCurve::Bezier) == 2,
+              "BreakpointCurve is serialised as an int - renumbering breaks files");
+static_assert(static_cast<int>(BreakpointCurve::Jump) == 3,
               "BreakpointCurve is serialised as an int - renumbering breaks files");
 
 // Per-lane automation record mode. Serialised as an int (same contract as TrackKind and
@@ -137,5 +147,79 @@ struct AudioInputChoice {
 // Whether an Audio track plays its own input live: Auto while it is armed and the transport is stopped or recording,
 // On always, Off never (synth::monitorHearsInput in Timeline/TrackMonitoring.h is the rule).
 enum class MonitorMode { Auto, On, Off };
+
+// What a frozen track remembers (docs/timeline/freeze.md). A frozen track plays a rendered copy of what its channel
+// strip received (the instrument and inserts, before the fader) into that strip, and its chain is switched off while
+// it does. The copy is a file in the project; this struct is the whole timeline-side state, so a track with no freeze
+// saves and loads exactly as it did before freezing existed.
+struct TrackFreeze {
+    juce::String assetRef;    // the rendered file, bundle-relative like a clip's; empty = not frozen
+    juce::String stripUuid;   // the channel strip the file plays into (its node uuid)
+    double startBeat = 0.0;   // where the file's first frame sits on the timeline
+    double lengthBeats = 0.0; // the file's length in beats, release tail included
+    double bpm = 0.0;         // the tempo it was rendered at: the file follows the song's tempo from there
+
+    bool active() const noexcept { return assetRef.isNotEmpty(); }
+};
+
+/** The snapshot's id for a frozen track's player; negative so it never meets a doc clip id (which start at 1). */
+inline std::int64_t frozenPlayerClipId(std::int64_t trackId) noexcept { return -trackId; }
+// Recorded takes and the comp built from them (the rules are in Timeline/TakeComp.h; Track::takeSets holds them).
+/** One recorded pass: a window onto an audio file that starts at `startBeat` and covers `lengthBeats`. */
+struct Take {
+    juce::String assetRef;           // bundle-relative, the same rule as Clip::assetRef
+    double sourceStartSeconds = 0.0; // where in the file `startBeat` is
+    double startBeat = 0.0;
+    double lengthBeats = 0.0;
+    juce::String name; // empty reads "Take N"
+    double endBeat() const noexcept { return startBeat + lengthBeats; }
+    bool operator==(const Take&) const = default;
+};
+
+/** Beats [startBeat, endBeat) play from take `take` (an index into TakeSet::takes). */
+struct CompSegment {
+    double startBeat = 0.0;
+    double endBeat = 0.0;
+    int take = 0;
+    bool operator==(const CompSegment&) const = default;
+};
+
+/** The takes of one recording and the comp built from them. `comp` is sorted, disjoint, and every segment lies inside
+ *  its take's span. Ids are per track. */
+struct TakeSet {
+    static constexpr int kMaxTakes = 64;
+    int id = 0;
+    std::vector<Take> takes;
+    std::vector<CompSegment> comp;
+    double startBeat() const noexcept {
+        double v = takes.empty() ? 0.0 : takes.front().startBeat;
+        for (const auto& t : takes)
+            v = std::min(v, t.startBeat);
+        return v;
+    }
+    double endBeat() const noexcept {
+        double v = takes.empty() ? 0.0 : takes.front().endBeat();
+        for (const auto& t : takes)
+            v = std::max(v, t.endBeat());
+        return v;
+    }
+    bool operator==(const TakeSet&) const = default;
+};
+
+// One drawn point of a clip's controller curve. Beats are clip-relative; `curve` and `tension` describe the segment to
+// the next point, exactly as an automation breakpoint's do.
+struct CcPoint {
+    double beat = 0.0;
+    double value = 0.0; // 0..127
+    float tension = 0.0f;
+    int curve = 1; // a BreakpointCurve value; 1 = Linear
+    bool operator==(const CcPoint&) const = default;
+};
+
+struct CcLane {
+    int controller = 1;          // the mod wheel
+    std::vector<CcPoint> points; // sorted by beat, beats unique, never empty
+    bool operator==(const CcLane&) const = default;
+};
 
 } // namespace synth

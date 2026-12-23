@@ -5,7 +5,7 @@
 #   1. Cmd+Shift+L (Focus Library): the library column itself holds focus, with the accent ring around the whole column.
 #   2. Down: focus moves to the Modules / Sounds switch (its own ring).
 #   3. Left: the view changes to Modules (the switch keeps focus); Right: back to Sounds.
-#   4. Down: the Sounds search field. Down again: the list. Up, Up: back to the switch.
+#   4. Down: the Sounds search field. Down again: the Filters button. Down once more: the list. Up, Up: back to the switch.
 #   5. Up: the column's root again; Escape from the switch also returns to it.
 settings:
   librarySidebarView: sounds
@@ -37,6 +37,9 @@ steps:
   - wait: {}
   - expect: {id: Search sounds, hasFocus: true}
   - mark: {check: 4, name: down-from-switch-reaches-search}
+  - key: {keys: down}   # the Filters button is the header's next stop
+  - wait: {}
+  - expect: {id: Search sounds, hasFocus: false}
   - key: {keys: down}
   - wait: {}
   - expect: {id: soundBrowser, hasFocus: true}

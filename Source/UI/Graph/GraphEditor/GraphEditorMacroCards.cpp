@@ -12,6 +12,7 @@
 // children. Its one production caller is GraphEditor::changeMacroPortColour in GraphEditorMacroApi.cpp.
 
 #include "GraphEditor.h"
+#include "UI/Graph/CardStack.h"
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/MacroGroupController/MacroColourGlide.h"
 
@@ -92,15 +93,23 @@ void GraphEditor::syncMacroCards() {
         if (isNew) {
             card = cards.add(new MacroCardComponent(*this, macro.id));
             content.addAndMakeVisible(card);
+            synth::ui::raiseOnPress(*card);
         }
         card->setName("macroCard:" +
                       macro.name); // test mode tells several cards apart (docs/development/test-mode.md#ids)
         // The card's height is derived from its port rows (one 16px row each on the busier side; a
         // two-jack Stereo port takes two), never persisted: macro.bounds keeps whatever height it was saved with.
-        int inputs = 0, outputs = 0;
-        for (const auto& p : macroController_.macroCardPortLayout(macro.id))
-            (p.isInput ? inputs : outputs) = juce::jmax(p.isInput ? inputs : outputs, p.row + 1);
-        card->setBounds(macro.bounds.withHeight(detail::macroCardHeightFor(juce::jmax(inputs, outputs))));
+        // A folded macro with a face is sized by its face instead: the width step, and the body below its jacks.
+        card->syncFace();
+        if (card->isShowingFace()) {
+            const auto size = card->getFaceSize();
+            card->setBounds(macro.bounds.withSize(size.x, size.y));
+        } else {
+            int inputs = 0, outputs = 0;
+            for (const auto& p : macroController_.macroCardPortLayout(macro.id))
+                (p.isInput ? inputs : outputs) = juce::jmax(p.isInput ? inputs : outputs, p.row + 1);
+            card->setBounds(macro.bounds.withHeight(detail::macroCardHeightFor(juce::jmax(inputs, outputs))));
+        }
         // A nested macro inside a collapsed ancestor shows no card: the ancestor's card stands in for
         // it. Its own collapsed flag is kept, so it comes back as a card when the ancestor expands.
         const bool wasShown = !isNew && card->isVisible();

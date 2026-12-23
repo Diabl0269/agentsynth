@@ -74,6 +74,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/PickTargetOverlay/PickTargetOverlay.cpp
     Source/UI/Timeline/TimelineRulerComponent.h
     Source/UI/Timeline/TimelineRulerComponent.cpp
+    Source/UI/Timeline/TimelineZoomDepth.cpp
+    Source/UI/Timeline/TimelineViewFit.cpp
     Source/UI/Timeline/TimelinePlayheadOverlay.h
     Source/UI/Timeline/TimelinePlayheadOverlay.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h
@@ -103,6 +105,10 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineTransportBar.h
     Source/UI/Timeline/TimelineTransportBar.cpp
     Source/UI/Timeline/TimelineTransportBarMidiLearn.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeButton.cpp
+    Source/UI/Timeline/MetronomeOptionsPanel.h
+    Source/UI/Timeline/MetronomeOptionsPanel.cpp
     Source/UI/Timeline/TimelineRowLayout.h
     Source/UI/Timeline/TimelineRowLayout.cpp
     Source/UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h
@@ -191,6 +197,8 @@ set(APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneInternal.h
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneKitRows.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLanePainting.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h
+    Source/UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.cpp
     Source/UI/Timeline/TimelineClipLaneArea/TimelineClipLaneWaveform.cpp
     Source/UI/Timeline/TimelineClipLaneArea/WaveformDraw.h
     Source/UI/Timeline/TimelineClipLaneArea/WaveformSampleCache.h
@@ -204,6 +212,7 @@ set(APPUI_SOURCES
     Source/UI/Timeline/ClipAccessibilityText.h
     Source/UI/Timeline/ClipKeyboardNav.h
     Source/UI/Timeline/ClipKeyboardNav.cpp
+    Source/UI/Timeline/ClipSplitAtPlayhead.cpp
     Source/UI/Timeline/ClipSelectionModel.h
     Source/UI/Timeline/RangeSelectionModel.h
     Source/UI/Mixer/MixerColumnHeader.h
@@ -218,6 +227,8 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
     Source/UI/Mixer/MixerFaderSlider.cpp
@@ -272,6 +283,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/AppShortcutRelay.cpp
     Source/UI/Layout/PopupHost.h
     Source/UI/Layout/PopupHost.cpp
+    Source/UI/Layout/PressBeneath.h
+    Source/UI/Layout/PressBeneath.cpp
     Source/UI/Layout/SplitButton.h
     Source/UI/Layout/SplitButton.cpp
     Source/UI/Layout/SidePane/SidePane.h
@@ -343,6 +356,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/FocusVisible.h
+    Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
     Source/UI/Layout/KeyRing.cpp
     Source/UI/Layout/TooltipHelpHandler.h
@@ -356,27 +371,6 @@ set(APPUI_SOURCES
     Source/UI/Layout/DetachablePanelHost/DetachablePanelHost.cpp
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.h
     Source/UI/Layout/DetachablePanelHost/DetachedPanelWindow.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.h
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollComponent.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollScaleAssist.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollPainting.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollEditTools.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAccessibility.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollAudition.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollClipboardAndKeys.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollMouse.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollVelocity.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLane.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLaneGestures.cpp
-    Source/UI/PianoRoll/VelocityLane/PianoRollVelocityLanePainting.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneMath.cpp
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.h
-    Source/UI/PianoRoll/VelocityLane/VelocityLaneSlide.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollZoom.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollTestState.cpp
-    Source/UI/PianoRoll/PianoRollComponent/PianoRollCopyDrag.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibrarySearch.cpp
@@ -388,7 +382,6 @@ set(APPUI_SOURCES
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryHelpPopover.cpp
     Source/UI/Library/ModuleLibraryComponent/ModuleLibraryAccessibility.cpp
     Source/UI/Library/ModuleLibraryAccessibilityText.h
-    Source/UI/PianoRoll/NoteSelectionModel.h
     Source/UI/Timeline/TimelineBeatsPerBar.h
     Source/UI/Timeline/AutomationLaneEditor.h
     Source/UI/Timeline/AutomationLaneEditor.cpp
@@ -420,6 +413,7 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentEditPlanCard.cpp Source/UI/Assistant/AIChatComponent/AIChatComponentPresetSave.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSong.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentSongReapply.cpp
     Source/UI/Assistant/AIChatComponent/SongCardBase.h
     Source/UI/Assistant/AIChatComponent/SongCardBase.cpp
     Source/UI/Assistant/AIChatComponent/SongPlanCard.h
@@ -431,17 +425,14 @@ set(APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/StepIcons.h
     Source/UI/Assistant/AIChatComponent/StepIcons.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentSending.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentPlanRetry.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentProvider.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentHistory.cpp
-    Source/UI/Assistant/AIChatComponent/AIChatComponentExport.cpp
     Source/UI/Assistant/AIChatComponent/ChatMessageViewport.h
     Source/UI/Assistant/ChatMessageAccessibilityText.h
-    Source/UI/Assistant/AccountRow.cpp
-    Source/UI/Assistant/AccountRow.h
+    Source/UI/Assistant/AccountSignIn.cpp
+    Source/UI/Assistant/AccountSignIn.h
     Source/UI/Assistant/EntitlementWatcher.cpp
     Source/UI/Assistant/EntitlementWatcher.h
-    Source/UI/Assistant/PlanBadge.cpp
-    Source/UI/Assistant/PlanBadge.h
     Source/UI/Assistant/SignInDialog.cpp
     Source/UI/Assistant/SignInDialog.h
     Source/UI/Chrome/ConfirmDontAskDialog.cpp
@@ -585,6 +576,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/PortPanel/PortConnectorFilterPitch.cpp
     Source/UI/Graph/PortPanel/PortConnectionList.h
     Source/UI/Graph/PortPanel/PortConnectionList.cpp
+    Source/UI/Graph/PortPanel/PortAllCablesRow.h
+    Source/UI/Graph/PortPanel/PortAllCablesRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionRow.h
     Source/UI/Graph/PortPanel/PortConnectionRow.cpp
     Source/UI/Graph/PortPanel/PortConnectionsPanel.h
@@ -686,6 +679,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelHandshake.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponent.cpp
     Source/UI/Macros/MacroCardComponent/MacroCardComponentPorts.cpp
+    Source/UI/Macros/MacroCardComponent/MacroCardPortGlide.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogLifecycle.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogRowOrdering.cpp
     Source/UI/Macros/MacroPortConfigDialog/MacroPortConfigDialogTestSeams.cpp
@@ -702,13 +696,11 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/EQBandKinds.h
     Source/UI/ModuleViews/EQBandKinds.cpp
     Source/UI/ModuleViews/EQBandStrip.h
+    Source/UI/ModuleViews/EQBandChip.h
+    Source/UI/ModuleViews/EQBandChip.cpp
     Source/UI/ModuleViews/EQBandStrip.cpp
     Source/UI/ModuleViews/EQBandTypeMenu.h
     Source/UI/ModuleViews/EQBandTypeMenu.cpp
-    Source/UI/ModuleViews/EQBandTypePill.h
-    Source/UI/ModuleViews/EQBandTypePill.cpp
-    Source/UI/ModuleViews/EQSoloButton.h
-    Source/UI/ModuleViews/EQSoloButton.cpp
     Source/UI/ModuleViews/ModuleViewAccessibility.h
     Source/UI/ModuleViews/EQWindow.h
     Source/UI/ModuleViews/SampleWaveformComponent.h
@@ -747,15 +739,6 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/CurveEditor/CurveEditorGridLines.cpp
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.h
     Source/UI/ModuleViews/CurveEditor/CurveWaveConversion.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMap.h
-    Source/UI/ModuleViews/MorphMap/MorphMapInternal.h
-    Source/UI/ModuleViews/MorphMap/MorphMapPalette.h
-    Source/UI/ModuleViews/MorphMap/MorphMap.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapKeyboard.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapArrowGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.h
-    Source/UI/ModuleViews/MorphMap/MorphMapGlide.cpp
-    Source/UI/ModuleViews/MorphMap/MorphMapPaint.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeListAdapter.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.h
     Source/UI/ModuleViews/ShapeEditor/ShapeMapController.cpp
@@ -780,6 +763,7 @@ set(APPUI_SOURCES
     Source/UI/ModuleViews/TriggerMeterComponent.h
     Source/UI/ModuleViews/ThresholdControlComponent.h
     Source/UI/ModuleViews/GainReductionMeterComponent.h
+    Source/UI/ModuleViews/BandMeterComponent.h
     Source/UI/Graph/ModMatrixComponent.cpp
     Source/UI/Graph/ModMatrixComponent.h
     Source/UI/Graph/ModMatrixEndpoints.cpp
@@ -798,10 +782,6 @@ set(APPUI_SOURCES
     Source/UI/Settings/SettingsTabs.h
     Source/UI/Settings/SettingsWindow.cpp
     Source/UI/Settings/SettingsWindow.h
-    Source/UI/Chrome/UsageStatsPromptComponent.cpp
-    Source/UI/Chrome/UsageStatsPromptComponent.h
-    Source/UI/Chrome/WelcomeScreenComponent.cpp
-    Source/UI/Chrome/WelcomeScreenComponent.h
     Source/UI/Chrome/ShortcutHint/ShortcutHintLayout.h
     Source/UI/Chrome/ShortcutHint/ShortcutHintLayout.cpp
     Source/UI/Chrome/ShortcutHint/ShortcutHintText.h
@@ -809,16 +789,13 @@ set(APPUI_SOURCES
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.h
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlay.cpp
     Source/UI/Chrome/ShortcutHint/ShortcutHintOverlayEntries.cpp
-    # Plugin hosting UI (TL7-5) — native editor windows for hosted VST3/AU plugins. In AppUI (a
-    # window), not Core, mirroring HostedPluginModule/HostedPluginBackend's Core placement above.
+    # Plugin hosting UI (TL7-5): native editor windows for hosted VST3/AU plugins. Windows, so AppUI, not Core.
     Source/Plugin/Hosting/HostedPluginEditorFrame.cpp
     Source/Plugin/Hosting/HostedPluginEditorFrame.h
     Source/Plugin/Hosting/HostedPluginEditorWindow.cpp
     Source/Plugin/Hosting/HostedPluginEditorWindow.h
     Source/Plugin/Hosting/HostedPluginWindowManager.h
-    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside, like
-    # Source/Update/UpdateManager.h below); its mac-only .mm is added to the AppUI target right after
-    # add_library(AppUI ...), mirroring root CMakeLists.txt's SparkleUpdateManager.mm registration.
+    # The Esc/Cmd+W key monitor header is always listed (inert off mac, `#if JUCE_MAC` inside); its mac-only .mm is added right after add_library(AppUI ...).
     Source/Plugin/Hosting/HostedPluginWindowMacKeyMonitor.h
     # Plugin card layout (FRO126) — the per-plugin-type store reads the settings folder, so it is
     # app layer, not Core; the resolver that consults it sits beside it.
@@ -881,6 +858,7 @@ set(APPUI_SOURCES
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabLifecycle.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabGraphBehaviour.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabTimelineBehaviour.cpp
+    Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabToolHint.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabAutosave.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabPatchSaveLocation.cpp
     Source/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabMixerDefaults.cpp
@@ -901,6 +879,9 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyFooter.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
+    Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
+    Source/UI/Graph/CardBody/CardBodyLaneView.h
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -928,6 +909,11 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/ModChipFade.h
     Source/UI/Graph/ModuleComponent/ModRingFades.cpp
     Source/UI/Graph/ModuleComponent/ModRingFades.h
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.cpp
+    Source/UI/Graph/ModuleComponent/ShapedOutputRing.h
+    Source/UI/Graph/ModuleComponent/ModuleComponentShapedRing.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.cpp
+    Source/UI/Graph/GraphEditor/GraphEditorShapedOutputs.h
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.cpp
     Source/UI/Graph/CardBody/ModuleCardLayoutBinding.h
     Source/UI/Graph/CardLayoutEditor/CardLayoutEditorSource.h
@@ -981,6 +967,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLaneMove.h
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/OnCardLayoutMath.h
     Source/UI/Graph/ModuleComponent/ModuleComponentLayoutEditor.cpp
@@ -991,10 +979,15 @@ set(APPUI_SOURCES
 include(cmake/ShortcutSources.cmake) # appends the shortcut manager and its users' units to APPUI_SOURCES
 include(cmake/DrumMachineSources.cmake) # appends the drum machine editor to APPUI_SOURCES
 include(cmake/TimelinePanelSources.cmake) # appends the timeline panel to APPUI_SOURCES
+include(cmake/PianoRollSources.cmake) # appends the piano roll to APPUI_SOURCES
+include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES
+include(cmake/MorphMapSources.cmake) # appends the morph map parts to APPUI_SOURCES
 include(cmake/SharedPaintersSources.cmake) # appends the shared painters (action glyphs, centred labels) to APPUI_SOURCES
 include(cmake/CardJackSources.cmake) # appends a card's jack layout and the Dual I/O jack glide to APPUI_SOURCES
+include(cmake/WelcomeScreenSources.cmake) # appends the Welcome screen, its Help build strip and the usage statistics card to APPUI_SOURCES
+include(cmake/AiChatTitleBarSources.cmake) # appends the AI panel's title bar and its wiring to APPUI_SOURCES

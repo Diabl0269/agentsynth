@@ -1,0 +1,37 @@
+# The Mixer strip's pan value, level and peak fields in the "obsidian" theme: each number sits inside its own box.
+#
+# What a user does: opens a project with three audio tracks and shows the Mixer tab, pans Audio 1 hard left, then clicks
+# Audio 2's strip: the selection moves, and every strip's numbers sit inside their fields.
+record: true
+save_project: age322 readouts obsidian
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {}
+  - expect: {id: mixerPanel, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - click: {id: "Audio 1", x: 70, y: 100}
+  - wait: {settleMs: 300}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - key: {keys: alt+shift+left}
+  - expect: {id: "Audio 1 pan field", text: "L 100", within_ms: 1000}
+  - wait: {settleMs: 400}
+  - click: {id: "Audio 2", x: 70, y: 100}
+  - mark: {check: 3, name: readouts-obsidian}
+  - screenshot: {name: mixer-obsidian}

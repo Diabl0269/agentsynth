@@ -1,0 +1,29 @@
+#pragma once
+
+#include <vector>
+
+namespace synth::chipflow {
+
+// Where the chips above the request field go: they wrap like words, each as wide as its own words (never wider than a
+// row), over at most kMaxRows rows. When they do not fit, the longest give way down to `minWidth`; when even that is
+// not enough, the last ones are left out and counted by one "+n" at the end of the last row.
+
+constexpr int kMaxRows = 2;
+
+/** One chip's place; not shown when it is counted in "+n" instead. */
+struct Slot {
+    bool shown = false;
+    int row = 0, x = 0, width = 0;
+};
+
+struct Plan {
+    std::vector<Slot> slots; // one per chip, in order
+    int rows = 0;            // rows used, 0 with no chip
+    int hidden = 0;          // chips counted in "+n"
+    int moreRow = 0, moreX = 0;
+};
+
+/** Lays out chips of the given own widths in rows `rowWidth` wide, `gap` apart. */
+Plan plan(const std::vector<int>& preferred, int rowWidth, int gap, int minWidth, int moreWidth);
+
+} // namespace synth::chipflow

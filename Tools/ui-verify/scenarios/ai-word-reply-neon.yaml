@@ -1,0 +1,57 @@
+# Reply to highlighted words, several in one message (Neon). The user drags over words in Synthy's answer
+# and in their own message; a reply box opens beside the words; Add to message turns each reply into a chip above the
+# request field and keeps the words marked; hovering a chip lights its words; Send sends ONE message that shows each
+# quote over its reply. Check 1: box beside the words, chip added. Check 2: three chips wrapping, hover lights.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the box, the chips, the marked words and the sent bubble"}
+save_project: fro2690 word reply neon
+settings:
+  themeId: neon
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "hello there"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - drag: {from: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", to: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", fromX: 38, fromY: 6, toX: 140, toY: 6}
+  - wait: {settleMs: 600}
+  - expect: {id: aiWordReplies, boxQuote: "make a song with"}
+  - mark: {check: 1, name: box-open}
+  - type: {text: "make it wobble"}
+  - glide: {name: chip-added, do: {click: {id: aiWordReplyAdd}}}
+  - expect: {id: aiWordReplies, contains: {chipTexts: "make it wobble"}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: chip-added}
+  - drag: {from: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", to: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", fromX: 133, fromY: 6, toX: 181, toY: 6}
+  - wait: {settleMs: 600}
+  - expect: {id: aiWordReplies, boxQuote: "strings"}
+  - type: {text: "fewer of these"}
+  - click: {id: aiWordReplyAdd}
+  - drag: {from: "You: hello there > chatMessageText", to: "You: hello there > chatMessageText", fromX: 1, fromY: 6, toX: 29, toY: 6}
+  - wait: {settleMs: 600}
+  - expect: {id: aiWordReplies, boxQuote: "hello"}
+  - type: {text: "I meant hi"}
+  - click: {id: aiWordReplyAdd}
+  - wait: {settleMs: 700}
+  - expect: {id: aiWordReplies, contains: {chipTexts: "make it wobble | fewer of these | I meant hi"}}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 2, name: three-chips}
+  - hover: {id: aiWordReplyChip}
+  - wait: {settleMs: 500}
+  - expect: {id: aiWordReplies, contains: {litQuote: "make a song"}}
+  - mark: {check: 2, name: chip-hover-lights}
+  - hover: {id: window, x: 700, y: 400}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "false"}}

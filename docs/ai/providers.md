@@ -44,9 +44,9 @@ whatever host string the previous provider had left behind. An empty or unset `"
 back to `synth::branding::kApiBaseUrl` (`Source/Branding.h`); see that constant's own comment for
 the current state of the deployed service.
 
-In Settings > AI the address box is hidden for Remote, so a new user never has to type a URL; the
+In Settings > AI the address box is hidden for Remote and the row reads "Official" instead, so a new user never has to type a URL (typing the official address stores nothing, the same as Official); the
 "Custom server address..." button reveals it (the address box and its label fade in where they stand) for a self-hosted or local server. "Use hosted server"
-(shown whenever Ollama is selected or a custom Remote address is saved) switches the provider back to
+(shown whenever Ollama is selected, a custom Remote address is saved, or the custom address box is open, even before anything is saved) switches the provider back to
 Remote and clears `"remoteHost"`. Existing installs that never saved `"aiProvider"` stay on Ollama
 on purpose: moving them silently would start sending prompts off their machine.
 
@@ -55,8 +55,8 @@ Installing a provider after construction has an ordering contract of its own —
 
 ## Hosted mode disclosure
 
-A visible line, not just a tooltip, appears next to the model picker in `AIChatComponent` whenever
-the active provider is hosted: `"Hosted mode sends your prompt and current patch to Agent Synth's
+A visible line, not just a tooltip, appears in the new-chat greeting (`ChatEmptyState`, id `chatPrivacyLine`) whenever
+the active provider is hosted, and the model picker is hidden then: `"Hosted mode sends your prompt and current patch to Agent Synth's
 servers."` **Why visible:** the disclosure must not be discoverable only by reading a policy page.
 
 `AIProvider::isHosted()` (default `false`, overridden `true` in `RemoteProvider`) drives this via

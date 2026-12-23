@@ -7,7 +7,8 @@
 namespace synth {
 
 TransportService::TransportService()
-    : commandRing(std::make_unique<SpscRing<Command>>(kFifoCapacity)) {
+    : commandRing(std::make_unique<SpscRing<Command>>(kFifoCapacity))
+    , changeRing(std::make_unique<SpscRing<TempoChangeList>>(kChangeFifoCapacity)) {
     publishSnapshot();
 }
 
@@ -55,6 +56,7 @@ bool TransportService::setBpm(double newBpm) {
     if (!postCommand(c))
         return false;
     documentState_.bpm = c.a;
+    rebuildDocumentMap();
     return true;
 }
 
@@ -75,9 +77,60 @@ bool TransportService::setTimeSignature(int numerator, int denominator) {
         documentState_.timeSigNumerator != numerator || documentState_.timeSigDenominator != denominator;
     documentState_.timeSigNumerator = numerator;
     documentState_.timeSigDenominator = denominator;
+    rebuildDocumentMap();
     if (changed && onTimeSignatureChanged)
         onTimeSignatureChanged();
     return true;
+}
+
+bool TransportService::setTempoChanges(const TempoChangeList& changes) {
+    if (!isValidTempoChangeList(changes))
+        return false;
+    if (changes == documentState_.changes)
+        return true;
+    if (!changeRing->push(changes))
+        return false;
+    documentState_.changes = changes;
+    rebuildDocumentMap();
+    return true;
+}
+
+bool TransportService::setBpmAt(double beat, double newBpm) {
+    const int bar = documentMap_.segmentAtBeat(beat).startBar;
+    auto changes = documentState_.changes;
+    // The segment may only change the meter: the tempo it plays then comes from an earlier change.
+    for (int i = changes.count - 1; i >= 0; --i) {
+        auto& change = changes.items[(std::size_t)i];
+        if (change.bar <= bar && change.bpm > 0.0) {
+            change.bpm = std::clamp(newBpm, kMinBpm, kMaxBpm);
+            return setTempoChanges(changes);
+        }
+    }
+    return setBpm(newBpm);
+}
+
+bool TransportService::setTimeSignatureAt(double beat, int numerator, int denominator) {
+    const int bar = documentMap_.segmentAtBeat(beat).startBar;
+    auto changes = documentState_.changes;
+    for (int i = changes.count - 1; i >= 0; --i) {
+        auto& change = changes.items[(std::size_t)i];
+        if (change.bar <= bar && change.numerator > 0) {
+            change.numerator = numerator;
+            change.denominator = denominator;
+            return setTempoChanges(changes);
+        }
+    }
+    return setTimeSignature(numerator, denominator);
+}
+
+void TransportService::rebuildDocumentMap() noexcept {
+    documentMap_.rebuild(documentState_.bpm, documentState_.timeSigNumerator, documentState_.timeSigDenominator,
+                         documentState_.changes);
+    ++tempoMapRevision_;
+}
+
+void TransportService::rebuildAudioMap() noexcept {
+    tempoMap.setData(bpm_, timeSigNumerator, timeSigDenominator, changes_);
 }
 
 // The song key is message-thread state only: it posts no command, so it can never be dropped by a full FIFO.
@@ -116,7 +169,8 @@ bool TransportService::applyDocumentState(const TransportDoc& doc) {
     const bool sigOk = setTimeSignature(doc.timeSigNumerator, doc.timeSigDenominator);
     const bool bpmOk = setBpm(doc.bpm);
     const bool loopOk = setLoop(doc.loopStartBeat, doc.loopEndBeat, doc.loopEnabled);
-    return sigOk && bpmOk && loopOk;
+    const bool changesOk = setTempoChanges(doc.changes);
+    return sigOk && bpmOk && loopOk && changesOk;
 }
 
 bool TransportService::postCommand(const Command& command) noexcept {
@@ -136,6 +190,15 @@ void TransportService::prepare(double sampleRate, int maxBlockSize) {
 }
 
 void TransportService::drainCommands() noexcept {
+    bool mapChanged = false;
+    changeRing->drain([this, &mapChanged](const TempoChangeList& changes) {
+        changes_ = changes;
+        mapChanged = true;
+    });
+    if (mapChanged) {
+        rebuildAudioMap();
+        samplePosition = tempoMap.sampleFromBeat(ppqPosition); // beats are canonical
+    }
     commandRing->drain([this](const Command& command) { applyCommand(command); });
 }
 
@@ -161,12 +224,15 @@ void TransportService::applyCommand(const Command& command) noexcept {
     case Command::Type::SetBpm:
         // Beats are canonical: the musical position survives a tempo change,
         // the sample position is re-derived under the new map.
-        tempoMap.setBpm(command.a);
+        bpm_ = command.a;
+        rebuildAudioMap();
         samplePosition = tempoMap.sampleFromBeat(ppqPosition);
         break;
     case Command::Type::SetTimeSignature:
         timeSigNumerator = command.i;
         timeSigDenominator = command.j;
+        rebuildAudioMap();
+        samplePosition = tempoMap.sampleFromBeat(ppqPosition);
         break;
     }
 }
@@ -174,19 +240,23 @@ void TransportService::applyCommand(const Command& command) noexcept {
 const BlockTimeInfo& TransportService::tick(int numSamples) {
     drainCommands();
 
+    const auto& map = tempoMap.data();
+    const auto& here = map.segmentAtBeat(ppqPosition);
     currentBlock.blockStartSample = samplePosition;
     currentBlock.numSamples = numSamples;
     currentBlock.startPpq = ppqPosition;
-    currentBlock.bpm = tempoMap.getBpm();
+    currentBlock.bpm = map.bpmAtBeat(ppqPosition);
     currentBlock.sampleRate = tempoMap.getSampleRate();
-    currentBlock.timeSigNumerator = timeSigNumerator;
-    currentBlock.timeSigDenominator = timeSigDenominator;
+    currentBlock.timeSigNumerator = here.numerator;
+    currentBlock.timeSigDenominator = here.denominator;
     currentBlock.playing = playing;
     currentBlock.looping = looping;
     currentBlock.loopStartPpq = loopStartPpq;
     currentBlock.loopEndPpq = loopEndPpq;
     currentBlock.loopWrapSample = -1;
     currentBlock.wrapsAtBlockEnd = false;
+    currentBlock.tempoMap = &map;
+    currentBlock.bpmAfterWrap = 0.0;
 
     publishSnapshot(); // block-start state is what this block sounds like
 
@@ -213,11 +283,33 @@ const BlockTimeInfo& TransportService::tick(int numSamples) {
 
         samplePosition = endSample;
         ppqPosition = tempoMap.beatFromSample(samplePosition);
+        if (map.hasTempoChanges())
+            averageBlockTempo(currentBlock, ppqPosition);
     } else {
         currentBlock.endPpq = ppqPosition;
     }
 
+    currentBlock.nextStartSample = samplePosition;
+    currentBlock.nextStartPpq = ppqPosition;
     return currentBlock;
+}
+
+// A block that holds a tempo change gets the average tempo of each of its parts, so consumers that step through it
+// linearly still start and end exactly where the transport does. A part inside one tempo keeps that tempo exactly.
+void TransportService::averageBlockTempo(BlockTimeInfo& block, double nextPpq) noexcept {
+    const auto& map = *block.tempoMap;
+    const bool wraps = block.loopWrapSample >= 0;
+    const int firstCount = wraps ? block.loopWrapSample : block.numSamples;
+    const double firstEnd = wraps ? block.loopEndPpq : block.endPpq;
+    if (!map.singleTempoIn(block.startPpq, firstEnd) && firstCount > 0)
+        block.bpm = (firstEnd - block.startPpq) * 60.0 * block.sampleRate / (double)firstCount;
+    if (!wraps)
+        return;
+    const int rest = block.numSamples - block.loopWrapSample;
+    block.bpmAfterWrap = map.singleTempoIn(block.loopStartPpq, nextPpq) || rest <= 0
+                             ? map.bpmAtBeat(block.loopStartPpq)
+                             : (nextPpq - block.loopStartPpq) * 60.0 * block.sampleRate / (double)rest;
+    block.endPpq = block.loopEndPpq + (nextPpq - block.loopStartPpq); // the loop end plus what played after the wrap
 }
 
 // -- Cross-thread publication ---------------------------------------------------
@@ -226,10 +318,15 @@ void TransportService::publishSnapshot() noexcept {
     sharedVersion.fetch_add(1); // odd: write in flight
     shared.ppq.store(ppqPosition);
     shared.samplePosition.store(samplePosition);
-    shared.bpm.store(tempoMap.getBpm());
+    const auto& map = tempoMap.data();
+    const auto& here = map.segmentAtBeat(ppqPosition);
+    const std::int64_t bar = map.barAtBeat(ppqPosition);
+    shared.bpm.store(map.bpmAtBeat(ppqPosition));
+    shared.barIndex.store(bar);
+    shared.barStartPpq.store(map.beatOfBar(bar));
     shared.sampleRate.store(tempoMap.getSampleRate());
-    shared.timeSigNumerator.store(timeSigNumerator);
-    shared.timeSigDenominator.store(timeSigDenominator);
+    shared.timeSigNumerator.store(here.numerator);
+    shared.timeSigDenominator.store(here.denominator);
     shared.playing.store(playing);
     shared.looping.store(looping);
     shared.loopStartPpq.store(loopStartPpq);
@@ -250,6 +347,8 @@ TransportService::PositionSnapshot TransportService::getPositionSnapshot() const
         out.ppq = shared.ppq.load();
         out.samplePosition = shared.samplePosition.load();
         out.bpm = shared.bpm.load();
+        out.barIndex = shared.barIndex.load();
+        out.barStartPpq = shared.barStartPpq.load();
         out.sampleRate = shared.sampleRate.load();
         out.timeSigNumerator = shared.timeSigNumerator.load();
         out.timeSigDenominator = shared.timeSigDenominator.load();
@@ -279,12 +378,8 @@ juce::Optional<juce::AudioPlayHead::PositionInfo> TransportService::getPosition(
     if (snap.looping)
         info.setLoopPoints(juce::AudioPlayHead::LoopPoints{snap.loopStartPpq, snap.loopEndPpq});
 
-    const double beatsPerBar = (double)snap.timeSigNumerator * 4.0 / (double)std::max(1, snap.timeSigDenominator);
-    if (beatsPerBar > 0.0) {
-        const double barCount = std::floor(snap.ppq / beatsPerBar);
-        info.setPpqPositionOfLastBarStart(barCount * beatsPerBar);
-        info.setBarCount((std::int64_t)barCount);
-    }
+    info.setPpqPositionOfLastBarStart(snap.barStartPpq);
+    info.setBarCount(snap.barIndex);
     return info;
 }
 

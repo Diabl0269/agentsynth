@@ -65,13 +65,14 @@ class TestModeApp:
     The app is hidden by default (no window on screen, no Dock icon, never takes focus), so a run does not disturb
     whoever is using the machine. `visible=True` passes --automation-visible to watch it, and brings it to the front."""
 
-    def __init__(self, app_path=None, settings_dir=None, startup_timeout=60.0, extra_args=(), visible=False):
+    def __init__(self, app_path=None, settings_dir=None, startup_timeout=60.0, extra_args=(), visible=False, test_account=False):
         self.app_path = app_path or default_app_path()
         self._own_settings_dir = settings_dir is None
         self.settings_dir = settings_dir or tempfile.mkdtemp(prefix="agentsynth-testmode-")
         self.startup_timeout = startup_timeout
         self.extra_args = list(extra_args)
         self.visible = visible
+        self.test_account = test_account  # --test-account: signed in as the fixed test account (no keychain, no network)
         self.process = None
         self.port = None
         self.pid = None
@@ -97,8 +98,13 @@ class TestModeApp:
                 "scripts/ci-local.sh (or configure with -DAGENTSYNTH_AUTOMATION=ON) rather than borrowing another build" % executable
             )
         visible_args = ["--automation-visible"] if self.visible else []
-        args = [executable, "--automation", "0", "--settings-dir", self.settings_dir] + SAFETY_ARGS + visible_args + self.extra_args
+        # The app quits by itself once this process is gone: a killed runner never reaches stop().
+        parent_args = ["--automation-parent", str(os.getpid())]
+        args = [executable, "--automation", "0", "--settings-dir", self.settings_dir] + parent_args + SAFETY_ARGS + visible_args + self.extra_args
         env = dict(os.environ, **SAFETY_ENV)
+        if self.test_account:
+            args += ["--test-account"]
+            env["AGENTSYNTH_TEST_ACCOUNT"] = "1"
         self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
         # A reader thread, so the timeout holds even when the app prints nothing at all; it also keeps the pipe
         # draining afterwards, or a chatty app would block on a full stdout.
@@ -155,6 +161,8 @@ class TestModeApp:
         """Runs one command; returns its result or raises TestModeError."""
         if cmd in ("key", "keyDown", "click", "drag"):
             self.activate()
+        if self._sock is None:
+            raise TestModeError("%s: the app is not running" % cmd)
         with self._lock:
             request = {"id": self._next_id, "cmd": cmd, "args": args}
             self._next_id += 1
@@ -178,6 +186,11 @@ class TestModeApp:
         return reply["levels"]
 
     def stop(self):
+        """Quits the app and removes its own settings folder. Raises TestModeError, once, when an app that had accepted
+        the connection ended on a signal or a non-zero exit code by itself: a crash on the way out (or before it) is a
+        failure. An exit this method forced (the app did not quit in time) is not reported."""
+        connected = self._sock is not None
+        forced = False
         if self.process is not None and self.process.poll() is None:
             try:
                 if self._sock is not None:
@@ -188,6 +201,7 @@ class TestModeApp:
                 # With no connection there is nobody to ask to quit, so waiting would only add 15 s.
                 self.process.wait(timeout=15 if self._sock is not None else 0.5)
             except subprocess.TimeoutExpired:
+                forced = True
                 self.process.terminate()  # this instance only, by its own pid
                 try:
                     self.process.wait(timeout=10)
@@ -198,3 +212,7 @@ class TestModeApp:
             self._sock = None
         if self._own_settings_dir:
             shutil.rmtree(self.settings_dir, ignore_errors=True)
+        code = self.process.returncode if connected else 0
+        if code and not forced:
+            how = "signal %s" % signal.Signals(-code).name if code < 0 else "exit code %d" % code
+            raise TestModeError("the app crashed (%s); look for its report in ~/Library/Logs/DiagnosticReports" % how)

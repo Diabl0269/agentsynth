@@ -1,0 +1,47 @@
+# The follow-up chips in each theme: filled, bordered, text at its normal width with even room around it.
+record: true
+motion: true
+test_account: true
+save_project: ai-followup-chips-themes
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the tips, rings and chips"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - key: {keys: return}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 1100, y: 620}
+  - hover: {id: followUpChip1}
+  - hover: {id: window, x: 1100, y: 620}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: chips-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1100, y: 620}
+  - hover: {id: followUpChip1}
+  - hover: {id: window, x: 1100, y: 620}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: chips-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1100, y: 620}
+  - hover: {id: followUpChip1}
+  - hover: {id: window, x: 1100, y: 620}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: chips-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1100, y: 620}
+  - hover: {id: followUpChip1}
+  - hover: {id: window, x: 1100, y: 620}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: chips-daylight}

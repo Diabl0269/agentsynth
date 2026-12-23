@@ -38,6 +38,8 @@ public:
 
     /** The stops a Tab can land on now, in order. */
     std::vector<juce::Component*> getStops() const;
+    /** Puts focus on `stop`, for an editor that takes over from its sibling with focus on the same control. */
+    void focusStop(juce::Component& stop) { land(stop, true); }
     /** The stop that holds keyboard focus, or null when focus is on the grid or elsewhere. */
     juce::Component* focusedStop() const;
 

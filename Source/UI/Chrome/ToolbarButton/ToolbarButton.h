@@ -82,8 +82,20 @@ struct ToolbarChipSpec {
 };
 ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout);
 
+// The clear band an inline chip keeps inside its button on every side, so the focus ring (stroke plus gap, at most
+// this much on every built-in theme) stands off the lit tile and the tile is the same size with and without focus.
+// Every inline layout has it, captioned or not (the mixer bar, the transport row, the pitch grid and mod curve rows,
+// the dock strip); the button is the chip plus twice this plus the ring's own 1 px inset on each side (kChipRingRoom
+// * 2 + 2 = 11 px more than the chip, both ways). Stacked has none: its bar is sized by the top bar.
+inline constexpr float kChipRingRoom = 4.5f;
+inline constexpr int kChipRingPad = 11; // 2 * (kChipRingRoom + the ring's 1 px inset)
+float toolbarChipRingRoom(ToolbarButtonLayout layout);
+
 class ToolbarButton : public juce::DrawableButton {
 public:
+    /** A button with a side-menu notch paints it here: after the chip's fills and before its border and focus ring, so
+     *  both run unbroken over it. */
+    virtual void paintMarkUnderBorder(juce::Graphics&) const {}
     explicit ToolbarButton(const juce::String& name);
     ~ToolbarButton() override;
 
@@ -158,11 +170,17 @@ private:
     void retarget(Fade& fade, float target, double inMs, double outMs);
     void updateLoop();
     void startLoopCycle();
+    void refreshArtIfLookChanged();
+    void buildArt();
+    bool artIsStale() const;
+    std::array<juce::Colour, 7> artColoursNow() const;
 
     synth::theme::Icon icon_ = synth::theme::Icon::kCount;
     ToolbarGroup group_ = ToolbarGroup::View;
     ToolbarButtonLayout layout_ = ToolbarButtonLayout::Stacked;
     bool contentCentred_ = false;
+    const juce::LookAndFeel* artLookAndFeel_ = nullptr;
+    std::array<juce::Colour, 7> artColours_{}; // the theme colours the art was built from
     ToolbarIconArt restArt_;
     ToolbarIconArt litArt_;
     std::array<ToolbarPartMotion, 2> motion_{};

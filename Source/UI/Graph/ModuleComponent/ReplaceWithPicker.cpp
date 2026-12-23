@@ -38,10 +38,14 @@ const std::vector<ModuleChoiceCategory>& moduleChoiceCategories() {
           {"Pitch Shifter", ModuleType::PitchShifter}}},
         {"Time FX", {{"Delay", ModuleType::Delay}, {"Reverb", ModuleType::Reverb}}},
         {"Dynamics",
-         {{"Compressor", ModuleType::Compressor}, {"Limiter", ModuleType::Limiter}, {"Gate", ModuleType::Gate}}},
+         {{"Compressor", ModuleType::Compressor},
+          {"Multiband Compressor", ModuleType::MultibandCompressor},
+          {"Limiter", ModuleType::Limiter},
+          {"Gate", ModuleType::Gate}}},
         {"Utility",
          {{"Sample & Hold", ModuleType::SampleHold},
           {"Comparator", ModuleType::Comparator},
+          {"MIDI CC", ModuleType::MidiCc},
           {"Math", ModuleType::Math}}},
     };
     return categories;

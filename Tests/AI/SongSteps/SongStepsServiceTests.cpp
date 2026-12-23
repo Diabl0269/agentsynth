@@ -2,6 +2,7 @@
 // applied as the existing edit plan, plus the silent fallback when the service has no song routes.
 #include "../AIIntegrationService/PlanFakeHost.h"
 #include "AI/AIIntegrationService/AIIntegrationService.h"
+#include "AI/KnowledgeStore.h"
 #include "AI/PatchEval.h"
 #include "Music/SongKey.h"
 #include <gtest/gtest.h>
@@ -150,6 +151,30 @@ TEST_F(SongStepsServiceTest, PlanThenBuildHappyPathAppliesTheEnvelopeAndKeepsThe
     EXPECT_EQ(service->getHistory().back().role, juce::String("assistant"));
 }
 
+TEST_F(SongStepsServiceTest, PlanAndBuildBodiesCarryTheKnowledgeLinesAsTasteProfile) {
+    service->setKnowledgeSource([] { return juce::StringArray{"Slow, dark pads", "No distortion"}; });
+    service->planSong("dark drum and bass", "", "", {}, [](const auto&) {});
+    const auto* planList = provider->lastPlanBody["tasteProfile"].getArray();
+    ASSERT_NE(planList, nullptr);
+    ASSERT_EQ(planList->size(), 2);
+    EXPECT_EQ((*planList)[0].toString(), juce::String("Slow, dark pads"));
+    provider->lines = {doneLine()};
+    build();
+    const auto* buildList = provider->lastBuildBody["tasteProfile"].getArray();
+    ASSERT_NE(buildList, nullptr);
+    ASSERT_EQ(buildList->size(), 2);
+    EXPECT_EQ((*buildList)[1].toString(), juce::String("No distortion"));
+}
+
+TEST_F(SongStepsServiceTest, PlanAndBuildBodiesOmitTasteProfileWithNoLines) {
+    service->setKnowledgeSource([] { return juce::StringArray(); });
+    service->planSong("dark drum and bass", "", "", {}, [](const auto&) {});
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("tasteProfile"));
+    provider->lines = {doneLine()};
+    build();
+    EXPECT_FALSE(provider->lastBuildBody.hasProperty("tasteProfile"));
+}
+
 TEST_F(SongStepsServiceTest, ARePlanSendsThePreviousPlanAsAChangeRequest) {
     service->planSong("fewer tracks", "", "light", plan().plan.raw, [](const auto&) {});
     EXPECT_TRUE(provider->lastPlanBody["previousPlan"].isObject());
@@ -166,6 +191,36 @@ TEST_F(SongStepsServiceTest, ThePlanRequestCarriesTheSongKeyOnlyWhenTheProjectHa
     transport.setSongKey(makeScale(4, scalePresetIndex("Natural Minor")));
     service->planSong("a song", "", "", {}, [](const auto&) {});
     EXPECT_EQ(provider->lastPlanBody["songKey"].toString(), juce::String("E Natural Minor (E F# G A B C D)"));
+}
+
+TEST_F(SongStepsServiceTest, ANewPlanRequestCarriesTheGivenMelodyAndTheOutcomeNamesIt) {
+    service->setGivenMelodySource(
+        [] { return songsteps::givenMelodyFromNotes("Hum melody", {{0.0, 0.5, 64, 100, false}}, 4.0, 120.0); });
+    AIIntegrationService::SongPlanOutcome outcome;
+    service->planSong("a song", "", "", {}, [&](const auto& o) { outcome = o; });
+    const auto melody = provider->lastPlanBody["melody"];
+    ASSERT_TRUE(melody.isObject());
+    EXPECT_EQ(melody["name"].toString(), juce::String("Hum melody"));
+    EXPECT_EQ((int)melody["bars"], 1);
+    EXPECT_EQ(melody["notes"].toString(), juce::String("0:0.5:64:100"));
+    EXPECT_EQ((double)melody["bpm"], 120.0);
+    EXPECT_EQ(outcome.sentMelodyName, juce::String("Hum melody"));
+}
+
+TEST_F(SongStepsServiceTest, AReplanNeverCarriesTheMelodyAndNoSourceOrNoMelodySendsNone) {
+    service->planSong("a song", "", "", {}, [](const auto&) {});
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("melody")) << "no source";
+
+    service->setGivenMelodySource(
+        [] { return songsteps::givenMelodyFromNotes("Hum", {{0, 1, 60, 100, false}}, 4.0, 120.0); });
+    AIIntegrationService::SongPlanOutcome outcome;
+    service->planSong("a song", "", "", plan().plan.raw, [&](const auto& o) { outcome = o; });
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("melody"));
+    EXPECT_TRUE(outcome.sentMelodyName.isEmpty());
+
+    service->setGivenMelodySource([]() -> std::optional<songsteps::GivenMelody> { return std::nullopt; });
+    service->planSong("a song", "", "", {}, [](const auto&) {});
+    EXPECT_FALSE(provider->lastPlanBody.hasProperty("melody"));
 }
 
 TEST_F(SongStepsServiceTest, TheBuildSetsTheKeyFromThePlanThroughASingleSetSongKeyOp) {
@@ -300,6 +355,24 @@ TEST_F(SongStepsServiceTest, ALocalProviderDoesNotOfferSongSteps) {
     };
     service->setProvider(std::make_unique<Local>());
     EXPECT_FALSE(service->canPlanSongs());
+}
+
+// A Knowledge note's words ride on the plan and the build; the reason it rests on never does.
+TEST_F(SongStepsServiceTest, KnowledgeReasonsAreNeverInThePlanOrBuildBody) {
+    KnowledgeStore store;
+    knowledge::Note note;
+    note.text = "Slow, dark pads";
+    note.why = "SECRET reason";
+    store.importNotes({note});
+    service->setKnowledgeSource([&store] { return store.linesToSend(); });
+    provider->lines = {doneLine()};
+    service->planSong("dark drum and bass", {}, {}, {}, [](const auto&) {});
+    build();
+    for (const auto& body : {provider->lastPlanBody, provider->lastBuildBody}) {
+        const auto json = juce::JSON::toString(body);
+        EXPECT_TRUE(json.contains("Slow, dark pads")) << json;
+        EXPECT_FALSE(json.contains("SECRET")) << json;
+    }
 }
 
 } // namespace synth

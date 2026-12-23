@@ -21,6 +21,9 @@ juce::String onlyLfoUuid(Scene& s) {
 
 TEST_F(TimelinePanelIntegrationTest, RowEditsChangeTheLiveParametersAndEachIsOneUndoStep) {
     Scene s;
+    // 11 px taller than the default 220: the transport bar, the ruler and the dock's tab strip each grew to give their
+    // chips focus ring room, and this row needs the lane room it had.
+    s.mc.getBottomDock().onResizeHeight(231);
     s.addLfoFromLaneMenu();
     const auto lfo = onlyLfoUuid(s);
     ASSERT_TRUE(lfo.isNotEmpty());

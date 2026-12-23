@@ -23,6 +23,9 @@ public:
     void show(ToastSurface surface, const juce::String& message, const juce::String& actionLabel = {},
               std::function<void()> action = {}, const juce::String& actionTooltip = {},
               ui::ToastComponent::Severity severity = ui::ToastComponent::Severity::info);
+    /** How many toasts have been shown so far; a caller compares it before and after an action to see whether the
+     *  action said something itself. */
+    int shownCount() const noexcept { return shownCount_; }
     ui::ToastComponent& view() noexcept { return toast_; }
 
 private:
@@ -31,6 +34,7 @@ private:
     ui::ToastComponent toast_;
     std::function<juce::Rectangle<int>()> timelineArea_;
     ToastSurface surface_ = ToastSurface::canvas;
+    int shownCount_ = 0;
     juce::Rectangle<int> canvasArea_;
 };
 

@@ -1,0 +1,32 @@
+# Unclamped block loops in Tests/ (scripts/check-block-loops.sh). One line per site:
+#     <path> | <the loop header, trimmed> | <one-line reason>
+# Strict, shrink-only: a new site fails, a site that was clamped or removed is stale until
+# `bash scripts/check-block-loops.sh --update` drops it. --update never adds an entry.
+# Every entry below predates the guard: its signal length is not proven a whole number of blocks.
+# Clamp the loop (min(kBlock, size - start), process a view of that length) when you touch one.
+Tests/Engine/AudioRendering/SourceClickGuardTests.cpp | for (int pos = 0; pos < 52000; pos += block) { | length not proven a whole number of blocks; clamp when touched
+Tests/Engine/AudioRendering/SourceClickGuardTests.cpp | for (int pos = 0; pos < 12 * kBlock; pos += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Engine/AudioRendering/TimelineClickGuardTests.cpp | for (int pos = 0; pos < step * (int)pitches.size() + 4000; pos += kTlBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Engine/VisualBufferTests.cpp | for (int start = 0; start < (int)samples.size(); start += blockLen) { | length not proven a whole number of blocks; clamp when touched
+Tests/FX/FXModule/FXModuleCompressorKneeTests.cpp | for (int start = 0; start < in.getNumSamples(); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/FX/FXModule/FXModuleDelayTests.cpp | for (int done = 0; done < length; done += kDelayBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/FX/FXModule/FXModuleLimiterCeilingTests.cpp | for (int start = 0; start < in.getNumSamples(); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Mixer/MasterSafetyLimiterTests.cpp | for (int done = 0; done < total; done += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/ADSR/ADSRVelocityRenderTests.cpp | for (int start = 0; start < kNoteLen; start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/ADSR/ADSRVelocityTests.cpp | for (int start = 0; start < samples; start += block) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/DrumKit/DrumKitGroupCableTests.cpp | for (int start = 0; start < (int)kCableRate; start += kCableBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/DrumKit/DrumKitPadCableTests.cpp | for (int start = 0; start < (int)(0.5 * kRate); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/DrumKit/DrumKitRecordedTests.cpp | for (int start = 0; start < (int)(0.5 * kRate); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/Filter/CustomFilterDriveTests.cpp | for (size_t start = 0; start < in.size(); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/Filter/CustomFilterWholeShapeTests.cpp | for (int start = 0; start < total; start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/Filter/FilterLadderOnsetTests.cpp | for (size_t start = 0; start < in.size(); start += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/OscillatorAliasTests.cpp | for (int pos = 0; (int)out.size() < kAliasFftSize; pos += kAliasBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/OscillatorGateRestartTests.cpp | for (int pos = 0; pos < totalSamples; pos += block) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/OscillatorGateRestartTests.cpp | for (int pos = 0; pos < kSyncSkip + kSyncSeconds; pos += kSyncBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/OscillatorVoiceFeelTests.cpp | for (int pos = 0; pos < total; pos += kBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/VoiceCountLatchTests.cpp | for (int s = kBlock; s < window - kBlock; s += kBlock) | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/VoiceCountLatchTests.cpp | for (int s = 0; s < 2 * kBlock; s += kBlock) | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRestartFadeTests.cpp | for (int pos = 0; pos < totalSamples; pos += block) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/WavetableOscillatorModule/WavetableOscillatorModuleRestartFadeTests.cpp | for (int pos = 0; pos < total; pos += kBlockSize) { | length not proven a whole number of blocks; clamp when touched
+Tests/Modules/WavetableOscillatorModule/WavetableOscillatorModuleSyncTests.cpp | for (int pos = 0; pos < kWtSyncSkip + kWtSyncSeconds; pos += kWtSyncBlock) { | length not proven a whole number of blocks; clamp when touched
+Tests/Timeline/ControllerLanes/ControllerLanesPlaybackTests.cpp | for (int sent = 0; sent < kPasses * kSamplesPerBeat; sent += blockSize) { | length not proven a whole number of blocks; clamp when touched

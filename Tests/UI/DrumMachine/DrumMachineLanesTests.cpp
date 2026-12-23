@@ -3,15 +3,21 @@
 // carries in its cell.
 
 #include "../Accessibility/AccessibilityAudit.h"
+#include "../Layout/UndoGlideSurfaces.h"
+#include "DrumDocFollower.h"
 #include "DrumMachineGrooveFixture.h"
 #include "UI/DrumMachine/DrumCellMarks.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
+#include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 
 using drumtest::AnimationModeGuard;
 using drumtest::GrooveFixture;
 using drumtest::inLane;
 using synth::ui::DrumCellMarks;
 using synth::ui::drumLaneSpec;
+using synth::ui::DrumMachineComponent;
 
 namespace {
 
@@ -580,4 +586,252 @@ TEST(DrumMachineLanesTest, ANarrowHeaderKeepsTheFieldsAndTheIdeasButton) {
                           static_cast<juce::Component*>(&f.grid.getIdeasButton())})
         EXPECT_GE(c->getWidth(), 18) << c->getTitle() << " keeps room at 800 px";
     EXPECT_LE(f.grid.getIdeasButton().getRight(), 800);
+    EXPECT_GE(f.grid.findChildWithID("drumPlayClip")->getWidth(), 56) << "Play clip gives up only the chip's room";
 }
+
+// ---- Undo and redo glide a hit's velocity ----
+// The grid's hit fill and accent tick and the lanes' bars ease to the restored value on the shared 160 ms glide; a live
+// edit never glides, and a pick of another row lands at once. The registry entries (UndoGlideSurfaces) walk the same
+// surfaces for Reduce Motion, Animations Off and a second step mid-glide.
+
+namespace {
+
+struct GlideFixture {
+    TimelineDoc doc;
+    AppUndoManager undo;
+    DrumMachineComponent grid;
+    drum_test::DocFollower follower;
+    synth::ClipId clip;
+
+    static synth::ClipId build(TimelineDoc& d) {
+        const auto track = d.addTrack(TrackKind::Midi, "Drums");
+        const auto id = d.addClip(track, 0.0, 8.0, "Beat 1");
+        auto note = makeNote(0.75, 38, 0.25); // snare, step 3
+        note.velocity = 100;
+        d.addNote(id, note);
+        return id;
+    }
+    GlideFixture()
+        : clip(build(doc))
+        , follower(doc, grid) {
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(false);
+        grid.setTimelineDoc(&doc);
+        grid.setUndoManager(&undo);
+        grid.setSize(1000, 380);
+        grid.openClip(clip);
+        grid.setSelectedPitch(38);
+        grid.forceVelocityGlideForTest(true);
+        grid.setFocusCell({row(), 3});
+    }
+    ~GlideFixture() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+    int row() const { return grid.rowOfPitch(38); }
+    float drawn() const { return grid.drawnVelocityForTest(row(), 3); }
+    float tick() const { return grid.accentTickForTest(row(), 3); }
+    void accent() {
+        grid.keyPressed(juce::KeyPress(juce::KeyPress::returnKey, juce::ModifierKeys::shiftModifier, 0));
+        grid.finishMotionsForTest();
+    }
+};
+
+} // namespace
+
+TEST(DrumMachineVelocityGlide, AnEditLandsAtOnceAndAnUndoGlidesTheFillAndFadesTheAccentTick) {
+    GlideFixture f;
+    ASSERT_FLOAT_EQ(f.drawn(), 100.0f);
+    f.accent();
+    EXPECT_FLOAT_EQ(f.drawn(), 127.0f) << "a live edit lands at once";
+    EXPECT_FLOAT_EQ(f.tick(), 1.0f);
+    EXPECT_FALSE(f.grid.isVelocityGlideActive());
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_NEAR(f.drawn(), 127.0f, 0.5f) << "the first frame of the undo is still at the accented height";
+    EXPECT_NEAR(f.tick(), 1.0f, 0.01f);
+    f.grid.stepVelocityGlideForTest(40.0);
+    EXPECT_LT(f.drawn(), 127.0f);
+    EXPECT_GT(f.drawn(), 100.0f);
+    EXPECT_GT(f.tick(), 0.0f) << "the tick is fading with the fill, not gone";
+    EXPECT_LT(f.tick(), 1.0f);
+    f.grid.stepVelocityGlideForTest(1000.0);
+    EXPECT_FLOAT_EQ(f.drawn(), 100.0f);
+    EXPECT_FLOAT_EQ(f.tick(), 0.0f);
+    EXPECT_FALSE(f.grid.isVelocityGlideActive());
+
+    ASSERT_TRUE(f.undo.redo());
+    EXPECT_NEAR(f.drawn(), 100.0f, 0.5f);
+    f.grid.stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.tick(), 0.0f);
+    EXPECT_LT(f.tick(), 1.0f);
+    f.grid.stepVelocityGlideForTest(1000.0);
+    EXPECT_FLOAT_EQ(f.drawn(), 127.0f);
+    EXPECT_FLOAT_EQ(f.tick(), 1.0f);
+}
+
+TEST(DrumMachineVelocityGlide, ASecondUndoMidGlideStartsFromWhereTheFillIsDrawn) {
+    GlideFixture f;
+    f.accent();
+    f.grid.keyPressed(juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
+    f.grid.finishMotionsForTest();
+    ASSERT_FLOAT_EQ(f.drawn(), 117.0f);
+    ASSERT_TRUE(f.undo.undo()); // 117 -> 127
+    f.grid.stepVelocityGlideForTest(40.0);
+    const float mid = f.drawn();
+    ASSERT_TRUE(f.undo.undo()); // 127 -> 100, from where it is drawn
+    EXPECT_NEAR(f.drawn(), mid, 1.0f) << "no jump to either end at the second press";
+    f.grid.stepVelocityGlideForTest(1000.0);
+    EXPECT_FLOAT_EQ(f.drawn(), 100.0f);
+}
+
+TEST(DrumMachineVelocityGlide, TheGlidingFillPaintsBetweenTheTwoRestingFramesNotOnEither) {
+    GlideFixture f;
+    const auto cell = f.grid.cellBounds(f.row(), 3);
+    const auto picture = [&] {
+        return f.grid.createComponentSnapshot(cell.expanded(2), true, 1.0f, juce::SoftwareImageType());
+    };
+    const auto differs = [](const juce::Image& a, const juce::Image& b) {
+        int n = 0;
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                n += a.getPixelAt(x, y) != b.getPixelAt(x, y);
+        return n;
+    };
+    f.accent();
+    const auto accented = picture();
+    ASSERT_TRUE(f.undo.undo());
+    f.grid.stepVelocityGlideForTest(40.0);
+    const auto mid = picture();
+    f.grid.stepVelocityGlideForTest(1000.0);
+    const auto plain = picture();
+    EXPECT_GT(differs(accented, mid), 0) << "mid-glide is no longer the accented picture";
+    EXPECT_GT(differs(mid, plain), 0) << "and not yet the plain one";
+    EXPECT_GT(differs(accented, plain), 0);
+}
+
+TEST(DrumMachineVelocityGlide, ALaneBarGlidesOnUndoAndAnotherRowsPickLandsAtOnce) {
+    GlideFixture f;
+    auto& lane = f.grid.getLane(DrumLaneKind::Loudness);
+    lane.forceGlideForTest(true);
+    f.grid.setLaneShown(DrumLaneKind::Loudness, true);
+    f.grid.finishMotionsForTest();
+    ASSERT_EQ(lane.getHits().size(), 1u);
+    lane.onCommit({{3, 40}});
+    f.grid.finishMotionsForTest();
+    const int low = lane.drawnBarBounds(0).getHeight();
+    EXPECT_FALSE(lane.isGliding()) << "a live commit lands at once";
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_NEAR(lane.drawnBarBounds(0).getHeight(), low, 1) << "the first frame is still the old bar";
+    lane.stepGlideForTest(40.0);
+    EXPECT_GT(lane.drawnBarBounds(0).getHeight(), low);
+    EXPECT_LT(lane.drawnBarBounds(0).getHeight(), lane.barBounds(0).getHeight());
+    lane.stepGlideForTest(1000.0);
+    EXPECT_EQ(lane.drawnBarBounds(0).getHeight(), lane.barBounds(0).getHeight());
+
+    // A pick of another row hands the lane another row's hits: nothing glides.
+    ASSERT_TRUE(f.undo.redo());
+    f.grid.setSelectedPitch(36);
+    f.grid.setSelectedPitch(38);
+    EXPECT_FALSE(lane.isGliding());
+}
+
+// The registry's drum surfaces: the hit fill (an accent from the keyboard, a loudness step) and the lane's bar.
+namespace undo_glide_test {
+
+namespace {
+
+/** A drum clip with one snare hit at step 3, a grid and a follower that refreshes it on every document change. */
+struct DrumBed {
+    synth::TimelineDoc doc;
+    AppUndoManager undo;
+    DrumMachineComponent grid;
+    synth::ClipId clip;
+    std::unique_ptr<drum_test::DocFollower> follower;
+    static constexpr int kPitch = 38;
+    static constexpr int kStep = 3;
+
+    DrumBed() {
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+        const auto track = doc.addTrack(synth::TrackKind::Midi, "Drums");
+        clip = doc.addClip(track, 0.0, 8.0, "Beat 1");
+        synth::MidiNote note;
+        note.startBeat = kStep * 0.25;
+        note.lengthBeats = 0.25;
+        note.pitch = kPitch;
+        note.velocity = 100;
+        doc.addNote(clip, note);
+        grid.setTimelineDoc(&doc);
+        grid.setUndoManager(&undo);
+        grid.setSize(1000, 380);
+        grid.openClip(clip);
+        grid.setSelectedPitch(kPitch);
+        follower = std::make_unique<drum_test::DocFollower>(doc, grid);
+        grid.forceVelocityGlideForTest(true);
+        for (int i = 0; i < synth::ui::kDrumLaneKindCount; ++i)
+            grid.getLane(static_cast<DrumLaneKind>(i)).forceGlideForTest(true);
+    }
+    int row() const { return grid.rowOfPitch(kPitch); }
+    bool restore(bool forward) { return forward ? undo.redo() : undo.undo(); }
+};
+
+/** The hit's fill, edited from the keyboard: Shift+Enter accents it (100 to 127 and the tick), Shift+Down steps the
+ *  loudness down (100 to 90). */
+class DrumGridHitSurface : public Surface {
+public:
+    explicit DrumGridHitSurface(bool accent)
+        : accent_(accent) {
+        bed_.grid.setFocusCell({bed_.row(), DrumBed::kStep});
+    }
+    void move() override {
+        const auto mods = accent_ ? juce::KeyPress::returnKey : juce::KeyPress::downKey;
+        bed_.grid.keyPressed(juce::KeyPress(mods, juce::ModifierKeys::shiftModifier, 0));
+        bed_.grid.finishMotionsForTest();
+    }
+    bool undo() override { return bed_.restore(false); }
+    bool redo() override { return bed_.restore(true); }
+    double drawn() const override { return bed_.grid.drawnVelocityForTest(bed_.row(), DrumBed::kStep); }
+    bool gliding() const override { return bed_.grid.isVelocityGlideActive(); }
+    void stepTo(double elapsedMs) override { bed_.grid.stepVelocityGlideForTest(elapsedMs); }
+    float alpha() const override { return bed_.grid.velocityAlphaForTest(bed_.row(), DrumBed::kStep); }
+    juce::Component* paintedComponent() override { return &bed_.grid; }
+
+private:
+    DrumBed bed_;
+    bool accent_;
+};
+
+/** The Loudness lane's bar of the picked row, set through the lane's own commit (the drag and the Up/Down keys end
+ *  there), then undone. */
+class DrumLaneBarSurface : public Surface {
+public:
+    DrumLaneBarSurface() {
+        bed_.grid.setLaneShown(DrumLaneKind::Loudness, true);
+        bed_.grid.finishMotionsForTest();
+        bed_.grid.resized();
+    }
+    void move() override {
+        lane().onCommit({{DrumBed::kStep, 40}});
+        bed_.grid.finishMotionsForTest();
+    }
+    bool undo() override { return bed_.restore(false); }
+    bool redo() override { return bed_.restore(true); }
+    double drawn() const override { return lane().drawnBarBounds(0).getHeight(); }
+    bool gliding() const override { return lane().isGliding(); }
+    void stepTo(double elapsedMs) override { lane().stepGlideForTest(elapsedMs); }
+    float alpha() const override { return lane().barAlpha(0); }
+    juce::Component* paintedComponent() override { return &lane(); }
+
+private:
+    synth::ui::DrumHitLane& lane() const { return const_cast<DrumBed&>(bed_).grid.getLane(DrumLaneKind::Loudness); }
+    DrumBed bed_;
+};
+
+} // namespace
+
+std::unique_ptr<Surface> makeDrumGridAccent() { return std::make_unique<DrumGridHitSurface>(true); }
+std::unique_ptr<Surface> makeDrumGridLoudness() { return std::make_unique<DrumGridHitSurface>(false); }
+std::unique_ptr<Surface> makeDrumLaneBar() { return std::make_unique<DrumLaneBarSurface>(); }
+
+} // namespace undo_glide_test

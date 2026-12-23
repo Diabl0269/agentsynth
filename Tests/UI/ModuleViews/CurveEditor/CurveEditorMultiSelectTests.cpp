@@ -52,7 +52,7 @@ struct Rig {
     const CurveNode& node(int i) const { return editor.getModel().getNode(i); }
     std::vector<int> selected() const { return editor.getSelectedIndices(); }
     juce::Point<float> posOf(int i) const {
-        return CurveEditorGeometry(editor.getModel(), editor.getLocalBounds().toFloat()).nodePosition(i);
+        return CurveEditorGeometry(editor.getModel(), editor.plotBounds()).nodePosition(i);
     }
     // Selects interior points 1 and 2 of a `freeModel(3)` with the keyboard.
     void selectFirstTwoInterior() {
@@ -115,8 +115,8 @@ TEST(CurveEditorMultiSelect, AltRightMovesEverySelectedPointTogetherAsOneGesture
     EXPECT_TRUE(rig.events.empty()) << "a clamped press records no undo step";
 
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_NEAR(rig.node(1).y, 0.52f, 1e-5f);
-    EXPECT_NEAR(rig.node(2).y, 0.52f, 1e-5f);
+    EXPECT_NEAR(rig.node(1).y, 0.51f, 1e-5f);
+    EXPECT_NEAR(rig.node(2).y, 0.51f, 1e-5f);
     EXPECT_FLOAT_EQ(rig.node(3).y, 0.5f) << "an unselected point stays";
 }
 
@@ -278,7 +278,7 @@ TEST(CurveEditorMultiSelect, PlainUpAndDownMoveTheSelectionsLevelLikeAltUpAndDow
     rig.events.clear();
 
     EXPECT_TRUE(rig.press(juce::KeyPress::upKey));
-    EXPECT_NEAR(rig.node(1).y, 0.52f, 1e-5f);
+    EXPECT_NEAR(rig.node(1).y, 0.51f, 1e-5f);
     EXPECT_NEAR(rig.node(1).x, 0.25, 1e-12) << "nothing moves in time";
     EXPECT_EQ(rig.events, (std::vector<juce::String>{"start", "node", "end"}));
     EXPECT_TRUE(rig.press(juce::KeyPress::downKey));
@@ -288,7 +288,7 @@ TEST(CurveEditorMultiSelect, PlainUpAndDownMoveTheSelectionsLevelLikeAltUpAndDow
     alt.press(juce::KeyPress::rightKey);
     alt.press(juce::KeyPress::rightKey);
     alt.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_NEAR(alt.node(1).y, 0.52f, 1e-5f) << "the same step as Alt+Up";
+    EXPECT_NEAR(alt.node(1).y, 0.51f, 1e-5f) << "the same step as Alt+Up";
 }
 
 // Regression test for FRO957: a point could only be added with the mouse.
@@ -381,7 +381,7 @@ TEST(CurveEditorKeyHold, HoldingUpMovesTheLevelContinuouslyAcceleratesAndIsOneGe
     rig.hold(juce::KeyPress::upKey);
     const float afterTap = rig.node(1).y;
     // Regression test for FRO1187: the first Up/Down step jumped a twentieth of the range
-    EXPECT_NEAR(afterTap - start, 0.02f, 1e-5f) << "the tap is the existing one step";
+    EXPECT_NEAR(afterTap - start, 0.01f, 1e-5f) << "the tap is the existing one step";
     rig.frame(0.0);
     rig.frame(500.0);
     const float half = rig.node(1).y;

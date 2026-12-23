@@ -5,9 +5,11 @@
 // sibling MainComponent*.cpp units next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
@@ -153,57 +155,6 @@ void MainComponent::pluginScanCompleted(const synth::PluginScanService::Result& 
 void MainComponent::refreshSnippetLibrary() {
     moduleLibrary.setSnippets(
         synth::SnippetManager::listSnippets(synth::SnippetManager::getDefaultSnippetsDirectory()));
-}
-
-/** Asks for a name and saves the canvas selection as a snippet. No-op (with a status-bar
- *  note) when nothing is selected. */
-void MainComponent::promptSaveSnippet() {
-    const int selectionCount = graphEditor.getSelectionCount();
-    if (selectionCount == 0) {
-        statusBar.showMessage("Select one or more modules first (Shift+drag on the canvas)");
-        return;
-    }
-
-    auto* window = new juce::AlertWindow("Save Snippet",
-                                         "Name this group of " + juce::String(selectionCount) +
-                                             (selectionCount == 1 ? " module:" : " modules:"),
-                                         juce::AlertWindow::NoIcon);
-    window->addTextEditor("name", {}, "Snippet name:");
-    window->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
-    window->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-
-    // SafePointer, not a raw `this`: the dialog outlives this call and the window can be closed
-    // while it is still open, which would otherwise leave the callback touching a destroyed
-    // MainComponent. The AlertWindow itself is owned by the unique_ptr below (it added itself to
-    // the desktop in its constructor, so it is visible without any extra call).
-    juce::Component::SafePointer<MainComponent> safeThis(this);
-
-    synth::ui::PopupMotion::attach(*window);
-    window->enterModalState(true, juce::ModalCallbackFunction::create([safeThis, window](int result) {
-                                std::unique_ptr<juce::AlertWindow> owned(window);
-                                if (result != 1)
-                                    return;
-
-                                auto* self = safeThis.getComponent();
-                                if (self == nullptr)
-                                    return;
-
-                                auto name = synth::SnippetManager::sanitiseName(owned->getTextEditorContents("name"));
-                                if (name.isEmpty()) {
-                                    self->statusBar.showMessage("Snippet not saved - the name was empty or unusable");
-                                    return;
-                                }
-
-                                auto snippet = self->graphEditor.extractSelectionSnippet(name);
-                                auto dir = synth::SnippetManager::getDefaultSnippetsDirectory();
-                                if (synth::SnippetManager::saveSnippet(dir, name, snippet)) {
-                                    self->refreshSnippetLibrary();
-                                    self->statusBar.showMessage("Saved snippet \"" + name + "\"");
-                                } else {
-                                    self->statusBar.showMessage("Could not save snippet \"" + name + "\"");
-                                }
-                            }),
-                            false);
 }
 
 // ---- Repeat ----
@@ -370,16 +321,15 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
     }
 
     // The LAST stop for a key: JUCE bubbles an unhandled keyPressed up the parent chain, so
-    // everything the focused surface wanted has already had its turn. Only COMMAND actions are
-    // dispatched from here.
+    // everything the focused surface wanted has already had its turn. Commands first, then the
+    // global surface actions (below).
     //
-    // The shortcut table now also holds SURFACE actions — bare arrows, Q/L/P, the tool digits —
-    // which the components resolve themselves. Those must fall through this handler untouched: a
-    // bare Left arrow that reached us means no surface claimed it, and turning it into a command
-    // invocation (there is none) or swallowing it (returning true) would both be wrong. So the
-    // resolution is "the first action bound to this key that HAS a command", not "the first action
-    // bound to this key" — otherwise a surface id sharing a key with a command in another category
-    // would shadow it, silently, in whichever order the table happened to list them.
+    // The shortcut table also holds SURFACE actions — bare arrows, J/P/F, the tool digits — which
+    // the components resolve themselves. A bare Left arrow that reached us means no surface claimed
+    // it; it is not global, so it falls through untouched. The command resolution is "the first
+    // action bound to this key that HAS a command", not "the first action bound to this key" —
+    // otherwise a surface id sharing a key with a command in another category would shadow it,
+    // silently, in whichever order the table happened to list them.
     for (const auto& action : shortcutManager.getActionsForKeyPress(key)) {
         const auto cmdId = AppCommands::getCommandForAction(action);
         if (cmdId == AppCommands::kNoCommand)
@@ -387,29 +337,9 @@ bool MainComponent::keyPressed(const juce::KeyPress& key) {
         return commandManager.invokeDirectly(cmdId, true);
     }
 
-    // LAST-CHANCE FORWARD for a short, explicit list of timeline-panel surface actions.
-    //
-    // The bug this fixes: a surface action only runs if the focused component is inside the owning
-    // panel's subtree, because that is how JUCE bubbles an unhandled key. Under the timeline panel
-    // the ONLY things that take keyboard focus are the clip lane area and the piano roll — the
-    // ruler, the track headers and the transport bar do not. So setting the loop locators by
-    // dragging the ruler (the obvious way to do it) leaves focus on the canvas, and
-    // TimelinePanelComponent::keyPressed never saw the locator-jump keystroke at all: it died here,
-    // silently, because a surface action has no command to dispatch.
-    //
-    // Deliberately a WHITELIST of ids rather than a blanket forward. Forwarding everything the
-    // panel resolves would make its bare letters and tool digits (J/L/P/F, 1/2/3/4/5/7/8) fire while
-    // the graph canvas has focus, which is a different feature with its own design question. These
-    // act on the transport or the timeline's own sections (Make Section from the loop), are chorded,
-    // and mean nothing on any other surface.
-    if (isTimelineReachable()) {
-        static const juce::StringArray forwardsToTimelinePanel{"timelineJumpToLocator1", "timelineJumpToLocator2",
-                                                               "timelineMakeSection"};
-        for (const auto& action : shortcutManager.getActionsForKeyPress(key))
-            if (forwardsToTimelinePanel.contains(action))
-                return timelinePanel.keyPressed(key);
-    }
-    return false;
+    // Not a command: a global surface action of another area (the timeline's tool digits, J, P and F, ...) runs on
+    // its owner, since the focused area passed the key on (MainComponentCommands.cpp).
+    return forwardGlobalSurfaceKey(key);
 }
 
 void MainComponent::resized() {
@@ -491,6 +421,11 @@ void MainComponent::resized() {
 
     if (aiW > 0 || aiChatComponent.isVisible())
         aiChatComponent.setBounds(bounds.removeFromRight(aiW));
+    // The Undo History sits between the canvas and the AI panel, on the shared slide (docs/layout/undo-history.md).
+    if (auto* history = MainComponentUndoHistory::panelOf(*this);
+        history != nullptr && (history->slide().getProgress() > 0.0f || history->isVisible()))
+        history->setBounds(
+            bounds.removeFromRight(history->slide().sizeBetween(0, synth::ui::UndoHistoryPanel::kWidth)));
     if (libW > 0 || librarySidebar_->isVisible())
         librarySidebar_->setBounds(bounds.removeFromLeft(libW));
 
@@ -583,6 +518,8 @@ void MainComponent::applyToolbarIcons() {
     const juce::String aiBase = isAiPanelVisible ? "Hide AI Panel" : "Show AI Panel";
     toggleAiPanelButton.setTooltip(hint(aiBase, "toggleAiPanel"));
 
+    aiChatComponent.setKnowledgeSwitchTooltip(hint("Use Knowledge for this song", "toggleKnowledge"));
+
     const juce::String bottomPanelBase = isBottomDockVisible ? "Hide Panel" : "Show Panel";
     toggleBottomPanelButton.setTooltip(hint(bottomPanelBase, "toggleBottomPanel"));
     const auto sidePaneKey = ShortcutManager::keyPressToDisplayString(shortcutManager.getBinding("toggleSidePane"));
@@ -666,6 +603,9 @@ void MainComponent::beginPanelSlide() {
         aiChatComponent.setVisible(true);
     if (isBottomDockVisible)
         bottomDock.setVisible(true);
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr && history->wantsOpen())
+        history->setVisible(true);
 
     // No VBlank reaches an off-screen component, so an off-screen toggle has to land NOW rather
     // than wait for frames that will never arrive (headless tests; a restore before the window
@@ -681,8 +621,10 @@ void MainComponent::beginPanelSlide() {
     if (isBottomDockVisible && timelineSlide_.getProgress() < 1.0f)
         fitMixerAfterDockSlide_ = true;
     const bool timelineTweening = timelineSlide_.retarget(isBottomDockVisible ? 1.0f : 0.0f, canAnimate);
+    const bool historyTweening =
+        history != nullptr && history->slide().retarget(history->wantsOpen() ? 1.0f : 0.0f, canAnimate);
 
-    if (!(libTweening || aiTweening || timelineTweening)) {
+    if (!(libTweening || aiTweening || timelineTweening || historyTweening)) {
         finishPanelSlide();
         return;
     }
@@ -701,6 +643,8 @@ void MainComponent::applyPanelSlideFrame(float t) {
     librarySlide_.applyTweenAt(t);
     aiPanelSlide_.applyTweenAt(t);
     timelineSlide_.applyTweenAt(t);
+    if (auto* history = MainComponentUndoHistory::panelOf(*this))
+        history->slide().applyTweenAt(t);
     // The single geometry authority: every panel's size comes back out of the fractions, and the
     // canvas gets whatever is left. No repaint() call — moving a child's bounds already
     // invalidates both the region it left and the one it arrived at, and a full-window repaint per
@@ -717,6 +661,9 @@ void MainComponent::finishPanelSlide() {
     librarySlide_.finish(); // pin the EXACT end fractions — the last frame need not be t == 1
     aiPanelSlide_.finish();
     timelineSlide_.finish();
+    auto* history = MainComponentUndoHistory::panelOf(*this);
+    if (history != nullptr)
+        history->slide().finish();
 
     // Closed at rest: hidden only once the slide is actually done, and BEFORE the final layout so
     // a fully-closed panel keeps its bounds out of the canvas carve entirely.
@@ -726,6 +673,8 @@ void MainComponent::finishPanelSlide() {
         aiChatComponent.setVisible(false);
     if (!isBottomDockVisible)
         bottomDock.setVisible(false);
+    if (history != nullptr && !history->wantsOpen())
+        history->setVisible(false);
 
     resized();
 
@@ -763,10 +712,14 @@ void MainComponent::showBottomDockTab(synth::ui::BottomDockComponent::Tab tab) {
     using Tab = synth::ui::BottomDockComponent::Tab;
     if (bottomDock.getMainView() == tab || (tab == Tab::Mixer && mixerPlacement_.revealOrToggle()))
         return;
-    // The canvas has no host: its tab is never detached.
+    // The canvas has no host: setActiveTab() raises its window while it has one.
     auto* host = bottomDock.hostForTab(tab);
     if (host != nullptr && host->isDetached()) {
         host->bringDetachedWindowToFront();
+        return;
+    }
+    if (bottomDock.isViewInOwnWindow(tab)) {
+        bottomDock.setActiveTab(tab);
         return;
     }
     ensureBottomDockOpen();
@@ -930,4 +883,75 @@ void MainComponent::applyMidiRemotePreferences() {
     graphEditor.repaintMidiLearnBadges();
     bottomDock.getMixerPanel().repaint();
     timelinePanel.repaint();
+}
+
+namespace synth::ui {
+juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // for MainComponentCommands.cpp
+
+// What a section toggle key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
+juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId) {
+    const bool inserts = actionId == "mixerToggleInserts";
+    const bool sends = actionId == "mixerToggleSends";
+    if (!inserts && !sends && actionId != "mixerToggleEq")
+        return {};
+    const auto section = inserts ? MixerSection::Inserts : sends ? MixerSection::Sends : MixerSection::Eq;
+    return juce::String(inserts ? "Inserts"
+                        : sends ? "Sends"
+                                : "EQ") +
+           (mixer.getSectionLayout().isHidden(section) ? " hidden" : " shown");
+}
+} // namespace synth::ui
+
+// ---- The Undo History panel (MainComponentUndoHistory.h) ----
+// Built once, toggled by its command, slid with the other side panels (one driver, beginPanelSlide), refreshed when
+// the undo stack changes, and given the keys when it opens. Session-only: the history it lists is the session's, so it
+// starts closed every launch. Here rather than in a unit of its own: one more .cpp including MainComponent.h widens
+// every header it reaches.
+
+MainComponentUndoHistory::MainComponentUndoHistory(MainComponent& owner)
+    : mc(owner)
+    , panel(std::make_unique<synth::ui::UndoHistoryPanel>(owner.undoManager)) {}
+
+MainComponentUndoHistory::~MainComponentUndoHistory() = default;
+
+void MainComponentUndoHistory::install(MainComponent& mc) {
+    mc.undoHistory_ = std::make_unique<MainComponentUndoHistory>(mc);
+    auto& panel = *mc.undoHistory_->panel;
+    mc.addChildComponent(panel);
+    panel.onCloseRequested = [&mc] {
+        if (auto* p = panelOf(mc); p != nullptr && p->wantsOpen())
+            toggle(mc);
+    };
+    panel.onJumped = [&mc] {
+        mc.undoButton.setEnabled(mc.undoManager.canUndo());
+        mc.redoButton.setEnabled(mc.undoManager.canRedo());
+    };
+    panel.setShortcutText(ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+}
+
+synth::ui::UndoHistoryPanel* MainComponentUndoHistory::panelOf(MainComponent& mc) {
+    return mc.undoHistory_ != nullptr ? mc.undoHistory_->panel.get() : nullptr;
+}
+
+juce::Component* MainComponentUndoHistory::hintTarget(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    return panel != nullptr ? &panel->getCloseButton() : nullptr;
+}
+
+void MainComponentUndoHistory::toggle(MainComponent& mc) {
+    auto* panel = panelOf(mc);
+    if (panel == nullptr)
+        return;
+    const bool open = !panel->wantsOpen();
+    const bool hadKeys = panel->hasKeyboardFocus(true);
+    panel->setWantsOpen(open);
+    panel->setShortcutText(
+        ShortcutManager::keyPressToDisplayString(mc.shortcutManager.getBinding("toggleUndoHistory")));
+    if (open)
+        panel->refresh();
+    mc.beginPanelSlide();
+    if (open)
+        panel->focusList();
+    else if (hadKeys)
+        mc.focusMainView(); // the keys never stay on a panel that is going away
 }

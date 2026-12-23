@@ -6,6 +6,7 @@
 // `tempoAndMarkers` on, and `parseNotes`); a change there must be ported here. Where the hosted schema would
 // reject an answer and ask the model again, this port never throws: it skips what cannot be read and says
 // so in `warnings`.
+// Repairs of a local model's habits are app-only and live in SongBarRepair, never in this port.
 
 #include <juce_core/juce_core.h>
 #include <vector>

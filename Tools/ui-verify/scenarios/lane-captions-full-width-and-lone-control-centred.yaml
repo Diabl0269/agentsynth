@@ -1,0 +1,25 @@
+# Lane captions are drawn at their full width (Input Gain and the other long ones are not squeezed), and a control alone
+# in its lane (the ADSR's Velocity) sits on the lane's centre, with an even outline in Edit Layout.
+#
+# What a user does: opens a project with an ADSR and a Limiter, reads the Limiter's lane captions, then right-clicks the
+# ADSR's title, picks Edit Layout... and reads the Voice lane.
+record: true
+save_project: FRO2423 lane captions
+steps:
+  - copyFixture: {name: "fro2144-four-cards.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2144-four-cards.agsproj"}
+  - wait: {}
+  - screenshot: {id: "card:Filter", name: filter-captions}
+  - screenshot: {id: "card:Delay", name: delay-captions}
+  - mark: {check: 1, name: captions-full-width}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Filter", name: filter-edit-layout}
+  - mark: {check: 2, name: lone-control-centred}

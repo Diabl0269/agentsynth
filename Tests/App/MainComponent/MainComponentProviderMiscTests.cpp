@@ -3,9 +3,13 @@
 // the Locate Master command reached through the real Cmd+Shift+M key path, and that a
 // test-constructed MainComponent never touches the real MIDI Remote controller profiles folder.
 #include "../../TestWait.h"
+#include "../../UI/Assistant/AIChatComponent/SongChatRig.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponentTestFixture.h"
 #include "MidiRemote/ControllerProfileStore.h"
+#include "Modules/MasterModule.h"
+#include "ShortcutManager/AppCommands.h"
+#include "UI/Assistant/AIChatComponent/FollowUpRow.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UserSettings.h"
 
@@ -16,8 +20,8 @@ TEST_F(MainComponentTest, AiProviderGetsModelSelectedOnStartup) {
     MainComponent mc(std::move(ownedProvider));
 
     EXPECT_GE(rawProvider->fetchCallCount, 1);
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // Confirms MainComponent's no-injected-provider path goes through AIProviderRegistry
@@ -33,8 +37,8 @@ TEST_F(MainComponentTest, StartupUsesRegistryAndStillSelectsAModel) {
 
     MainComponent mc(nullptr, registry);
 
-    EXPECT_FALSE(mc.getAiServiceForTest().getCurrentModel().isEmpty());
-    EXPECT_EQ(mc.getAiServiceForTest().getCurrentModel(), "mock-model-a");
+    EXPECT_FALSE(mc.getAiService().getCurrentModel().isEmpty());
+    EXPECT_EQ(mc.getAiService().getCurrentModel(), "mock-model-a");
 }
 
 // resolveDefaultProviderId() is the pure decision MainComponent::initialiseCommon() bases
@@ -176,7 +180,29 @@ TEST_F(MainComponentTest, ShiftSpaceIsNotTheTransportsPlayKey) {
     const juce::KeyPress shiftSpace(juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, ' ');
     const juce::KeyPress plainSpace(juce::KeyPress::spaceKey, juce::ModifierKeys::noModifiers, ' ');
     ASSERT_EQ(mc.getShortcutManager().getBinding("soundPreviewToggle"), shiftSpace);
-    EXPECT_FALSE(mc.keyPressed(shiftSpace)) << "no command is bound to Shift+Space";
+    EXPECT_EQ(AppCommands::getCommandForAction("soundPreviewToggle"), AppCommands::kNoCommand)
+        << "no command is bound to Shift+Space";
+    EXPECT_FALSE(mc.getAudioEngine().getTransport().getPositionSnapshot().playing) << "it is not the play key";
+    mc.keyPressed(shiftSpace); // the Sounds preview key, which acts on the closed library
+    EXPECT_FALSE(mc.getAudioEngine().getTransport().getPositionSnapshot().playing);
     EXPECT_TRUE(mc.keyPressed(plainSpace)) << "plain Space is still the play key";
     synth::test::flushMessageQueue();
+}
+
+// The open chat follows the "Show follow-up suggestions" preference through the main window's settings listener.
+TEST_F(MainComponentTest, TurningFollowUpSuggestionsOffAndOnReachesTheOpenChat) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& chat = mc.getAiChatComponent();
+    ASSERT_TRUE(chat.showSongCardForTesting(song_chat_rig::kPlanData, "built", 3, 3));
+    auto& row = chat.followUpRowForTesting();
+    ASSERT_TRUE(row.isShownRow());
+
+    auto* settings = mc.getAppPropertiesForTest().getUserSettings();
+    settings->setValue(synth::kShowFollowUpSuggestionsSettingKey, false);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return !row.isShownRow(); }));
+    settings->setValue(synth::kShowFollowUpSuggestionsSettingKey, true);
+    EXPECT_TRUE(synth::test::waitUntil([&] { return row.isShownRow(); }));
+    settings->removeValue(synth::kShowFollowUpSuggestionsSettingKey);
 }

@@ -30,6 +30,8 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Return to Start";
     if (actionId == "setSongKey")
         return "Set Song Key";
+    if (actionId == "transportMetronomeOptions")
+        return "Metronome Options";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";
@@ -43,6 +45,10 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Jump to Loop Start";
     if (actionId == "transportJumpToLoopEnd")
         return "Jump to Loop End";
+    if (actionId == "transportEditTempoAtPlayhead")
+        return "Tempo / Time Signature Change at Playhead";
+    if (actionId == "transportToggleTempoLane")
+        return "Show / Hide Tempo Lane";
     // Jump to the next/previous timeline marker relative to the current position.
     if (actionId == "transportJumpToNextMarker")
         return "Jump to Next Marker";
@@ -143,8 +149,12 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Pan Mixer Channel Right";
     if (actionId == "mixerToggleChannelHidden")
         return "Hide or Show Mixer Channel";
+    if (actionId == "mixerToggleChannelLink")
+        return "Link or Unlink Mixer Channels";
     if (actionId == "mixerToggleRowBypass")
         return "Bypass Mixer Send or Insert";
+    if (actionId == "mixerToggleEqBypass")
+        return "Bypass Mixer EQ";
     if (actionId == "mixerMoveRowUp")
         return "Move Mixer Send or Insert Up";
     if (actionId == "mixerMoveRowDown")
@@ -186,6 +196,24 @@ juce::String layoutEditorActionName(const juce::String& actionId) {
         return "Nudge the Control Down by 8 Pixels";
     if (actionId == "layoutEditorRemoveControl")
         return "Remove the Control from the Card";
+    if (actionId == "layoutEditorLanePrevSlot")
+        return "Move the Control to the Previous Lane Slot";
+    if (actionId == "layoutEditorLaneNextSlot")
+        return "Move the Control to the Next Lane Slot";
+    if (actionId == "layoutEditorLaneSlotUp")
+        return "Move the Control Up a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneSlotDown")
+        return "Move the Control Down a Slot in Its Lane";
+    if (actionId == "layoutEditorLaneNudgeLeft")
+        return "Place the Lane Control Freely: Left";
+    if (actionId == "layoutEditorLaneNudgeRight")
+        return "Place the Lane Control Freely: Right";
+    if (actionId == "layoutEditorLaneNudgeUp")
+        return "Place the Lane Control Freely: Up";
+    if (actionId == "layoutEditorLaneNudgeDown")
+        return "Place the Lane Control Freely: Down";
+    if (actionId == "layoutEditorLaneNudgeReset")
+        return "Put the Lane Control Back at Its Slot";
     return {};
 }
 
@@ -208,7 +236,13 @@ juce::String canvasCardActionName(const juce::String& actionId) {
     if (actionId == "canvasMoveCardDown")
         return "Move Selected Cards Down";
     if (actionId == "canvasEnterCard")
-        return "Enter Selected Card";
+        return "Enter Card / Knob's Modulation Menu";
+    if (actionId == "cardOpenEditor")
+        return "Open Card Editor";
+    if (actionId == "cardTogglePolarity")
+        return "Switch Macro Between Unipolar and Bipolar";
+    if (actionId == "cardTogglePolarityY")
+        return "Switch XY Pad Y Axis Between Unipolar and Bipolar";
     return {};
 }
 
@@ -217,6 +251,18 @@ juce::String canvasCardActionName(const juce::String& actionId) {
 juce::String focusedTrackActionName(const juce::String& actionId) {
     if (actionId == "samplerMapPlaySelected")
         return "Play the selected recording";
+    if (actionId == "aiNewChat")
+        return "AI Panel: New Chat";
+    if (actionId == "aiHistory")
+        return "AI Panel: Open or Close History";
+    if (actionId == "aiExportChat")
+        return "AI Panel: Export Chat";
+    if (actionId == "aiAskAboutSelection")
+        return "AI Panel: Ask About Selection";
+    if (actionId == "aiPoint")
+        return "AI Panel: Point at Something";
+    if (actionId == "aiEditLastMessage")
+        return "AI Panel: Edit Last Message";
     if (actionId == "trackHeaderTogglePoly")
         return "Poly On or Off for Focused Track";
     // Deliberately NOT "Mute"/"Solo"/"Arm" — the Settings tab's search matches this text,
@@ -242,6 +288,22 @@ juce::String focusedTrackActionName(const juce::String& actionId) {
         return "Select All Tracks";
     if (actionId == "timelinePasteTracks")
         return "Paste Tracks";
+    if (actionId == "timelineGroupTracks")
+        return "Group Tracks into Folder";
+    if (actionId == "timelineUngroupFolder")
+        return "Ungroup Folder";
+    if (actionId == "timelineFreezeTrack")
+        return "Freeze or Unfreeze Track";
+    if (actionId == "timelineToggleTakeLanes")
+        return "Show or Hide Take Lanes";
+    if (actionId == "timelineTakeLaneUp")
+        return "Select Take Lane Above";
+    if (actionId == "timelineTakeLaneDown")
+        return "Select Take Lane Below";
+    if (actionId == "timelineCompBar")
+        return "Swipe Bar into Composite";
+    if (actionId == "timelineKeepComposite")
+        return "Keep Composite";
     if (actionId == "timelineShowFocusedTrackModule")
         return "Show Focused Track Module";
     if (actionId == "timelineToggleFocusedTrackPluginWindow")
@@ -273,6 +335,14 @@ juce::String drawShapeActionName(const juce::String& actionId) {
     if (actionId == "timelineShapeMenu")
         return "Open shape menu";
     return {};
+}
+
+// The shape window's tool keys, named apart from the timeline's tools and shapes in a filtered list.
+juce::String shapeEditorToolActionName(const juce::String& actionId) {
+    if (!actionId.startsWith("shapeEditorTool"))
+        return {};
+    const auto tool = actionId.fromFirstOccurrenceOf("shapeEditorTool", false, false);
+    return "Shape Editor " + tool + (tool == "Select" ? " Cursor" : " Pen");
 }
 
 // The four views' own "show" actions (the three bottom-panel tabs and the canvas) and their "show in the main area"
@@ -348,19 +418,68 @@ juce::String clipKeyboardActionName(const juce::String& actionId) {
         return "Move Clip Earlier by One Grid Step";
     if (actionId == "timelineClipMoveLater")
         return "Move Clip Later by One Grid Step";
+    if (actionId == "timelineClipFadeInShorter")
+        return "Shorten Clip Fade In";
+    if (actionId == "timelineClipFadeInLonger")
+        return "Lengthen Clip Fade In";
+    if (actionId == "timelineClipFadeOutLonger")
+        return "Lengthen Clip Fade Out";
+    if (actionId == "timelineClipFadeOutShorter")
+        return "Shorten Clip Fade Out";
+    if (actionId == "timelineClipGainUp")
+        return "Raise Clip Gain";
+    if (actionId == "timelineClipGainDown")
+        return "Lower Clip Gain";
     if (actionId == "timelineClipDuplicateLinked")
         return "Duplicate Selected Clips as Linked Copies";
+    if (actionId == "pianoRollMidiFunctions")
+        return "MIDI Functions Menu";
+    if (actionId == "pianoRollLegato")
+        return "Legato (Notes Reach the Next Note)";
+    if (actionId == "pianoRollFixedLength")
+        return "Fixed Length (Notes One Grid Step Long)";
+    if (actionId == "pianoRollDeleteOverlaps")
+        return "Delete Overlapping Notes";
+    if (actionId == "pianoRollDeleteDuplicates")
+        return "Delete Duplicate Notes";
+    if (actionId == "pianoRollVelocityUp")
+        return "Velocity Louder (110 Percent)";
+    if (actionId == "pianoRollVelocityDown")
+        return "Velocity Softer (90 Percent)";
+    if (actionId == "timelineSplitAtPlayhead")
+        return "Split Clips at Playhead";
+    if (actionId == "timelineZoomToSelection")
+        return "Zoom to Selection";
+    if (actionId == "timelineZoomToSong")
+        return "Zoom to Song";
+    if (actionId == "timelineZoomToLoop")
+        return "Zoom to Loop";
+    if (actionId == "timelineZoomPrevious")
+        return "Previous Zoom";
     if (actionId == "timelineMakeSection")
         return "Make Section from Range";
+    if (actionId == "timelineClipReverse")
+        return "Reverse Selected Audio Clips";
+    if (actionId == "timelineClipNormalize")
+        return "Normalize Selected Audio Clips";
     if (actionId == "timelineRenderToAudioTrack")
         return "Render Range or Selected Clips to Audio Track";
+    return {};
+}
+
+// The strip under the piano roll's notes.
+juce::String noteStripActionName(const juce::String& actionId) {
+    if (actionId == "pianoRollToggleVelocityLane")
+        return "Show or Hide Velocity Strip";
+    if (actionId == "pianoRollNextLane")
+        return "Next Lane Under Notes (Velocity, CC)";
     return {};
 }
 
 // The Drum Machine, Mixer, Layout Editor and EQ categories, tried in turn.
 juce::String nonTimelineActionName(const juce::String& actionId) {
     for (const auto& name : {drumMachineActionName(actionId), mixerActionName(actionId),
-                             layoutEditorActionName(actionId), eqActionName(actionId)})
+                             layoutEditorActionName(actionId), eqActionName(actionId), noteStripActionName(actionId)})
         if (name.isNotEmpty())
             return name;
     return {};
@@ -396,6 +515,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Toggle Minimap";
     if (actionId == "toggleAiPanel")
         return "Toggle AI Panel";
+    if (actionId == "toggleKnowledge")
+        return "Toggle Knowledge for this song";
     if (actionId == "autoArrange")
         return "Auto Arrange";
     if (actionId == "groupSelection")
@@ -423,6 +544,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Copy Selected Modules";
     if (actionId == "pasteSelection")
         return "Paste Modules";
+    if (actionId == "pasteGrowSection")
+        return "Paste and Grow Section";
     if (actionId == "duplicateSelection")
         return "Duplicate Selected Modules";
     if (actionId == "cutSelection")
@@ -437,6 +560,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return name;
     if (actionId == "toggleSidePane")
         return "Show/Hide Side Pane";
+    if (actionId == "toggleUndoHistory")
+        return "Show Undo History";
     if (actionId == "zoomInHorizontal")
         return "Zoom In";
     if (actionId == "zoomOutHorizontal")
@@ -469,8 +594,6 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return name;
     if (actionId == "timelineSnapToggle")
         return "Toggle Snap";
-    if (actionId == "timelineToggleLoop")
-        return "Toggle Looping";
     if (actionId == "timelineLoopSelection")
         return "Loop the Selection";
     if (actionId == "timelineFollowPlayheadToggle")
@@ -491,6 +614,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Mute Tool";
     if (actionId == "timelineToolDraw")
         return "Draw Tool";
+    if (const auto name = shapeEditorToolActionName(actionId); name.isNotEmpty())
+        return name;
     if (const auto name = drawShapeActionName(actionId); name.isNotEmpty())
         return name;
     // "Locator 1"/"Locator 2" rather than "loop start"/"loop end": the two are the same pair of
@@ -549,14 +674,14 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Quantise Selected Notes";
     if (actionId == "pianoRollQuantiseLength")
         return "Quantise Selected Note Lengths";
+    if (actionId == "pianoRollQuantiseGroove")
+        return "Quantise with Groove (Swing, Drift, Feel)";
     if (actionId == "pianoRollQuantisePitches")
         return "Fit Notes to Key";
     if (actionId == "pianoRollToggleScaleFilter")
         return "Show Only Scale Notes";
     if (actionId == "pianoRollToggleScalePanel")
         return "Toggle Scale Panel";
-    if (actionId == "pianoRollToggleVelocityLane")
-        return "Show or Hide Velocity Strip";
     if (const auto other = nonTimelineActionName(actionId); other.isNotEmpty())
         return other;
     return actionId;

@@ -1,6 +1,9 @@
 // Concern: MixerSectionLayout's shared section state -- snapping, fitting the sections into a
-// column, the divider gestures and persistence.
+// column, the divider gestures and persistence, and where the value fields sit in a strip.
 #include "MixerSectionLayout.h"
+
+#include "UI/Mixer/MixerFader.h"
+#include "UI/Mixer/MixerValueField.h"
 
 #include <algorithm>
 #include <cmath>
@@ -229,6 +232,46 @@ void MixerSectionLayout::notifyAppearance() {
 void MixerSectionLayout::notifyCommitted() {
     if (onCommitted)
         onCommitted();
+}
+
+// Where the value fields sit in a strip (declared in MixerValueField.h; here because the numbers are the section
+// layout's).
+// The knob is the row's height less a gap above and below (24 px in the 28 px row) and the group, knob plus gap plus
+// field, is centred in the row both ways. Below kPanGroupMinHeight there is no room for a legible number, so the
+// whole group steps aside instead of squeezing or overlapping.
+MixerPanGroupBounds mixerPanGroupBounds(juce::Rectangle<int> row) {
+    const int room = row.getHeight() - 2 * MixerSectionLayout::kPanRowGap;
+    if (room < MixerSectionLayout::kPanGroupMinHeight)
+        return {};
+    const int knobSize = juce::jmin(room, MixerSectionLayout::kPanKnobSize);
+    const int fieldHeight = juce::jmin(room, MixerSectionLayout::kPanFieldHeight);
+    const int fieldWidth =
+        juce::jmin(MixerSectionLayout::kPanFieldWidth, row.getWidth() - knobSize - MixerSectionLayout::kPanGroupGap);
+    if (fieldWidth <= 0)
+        return {};
+    const int groupWidth = knobSize + MixerSectionLayout::kPanGroupGap + fieldWidth;
+    const int left = row.getX() + (row.getWidth() - groupWidth) / 2;
+    MixerPanGroupBounds out;
+    out.knob = juce::Rectangle<int>(left, row.getY() + (row.getHeight() - knobSize) / 2, knobSize, knobSize);
+    out.field = juce::Rectangle<int>(out.knob.getRight() + MixerSectionLayout::kPanGroupGap,
+                                     row.getY() + (row.getHeight() - fieldHeight) / 2, fieldWidth, fieldHeight);
+    return out;
+}
+
+juce::Rectangle<int> mixerReadoutFieldBounds(juce::Rectangle<int> slot, int width) {
+    const int w = juce::jmin(width, slot.getWidth());
+    return juce::Rectangle<int>(slot.getX() + (slot.getWidth() - w) / 2,
+                                slot.getY() + MixerSectionLayout::kValueFieldTopGap, w,
+                                MixerSectionLayout::kReadoutFieldHeight);
+}
+
+juce::Rectangle<int> MixerFader::sliderBoundsFor(juce::Rectangle<int> fader) {
+    return fader.withTrimmedTop(MixerSectionLayout::kMeterReadoutHeight);
+}
+
+juce::Rectangle<int> mixerLevelFieldBounds(juce::Rectangle<int> fader) {
+    return mixerReadoutFieldBounds(fader.withHeight(MixerSectionLayout::kMeterReadoutHeight),
+                                   MixerSectionLayout::kLevelFieldWidth);
 }
 
 } // namespace synth::ui

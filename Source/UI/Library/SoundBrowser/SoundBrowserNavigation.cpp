@@ -20,7 +20,8 @@ juce::String SoundBrowserComponent::placeNameOf(const juce::String& placeId) con
         return "Used recently";
     if (placeId == kShapesId)
         return "Shapes";
-    for (const auto& place : index_.snapshot()->places)
+    const auto snap = index_.snapshot();
+    for (const auto& place : snap->places)
         if (place.id == placeId)
             return place.name;
     return placeId;
@@ -68,7 +69,7 @@ void SoundBrowserComponent::appendSoundRows(const std::vector<SoundEntry>& entri
         Row row;
         row.kind = RowKind::Sound;
         row.text = e.name;
-        row.detail = soundDetailText(e);
+        row.detail = soundDetailText(e, detailFields_);
         row.entry = e;
         rows_.push_back(std::move(row));
     }

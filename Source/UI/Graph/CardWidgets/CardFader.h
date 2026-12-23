@@ -13,6 +13,7 @@ namespace synth::ui {
  * (CardControlGestures: modulation-amount drag, cable pickup, hover, keyboard steps) plus the mixer
  * fader's Shift-fine drag and Cmd-click / double-click reset to the parameter's default (set with
  * setDoubleClickReturnValue). A right click is left to the card's mouse listener (the control menu).
+ * Its value is plain text on the card, with no box behind it.
  * docs/layout/module-card.md#faders-switches-and-steppers.
  */
 class CardFader
@@ -28,9 +29,9 @@ public:
     /** The modulation bar's thickness, px. */
     static constexpr float kModBarThickness = 3.0f;
 
-    /** The parameter's own text with its spaces dropped ("1.00 s" reads "1.00s", "50 %" reads "50%"), so a
-        value fits the box of a narrow fader without truncating. */
-    static juce::String compactValueText(const juce::String& parameterText);
+    /** The parameter's own text, its number shortened (never the space before the unit) until it fits `maxWidth` px in
+        the value box: "1.00 ms" reads "1.0 ms" and "-12.50 dB" reads "-12.5 dB" when the longer one would not fit. */
+    static juce::String compactValueText(const juce::String& parameterText, int maxWidth = kVerticalWidth);
     /** Shows the parameter's text, compacted, in the value box, at the theme's label size and with no side
         padding. Call after the parameter attachment: it installs its own text function, which this replaces
         (typing a value back still parses the full text). */
@@ -77,6 +78,7 @@ protected:
 
 private:
     void lookAndFeelChanged() override;
+    void styleBareValueBox();
     void styleCompactValueBox();
     void reanchor(juce::Point<float> mouse);
 

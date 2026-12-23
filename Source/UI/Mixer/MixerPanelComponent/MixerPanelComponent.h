@@ -45,6 +45,7 @@ struct MixerSnapshot;
 } // namespace synth
 
 namespace synth::ui {
+
 class ColourPickerPopup;
 class MixerColumnComponent;
 class MixerSendList;
@@ -125,9 +126,22 @@ public:
 
     /** Each of these is one undo step and rebuilds the mixer. `channelId` is a MixerViewDoc id. */
     void pinChannel(const juce::String& channelId, synth::MixerZone zone);
-    /** Moves `channelId` to the place `targetId` holds: tracks via onMoveTrack, buses in the saved bus order. */
+    /** A side-pane drop into another group: `channelId` joins `zone` just before `beforeId` (last when empty), as one
+     *  undo step. A pinned group saves the slot in the view document; Scrolling follows the tracks' order, so a track
+     *  or bus drop there moves it in that order within the same step. */
+    void dropChannelInZone(const juce::String& channelId, synth::MixerZone zone, const juce::String& beforeId);
+    /** Moves `channelId` to the place `targetId` holds: in a pinned group, in that group's saved order; otherwise
+     * tracks via onMoveTrack and buses in the saved bus order. */
     void moveChannelWithinZone(const juce::String& channelId, const juce::String& targetId);
     void setChannelHidden(const juce::String& channelId, bool hidden);
+    /** Channel link (docs/mixer/channel-link.md, MixerPanelLink.cpp). Links the selected strips, `channelId` among
+     *  them, so their faders, mute and solo move together: one undo step. False (nothing changed) when fewer than two
+     *  strips are selected or `channelId` is not one of them. */
+    bool linkSelectedChannels(const juce::String& channelId);
+    /** Takes `channelId` out of its link group, one undo step; false when it was in none. */
+    bool unlinkChannel(const juce::String& channelId);
+    /** The ids of the shown strips whose track is selected in the mixer, in column order. */
+    std::vector<juce::String> selectedStripIds() const;
     void showAllChannels();
     /** Shows only this channel, or restores the previous hidden set when it already is the only one. */
     void soloShowChannel(const juce::String& channelId);
@@ -306,7 +320,7 @@ public:
     void noteColumnsLeaving();
     /** Before an add or duplicate that spans several rebuilds: the column that arrives grows in once they have all
      *  landed. The arm lasts until the next finishColumnChange(). */
-    void armColumnInsertMotion() noexcept { columnInsertArmed_ = true; }
+    void armColumnInsertMotion(); // call before the add: it pictures the columns as they stand
     void finishColumnChange();
     /** `copy` is a duplicate of `source`: the copy's column comes out of the source's column (and, on undo, goes back
      *  into it) in one movement with the others. Call before finishColumnChange(). */
@@ -344,10 +358,8 @@ public:
     /** -1 when nothing is focused, else an index into the same left-to-right order
      *  rebuild() lays out (strips, then Direct if visible, then Master if visible). */
     int getFocusedColumnIndexForTest() const noexcept { return focusedColumnIndex_; }
-    /** The focused column's outline shows (a column has the keys and the keyboard is still in the panel). */
-    bool isFocusedColumnOutlineShownForTest() const noexcept {
-        return !isKeyboardAwayNow() && focusedColumnIndex_ >= 0 && focusedColumnIndex_ < (int)columnEntries_.size();
-    }
+    /** The focused column's outline shows (a column has the keys, which are in the panel and were used last). */
+    bool isFocusedColumnOutlineShownForTest() const;
 
     /** The component setFocusedColumnIndex() would call grabAccessibilityFocus()
      *  toward for the CURRENTLY focused column -- null when nothing is focused. Lets a test assert
@@ -413,6 +425,7 @@ public:
     juce::String getFocusedRowDescriptionForTest() const { return getDescription(); }
     /** The focused row's ring rectangle in this panel's coordinates; empty when none or scrolled out of view. */
     juce::Rectangle<int> getFocusedRowBoundsForTest() const { return focusedRowBounds(); }
+    juce::Rectangle<float> getRowRingBoundsForTest() const { return rowRingBounds(); }
 
     bool keyPressed(const juce::KeyPress& key) override;
     /** The top bar's key ring (docs/mixer/top-bar-keys.md). */
@@ -445,6 +458,7 @@ private:
     ColourRoute colourRouteFor(const std::vector<synth::TrackId>& feedingTracks, const juce::String& uuid) const;
     void openColourPicker(const juce::String& uuid, juce::Rectangle<int> dotScreenBounds);
     juce::String bypassShortcutText() const;
+    juce::String eqBypassShortcutText() const;
     juce::String colourShortcutText() const;
     bool openFocusedColour();
     bool panFocused(float delta);
@@ -472,6 +486,7 @@ private:
     int rebuildHoldDepth_ = 0;
     /** The rows of the strip columns the running rebuildFrom() replaced, by column uuid (MixerRowsMotion). */
     std::vector<std::pair<juce::String, MixerRowsMotion::Snapshot>> pendingRowMotions_;
+    std::map<juce::String, MixerRowArrivals> rowArrivals_; // by column uuid; outlives the columns it describes
     /** Where the replaced columns' insert and send lists were scrolled, by column uuid (restored after layout). */
     std::vector<std::pair<juce::String, MixerScrollCarry>> pendingScrollCarries_;
     /** True for a rebuild an undo or redo caused (see rebuildFrom); its rows and strip names glide. */
@@ -512,7 +527,8 @@ private:
     struct StripColumnState {
         bool colourEditable = false;
         synth::MixerZone zone = synth::MixerZone::Scrolling;
-        bool unbound = false; // released by unbindColumnsFor(): rebuilt, never kept
+        bool unbound = false;         // released by unbindColumnsFor(): rebuilt, never kept
+        juce::StringArray linkedWith; // the other strips in this one's link group (the header's chip)
     };
     using StripColumnsByUuid = std::map<juce::String, std::unique_ptr<MixerColumnComponent>>;
     /** Moves every strip column out of stripColumns_, keyed by uuid, for rebuild() to take back. */
@@ -526,6 +542,7 @@ private:
                                                            const juce::String& channelId, const juce::String& sources,
                                                            const StripColumnState& state);
     juce::String sourcesTextFor(const synth::MixerColumn& column) const;
+    juce::String mutedByFolderFor(const synth::MixerColumn& column) const;
     bool anyStripColumnUnbound() const;
     std::unordered_map<const MixerColumnComponent*, StripColumnState> stripColumnState_;
     int stripColumnsBuilt_ = 0;
@@ -540,6 +557,9 @@ private:
     /** The dB step the fader nudge keys give `key`: +-1 dB, +-0.1 dB with Alt added, else 0. */
     float faderNudgeFor(const juce::KeyPress& key) const;
     bool selectFocusedOnCanvas();
+    bool toggleFocusedLink(); // the link key: unlinks the focused strip, or links it with the selected strips
+    juce::StringArray linkedNamesFor(const juce::String& channelId) const;
+    juce::String linkShortcutText() const;
     bool toggleFocusedMuted();
     bool toggleFocusedSoloed();
     bool armFocusedTrack();
@@ -549,12 +569,22 @@ private:
     void focusColumnFromClick(const juce::MouseEvent& e);
     bool duplicateFocusedTrack(); // the Duplicate key: the focused strip's one feeding track
     // Selection, delete and move (MixerPanelTrackSelection.cpp): the timeline's conventions on the strips.
-    bool deleteFocusedTracks();             // Cmd+Backspace
-    bool toggleFocusedTrackSelection();     // Cmd+Space
+    bool deleteFocusedTracks(); // Backspace or Delete
+    bool mayDeleteTrackFrom(const juce::Component* focused) const;
+    bool enterTopBar();                 // the ring onto the top bar: Up on a strip, Cmd+Up from anywhere in the mixer
+    bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
     std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
+    // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
+    struct StripPlace {
+        juce::String uuid;
+        float x = 0.0f;
+        bool trackless = false;
+    };
+    std::vector<StripPlace> stripPlaces() const;
+    void glideReorderedStrips(const std::vector<StripPlace>& before);
     void selectFromStripPress(const juce::MouseEvent& e, int index);
     bool extendStripSelection(int direction);       // Shift+Left / Shift+Right
     void claimTrackSelection(synth::TrackId track); // the strip's track becomes the mixer's own selection if not yet
@@ -572,6 +602,7 @@ private:
     /** The focused column's rows in walk order: its inserts, then its sends. */
     std::vector<MixerRowRef> focusedRows() const;
     MixerColumnComponent* focusedEqColumn() const;
+    MixerColumnComponent* focusedOutputColumn() const;
     bool enterRows();
     void exitRows();
     bool handleRowKey(const juce::KeyPress& key);
@@ -581,6 +612,7 @@ private:
     bool foldFocusedRow(bool open);
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
+    bool toggleFocusedEqBypass();
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();
@@ -588,9 +620,13 @@ private:
     void setRowFocus(std::optional<MixerRowRef> row);
     /** Keeps the row focus valid after the rows or the sections shown changed under it. */
     void reconcileRowFocus();
+    /** After a rebuild: puts the keys on the row an add just made (set by noteRowAdded), once. */
+    void applyPendingAddedRow();
+    void noteRowAdded(ColumnEntry::Kind column, const juce::String& uuid, MixerRowKind kind, int key);
     void syncRowVisuals();
     void refreshRowAccessibility();
     juce::Rectangle<int> focusedRowBounds() const;
+    juce::Rectangle<float> rowRingBounds() const; // focusedRowBounds(), where a running row motion draws it
     void paintRowFocusRing(juce::Graphics& g) const;
     /** Re-resolves focusedColumnIndex_ after a rebuild by IDENTITY, never by raw index -- a
      *  strip insert/removal elsewhere in the column order would otherwise silently reattach focus
@@ -616,6 +652,7 @@ private:
     void assignZones();
     Zone& zoneFor(synth::MixerZone zone) noexcept;
     juce::Component& zoneContentFor(synth::MixerZone zone) noexcept;
+    std::vector<juce::String> zoneChannelIds(synth::MixerZone zone) const;
     /** Lays the zone viewports, dividers and scrolling viewport out inside `area`; returns the column height. */
     int layoutZones(juce::Rectangle<int> area, bool scrollsVertically);
     void syncVerticalScroll(juce::Viewport& source);
@@ -624,6 +661,9 @@ private:
     static juce::String channelIdFor(const synth::MixerColumn& column);
     /** `anchor` (screen coordinates) places the menu at a column; empty opens it at the mouse. */
     void showChannelMenu(const juce::String& channelId, std::optional<juce::Rectangle<int>> anchor = {});
+    /** "Ask Synthy about this" for a channel's menu: a strip fed by tracks asks about them; Direct, Master and a bus
+     *  with no track ask about the strip by name. */
+    void appendAskSynthyItem(juce::PopupMenu& menu, const juce::String& channelId);
     void wireHeaderMenus();
 
     // ---- View edits (pin / hide) -- implemented in MixerPanelViewEdits.cpp ---------------------
@@ -696,6 +736,7 @@ private:
     std::unique_ptr<juce::Component> focusedColumnProbe_;
     void fillFocusedColumnState(juce::DynamicObject& into) const;
     KeyRing topBarRing_{*this, [this] { return topBarStops(); }, KeyRing::Order::given};
+    bool handleTopBarTab(const juce::KeyPress& key); // Tab enters the top bar as one group (MixerPanelKeyboard.cpp)
     // Hears every press inside the panel (a nested listener), so a click on any control in a column focuses it.
     struct ClickFocus : juce::MouseListener {
         explicit ClickFocus(MixerPanelComponent& o)
@@ -752,6 +793,13 @@ private:
     std::vector<ColumnEntry> columnEntries_;
     int focusedColumnIndex_ = -1;
     std::optional<MixerRowRef> rowFocus_; // set only while the focused column's rows hold the keys
+    struct AddedRow {
+        ColumnEntry::Kind column = ColumnEntry::Kind::Strip;
+        juce::String uuid;
+        MixerRowKind kind = MixerRowKind::Insert;
+        int key = 0; // an insert's node id, a send's slot
+    };
+    std::optional<AddedRow> pendingAddedRow_;
 
     // Delete and undo motion: the picture of the columns taken before a removal, which channels the rebuilds added and
     // removed, and the overlay that plays them.
@@ -771,6 +819,7 @@ private:
     std::optional<ColumnPicture> pendingColumnPicture_;
     std::vector<juce::String> columnsAdded_, columnsRemoved_;
     std::map<std::int64_t, std::int64_t> duplicateOrigins_; // copy track id -> source track id
+    std::set<juce::String> newColumns_;                     // added by the user: each grows and shrinks with its space
     bool columnSetRestored_ = false;                        // the last column-set change was an undo or redo
     bool columnInsertArmed_ = false; // an add or duplicate is under way: the rebuild's new columns grow in
     bool columnMotionForced_ = false;
@@ -789,6 +838,7 @@ private:
     std::vector<juce::String> reorderUuids_;         // animator keys -> strip uuids, at press time
     std::vector<juce::String> busUuidsInOrder_;      // every track-less strip/bus uuid (hidden too), in shown order
     bool reorderingBuses_ = false;                   // the active drag moves track-less columns
+    bool reorderingAll_ = false;                     // the glide moves every scrolling strip, of both groups
     std::vector<synth::TrackId> reorderFirstTracks_; // animator keys -> first feeding track
     juce::String liftedUuid_;                        // the column drawn lifted (dragged, then settling)
     unsigned columnGenerationSeen_ = 0;

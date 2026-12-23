@@ -41,7 +41,7 @@ public:
     void showMenu();
     void clicked() override;
     // The toolbar button plus the menu mark in the chip's lower-right corner.
-    void paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) override;
+    void paintMarkUnderBorder(juce::Graphics& g) const override;
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;

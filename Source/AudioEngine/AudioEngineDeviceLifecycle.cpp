@@ -3,8 +3,12 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
+#include "AudioEngine/SilentAudioDeviceInputs.h"
+#include "AudioEngine/TrackWorkerRender.h"
+#include "DeviceInputEnable.h"
 #include "DeviceStateInputs.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AudioInputModule.h"
@@ -23,13 +27,15 @@
 #include <algorithm>
 
 AudioEngine::AudioEngine(HostMode mode)
-    : hostMode_(mode) {
+    : hostMode_(mode)
+    , directOuts_(std::make_unique<synth::DirectOutBus>()) {
     // Install the transport as the graph's playhead exactly once, here. JUCE's
     // AudioProcessorGraph re-applies graph.getPlayHead() to every node processor on every render
     // pass, so every module — including nodes re-created later by a preset load or an undo restore
     // — sees it through the standard getPlayHead() API. No per-node injection, and nothing to
     // re-wire when the graph's node set changes.
     mainProcessorGraph.setPlayHead(&transport);
+    trackWorkers_ = std::make_unique<synth::TrackWorkerRender>();
     auditionMonitor_ = std::make_unique<synth::AuditionMonitor>(
         mainProcessorGraph, [this] { return transport.getPositionSnapshot().playing; });
     // Every node/connection change broadcasts (asynchronously, coalesced); the key-input
@@ -153,7 +159,7 @@ void AudioEngine::initialiseDevices(const juce::XmlElement* savedDeviceState) {
     if (silentAudioDevice_) {
         // Restores only a Silent-typed setup handed to setSilentDeviceState (never the user's real device state), and
         // 0 inputs can never ask for a mic. Its `silentOutputLatency` attribute is not JUCE's: it goes to the type.
-        auto type = std::make_unique<synth::SilentAudioDeviceType>();
+        auto type = synth::makeSilentDeviceType(silentDeviceState_.get(), *deviceTransports_);
         if (silentDeviceState_ != nullptr)
             type->setOutputLatency(silentDeviceState_->getIntAttribute("silentOutputLatency", 0));
         deviceManager.addAudioDeviceType(std::move(type));
@@ -174,7 +180,9 @@ void AudioEngine::initialiseDevices(const juce::XmlElement* savedDeviceState) {
         // re-runs with these same counts). Asking for 2 there would silently switch a microphone on
         // for a user who never asked for one. It costs nothing when the saved state IS explicit:
         // juce::AudioDeviceManager::setAudioDeviceSetup re-derives the needed count from the mask.
-        deviceManager.initialise(0, 2, savedDeviceState, /*selectDefaultDeviceOnFailure*/ true);
+        juce::XmlElement state(*savedDeviceState);
+        synth::preferWiredInput(deviceManager, state, inputLayout_.pickedInput(), *deviceTransports_);
+        deviceManager.initialise(0, 2, &state, /*selectDefaultDeviceOnFailure*/ true);
     } else {
         // No saved state — a fresh install, or an existing user who has never touched the Audio
         // tab. This is byte-identical to what initialise() has always done (output only, input
@@ -212,11 +220,14 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     // MainComponentTimeline.cpp), so refreshNormalling() would otherwise see a stale flag and
     // renderNextBlock would overwrite a freshly-patched Right with a copy of Left.
     if (source == &mainProcessorGraph) {
+        heardVoiceNodes_.reset();
+        trackWorkers_->graphChanged(mainProcessorGraph);
         refreshSidechainKeys();
         refreshNormalling();
         refreshMidiWiring();
         refreshExternalMidiNodes();
         refreshAudioInputGate();
+        refreshOutputRouting();
         return;
     }
 
@@ -264,6 +275,7 @@ void AudioEngine::shutdown() {
         deviceManager.removeChangeListener(this);
         deviceManager.removeAudioCallback(this);
         deviceCallbackAttached_ = false;
+        flushPendingGraphRelease();
 #if JUCE_LINUX || JUCE_BSD || JUCE_MAC || JUCE_IOS
         for (auto& input : midiInputs) {
             input->stop();
@@ -280,6 +292,8 @@ void AudioEngine::shutdown() {
         const std::lock_guard<std::mutex> lock(externalMidiNodesLock_);
         released.swap(externalMidiNodes_);
     }
+    // The worker plan holds every node too, so it goes before the graph is cleared.
+    trackWorkers_->release();
     mainProcessorGraph.clear();
 
     // Last, after the device callback is gone and the graph is empty: nothing can call
@@ -433,10 +447,31 @@ void AudioEngine::handleStreamFormatChange(double newRate, int newBlockSize) {
 
 void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
     if (device) {
-        const int numInputChannels = device->getActiveInputChannels().countNumberOfSetBits();
-        const int numOutputChannels = device->getActiveOutputChannels().countNumberOfSetBits();
+        const juce::BigInteger activeInputs = device->getActiveInputChannels();
+        const juce::BigInteger activeOutputs = device->getActiveOutputChannels();
+        const int numInputChannels = activeInputs.countNumberOfSetBits();
+        const int numOutputChannels = activeOutputs.countNumberOfSetBits();
         const double sampleRate = device->getCurrentSampleRate();
         const int blockSize = device->getCurrentBufferSizeSamples();
+
+        // A restart that changes nothing about the format keeps the prepared graph: re-preparing every module would
+        // reset voices and click. Only the work that hangs off the device object runs again.
+        if (graphReleasePending_ && preparedFormat_.matches(sampleRate, blockSize, activeInputs, activeOutputs)) {
+            graphReleasePending_ = false;
+            pendingReleaseTicks_ = 0;
+            deviceInputChannelCount_.store(std::max(0, numInputChannels), std::memory_order_relaxed);
+            mapActiveInputs(activeInputs);
+            inputDeviceHash_.store(deviceManager.getAudioDeviceSetup().inputDeviceName.hashCode(),
+                                   std::memory_order_relaxed);
+            deviceInputLatencySamples_.store(device->getInputLatencyInSamples(), std::memory_order_relaxed);
+            deviceOutputLatencySamples_.store(device->getOutputLatencyInSamples(), std::memory_order_relaxed);
+            trackWorkers_->prepare(mainProcessorGraph, device->getWorkgroup(), sampleRate, blockSize,
+                                   (int)deviceChannelPointers_.size());
+            noteDeviceOutputs(device);
+            refreshOutputRouting();
+            return;
+        }
+        flushPendingGraphRelease();
 
         mainProcessorGraph.setPlayConfigDetails(numInputChannels, numOutputChannels, sampleRate, blockSize);
         // Before the graph: nodes read the playhead from their first prepared block onwards, so the
@@ -450,12 +485,18 @@ void AudioEngine::audioDeviceAboutToStart(juce::AudioIODevice* device) {
         prepareDeviceScratch(numInputChannels, numOutputChannels, blockSize);
         prepareSliceScratch(std::max(numInputChannels, numOutputChannels), blockSize);
         prepareDeviceInputSnapshot(numInputChannels, blockSize);
-        mapActiveInputs(device->getActiveInputChannels());
+        mapActiveInputs(activeInputs);
         inputDeviceHash_.store(deviceManager.getAudioDeviceSetup().inputDeviceName.hashCode(),
                                std::memory_order_relaxed);
         deviceInputLatencySamples_.store(device->getInputLatencyInSamples(), std::memory_order_relaxed);
         deviceOutputLatencySamples_.store(device->getOutputLatencyInSamples(), std::memory_order_relaxed);
         mainProcessorGraph.prepareToPlay(sampleRate, blockSize);
+        trackWorkers_->prepare(mainProcessorGraph, device->getWorkgroup(), sampleRate, blockSize,
+                               (int)deviceChannelPointers_.size());
+        preparedFormat_ = {true, sampleRate, blockSize, activeInputs, activeOutputs};
+        // Before the first block: a strip routed past Main must already point at the outputs this device opened.
+        noteDeviceOutputs(device);
+        refreshOutputRouting();
     }
 }
 
@@ -493,10 +534,34 @@ void AudioEngine::prepareDeviceInputSnapshot(int numInputChannels, int blockSize
     mapActiveInputs(inOrder);
 }
 
+// The graph is not released here: CoreAudio restarts a device with no format change as stop then start, and releasing
+// would reset every module's voices for nothing. The release waits for the next start (which skips it when the format
+// is equal), a bounce suspend, shutdown, or the timer's flush.
 void AudioEngine::audioDeviceStopped() {
     deviceInputLatencySamples_.store(0, std::memory_order_relaxed);
     deviceOutputLatencySamples_.store(0, std::memory_order_relaxed);
     deviceInputChannelCount_.store(0, std::memory_order_relaxed);
     deviceInputChannelsThisBlock_ = 0;
+    trackWorkers_->release();
+    if (preparedFormat_.valid) {
+        graphReleasePending_ = true;
+        pendingReleaseTicks_ = 0;
+    } else {
+        mainProcessorGraph.releaseResources();
+    }
+}
+
+bool AudioEngine::PreparedFormat::matches(double rate, int block, const juce::BigInteger& inputs,
+                                          const juce::BigInteger& outputs) const {
+    return valid && rate == sampleRate && block == blockSize && inputs == activeInputs && outputs == activeOutputs;
+}
+
+// The single point where a deferred release happens.
+void AudioEngine::flushPendingGraphRelease() {
+    pendingReleaseTicks_ = 0;
+    if (!graphReleasePending_)
+        return;
+    graphReleasePending_ = false;
+    preparedFormat_.valid = false;
     mainProcessorGraph.releaseResources();
 }

@@ -1,6 +1,8 @@
 # Settings > Audio in folding sections (docs/layout/settings-preferences.md#the-audio-tab): the per-interface input
 # layout store (Core) and the tab's section components (AppUI).
 target_sources(Core PRIVATE
+    Source/AudioEngine/AudioBluetooth.cpp
+    Source/AudioEngine/AudioBluetooth.h
     Source/AudioEngine/AudioInputLayoutStore.cpp
     Source/AudioEngine/AudioInputLayoutStore.h
 )
@@ -13,8 +15,6 @@ target_sources(AppUI PRIVATE
     Source/MainComponent/MainComponentAudioSettingsSource.h
     Source/UI/Settings/AudioSettingsTab/AudioAdvancedToggle.cpp
     Source/UI/Settings/AudioSettingsTab/AudioAdvancedToggle.h
-    Source/UI/Settings/AudioSettingsTab/AudioBluetooth.cpp
-    Source/UI/Settings/AudioSettingsTab/AudioBluetooth.h
     Source/UI/Settings/AudioSettingsTab/AudioDeviceSection.cpp
     Source/UI/Settings/AudioSettingsTab/AudioDeviceSection.h
     Source/UI/Settings/AudioSettingsTab/AudioInputLevelCell.cpp

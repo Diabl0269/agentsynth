@@ -3,6 +3,7 @@
 #include "MixerPanelComponent.h"
 
 #include "Mixer/MixerModel/MixerModel.h"
+#include "Timeline/TrackFolders.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include <set>
 
@@ -39,6 +40,21 @@ juce::String MixerPanelComponent::sourcesTextFor(const synth::MixerColumn& colum
     return sourceNames.joinIntoString(", ");
 }
 
+// The folder that mutes this channel, or empty: every track feeding it is silenced only by its folder, so the strip
+// shows its M the way the track rows do (FolderMuteLook.h).
+juce::String MixerPanelComponent::mutedByFolderFor(const synth::MixerColumn& column) const {
+    if (doc_ == nullptr || column.kind == synth::MixerColumn::Kind::Bus || column.feedingTracks.empty())
+        return {};
+    juce::String folderName;
+    for (auto trackId : column.feedingTracks) {
+        const auto* track = doc_->getTrack(trackId);
+        if (track == nullptr || !synth::isMutedByFolderOnly(*doc_, *track))
+            return {};
+        folderName = synth::folderOf(*doc_, *track)->name;
+    }
+    return folderName;
+}
+
 // A column is kept when everything it was built from is equal: its MixerColumn and sources line (setColumn's whole
 // input), and what the panel itself decided for it (colour dot editable, zone). Its controls are bound to the same
 // processors, which unbindColumnsFor() would have released had the restore freed one, and they follow parameter
@@ -50,6 +66,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
     StripColumnState state;
     state.colourEditable = colourRouteFor(column.feedingTracks, column.uuid) != ColourRoute::None;
     state.zone = viewDoc_->getZone(channelId);
+    state.linkedWith = linkedNamesFor(channelId);
     const auto sources = sourcesTextFor(column);
     std::optional<juce::Colour> previousColour;
 
@@ -61,7 +78,11 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::takeOrBuildStripColum
                           known->second.colourEditable == state.colourEditable && known->second.zone == state.zone &&
                           widget->showsColumn(column, sources);
         if (keep) {
+            widget->setMutedByFolder(mutedByFolderFor(column));
             widget->refreshMuteSoloVisual();
+            // The link chip changes in place (it fades), so linking never rebuilds a strip or its selection wash.
+            known->second.linkedWith = state.linkedWith;
+            widget->setLinkedWith(state.linkedWith);
             return widget;
         }
         stripColumnState_.erase(widget.get());
@@ -88,6 +109,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->setSectionLayout(sectionLayout_);
     widget->configure(*graph_, *undoManager_, *macros_, *graphEditor_, *audioEngine_, meterReader_);
     widget->setColumn(column, sources);
+    widget->setMutedByFolder(mutedByFolderFor(column));
     widget->setCreateBusProvider([this] { return createBus(); });
     widget->setMoveSendRowProvider([this](juce::AudioProcessorGraph::NodeID stripNodeId, int fromRow, int toRow) {
         // The move's undo step wakes the structure-changed catch-up, which would rebuild the mixer and free the
@@ -105,11 +127,15 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->onColumnClicked = [this, uuid = column.uuid] { selectOnCanvas(uuid); };
     widget->onEditOnCanvas = [this](const juce::String& target) { revealOnCanvas(target); };
     widget->onFocusModule = [this](const juce::String& uuid) { revealModuleOnCanvas(uuid); };
+    widget->onRowAdded = [this, uuid = column.uuid](MixerRowKind kind, int key) {
+        noteRowAdded(ColumnEntry::Kind::Strip, uuid, kind, key);
+    };
     widget->onMutated = [this] {
         if (onGraphMutated)
             onGraphMutated();
     };
     widget->onLiveStateChanged = [this] {
+        refreshLiveMixerVisuals(); // a linked strip's M and S follow this one's press
         if (onLiveMixerStateChanged)
             onLiveMixerStateChanged();
     };
@@ -128,6 +154,10 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
     widget->onQuerySoloMidiMapping = [this, nodeId = column.nodeId]() -> juce::String {
         return onQuerySoloMidiMapping ? onQuerySoloMidiMapping(nodeId) : juce::String();
     };
+    widget->linkGroupProvider = [this, channelId] { return viewDoc_->getLinkGroup(channelId); };
+    widget->setLinkedWith(state.linkedWith);
+    widget->setLinkShortcutText(linkShortcutText());
+    widget->onLinkChipClicked = [this, channelId] { unlinkChannel(channelId); };
     widget->setHeaderContextMenu([this, channelId](const juce::MouseEvent&) { showChannelMenu(channelId); });
     widget->setColourEditable(state.colourEditable, colourShortcutText());
     widget->setPanShortcutText(panShortcutText());
@@ -136,6 +166,7 @@ std::unique_ptr<MixerColumnComponent> MixerPanelComponent::buildStripColumn(cons
         openColourPicker(uuid, dotScreenBounds);
     };
     widget->getInsertList().bypassShortcutText = [this] { return bypassShortcutText(); };
+    widget->eqBypassShortcutText = [this] { return eqBypassShortcutText(); };
     wireInsertReorder(widget->getInsertList(), column.nodeId);
     widget->getSendList().bypassShortcutText = [this] { return bypassShortcutText(); };
     content_.addAndMakeVisible(*widget);

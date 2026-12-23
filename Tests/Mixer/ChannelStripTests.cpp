@@ -15,6 +15,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Mixer/PeakMeterLatch.h"
+#include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/FX/CompressorModule.h"
 #include "Modules/MasterModule.h"
@@ -120,6 +121,7 @@ TEST(ChannelStripTest, MonoCentrePanFeedsBothLegsAtUnity) {
 
 TEST(ChannelStripTest, PanIsABalanceLawThatOnlyAttenuatesTheFarLeg) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Balance); // Whole mode is StereoPanModeTests.cpp
     strip.prepareToPlay(kSampleRate, kBlockSize);
 
     setParam(strip, "pan", -1.0f);
@@ -205,6 +207,7 @@ TEST(ChannelStripTest, MuteClears) {
 
 TEST(ChannelStripTest, MeterReportsTheLastBlocksPostFaderPeakPerReader) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Balance); // a hard pan that keeps one leg only
     strip.prepareToPlay(kSampleRate, kBlockSize);
     setParam(strip, "pan", 1.0f);
     auto buffer = stripInput(0.5f, -0.75f);
@@ -532,6 +535,7 @@ TEST(MasterModuleTest, FourLabelledInputJacksByDefault) {
 
 TEST(ChannelStripLiveTapTest, CapturesTheOutputAfterFaderAndPan) {
     ChannelStripModule strip;
+    strip.setStereoPanMode(synth::StereoPanMode::Balance); // a hard pan that keeps one leg only
     strip.prepareToPlay(kSampleRate, kBlockSize);
     setParam(strip, "pan", -1.0f);
     setParam(strip, "gain", -6.0f);

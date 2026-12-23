@@ -424,7 +424,7 @@ TEST_F(ShortcutManagerTest, FocusLibrarySearchDoesNotCollideWithAnyExistingGener
 // Timeline category, resolved by TimelineTrackHeaderComponent::keyPressed for whichever track header
 // row currently holds keyboard focus. See Tests/UI/Timeline/TimelineTrackFocusTests.cpp for the row/panel-level
 // behaviour these unlock. Deliberately not AppCommands/getCommandForAction entries — same pure
-// "surface action" shape as timelineSnapToggle/timelineToggleLoop above.
+// "surface action" shape as timelineSnapToggle above.
 // ---------------------------------------------------------------------------
 
 TEST_F(ShortcutManagerTest, TimelineMuteFocusedTrackDefaultBindingIsBareM) {
@@ -490,15 +490,16 @@ TEST_F(ShortcutManagerTest, TimelineMonitorFocusedTrackIsBareIWithItsNameCategor
     EXPECT_EQ(AppCommands::getCommandForAction("timelineMonitorFocusedTrack"), AppCommands::kNoCommand);
 }
 
-// timelineDeleteFocusedTrack -- Cmd+Backspace, Timeline category, claimed by the focused track row's keyPressed. Bare
-// Backspace/Delete on clips and the canvas are fixed keys outside the table, so nothing else carries this chord.
-TEST_F(ShortcutManagerTest, TimelineDeleteFocusedTrackIsRegisteredWithItsNameCategoryAndCmdBackspace) {
+// timelineDeleteFocusedTrack -- plain Backspace, Timeline category, claimed by the focused track row's keyPressed.
+// Backspace/Delete on clips and the canvas are fixed keys outside the table, so nothing else in the table carries this
+// key there.
+TEST_F(ShortcutManagerTest, TimelineDeleteFocusedTrackIsRegisteredWithItsNameCategoryAndPlainBackspace) {
     EXPECT_TRUE(manager.getActionIds().contains("timelineDeleteFocusedTrack"));
     EXPECT_EQ(ShortcutManager::getActionDescription("timelineDeleteFocusedTrack"), "Delete Focused Track");
     EXPECT_EQ(ShortcutManager::getCategory("timelineDeleteFocusedTrack"), ShortcutCategory::Timeline);
     const auto kp = manager.getBinding("timelineDeleteFocusedTrack");
     EXPECT_EQ(kp.getKeyCode(), juce::KeyPress::backspaceKey);
-    EXPECT_TRUE(kp.getModifiers() == juce::ModifierKeys(juce::ModifierKeys::commandModifier));
+    EXPECT_TRUE(kp.getModifiers() == juce::ModifierKeys());
 }
 
 TEST_F(ShortcutManagerTest, TimelineDeleteFocusedTrackHasNoConflictAndNoCommand) {

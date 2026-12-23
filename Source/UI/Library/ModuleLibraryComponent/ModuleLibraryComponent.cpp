@@ -132,6 +132,7 @@ std::vector<synth::ui::AddListLibraryRow> ModuleLibraryComponent::getAddListRows
             continue;
         row.text = entry.text;
         row.section = entry.section;
+        row.customModule = entry.customModule;
         row.enabled = isEntryEnabled(i);
         if (!row.enabled)
             row.disabledReason = "Already in this patch";
@@ -182,8 +183,6 @@ juce::String ModuleLibraryComponent::getSearchText() const { return searchEditor
 void ModuleLibraryComponent::focusSearchField() { searchEditor->grabKeyboardFocus(); }
 
 void ModuleLibraryComponent::setSearchShortcutHint(const juce::String& key) { searchEditor->setShortcutHint(key); }
-
-synth::ui::SearchPillField& ModuleLibraryComponent::getSearchPillField() noexcept { return *searchEditor; }
 
 bool ModuleLibraryComponent::simulateSearchFieldKeyPressForTest(const juce::KeyPress& key) {
     return keyPressed(key, searchEditor.get());

@@ -171,6 +171,28 @@ TEST(SongPlanCardSounds, DownloadFirstInstallsThePackThenBuilds) {
     EXPECT_FALSE(session.buildAfterDownload);
 }
 
+// Bug kind static-state-no-progress: while the line says it is downloading, installing or checking, a percent on it
+// or a pulsing dot beside it shows the card is alive; never plain text alone.
+TEST(SongPlanCardSounds, ABusyOfferIsNeverStaticTextAlone) {
+    OfferRig rig;
+    Counter counter;
+    auto session = sessionFor(kSoundsPlan);
+    SongPlanCard card(session, counter.actions());
+    size(card);
+    int samples = 0;
+    rig.server.onChunk = [&] {
+        ++samples;
+        const auto line = card.soundsLineForTesting();
+        const bool percentShown = line.containsChar('%');
+        const auto& dot = card.soundsDotForTesting();
+        EXPECT_TRUE(percentShown || (dot.isVisible() && dot.isPulsing())) << line;
+    };
+
+    card.pressBuildForTesting();
+
+    EXPECT_GT(samples, 0);
+}
+
 TEST(SongPlanCardSounds, ContinueWithSynthsBuildsAtOnceWithoutDownloading) {
     OfferRig rig;
     Counter counter;

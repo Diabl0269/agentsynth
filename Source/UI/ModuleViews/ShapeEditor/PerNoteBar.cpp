@@ -2,6 +2,7 @@
 // the key row's fade.
 #include "PerNoteBar.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -43,8 +44,7 @@ PerNoteBar::PerNoteBar(ShapeListAdapter& adapter)
     setTitle("Per-note settings");
     setWantsKeyboardFocus(false);
 
-    mode_.setTooltip("Notes move the cursor: each note can sit at its own place on the map, chosen by hand, by "
-                     "pitch or at random (Off: every note shares the cursor)");
+    mode_.setTooltip("Notes move the cursor: by hand, by pitch or at random (Off: every note shares it)");
     mode_.setExplicitFocusOrder(1);
     mode_.onChange = [this](int index) {
         auto p = adapter_.getPerNote();
@@ -130,6 +130,8 @@ void PerNoteBar::refresh(const std::vector<ShapeItem>& shapes, bool glide) {
 }
 
 void PerNoteBar::timerCallback() {
+    if (!isShowing() || synth::ui::isScrolledOutOfView(*this))
+        return;
     if (!refreshed_)
         return;
     const auto p = adapter_.getPerNote();

@@ -4,9 +4,12 @@
 // Shared PianoRollFixture, rgbDistance and chooseMajorScaleForOpenClip live in
 // PianoRollTestHelpers.h.
 
+#include "../../TestWait.h"
+#include "../Layout/NativeWindowTestGuard.h"
 #include "PianoRollKeyPickerHelpers.h"
 #include "PianoRollTestHelpers.h"
 
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
 
@@ -181,6 +184,7 @@ TEST(PianoRollHeaderButtonTest, AllSixChipsAreDistinctNonOverlappingAndInReading
         {"Quantise", f.roll.getQuantiseButtonBounds()},
         {"QuantiseLength", f.roll.getQuantiseLengthButtonBounds()},
         {"QuantisePitches", f.roll.getQuantisePitchButtonBounds()},
+        {"Groove", f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove)},
         {"Scale", f.roll.getScaleButtonBounds()},
         {"ScaleFilter", f.roll.getScaleFilterButtonBounds()},
     };
@@ -203,6 +207,8 @@ TEST(PianoRollHeaderButtonTest, AllSixChipsAreDistinctNonOverlappingAndInReading
         {PianoRollComponent::HeaderButtonId::Quantise, f.roll.getQuantiseButtonBounds()},
         {PianoRollComponent::HeaderButtonId::QuantiseLength, f.roll.getQuantiseLengthButtonBounds()},
         {PianoRollComponent::HeaderButtonId::QuantisePitches, f.roll.getQuantisePitchButtonBounds()},
+        {PianoRollComponent::HeaderButtonId::Groove,
+         f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove)},
         {PianoRollComponent::HeaderButtonId::Scale, f.roll.getScaleButtonBounds()},
         {PianoRollComponent::HeaderButtonId::ScaleFilter, f.roll.getScaleFilterButtonBounds()},
     };
@@ -217,4 +223,191 @@ TEST(PianoRollHeaderButtonTest, AllSixChipsAreDistinctNonOverlappingAndInReading
             continue;
         EXPECT_FALSE(f.roll.getTooltipFor(rect.getCentre()).isEmpty()) << "chip id " << (int)id;
     }
+}
+
+// Stale-layout guard (kind layout-stale-after-theme-switch): the "Set" caption is as wide as its words in the theme's
+// type size, so a live switch from one built-in theme to every other keeps the token gap before the value box.
+TEST(PianoRollHeaderChipsTest, ASwitchToAnyOtherThemeKeepsTheSetCaptionGap) {
+    juce::MessageManager::getInstance();
+    const auto themes = synth::theme::builtInThemes();
+    for (const auto& from : themes) {
+        for (const auto& to : themes) {
+            synth::theme::AppLookAndFeel laf;
+            laf.applyTheme(from);
+            TimelineViewState state;
+            PianoRollComponent roll{state};
+            roll.setLookAndFeel(&laf);
+            roll.setSize(1400, 300);
+            laf.applyTheme(to);
+            roll.sendLookAndFeelChange();
+            const auto font =
+                juce::Font(juce::Font::getDefaultMonospacedFontName(), to.type.value + 1.0f, juce::Font::plain);
+            const auto caption = roll.getVelocityCaptionBounds();
+            ASSERT_FALSE(caption.isEmpty());
+            const int textRight = caption.getX() + juce::GlyphArrangement::getStringWidthInt(font, "Set");
+            EXPECT_EQ(roll.getVelocityValueBox().getX() - textRight, to.metrics.captionGap)
+                << "after " << from.name.toStdString() << " to " << to.name.toStdString();
+            roll.setLookAndFeel(nullptr);
+        }
+    }
+}
+
+// ============================================================================
+// Groove chip: quantise with swing, timing drift or another clip's feel (selection-else-all, one undo step, the
+// clip's own swing and humanise fields untouched), its name, tooltip, key and real mouse path.
+// ============================================================================
+
+namespace {
+struct GrooveFixture : PianoRollFixture {
+    ClipId clip;
+    std::vector<NoteId> notes;
+
+    // Straight eighths over two beats (0, 0.5, 1, 1.5), the roll on a 1/8 grid.
+    GrooveFixture() {
+        state.snap = TimelineViewState::Snap::Eighth;
+        const auto track = doc.addTrack(TrackKind::Midi, "Track 1");
+        clip = doc.addClip(track, 0.0, 4.0, "Straight");
+        for (const double start : {0.0, 0.5, 1.0, 1.5})
+            notes.push_back(doc.addNote(clip, makeNote(start, 60, 0.25)));
+        open(clip);
+    }
+    double start(int i) const { return doc.getNote(notes[(size_t)i])->startBeat; }
+};
+} // namespace
+
+TEST(PianoRollGrooveTest, SwingSixtyPercentPushesTheOffBeatsLaterAndLeavesTheOnBeats) {
+    GrooveFixture f;
+    EXPECT_TRUE(f.roll.performGroove(60.0, 0.0));
+    EXPECT_DOUBLE_EQ(f.start(0), 0.0);
+    EXPECT_NEAR(f.start(1), 0.65, 1e-9);
+    EXPECT_DOUBLE_EQ(f.start(2), 1.0);
+    EXPECT_NEAR(f.start(3), 1.65, 1e-9);
+}
+
+TEST(PianoRollGrooveTest, EightsOnASixteenthGridStayPutBecauseTheyAllSitOnEvenSteps) {
+    GrooveFixture f;
+    f.state.snap = TimelineViewState::Snap::Sixteenth;
+    EXPECT_FALSE(f.roll.performGroove(100.0, 0.0));
+    EXPECT_DOUBLE_EQ(f.start(1), 0.5);
+    EXPECT_FALSE(f.undo.canUndo());
+}
+
+TEST(PianoRollGrooveTest, OneUndoStepPutsEveryNoteBackAndRedoSwingsThemAgain) {
+    GrooveFixture f;
+    f.roll.performGroove(60.0, 0.0);
+    ASSERT_TRUE(f.undo.canUndo());
+    f.undo.undo();
+    for (int i = 0; i < 4; ++i)
+        EXPECT_DOUBLE_EQ(f.start(i), 0.5 * i);
+    f.undo.redo();
+    EXPECT_NEAR(f.start(1), 0.65, 1e-9);
+}
+
+TEST(PianoRollGrooveTest, OnlyTheSelectedNotesMoveWhenThereIsASelection) {
+    GrooveFixture f;
+    f.roll.getSelectionForTest().setSelection({f.notes[1]});
+    f.roll.performGroove(60.0, 0.0);
+    EXPECT_NEAR(f.start(1), 0.65, 1e-9);
+    EXPECT_DOUBLE_EQ(f.start(3), 1.5);
+}
+
+TEST(PianoRollGrooveTest, TheClipsOwnSwingAndHumaniseFieldsAreNeverWritten) {
+    GrooveFixture f;
+    f.roll.performGroove(100.0, 100.0);
+    const auto* clip = f.doc.getClip(f.clip);
+    EXPECT_DOUBLE_EQ(clip->swing, synth::Clip::kStraightSwing);
+    EXPECT_DOUBLE_EQ(clip->humanise, 0.0);
+}
+
+TEST(PianoRollGrooveTest, TimingDriftMovesNotesSmallAmountsAndEveryPressDrawsNewOnes) {
+    GrooveFixture f;
+    f.roll.setHumanizeRandomSeed(5);
+    f.roll.performGroove(0.0, 100.0);
+    std::vector<double> first;
+    for (int i = 0; i < 4; ++i) {
+        first.push_back(f.start(i));
+        EXPECT_NEAR(f.start(i), 0.5 * i, 0.08 * 0.5 + 1e-9) << "within 8% of a grid step";
+    }
+    EXPECT_TRUE(f.undo.canUndo());
+    f.roll.performGroove(0.0, 100.0);
+    bool anyDiffers = false;
+    for (int i = 0; i < 4; ++i)
+        anyDiffers = anyDiffers || f.start(i) != first[(size_t)i];
+    EXPECT_TRUE(anyDiffers) << "a second press re-snaps and draws fresh drift, never a dead item";
+}
+
+TEST(PianoRollGrooveTest, ASeededSourceGivesTheSameDriftEveryTime) {
+    std::vector<double> runs[2];
+    for (auto& run : runs) {
+        GrooveFixture f;
+        f.roll.setHumanizeRandomSeed(11);
+        f.roll.performGroove(0.0, 50.0);
+        for (int i = 0; i < 4; ++i)
+            run.push_back(f.start(i));
+    }
+    EXPECT_EQ(runs[0], runs[1]);
+}
+
+TEST(PianoRollGrooveTest, FeelOfAnotherClipCopiesItsOffsetsPerGridSlot) {
+    GrooveFixture f;
+    const auto track = f.doc.getTracks().front().id;
+    const auto shuffle = f.doc.addClip(track, 8.0, 2.0, "Shuffle");
+    for (const double start : {0.0, 0.6, 1.0, 1.7})
+        f.doc.addNote(shuffle, makeNote(start, 60, 0.25));
+    f.roll.performGroove(0.0, 0.0, shuffle);
+    EXPECT_DOUBLE_EQ(f.start(0), 0.0);
+    EXPECT_NEAR(f.start(1), 0.6, 1e-9);
+    EXPECT_DOUBLE_EQ(f.start(2), 1.0);
+    EXPECT_NEAR(f.start(3), 1.7, 1e-9);
+    f.undo.undo();
+    EXPECT_DOUBLE_EQ(f.start(1), 0.5);
+}
+
+TEST(PianoRollGrooveTest, DoesNothingOnAnEmptyClipOrWithoutAGrid) {
+    PianoRollFixture f;
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clip = f.doc.addClip(track, 0.0, 4.0, "Empty");
+    f.open(clip);
+    EXPECT_FALSE(f.roll.performGroove(60.0, 0.0));
+    EXPECT_FALSE(f.undo.canUndo());
+}
+
+TEST(PianoRollGrooveTest, TheChipHasAnAccessibleNameATooltipAndShiftQOpensItsMenu) {
+    GrooveFixture f;
+    auto* button = f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove);
+    ASSERT_NE(button, nullptr);
+    EXPECT_EQ(button->getTitle(), "Quantize with groove");
+    EXPECT_EQ(button->getComponentID(), "pianoRollGrooveChip");
+    const auto tooltip =
+        f.roll.getTooltipFor(f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove).getCentre());
+    EXPECT_TRUE(tooltip.startsWith("Quantize with groove (")) << tooltip;
+    EXPECT_FALSE(f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove)
+                     .intersects(f.roll.getScaleButtonBounds()));
+    EXPECT_FALSE(f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove)
+                     .intersects(f.roll.getQuantisePitchButtonBounds()));
+}
+
+// The real mouse path: a click on the chip (not a direct call) opens the menu.
+TEST(PianoRollGrooveTest, AClickOnTheChipOpensTheMenuAndShiftQDoesToo) {
+    GrooveFixture f;
+    const auto chip = f.roll.getHeaderChipBounds(PianoRollComponent::HeaderButtonId::Groove);
+    ASSERT_FALSE(chip.isEmpty());
+    // A real PopupMenu segfaults on a display-less Linux runner while it looks for a screen to place itself on (the
+    // velocity chip's test avoids a click for the same reason), and aborts under the ASAN job's Xvfb.
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr || nativeWindowsAbortHere()) {
+        EXPECT_NE(f.roll.getHeaderChipButtonForTest(PianoRollComponent::HeaderButtonId::Groove), nullptr);
+        return;
+    }
+    const auto modal = [] { return juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0; };
+    f.roll.mouseDown(leftClick(f.roll, centreOf(chip)));
+    // A menu closes itself where this process is not the foreground one (Windows CI): only a menu that opened is
+    // judged.
+    if (synth::test::waitUntil(modal, 500)) {
+        juce::PopupMenu::dismissAllActiveMenus();
+        synth::test::waitUntil([&] { return !modal(); }, 500);
+        EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress('q', juce::ModifierKeys::shiftModifier, 0)));
+        EXPECT_TRUE(synth::test::waitUntil(modal, 500));
+        juce::PopupMenu::dismissAllActiveMenus();
+    }
+    SUCCEED();
 }

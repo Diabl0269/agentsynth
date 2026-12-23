@@ -15,13 +15,13 @@ namespace synth {
  * DialogWindow subclass itself — same shape as SettingsWindow (see Source/UI/Settings/SettingsWindow.h).
  * The owning DialogWindow supplies the native title bar / close button.
  *
- * AccountRow calls accountService.beginSignIn() immediately before constructing this dialog, so
+ * AccountSignIn calls accountService.beginSignIn() immediately before constructing this dialog, so
  * the constructor may find a snapshot with a userCode already populated (shown right away) or
  * still empty (briefly shows "Starting..." until the device-code request round-trips and
- * AccountRow::refresh() forwards the next state change here via refresh()).
+ * AccountSignIn::refresh() forwards the next state change here via refresh()).
  *
  * Does NOT subscribe to AccountService's state/access-token listeners itself: AIChatComponent
- * does (see its setAccountService() comment). AccountRow
+ * does (see its setAccountService() comment). AccountSignIn
  * forwards notifications to whichever SignInDialog it most recently launched by calling
  * refresh() on it.
  */
@@ -39,7 +39,7 @@ public:
     // opens the verification page, like the "Open in Browser" button.
     bool keyPressed(const juce::KeyPress& key) override;
 
-    // Called by AccountRow whenever AccountService::onStateChanged fires, so the dialog reflects
+    // Called by AccountSignIn whenever AccountService::onStateChanged fires, so the dialog reflects
     // the live snapshot (code arrives, polling succeeds/fails, sign-in completes) without owning
     // the callback slot itself.
     void refresh();

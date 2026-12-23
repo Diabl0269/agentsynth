@@ -4,6 +4,7 @@
 #include "AIIntegrationService.h"
 #include "AppUndoManager.h"
 #include "Modules/DrumKit/DrumKitModule.h"
+#include <utility>
 
 namespace synth {
 
@@ -47,8 +48,9 @@ bool AIIntegrationService::computePatchPreview(const juce::String& jsonString, b
 
     bool clearExisting = !mergeMode;
 
-    // The model saw a patch with tracks left out: a replace would delete them, so it previews as the merge it runs as.
-    if (lastContextCollapsed_)
+    // The model saw a patch with tracks left out, or is a local model whose replace would wipe the user's sound: a
+    // replace would delete them, so it previews as the merge it runs as.
+    if (lastContextCollapsed_ || lastRequestMergeOnly_)
         clearExisting = false;
 
     // Mirror applyPatch()'s mode-less-patch repair (see the identical check there): a patch with
@@ -111,8 +113,9 @@ bool AIIntegrationService::applyPatch(const juce::String& jsonString, bool merge
     lastPatchModeRepaired = false;
 
     // The model answered from a patch with tracks left out, so its replace would silently delete them: apply it as a
-    // merge. One-directional like the repair below, and validation still decides whether the patch is accepted.
-    if (clearExisting && lastContextCollapsed_) {
+    // merge. A local model's replace on a patch with modules is run the same way: it would wipe the user's sound.
+    // One-directional like the repair below, and validation still decides whether it is accepted.
+    if (clearExisting && (lastContextCollapsed_ || lastRequestMergeOnly_)) {
         clearExisting = false;
         mergeMode = true;
         lastPatchModeRepaired = true;
@@ -238,6 +241,18 @@ bool AIIntegrationService::applyPatch(const juce::String& jsonString, bool merge
     }
 
     return applyNow();
+}
+
+// The agent read the whole patch (get_patch), never the chat's collapsed or local-model view, so the chat's last
+// request must not turn its replace into a merge; the chat's own flags are put back for its next Apply. Everything
+// else is applyPatch: the untrusted validation, the structural gate, the undo step and the listeners.
+bool AIIntegrationService::applyAgentPatch(const juce::String& jsonString, bool mergeMode) {
+    const auto collapsed = std::exchange(lastContextCollapsed_, false);
+    const auto mergeOnly = std::exchange(lastRequestMergeOnly_, false);
+    const bool applied = applyPatch(jsonString, mergeMode);
+    lastContextCollapsed_ = collapsed;
+    lastRequestMergeOnly_ = mergeOnly;
+    return applied;
 }
 
 // The specific validation message is fed back to the model ("that patch was rejected because X"),

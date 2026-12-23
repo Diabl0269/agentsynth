@@ -13,6 +13,8 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundNameGuessTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundKeyDetectTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundBrowserViewTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundDetailFieldsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/PreferencesSettingsTab/PreferencesSettingsTabSoundRowsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundBrowserLayoutTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundBrowserTrackpadScrollTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundBrowserRowIconTests.cpp
@@ -27,6 +29,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundFolderBookTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundPreviewPlayerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundPreviewPlayerLoopTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/SoundBrowser/SoundBrowserSoundMenuTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/SoundBrowser/SoundDropAdapterStretchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Library/SoundBrowser/SoundPreviewFooterMatchKeyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/SoundBrowser/SoundPreviewViewTests.cpp

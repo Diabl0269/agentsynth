@@ -1,12 +1,14 @@
 // Concern: the Audio tab's Device section -- the interface, sample rate and buffer size.
 #include "UI/Settings/AudioSettingsTab/AudioDeviceSection.h"
 
+#include "AudioEngine/DeviceInputEnable.h"
+#include "AudioEngine/RenderCores.h"
 #include "UI/Layout/FocusRing.h"
-#include "UI/Settings/AudioSettingsTab/AudioBluetooth.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace {
 constexpr int kAdvancedToggleWidth = 110;
+constexpr int kUseWiredMicWidth = 200;
 juce::String dot() { return juce::String::fromUTF8(" \xC2\xB7 "); }
 
 void name(juce::ComboBox& box, juce::Label& label, const juce::String& title) {
@@ -22,10 +24,11 @@ void name(juce::ComboBox& box, juce::Label& label, const juce::String& title) {
 AudioDeviceSection::AudioDeviceSection(juce::AudioDeviceManager& deviceManager, AudioSettingsSource& source)
     : deviceManager_(deviceManager)
     , source_(source) {
-    isBluetooth = [](const juce::String& deviceName) { return synth::audio::isBluetoothDevice(deviceName); };
+    isBluetooth = [this](const juce::String& deviceName) { return source_.transports().isBluetooth(deviceName); };
+    isBuiltIn = [this](const juce::String& deviceName) { return source_.transports().isBuiltIn(deviceName); };
     for (auto* box : {&output_, &input_})
         addChildComponent(*box);
-    for (auto* box : {&type_, &rate_, &buffer_})
+    for (auto* box : {&type_, &rate_, &buffer_, &cores_})
         advanced_.addChildComponent(*box);
     addChildComponent(test_);
     advanced_.addChildComponent(controlPanel_);
@@ -42,9 +45,21 @@ AudioDeviceSection::AudioDeviceSection(juce::AudioDeviceManager& deviceManager, 
     bluetoothNote_.setText("Bluetooth output: it runs at a fixed sample rate and adds delay, so playing live feels "
                            "late. A wired output is faster.",
                            juce::dontSendNotification);
-    micWarning_.setText("This Bluetooth microphone drops the headphones into a low-quality call mode. Pick the "
-                        "built-in microphone as the input instead.",
-                        juce::dontSendNotification);
+    micWarning_.setText(synth::audio::kBluetoothMicWarning, juce::dontSendNotification);
+    addChildComponent(useWiredMic_);
+    bluetoothNote_.setComponentID("audioBluetoothNote");
+    micWarning_.setComponentID("audioMicWarning");
+    useWiredMic_.setComponentID("audioUseWiredMic");
+    useWiredMic_.setWantsKeyboardFocus(true);
+    useWiredMic_.onClick = [this] { useWiredMicrophone(); };
+    input_.setComponentID("audioInputDevice");
+    // The rows below slide with the fade.
+    for (auto* fade : {&bluetoothNoteFade_, &micWarningFade_, &useWiredMicFade_})
+        fade->onFrame = [this] {
+            if (onLayoutChanged)
+                onLayoutChanged();
+            resized();
+        };
     advancedHint_.setText("Choose an output device to see its sample rate and buffer size.",
                           juce::dontSendNotification);
     advancedHint_.setFont(juce::Font(juce::FontOptions(11.5f)));
@@ -67,7 +82,10 @@ AudioDeviceSection::AudioDeviceSection(juce::AudioDeviceManager& deviceManager, 
     name(input_, inputLabel_, "Input");
     name(rate_, rateLabel_, "Sample rate");
     name(buffer_, bufferLabel_, "Buffer size");
-    for (auto* label : {&typeLabel_, &outputLabel_, &inputLabel_, &rateLabel_, &bufferLabel_})
+    name(cores_, coresLabel_, "Render cores");
+    cores_.setComponentID("audioRenderCores");
+    cores_.setTooltip("Cores that play tracks at once, for headroom on big projects; bounces use one core");
+    for (auto* label : {&typeLabel_, &outputLabel_, &inputLabel_, &rateLabel_, &bufferLabel_, &coresLabel_})
         label->setVisible(false);
     test_.setTitle("Test");
     test_.setTooltip("Plays a test tone on the output");
@@ -101,6 +119,11 @@ AudioDeviceSection::AudioDeviceSection(juce::AudioDeviceManager& deviceManager, 
         setup.bufferSize = buffer_.getSelectedId();
         deviceManager_.setAudioDeviceSetup(setup, true);
     };
+    // Applies at once: the engine swaps the workers in under the playing device, so nothing needs a restart.
+    cores_.onChange = [this] {
+        if (!populating_ && cores_.getSelectedId() > 0)
+            source_.setRenderCores(cores_.getSelectedId() - 1);
+    };
     populate();
 }
 
@@ -133,6 +156,8 @@ void AudioDeviceSection::applyDeviceChoice(bool isInput) {
         else
             juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Audio device",
                                                    "Could not open \"" + chosen + "\": " + error);
+    } else if (isInput) {
+        source_.layoutStore().setPickedInput(setup.inputDeviceName);
     }
     populate();
 }
@@ -164,23 +189,46 @@ juce::String AudioDeviceSection::openPicked(juce::AudioDeviceManager::AudioDevic
 // The rows under Advanced that have something to show.
 int AudioDeviceSection::advancedRows() const {
     int rows = 0;
-    for (auto* box : {&type_, &rate_, &buffer_})
+    for (auto* box : {&type_, &rate_, &buffer_, &cores_})
         rows += box->isVisible() ? 1 : 0;
     return rows + (advancedHint_.isVisible() ? 1 : 0);
 }
 
-int AudioDeviceSection::noteHeight(const juce::Label& note, int width) const {
+// A fading row takes its share of its height, so nothing below it jumps.
+int AudioDeviceSection::noteHeight(const juce::Label& note, const synth::ui::FadeVisibility& fade, int width) const {
     if (!note.isVisible())
         return 0;
-    return wrappedHeight(note.getText(), note.getFont(), width - 2 * kPad - kLabelWidth) + 4;
+    const int full = wrappedHeight(note.getText(), note.getFont(), width - 2 * kPad - kLabelWidth) + 4;
+    return juce::roundToInt((float)full * fade.progress());
+}
+
+int AudioDeviceSection::micButtonHeight() const {
+    return useWiredMic_.isVisible() ? juce::roundToInt((float)kRowHeight * useWiredMicFade_.progress()) : 0;
+}
+
+synth::audio::Transports AudioDeviceSection::transports() const { return {isBluetooth, isBuiltIn}; }
+
+// A press on the button is a pick like any other in the Input box. The button leaves with the warning, so the
+// keyboard moves to the box that now says what changed.
+void AudioDeviceSection::useWiredMicrophone() {
+    auto* type = deviceManager_.getCurrentDeviceTypeObject();
+    if (type == nullptr)
+        return;
+    const auto name = synth::wiredInputDevice(type->getDeviceNames(true), transports());
+    if (name.isEmpty())
+        return;
+    const bool hadFocus = useWiredMic_.hasKeyboardFocus(false);
+    input_.setText(name, juce::sendNotificationSync);
+    if (hadFocus)
+        input_.grabKeyboardFocus();
 }
 
 // The Advanced rows take their height from the fade, so the sections below slide with it.
 int AudioDeviceSection::preferredHeight(int width) const {
     const int outputRows = (output_.isVisible() ? 1 : 0) + (input_.isVisible() ? 1 : 0);
     const int advancedHeight = juce::roundToInt((float)(advancedRows() * kRowHeight) * advancedFade_.progress());
-    return kPad * 2 + juce::jmax(outputRows, 1) * kRowHeight + noteHeight(bluetoothNote_, width) +
-           noteHeight(micWarning_, width) + kRowHeight + advancedHeight;
+    return kPad * 2 + juce::jmax(outputRows, 1) * kRowHeight + noteHeight(bluetoothNote_, bluetoothNoteFade_, width) +
+           noteHeight(micWarning_, micWarningFade_, width) + micButtonHeight() + kRowHeight + advancedHeight;
 }
 
 void AudioDeviceSection::setAdvancedOpen(bool open, bool animate) {
@@ -206,8 +254,21 @@ void AudioDeviceSection::updateNotes(const juce::AudioDeviceManager::AudioDevice
     const auto bluetooth = [this](const juce::String& deviceName) {
         return deviceName.isNotEmpty() && isBluetooth && isBluetooth(deviceName);
     };
-    bluetoothNote_.setVisible(output_.isVisible() && bluetooth(setup.outputDeviceName));
-    micWarning_.setVisible(separate && input_.isVisible() && bluetooth(setup.inputDeviceName));
+    bluetoothNoteFade_.setShown(output_.isVisible() && bluetooth(setup.outputDeviceName));
+    const bool warn = separate && input_.isVisible() && bluetooth(setup.inputDeviceName);
+    micWarningFade_.setShown(warn);
+    juce::String wired;
+    if (warn)
+        if (auto* type = deviceManager_.getCurrentDeviceTypeObject())
+            wired = synth::wiredInputDevice(type->getDeviceNames(true), transports());
+    // The button keeps its label while it fades away.
+    if (wired.isNotEmpty()) {
+        const bool builtIn = isBuiltIn && isBuiltIn(wired);
+        useWiredMic_.setButtonText(builtIn ? "Use built-in microphone" : "Use wired microphone");
+        useWiredMic_.setTitle(useWiredMic_.getButtonText());
+        useWiredMic_.setTooltip("Records from \"" + wired.substring(0, 40) + "\", so playback stays full quality");
+    }
+    useWiredMicFade_.setShown(wired.isNotEmpty());
     lookAndFeelChanged();
 }
 
@@ -277,7 +338,26 @@ void AudioDeviceSection::populate() {
     test_.setVisible(device != nullptr && output_.isVisible());
     controlPanel_.setVisible(device != nullptr && device->hasControlPanel());
     advancedHint_.setVisible(device == nullptr);
+    populateRenderCores();
     resized();
+}
+
+// Item ids are the setting plus one (0 is Auto); the list stops at the machine's own core count. Shown only when the
+// source can render on several cores (never for the plugin, whose host owns the threads).
+void AudioDeviceSection::populateRenderCores() {
+    cores_.clear(juce::dontSendNotification);
+    const int setting = source_.renderCores();
+    cores_.setVisible(setting >= 0);
+    coresLabel_.setVisible(setting >= 0);
+    if (setting < 0)
+        return;
+    const int machine = std::max(1, source_.machineCores());
+    const int autoCores = synth::trackWorkersFor(0, machine) + 1;
+    cores_.addItem("Auto (" + juce::String(autoCores) + (autoCores == 1 ? " core)" : " cores)"), 1);
+    cores_.addItem("1 core (off)", 2);
+    for (int n = 2; n <= machine; ++n)
+        cores_.addItem(juce::String(n) + " cores", n + 1);
+    cores_.setSelectedId(std::clamp(setting, 0, machine) + 1, juce::dontSendNotification);
 }
 
 void AudioDeviceSection::refresh() { populate(); }
@@ -286,11 +366,13 @@ void AudioDeviceSection::resized() {
     auto area = getLocalBounds().reduced(kPad);
     const int buttonWidth = 100;
     const int noteIndent = kLabelWidth;
-    const auto placeNote = [&](juce::Label& note) {
+    // Full height bounds while the row is part way in, so the text never reflows mid-fade.
+    const auto placeNote = [&](juce::Label& note, const synth::ui::FadeVisibility& fade) {
         if (!note.isVisible())
             return;
-        auto row = area.removeFromTop(noteHeight(note, getWidth()));
-        note.setBounds(row.withTrimmedLeft(noteIndent));
+        auto row = area.removeFromTop(noteHeight(note, fade, getWidth()));
+        const int full = wrappedHeight(note.getText(), note.getFont(), getWidth() - 2 * kPad - kLabelWidth) + 4;
+        note.setBounds(row.withHeight(full).withTrimmedLeft(noteIndent));
     };
     if (output_.isVisible()) {
         auto row = area.removeFromTop(kRowHeight);
@@ -300,20 +382,25 @@ void AudioDeviceSection::resized() {
             row.removeFromRight(kPad);
         }
         output_.setBounds(row.reduced(0, 2));
-        placeNote(bluetoothNote_);
+        placeNote(bluetoothNote_, bluetoothNoteFade_);
     }
     if (input_.isVisible()) {
         auto row = area.removeFromTop(kRowHeight);
         row.removeFromLeft(kLabelWidth);
         input_.setBounds(row.reduced(0, 2));
-        placeNote(micWarning_);
+        placeNote(micWarning_, micWarningFade_);
+        if (useWiredMic_.isVisible()) {
+            auto buttonRow = area.removeFromTop(micButtonHeight()).withHeight(kRowHeight);
+            buttonRow.removeFromLeft(kLabelWidth);
+            useWiredMic_.setBounds(buttonRow.removeFromLeft(kUseWiredMicWidth).reduced(0, 2));
+        }
     }
     advancedToggle_.setBounds(area.removeFromTop(kRowHeight).removeFromLeft(kAdvancedToggleWidth));
     // Full height: the section's own bounds clip it while the fade is part way.
     const int rows = advancedRows();
     advanced_.setBounds(area.removeFromTop(rows * kRowHeight));
     auto inner = advanced_.getLocalBounds();
-    for (auto* box : {&type_, &rate_, &buffer_}) {
+    for (auto* box : {&type_, &rate_, &buffer_, &cores_}) {
         if (!box->isVisible())
             continue;
         auto row = inner.removeFromTop(kRowHeight);
@@ -328,11 +415,9 @@ void AudioDeviceSection::resized() {
         advancedHint_.setBounds(inner.removeFromTop(kRowHeight).withTrimmedLeft(kLabelWidth));
     // After the boxes: moving a box drags its attached caption beside it with no gap, so the captions are set last, as
     // tall as their box and one spacing unit short of it.
-    const std::pair<juce::ComboBox*, juce::Label*> captioned[] = {{&output_, &outputLabel_},
-                                                                  {&input_, &inputLabel_},
-                                                                  {&type_, &typeLabel_},
-                                                                  {&rate_, &rateLabel_},
-                                                                  {&buffer_, &bufferLabel_}};
+    const std::pair<juce::ComboBox*, juce::Label*> captioned[] = {{&output_, &outputLabel_}, {&input_, &inputLabel_},
+                                                                  {&type_, &typeLabel_},     {&rate_, &rateLabel_},
+                                                                  {&buffer_, &bufferLabel_}, {&cores_, &coresLabel_}};
     for (const auto& [box, label] : captioned)
         label->setBounds(box->getX() - kLabelWidth, box->getY(), kLabelWidth - kCaptionGap, box->getHeight());
 }

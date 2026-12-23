@@ -49,14 +49,49 @@ inline float unisonDetuneRatio(float detuneCents, int u, int count) {
 }
 
 /** Which side voice `u` of `count` is panned to when Width is up: +1 right, -1 left, 0 for the single
-    middle voice of an odd count, which stays centred. The other voices, taken in detune order, alternate
-    right, left, right, ..., so each mirrored pair lands on opposite sides and the stack stays balanced. */
+    middle voice of an odd count, which stays centred. Each mirrored pair (u, count-1-u) lands on opposite
+    sides, so the legs hold the same voices' level, and the pairs are laid out so that each leg's detune
+    offsets sum as close to 0 as a pair split allows: neither leg leans sharp. */
 inline int unisonPanSide(int u, int count) {
-    const bool oddCentre = (count & 1) == 1 && u == (count - 1) / 2;
-    if (oddCentre)
+    const int mirror = count - 1 - u;
+    if (mirror == u)
         return 0;
-    const int rank = ((count & 1) == 1 && u > (count - 1) / 2) ? u - 1 : u;
-    return (rank & 1) == 0 ? 1 : -1;
+    const int pair = std::min(u, mirror); // 0 = the outermost pair
+    // Walk the pairs from the outside in, giving each pair's sharp voice to the leg that leans flatter so far
+    // (offsets in units of the spread step: the outer pair is count-1, the next count-3, ...).
+    int leftLean = 0;
+    bool sharpLeft = true;
+    for (int p = 0; p <= pair; ++p) {
+        sharpLeft = leftLean <= 0;
+        leftLean += (sharpLeft ? 1 : -1) * (count - 1 - 2 * p);
+    }
+    const bool isSharp = u > mirror;
+    return (isSharp == sharpLeft) ? -1 : 1;
+}
+
+/** Where voice `u` of `count` sits in the Wavetable's Spread phase fan (0 .. count-1; its start phase is Spread times
+    slot / count). Each leg keeps the evenly spaced phases a plain right, left, right, ... layout gives it, so one leg's
+    voices still cancel at Detune 0 whichever voices `unisonPanSide` puts on it. */
+inline int unisonSpreadSlot(int u, int count) {
+    if (u < 0 || u >= count || count < 2)
+        return u;
+    const int side = unisonPanSide(u, count);
+    if (side == 0)
+        return u;
+    const auto alternatingSide = [count](int v) {
+        const bool oddCentre = (count & 1) == 1 && v == (count - 1) / 2;
+        if (oddCentre)
+            return 0;
+        const int rank = ((count & 1) == 1 && v > (count - 1) / 2) ? v - 1 : v;
+        return (rank & 1) == 0 ? 1 : -1;
+    };
+    int order = 0; // u's place among the voices on its side, in detune order
+    for (int v = 0; v < u; ++v)
+        order += unisonPanSide(v, count) == side ? 1 : 0;
+    for (int v = 0; v < count; ++v)
+        if (alternatingSide(v) == side && order-- == 0)
+            return v;
+    return u;
 }
 
 /** Leg gains of voice `u` at Width `width` (0..1): centre voices stay at unity on both legs; at Width 0

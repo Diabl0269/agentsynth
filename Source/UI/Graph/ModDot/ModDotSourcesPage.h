@@ -38,6 +38,8 @@ public:
     int preferredHeight() const override;
     void focusEntry() override;
 
+    /** A slot knob's channel moved (claimed or freed): the rows follow it on the next sync(). */
+    void setDestChannel(int destChannel) noexcept { destChannel_ = destChannel; }
     /** Re-reads the knob's sources: new ones grow in, gone ones shrink out, amounts follow. `fresh` asks the
      *  engine now instead of the editor's cache (after an edit made just before). */
     void sync(bool fresh = true);

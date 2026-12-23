@@ -82,6 +82,25 @@ TEST(AppTooltipWindowTest, ATipThatGoesFadesOutOnAGhostThenIsGone) {
     EXPECT_EQ(h.childCount(), before);
 }
 
+TEST(AppTooltipWindowTest, TheFadingCopyKeepsItsOwnTextWhenTheNextControlWasAlreadyAsked) {
+    // juce asks the next control for its tip before it hides the one showing.
+    ReducedMotionGuard motion(false);
+    Hosted h;
+    h.window->setLastTipForTest("Remove this send");
+    h.window->displayTip({100, 100}, "Remove this send");
+    h.window->applyFadeInFrameForTest(1.0f);
+    h.window->createComponentSnapshot(h.window->getLocalBounds()); // the frame the user saw
+    const auto seenAt = h.window->getBounds();
+    juce::TextButton next("next");
+    next.setTooltip("Add a send to a bus");
+    h.window->setAppInFrontForTest(true);
+    ASSERT_EQ(h.window->getTipFor(next), "Add a send to a bus");
+    h.window->setBounds(seenAt.translated(-120, 60).withWidth(seenAt.getWidth() + 100)); // juce places the next tip
+    h.window->hideTip();
+    EXPECT_EQ(h.window->leavingTipTextForTest(), "Remove this send");
+    EXPECT_EQ(h.window->leavingTipBoundsForTest(), seenAt) << "it fades where the user saw it";
+}
+
 TEST(AppTooltipWindowTest, ATipThatIsAlreadyHiddenStillFadesOutWhenItsWindowIsOnScreen) {
     // The real app: juce hides the tip first, so the tip itself is no longer "showing" when the fade-out is asked
     // for. Asking the tip instead of its window made every tooltip vanish in one frame.
@@ -181,6 +200,35 @@ TEST(AppTooltipWindowTest, UnderTestModeATipIsPlacedAtTheSyntheticPointerNotTheO
     juce::DynamicObject moved;
     h.window->addTestModeState(moved);
     EXPECT_FALSE(static_cast<bool>(moved.getProperty("tipAtPointer")));
+}
+
+// A held drag over a row showed the row's tip half a second in, beside the pointer; the tip window is
+// hit-tested, so it took the drop's target. Test mode feeds the held button through the pointer seam as a hand does.
+TEST(AppTooltipWindowTest, NoTipAppearsWhileAMouseButtonIsHeldAndItComesBackAfterTheRelease) {
+    struct PointerGuard {
+        ~PointerGuard() { synth::ui::clearSyntheticPointer(); }
+    } guard;
+    Hosted h;
+    struct Row
+        : juce::Component
+        , juce::SettableTooltipClient {
+    } row;
+    row.setTooltip("Drag it onto a Sampler or an audio track");
+    h.parent.addAndMakeVisible(row);
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40));
+    // juce asks for no tip at all when the process is not the foreground one (a headless CI runner), which would make
+    // the held-button half below pass for the wrong reason.
+    if (h.window->getTipFor(row).isEmpty())
+        GTEST_SKIP() << "juce gives no tips to a background process";
+    EXPECT_EQ(h.window->getTipFor(row), "Drag it onto a Sampler or an audio track");
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40),
+                                   juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier));
+    EXPECT_TRUE(h.window->getTipFor(row).isEmpty()) << "a held button asks for no tip";
+
+    synth::ui::setSyntheticPointer(juce::Point<int>(60, 40));
+    EXPECT_EQ(h.window->getTipFor(row), "Drag it onto a Sampler or an audio track");
 }
 
 namespace {

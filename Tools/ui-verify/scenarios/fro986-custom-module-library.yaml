@@ -1,0 +1,62 @@
+# Feature: a saved macro with a face shows a card glyph in the library's Snippets, drags into another project with a
+# card-sized outline and lands folded with its face; Export... writes the file, and after the snippet is deleted
+# Import... on the Snippets header brings it back.
+#
+# What a user does:
+#   1. Opens a project with the macro "Wobble Bass" (an Oscillator and a Filter, with a face of three controls),
+#      selects its two modules and saves them as a snippet (the name is prefilled from the macro).
+#   2. The Snippets list shows "Wobble Bass" with the card glyph left of its count.
+#   3. Opens another project and drags the row onto the canvas: one card-sized outline follows the pointer, and on
+#      release the macro stands there as one folded card (its face data intact).
+#   4. Right-clicks the row, picks Export... (a file path is answered by the test seam), deletes the snippet, then
+#      presses Import... on the Snippets header: the row is back.
+record: true
+save_project: custom-module-library
+steps:
+  - copyFixture: {name: custom-module.agsproj}
+  - openProject: {path: "${SCRATCH}/custom-module.agsproj"}
+  - wait: {}
+  - click: {id: "card:Oscillator"}
+  - click: {id: "card:Filter", mods: shift}
+  - key: {keys: "cmd+alt+s"}
+  - wait: {settleMs: 600}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 800}
+  - expect: {id: "Module library", exists: true}
+  - screenshot: {id: window, name: library-snippets}
+  - mark: {check: 1, name: custom-module-row-card-glyph}
+  - openProject: {path: "${FIXTURES}/ab-pair.agsproj"}
+  - wait: {}
+  - mouseDown: {id: "Module library", x: 60, y: 107}
+  - mouseMoveHeld: {id: "Module library", x: 120, y: 110}
+  - mouseMoveHeld: {id: window, x: 700, y: 420}
+  - mouseMoveHeld: {id: window, x: 740, y: 430}
+  - mouseMoveHeld: {id: window, x: 760, y: 440}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: card-sized-outline-while-dragging}
+  - mouseUp: {id: window, x: 760, y: 440}
+  - wait: {settleMs: 600}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, members: 2, within_ms: 2000}
+  - screenshot: {id: window, name: dropped}
+  - mark: {check: 3, name: lands-folded}
+  - snippetFilePick: {path: "${SCRATCH}/Wobble Bass.agsnip"}
+  - click: {id: "Module library", x: 60, y: 107, button: right}
+  - wait: {settleMs: 400}
+  - screenshot: {id: window, name: row-menu}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - click: {id: "Module library", x: 60, y: 107, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: after-delete}
+  - click: {id: "Module library", x: 155, y: 79}
+  - wait: {settleMs: 800}
+  - expect: {id: statusBar, contains: {message: "Imported snippet"}}
+  - click: {id: window, x: 1000, y: 150}
+  - wait: {settleMs: 400}
+  - screenshot: {id: window, name: after-import}
+  - mark: {check: 4, name: export-delete-import-row-is-back}

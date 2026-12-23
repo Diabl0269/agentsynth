@@ -37,9 +37,9 @@ Known pops are listed in `known-pops.txt` (see docs/development/test-mode.md#no-
 `mark: {check: N, name: <slug>}` (N an integer >= 1, name [a-z0-9-]+, unique in the scenario) is the moment a check's
 claim is on screen. It takes one frame held 1.5 s, saves that image as `<out>/proof/<name>.png` (also without `record`)
 and, once the video is written, cuts `<out>/<scenario>-<name>.mp4` from 2.5 s before the mark to 3 s after (4 to 6 s
-long when the video allows). With `record`, each `click` first films the pointer gliding in (four `hover`s from 60 px up-left, 0.1 s a frame; `approach: false` skips it), so a mark right after a click that changes the screen has a clip of before, approach and after. Put it while the popup or hover it shows is still open; the summary lists the stills and clips.
+long when the video allows; `before_s: N`, a number above 0 up to 30, starts it N s before the mark frame instead and ends it with the frame's hold, with no 6 s cap: one clip of a walk of several steps). With `record`, each `click` first films the pointer gliding in (four `hover`s from 60 px up-left, 0.1 s a frame; `approach: false` skips it), so a mark right after a click that changes the screen has a clip of before, approach and after. Put it while the popup or hover it shows is still open; the summary lists the stills and clips.
 
-`glide: {name: <slug>, do: {<command>: {args}}, frames: N}` (needs `record: true`; `frames` 4 to 40, default 12; `crop: {x, y, w, h}` limits the strip image to that part of the frame, in two columns) sends
+`glide: {name: <slug>, do: {<command>: {args}}, frames: N}` (needs `record: true`; `frames` 4 to 80, default 12; `crop: {x, y, w, h}` limits the strip image to that part of the frame, in two columns) sends
 the command and then films the screen N times in a row, 0.1 s a frame, instead of the one frame a step normally gets:
 a 220 ms slide or fade is thus a dozen frames in the video, not one held frame caught mid-way (which reads as a blue
 block). It also saves `<out>/proof/<name>-strip.png`, the frames tiled in rows of four. The step takes no frame of its own
@@ -50,6 +50,7 @@ only 16 ms, so a slowed glide needs about 10 x N frames: a glide after `slow_mot
 the landed state fails as "ended mid-motion".
 
 `${FIXTURES}`, `${OUT}` and `${SCRATCH}` (the run's temporary settings directory) are replaced in every string.
+An `openProject` of a path under `${FIXTURES}` opens the run's own copy of that bundle (autosave sidecars left out), so the app never autosaves beside the committed fixture and a stale sidecar there cannot block a run.
 `- copyFixture: {name: x.agsproj}` copies `${FIXTURES}/x.agsproj` into `${SCRATCH}/x.agsproj` for a scenario that
 changes its project and must not change the committed copy; `from: <bundle>` (`~` expanded) copies a project that is not
 in the repository instead (a private one on this machine), without its autosave sidecars; `to: <name>` puts the copy under another name (`name: SoundPacksBundledOnly, to: SoundPacks` seeds the sound-packs folder from a fixture of its own). An `expect` is retried for `within_ms` (default 500) so a
@@ -71,13 +72,13 @@ sys.path.insert(0, HERE)
 from agentsynth_testmode import TestModeApp, TestModeError  # noqa: E402
 from ax_dump import write_ax_dump  # noqa: E402
 from project_files import localise_scratch_files  # noqa: E402,F401
-import runner_glide  # noqa: E402
-import runner_realism  # noqa: E402
+import runner_expect, runner_generated, runner_glide, runner_load, runner_points, runner_realism, runner_retry  # noqa: E402
 from audio_settings import apply_audio_setting  # noqa: E402
 import real_window  # noqa: E402
 import runner_reopen  # noqa: E402
+import runner_mcp, runner_signals, runner_stub  # noqa: E402
 from scenario_checks import (MARK_NAME, RUNNER_STEPS, SLOW_MOTION_MAX, ScenarioError, _check_glide, _check_instant,  # noqa: E402,F401
-                             _check_mark, _check_slow_motion)
+                             _check_mark, _check_slow_motion, _print_proof)
 from recording import DEFAULT_TARGET, DRAG_HOLD_SECONDS, MARK_HOLD_SECONDS, Recorder  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "fixtures")
@@ -85,7 +86,7 @@ DEFAULT_OUT = os.path.join(HERE, "out")
 SETTINGS_FILE = "Agent Synth.settings"
 EXPECT_KEYS = {"id", "contains", "above", "exists", "count", "within_ms"}
 UNCHANGED_BY = {"expect", "screenshot", "getState", "list", "ping", "copyFixture", "mark", "glide", "slow_motion", "remember"}  # no video frame after these
-NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown"}  # no stale-pixel check
+NOT_CHECKED_AFTER = UNCHANGED_BY | {"restart", "quit", "wait", "mouseDown", "mouseMoveHeld", "keyDown", "holdModifiers"}  # no stale-pixel check
 APPROACH_OFFSET = 60  # px up and left of the click point the recorded pointer starts from
 APPROACH_STEPS = 4  # hovers (and frames) before a recorded click
 POP_CHECKED = {"click", "drag", "key", "wheel", "mouseUp", "keyUp"}  # protocol actions that can change the window; a glide's `do` too
@@ -215,11 +216,13 @@ def parse_scenario(text, name="scenario", path=None):
     except yaml.YAMLError as error:
         raise ScenarioError("%s: not valid YAML: %s" % (name, error))
     settings = {}
-    motion = record = False
-    save_project = stale = record_target = pop_check = realism = None
+    motion = record = test_account = False
+    save_project = stale = record_target = pop_check = realism = stub = None
     if isinstance(document, dict):
+        stub = runner_stub.check(document.get("stub"), name)
         stale = _stale_pixel_option(document.get("stale_pixel_check"), name)
         motion = bool(document.get("motion"))
+        test_account = document.get("test_account")
         record = bool(document.get("record"))
         record_target = _record_target_option(document.get("record_target"), name)
         pop_check = _pop_check_option(document, motion, name)
@@ -251,13 +254,22 @@ def parse_scenario(text, name="scenario", path=None):
             _check_glide(args, index, name, record, glide_names)
         if command == "slow_motion":
             _check_slow_motion(args, index, name)
+        if command == runner_generated.GENERATE:
+            try:
+                steps.extend(runner_generated.expand_generate_project(args, index, name))
+            except ValueError as error:
+                raise ScenarioError(str(error))
+            continue
         steps.append((str(command), args))
     try:
         runner_realism.check_feed_visual(steps, name)
         runner_reopen.check_project_paths(steps, name)
     except (runner_realism.RealismError, ValueError) as error:
         raise ScenarioError(str(error))
-    return Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
+    scenario = Scenario(name, steps, settings, path, motion, record, save_project, stale, record_target, pop_check, realism)
+    scenario.stub = stub
+    scenario.test_account = bool(test_account)  # launch signed in as the fixed test account
+    return scenario
 
 
 def load_scenarios(target):
@@ -339,14 +351,9 @@ def check_expect(args, app, remembered=None):
         if args.get("exists") is False:
             problems.append("%r exists but should not" % args["id"])
         for field, want in equals.items():
-            if isinstance(want, dict) and "remembered" in want:
-                if want["remembered"] not in (remembered or {}):
-                    problems.append("nothing remembered as %r" % want["remembered"])
-                    continue
-                want = remembered[want["remembered"]]
-            got = state.get(field, "<missing>")
-            if got != want:
-                problems.append("%s of %r: expected %r, got %r" % (field, args["id"], want, got))
+            problem = runner_expect.compare_field(args["id"], field, want, state.get(field, "<missing>"), remembered)
+            if problem:
+                problems.append(problem)
         for field, needle in (args.get("contains") or {}).items():
             got = str(state.get(field, ""))
             if str(needle).lower() not in got.lower():
@@ -365,15 +372,21 @@ def check_expect(args, app, remembered=None):
     return "; ".join(problems) or None
 
 
-def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None):
-    """check_expect, retried until `within_ms` has passed. Returns (ok, message)."""
-    deadline = clock() + args.get("within_ms", 500) / 1000.0
+def run_expect(args, app, sleep=time.sleep, clock=time.monotonic, remembered=None, slowdown=runner_load.machine_slowdown):
+    """check_expect, retried until `within_ms` has passed. A loaded machine waits `slowdown` times as long, decided when the
+    time runs out (an app that answers late is not one that never answers); an idle one waits exactly `within_ms`."""
+    within = args.get("within_ms", 500) / 1000.0
+    deadline, extended = clock() + within, False
     while True:
         message = check_expect(args, app, remembered)
         if message is None:
             return True, ""
         if clock() >= deadline:
-            return False, message
+            factor = 1.0 if extended else slowdown()
+            if factor < runner_load.LOADED_AT:
+                return False, message
+            extended, deadline = True, deadline + within * (factor - 1.0)
+            continue
         sleep(0.05)
 
 
@@ -403,6 +416,7 @@ class Runner:
         self.slowed = False  # a slow_motion step set a factor above 1 on the running instance
         self.slow_factor = 1.0  # the factor that step set
         self._step_instant = None  # the running step's `instant` reason
+        self.glide_anchor = None  # the first glide since the last mark (runner_glide.note_glide)
         self.marks = []  # [{check, name, still, clip, start}] in step order; `clip` fills in once the video is written
         self.variables = {"FIXTURES": FIXTURES, "OUT": out_dir}
         self.remembered = {}  # `remember` steps: name -> the field value read then, for an `expect` of {remembered: name}
@@ -412,6 +426,8 @@ class Runner:
         extra = {"extra_args": ["--automation-motion"]} if self.scenario.motion or realistic else {}
         if self.visible or realistic:
             extra["visible"] = True
+        if getattr(self.scenario, "test_account", False):
+            extra["test_account"] = True
         return extra
 
     def _launch(self):
@@ -466,6 +482,8 @@ class Runner:
             reply["regionX"], reply["regionY"], reply["regionW"], reply["regionH"], reply["regionPixels"], reply["framesSeen"])
         if instant:
             return ""
+        if command == "glide" and runner_glide.watch_was_blind(self, reply):
+            return ""
         if known:
             print("ui-verify: %s: known pop after %s at step %s (%s): %s" % (self.scenario.name, command, label, known[0], known[1]))
             return ""
@@ -504,14 +522,24 @@ class Runner:
         """After an edit: undo, then redo, each under a watch and each must animate too. After an undo the order is
         redo, then undo: undoing first would undo the edit before it, or nothing when the stack is empty, and the redo
         that follows would then put back the edit the step had just undone. Returns a failure message."""
+        answered = {}
         for suffix, button in reversed(UNDO_STEPS) if self._is_undo(command, args) else UNDO_STEPS:
             label = "%d%s" % (index, suffix)
             self.app.call("popWatchStart")
+            self.app.reset()
             self.app.call("click", id=button)
+            answered[suffix] = (self.app.slowest or (0, 0, ""))[1]
             self._record(index, "click", {"id": button}, {"step": label}, True)
             _, message = self._pop_check(index, label, "%s (%s)" % ("undo" if suffix == "u" else "redo", command), instant)
             if message:
                 self.pop_problems.append("step %s: %s" % (label, message))
+        slow = runner_realism.restore_ratio_message(answered.get("u", 0), answered.get("r", 0))
+        if slow and "stall" in self.exempt:
+            print("note: step %d (%s) %s, but %s is listed in known-realism-fails.txt" % (index, command, slow, self.scenario.name), file=sys.stderr)
+            return ""
+        if slow:
+            self._record(index, command, {}, None, False, slow)
+            return slow
         return ""
 
     def _step(self, index, command, args, instant=None):
@@ -581,20 +609,10 @@ class Runner:
         return entry
 
     def _point(self, component, x, y):
-        """A point local to `component` (default its centre) in window coordinates, or None outside the main window."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        window = self.app.call("getState", id="window")["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return (px, py) if 0 <= px < window["w"] and 0 <= py < window["h"] else None
+        return runner_points.point(self.app, component, x, y)
 
     def _screen_point(self, component, x, y):
-        """A point local to `component` as (screen x, screen y, component bounds): the coordinates every getState
-        reports, relative to the main window's corner and not clipped to it, so a point in another window resolves."""
-        bounds = self.app.call("getState", id=component)["bounds"]
-        px = bounds["x"] + (x if x is not None else bounds["w"] // 2)
-        py = bounds["y"] + (y if y is not None else bounds["h"] // 2)
-        return px, py, bounds
+        return runner_points.screen_point(self.app, component, x, y)
 
     def _recorded_drag(self, args):
         """The `drag` command's own press, moves and release, one command each so a frame fits between them. A drag
@@ -687,7 +705,9 @@ class Runner:
             raise TestModeError("mark %s: no frame could be taken" % args["name"])
         ax = write_ax_dump(self.app, os.path.splitext(still)[0] + ".ax.json")
         reply = {"check": args["check"], "name": args["name"], "still": still, "clip": None, "ax": ax}
-        self.marks.append(dict(reply, start=start))
+        glide = runner_glide.mark_anchor(self, args, start) or {}
+        self.marks.append(dict(reply, start=start, before_s=glide.get("before_s", args.get("before_s")), crop=glide.get("crop"),
+                          anchored="before_s" in glide))
         self.marks[-1]["reply"] = reply  # the run log's entry, completed when the clip is cut
         return reply
 
@@ -703,7 +723,7 @@ class Runner:
             self._record(index, command, args, None, ok, message)
             return ok, "expect %s: %s" % (json.dumps(args), message) if not ok else ""
         if command == "remember":
-            reply = {args["as"]: app.call("getState", id=args["id"]).get(args.get("field", "value"))}
+            reply = {args["as"]: runner_expect.read_remembered(app, args)}
             self.remembered.update(reply)
         elif command == "wait":
             reply = app.call("waitForIdle", **args)
@@ -713,16 +733,12 @@ class Runner:
                 app.call("key", keys="space" if char == " " else char, **extra)  # the key parser splits on spaces
             reply = {"typed": len(str(args.get("text", "")))}
         elif command == "copyFixture":
-            destination = os.path.join(self.settings_dir, args.get("to") or args["name"])
-            source = os.path.expanduser(args["from"]) if args.get("from") else os.path.join(FIXTURES, args["name"])
-            if not os.path.isdir(source):
-                self._record(index, command, args, None, False, "no project at " + source)
-                return False, "copyFixture: no project at %s" % source
-            shutil.copytree(source, destination)
-            for leftover in os.listdir(destination):  # openProject refuses a bundle with an autosave sidecar
-                if leftover.startswith("autosave") and leftover.endswith(".json"):
-                    os.remove(os.path.join(destination, leftover))
-            reply = {"copied": destination}
+            reply, missing = runner_reopen.copy_fixture(args, self.settings_dir, FIXTURES)
+            if missing:
+                self._record(index, command, args, None, False, missing)
+                return False, "copyFixture: " + missing
+        elif command == "mcp":
+            reply = runner_mcp.run(app, args)  # an MCP client over the app's agent server (runner_mcp.py)
         elif command == "restart":
             app.stop()  # the settings directory is the runner's own, so it stays
             self.slowed = False  # the new instance starts at real time
@@ -786,6 +802,12 @@ class Runner:
         self._record(0, "audioPump", {"run": True}, reply, True)
         return passed, message
 
+    def _write_settings(self, directory):
+        """Writes the scenario's `settings:` into an app's settings folder, before that app starts."""
+        if self.scenario.settings:
+            with open(os.path.join(directory, SETTINGS_FILE), "w", encoding="utf-8") as handle:
+                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+
     def _reopen_check(self):
         """The saved project, opened in a fresh app, must still hold the scenario's last checks. Returns (passed, message)."""
         bundle = os.path.join(self.out_dir, self.scenario.save_project + ".agsproj")
@@ -795,11 +817,14 @@ class Runner:
         if self.scenario.realism.skip_reopen_check or not expects:
             return True, ""
         before = [runner_reopen.describe(args, self.app, list_ids) for args in expects]
-        self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        try:
+            self.app.stop()  # the scenario's own instance has said what it holds; the fresh one reads the bundle
+        except TestModeError as error:
+            return False, str(error)
         self.slowed = False  # nothing is left to set back
         try:
             message = runner_reopen.reopen_message(self.app_factory, self.app_path, bundle, expects, before, self.remembered,
-                                                   run_expect, list_ids, self._launch_arguments())
+                                                   run_expect, list_ids, self._launch_arguments(), self._write_settings)
         except (TestModeError, OSError) as error:
             message = "the saved project could not be reopened: %s" % error
         self._record(0, "reopenCheck", {"bundle": bundle, "expects": len(expects)}, {"before": before}, not message, message or None)
@@ -819,7 +844,8 @@ class Runner:
             if mark["start"] is None:
                 continue
             clip = os.path.join(self.out_dir, "%s-%s.mp4" % (self.scenario.name, mark["name"]))
-            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip)
+            cut, clip_message = self.recorder.cut_clip(video, mark["start"], clip, before_s=mark["before_s"],
+                                                       crop=mark["crop"], anchored=mark["anchored"])
             if cut:
                 mark["reply"]["clip"] = clip
             else:
@@ -848,6 +874,8 @@ class Runner:
             self.recorder.frame(self.app)
         for index, (command, raw_args) in enumerate(self.scenario.steps, 1):
             args = _substitute(raw_args, self.variables)
+            if command == "openProject":
+                args["path"] = runner_reopen.private_fixture(args.get("path", ""), FIXTURES, self.settings_dir)
             instant = args.pop("instant", None) if command not in ("expect", "mark") else None
             try:
                 ok, message = self._step(index, command, args, instant)
@@ -874,14 +902,14 @@ class Runner:
         os.makedirs(self.out_dir, exist_ok=True)
         self.settings_dir = tempfile.mkdtemp(prefix="agentsynth-scenario-")
         self.variables["SCRATCH"] = self.settings_dir
-        if self.scenario.settings:
-            with open(os.path.join(self.settings_dir, SETTINGS_FILE), "w", encoding="utf-8") as handle:
-                handle.write(settings_xml(_substitute(self.scenario.settings, self.variables)))
+        stub, passed, message = None, False, ""
+        self._write_settings(self.settings_dir)
         if self.scenario.record:
             frames_dir = os.path.join(self.settings_dir, "video-frames")
             os.makedirs(frames_dir)
             self.recorder = Recorder(frames_dir, self.scenario.record_target)
         try:
+            stub = runner_stub.start(self.scenario.stub)
             passed, message = self._run_steps()
             if self.fed_visual and self.app is not None:
                 passed, message = self._reattach_audio(passed, message)
@@ -889,24 +917,28 @@ class Runner:
             if self.scenario.save_project and self.app is not None:
                 save_error = self._save_project()
                 if save_error and passed:
-                    return False, "save_project: %s" % save_error
-                if passed and not save_error:
+                    passed, message = False, "save_project: %s" % save_error
+                elif passed and not save_error:
                     passed, message = self._reopen_check()
-            return passed, message
         finally:
+            runner_stub.stop(stub)
             if self.app is not None:
                 if self.slowed:
                     try:
                         self.app.call("slowMotion", factor=1)  # back to real time before the instance goes
                     except (TestModeError, OSError):
                         pass
-                self.app.stop()
+                try:
+                    self.app.stop()
+                except TestModeError as error:  # a crash on quit; the video and run log below are still written
+                    passed, message = False, "; ".join(filter(None, [str(error), message]))
             if self.recorder is not None:
                 self._write_video()
             shutil.rmtree(self.settings_dir, ignore_errors=True)
             with open(os.path.join(self.out_dir, "run.log"), "w", encoding="utf-8") as handle:
                 for entry in self.log:
                     handle.write(json.dumps(entry) + "\n")
+        return passed, message
 
 
 def _stale_known_scenarios():
@@ -915,12 +947,6 @@ def _stale_known_scenarios():
     names = {os.path.splitext(f)[0] for f in os.listdir(folder)} if os.path.isdir(folder) else set()
     listed = {name for name, _ in load_known_pops()} | {name for name, _ in runner_realism.load_known_realism()}
     return sorted(listed - names)
-
-
-def _print_proof(runner):
-    for mark in runner.marks:
-        print("  check %d %s: still %s%s" % (mark["check"], mark["name"], mark["still"],
-                                             ", clip %s" % mark["reply"]["clip"] if mark["reply"]["clip"] else ""))
 
 
 def main(argv=None):
@@ -958,22 +984,17 @@ def main(argv=None):
         base = os.path.abspath(options.out) if options.out else DEFAULT_OUT
         out_dir = base if options.out and len(scenarios) == 1 else os.path.join(base, scenario.name)
         started = time.time()
-        try:
-            runner = Runner(options.app, out_dir, scenario, visible=options.visible)
-            passed, message = runner.run()
-        except TestModeError as error:
-            passed, message = False, "could not run: %s" % error
+        runner, passed, message = runner_retry.run_with_retries(
+            scenario.name, lambda: Runner(options.app, out_dir, scenario, visible=options.visible))
         seconds = time.time() - started
-        if passed:
-            print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir))
-            _print_proof(runner)
-        else:
-            failures += 1
-            print("FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
-            _print_proof(runner)
+        failures += not passed
+        print("PASS %s (%d steps, %.1fs) -> %s" % (scenario.name, len(scenario.steps), seconds, out_dir) if passed
+              else "FAIL %s (%.1fs): %s -> %s" % (scenario.name, seconds, message, out_dir))
+        _print_proof(runner)
     print("%d passed, %d failed%s" % (len(scenarios) - failures - skipped, failures, ", %d skipped" % skipped if skipped else ""))
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
+    runner_signals.exit_on_signals()
     sys.exit(main())

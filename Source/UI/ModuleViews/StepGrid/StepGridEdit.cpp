@@ -77,8 +77,11 @@ void StepGridComponent::applyAt(const Hit& hit, juce::Point<int> p, bool shift) 
     const int hi = std::max(from, step);
 
     if (hit.kind == Hit::Kind::Pad) {
+        const bool added = gesture_.paintOn && !module_.getPattern().steps[(size_t)step].on;
         for (int s = lo; s <= hi; ++s)
             editStep(s, [on = gesture_.paintOn](SequencerStep& e) { e.on = on; });
+        if (added)
+            hearStep(step);
         gesture_.lastStep = step;
         return;
     }
@@ -109,6 +112,7 @@ void StepGridComponent::applyAt(const Hit& hit, juce::Point<int> p, bool shift) 
         const float h = (float)box.getHeight() - 4.0f;
         value = juce::jlimit(0.0f, 1.0f, 1.0f - ((float)p.y - ((float)box.getY() + 2.0f)) / h);
     }
+    const int pitchBefore = module_.getPattern().steps[(size_t)step].pitch;
     const float startValue = gesture_.lastStep < 0 ? value : gesture_.lastNormal;
     for (int s = lo; s <= hi; ++s) {
         const float t = hi == lo ? 1.0f : (float)(s - from) / (float)(step - from);
@@ -118,6 +122,9 @@ void StepGridComponent::applyAt(const Hit& hit, juce::Point<int> p, bool shift) 
         else
             editStep(s, [lane = hit.lane, v](SequencerStep& e) { setLaneNormal(lane, e, v); });
     }
+    if (hit.kind == Hit::Kind::Lane && hit.lane == SequencerLane::Pitch &&
+        module_.getPattern().steps[(size_t)step].pitch != pitchBefore)
+        hearStep(step);
     gesture_.lastStep = step;
     gesture_.lastNormal = value;
 }

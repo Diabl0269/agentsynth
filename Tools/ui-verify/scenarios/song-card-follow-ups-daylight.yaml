@@ -1,0 +1,56 @@
+# A finished song card keeps the like and dislike thumbs at its right end, the chat's follow-up row under it offers
+# three suggestions, and a press on one sends its words; a plan card's section tooltip reads as short lines.
+# Checks 1, 2 and 3. The row itself is walked in ai-followups.yaml (docs/ai/chat-component.md, Follow-ups).
+#
+# What a user does: asks for a song and gets the plan card (hovers a section block: the tooltip has the name and bars,
+# "Planned <how full>, like <a part of a song>", "Plays: ..." and what the section does, each on its own line); when the song is
+# built the card ends with the thumbs at the right, under it are three suggestion chips, and the chat box's hint
+# invites a follow-up; pressing a chip sends its text as the user's next message and the reply brings a new row.
+# `songCard` puts each card in as the real build would leave it, and `aiServer` stands in for the hosted service (no
+# network) to answer the pressed chip. The pointer rests where no tooltip covers a card.
+record: true
+save_project: song-card-follow-ups-daylight
+motion: true
+test_account: true
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the cards are built whole by the chat redraw; the proofs are the thumbs, the chips and the sent message"}
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Add a second voice","Brighten the lead","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan}
+  - wait: {settleMs: 600}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - hover: {id: "songSection:Drop"}   # by name: a fixed point drifts when the pane layout changes
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Planned as full as it gets"}}
+  - mark: {check: 3, name: plan-section-tooltip-lines}
+  - hover: {id: window, x: 1420, y: 640}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: built, steps: 12}
+  - wait: {settleMs: 1500}
+  - expect: {id: songThumbUp, showing: true, within_ms: 3000}
+  - expect: {id: followUpChip0, showing: true, within_ms: 3000, text: "Make it darker"}
+  - expect: {id: followUpChip1, showing: true, text: "Change the key"}
+  - expect: {id: followUpChip2, showing: true, text: "Why did you pick this tempo?"}
+  - mark: {check: 1, name: thumbs-right-and-follow-up-chips}
+  - hover: {id: followUpChip0}
+  - wait: {settleMs: 600}
+  - glide: {name: press-a-chip, do: {click: {id: followUpChip0}}}
+  # The chat has moved up and the new row's X is now under the old spot, so the pointer goes to the chat's title.
+  - hover: {id: window, x: 1370, y: 73}
+  # The reply's own row replaces the song's: the press reached the assistant and was answered.
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000, text: "Add a second voice"}
+  - expect: {id: "Message to the AI assistant", text: ""}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: chip-sent-and-new-row, before_s: 5}

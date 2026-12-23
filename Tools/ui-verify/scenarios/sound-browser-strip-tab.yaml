@@ -18,6 +18,8 @@ steps:
   - click: {id: "Search sounds"}
   - type: {text: test loop}
   - wait: {}
+  - expect: {id: soundBrowser, contains: {firstRowText: "test loop"}, within_ms: 5000}   # the folder scan finishes first
+  - key: {keys: down}   # search to the Filters button (the header is walked with Up and Down), then into the list
   - key: {keys: down}
   - wait: {}
   - expect: {id: soundBrowser, contains: {selectedName: "test loop"}}

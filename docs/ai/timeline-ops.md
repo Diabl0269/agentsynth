@@ -50,7 +50,7 @@ Nothing here trusts that schema: an envelope is re-validated locally whatever pr
 | Op | What it does | What it deliberately does not do |
 | --- | --- | --- |
 | `addTrack` | Creates the **doc** track. `kind` is `"midi"` or `"automation"`. | No graph node, no Track In wiring — binding a track to a module is a routing decision about the user's own patch, so it stays a user gesture. The new track is unbound and the preview says so. `"audio"` is not offered: an audio track needs an asset, and assets are trusted-only. |
-| `addInstrumentTrack` | Builds a **bound, playing** MIDI track exactly like "Add Track -> Instrument": `Track In -> instrument -> [Voice Mixer / ADSR+VCA as that flow decides] -> inserts -> Gate -> EQ -> Compressor -> Channel Strip -> Master`, boxed into one macro named after the track, palette colour. `name` (required, `addTrack`'s rules, and **new** — no existing track may have it, since later ops address it by name); `instrument` (required: `kAuthorableInstrumentTypes` = Oscillator, Wavetable, Sampler, Drum Kit, Pluck, Mallet, Noise); `poly` (optional bool, Oscillator/Wavetable only; a Noise track is always mono, so `poly: true` on Noise is rejected); `sound` (optional string: one of the sound pack instrument ids in `CoreSounds.h`, honoured only when `instrument` is that sound's stand-in, else ignored and the track is built from the stand-in alone; see [song steps](song-steps.md#real-instruments)); `instrumentId` (optional int: inert to `TimelineOps` itself, an in-response node reference inside an [edit plan](#one-edit-plan)); `inserts` (optional, at most `kMaxInstrumentInserts` = 8, each `{type, id?, params?, state?}`, `id` likewise: an authorable module that is not a MIDI instrument or MIDI source and takes audio in and out, its `params` checked by `validatePatch`'s own `validateNodeParams` and applied through the untrusted apply path; `state` is accepted on a **Filter** insert only (its Custom shapes, the same untrusted `state` a patch node takes, sanitised by `FilterModule::setUntrustedExtraState`) and any other type with `state` is rejected);
+| `addInstrumentTrack` | Builds a **bound, playing** MIDI track exactly like "Add Track -> Instrument": `Track In -> instrument -> [Voice Mixer / ADSR+VCA as that flow decides] -> inserts ([default stages](#default-stages-and-inserts)) -> Gate -> EQ -> Compressor -> Channel Strip -> Master`, boxed into one macro named after the track, palette colour. `name` (required, `addTrack`'s rules, and **new** — no existing track may have it, since later ops address it by name); `instrument` (required: `kAuthorableInstrumentTypes` = Oscillator, Wavetable, Sampler, Drum Kit, Pluck, Mallet, Noise); `poly` (optional bool, Oscillator/Wavetable only; a Noise track is always mono, so `poly: true` on Noise is rejected); `sound` (optional string: one of the sound pack instrument ids in `CoreSounds.h`, honoured only when `instrument` is that sound's stand-in, else ignored and the track is built from the stand-in alone; see [song steps](song-steps.md#real-instruments)); `instrumentId` (optional int: inert to `TimelineOps` itself, an in-response node reference inside an [edit plan](#one-edit-plan)); `inserts` (optional, at most `kMaxInstrumentInserts` = 8, each `{type, id?, params?, state?}`, `id` likewise: an authorable module that is not a MIDI instrument or MIDI source and takes audio in and out, its `params` checked by `validatePatch`'s own `validateNodeParams` and applied through the untrusted apply path; `state` is accepted on a **Filter** insert only (its Custom shapes, the same untrusted `state` a patch node takes, sanitised by `FilterModule::setUntrustedExtraState`) and any other type with `state` is rejected);
 `instrumentParams` (
     optional object : the instrument 's own params, e.g. `{"waveform": "Saw"}`, checked against the instrument type' s real params and applied to the built instrument; `poly` is
         refused there); `envelope` (optional object `{
@@ -64,6 +64,7 @@ Nothing here trusts that schema: an envelope is re-validated locally whatever pr
 | `addMarker` | Adds a marker `name` (1 to 40 characters) at `beat` (0 to `kMaxPpqUntrusted`) through `TimelineDoc::addMarker`; the preview folds all of a batch's markers into one phrase (`adds 3 markers ("Intro" at beat 0, ...)`, first four named). | No colour field (the doc's default applies). Rejects past `TimelineDoc::kMaxMarkers`. |
 | `makeSection` | Turns the bars `[startBeat, endBeat)` (0 to `kMaxPpqUntrusted`, end after start) that already hold clips into a section called `name` (1 to 40 characters once trimmed) through `TimelineDoc::makeSection`, in the next palette colour (`sectionColourFor`, `SectionPalette.h`). A name an earlier `makeSection` of the batch used is refused. A name a section of the document already has is allowed: the new section takes the next free `<name> N` ("Chorus 2") and the batch's `placeSection` resolves to it. | Closed object (no colour, no id). Rejects an overlap with another section and the `kMaxSections` / `kMaxPlacements` caps. Clips are split at both edges at the app's fallback tempo (the ops only cut clips the batch placed). The preview folds a batch's sections into one phrase (`makes section "Chorus" (bars 5-8)`, bars counted in 4/4). |
 | `placeSection` | Plays the section called `name` (the one an earlier `makeSection` in the batch made, else the document's only section of that name) again at `beat`, with `SectionDropMode::Cover`. | Closed object. A name that matches no section, or several in the document, rejects the batch; so does a spot that overlaps another placement or runs past `kMaxPpqUntrusted`. Preview: `places Chorus at bar 9`. |
+| `clearRange` | Removes the clips of the span `[startBeat, endBeat)` (0 to `kMaxPpqUntrusted`, end after start) on the MIDI tracks named in `tracks` (exact names; left out = every MIDI track) through `TimelineDoc::deleteRange` without rippling. A clip crossing an edge is cut and its part outside the span stays. Put it before the `placeClips` that fills the span: that is how "replace the drop" swaps the old clips instead of stacking new ones on them. Preview: `clears bars 5-8 on 2 tracks (Lead, Bass), removing 2 clips` (bars counted in 4/4). One undo step with the placed clips, so one Cmd+Z brings the old ones back. | Closed object (`op`, `tracks`, `startBeat`, `endBeat`). A name matching no track or several, or a non-MIDI track, rejects the batch; a span with nothing in it is accepted. Never clears automation lanes, markers or sections, and never touches audio tracks. The hosted prompt must teach it before a model emits it; until then only the local schema offers it, and a hosted answer without it applies as before. |
 
 ## Note keys
 
@@ -163,6 +164,34 @@ release in that order, then any other by name; no suffix when it set none).
 `applyUntrustedParams` before the build wires anything, and by the preview's stand-in instrument. The
 preview adds `, instrument: waveform Saw` after the type.
 
+### Default stages and inserts
+
+An insert never stands beside an identical default stage (`MainComponentTrackDefaultStages`):
+
+- **Filter:** when `inserts` names one, the build leaves its bypassed default Filter out; the op's Filter is the
+  track's only one and keeps its place in the order. Two Filter inserts stay two.
+- **A lane aimed at a module nobody created** ("nodeId" 3 when the answer's ids stop at 2) with `paramId` `cutoff` or
+  `resonance` is re-targeted instead of skipped (`repairOrphanLanes`, `AIIntegrationServiceProjectEditLaneTarget.cpp`):
+  to the one Filter the answer declares (an insert or a patch node of type Filter); else to the default Filter of the
+  Oscillator or Wavetable track (built without a Filter insert) whose notes sound the most whole beats between the
+  lane's first and last point (the answer's `placeClips` notes, clipped to their clips); a tie goes to a track whose
+  name contains lead, melody, arp or acid, then to the last; when no such track plays in that span, to the last
+  lead-like one, else the last such track, and then every point of the lane moves by the same amount so it starts at
+  that track's first note (same length and shape, ending no later than the last placed clip), and the plan note says so
+  ("... starting where the Lead comes in (bar 9)"). The plan note names the chosen track. `InstrumentTrackBuildResult::defaultFilterUuid` carries that Filter from the
+  build (the app's and the preview's stand-in alike) and `bindReservations` binds the lane's id to it. The sweep then
+  turns the bypassed Filter on, like any lane. With no Filter to take it the lane is skipped as before.
+  In a local model's "song", a `cutoff` sweep that lands on such a default Filter is also opened up (`widenSweep`):
+  closed end = the pitch of the track's middle note (its instrument's octave counted, 200 Hz to 1.5 kHz), open end =
+  8 times that, at least 6 kHz and never less than what was written. Direction, beats and the points' places between
+  the two ends stay, and each straight segment gets the tension that opens it by even musical steps. Without it a
+  small model's 200 Hz to 2 kHz sweep starts under the notes (a fade-in) and stops before any overtone is through. A
+  flat lane, a `resonance` lane, a lane on a Filter the answer described itself, and hosted answers keep their values.
+- **Gate, Parametric EQ, Compressor:** a trailing run of inserts in that order is the channel's own stages, which
+  take the params and are turned on. One placed earlier stays its own module: moving it would change the order.
+- **An edit on an existing track** that sets or modulates a bypassed Filter's cutoff or resonance without naming
+  `bypassed`, or writes a lane to one of the two, turns that Filter on.
+
 ### The track's own envelope
 
 An Oscillator or Wavetable track gets an ADSR and a VCA from the build; nothing else could reach that
@@ -199,6 +228,7 @@ whether an answer has the right shape ([harness](#measuring-sound-shape)).
 Tests: `Tests/Timeline/TimelineOpsInstrumentTrackTests.cpp` (a fake host: field and insert checks,
 previews, one undo step, host never called for an invalid batch) and
 `Tests/Mixer/ChannelFlow/ChannelFlowTimelineOpsHostTests.cpp` (the real host end to end).
+`clearRange`: `Tests/Timeline/TimelineOpsClearTests.cpp` (clear then place leaves no old clip in the span, one undo step, field checks, preview); the routing table in `Tests/UI/Assistant/AIChatComponent/AIChatComponentSongTests.cpp` keeps "replace the drop" an edit.
 `setTempo`, `setSongKey` and `addMarker`: `Tests/Timeline/TimelineOpsTempoMarkerTests.cpp` (bounds, previews, the host call, all-or-nothing) and, for the one undo step with the tempo through the real host, `Tests/Mixer/ChannelFlow/ChannelFlowProjectEditTests.cpp`.
 
 ## One edit plan
@@ -269,15 +299,33 @@ passes its own gate (`validatePatch`, `TimelineOps::validate`); the plan adds th
   failure is returned. The host's macro set is not restored here: the real host removes what a
   failed build made, but an earlier successful build in the same plan keeps its macro.
 
-Asking for a plan: `sendProjectMessage` - see [engine](engine.md#request-flow). The hosted body pins `promptVersion` 12 (`kProjectGeneratePromptVersion`): 2 teaches `envelope` and
+Asking for a plan: `sendProjectMessage` - see [engine](engine.md#request-flow). The hosted body pins `promptVersion` 13 (`kProjectGeneratePromptVersion`): 2 teaches `envelope` and
 `instrumentParams`, 3 the whole-track rules, 4 a song layout the server expands into ordinary clips, 5 the
-`setTempo` and `addMarker` ops it derives from that layout's bpm and section names, 6 the whole drum kit on one `Drum Kit` track, 7 a sequencer's pattern as the node's `state` (see [patch format](patch-format.md#per-node-state)), 8 the song key (a `songKey` context line and the `setSongKey` op), 9 new and edited Sequencers stay on Follow Song Key, 10 a part is played by clip notes OR a Sequencer / Poly Sequencer wired to the track's `instrumentId`, never both, and a request for accents gets a real step-velocity spread, 11 the same with the cable written as a MIDI cable (`srcPort` and `dstPort` -1) and `run` 1 on the sequencer, 12 the same, told that a new Oscillator or Wavetable track already carries a bypassed Filter after its envelope. The app backs both up in `readPlan` ([`SoundShapeChecks`](../../Source/AI/SoundShapeChecks.h)): a sequencer cable to a new track's instrument with a port >= 0 is rewritten to -1/-1 (`applyJSONToGraph` would otherwise drop it, a sequencer having no audio output), a wired sequencer with no `run` gets `run` 1 (it is silent while Run is off), clip notes (`placeClips`) and `placeMidiClip` ops on a sequencer-driven track are dropped, whether the track is named or given as `{"index": N}`, and a flat accent spread is noted. Each repair is a plan note. A request without a version gets prompt 1, so an older app never receives fields it would reject. Tests:
+`setTempo` and `addMarker` ops it derives from that layout's bpm and section names, 6 the whole drum kit on one `Drum Kit` track, 7 a sequencer's pattern as the node's `state` (see [patch format](patch-format.md#per-node-state)), 8 the song key (a `songKey` context line and the `setSongKey` op), 9 new and edited Sequencers stay on Follow Song Key, 10 a part is played by clip notes OR a Sequencer / Poly Sequencer wired to the track's `instrumentId`, never both, and a request for accents gets a real step-velocity spread, 11 the same with the cable written as a MIDI cable (`srcPort` and `dstPort` -1) and `run` 1 on the sequencer, 12 the same, told that a new Oscillator or Wavetable track already carries a bypassed Filter after its envelope, 13 the same, asked for up to three follow-up `suggestions`. The app backs both up in `readPlan` ([`SoundShapeChecks`](../../Source/AI/SoundShapeChecks.h)): a sequencer cable to a new track's instrument with a port >= 0 is rewritten to -1/-1 (`applyJSONToGraph` would otherwise drop it, a sequencer having no audio output), a wired sequencer with no `run` gets `run` 1 (it is silent while Run is off), a sequencer wired to a track's instrument is also cabled (MIDI, -1/-1) to that track's `envelope` id, because the track's ADSR otherwise hears notes only from Track In and, with no clips, never opens (the render was silent), clip notes (`placeClips`) and `placeMidiClip` ops on a sequencer-driven track are dropped, whether the track is named or given as `{"index": N}`, and a flat accent spread is noted. Short patterns are then made playable (`repairNotePatterns`, a small local model's habit): on a `Drum Kit` track the response adds, a note on a pitch no drum plays moves to the drum the track name, else the request, names (kick 36, snare 38, clap 39, hat 42; else the kick), and back-to-back `placeClips` clips each shorter than a bar on one track are joined into one clip rounded up to whole bars (a note start written as a timeline beat past its clip's end is read as one); short clips with gaps between them are left as written. Each repair is a plan note. A local answer's "song" is repaired before it is expanded (`repairSongBars`, [`SongBarRepair`](../../Source/AI/ProjectGenerate/SongBarRepair.h); a hosted answer arrives already expanded): a pattern that stops before its "bars" count repeats its written bars up to it (a pitched part, on an instrument other than a Drum Kit or Sampler, with two or more different pitches, repeats them rearranged: each repeat shifts the pitches along the written order and the last plays them reversed, so the line varies but stays in key; a drum part repeats unchanged), and notes written past the count are left out instead of the whole pattern being skipped. A silent gap between written bars and a pattern of one note are left as written. A track none of whose patterns any section plays gets its first pattern added to the sections that play the most patterns. A request without a version gets prompt 1, so an older app never receives fields it would reject. Tests:
 `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditTests.cpp` (the rules, the preview, the
 backstop through a failing fake host, both request shapes),
 `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditSkipTests.cpp` (a bad detail is skipped, clamped or
 left out; the refusals),
 `Tests/Mixer/ChannelFlow/ChannelFlowProjectEditTests.cpp` (the apply order and the one undo step
 through the real host), `Tests/AI/AIStateMapper/AIStateMapperIdScopeTests.cpp` (the scope).
+
+### Undo and Apply again on the card
+
+`applyProjectEdit` returns the LIVE project before and after its one undo step (`ProjectEditResult::liveBefore/liveAfter`,
+a `planrevert::PlanSnapshot`: graph, timeline, macros, tempo, song key; the preview's `patchBefore/After` are of a scratch
+graph and number new nodes differently, so they are never used to revert). A card's Undo reads the project now and calls
+`planrevert::revert(before, after, current, keepMine)`: wherever the project still holds the plan's value the old value
+returns, where the user moved a setting the plan also changed the question is asked (`keepMine` keeps theirs), nodes and
+timeline entries are matched by `uuid` / `id` (a node the plan added goes, one it removed returns with its cables; a
+cable naming a gone node is dropped), unkeyed arrays are sets. The result goes back through
+`AIIntegrationService::restorePlanSnapshot`: inside ONE `recordBatch` (graph by `applySnapshotPreservingNodes`, timeline,
+macros, tempo and key through the host), with `aiPatchAboutToApply` / `aiPatchApplied` around it like an apply, so the
+editor lets go of a module before its processor is freed. It is a new step: the card never pops the shared stack, Cmd+Z
+brings the plan back and Shift+Cmd+Z undoes it again. Apply again is the same call with before and after swapped and no
+keep-mine. `planrevert::stateOf` reads where the plan's values are (applied / undone / changed) so a card follows Cmd+Z.
+`PlanTrackRename` renames a plan's new tracks whose names are taken (every op field that names a track: `addTrack` and
+`addInstrumentTrack` `name`, `placeClips` and `placeMidiClip` `track`, `clearRange` `tracks`) for an Apply again with no
+snapshots. Tests: `Tests/AI/PlanRevert/`, `Tests/AI/AIIntegrationService/AIIntegrationServicePlanRevertTests.cpp`.
 
 ### One bad detail does not sink the plan
 
@@ -297,6 +345,25 @@ of `runPlan`:
 - **Repaired:** a `"nodeId"` on any op but `writeLane` (the local grammar offers the field on every op, and a
   small model adds it to `addInstrumentTrack`) is dropped with a note before `TimelineOps` would refuse it as
   unknown. Not counted as a bad detail.
+- **Repaired:** a merge that removes a track's own Gate, Parametric EQ and Compressor keeps them
+  (`keepChannelStages`, `AIIntegrationServiceProjectEditKeepStages.cpp`, run before `validatePatch` and never
+  loosening it), unless the request says to remove, delete or replace something. The removed stages must be one
+  run (each feeds only the next, the last feeds one module); the id is dropped from `remove` and every new cable
+  that ended on the module after the run now ends on the first kept stage, on the channel the last stage fed it from.
+  The note reads "kept the track's Gate, EQ and Compressor and put the new effects before them". An unclean run
+  (stages that do not form one chain, or a cable with no matching channel) leaves the plan as sent. Not counted as
+  a bad detail.
+- **Repaired:** an effect a merge wires between two live modules sits in the chain
+  (`cutCablesUnderInsertedEffects`, `AIIntegrationServiceProjectEditInsertCuts.cpp`, right after the patch applies,
+  in preview and apply alike, inside the same undo batch). A merge has no way to cut a cable, so without this the old
+  cable A->B ran beside A->effects->B (dry doubled, wet summed). When an A output feeds new modules (a macro port the
+  live apply mints counts as new) that reach B through new modules only, and that output already feeds that B jack, that
+  cable is removed; a leg the plan did not route is left alone; cables whose ends the
+  plan removes, and wiring to a module A never fed, cut nothing. Not done when the request asks for parallel, send,
+  alongside or blend. The note reads "put the Delay and Reverb in the chain between the Filter and the Gate".
+- **Repaired:** an orphan `cutoff` / `resonance` lane (above, [default stages](#default-stages-and-inserts))
+  goes to a Filter that exists, with a note such as "the filter sweep was put on the Lead track's filter". Not
+  counted as a bad detail.
 - **Clamped:** a `writeLane` point outside the parameter's range moves to the nearest end of it (the same
   bounds `runWriteLane` enforces, including an existing lane's narrower range). Not counted as a bad detail.
 - **Still refused,** with the first bad detail's own message: more than `kMaxBadDetails` (3) skipped or left-out
@@ -453,8 +520,9 @@ the patch-grammar pin, and the service seam end to end.
 ## Measuring sound shape
 
 Valid is not the same as right: a plan can preview fine and still leave the envelope at its default
-(sustain 1, a drone) or add an ADSR nothing triggers. `Source/AI/SoundShapeChecks.h` holds three pure
-checks over a parsed response root: `checkPluck` (some envelope with sustain <= 0.01, decay <= 0.5,
+(sustain 1, a drone) or add an ADSR nothing triggers. `Source/AI/SoundShapeChecks.h` holds pure
+checks over a parsed response root: `checkPattern` (every added track gets clips of at least a bar with at least 4
+notes, only kit pitches on a Drum Kit track, optionally a kick on every beat), `checkPluck` (some envelope with sustain <= 0.01, decay <= 0.5,
 attack <= 0.02), `checkFilterEnvelope` (a modulation whose source is an envelope - an
 `envelope.id` of the response, or an ADSR node of the response or the existing patch - and whose dest
 is a Filter, by `destParam` `cutoff` or the Filter's cutoff port; a Filter insert of a new track must be
@@ -464,7 +532,7 @@ oscillator: an `instrumentParams.waveform` of the new track, or an Oscillator no
 the existing patch). A param the response
 leaves out is judged at the module's own default. Tests: `Tests/AI/SoundShapeChecksTests.cpp`; the
 prompt's three worked responses are previewed and scored in
-`AIIntegrationServiceProjectEditTests.cpp`. `Tools/AIEvalHarness --mode project` sends five requests
+`AIIntegrationServiceProjectEditTests.cpp`. `Tools/AIEvalHarness --mode project` sends its requests
 through `sendProjectMessage` and prints per scenario whether the plan was valid and whether its shape
 is right ([README](../../Tools/AIEvalHarness/README.md)).
 

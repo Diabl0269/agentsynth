@@ -60,13 +60,13 @@ void DrumMachineComponent::refreshLane() {
             (length <= 0 || static_cast<int>(key % 1000000) < length))
             cells.emplace_back(static_cast<int>(key % 1000000), &cell);
     std::sort(cells.begin(), cells.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    const auto row = drumLaneForPitch(selectedPitch_);
+    const auto row = drumLaneFor(kitRows(), selectedPitch_);
     for (int i = 0; i < kDrumLaneKindCount; ++i) {
         const auto kind = static_cast<DrumLaneKind>(i);
         std::vector<DrumHitLane::Hit> hits;
         for (const auto& [step, cell] : cells)
             hits.push_back({step, drumLaneValueOf(kind, *cell)});
-        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, row.colour);
+        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glideRestore_);
     }
     repaint(forBounds_);
 }

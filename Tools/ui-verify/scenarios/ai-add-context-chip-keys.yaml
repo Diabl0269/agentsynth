@@ -1,0 +1,38 @@
+# Add context from anywhere (FRO2694), removing an added chip. The user adds the whole project from the + menu (the
+# chip "Whole project" shows), presses Esc in the field (the chip stays), clicks the chip (the keys are on it) and presses
+# Backspace: the chip leaves and the keys go on.
+# Check 4: the chip, then the line empty after Backspace.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the chip and the empty line"}
+save_project: fro2694 chip keys
+skip_reopen_check: "chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'Fine.'}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - key: {keys: up}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {added: "Whole project"}, within_ms: 3000}
+  - key: {keys: escape}
+  - expect: {id: aiSelectionChips, contains: {added: "Whole project"}}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: whole-project-chip}
+  - click: {id: aiSelectionChip}
+  - key: {keys: backspace}
+  - expect: {id: aiSelectionChips, added: "", within_ms: 2000}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: chip-removed}

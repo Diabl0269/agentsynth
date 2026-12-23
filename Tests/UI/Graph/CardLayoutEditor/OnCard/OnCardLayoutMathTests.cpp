@@ -125,14 +125,14 @@ TEST(OnCardLayoutMath, AFreeSpotSitsBesideTheControlsWithTheGapBetween) {
 TEST(OnCardLayoutMath, AFreeSpotGoesBelowARowThatHasNoRoomLeft) {
     const std::vector<Rectangle<int>> occupied{{12, 40, 90, 76}, {104, 40, 90, 76}, {196, 40, 90, 76}};
     const auto spot = findFreeSpot({90, 76}, occupied, kLimits);
-    EXPECT_EQ(spot, juce::Point<int>(12, 124));
+    EXPECT_EQ(spot, juce::Point<int>(12, 116 + kRowGap));
 }
 
 TEST(OnCardLayoutMath, AFreeSpotTakesTheHighestOpenPlaceEvenInALowerRow) {
     const std::vector<Rectangle<int>> occupied{
-        {12, 40, 90, 76}, {104, 40, 90, 76}, {196, 40, 90, 76}, {104, 124, 90, 76}};
+        {12, 40, 90, 76}, {104, 40, 90, 76}, {196, 40, 90, 76}, {104, 129, 90, 76}};
     const auto spot = findFreeSpot({90, 76}, occupied, kLimits);
-    EXPECT_EQ(spot, juce::Point<int>(202, 124)) << "beside the lower row's one control, not under the first";
+    EXPECT_EQ(spot, juce::Point<int>(202, 129)) << "beside the lower row's one control, not under the first";
     EXPECT_TRUE(allClear({spot.x, spot.y, 90, 76}, occupied));
 }
 
@@ -140,7 +140,7 @@ TEST(OnCardLayoutMath, AControlWiderThanTheGroupStillGetsAPlaceBelowEverything) 
     const std::vector<Rectangle<int>> occupied{{12, 40, 80, 76}};
     const auto spot = findFreeSpot({400, 24}, occupied, kLimits);
     EXPECT_EQ(spot.x, kLimits.minX);
-    EXPECT_GE(spot.y, 116 + kControlGap);
+    EXPECT_GE(spot.y, 116 + kRowGap);
 }
 
 // A row of three cells with `slack` spare pixels: where the other two stand when the first is dropped
@@ -239,7 +239,7 @@ TEST(OnCardLayoutRows, InsertingIntoAFullRowWrapsTheTrailingCellToANewRowBelow) 
     EXPECT_EQ(drop.others[0], kFullRow[0]) << "the cell left of the drop stays";
     EXPECT_LT(drop.dropped.getX(), drop.others[1].getX()) << "inserted before the second cell";
     EXPECT_EQ(drop.dropped.getY(), 40);
-    EXPECT_EQ(drop.others[2].getPosition(), juce::Point<int>(12, 124)) << "the trailing cell wrapped";
+    EXPECT_EQ(drop.others[2].getPosition(), juce::Point<int>(12, 116 + kRowGap)) << "the trailing cell wrapped";
     expectTidy(withDropped(drop), kLimits);
 }
 
@@ -259,7 +259,7 @@ TEST(OnCardLayoutRows, DraggingACellOutOfAFullRowAndBackRestoresOneRow) {
 
 TEST(OnCardLayoutRows, DroppingBelowTheLastRowStartsANewRowThere) {
     const auto drop = dropIntoRow({100, 100, 90, 76}, {kFullRow[0], kFullRow[1]}, kLimits);
-    EXPECT_EQ(drop.newRowAt, 116 + kControlGap);
+    EXPECT_EQ(drop.newRowAt, 116 + kRowGap);
     EXPECT_EQ(drop.dropped.getY(), drop.newRowAt);
     EXPECT_EQ(drop.others, (std::vector<Rectangle<int>>{kFullRow[0], kFullRow[1]})) << "the others stay";
     expectTidy(withDropped(drop), kLimits);
@@ -267,10 +267,10 @@ TEST(OnCardLayoutRows, DroppingBelowTheLastRowStartsANewRowThere) {
 
 TEST(OnCardLayoutRows, ADropIntoARowAlignsToItsTopAndPushesTheRowsBelowDown) {
     std::vector<Rectangle<int>> cells = kFullRow;
-    cells.emplace_back(12, 124, 90, 76);
+    cells.emplace_back(12, 129, 90, 76);
     const auto drop = dropIntoRow({100, 60, 90, 76}, cells, kLimits);
     EXPECT_EQ(drop.dropped.getY(), 40);
-    EXPECT_GT(drop.others[3].getY(), 124) << "the wrapped cell took the row below's place";
+    EXPECT_GT(drop.others[3].getY(), 129) << "the wrapped cell took the row below's place";
     expectTidy(withDropped(drop), kLimits);
 }
 
@@ -303,14 +303,14 @@ TEST(OnCardLayoutRows, ACellThatGrowsPushesItsRowAlongAndWrapsWhatNoLongerFits) 
     cells[0] = {12, 40, 120, 150};
     packed = repackRow(cells, 0, row[0], limits);
     EXPECT_EQ(rowsOf(packed).size(), 2u) << "the trailing cell wrapped";
-    EXPECT_EQ(packed[3].getPosition(), juce::Point<int>(12, 198));
+    EXPECT_EQ(packed[3].getPosition(), juce::Point<int>(12, 190 + kRowGap));
     expectTidy(packed, limits);
 }
 
 TEST(OnCardLayoutRows, ADropIntoAFullGroupLeavesItTidyWhereverItLands) {
     std::vector<Rectangle<int>> group = kFullRow;
-    group.emplace_back(12, 124, 90, 76);
-    group.emplace_back(110, 124, 90, 76);
+    group.emplace_back(12, 129, 90, 76);
+    group.emplace_back(110, 129, 90, 76);
     for (int y = 30; y <= 260; y += 20)
         for (int x = 0; x <= 300; x += 50) {
             const auto drop = dropIntoRow({x, y, 90, 76}, group, kLimits);
@@ -331,11 +331,12 @@ TEST(OnCardLayoutRows, AFlushRowStaysOneRowWhenACellLeavesAndComesBack) {
     }
 }
 
-TEST(OnCardLayoutRows, ADropBetweenTwoRowsMakesARowOfItsOwnAndLeavesAFlushNeighbourAlone) {
+TEST(OnCardLayoutRows, ADropAboveAFlushRowMakesARowOfItsOwnAndOpensTheRowGapUnderIt) {
     const std::vector<Rectangle<int>> rows{{12, 40, 90, 98}, {12, 138, 90, 76}};
     const auto back = dropIntoRow({12, 20, 90, 98}, {rows[1]}, kLimits);
     EXPECT_EQ(back.dropped.getY(), kLimits.top) << "above the only row: its own row at the top";
-    EXPECT_EQ(back.others[0], rows[1]) << "flush against it, so it does not move";
+    EXPECT_EQ(back.others[0], rows[1].translated(0, kRowGap))
+        << "the new row's outline stays clear of the one under it";
 }
 
 TEST(OnCardLayoutRows, ARowTheDroppedCellLeftEmptyClosesUpAndRowsAboveStayPut) {
@@ -370,7 +371,7 @@ TEST(OnCardLayoutRows, ADisplacedCellWhoseHomeIsOnTheRowComesBackToItWhenItHasTh
 }
 
 TEST(OnCardLayoutRows, ADisplacedCellStaysWhereItIsWhenItsHomeRowHasNoWidthForIt) {
-    const std::vector<Rectangle<int>> others{{12, 40, 90, 76}, {110, 40, 90, 76}, {12, 124, 90, 76}};
+    const std::vector<Rectangle<int>> others{{12, 40, 90, 76}, {110, 40, 90, 76}, {12, 129, 90, 76}};
     DropContext context;
     context.homes = {others[0], others[1], {208, 40, 90, 76}};
     const auto drop = dropIntoRow({208, 40, 90, 76}, {250, 60}, others, kLimits, context);

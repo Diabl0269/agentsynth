@@ -55,6 +55,11 @@ MacroControlModule* findBank(GraphEditor& editor, juce::AudioProcessorGraph::Nod
 }
 } // namespace
 
+// The watchers' key doubles as the glyphs' key, so a glyph and a watcher always mean the same curve.
+juce::uint64 ModCurveEditTarget::identityOf(juce::AudioProcessorGraph::NodeID node, int knobIndex) noexcept {
+    return watchKey(node.uid, knobIndex);
+}
+
 ModCurveEditTarget::ModCurveEditTarget(GraphEditor& editor, juce::AudioProcessorGraph::NodeID attenuverter)
     : editor_(&editor)
     , atten_(attenuverter) {}

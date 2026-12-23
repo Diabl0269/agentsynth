@@ -309,11 +309,11 @@ TEST(PitchShifterModuleTest, PitchCVTransposesWithoutTouchingTheParameter) {
 
     RenderOptions opts;
     opts.cvChannel = 2;
-    opts.cvValue = 0.5f; // 0.5 * 24 semitones = +12
+    opts.cvValue = 0.25f; // normalised: +0.25 of the 48-semitone travel = +12 semitones
     const auto out = renderSine(module, opts);
 
     EXPECT_NEAR(peakFrequency(out, 600, 1100), 880.0, 6.0)
-        << "Full-scale CV must map onto the full +/-24 semitone range";
+        << "Pitch CV moves the knob in its normalised range, as far as the ring draws";
     EXPECT_FLOAT_EQ(getFloatParam(module, "pitch"), 0.0f) << "CV must not write back into the parameter";
 }
 
@@ -325,7 +325,7 @@ TEST(PitchShifterModuleTest, ShiftCVMovesTheFrequencyOffset) {
     RenderOptions opts;
     opts.inputFreq = 1000.0;
     opts.cvChannel = 3;
-    opts.cvValue = 0.2f; // 0.2 * 1000 Hz = +200 Hz
+    opts.cvValue = 0.1f; // normalised: +0.1 of the 2000 Hz travel = +200 Hz
     const auto out = renderSine(module, opts);
 
     EXPECT_NEAR(peakFrequency(out, 1050, 1350), 1200.0, 3.0);

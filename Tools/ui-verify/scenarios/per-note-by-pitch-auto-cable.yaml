@@ -52,7 +52,6 @@ steps:
   - key: {keys: cmd+-}
   - key: {keys: cmd+-}
   - wait: {}
-  - drag: {from: Patch canvas, to: Patch canvas, fromX: 1200, fromY: 300, toX: 1200, toY: 270}   # pan up so the Poly MIDI card clears the bottom panel
   - wait: {}
   - drag: {from: "card:Oscillator > Audio output", to: "card:Filter > Audio input"}
   - wait: {}
@@ -61,7 +60,7 @@ steps:
   - expect: {id: "card:Oscillator", contains: {cabledInputs: Pitch}, within_ms: 1500}   # Poly Out landed on the Pitch jack
   - expect: {id: "card:Filter > Poly", toggleState: false}
   - screenshot: {id: window, name: per-note-by-pitch-oscillator-cable}
-  - click: {id: window, x: 676, y: 413}                      # the Filter Type combo at this zoom (its label has the same title)
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}

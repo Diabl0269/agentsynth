@@ -147,20 +147,20 @@ TEST(EQCurveKeyboard, TabbingInSelectsTheFirstBandButAClickDoesNot) {
     EXPECT_EQ(rig.curve->getSelectedBand(), 0);
 }
 
-TEST(EQCurveKeyboard, AltUpAndDownChangeGainOneDbPerPressAsOneGesture) {
+TEST(EQCurveKeyboard, AltUpAndDownChangeGainATenthOfADbPerPressAsOneGesture) {
     EqRig rig;
     rig.press(juce::KeyPress::rightKey); // band 1
     EXPECT_TRUE(rig.press(juce::KeyPress::upKey, kAlt));
-    EXPECT_NEAR(rig.band(0).gainDb, 1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, 0.1f, 0.001f);
     EXPECT_EQ(rig.starts, 1);
     EXPECT_EQ(rig.ends, 1);
     rig.press(juce::KeyPress::downKey, kAlt);
     rig.press(juce::KeyPress::downKey, kAlt);
-    EXPECT_NEAR(rig.band(0).gainDb, -1.0f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, -0.1f, 0.001f);
     EXPECT_EQ(rig.starts, 3);
     EXPECT_EQ(rig.ends, 3);
     rig.press(juce::KeyPress::upKey, kCtrl | kShift);
-    EXPECT_NEAR(rig.band(0).gainDb, -0.75f, 0.01f);
+    EXPECT_NEAR(rig.band(0).gainDb, -0.075f, 0.001f);
 }
 
 TEST(EQCurveKeyboard, GainStopsAtTheRangeEndWithoutAnEmptyUndoStep) {
@@ -175,11 +175,11 @@ TEST(EQCurveKeyboard, GainStopsAtTheRangeEndWithoutAnEmptyUndoStep) {
     EXPECT_EQ(starts, 0);
 }
 
-TEST(EQCurveKeyboard, AltLeftAndRightMoveFrequencyBySemitones) {
+TEST(EQCurveKeyboard, AltLeftAndRightMoveFrequencyByATenthOfASemitone) {
     EqRig rig;
     rig.press(juce::KeyPress::rightKey);
     EXPECT_TRUE(rig.press(juce::KeyPress::rightKey, kAlt));
-    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 12.0f), 0.5f);
+    EXPECT_NEAR(rig.band(0).freqHz, 1000.0f * std::pow(2.0f, 1.0f / 120.0f), 0.05f) << "5.8 Hz at 1 kHz";
     rig.press(juce::KeyPress::leftKey, kAlt);
     EXPECT_NEAR(rig.band(0).freqHz, 1000.0f, 0.5f);
     EXPECT_EQ(rig.curve->getSelectedBand(), 0) << "Alt+arrows edit, they do not move the selection";
@@ -212,13 +212,12 @@ TEST(EQCurveKeyboard, ABandThatIsOffIsNotEditedByTheArrows) {
 }
 
 // Delete counts a switched-off band as removed, like the other editors: the selection moves on to the band after it
-// in frequency (else the last one left). Backspace keeps it on the band (EQShortcuts, BackspaceAndDelete...).
+// along the chips (else the last one left). Backspace does the same (EQShortcuts, BackspaceRemovesLikeDelete...).
 TEST(EQCurveKeyboard, DigitsSelectAndSwitchOnAndDeleteSwitchesOffAndSelectsTheNextBand) {
     EqRig rig;
     EXPECT_TRUE(rig.press('4'));
     EXPECT_TRUE(rig.eq.isBandEnabled(3));
     EXPECT_EQ(rig.curve->getSelectedBand(), 3);
-    const float removedHz = rig.band(3).freqHz;
     rig.press(juce::KeyPress::deleteKey);
     EXPECT_FALSE(rig.eq.isBandEnabled(3));
     const int now = rig.curve->getSelectedBand();
@@ -226,11 +225,7 @@ TEST(EQCurveKeyboard, DigitsSelectAndSwitchOnAndDeleteSwitchesOffAndSelectsTheNe
     EXPECT_NE(now, 3);
     EXPECT_TRUE(rig.eq.isBandEnabled(now)) << "the selection lands on a band that is on";
     EXPECT_EQ(rig.curve->getSelectedBands().size(), 1u);
-    bool another = false;
-    for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
-        another = another || (rig.eq.isBandEnabled(b) && rig.band(b).freqHz > removedHz);
-    if (another)
-        EXPECT_GT(rig.band(now).freqHz, removedHz) << "the next band up in frequency";
+    EXPECT_EQ(now, 1) << "no chip after band 4: the last one left";
 }
 
 TEST(EQCurveKeyboard, PageKeysChangeQ) {
@@ -256,9 +251,9 @@ TEST(EQCurveKeyboard, TheSpokenValueFollowsTheSelectedBand) {
     rig.press(juce::KeyPress::rightKey);
     EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.0 dB, Q 0.7");
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +4.0 dB, Q 0.7");
+    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.1 dB, Q 0.7");
     rig.press(juce::KeyPress::rightKey);
-    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +4.0 dB, Q 0.7") << "past the last band the selection stays";
+    EXPECT_EQ(spoken(*rig.curve), "Band 2, Bell, 2 kHz, +3.1 dB, Q 0.7") << "past the last band the selection stays";
 }
 
 // ---------------------------------------------------------------------------
@@ -340,8 +335,8 @@ TEST(CurveEditorKeyboard, AltUpAndDownMoveTheLevelAndClampAtTheRangeEnds) {
     for (int i = 0; i < 3; ++i)
         rig.press(juce::KeyPress::rightKey);
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_NEAR(rig.node(3).y, 0.42f, 1e-5f);
-    for (int i = 0; i < 40; ++i)
+    EXPECT_NEAR(rig.node(3).y, 0.41f, 1e-5f);
+    for (int i = 0; i < 100; ++i)
         rig.press(juce::KeyPress::upKey, kAlt);
     EXPECT_FLOAT_EQ(rig.node(3).y, 1.0f);
     rig.events.clear();
@@ -349,7 +344,7 @@ TEST(CurveEditorKeyboard, AltUpAndDownMoveTheLevelAndClampAtTheRangeEnds) {
     EXPECT_TRUE(rig.events.empty()) << "a press that changes nothing records no undo step";
     EXPECT_FALSE(rig.press(juce::KeyPress::downKey, kAlt | kShift)) << "Alt+Shift is not the fine move any more";
     rig.press(juce::KeyPress::downKey, kCtrl | kShift);
-    EXPECT_NEAR(rig.node(3).y, 0.996f, 1e-5f);
+    EXPECT_NEAR(rig.node(3).y, 0.998f, 1e-5f);
 }
 
 TEST(CurveEditorKeyboard, AnAxisThatIsPinnedDoesNotMove) {
@@ -399,7 +394,7 @@ TEST(CurveEditorKeyboard, TheSpokenValueFollowsTheSelectedPoint) {
     rig.press(juce::KeyPress::rightKey);
     EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.50");
     rig.press(juce::KeyPress::upKey, kAlt);
-    EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.52");
+    EXPECT_EQ(spoken(rig.editor), "Point 3 of 5, time 0.5, level 0.51");
 }
 
 TEST(CurveEditorKeyboard, TabbingInSelectsAPointButAClickDoesNot) {

@@ -91,6 +91,10 @@ public:
     /** The hint's button: the same call, plan, question and ONE undo step as clicking `destination`'s own Poly pill. */
     void turnPolyOn(juce::AudioProcessorGraph::NodeID destination) { polyPillClicked(destination, true); }
 
+    /** A switch that stands for a given set of modules (a folded macro's face): flips exactly `nodes`, adds or removes
+     *  the Poly MIDI node they need, as ONE undo step. No other-tracks question: only the named modules change. */
+    void setNodesPoly(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes, bool poly) { commit(nodes, poly); }
+
     /** Called after a click changed the voice graph, so surfaces that show its state (the track headers) re-read it. */
     std::function<void()> onVoiceGraphChanged;
 

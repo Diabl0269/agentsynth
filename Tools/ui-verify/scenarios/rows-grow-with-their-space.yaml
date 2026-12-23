@@ -1,0 +1,103 @@
+# A row that is added opens its space and grows into it in one movement: a mixer insert, a send, a Mod Matrix row and a
+# Knowledge note. Undo of the add shrinks the row as its space closes, and redo grows it again.
+#
+# What a user does:
+#   1. Starts a new project, adds an Oscillator track, opens the Mixer tab and makes a bus (setup).
+#   2. Picks a Reverb on the bus's "+ Insert" row, then Cmd+Z and Cmd+Shift+Z (check 1: insert-add, -undo, -redo).
+#   3. Adds a send to the bus from the track's "+ Send" row, then Cmd+Z and Cmd+Shift+Z (check 2: send-add, -undo, -redo).
+#   4. Opens the Mod Matrix, adds one row (setup), adds a second, then Cmd+Z and Cmd+Shift+Z (check 3: mod-add, -undo,
+#      -redo).
+#   5. Opens the Knowledge card with one note, adds a second (check 4: note-add).
+# Each strip (filmed at half speed) shows the frames of one movement: the row is part-grown exactly as far as the space under it has opened.
+record: true
+motion: true
+pop_check: {off: "each case films its own undo and redo; the check's toolbar Undo and Redo clicks would land inside the proof clips"}
+save_project: rows grow
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {settleMs: 600}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                 # the track's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                        # "New bus..."
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - click: {id: mixerSendList, x: 127, y: 10}                # take that send off again: the bus stays
+  - wait: {settleMs: 800}
+
+  # 1. An insert on the bus. Filmed at half speed: the 200 ms movement is shorter than a few screen frames.
+  - slow_motion: {factor: 2}
+  - click: {id: window, x: 365, y: 619}                      # the bus's "+ Insert" row
+  - wait: {}
+  - type: {text: reverb}
+  - wait: {}
+  - hover: {id: statusBarStrip}
+  - glide: {name: insert-add, frames: 28, crop: {x: 343, y: 555, w: 140, h: 92}, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: insert-added}
+  - screenshot: {name: 1-insert-added}
+  - glide: {name: insert-undo, frames: 28, crop: {x: 343, y: 555, w: 140, h: 92}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: insert-undone}
+  - glide: {name: insert-redo, frames: 28, crop: {x: 343, y: 555, w: 140, h: 92}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: insert-redone}
+
+  # 2. A send on the track.
+  - click: {id: window, x: 219, y: 662}                      # the track's "+ Send" row
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}                                        # Bus 1, below "New bus..."
+  - hover: {id: statusBarStrip}                              # no tooltip over the new row
+  - glide: {name: send-add, frames: 28, crop: {x: 201, y: 648, w: 140, h: 68}, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: send-added}
+  - expect: {count: {prefix: "Bus 2 colour", field: title, equals: 0}}
+  - screenshot: {name: 2-send-added}
+  - glide: {name: send-undo, frames: 28, crop: {x: 201, y: 648, w: 140, h: 68}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: send-undone}
+  - glide: {name: send-redo, frames: 28, crop: {x: 201, y: 648, w: 140, h: 68}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: send-redone}
+
+  # 3. A Mod Matrix row under another one.
+  - click: {id: toggleModMatrix}
+  - wait: {settleMs: 600}
+  - click: {id: addModulation}
+  - wait: {settleMs: 800}
+  - glide: {name: mod-add, frames: 28, crop: {x: 1001, y: 156, w: 599, h: 130}, do: {click: {id: addModulation}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: mod-added}
+  - screenshot: {name: 3-mod-added}
+  - glide: {name: mod-undo, frames: 28, crop: {x: 1001, y: 156, w: 599, h: 130}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: mod-undone}
+  - glide: {name: mod-redo, frames: 28, crop: {x: 1001, y: 156, w: 599, h: 130}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: mod-redone}
+
+  # 4. A Knowledge note.
+  - click: {id: toggleModMatrix}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 800}
+  - click: {id: aiKnowledgeButton}
+  - expect: {id: knowledgeCard, showing: true, within_ms: 3000}
+  - click: {id: knowledgeAddField}
+  - type: {text: "Slow, dark pads"}
+  - click: {id: knowledgeAdd}
+  - wait: {settleMs: 800}
+  - click: {id: knowledgeAddField}
+  - type: {text: "Short, dry drums"}
+  - glide: {name: note-add, frames: 28, crop: {x: 1147, y: 120, w: 370, h: 170}, do: {click: {id: knowledgeAdd}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: note-added}
+  - screenshot: {name: 4-note-added}

@@ -1,0 +1,40 @@
+# The curve of the Filter's shape window shows the fine move chord in its hover tip. The text is the Mac spelling.
+#
+# What a user does: sets a Filter to Custom, opens Edit shapes and rests the pointer on the curve.
+# Proof mark: 1 shape-window-tip.
+record: true
+pop_check: {off: "no edit of a point is made: the proof is the tip's text"}
+save_project: fro2303-shape-window-tip
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: return, target: Edit shapes}
+  - wait: {settleMs: 800}
+  - expect: {id: Shape curve, exists: true, within_ms: 3000}
+  - hover: {id: "Filter shapes: Filter > Shape curve", x: 150, y: 100}
+  - wait: {settleMs: 800}
+  - hover: {id: "Filter shapes: Filter > Shape curve", x: 154, y: 102}
+  - expect: {id: "Filter shapes: Filter > Shape curve", contains: {tooltip: "⌃ + ⇧ + arrows"}}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: shape-window-tip}

@@ -8,6 +8,7 @@
 #include "ShortcutManager/ShortcutManager.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSnapNames.h"
@@ -135,7 +136,10 @@ void TimelinePanelComponent::applyToolStripTheme() {
 // The one thing this panel needs to redo on a theme switch (every other colour it uses is read at
 // paint time through the same dynamic_cast) -- a theme switch re-tints every icon and can move the
 // `toolActive` token, and both live in the LnF rather than in a per-button copy.
-void TimelinePanelComponent::lookAndFeelChanged() { applyToolStripTheme(); }
+void TimelinePanelComponent::lookAndFeelChanged() {
+    applyToolStripTheme();
+    placeRollViewSwitch(); // the drum toolbar's text widths follow the theme
+}
 
 // The complement to lookAndFeelChanged() above: re-applies the tool-strip icons whenever this
 // component's ANCESTOR CHAIN changes, not just when its resolved LookAndFeel does. A themed
@@ -152,6 +156,8 @@ void TimelinePanelComponent::parentHierarchyChanged() { applyToolStripTheme(); }
 
 //==============================================================================
 void TimelinePanelComponent::openPianoRoll(synth::ClipId id) {
+    if (audioEditor_->editor.isOpen())
+        closeAudioClipEditor();
     pianoRoll_.openClip(id);
     if (!pianoRoll_.isOpen())
         return; // id didn't resolve to a live clip — PianoRollComponent::openClip's own contract

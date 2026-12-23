@@ -52,6 +52,18 @@ SequencerStep    { pitch 0-127, on, gate 0.05-1, velocity 1-127, chance 0-100, r
 | `scale` | `No scale`, the built-in presets, `Custom` | `No scale` | `Custom` uses the pattern's `customMask` |
 | `followSongKey` | bool | on | Plays in the song key; off = `scaleRoot` and `scale` above ([Key](#key)) |
 
+### The Mod jack
+
+The mono Sequencer has one CV output jack, **Mod** (raw output channel 0, role `ModCV`, unipolar 0..1; the Poly
+Sequencer has none). It carries the Mod lane (stored as `filter`; the Ratchet lane is stored as `repeat`): the played step's `filter` value, stepped, changing on the same sample
+as the step's note-on (every repeat of a ratchet sets the same value). It holds through a skipped step (off, failed
+chance or condition), a stop, a stopped transport and bypass, so cabling it never clicks; a new module starts at 0 until
+its first played step. Cable it like any modulation source, for example to a Filter's cutoff CV, and the filter opens on
+the steps whose bar is high. It is the only audible use of the lane: CC 74 is still sent for a MIDI instrument that
+reads it, but no built-in module does. Raw output channels are append-only, so a saved cable from channel 0 keeps
+working when a later output is added. `SequencerPlayer::writeFilterCv` fills the channel after the pattern renders
+(channel 0 is also the BPM cable's input, which is read first). Tests: `SequencerFilterJackTests.cpp`.
+
 ### Key
 
 Built. A sequencer follows the song key ([song-key.md](../timeline/song-key.md#following-the-song-key)) or plays its
@@ -94,7 +106,7 @@ Code: `SequencerClock` (position), `SequencerPlayer` (events), `SequencerScaleSn
   the last hit is dropped at a locate, a loop wrap, a clock source change and a stop.
 - **Per hit:** skip if the step is off, if its condition fails (`(k / steps) % of != hit - 1`), or if the chance roll
   fails (`hash(seed, k) % 100 < chance * chanceAmount`; the roll is per step, so all repeats agree). Then CC 74
-  (`round(filter * 127)`, Sequencer only), then the note-on(s) at `round(velocity * velocityAmount)` clamped 1-127. Pitch
+  (`round(filter * 127)`, Sequencer only) and the same value on the **Mod jack** (below), then the note-on(s) at `round(velocity * velocityAmount)` clamped 1-127. Pitch
   is `snap(clamp(pitch + transpose, 0, 127))` through the scale table.
 - **Note lengths.** A hit lasts `gate * gateAmount / repeat` of a step (at least one sample). Note-offs wait in a
   fixed list of 256 held notes and cross blocks; a full list ends the oldest note now. A new hit first ends every note
@@ -166,6 +178,10 @@ juce::String romanNumeral(const MusicalScale&, const ScaleChord&);  // "ii", "vi
 
 ---
 
+**Hear notes while editing.** The toggle at the start of the tools row's centred group is the [note editors' one
+setting](../timeline/piano-roll.md#note-audition). With it on, turning a step on (pad or Space) and changing an on
+step's pitch (Pitch lane or Up/Down) plays that step through the preview path.
+
 ## Pattern tools
 
 Built. Pure functions in `Source/Modules/Sequencer/SequencerPatternOps.{h,cpp}` (namespace `synth::sequencer_ops`) take a
@@ -181,7 +197,7 @@ Built. Pure functions in `Source/Modules/Sequencer/SequencerPatternOps.{h,cpp}` 
 | Fit to scale | `fitToScale`, `fitToScaleWouldChange` | `snapPitch` on every pitch; off with No scale and when nothing would change |
 
 **The row** (`StepGridTools`, `Source/UI/ModuleViews/StepGrid/`) is its own 28 px row at the top of the step grid, above the
-page strip, with eight 24 px chips right-aligned: Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
+page strip, with the Hear notes toggle and eight 24 px chips, all one centred group (4 px apart, Hear notes first, starting at the left edge when the row is too narrow): Randomize, shift left, shift right, Reverse, Double, up, down, Fit to
 scale. Every button is a Tab stop with a focus ring; its tooltip is its screen-reader name ("Randomize notes in the scale",
 "Shift pattern one step left", "Reverse pattern", "Copy the steps into a pattern twice as long", "Move every note up one
 scale note", "Rewrite the notes into the scale", and so on).
@@ -208,10 +224,54 @@ numbering), widened to cover the pattern's notes; that seed is never saved.
 
 Built. A step stores a chord *type* (`SequencerChord`); its notes are built on the step's played pitch.
 
-- **The label** over each bar is the chord's name (`chordName`) with its roman numeral (`romanNumeral`) smaller and muted when
-  a scale is set and both fit the column, e.g. "Cmaj7" with "Imaj7"; a single note stays the note name. When a chord changes
+- **The label** over each bar is the chord's name (`chordName`) alone, e.g. "Cmaj7"; a single note stays the note name. The roman
+  numeral (`romanNumeral`) is not drawn (a lone "I" read as a stray stroke); it is in the tooltip and the screen-reader
+  text, worded so it explains itself: "C, chord I of C major" (`ChordLabel::spoken`). When a chord changes
   (a pick, undo, redo) the old and new label cross-fade in 120 ms (80 under Reduce Motion). The step's screen-reader text
-  gains ", chord <name>".
+  gains ", <name>, chord <numeral> of <key>" (", chord <name>" with no scale), always the full name.
+- **Chord symbol style** (Preferences > Panels & Windows > Chord symbols, also Cmd+K "Chord symbols"; `ChordSymbolStyle`
+  in `StepGridChords`, saved as `chordSymbolStyle` by name, applied at once to every card, picker chip, tooltip and spoken
+  name, no restart). Four styles, in menu order: Standard (default: Dmaj7, Am7, Bm7b5, Cdim); Spelled out (min for minor,
+  like Cubase's default chord text: Dmaj7, Amin7, Bmin7b5, Cdim, Aaug, F#minMaj7); Compact (the chart marks: DM7, Am7,
+  Bø7, C°, A+, F#mM7); Lead sheet (the jazz marks: DΔ7, A-7, Bø7, C°, F#-Δ7 for mMaj7). Each style keeps its own
+  spelling on every narrow rung (Spelled out Amin7 > Amin > A- > A, Compact DM7 > D, Lead sheet A-7 > A- > A); a
+  half-diminished chord, which has no shorter spelled-out form, steps through ø in every style, dim and aug step to ° and
+  +, and a minor chord always ends on the minus, so a narrow column never shows a minor chord as a major one. Changing
+  the style cross-fades every name from its old spelling to the new over the label fade's 120 ms (80 under Reduce Motion,
+  at once with Animations Off), the step's current chord in both, never a swap in one frame. Cmd+K, Preferences and the
+  card agree because the three read one process-wide value. The card says so itself: the tooltip of a chord name ends with "Chord symbols: <style> (change in Preferences or Cmd+K)" (`chordSymbolStyleHint`), the one place a card names the style, so the Lead sheet minus (F#-7) is reachable from the card; the default stays Standard, whose narrowest minor rung is the same minus (F#m7 > F#m > F#- > F#). Cubase (Preferences > Event Display > Chords & Pitches) and
+  Studio One (score chord display) offer a style choice too; Cubase adds per-quality custom symbols, left out on purpose.
+- **A name too wide for its column shortens along the lead-sheet ladder, never to an ellipsis** (`shortChordName`, the
+  rungs in `ChordLabel::shorter`, built from the chord's quality, not by cutting the string): the full name, then the
+  short symbol (G#m7b5 to G#ø7, F#mMaj7 to F#mM7, Amaj7#5 to A+M7, Dmaj7 to DM7, Csus4 to Csus, dim to °),
+  then the triad (G#ø, F#m, A+), then, for a minor chord, the lead-sheet minus (F#-, so a narrow column never reads as a
+  major chord: F#mMaj7 > F#mM7 > F#m > F#- > F#; Am7 > Am > A- > A), then the root's pitch class alone (G#, D), which is shown
+  whole at every column width. A name with no shorter standard symbol goes straight to its triad (Bmadd9 to Bm); a major chord's triad is its
+  root. A single note drops its octave ("G#3" to "G#"); "G#3 5ths" goes to "G# 5ths" then "G#", never the power-chord
+  "G#5", which beside the grid's octave-numbered notes reads as a note. Each label picks its own rung, so a wide card
+  loses nothing. The tooltip and the screen reader always give the full name and, with a scale, the numeral in words.
+- **The label is a button.** Over a Poly label the cursor is a pointing hand, a pill outline eases from nothing to the
+  accent (`FadeAmount`, 80 ms under Reduce Motion, none with Animations Off) and the tooltip reads "Click to choose a
+  chord (Enter on the keyboard)", led by the chord's full name and what the numeral means ("G7, chord V7 of C major. Click to choose a chord (Enter on
+  the keyboard)"). The pill (`chordPillBounds`) stands `chordLabelPad(ring)` in from its column's edges on all four sides:
+  the ring's stand-off `kStepRingInset` (1 px), the theme's focus ring stroke (1.5 px dark, 2.5 px Daylight) and
+  `kChordPillGap` (1 px), so the hover pill and the step's ring never touch and the pill never reaches the next column, at
+  every column width and on every theme; the column's edges are rounded as the ring's cell is, and the hit area
+  (`chordLabelBounds`) is the pill rounded inward. The note bar (`pitchBarRect`, and the written-note outline that shares
+  its box) stands in by the same pad, so the ring never lies across the note, and the pill keeps `kChordPillNoteGap`
+  (2 px) of clear air above or below the bar (below it on the top row), on every row. The pill is `kChordLabelHeight` (13 px) tall with a
+  `kChordPillRadius` (3 px) corner, near the picker chips' 4 px, not a full round end whose curve cut into the name's
+  corners. A name is fitted inside the pill's 1.5 px inset (`kChordPillTextInset`, `chordTextRoom`), so its letters
+  never sit on the outline. Labels are drawn only where even the narrowest column's pill holds the widest root ("G#",
+  13 px in Inter at 11 px) that way (`labelsShown`): from a little over 22 px columns on the dark themes and a little more
+  on Daylight, whose thicker ring leaves less room. Below that the column shows no labels rather than a pill that meets the ring or a root cut short; the card's own
+  columns are about 30 px, so in the app every theme shows them.
+  `StepGridFocusRing.EveryChordLabelStaysInsideItsColumnAtEveryColumnWidthAndEveryChordNameFitsIt` measures it, and `StepGridChordNames.EveryChordNameStaysClear*` and `EveryChipName*` renders every chord name in all four styles, every theme and column
+  widths 22 to 80 (and the picker's chips) and asserts the ink, o-slash and degree sign included, stays 1 px inside the rounded
+  outline. A key-focused step shows only the column's ring (one ring, drawn `reduced(kStepRingInset)`
+  inside its cell so it is whole inside the note area and the same weight on all four sides, even on step 1, the last
+  column and a lane's edge), never a second outline on its label. The grid's help text says the same for a screen reader. The Mono card has no labels and none of this
+  (`StepGridChordPicker.TheChordLabelShowsItIsClickableWhenHovered`).
 - **The picker** (`StepGridChordPicker`, 250 px, a popover opened through `launchPopover`) opens from a click on the label
   (tooltip "Choose a chord for this step") or Enter on a focused step in the Pitch lane. Header "Chords that fit C major on C"
   ("Chords on C" with No scale). Rows: Triad, Seventh, Sus (sus2, sus4), Add (add9, sixth), then "Outside the key": Borrowed
@@ -240,10 +300,13 @@ Built. A step stores a chord *type* (`SequencerChord`); its notes are built on t
 
 Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `ModuleComponent`.
 
-- **Layout.** The type's code default (`DefaultCardLayoutsSequencers.cpp`) is four `row` sections (Play: Run and Sync
-  as pills and BPM as a fader that swaps out while Sync is on; Time: Rate and Steps; Notes: Key; Pattern:
-  Transpose, Gate, Velocity, Chance) and then the `stepGrid` view. Consecutive `row` sections sit side by side and wrap
-  only when the 560 px card is too narrow ([module-card-layout.md](../layout/module-card-layout.md#rendering)).
+- **Layout.** The type's code default (`DefaultCardLayoutsSequencers.cpp`) is the module design language's lane grid:
+  the `stepGrid` view on top, a mode row with Run and Follow transport (a pill; stacked over BPM's knob their edit outlines touched),
+  then three lanes: Pitch (Key, Transpose), Shape (Gate, Velocity, Chance) and Time (BPM as a knob, Rate, Steps). The Time lane is two columns: BPM alone on the left, Rate over Steps on the right
+  (the two share a left edge and a width, a 13 px gap between them), every column centred in the band, so BPM and the pair share a centre line. BPM
+  dims while Follow transport is on instead of hiding, so the card never changes size. There is no Out lane (a sequencer has no level). The card stays
+  560 px wide (the grid's width); the lanes share the spare width evenly
+  ([module-card-layout.md](../layout/module-card-layout.md#lane-presentation)).
   Steps is a stepper that can also be typed: double-click the value, or press a digit key with a button focused.
 - **Key** (`Source/UI/ModuleViews/SequencerKey/SequencerKeyField`, on the shared `Layout/FollowKeyField`): the Key
   cell (any layout that names `scaleRoot`, a saved one too) holds a field that reads "Song key · D Dorian" in the
@@ -258,7 +321,11 @@ Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `
   range is touched; a range the user moved is saved with the pattern and stays.
 - **The grid** (`Source/UI/ModuleViews/StepGrid/`): the pattern tools row ([Pattern tools](#pattern-tools)), a page strip, 16 columns of the viewed page, the Pitch lane as a
   mini piano roll, a row of step pads, the lane chips ([lane-chips.md](../layout/lane-chips.md)) and the other lanes
-  stacked under them. Steps past `steps` are dimmed, never removed.
+  stacked under them. Steps past `steps` are never removed and never covered: there is no dark overlay. Their bars, pads, labels and links
+  draw at 40% strength (`kDimmedStrength`, scaled by each column's dim level, so it slides when Steps changes), the Pitch
+  rows wash toward the lane fill, and a 2 px accent marker stands at the Steps boundary on the pads and every shown lane.
+  Nothing is drawn across the chip row or the gutter labels, so they read the same at any Steps
+  (`StepGridCard.StepsPastTheEndDrawQuietBarsAndAMarkerAndNeverShadeTheChipRow`, all four themes).
   - **Pitch** shows each step as a bar at the pitch it plays (scale rows shaded, the key's root tinted, the note name or
     chord label over the bar); when the scale moved the note, the written note is a solid 1.5 px outline in the text colour
     (readable on a dark and a light theme), drawn the moment a Key or Scale change reaches the card tick. A drag lands only on
@@ -269,12 +336,12 @@ Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `
     old note is played through the scale and Transpose it had (`glideFromScale_`), not the new ones.
     The row shading fades too: each row's fill, the root's wash and its label colour blend from the old key's to the
     new one's with the bars' eased progress (`rowShade`), and a key change mid-glide starts from the shade drawn then.
-  - **Pads** turn a step on or off; a stroke across them paints one state. **Gate, Velocity, Chance, Repeat, Nudge,
-    Filter** are bar lanes: drag across them to draw, interpolating between the columns the pointer skipped.
+  - **Pads** turn a step on or off; a stroke across them paints one state. **Gate, Velocity, Chance, Ratchet, Nudge,
+    Mod** are bar lanes: drag across them to draw, interpolating between the columns the pointer skipped.
     **Slide** (mono only) toggles the link between a step and the next. **Condition** opens a menu of `1/1` ... `8/8`.
   - Lanes shown default to Pitch and Velocity; the choice is saved with the node
-    (`CardViewState::stepGridLanes`). Filter stays on the Poly Sequencer although it sends no CC 74 and so has no
-    audible effect there.
+    (`CardViewState::stepGridLanes`). Mod stays on the Poly Sequencer although it sends no CC 74 and has no Mod jack, so it
+    has no audible effect there.
   - **Pages.** The strip shows one bar per 16 steps once Steps passes 16 (its row is always reserved, so the card never
     changes height when Steps crosses 16), the page holding the playhead pulses, and the Follow pill (off by default)
     turns the viewed page with the playhead.
@@ -287,7 +354,7 @@ Built. Both sequencers are ordinary layout cards: no bespoke branch is left in `
 - **Motion** (all time-bounded, none free-running): lanes fold 160 ms (the card's height follows every frame, the
   neighbours make room once per direction), the columns slide 160 ms between pages, bars glide 160 ms with a 4 ms
   per-column stagger, dimming 120 ms (every column heads for its new 0 or 1 from the level it shows when Steps changes
-  again, so holding or dragging Steps slides the shade edge instead of flashing it), the page pulse 220 ms. Reduce Motion shortens them to 80 ms without the stagger;
+  again, so holding or dragging Steps slides the shade edge instead of flashing it; the 2 px end line slides with it, easeOutCubic, from where it is drawn to the new Steps column, clipped to the viewed page, and cross-fades when the move would leave the page or Steps reaches its maximum; the page strip's page count and last label change at once), the page pulse 220 ms. Reduce Motion shortens them to 80 ms without the stagger;
   Animations Off lands at once. A press on a Pitch or bar-lane cell glides the note from its old place to the click
   (`pressGlide_`); a drag past 3 px cancels that glide and follows the pointer. Pads, Slide and Condition do not glide.
 - **Accessibility.** The grid is one Tab stop, read as "Step 5 of 16, F2, on, chance 100 percent". Keys: Left/Right

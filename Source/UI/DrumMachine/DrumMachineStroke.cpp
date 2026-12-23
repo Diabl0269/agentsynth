@@ -3,6 +3,7 @@
 // stroke follows the pointer to any row. Hits are previewed (they grow in with a faint outline) and written on release
 // as ONE undo step. Shift+Right/Left is the keyboard form: it carries the focused cell's hit (or its emptiness) along.
 
+#include "DrumCellBorder.h"
 #include "DrumMachineComponent.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -29,8 +30,10 @@ void DrumMachineComponent::beginStroke(const Cell& first, bool erase, int veloci
 // Interpolates from the last pointer sample to `pos` in steps of half a cell, so a fast drag skips no cell.
 void DrumMachineComponent::extendStroke(juce::Point<float> pos) {
     const auto region = gridRegion().toFloat();
-    const auto inner = region.reduced(0.5f);
-    pos = {juce::jlimit(inner.getX(), inner.getRight(), pos.x), juce::jlimit(inner.getY(), inner.getBottom(), pos.y)};
+    // The last pixel inside the grid (a point at the region's right edge rounds to a pixel cellAt refuses), so a
+    // pointer held at or past the edge still reaches the cells that scroll in under it.
+    pos = {juce::jlimit(region.getX(), region.getRight() - 1.0f, pos.x),
+           juce::jlimit(region.getY(), region.getBottom() - 1.0f, pos.y)};
     const auto from = gesture_.lastPos;
     gesture_.lastPos = pos;
     float minRow = 1.0e6f;
@@ -65,7 +68,7 @@ void DrumMachineComponent::visitStrokeCell(const Cell& cell) {
     const double now = strokeNowMs();
     if (!gesture_.erase && now - gesture_.lastAuditionMs >= kStrokeAuditionGapMs) {
         gesture_.lastAuditionMs = now;
-        audition(pitch, gesture_.strokeVelocity);
+        hearEdit(pitch, gesture_.strokeVelocity);
     }
 }
 
@@ -110,7 +113,7 @@ void DrumMachineComponent::commitStroke(const Gesture& stroke) {
 // The faint outline a previewed stroke cell keeps until release.
 void DrumMachineComponent::paintStrokeOutline(juce::Graphics& g, juce::Rectangle<float> area, float radius) const {
     g.setColour(synth::theme::themeOf(*this).colors.accent.withAlpha(kStrokeOutlineAlpha));
-    g.drawRoundedRectangle(area.reduced(0.75f), radius, 1.5f);
+    drumcell::strokeBorder(g, area, radius, drumcell::kStrokeOutlineWidth);
 }
 
 // Escape: the previewed hits go and nothing is written.

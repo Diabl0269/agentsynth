@@ -16,7 +16,7 @@
 //
 // Several sequential producers on different threads are fine as long as they never overlap (the
 // release write index orders a later producer after the earlier one); two concurrent producers are
-// not. Tests/AudioEngine/SpscRingTests.cpp is the TSan-run contract test.
+// not. Tests/Timeline/SpscRingTests.cpp is the TSan-run contract test.
 
 #include <atomic>
 #include <cstddef>
@@ -35,7 +35,7 @@ public:
         : slots(static_cast<std::size_t>(capacity) + 1) {} // +1: one slot stays empty by design
 
     // PRODUCER THREAD. Returns false (and drops `item`) when the ring is full.
-    bool push(const T& item) noexcept {
+    bool push(const T& item) noexcept AS_NONBLOCKING {
         const int write = writeIndex.load(std::memory_order_relaxed);
         const int next = advance(write);
         if (next == readIndex.load(std::memory_order_acquire))

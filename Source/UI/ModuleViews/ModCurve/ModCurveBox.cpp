@@ -1,6 +1,7 @@
 #include "ModCurveBox.h"
 
 #include "ModCurveChip.h"
+#include "ModCurveGlyphMorph.h"
 #include "UI/Graph/CardLayoutEditor/PresetNamePrompt.h"
 #include "UI/Graph/ModDot/ModDotPalette.h"
 
@@ -54,9 +55,22 @@ ModCurveBox::ModCurveBox(std::shared_ptr<ModCurveEditTarget> target, ModCurvePre
 
     for (const bool isMax : {false, true}) {
         auto& handle = isMax ? maxHandle_ : minHandle_;
-        handle.onBegin = [this] { beginRangeEdit(); };
+        handle.onBegin = [this, &handle] {
+            // A handle dragged by the pointer moves the glyphs' range with it; its keys step and morph.
+            if (handle.isDragging())
+                glyph_morph::setLiveDrag(target_->identity(), true);
+            beginRangeEdit();
+        };
         handle.onChange = [this, isMax](float v) { changeRange(isMax, v); };
-        handle.onEnd = [this] { target_->commitGesture(); };
+        handle.onEnd = [this] {
+            const auto key = target_->identity();
+            if (glyph_morph::isLiveDrag(key)) {
+                if (const auto curve = target_->read())
+                    glyph_morph::observe(key, *curve);
+                glyph_morph::setLiveDrag(key, false);
+            }
+            target_->commitGesture();
+        };
     }
 
     view_.onTargetGone = [this] {

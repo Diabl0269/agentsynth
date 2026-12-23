@@ -62,6 +62,9 @@ public:
     PanelLauncher panelLauncher;
     /** Opens the panel for `port` (replacing another). */
     void open(ModuleComponent& card, const ModuleComponent::Port& port);
+    /** Return or Enter on a focused jack: opens the panel for `port` (closes it when it is that jack's already) and,
+     *  once the panel goes, puts the keys back on `returnFocus` (the jack). */
+    void openFromKeyboard(ModuleComponent& card, const ModuleComponent::Port& port, juce::Component& returnFocus);
     /** Opens the panel for `port` beside `jackArea` (in `anchor`'s space), replacing another. */
     void open(juce::Component& anchor, juce::Rectangle<int> jackArea, const PortRef& port);
     /** The open panel, or null. */
@@ -98,6 +101,9 @@ public:
     void paintPreview(juce::Graphics& g) const;
 
     // Test seams.
+    /** When set, the keys go back to the jack through this (a headless window cannot take focus) instead of the jack.
+     */
+    std::function<void(juce::Component&)> restoreFocusHookForTest;
     bool hasPendingOpenForTest() const noexcept { return pending_.isTimerRunning(); }
     /** Runs the deferred open now, as its timer would. */
     void firePendingOpenForTest() { pending_.fire(); }
@@ -122,6 +128,8 @@ private:
     juce::Component::SafePointer<juce::Component> panel_;
     juce::Component::SafePointer<juce::Component> frame_; // the window the panel sits in (null with a test launcher)
     bool dismissed_ = false;
+    juce::Component::SafePointer<juce::Component> returnFocus_; // where the keys go when a keyboard-opened panel closes
+    void restoreFocus();
     std::optional<GraphEditor::CableId> highlighted_;
     std::optional<Preview> preview_;
     PendingOpen pending_;

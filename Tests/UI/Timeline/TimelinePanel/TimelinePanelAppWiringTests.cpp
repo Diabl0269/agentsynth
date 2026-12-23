@@ -19,7 +19,6 @@
 #include "Transport/TransportService.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TrackColour.h"
@@ -614,5 +613,29 @@ TEST_F(TimelineAppWiringTest, PickingAToolShowsItsNameInTheStatusBarUnlessTheSet
     EXPECT_EQ(mc.getStatusBar().getTransientMessageForTest(), juce::String("Range tool (2)"))
         << "with the switch off, neither the Select nor the Split change replaced the earlier message";
     settings->removeValue("timelineToolHint");
+    settings->saveIfNeeded();
+}
+
+// The "Timeline: tool hint duration" setting sets how long the hint stays; other status messages keep their 2.5 s.
+TEST_F(TimelineAppWiringTest, TheToolHintStaysForTheChosenDuration) {
+    MainComponent mc(std::make_unique<MockProviderTL>());
+    mc.setSize(1600, 900);
+    quiesceEngine(mc);
+    auto* settings = mc.getAppPropertiesForTest().getUserSettings();
+    ASSERT_NE(settings, nullptr);
+    settings->removeValue("timelineToolHint");
+
+    const std::pair<const char*, int> cases[] = {
+        {"", 1200}, {"short", 800}, {"normal", 1200}, {"long", 2500}, {"nonsense", 1200}};
+    int digit = 2;
+    for (const auto& [value, expected] : cases) {
+        settings->setValue("timelineToolHintDuration", juce::String(value));
+        mc.getTimelinePanel().keyPressed(juce::KeyPress('0' + digit));
+        EXPECT_EQ(mc.getStatusBar().getMessageDurationForTest(), expected) << "\"" << value << "\"";
+        digit = digit == 2 ? 3 : 2;
+    }
+    mc.getStatusBar().showMessage("Saved");
+    EXPECT_EQ(mc.getStatusBar().getMessageDurationForTest(), 2500);
+    settings->removeValue("timelineToolHintDuration");
     settings->saveIfNeeded();
 }

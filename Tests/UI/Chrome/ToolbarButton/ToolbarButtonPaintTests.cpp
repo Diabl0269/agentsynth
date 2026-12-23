@@ -178,6 +178,26 @@ TEST_F(ToolbarButtonTest, AThemeSwitchRecoloursFromTheOriginals) {
     EXPECT_FALSE(areaContains(img, iconArea(b), synth::theme::makeNeon().colors.hueGreen, 2));
 }
 
+// Regression test for FRO2498: the app re-skins its one look and feel in place, and a button out of the window then
+// (the Mixer bar before the Mixer first shows) kept the glyph of the theme it was built in: cyan EQ in Warm.
+TEST_F(ToolbarButtonTest, AnInPlaceReskinTheButtonDidNotHearStillRecoloursItsGlyph) {
+    for (const auto& themeFn : {synth::theme::makeWarm, synth::theme::makeNeon, synth::theme::makeDaylight}) {
+        useTheme(synth::theme::makeObsidian());
+        auto& b = make(Icon::ActionNew, ToolbarGroup::View, "New");
+        lf_.applyTheme(themeFn()); // no lookAndFeelChanged and no refreshArt reach the button
+        const auto img = render(b);
+        EXPECT_TRUE(pixelNear(img, iconPixel(b, {13.0f, 14.0f}), theme().colors.accent))
+            << theme().name << ": the glyph is not in this theme's colour";
+        EXPECT_FALSE(areaContains(img, iconArea(b), synth::theme::makeObsidian().colors.accent, 2))
+            << theme().name << ": the glyph still shows Obsidian's cyan";
+        b.setToggleState(true, juce::dontSendNotification);
+        EXPECT_TRUE(
+            pixelNear(render(b), iconPixel(b, {13.0f, 14.0f}), synth::ui::toolbarLitInk(theme(), ToolbarGroup::View)))
+            << theme().name << ": the lit glyph is not in this theme's ink";
+        buttons_.clear();
+    }
+}
+
 TEST_F(ToolbarButtonTest, SplitArtDrawsExactlyTheWholeIcon) {
     for (const auto& spec : allToolbarIcons()) {
         const synth::theme::IconRoleColours roles{juce::Colours::orange, juce::Colours::orange.withAlpha(0.45f),
@@ -276,7 +296,7 @@ TEST_F(ToolbarButtonTest, InlineWithoutACaptionIsJustACentredChip) {
     EXPECT_TRUE(b.getButtonText().isEmpty());
     EXPECT_EQ(b.getTitle(), "Add Bus") << "the screen-reader name stays the full name";
     EXPECT_EQ(synth::theme::toolbarChipBounds(b).getCentreX(), b.getWidth() * 0.5f);
-    EXPECT_LE(b.getPreferredWidth(), 30) << "icon-only is narrow";
+    EXPECT_LE(b.getPreferredWidth(), 24 + synth::ui::kChipRingPad) << "icon-only is the chip and its ring room";
 }
 
 TEST_F(ToolbarButtonTest, InlineWidthFollowsTheCaption) {
@@ -294,9 +314,9 @@ TEST_F(ToolbarButtonTest, ACentredInlineButtonKeepsChipAndCaptionTogether) {
     auto& b = make(Icon::ToolbarAddTrack, ToolbarGroup::Edit, "Add Track");
     b.setLayout(ToolbarButtonLayout::Inline);
     b.setContentCentred(true);
-    b.setSize(b.getPreferredWidth() + 100, 26);
+    b.setSize(b.getPreferredWidth() + 100, 35);
     EXPECT_NEAR(b.getInlineContentOffset(), 50.0f, 1.0f);
-    EXPECT_NEAR(synth::theme::toolbarChipBounds(b).getX(), 51.0f, 1.0f);
+    EXPECT_NEAR(synth::theme::toolbarChipBounds(b).getX(), 51.0f + synth::ui::kChipRingRoom, 1.0f);
 
     b.setContentCentred(false);
     EXPECT_EQ(b.getInlineContentOffset(), 0.0f);
@@ -305,8 +325,8 @@ TEST_F(ToolbarButtonTest, ACentredInlineButtonKeepsChipAndCaptionTogether) {
 TEST_F(ToolbarButtonTest, ALitCaptionedInlineButtonSitsOnAFaintPill) {
     auto& b = make(Icon::ToolbarSnap, ToolbarGroup::Edit, "Snap");
     b.setLayout(ToolbarButtonLayout::Inline);
-    b.setSize(b.getPreferredWidth(), 30);
-    const juce::Point<int> pillOnly{b.getWidth() - 2, b.getHeight() / 2}; // right of the caption
+    b.setSize(b.getPreferredWidth(), 35);
+    const juce::Point<int> pillOnly{b.getWidth() - 7, b.getHeight() / 2}; // right of the caption, inside the ring room
     const auto bg = theme().colors.bg0;
     const auto hue = synth::ui::toolbarGroupHue(theme(), ToolbarGroup::Edit);
 

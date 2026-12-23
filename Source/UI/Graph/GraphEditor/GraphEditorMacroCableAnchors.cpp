@@ -10,6 +10,7 @@
 #include "GraphEditorInternal.h"
 #include "MacroPortRepair.h"
 #include "Modules/MacroOutletModule.h"
+#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 #include <algorithm>
 #include <cmath>
@@ -150,6 +151,17 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
         return it != portJackLocalForNode.end() ? it : portJackLocalForNode.find(jackKey(uid, -1));
     };
 
+    // A port shape change glides the card's rows: the cable end follows the jack it lands on, frame by frame.
+    const auto& cards = content.getMacroCards();
+    const bool anyGlide = std::any_of(cards.begin(), cards.end(), [](auto* c) { return c->portGlide().isLive(); });
+    auto glidingEnd = [this, anyGlide](const synth::Macro& macro, uint32_t uid,
+                                       int rawChannel) -> std::optional<juce::Point<float>> {
+        if (!anyGlide)
+            return std::nullopt;
+        auto* card = macroController_.getMacroCard(macro.id);
+        return card != nullptr ? card->portGlide().cableEnd(uid, rawChannel) : std::nullopt;
+    };
+
     std::vector<VisibleCable> filtered;
     filtered.reserve(cables.size());
     for (auto& cable : cables) {
@@ -170,6 +182,8 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
             cable.p1 = jackIt != portJackLocalForNode.end()
                            ? (cardBounds.getPosition() + jackIt->second).toFloat()
                            : directionalEdgeAnchor(cardBounds, projectToRectEdge(cardBounds, originalP2), false);
+            if (const auto at = glidingEnd(*srcIt->second, cable.id.srcUid, cable.id.srcPort))
+                cable.p1 = cardBounds.getPosition().toFloat() + *at;
         }
         if (dstHidden) {
             const auto cardBounds = macroController_.macroCableAnchorBounds(*dstIt->second);
@@ -178,6 +192,8 @@ void GraphEditor::reanchorCablesAroundCollapsedMacros(std::vector<VisibleCable>&
             cable.p2 = jackIt != portJackLocalForNode.end()
                            ? (cardBounds.getPosition() + jackIt->second).toFloat()
                            : directionalEdgeAnchor(cardBounds, projectToRectEdge(cardBounds, originalP1), true);
+            if (const auto at = glidingEnd(*dstIt->second, cable.id.dstUid, cable.id.dstPort))
+                cable.p2 = cardBounds.getPosition().toFloat() + *at;
         }
 
         filtered.push_back(cable);

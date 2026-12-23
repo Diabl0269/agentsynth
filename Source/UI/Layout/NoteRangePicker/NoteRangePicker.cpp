@@ -6,6 +6,7 @@
 #include "NoteRangeGeometry.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PianoKeyShape.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -22,7 +23,8 @@ constexpr float kHandleWidth = 4.0f;
 constexpr float kHandleHeight = 26.0f;
 constexpr double kGlideMs = 120.0;
 constexpr double kReducedFadeMs = 80.0;
-constexpr float kLabelFont = 8.0f;
+constexpr float kLabelFont = 11.0f;
+constexpr float kLabelHeight = 14.0f; ///< The name's box, centred on the strip's height.
 constexpr float kLabelClear = 8.0f;   ///< Between a handle's centre and the name beside it.
 constexpr float kChevronSpace = 8.0f; ///< Room for the chevron before a pinned name.
 
@@ -119,7 +121,7 @@ NoteRangePicker::NoteRangePicker()
 
 NoteRangePicker::~NoteRangePicker() = default;
 
-juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch, middleCOctave_); }
+juce::String NoteRangePicker::nameOf(int pitch) const { return noteNameWithOctave(pitch); }
 
 // ---- Positions ------------------------------------------------------------------------------------------
 
@@ -153,12 +155,6 @@ juce::Component& NoteRangePicker::getStop(Part part) noexcept {
     return part == Part::LowEdge ? *lowStop_ : (part == Part::HighEdge ? *highStop_ : *bandStop_);
 }
 
-NoteRangePicker::Part NoteRangePicker::getFocusedPart() const {
-    if (highStop_->hasKeyboardFocus(false))
-        return Part::HighEdge;
-    return lowStop_->hasKeyboardFocus(false) ? Part::LowEdge : Part::Band;
-}
-
 // A note name sits inside its end of the band, clear of the handle. When the band is too narrow for both names it goes
 // outside, beside its handle; when its edge is off the strip it is pinned at the strip's end with a chevron.
 NoteRangePicker::LabelSpot NoteRangePicker::labelSpot(Part edge) const {
@@ -184,16 +180,16 @@ NoteRangePicker::LabelSpot NoteRangePicker::labelSpot(Part edge) const {
 
 juce::Rectangle<float> NoteRangePicker::labelArea(Part edge) const {
     const float w = (float)getWidth();
-    const float top = (float)(stripTop() + stripHeight()) - 12.0f;
+    const float top = (float)stripTop() + ((float)stripHeight() - kLabelHeight) * 0.5f;
     const float width =
         (float)theme::AppLookAndFeel::uiTextWidth(nameOf(edge == Part::LowEdge ? low_ : high_), kLabelFont) + 2.0f;
     const auto spot = labelSpot(edge);
     const float own = edge == Part::LowEdge ? bandX0() : bandX1();
     if (spot == LabelSpot::Pinned)
-        return {own < 1.0f ? kChevronSpace : w - kChevronSpace - width, top, width, 10.0f};
+        return {own < 1.0f ? kChevronSpace : w - kChevronSpace - width, top, width, kLabelHeight};
     if (edge == Part::LowEdge)
-        return {spot == LabelSpot::Outside ? own - kLabelClear - width : own + kLabelClear, top, width, 10.0f};
-    return {spot == LabelSpot::Outside ? own + kLabelClear : own - kLabelClear - width, top, width, 10.0f};
+        return {spot == LabelSpot::Outside ? own - kLabelClear - width : own + kLabelClear, top, width, kLabelHeight};
+    return {spot == LabelSpot::Outside ? own + kLabelClear : own - kLabelClear - width, top, width, kLabelHeight};
 }
 
 // A name is shown unless it would run into the other one; a one-note band shows its name once.
@@ -212,12 +208,6 @@ void NoteRangePicker::setScale(const MusicalScale* scale) {
         scale_.reset();
     else
         scale_ = *scale;
-    repaint();
-}
-
-void NoteRangePicker::setMiddleCOctave(int octave) {
-    middleCOctave_ = octave;
-    updateTitle();
     repaint();
 }
 
@@ -511,7 +501,7 @@ std::optional<NoteRangePicker::Part> NoteRangePicker::labelAt(const juce::Point<
 }
 
 juce::String NoteRangePicker::getTooltip() {
-    const auto p = getMouseXYRelative().toFloat();
+    const auto p = synth::ui::pointerIn(*this).toFloat();
     if (p.y < (float)stripTop() && overviewHeight() > 0)
         return "The whole keyboard. Click or drag to show other octaves";
     if (const auto label = labelAt(p))

@@ -1,0 +1,32 @@
+# Feature: a custom card's Poly switch names the modules it changes, and the card has a visible Edit button.
+#
+# What a user does:
+#   1. Opens a project with the folded, faced custom card "Wobble Bass" (an Oscillator already poly, a Filter not).
+#   2. Rests the pointer on Poly: the tip lists "Oscillator on, Filter off" and says what a click does.
+#   3. Rests the pointer on the pencil in the card's header: the tip says it edits the layout.
+#   4. Clicks the pencil: Edit Layout opens over the face, as the right-click item does.
+# Checks: 1 the Poly tip names both modules and their state, 2 Edit Layout is open after the click on the pencil.
+record: true
+motion: true
+pop_check: {undo: false}   # the editor is opened and left; nothing is changed
+save_project: "fro2847 wobble bass card"
+steps:
+  - copyFixture: {name: faced-macro-controls.agsproj}
+  - openProject: {path: "${SCRATCH}/faced-macro-controls.agsproj"}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Wobble Bass", collapsed: true, face: true}
+  - expect: {id: "macroCard:Wobble Bass > editFace", exists: true}
+  - glide: {name: point-at-poly, frames: 12, do: {hover: {id: "macroCard:Wobble Bass > Poly"}}}
+  - wait: {settleMs: 1800}
+  - expect: {id: "macroCard:Wobble Bass > Poly", contains: {tooltip: "Poly: Oscillator on, Filter off. Click to switch both on"}}
+  - mark: {check: 1, name: poly-tooltip}
+  - glide: {name: point-at-edit, frames: 12, do: {hover: {id: "macroCard:Wobble Bass > editFace"}}}
+  - wait: {settleMs: 1800}
+  - expect: {id: "macroCard:Wobble Bass > editFace", contains: {tooltip: "Edit Layout"}}
+  - screenshot: {name: edit-tooltip, instant: "the pencil's tip over the card header"}
+  - glide: {name: open-edit-layout, frames: 12, do: {click: {id: "macroCard:Wobble Bass > editFace"}}, instant: "the editor opens over the face"}
+  - wait: {settleMs: 900}
+  - expect: {id: "Done", exists: true}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: edit-layout-open}

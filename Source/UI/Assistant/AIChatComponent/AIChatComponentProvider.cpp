@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "ChatEmptyState.h"
 
 namespace synth {
 
@@ -74,11 +75,10 @@ void AIChatComponent::applyFetchedModels(const juce::StringArray& models, bool s
 
 void AIChatComponent::updateHostedModeNotice() {
     const bool hosted = aiService.isCurrentProviderHosted();
-    if (hosted) {
-        if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
-            hostedModeNotice.setColour(juce::Label::textColourId, lf->getTheme().colors.textMuted);
-    }
-    hostedNoticeFade_.setShown(hosted);
+    // Hosted mode picks its own model, so the picker goes; the privacy line moves into the new chat's greeting.
+    modelFade_.setShown(!hosted);
+    if (emptyState != nullptr)
+        emptyState->setHosted(hosted);
     resized();
 }
 

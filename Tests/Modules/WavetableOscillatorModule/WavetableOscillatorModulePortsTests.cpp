@@ -9,8 +9,8 @@ TEST_F(WavetableOscillatorModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getName(), "Wavetable");
     // Bypassed, Table, Position, Octave, Coarse, Fine, Level, Poly, Unison, Detune, Warp,
     // Warp Amt, Phase, Rand Phase, Spread, Width, Blend, Stack, Sub, Sub Oct, Sub Wave, Pan,
-    // Sync In, Import, Interp, Dual I/O (#219), Muted
-    EXPECT_EQ(module->getParameters().size(), 27);
+    // Sync In, Import, Interp, Dual I/O (#219), Muted, FM, FM Ratio
+    EXPECT_EQ(module->getParameters().size(), 29);
     EXPECT_EQ(module->getTotalNumInputChannels(), WT::kNumInputs);
     EXPECT_EQ(module->getTotalNumOutputChannels(), WT::kNumOutputs);
     EXPECT_EQ(module->getVisibleInputPortCount(), WT::kNumJacks);
@@ -60,9 +60,11 @@ TEST_F(WavetableOscillatorModuleTest, PortLabelsAndModulationTargets) {
     ASSERT_EQ(poly.size(), (size_t)WT::kNumModCV + WT::kModTargets.size());
     EXPECT_EQ(poly[0].name, "Position");
     EXPECT_EQ(poly[0].channelIndex, WT::kPolyModCVBase);
-    EXPECT_EQ(poly[poly.size() - 2].name, "Sync");
-    EXPECT_EQ(poly[poly.size() - 2].channelIndex, WT::kGateBase - 1);
-    EXPECT_EQ(poly.back().name, "Unison");
+    EXPECT_EQ(poly[poly.size() - 3].name, "Sync");
+    EXPECT_EQ(poly[poly.size() - 3].channelIndex, WT::kGateBase - 1);
+    EXPECT_EQ(poly[poly.size() - 2].name, "Unison");
+    EXPECT_TRUE(poly[poly.size() - 2].knobOnly);
+    EXPECT_EQ(poly.back().name, "FM");
     EXPECT_TRUE(poly.back().knobOnly);
 }
 

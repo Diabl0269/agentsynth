@@ -17,13 +17,13 @@ steps:
   - wheel: {id: window, x: 900, y: 500, dx: 1.0}                  # pan right: Oscillator 1 starts under the library
   - wait: {}
   - expect: {id: "macroCard:Collapsed macro", collapsed: true, members: 2}
-  - mouseDown: {id: "card:Oscillator 1", x: 269, y: 58}
+  - mouseDown: {id: "card:Oscillator 1 > jack:out:Audio"}
   - mouseMoveHeld: {id: "card:Oscillator 1", x: 480, y: 64}
   - mouseMoveHeld: {id: "card:Oscillator 1", x: 720, y: 70}
   - mouseUp: {id: "card:Oscillator 1", x: 720, y: 70}
   - wait: {settleMs: 1000}
   - expect: {id: "macroCard:Collapsed macro", members: 3}
-  - click: {id: "card:Oscillator 1", x: 720, y: 70}               # the card's body: selects the macro
+  - click: {id: "macroCard:Collapsed macro", x: 224, y: 70}       # the card's body: selects the macro
   - expect: {id: "macroCard:Collapsed macro", selected: true, within_ms: 1500}
   - screenshot: {name: 1-selected}
 

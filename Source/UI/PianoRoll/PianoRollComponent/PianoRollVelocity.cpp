@@ -5,6 +5,7 @@
 // sees this class. See docs/timeline/piano-roll.md#velocity-strip.
 
 #include "PianoRollComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "AppUndoManager.h"
 #include "PianoRollInternal.h"
@@ -12,6 +13,7 @@
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/PianoRoll/VelocityLane/VelocityLaneMath.h"
 #include "UI/PianoRoll/VelocityLane/VelocityLaneSlide.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 
@@ -27,9 +29,25 @@ constexpr int kGroupInsetY = 1;
 constexpr int kGroupContentInsetY = 3;
 constexpr int kVelocityChipWidth = 60;
 constexpr int kHumanizeChipWidth = 60;
-constexpr int kCaptionWidth = 22;
 constexpr int kValueBoxWidth = 36;
+
+// The "Set" caption is as wide as its words (in the font the header paints them in) plus the design system's caption
+// gap, so its text ends exactly that gap short of the box.
+int setCaptionWidth(const juce::Component& roll) {
+    const auto& theme = synth::theme::themeOf(roll);
+    return juce::GlyphArrangement::getStringWidthInt(
+               juce::Font(juce::Font::getDefaultMonospacedFontName(), theme.type.value + 1.0f, juce::Font::plain),
+               "Set") +
+           theme.metrics.captionGap;
+}
 } // namespace
+
+int detail::velocityCaptionSlot(const juce::Component& roll) { return setCaptionWidth(roll); }
+
+int detail::velocityGroupWidth(const juce::Component& roll) {
+    return kGroupPad + kVelocityChipWidth + 2 + kHumanizeChipWidth + 2 + setCaptionWidth(roll) + kValueBoxWidth +
+           kGroupPad;
+}
 
 // Called once from the constructor. The lane's Host reads the notes through effectiveGeometryFor —
 // the SAME function paintNote reads — so a stick and its note can never disagree mid-gesture: the
@@ -82,6 +100,25 @@ void PianoRollComponent::initVelocityControls() {
     };
     host.onResizeRequest = [this](int desired) { onVelocityLaneResized(desired); };
     host.onResizeCommitted = [this](int desired) { onVelocityLaneResizeCommitted(desired); };
+    host.view = &rollView_;
+    host.snapSource = &viewState_;
+    host.controllerContext = [this] {
+        return PianoRollControllerLane::Context{doc_,        undoManager_,      transport_, clipId_,
+                                                activeTool_, leftGutterWidth(), shortcuts_};
+    };
+    host.onViewScrolled = [this] {
+        followSuspended_ = true;
+        if (onHorizontalViewChanged)
+            onHorizontalViewChanged();
+        repaint();
+    };
+    host.onLanesChanged = [this](const ControllerLaneSet& set) {
+        if (propertiesFile_ == nullptr)
+            return;
+        propertiesFile_->setValue(controllerLanesKey(), set.toString());
+        propertiesFile_->saveIfNeeded();
+    };
+    host.onHideRequested = [this] { setVelocityLaneVisible(false); };
     velocityLane_->setHost(std::move(host));
 
     addAndMakeVisible(velocityBox_);
@@ -168,18 +205,18 @@ void PianoRollComponent::onVelocityLaneResizeCommitted(int desiredHeight) {
 // frame, so the three velocity controls read as one group. The strip is carved from the canvas
 // band's BOTTOM before the scale panel, keys column and grid are laid out from what is left, so all
 // three stop above it.
-void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas) {
+void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, juce::Rectangle<int>& canvas,
+                                                bool showCaption) {
     header.removeFromLeft(4);
-    const int groupWidth =
-        kGroupPad + kVelocityChipWidth + 2 + kHumanizeChipWidth + 2 + kCaptionWidth + kValueBoxWidth + kGroupPad;
-    auto group = header.removeFromLeft(groupWidth);
+    const int captionWidth = showCaption ? setCaptionWidth(*this) : 0;
+    auto group = header.removeFromLeft(velocityGroupWidth(*this) - (showCaption ? 0 : setCaptionWidth(*this)));
     velocityGroupBounds_ = group.reduced(0, kGroupInsetY);
     auto inner = velocityGroupBounds_.reduced(kGroupPad, kGroupContentInsetY - kGroupInsetY);
     velocityChipBounds_ = inner.removeFromLeft(kVelocityChipWidth);
     inner.removeFromLeft(2);
     humanizeChipBounds_ = inner.removeFromLeft(kHumanizeChipWidth);
     inner.removeFromLeft(2);
-    velocityCaptionBounds_ = inner.removeFromLeft(kCaptionWidth);
+    velocityCaptionBounds_ = inner.removeFromLeft(captionWidth);
     velocityBox_.setBounds(inner.removeFromLeft(kValueBoxWidth));
 
     // The lane keeps its FULL height and its top sits at the grid's new bottom, so mid-slide it
@@ -189,6 +226,7 @@ void PianoRollComponent::layoutVelocityControls(juce::Rectangle<int>& header, ju
     canvas.removeFromBottom(velocityLaneHeightPx());
     velocityLane_->setBounds(canvas.getX(), canvas.getBottom(), canvas.getWidth(), velocityLaneFullHeightPx());
     velocityLane_->setVisible(velocityLaneVisible_ || velocityLaneSlide_.progress() > 0.0f);
+    velocityLane_->syncController(); // the gutter moves with the scale panel
 }
 
 // `velocityLaneVisible_` is the LOGICAL target (what the chip paints lit and what persists); the
@@ -273,7 +311,7 @@ void PianoRollComponent::syncVelocityValueBox() {
                 mixed = true;
         }
         if (mixed)
-            text = juce::String::fromUTF8("\xE2\x80\x94");
+            text = juce::String::fromUTF8("--");
         else if (common)
             text = juce::String(*common);
     }
@@ -338,7 +376,7 @@ juce::String PianoRollComponent::velocityTooltipText() const {
     juce::String text = "Velocity strip";
     if (hint.isNotEmpty())
         text += " (" + hint + ")";
-    text += juce::String::fromUTF8(" \xE2\x80\x94 show or hide the velocity sticks under the notes");
+    text += juce::String::fromUTF8(": show or hide the velocity sticks and controller curves under the notes");
     return text;
 }
 

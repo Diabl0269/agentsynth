@@ -408,3 +408,35 @@ TEST(ToastComponentTests, AReplacedToastFadesWithoutGlidingUnderReducedMotionAnd
         EXPECT_FLOAT_EQ(f.toast.getSwapMixForTest(), 1.0f);
     }
 }
+
+TEST(ToastComponentTests, OnlyAToastWithALiveActionOnScreenCanTakeTheTabStop) {
+    ToastFixture f;
+    EXPECT_FALSE(f.toast.hasFocusableAction()) << "nothing shown";
+    f.toast.show("Snap on");
+    EXPECT_FALSE(f.toast.hasFocusableAction()) << "a message with no action has nothing to focus";
+    f.toast.show("Loop on", "Show timeline", [] {}, "Open the timeline");
+    EXPECT_TRUE(f.toast.hasFocusableAction());
+    f.toast.dismissNow();
+    EXPECT_FALSE(f.toast.hasFocusableAction()) << "gone with the toast";
+}
+
+TEST(ToastComponentTests, FocusGoesBackOnlyToAComponentThatStillShows) {
+    juce::Component target;
+    target.setVisible(true);
+    EXPECT_EQ(synth::ui::ToastComponent::focusRestoreTarget(&target), &target);
+    target.setVisible(false);
+    EXPECT_EQ(synth::ui::ToastComponent::focusRestoreTarget(&target), nullptr);
+    EXPECT_EQ(synth::ui::ToastComponent::focusRestoreTarget(nullptr), nullptr);
+}
+
+TEST(ToastComponentTests, FocusingTheActionOfAToastWithNoActionDoesNothing) {
+    ToastFixture f;
+    juce::Component from;
+    f.toast.show("Snap on");
+    f.toast.focusAction(&from);
+    EXPECT_FALSE(f.toast.getActionButton().hasKeyboardFocus(false));
+    f.toast.show("Loop on", "Show timeline", [] {});
+    f.toast.focusAction(&from);
+    f.toast.dismiss();
+    EXPECT_FALSE(f.toast.isToastShown());
+}

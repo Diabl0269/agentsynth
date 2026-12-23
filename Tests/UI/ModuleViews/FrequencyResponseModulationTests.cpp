@@ -1,11 +1,15 @@
 // FrequencyResponseModulationTests.cpp -- the Filter card's response view and the shape map follow modulation of
 // every control they read: each CV target the Filter offers either moves the plotted curve when only its CV moves,
 // or is listed below with the reason it does not reach the response.
+#include "Modules/Filter/CustomFilterBlend.h"
+#include "Modules/Filter/CustomFilterDrive.h"
 #include "Modules/FilterModule.h"
-#include "Modules/LadderCoefficientSetter.h"
+#include "Modules/LFOModule.h"
 #include "ShapeEditor/ShapeEditorTestHelpers.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
+#include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include <cmath>
@@ -130,7 +134,8 @@ TEST(FrequencyResponseModulation, AKnobTurnShowsWithoutAudioRunning) {
 }
 
 TEST(FrequencyResponseModulation, DriveLiftMatchesTheLadderBelowItsSaturation) {
-    // The view lifts the ladder types by ladderDriveGain; a quiet sine through the real filter rises by the same.
+    // The view lifts the ladder types by the Drive stage's small-signal gain; a quiet sine through the real filter
+    // rises by the same.
     auto levelAt = [](float drive) {
         FilterModule filter;
         setValue(filter, "cutoff", 5000.0f);
@@ -152,7 +157,8 @@ TEST(FrequencyResponseModulation, DriveLiftMatchesTheLadderBelowItsSaturation) {
         return 20.0f * std::log10(rms);
     };
     const float heard = levelAt(7.0f) - levelAt(1.0f);
-    const float drawn = 20.0f * std::log10(synth::ladderDriveGain(7.0f) / synth::ladderDriveGain(1.0f));
+    const float drawn = 20.0f * std::log10(synth::customfilterdrive::smallSignalGain(7.0f) /
+                                           synth::customfilterdrive::smallSignalGain(1.0f));
     EXPECT_GT(drawn, 3.0f);
     EXPECT_NEAR(heard, drawn, 1.0f);
 }
@@ -208,4 +214,182 @@ TEST(FrequencyResponseModulation, TheAudioThreadPublishesWhileTheViewReads) {
     }
     audio.join();
     EXPECT_GT(polls, 0);
+}
+
+TEST(FrequencyResponseModulation, SwitchingResonanceModeRedrawsTheCustomCurveAsTheKernelIsDesigned) {
+    FilterModule filter;
+    setValue(filter, "filterType", (float)FilterModule::kCustomTypeIndex);
+    setValue(filter, "resonance", 0.75f);
+    setValue(filter, "resonanceMode", 0.0f);
+    filter.prepareToPlay(kSampleRate, kBlock);
+    runBlock(filter, -1, 0.0f);
+    FrequencyResponseComponent view(filter);
+    const auto peak = plotted(view);
+    setValue(filter, "resonanceMode", 1.0f);
+    const auto whole = plotted(view);
+    EXPECT_GT(largestChange(peak, whole), kMovedDb) << "a mode change alone redraws";
+
+    const auto expected = synth::customfilter::responseGridDb(
+        filter.getCustomShapes(), filter.getModulatedMorphX(), filter.getModulatedMorphY(), filter.getModulatedShift(),
+        filter.getModulatedDepth(), filter.getCurrentCutoff(), filter.getModulatedResonance(),
+        synth::customfilter::ResonanceMode::WholeShape);
+    for (int i = 0; i < 1024; ++i)
+        EXPECT_FLOAT_EQ(whole[(size_t)i], FrequencyResponseComponent::plotDb(expected[(size_t)i])) << i;
+}
+
+// Regression test for FRO1741: the LFO's Morph map cursor stayed on the knob while a cable moved the morph.
+namespace lfo_morph {
+
+constexpr int kBlock = 256;
+constexpr float kCV = 0.3f;
+
+struct LfoRig {
+    AudioEngine engine;
+    LFOModule* lfo = nullptr;
+    juce::AudioProcessorGraph::Node::Ptr node;
+    AppUndoManager undo;
+    std::shared_ptr<LfoShapesAdapter> adapter;
+
+    LfoRig() {
+        lfo = new LFOModule();
+        node = engine.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(lfo));
+        adapter = std::make_shared<LfoShapesAdapter>(*lfo, &undo, engine.getGraph(), node->nodeID, "LFO");
+        lfo->prepareToPlay(48000.0, kBlock);
+    }
+
+    /** One block with `cv` held on the Morph X and Morph Y jacks. */
+    void runBlock(float cv) {
+        juce::AudioBuffer<float> buffer(lfo->getTotalNumInputChannels(), kBlock);
+        buffer.clear();
+        for (int i = 0; i < kBlock; ++i) {
+            buffer.setSample(LFOModule::kMorphXChannel, i, cv);
+            buffer.setSample(LFOModule::kMorphYChannel, i, cv);
+        }
+        juce::MidiBuffer midi;
+        lfo->processBlock(buffer, midi);
+    }
+};
+
+} // namespace lfo_morph
+
+using lfo_morph::LfoRig;
+
+TEST(LfoMorphCursorModulation, TheModulatedMorphIsTheKnobPlusTheCv) {
+    LfoRig rig;
+    EXPECT_FLOAT_EQ(rig.lfo->getModulatedMorphX(), rig.lfo->getCurrentMorphX()) << "no block yet, no CV";
+    rig.runBlock(kCV);
+    EXPECT_NE(rig.lfo->getModulatedMorphX(), rig.lfo->getCurrentMorphX());
+    EXPECT_NEAR(rig.lfo->getModulatedMorphX(), rig.lfo->getCurrentMorphX() + kCV, 1e-4f);
+    EXPECT_NEAR(rig.lfo->getModulatedMorphY(), rig.lfo->getCurrentMorphY() + kCV, 1e-4f);
+    rig.runBlock(0.0f);
+    EXPECT_FLOAT_EQ(rig.lfo->getModulatedMorphX(), rig.lfo->getCurrentMorphX()) << "the cable let go";
+}
+
+TEST(LfoMorphCursorModulation, TheAdapterCursorIsTheModulatedMorph) {
+    LfoRig rig;
+    rig.runBlock(kCV);
+    const auto cursor = rig.adapter->getCursor();
+    EXPECT_NEAR(cursor.x, rig.lfo->getCurrentMorphX() + kCV, 1e-4f);
+    EXPECT_NEAR(cursor.y, rig.lfo->getCurrentMorphY() + kCV, 1e-4f);
+}
+
+TEST(LfoMorphCursorModulation, TheMapCursorFollowsMorphCvAndNeverWritesTheKnob) {
+    LfoRig rig;
+    const float knobX = rig.lfo->getCurrentMorphX();
+    MorphMap map;
+    map.setSize(252, 150);
+    ShapeMapController controller{map, *rig.adapter};
+    controller.refresh();
+    rig.runBlock(kCV);
+    controller.syncCursor();
+    EXPECT_NEAR(map.getCursor().x, knobX + kCV, 1e-4f);
+    EXPECT_FLOAT_EQ(rig.lfo->getCurrentMorphX(), knobX) << "showing the modulation never writes the knob";
+}
+
+namespace {
+// The cursor and the curve follow a moving value on display-rate frames and run none at rest (bug kind
+// timer-paced-motion). Regression test for FRO3027: both stepped at the card's 15 Hz and the view's 30 Hz ticks in a
+// screen capture of automated Morph X / Y and Shift.
+void quietFrames(MotionFramePump& pump, int frames) {
+    for (int i = 0; i < frames; ++i)
+        pump.frameForTest();
+}
+} // namespace
+
+TEST(MotionFollow, AMovingMorphCursorFollowsOnEveryFrameAndAnIdleOneRunsNone) {
+    ShapeRig rig;
+    setValue(*rig.filter, "filterType", (float)FilterModule::kCustomTypeIndex);
+    rig.filter->prepareToPlay(kSampleRate, kBlock);
+    MorphMap map;
+    map.setSize(252, 150);
+    ShapeMapController controller{map, *rig.adapter};
+    controller.refresh();
+    auto& pump = controller.getFollowPump();
+
+    controller.pollCursor();
+    controller.pollCursor();
+    EXPECT_FALSE(pump.isRunning()) << "a resting cursor starts no frames";
+
+    runBlock(*rig.filter, FilterModule::kMorphXCVChannel, 0.1f);
+    controller.pollCursor();
+    ASSERT_TRUE(pump.isRunning()) << "the tick that sees the cursor move starts the frames";
+    // Between two ticks the value moves on every audio block; each display frame draws where it is now.
+    for (int step = 2; step <= 6; ++step) {
+        const float cv = 0.05f * (float)step;
+        runBlock(*rig.filter, FilterModule::kMorphXCVChannel, cv);
+        pump.frameForTest();
+        EXPECT_NEAR(map.getCursor().x, 0.5f + cv, 1e-4f) << "frame " << step;
+    }
+    quietFrames(pump, MotionFramePump::kQuietFrames);
+    EXPECT_FALSE(pump.isRunning()) << "the frames stop once the cursor rests";
+}
+
+TEST(MotionFollow, TheCursorsSpokenNamesCatchUpOnlyWhenItRests) {
+    ShapeRig rig;
+    setValue(*rig.filter, "filterType", (float)FilterModule::kCustomTypeIndex);
+    rig.filter->prepareToPlay(kSampleRate, kBlock);
+    MorphMap map;
+    map.setSize(252, 150);
+    ShapeMapController controller{map, *rig.adapter};
+    controller.refresh();
+    runBlock(*rig.filter, FilterModule::kMorphXCVChannel, 0.1f);
+    controller.pollCursor();
+    auto* stop = map.getCursorStop();
+    ASSERT_NE(stop, nullptr);
+    const auto named = stop->getTitle();
+
+    runBlock(*rig.filter, FilterModule::kMorphXCVChannel, 0.3f);
+    controller.getFollowPump().frameForTest();
+    EXPECT_EQ(stop->getTitle(), named) << "a frame in motion leaves the name alone (no screen-reader flood)";
+    controller.getFollowPump().frameForTest();
+    EXPECT_NE(stop->getTitle(), named) << "the first frame at rest names where the cursor is";
+}
+
+TEST(MotionFollow, TheResponseCurveFollowsOnFramesWhileItMovesAndRunsNoneAtRest) {
+    FilterModule filter;
+    setValue(filter, "filterType", (float)FilterModule::kCustomTypeIndex);
+    filter.prepareToPlay(kSampleRate, kBlock);
+    FrequencyResponseComponent view(filter);
+    auto& pump = view.getCurvePump();
+    view.timerCallback();
+    pump.stop();
+    const int settled = view.getRecomputeCountForTest();
+    view.timerCallback();
+    view.timerCallback();
+    EXPECT_FALSE(pump.isRunning()) << "a resting curve starts no frames";
+    EXPECT_EQ(view.getRecomputeCountForTest(), settled);
+
+    runBlock(filter, FilterModule::kShiftCVChannel, 0.1f);
+    view.timerCallback();
+    ASSERT_TRUE(pump.isRunning());
+    for (int step = 2; step <= 5; ++step) {
+        runBlock(filter, FilterModule::kShiftCVChannel, 0.1f * (float)step);
+        pump.frameForTest();
+    }
+    EXPECT_EQ(view.getRecomputeCountForTest(), settled + 5) << "one recompute per frame that moved";
+    view.timerCallback();
+    EXPECT_EQ(view.getRecomputeCountForTest(), settled + 5) << "a tick after the frames drew it recomputes nothing";
+    quietFrames(pump, MotionFramePump::kQuietFrames);
+    EXPECT_FALSE(pump.isRunning());
+    EXPECT_EQ(view.getRecomputeCountForTest(), settled + 5) << "quiet frames recompute nothing";
 }

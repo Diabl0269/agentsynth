@@ -7,6 +7,7 @@
 #include "../../Layout/PianoKeyShapeProbe.h"
 #include "../CardBody/CardCanvas.h"
 #include "Modules/SamplerModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerKeyStrip.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapWindow.h"

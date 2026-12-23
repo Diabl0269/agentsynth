@@ -44,8 +44,8 @@ ModMatrixPicker::Item itemForLibraryRow(const AddListLibraryRow& row, int index)
     case AddListLibraryKind::Snippet:
         item.text = row.text;
         item.category = "Snippets";
-        item.tag = "Snippet";
-        item.searchText = "snippet group";
+        item.tag = row.customModule ? "Custom module" : "Snippet";
+        item.searchText = row.customModule ? "snippet custom module" : "snippet group";
         break;
     case AddListLibraryKind::Plugin:
         item.text = row.format.isEmpty() ? row.text : row.text + " (" + shortFormat(row.format) + ")";

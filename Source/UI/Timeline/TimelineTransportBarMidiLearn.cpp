@@ -16,6 +16,7 @@
 // project-doc one.
 
 #include "TimelineTransportBar.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -78,7 +79,9 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     if (button == nullptr || !e.mods.isPopupMenu() || actionIdForGlyph(button->getGlyph()).isEmpty())
         return; // not a MIDI-learnable glyph button, or a left-click (the button's own business)
 
-    if (!onMidiLearnRequested)
+    // The metronome's menu also opens its options, so it shows without the MIDI Remote host (headless build).
+    const bool isMetronome = button->getGlyph() == GlyphButton::Glyph::Metronome;
+    if (!onMidiLearnRequested && !isMetronome)
         return; // headless build, or the MIDI Remote host isn't wired
 
     const juce::String actionId = actionIdForGlyph(button->getGlyph());
@@ -111,7 +114,17 @@ void TimelineTransportBar::mouseDown(const juce::MouseEvent& e) {
     }
 
     juce::PopupMenu menu;
-    synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    if (isMetronome) {
+        menu.addItem("Metronome Options...", [safeThis] {
+            if (safeThis != nullptr)
+                safeThis->openMetronomeOptions();
+        });
+        if (onMidiLearnRequested)
+            menu.addSeparator();
+    }
+    if (onMidiLearnRequested)
+        synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Transport");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
@@ -137,7 +150,8 @@ void TimelineTransportBar::setMidiLearnArmedAction(const juce::String& actionId)
 // ============================================================================
 
 void TimelineTransportBar::collectPickCandidates(std::vector<PickCandidate>& out) const {
-    for (const auto* button : {&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
+    for (const GlyphButton* button :
+         std::initializer_list<const GlyphButton*>{&playStopButton_, &recordButton_, &loopButton_, &metronomeButton_})
         out.push_back(
             {const_cast<GlyphButton*>(button), synth::midi::PickTarget::action(actionIdForGlyph(button->getGlyph()))});
 }
@@ -153,12 +167,23 @@ bool TimelineTransportBar::isMidiLearnBadgeMappedForTest(const juce::Component* 
     if (button == nullptr)
         return false;
     const auto found = midiLearnMappedBadges_.find(button->getGlyph());
-    return found != midiLearnMappedBadges_.end() && found->second;
+    return found != midiLearnMappedBadges_.end() && found->second.mapped;
 }
 
 // ============================================================================
 // Badges + armed outline (paint)
 // ============================================================================
+
+void TimelineTransportBar::setGlyphTooltip(juce::Button& button, const juce::String& baseTooltip) {
+    auto* glyphButton = dynamic_cast<GlyphButton*>(&button);
+    if (glyphButton == nullptr) {
+        button.setTooltip(baseTooltip);
+        return;
+    }
+    auto& state = midiLearnMappedBadges_[glyphButton->getGlyph()];
+    state.baseTooltip = baseTooltip;
+    button.setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(baseTooltip, state.label));
+}
 
 void TimelineTransportBar::refreshMidiLearnBadges() {
     if (!onQueryMidiMappingsForActions)
@@ -167,11 +192,19 @@ void TimelineTransportBar::refreshMidiLearnBadges() {
     bool changed = false;
     for (auto glyph : {GlyphButton::Glyph::PlayStop, GlyphButton::Glyph::Record, GlyphButton::Glyph::Loop,
                        GlyphButton::Glyph::Metronome}) {
-        const bool mapped = mappings.find(actionIdForGlyph(glyph)) != mappings.end();
+        const auto found = mappings.find(actionIdForGlyph(glyph));
+        const bool mapped = found != mappings.end();
+        const juce::String label = mapped ? found->second : juce::String();
         auto& cached = midiLearnMappedBadges_[glyph];
-        if (cached == mapped)
+        if (cached.mapped == mapped && cached.label == label)
             continue;
-        cached = mapped;
+        auto* button = glyphButtonForAction(actionIdForGlyph(glyph));
+        if (!cached.mapped && mapped && button != nullptr && cached.baseTooltip.isEmpty())
+            cached.baseTooltip = button->getTooltip(); // the text to go back to on Forget
+        cached.mapped = mapped;
+        cached.label = label;
+        if (button != nullptr)
+            button->setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(cached.baseTooltip, label));
         changed = true;
     }
     if (changed)
@@ -195,8 +228,8 @@ void TimelineTransportBar::paintMidiLearnOverlays(juce::Graphics& g) {
     const juce::Colour badgeColour = synth::theme::themeOf(*this).colors.midiMapped;
     const juce::Colour armedColour = synth::theme::themeOf(*this).colors.accent;
 
-    for (const auto& [glyph, mapped] : midiLearnMappedBadges_) {
-        if (!mapped)
+    for (const auto& [glyph, state] : midiLearnMappedBadges_) {
+        if (!state.mapped)
             continue;
         if (auto* button = glyphButtonForAction(actionIdForGlyph(glyph)))
             synth::ui::midilearn::paintMidiMappedBadge(g, button->getBounds(), badgeColour);

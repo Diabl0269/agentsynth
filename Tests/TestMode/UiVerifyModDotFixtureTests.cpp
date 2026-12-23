@@ -15,12 +15,31 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <gtest/gtest.h>
 
 namespace {
 
 juce::File fixtureBundle(const char* name = "mod-dot.agsproj") {
     return juce::File(juce::String(UI_VERIFY_FIXTURES_DIR)).getChildFile(name);
+}
+
+// A scenario clicks a jack by its id, so no card may cover another card's output jack: a fixture that spaces its
+// cards for the old, narrower card widths hides the jack under its neighbour and the click lands on that instead.
+void expectNoCardCoversAnOutputJack(GraphEditor& editor, const juce::String& what) {
+    auto& cards = editor.getModuleComponents();
+    for (auto* card : cards) {
+        auto* module = dynamic_cast<ModuleBase*>(card->getModule());
+        if (module == nullptr)
+            continue;
+        for (int i = 0; i < module->getVisibleOutputPortCount(); ++i) {
+            const auto jack = card->getBounds().getPosition() + card->getPortCenter(i, false);
+            for (auto* other : cards)
+                EXPECT_FALSE(other != card && other->getBounds().contains(jack))
+                    << what << ": " << card->getComponentID() << "'s output jack " << i << " is under "
+                    << other->getComponentID();
+        }
+    }
 }
 
 // A Filter whose Cutoff is modulated by `lfoCount` LFOs, saved through the app's real save path to `bundle`.
@@ -33,7 +52,7 @@ void writeFilterWithLfos(juce::File bundle, int lfoCount) {
     auto& editor = mc.getGraphEditor();
     editor.addModuleAtCanvasPosition("Filter", {600, 200}, {});
     for (int i = 0; i < lfoCount; ++i)
-        editor.addModuleAtCanvasPosition("LFO", {150, 100 + 220 * i}, {});
+        editor.addModuleAtCanvasPosition("LFO", {150, 100 + 410 * i}, {});
     auto& engine = mc.getAudioEngine();
     juce::AudioProcessorGraph::NodeID filterId;
     std::vector<juce::AudioProcessorGraph::NodeID> lfoIds;
@@ -62,6 +81,8 @@ void writeFilterWithLfos(juce::File bundle, int lfoCount) {
         next = -0.25f;
     }
 
+    editor.updateComponents();
+    expectNoCardCoversAnOutputJack(editor, "mod-dot fixture");
     bundle.deleteRecursively();
     bundle.getParentDirectory().createDirectory();
     ASSERT_TRUE(mc.saveProjectForTest(bundle));
@@ -128,6 +149,27 @@ void writePortPanelModProject(juce::File bundle) {
     setAmount(engine.addModRouting(lfoIds[0], 0, vcaId, gainChannel), 0.5f);
     setAmount(engine.addModRouting(lfoIds[1], 0, vcaId, gainChannel), -0.25f);
     setAmount(engine.addModRouting(lfoIds[0], 0, filterId, cutoffChannel), 0.75f);
+    expectNoCardCoversAnOutputJack(editor, "port-panel-mod fixture");
+
+    bundle.deleteRecursively();
+    bundle.getParentDirectory().createDirectory();
+    ASSERT_TRUE(mc.saveProjectForTest(bundle));
+    ASSERT_TRUE(synth::ProjectBundle::isBundle(bundle));
+}
+
+// An LFO left of an Oscillator with room between them: a cable drag from the LFO's output jack to the Oscillator's More
+// row, with no card over either end.
+void writeLfoAndOscillator(juce::File bundle) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    mc.newPatchForTest();
+
+    auto& editor = mc.getGraphEditor();
+    editor.addModuleAtCanvasPosition("LFO", {100, 200}, {});
+    editor.addModuleAtCanvasPosition("Oscillator", {560, 200}, {});
+    editor.updateComponents();
+    expectNoCardCoversAnOutputJack(editor, "lfo-and-oscillator fixture");
 
     bundle.deleteRecursively();
     bundle.getParentDirectory().createDirectory();
@@ -165,6 +207,11 @@ TEST_F(UiVerifyModDotFixture, DISABLED_WritesPortPanelModProject) {
     writePortPanelModProject(fixtureBundle("port-panel-mod.agsproj"));
 }
 
+// Tools/ui-verify/fixtures/lfo-and-oscillator.agsproj, for scenarios/cable-more-row-fold-back.yaml.
+TEST_F(UiVerifyModDotFixture, DISABLED_WritesLfoAndOscillatorProject) {
+    writeLfoAndOscillator(fixtureBundle("lfo-and-oscillator.agsproj"));
+}
+
 TEST_F(UiVerifyModDotFixture, TheCommittedPortPanelProjectHoldsThreeModulations) {
     const auto bundle = fixtureBundle("port-panel-mod.agsproj");
     ASSERT_TRUE(synth::ProjectBundle::isBundle(bundle)) << bundle.getFullPathName();
@@ -181,4 +228,24 @@ TEST_F(UiVerifyModDotFixture, TheCommittedTwoLfoProjectHoldsTwoLfosOnTheFiltersC
     const auto bundle = fixtureBundle("mod-dot-two-lfos.agsproj");
     ASSERT_TRUE(synth::ProjectBundle::isBundle(bundle)) << bundle.getFullPathName();
     EXPECT_EQ(modulationCount(bundle), 2);
+}
+
+// Regression test for FRO2644: the committed fixtures the jack-clicking scenarios open keep every output jack in the
+// open (cards grew wider and the next card sat over the jack).
+TEST_F(UiVerifyModDotFixture, NoCommittedScenarioFixtureHasACardOverAnOutputJack) {
+    for (const char* name : {"mod-dot.agsproj", "mod-dot-two-lfos.agsproj", "port-panel-mod.agsproj",
+                             "osc-three-cables.agsproj", "lfo-and-oscillator.agsproj"}) {
+        const auto src = fixtureBundle(name);
+        ASSERT_TRUE(src.isDirectory()) << src.getFullPathName();
+        const auto copy = juce::File::createTempFile(".agsproj");
+        ASSERT_TRUE(src.copyDirectoryTo(copy));
+        {
+            MainComponent mc(std::make_unique<MockProviderCFT>());
+            mc.setSize(1600, 900);
+            mc.getAudioEngine().suspendDeviceCallback();
+            EXPECT_TRUE(mc.openProjectForTest(copy)) << name;
+            expectNoCardCoversAnOutputJack(mc.getGraphEditor(), name);
+        }
+        copy.deleteRecursively();
+    }
 }

@@ -1,0 +1,259 @@
+# The AI panel's Studio glow and finished song card. Review checks: 1 the finished card glow in each theme, 2 Rich
+# against Soft in each theme. Other marks are proofs only. Covered: the new-chat greeting (the Synthy mark in a soft
+# halo, "Hey, I'm Synthy", three starters; Down from the empty message box reaches them; a starter fills the box and sends
+# nothing), 2 Synthy thinking (three LED dots pulsing in turn) and a song building (the running step breathes), 3 the
+# finished song card (the glowing line under the title bar, name once with a green LED, Play, pills, sections strip,
+# track dots) and Play by mouse and keyboard, 4 the look level (Flat no glow, Soft, Rich) and reduced motion (the dots
+# hold still: two stills 700 ms apart match).
+#
+# Thinking, running step and finished card are each shot in the four themes; every card is shown alone in a new chat,
+# with the pointer parked on the title bar's blank part so no tooltip covers it. The theme, Depth and Animations
+# preference are set with the test-mode `look` command. Script-driven: no computer use, no real provider.
+record: true
+motion: true
+pop_check: {off: "each state is put in the chat whole by the chat redraw; the proofs are the glow and the card, not a motion"}
+save_project: ai studio glow
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  depthLevel: rich
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 3, name: greeting-and-starters}
+  - click: {id: "Message to the AI assistant"}
+  - key: {keys: down}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: starter-reached-by-down}
+  - click: {id: chatStarter1}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 600}
+  - expect: {count: {prefix: chatMessageText, equals: 0}, within_ms: 2000}
+  - mark: {check: 3, name: starter-fills-the-box, before_s: 3}
+  - look: {theme: obsidian}
+  - aiThinking: {"on": true}
+  - expect: {id: chatEmptyState, showing: false, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1300}
+  - mark: {check: 4, name: thinking-dots-obsidian, before_s: 2}
+  - aiThinking: {"on": false}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: building, steps: 12, done: 4}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: running-step-obsidian, before_s: 2}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: built, steps: 12}
+  - expect: {id: songPlay, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: finished-song-card-obsidian}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: daylight}
+  - aiThinking: {"on": true}
+  - expect: {id: chatEmptyState, showing: false, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1300}
+  - mark: {check: 4, name: thinking-dots-daylight, before_s: 2}
+  - aiThinking: {"on": false}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: building, steps: 12, done: 4}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: running-step-daylight, before_s: 2}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: built, steps: 12}
+  - expect: {id: songPlay, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: finished-song-card-daylight}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: neon}
+  - aiThinking: {"on": true}
+  - expect: {id: chatEmptyState, showing: false, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1300}
+  - mark: {check: 4, name: thinking-dots-neon, before_s: 2}
+  - aiThinking: {"on": false}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: building, steps: 12, done: 4}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: running-step-neon, before_s: 2}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: built, steps: 12}
+  - expect: {id: songPlay, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: finished-song-card-neon}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: warm}
+  - aiThinking: {"on": true}
+  - expect: {id: chatEmptyState, showing: false, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1300}
+  - mark: {check: 4, name: thinking-dots-warm, before_s: 2}
+  - aiThinking: {"on": false}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: building, steps: 12, done: 4}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: running-step-warm, before_s: 2}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: built, steps: 12}
+  - expect: {id: songPlay, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: finished-song-card-warm}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: obsidian}
+  - songCard: {phase: built, steps: 12}
+  - expect: {id: songPlay, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: finished-song-card}
+  - click: {id: songPlay}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: play-by-mouse, before_s: 2}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: play-by-space, before_s: 2}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {depth: flat}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-flat-card}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {depth: soft}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-soft-card}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {depth: rich}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-rich-card}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: obsidian, depth: soft}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-soft-card-obsidian}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: obsidian, depth: rich}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-rich-card-obsidian}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: daylight, depth: soft}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-soft-card-daylight}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: daylight, depth: rich}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-rich-card-daylight}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: neon, depth: soft}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-soft-card-neon}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: neon, depth: rich}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-rich-card-neon}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: warm, depth: soft}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-soft-card-warm}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {theme: warm, depth: rich}
+  - songCard: {phase: built, steps: 12}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 1200}
+  - mark: {check: 2, name: depth-rich-card-warm}
+  - look: {theme: obsidian, depth: rich}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - look: {motion: reduced}
+  - aiThinking: {"on": true}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 900}
+  - mark: {check: 6, name: reduced-motion-dots-first}
+  - wait: {settleMs: 700}
+  - mark: {check: 6, name: reduced-motion-dots-later}
+  - aiThinking: {"on": false}
+  - look: {motion: full}
+  - click: {id: aiNewChatButton}
+  - expect: {id: chatEmptyState, showing: true, within_ms: 3000}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - songCard: {phase: replanning}
+  - hover: {id: aiTitleBar, x: 95, y: 19}
+  - wait: {settleMs: 900}
+  - mark: {check: 4, name: plan-updating-line, before_s: 3}

@@ -1,4 +1,5 @@
 #include "EdgeScrollPump.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 
 #include <algorithm>
 #include <cmath>
@@ -104,6 +105,27 @@ double EdgeScrollPump::devicePixel() const {
         return 1.0;
     const double scale = display->scale * (double)juce::Component::getApproximateScaleFactorForComponent(&host_);
     return scale > 0.0 ? 1.0 / scale : 1.0;
+}
+
+} // namespace synth::ui
+
+namespace synth::ui {
+
+// Walks the parents once with the area in the child's own pixels, so a zoomed canvas (a transform on the content) and a
+// scrolled one are measured alike. An empty parent box means "not laid out yet", never "clipped".
+bool isScrolledOutOfView(const juce::Component& component) {
+    auto area = component.getLocalBounds();
+    const juce::Component* child = &component;
+    for (const auto* parent = component.getParentComponent(); parent != nullptr;
+         child = parent, parent = parent->getParentComponent()) {
+        const auto parentBounds = parent->getLocalBounds();
+        if (parentBounds.isEmpty() || area.isEmpty())
+            return false;
+        area = parent->getLocalArea(child, area).getIntersection(parentBounds);
+        if (area.isEmpty())
+            return true;
+    }
+    return false;
 }
 
 } // namespace synth::ui

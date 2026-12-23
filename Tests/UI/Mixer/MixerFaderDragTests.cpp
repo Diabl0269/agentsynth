@@ -15,6 +15,7 @@
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Mixer/MixerFader.h"
 #include "UI/Mixer/MixerFaderTaper.h"
+#include <array>
 #include <gtest/gtest.h>
 
 using namespace synth::ui;
@@ -22,7 +23,7 @@ using namespace synth::ui;
 namespace {
 
 // Builds a real ChannelStripModule + bound MixerFader, sized so the slider's own track is exactly
-// 184 px tall (fader.setSize(24, 200) minus the 16 px readout MixerFader::resized() reserves).
+// 182 px tall (fader.setSize(24, 200) minus the 18 px readout line MixerFader::resized() reserves on top).
 struct MixerFaderDragFixture : private juce::AudioProcessorParameter::Listener {
     /** Begun-minus-ended change gestures on the gain parameter: 0 means none is left open. */
     int gestureDepth = 0;
@@ -87,8 +88,7 @@ TEST(MixerFaderDragTest, PlainDragMovesValueAlongTheTaperFromTheAnchor) {
     // convertFrom0to1 round-trip through the taper (attachment_'s sendInitialUpdate()), which
     // isn't guaranteed bit-identical for 0.0 -- far below anything audible or visible.
     ASSERT_NEAR(f.slider().getValue(), 0.0, 1.0e-5);
-    ASSERT_EQ(f.slider().getHeight(),
-              182 - synth::ui::MixerFader::kClearBelowReadout - synth::ui::MixerFader::kReadoutGap);
+    ASSERT_EQ(f.slider().getHeight(), synth::ui::MixerFader::sliderBoundsFor({0, 0, 24, 200}).getHeight());
 
     const juce::Point<float> downPos(12.0f, 100.0f);
     f.slider().mouseDown(faderMouseEvent(f.slider(), downPos, downPos, juce::ModifierKeys(kNoModifiers), false));
@@ -302,4 +302,156 @@ TEST(MixerFaderDragTest, EveryNonZeroWheelNotchMovesAtLeastOneGridStep) {
     f.slider().mouseWheelMove(faderMouseEvent(f.slider(), pos, pos, juce::ModifierKeys(kNoModifiers), false),
                               juce::MouseWheelDetails{0.0f, 0.001f, false, false, false});
     EXPECT_GT(f.slider().getValue(), before) << "even a tiny wheel notch must move at least one 0.1 dB grid step";
+}
+
+// ---- Channel link (docs/mixer/channel-link.md): a gesture on one fader moves its linked peers ----
+
+namespace {
+
+juce::MouseEvent linkFaderMouse(juce::Component& comp, juce::Point<float> pos, juce::Point<float> downPos,
+                                bool dragged) {
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), pos, juce::ModifierKeys(), 0.0f, 0.0f,
+                            0.0f, 0.0f, 0.0f, &comp, &comp, juce::Time::getCurrentTime(), downPos,
+                            juce::Time::getCurrentTime(), 1, dragged);
+}
+
+juce::AudioParameterFloat* linkGainOf(juce::AudioProcessorGraph::Node& node) {
+    for (auto* param : node.getProcessor()->getParameters())
+        if (auto* f = dynamic_cast<juce::AudioParameterFloat*>(param); f != nullptr && f->paramID == "gain")
+            return f;
+    return nullptr;
+}
+
+// Three bound faders in one graph; the first is the one the hand moves, and the others are its link peers.
+struct LinkFixture {
+    AudioEngine engine;
+    AppUndoManager undoManager;
+    std::array<juce::AudioProcessorGraph::Node::Ptr, 3> nodes;
+    std::array<MixerFader, 3> faders;
+
+    LinkFixture() {
+        engine.getGraph().setPlayConfigDetails(0, 2, 44100.0, 512);
+        for (size_t i = 0; i < nodes.size(); ++i) {
+            auto processor = std::make_unique<ChannelStripModule>();
+            processor->setShape(ChannelStripModule::Shape::Stereo);
+            nodes[i] = engine.getGraph().addNode(std::move(processor));
+            faders[i].setSize(24, 200);
+            faders[i].bind(engine.getGraph(), undoManager, *linkGainOf(*nodes[i]));
+        }
+        faders[0].linkedPeers = [this] {
+            return std::vector<juce::AudioParameterFloat*>{linkGainOf(*nodes[1]), linkGainOf(*nodes[2])};
+        };
+    }
+    float db(size_t i) { return linkGainOf(*nodes[i])->get(); }
+    void setDb(size_t i, float value) {
+        auto* p = linkGainOf(*nodes[i]);
+        p->setValueNotifyingHost(p->convertTo0to1(value)); // no gesture: no undo history
+    }
+    juce::Slider& slider() { return faders[0].getSlider(); }
+    // A drag of `pixelsUp` from the middle of the leader's track, one move per call; the caller ends it with release().
+    juce::Point<float> down{12.0f, 100.0f};
+    void press() { slider().mouseDown(linkFaderMouse(slider(), down, down, false)); }
+    void dragTo(float pixelsUp) {
+        slider().mouseDrag(linkFaderMouse(slider(), {down.x, down.y - pixelsUp}, down, true));
+    }
+    void release(float pixelsUp) {
+        slider().mouseUp(linkFaderMouse(slider(), {down.x, down.y - pixelsUp}, down, true));
+    }
+};
+
+} // namespace
+
+TEST(MixerChannelLinkFader, DraggingTheLeaderMovesEveryPeerByTheSameDb) {
+    LinkFixture f;
+    f.setDb(0, -6.0f);
+    f.setDb(1, -12.0f);
+    f.setDb(2, -3.0f);
+    f.press();
+    f.dragTo(25.0f);
+    const float moved = f.db(0) - (-6.0f);
+    EXPECT_GT(std::abs(moved), 1.0f) << "the drag moved the leader";
+    EXPECT_NEAR(f.db(1), -12.0f + moved, 0.11f);
+    EXPECT_NEAR(f.db(2), -3.0f + moved, 0.11f);
+    EXPECT_NEAR(f.db(0) - f.db(1), 6.0f, 0.11f) << "the balance between the strips is kept";
+    f.release(25.0f);
+}
+
+TEST(MixerChannelLinkFader, TheWholeDragIsOneUndoStepForEveryMember) {
+    LinkFixture f;
+    f.setDb(0, -6.0f);
+    f.setDb(1, -12.0f);
+    f.setDb(2, -3.0f);
+    ASSERT_FALSE(f.undoManager.canUndo());
+    f.press();
+    f.dragTo(10.0f);
+    f.dragTo(30.0f);
+    f.dragTo(20.0f);
+    f.release(20.0f);
+    ASSERT_TRUE(f.undoManager.canUndo());
+    ASSERT_TRUE(f.undoManager.undo());
+    EXPECT_NEAR(f.db(0), -6.0f, 0.05f);
+    EXPECT_NEAR(f.db(1), -12.0f, 0.05f);
+    EXPECT_NEAR(f.db(2), -3.0f, 0.05f);
+    EXPECT_FALSE(f.undoManager.canUndo()) << "one Cmd+Z undid the leader and both peers: no second step is left";
+}
+
+TEST(MixerChannelLinkFader, APeerStopsAtItsOwnEndAndComesBackToWhereItWasWhenTheDragReturns) {
+    LinkFixture f;
+    f.setDb(0, -20.0f);
+    f.setDb(1, -58.0f); // 2 dB from the bottom
+    f.setDb(2, -20.0f);
+    f.press();
+    f.dragTo(-60.0f); // far down
+    EXPECT_LT(f.db(0), -30.0f);
+    EXPECT_NEAR(f.db(1), -60.0f, 0.001f) << "a peer is clamped at the bottom of its own range";
+    EXPECT_NEAR(f.db(2), f.db(0), 0.11f) << "the peer that is not at an end keeps following";
+    f.dragTo(0.0f); // back to the press point
+    EXPECT_NEAR(f.db(0), -20.0f, 0.15f);
+    EXPECT_NEAR(f.db(1), -58.0f, 0.15f) << "the clamped peer returns to its own start, so the balance is back";
+    f.release(0.0f);
+}
+
+TEST(MixerChannelLinkFader, TheLeaderStopsAtTheTopAndAPeerBelowItStillStops) {
+    LinkFixture f;
+    f.setDb(0, 11.0f);
+    f.setDb(1, 0.0f);
+    f.setDb(2, 11.5f);
+    f.press();
+    f.dragTo(200.0f);
+    EXPECT_NEAR(f.db(0), 12.0f, 0.001f);
+    EXPECT_NEAR(f.db(2), 12.0f, 0.001f);
+    EXPECT_NEAR(f.db(1), 1.0f, 0.11f) << "the leader's own travel (1 dB to its top) is the delta";
+    f.release(200.0f);
+}
+
+TEST(MixerChannelLinkFader, ANudgeMovesTheWholeLinkEvenWhenTheLeaderIsAlreadyAtItsEnd) {
+    LinkFixture f;
+    f.setDb(0, 12.0f);
+    f.setDb(1, 0.0f);
+    f.setDb(2, -5.0f);
+    ASSERT_TRUE(f.faders[0].nudge(1.0f));
+    EXPECT_NEAR(f.db(0), 12.0f, 0.001f);
+    EXPECT_NEAR(f.db(1), 1.0f, 0.001f);
+    EXPECT_NEAR(f.db(2), -4.0f, 0.001f);
+    ASSERT_TRUE(f.undoManager.undo());
+    EXPECT_NEAR(f.db(1), 0.0f, 0.05f) << "one undo step for the nudge";
+    EXPECT_NEAR(f.db(2), -5.0f, 0.05f);
+    EXPECT_FALSE(f.undoManager.canUndo());
+}
+
+TEST(MixerChannelLinkFader, WithNoPeersNothingElseMoves) {
+    LinkFixture f;
+    f.faders[0].linkedPeers = nullptr;
+    f.setDb(1, -12.0f);
+    f.press();
+    f.dragTo(25.0f);
+    f.release(25.0f);
+    EXPECT_NEAR(f.db(1), -12.0f, 0.001f);
+}
+
+TEST(MixerChannelLinkFader, APeerOnlyMovesWhileTheLeaderIsInAGesture) {
+    LinkFixture f;
+    f.setDb(1, -12.0f);
+    f.setDb(0, -3.0f); // a change with no gesture: an automation lane, a preset, a MIDI knob
+    EXPECT_NEAR(f.db(1), -12.0f, 0.001f) << "automation and presets never drag the link along";
 }

@@ -24,6 +24,14 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollQuantise",
         "pianoRollQuantiseLength",
         "pianoRollQuantisePitches",
+        "pianoRollQuantiseGroove",
+        "pianoRollMidiFunctions",
+        "pianoRollLegato",
+        "pianoRollFixedLength",
+        "pianoRollDeleteOverlaps",
+        "pianoRollDeleteDuplicates",
+        "pianoRollVelocityUp",
+        "pianoRollVelocityDown",
         "pianoRollToggleScaleFilter",
         "pianoRollNavNextNote",
         "pianoRollNavPrevNote",
@@ -35,8 +43,24 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "pianoRollTransposeDown",
         "pianoRollToggleScalePanel",
         "pianoRollToggleVelocityLane",
+        "pianoRollNextLane",
+        // AIChatTitleBar::handleShortcut
+        "aiNewChat",
+        "aiHistory",
+        "aiExportChat",
+        "aiAskAboutSelection",
+        "aiPoint",
+        "aiEditLastMessage",
         // SamplerMapBlocks::keyPressed
         "samplerMapPlaySelected",
+        // ShapeListEditor::keyPressed (ShapeToolKeys)
+        "shapeEditorToolSelect",
+        "shapeEditorToolFree",
+        "shapeEditorToolLine",
+        "shapeEditorToolSine",
+        "shapeEditorToolTriangle",
+        "shapeEditorToolSaw",
+        "shapeEditorToolSquare",
         // DrumMachineComponent::keyPressed
         "drumMachineToggleHit",
         "drumMachineToggleAccent",
@@ -59,7 +83,9 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerPanLeft",
         "mixerPanRight",
         "mixerToggleChannelHidden",
+        "mixerToggleChannelLink",
         "mixerToggleRowBypass",
+        "mixerToggleEqBypass",
         "mixerMoveRowUp",
         "mixerMoveRowDown",
         "mixerFocusTopBar",
@@ -81,6 +107,15 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "layoutEditorNudgeUpBig",
         "layoutEditorNudgeDownBig",
         "layoutEditorRemoveControl",
+        "layoutEditorLanePrevSlot",
+        "layoutEditorLaneNextSlot",
+        "layoutEditorLaneSlotUp",
+        "layoutEditorLaneSlotDown",
+        "layoutEditorLaneNudgeLeft",
+        "layoutEditorLaneNudgeRight",
+        "layoutEditorLaneNudgeUp",
+        "layoutEditorLaneNudgeDown",
+        "layoutEditorLaneNudgeReset",
         // EQCurveComponent::keyPressed
         "eqSelectPrev",
         "eqSelectNext",
@@ -107,7 +142,6 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "canvasEnterCard",
         // TimelinePanelComponent::keyPressed (also consults timelineSnapToggle, shared with the roll)
         "timelineSnapToggle",
-        "timelineToggleLoop",
         "timelineLoopSelection",
         "timelineFollowPlayheadToggle",
         "timelineFollowModeCycle",
@@ -129,6 +163,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
+        "timelineZoomToSelection",
+        "timelineZoomToSong",
+        "timelineZoomToLoop",
+        "timelineZoomPrevious",
         // TimelineClipLaneArea::keyPressed (its P shares timelineLoopSelection with the panel)
         "timelineClipPrevious",
         "timelineClipNext",
@@ -137,8 +175,17 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipOpen",
         "timelineClipMoveEarlier",
         "timelineClipMoveLater",
+        "timelineClipFadeInShorter",
+        "timelineClipFadeInLonger",
+        "timelineClipFadeOutLonger",
+        "timelineClipFadeOutShorter",
+        "timelineClipGainUp",
+        "timelineClipGainDown",
         "timelineClipDuplicateLinked",
+        "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
+        "timelineClipReverse",
+        "timelineClipNormalize",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
         // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneUp",
@@ -160,6 +207,14 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineShowFocusedTrackModule",
         "timelineToggleFocusedTrackPluginWindow",
         "trackHeaderTogglePoly", // TimelineTrackHeaderComponent::keyPressed
+        "timelineGroupTracks",
+        "timelineUngroupFolder",
+        "timelineFreezeTrack", // TimelineTrackHeaderComponent::keyPressed
+        "timelineToggleTakeLanes",
+        "timelineTakeLaneUp",
+        "timelineTakeLaneDown",
+        "timelineCompBar",
+        "timelineKeepComposite",
     };
     return ids;
 }
@@ -171,6 +226,13 @@ const juce::StringArray& surfaceResolvedActionIds() {
 // (see EveryActionIdHasABindingACategoryAndADescription below), so this is the one exception list.
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
+        // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "pianoRollLegato",
+        "pianoRollFixedLength",
+        "pianoRollDeleteOverlaps",
+        "pianoRollDeleteDuplicates",
+        "pianoRollVelocityUp",
+        "pianoRollVelocityDown",
         // The per-view show/swap actions: the digits belong to the positional showDockTab / swapDockTab actions.
         "toggleTimelinePanel",
         "toggleMixerPanel",
@@ -194,6 +256,9 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToLoopEnd",
         // Jump to the next/previous timeline marker.
         "transportJumpToNextMarker",
+        // The tempo change editor, also on the ruler and in the command palette.
+        "transportEditTempoAtPlayhead",
+        "transportToggleTempoLane",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",
@@ -381,7 +446,8 @@ TEST_F(ShortcutManagerTest, EverySurfaceResolvedIdExistsInTheDefaultsTable) {
             << actionId
             << " is consulted by a component but is not a registered action - with a ShortcutManager "
                "installed that key is INERT";
-        EXPECT_TRUE(manager.getBinding(actionId).isValid()) << actionId << " has no default binding";
+        if (!intentionallyUnboundActionIds().contains(actionId))
+            EXPECT_TRUE(manager.getBinding(actionId).isValid()) << actionId << " has no default binding";
     }
 }
 

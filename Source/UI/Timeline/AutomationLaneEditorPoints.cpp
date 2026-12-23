@@ -5,6 +5,7 @@
 #include "Transport/TransportService.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditorDuplicate.h"
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/PianoRoll/NoteAccessibilityText.h"
 #include "UI/Timeline/AutomationLanes/PointSelection/LaneKeyStep.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
@@ -52,7 +53,8 @@ LaneEditTarget AutomationLaneEditor::editTarget() const { return {doc_, undoMana
 // editor without a pool (or between notifications) never shows a stale selection. A selected point that is gone
 // leaves the selection, except while this editor commits its own move (OwnEditScope): the old beats are gone then
 // too, but the selection is about to be set to the new ones and the stretch box must not blink out in between. A
-// change that only removed or only added points glides.
+// change that only removed or only added points glides. An undo or redo glides its moved points, tensions and segment
+// kinds on one clock; under Reduce Motion a restored shape melts in instead (a fade).
 void AutomationLaneEditor::syncToDoc() {
     if (doc_ == nullptr)
         return;
@@ -75,11 +77,16 @@ void AutomationLaneEditor::syncToDoc() {
             carrySelectionThroughRestore(before, now);
         else if (ownEdits_ == 0)
             selection_.retainOnly(beatsOf(now));
-        if (restored)
+        if (restored && prefersReducedMotion())
             meltRestoredCurves(before, now);
-        glide_.pointsChanged(now);
+        // A change of how many points there are may start a glide: its line starts from where it is drawn now.
+        auto drawnBefore = before.size() != now.size() ? lineDrawnFor(before) : std::vector<juce::Point<float>>{};
+        if (glide_.pointsChanged(now))
+            morphFrom_ = std::move(drawnBefore);
         if (restored) {
             glideRestoredPoints(before, now);
+            if (!prefersReducedMotion())
+                glideRestoredShapes(before, now);
             if (ownEdits_ == 0)
                 followRestoredSelection(before, now);
         }
@@ -125,6 +132,8 @@ void AutomationLaneEditor::laneDocChanged() {
 }
 
 void AutomationLaneEditor::selectionChanged() {
+    if (const auto cursor = selection_.getCursor())
+        topBeat_ = cursor;
     refreshStretchBox();
     refreshDescription();
     repaint();
@@ -154,8 +163,10 @@ juce::String AutomationLaneEditor::describePoints() const {
         text += juce::String(selected) + " selected.";
     }
     text += " Left and Right pick another point, Shift with them selects several, Up and Down change the value, Alt "
-            "with an arrow moves the selection and stops at a neighbour, Control T inserts a point after the current "
-            "one, Delete removes it.";
+            "with an arrow moves the selection and stops at a neighbour, Control Shift with an arrow moves it finely, "
+            "Control T inserts a point after the current one, Delete removes it, Return types the current point's "
+            "exact value, Command A selects all. Double-click empty space to add a point, or a point to delete it; "
+            "Shift-click or drag a box to select several.";
     if (selected == 1)
         text += " Alt and Shift with Left or Right move the point past its neighbour.";
     if (selected >= 2)
@@ -177,11 +188,15 @@ void AutomationLaneEditor::refreshDescription() {
 //==============================================================================
 // ---- Gestures ----
 
-// A plain press on a point keeps a selection it is part of (so the group can be dragged) and otherwise selects just
-// it; either way the drag then moves every selected point.
+// A plain press on a point of a group keeps the group for now: a drag moves it, and a click that never travels picks
+// just that point on release (collapsePendingToPoint), as in the curve editors. A press on an unselected point selects
+// just it; either way the drag then moves every selected point.
 void AutomationLaneEditor::grabPoint(const HandleHit& hit) {
+    pendingCollapseBeat_.reset();
     if (!selection_.contains(hit.beat))
         selection_.setSelection({hit.beat});
+    else if (selection_.size() > 1)
+        pendingCollapseBeat_ = hit.beat;
     selection_.setCursor(hit.beat);
     dragMode_ = DragMode::MoveHandle;
     dragPoints_ = selection_.selectedPoints(*lanePoints());
@@ -210,6 +225,17 @@ bool AutomationLaneEditor::beginBoxMove(juce::Point<int> pos) {
     bubble_.hide();
     updateMouseCursor();
     return true;
+}
+
+// The release of a press that never became a drag: the point pressed out of a group becomes the whole selection.
+void AutomationLaneEditor::collapsePendingToPoint() {
+    const auto beat = pendingCollapseBeat_;
+    pendingCollapseBeat_.reset();
+    dragPoints_.clear();
+    if (beat.has_value() && selection_.contains(*beat)) {
+        selection_.setSelection({*beat});
+        selection_.setCursor(*beat);
+    }
 }
 
 std::vector<LaneBreakpoint> AutomationLaneEditor::dragMovedPoints() const {

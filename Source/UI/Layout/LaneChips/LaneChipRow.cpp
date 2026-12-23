@@ -3,6 +3,7 @@
 #include "LaneChipRow.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -18,7 +19,8 @@ constexpr float kChipFontHeight = 12.0f;
 
 LaneChipRow::LaneChipRow() {
     setTitle("Lanes");
-    setTooltip("Lanes: choose which lanes show under the grid. Left and Right move, Return shows or hides one");
+    setTooltip("Lanes: Left and Right move, Return shows or hides one");
+    setDescription("Choose which lanes show under the grid");
     setWantsKeyboardFocus(true);
 }
 
@@ -68,7 +70,7 @@ void LaneChipRow::resized() {
 }
 
 void LaneChipRow::paintOverChildren(juce::Graphics& g) {
-    if (!hasKeyboardFocus(false))
+    if (!hasKeyboardFocus(false) || !focusMarksShown())
         return;
     if (const auto* chip = chips_[focused_])
         paintFocusRingAlways(g, chip->getBounds().toFloat(), *this, (float)chip->getHeight() * 0.5f);

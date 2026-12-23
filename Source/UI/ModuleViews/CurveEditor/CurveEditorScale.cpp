@@ -69,9 +69,11 @@ bool CurveEditorComponent::scaleSelection(bool time, int side, bool fine) {
 
     const auto before = selectionPositions();
     const auto selectedBefore = selection_.selected();
+    auto handlesBefore = drawnBendHandles(currentGeometry());
     beginGesture();
     commitSelectionMove(std::move(moved), changed);
     endGesture();
+    glideHandlesIfTheyChange(std::move(handlesBefore));
     const auto after = selectionPositions();
     if (after.size() == before.size())
         for (std::size_t k = 0; k < after.size(); ++k)

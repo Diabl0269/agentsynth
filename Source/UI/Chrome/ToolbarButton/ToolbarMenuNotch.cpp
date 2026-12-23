@@ -8,16 +8,14 @@
 
 namespace synth::ui {
 
-// The notch is the shared side-menu notch (SideMenuMark.h): 8 px a leg, in whichever theme ink reads best on the colour
-// the chip is painted in right now (toolbarChipColour: the tint at its current hover and lit amounts), over either bar
-// colour it can sit on, so it holds 3:1 in every theme and state.
+// The notch is the shared side-menu notch (SideMenuMark.h) in the theme's notch ink, which reads against the toolbar
+// beside the chip's edge in every state.
 void paintToolbarMenuNotch(juce::Graphics& g, const ToolbarButton& button) {
     const auto& theme = synth::theme::themeOf(button);
-    const auto& c = theme.colors;
-    const auto chip = synth::theme::toolbarChipColour(button, theme);
-    const auto ink = sideMenuNotchInk(c, {c.bg0.overlaidWith(chip), c.bg1.overlaidWith(chip)});
+    // Only a Rich tile strokes a border round the chip (paintIconTileOver's 1 px ring).
+    const float border = theme.treatment.depth == synth::theme::DepthLevel::Rich ? 1.0f : 0.0f;
     paintSideMenuNotch(g, synth::theme::toolbarChipBounds(button), toolbarChipSpec(button.getLayout()).chipRadius,
-                       button.getChipSquash(), ink, button.isEnabled());
+                       button.getChipSquash(), sideMenuNotchInk(theme), button.isEnabled(), border);
 }
 
 } // namespace synth::ui

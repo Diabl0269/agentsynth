@@ -20,7 +20,7 @@ steps:
   - wait: {}
   - click: {id: Mixer}                                       # the Mixer tab
   - wait: {}
-  - click: {id: mixerPanel, x: 310, y: 38}                    # empty space in the strip's header, beside its name
+  - click: {id: mixerPanel, x: 294, y: 38}                    # empty space in the strip's header, beside its name
   - wait: {}
   - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1"}
   - expect: {id: colourPickerPopup, exists: false}

@@ -24,6 +24,7 @@
 #include "Modules/FX/FlangerModule.h"
 #include "Modules/FX/GateModule.h"
 #include "Modules/FX/LimiterModule.h"
+#include "Modules/FX/MultibandCompressorModule.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/FX/PhaserModule.h"
 #include "Modules/FX/PitchShifterModule.h"
@@ -161,6 +162,7 @@ std::vector<ModuleSpec> buildModuleRegistry() {
     specs.push_back({"Flanger", [] { return std::make_unique<FlangerModule>(); }, fx01});
     specs.push_back({"Gate", [] { return std::make_unique<GateModule>(); }, fx01});
     specs.push_back({"Limiter", [] { return std::make_unique<LimiterModule>(); }, fx01});
+    specs.push_back({"Multiband Compressor", [] { return std::make_unique<MultibandCompressorModule>(); }, fx01});
     specs.push_back({"Parametric EQ", [] { return std::make_unique<ParametricEQModule>(); }, fx01});
     specs.push_back({"Phaser", [] { return std::make_unique<PhaserModule>(); }, fx01});
     specs.push_back({"Pitch Shifter", [] { return std::make_unique<PitchShifterModule>(); }, fx01});
@@ -320,6 +322,11 @@ const std::vector<AllowEntry>& allowList() {
          "limiting) also means MORE automatic makeup gain, by JUCE's own design (a loudness-"
          "maximizing limiter, not a passive ceiling). Measured worst case at threshold=-20dB "
          "(min) is +7.61 dB with a 0.5-amplitude sine. Worth knowing, not a LimiterModule bug."},
+        // Multiband Compressor: each band's Gain is an explicit -24..+24 dB control on that band after its compression
+        // (an OTT's per-band output trim). Measured +10.08 dB for Mid Gain at max on the 220 Hz sine, which sits in the
+        // mid band; the band's own downward compression takes part of the +24 back. Low and High Gain stay under +6 dB
+        // on the audit's signals, and Depth, Threshold, Upward and Downward too.
+        {"Multiband Compressor", "midGain", 10.6, "Mid Gain is an explicit +/-24 dB gain control on the mid band."},
         {"Parametric EQ", "outputGain", 24.5,
          "Output trim is an explicit +/-24 dB gain control (ParametricEQModule::kMaxGainDb); "
          "measured exactly +24.00 dB at max, matching the parameter's own range precisely."},
@@ -335,10 +342,14 @@ const std::vector<AllowEntry>& allowList() {
          "Drive (1..20) is the module's entire purpose; measured worst case "
          "reported below — Distortion is a shaping stage users expect to "
          "follow with a level/gain stage, same as a real pedal."},
-        // Filter's drive/resonance are NOT allow-listed: with these test signals/channels, Filter's
-        // measured worst case across every parameter stayed at 2.11 dB (see the per-module report),
-        // well under the line. If a future oversampling/Q change pushes resonance past +6 dB, this
-        // audit will correctly start asking for a real entry rather than one guessed in advance.
+        {"Filter", "drive", 10.0,
+         "Drive is a gain-and-soft-clip stage ahead of the ladder types, fitted to a reference synth's low-pass "
+         "drive (+24 dB small-signal at full travel, docs/modules/filter-drive.md); the stage's ceiling of 1.1 "
+         "squashes a loud signal, so the measured worst case is +8.46 dB with the 0.5 sine and near 0 dB with the "
+         "square waves. A shaping knob users follow with a level stage, as with Distortion."},
+        // Filter's resonance is NOT allow-listed: with these test signals/channels, Filter's measured worst case
+        // across every other parameter stayed under the line. If a future oversampling/Q change pushes resonance
+        // past +6 dB, this audit will correctly start asking for a real entry rather than one guessed in advance.
         //
         // Feedback/resonance family: Chorus, Phaser and Pitch Shifter all run an internal feedback
         // loop around a delay/allpass network. Driven continuously by a steady test tone (not the

@@ -1,0 +1,70 @@
+# Point at parts of the project for the assistant (FRO2692). With the canvas and the timeline in view the user presses
+# the + beside the request field and picks "Point at something": an accent frame and a hint tab show, the pointer is a
+# crosshair. A box dragged over the Sequencer and Audio Output cards becomes chip 1 and a numbered dashed outline; a box
+# over the clip becomes chip 2. Esc leaves the mode, the outlines stay. They send a question: the request carries
+# "Point 1:" and "Point 2:" lines, the chips leave, the outlines stay. In the answer the numbers 1 and 2 are links:
+# hovering one lights what it points at, and the pointer in an outline lights its number in the answer.
+# Check 1: the two numbered chips and the two outlines. Check 2: hovering the 1 in the answer lights the outline and
+# the pointer in outline 2 lights the 2. Check 3: the + menu with "Point at something" and the key beside it.
+#
+# `aiServer` stands in for the hosted service (no network). Click points are read from the window layout (1600 wide,
+# the AI panel from x 1300).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the frame, the dashed outlines and the lit part"}
+save_project: fro2692 point
+skip_reopen_check: "points and chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 800}
+  - aiServer: {mode: ok, text: 'In 1 the Sequencer feeds the Audio Output, and 2 is the clip that plays it.'}
+  - expect: {id: aiPoint, contains: {active: "false"}}
+  - click: {id: aiAddContext}
+  - wait: {settleMs: 500}
+  - expect: {id: aiAddContext, contains: {menuOpen: "true"}}
+  - mark: {check: 3, name: plus-menu}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: aiPoint, contains: {active: "true"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - drag: {from: aiPointOverlay, to: aiPointOverlay, fromX: 316, fromY: 150, toX: 1230, toY: 770}
+  - expect: {id: aiPoint, contains: {points: "1:"}, within_ms: 2000}
+  - drag: {from: aiPointOverlay, to: aiPointOverlay, fromX: 244, fromY: 888, toX: 428, toY: 936}
+  - expect: {id: aiPoint, contains: {outlines: "2"}, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: two-points}
+  - key: {keys: escape}
+  - expect: {id: aiPoint, contains: {active: "false"}, within_ms: 2000}
+  - expect: {id: aiPoint, contains: {outlines: "2"}}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "how do 1 and 2 work together?"}
+  - key: {keys: return}
+  - expect: {id: aiSelectionChips, contains: {lastRequest: "Point 1: "}, within_ms: 8000}
+  - expect: {id: aiSelectionChips, contains: {lastRequest: "Point 2: Clip 1, bars 1-2"}}
+  - expect: {id: "Assistant: In 1 the Sequencer feeds the Audio Output, and 2 is the clip that plays it. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - expect: {id: aiPoint, contains: {outlines: "2"}}
+  - hover: {id: window, x: 700, y: 900}
+  - glide:
+      name: number-lights
+      frames: 10
+      do: {hover: {id: "Assistant: In 1 the Sequencer feeds the Audio Output, and 2 is the clip that plays it. > chatMessageText", x: 17, y: 6}}
+  - expect: {id: aiPoint, contains: {litNumber: "1"}, within_ms: 2000}
+  - mark: {check: 2, name: number-lights-outline}
+  - hover: {id: window, x: 700, y: 900}
+  - hover: {id: window, x: 330, y: 912}
+  - expect: {id: aiPoint, contains: {litNumber: "2"}, within_ms: 2000}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: outline-lights-number}

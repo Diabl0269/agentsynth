@@ -1,0 +1,39 @@
+# The Macros XY pad's cursor stays clear of the pad's focus ring at every corner: a press grabs keyboard focus, so the
+# ring shows while the cursor sits in each of the four corners, and the cursor's edge never touches the ring.
+#
+# What a user does: opens a patch with a Macros XY pad and drags the cursor into the top-left, top-right, bottom-right
+# and bottom-left corners in turn, then back to the middle. Each corner's mark is the proof still and clip.
+record: true
+save_project: xy pad cursor clear of focus ring
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: "card:Macros XY", name: xy-card-loads}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 2, toY: 20, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 0.00  Y 1.00"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-top-left}
+  - mark: {check: 1, name: cursor-top-left-clear-of-focus-ring}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 102, toY: 20, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 1.00  Y 1.00"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-top-right}
+  - mark: {check: 2, name: cursor-top-right-clear-of-focus-ring}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 102, toY: 120, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 1.00  Y 0.00"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-bottom-right}
+  - mark: {check: 3, name: cursor-bottom-right-clear-of-focus-ring}
+  - drag: {from: "card:Macros XY > XY pad", fromX: 52, fromY: 70, to: "card:Macros XY > XY pad", toX: 2, toY: 120, instant: "the cursor and readout follow the pointer at once, nothing animates in between, and the canvas focus frame shows at once"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 0.00  Y 0.00"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: cursor-bottom-left}
+  - mark: {check: 4, name: cursor-bottom-left-clear-of-focus-ring}
+  - click: {id: "card:Macros XY > XY pad", x: 52, y: 70, instant: "the cursor follows the pointer at once, nothing animates in between"}
+  - expect: {id: cardXYPadState, drawnReadout: "X 0.50  Y 0.50"}
+  - screenshot: {id: "card:Macros XY", name: cursor-middle}
+  # The Uni chips on the pad's two strips read as buttons in the Warm theme: their off border is the 3:1 one.
+  - look: {theme: warm, instant: "the theme is swapped at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros XY", name: uni-chips-warm}
+  - mark: {check: 5, name: uni-chip-border-warm}

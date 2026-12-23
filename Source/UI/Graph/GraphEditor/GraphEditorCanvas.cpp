@@ -13,6 +13,7 @@
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
+#include "UI/Graph/CardStack.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 
 #include "CanvasAccessibilityClip.h"
@@ -54,6 +55,7 @@ ModuleComponent* rebuildCard(juce::OwnedArray<ModuleComponent>& modules, juce::C
     auto* card = build();
     modules.set(modules.indexOf(&stale), card, /*deleteOldElement*/ true);
     content.addAndMakeVisible(card);
+    synth::ui::raiseOnPress(*card);
     return card;
 }
 
@@ -62,6 +64,10 @@ ModuleComponent* rebuildCard(juce::OwnedArray<ModuleComponent>& modules, juce::C
 // Ends the mod dot's "pick on canvas" mode (it holds no node pointer, but it highlights cards that are going away)
 // and then runs the owner's unbind hook.
 void GraphEditor::fireBeforeDetachAllModuleComponents() {
+    // A folded macro's face holds attachments on its members' parameters, which a removal frees: it goes first and
+    // syncMacroCards builds it again from whatever members are left.
+    for (auto* card : content.getMacroCards())
+        card->dropFaceBody();
     modDot_->endCanvasPick();
     if (onBeforeDetachAllModuleComponents)
         onBeforeDetachAllModuleComponents();
@@ -107,6 +113,9 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     std::set<juce::uint32> gone;
     for (auto id : doomed)
         gone.insert(id.uid);
+    for (auto* card : content.getMacroCards()) // see fireBeforeDetachAllModuleComponents
+        if (card->faceBoundTo(doomed))
+            card->dropFaceBody();
     auto& modules = content.getModules();
     for (auto* comp : modules) // pictured while still bound; a no-op outside a restore's glide Scope
         if (gone.count(comp->getNodeId().uid) != 0)
@@ -133,6 +142,8 @@ void GraphEditor::detachModuleComponentsFor(const std::vector<juce::AudioProcess
     modMatrix.clearRows();
 }
 
+// A removal that goes around the restore seams (a mixer row's Remove) frees processors a folded macro's face is bound
+// to; the face goes first and the next sync builds it again from the members that are left.
 void GraphEditor::updateComponents() {
     // Not re-entrant: a card constructed below is not in `modules` until this pass adds it, so a nested pass
     // would not see it and would build a second card for the same node, and so on without end. Nothing may
@@ -163,13 +174,16 @@ void GraphEditor::updateComponents() {
     pruneSelection();
 
     // 1. Remove components for nodes that no longer exist. Both steps look cards and processors up in sets built
-    // once: a scan of the other list per card made every reconcile (each edit, each undo) cards x nodes.
+    // once: a scan of the other list per card made every reconcile (each edit, each undo) cards x nodes. A card
+    // counts as live only for the very processor it was built for, not for a new one at the same address (an undo
+    // that restored a module the graph had freed): keeping that card leaves it bound to the freed one's parameters,
+    // so the address is matched first and only then is the live processor asked who it is.
     std::unordered_set<const juce::AudioProcessor*> liveProcessors;
     for (auto* node : graph.getNodes())
         liveProcessors.insert(node->getProcessor());
     for (int i = modules.size(); --i >= 0;) {
         auto* comp = modules.getUnchecked(i);
-        if (liveProcessors.count(comp->getModule()) == 0) {
+        if (liveProcessors.count(comp->getModule()) == 0 || !comp->isBoundTo(comp->getModule())) {
             // The node this component tracked just vanished (undo, a doc removal) — if it was the
             // one live-dragging (dragPreviewSelfId), no mouseUp is ever coming to reset the flags it
             // armed; cancel now, before the component itself is destroyed below. A
@@ -205,6 +219,7 @@ void GraphEditor::updateComponents() {
             ++graph_editor_paint::workCounters().cardsBuilt;
             auto* newComp = modules.add(new ModuleComponent(processor, node->nodeID, *this, undoManager));
             content.addAndMakeVisible(newComp);
+            synth::ui::raiseOnPress(*newComp);
             existingComp = newComp;
         } else if (cardLayoutIsStale(*existingComp, *node)) {
             if (dragDropController_.isDragPreviewActive() &&
@@ -217,6 +232,9 @@ void GraphEditor::updateComponents() {
         }
 
         synth::refreshControlStyle(*this, *existingComp);
+        // A card built here (New, load, undo) has its device line from the first frame, not the next device change.
+        if (outputDeviceInfoProvider && isTerminalAudioSink(processor))
+            existingComp->setOutputDeviceInfoText(outputDeviceInfoProvider());
         // Always sync position from properties OR deterministic fallback
         auto x = node->properties.getWithDefault("x", -1);
         auto y = node->properties.getWithDefault("y", -1);
@@ -679,6 +697,9 @@ void GraphEditor::mouseMove(const juce::MouseEvent& e) {
     }
     if (overChip)
         return;
+
+    // The poly badge and a curve chip explain themselves; anywhere else the canvas's own hint.
+    setTooltip(synth::ui::cable_curve_chips::tooltipAt(*this, localPos.toFloat()));
 
     std::optional<CableId> newId;
     std::optional<VisibleCable> newCable = getCableAt(localPos.toFloat());

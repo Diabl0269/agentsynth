@@ -44,9 +44,11 @@ TEST_F(WavetableOscillatorModuleTest, UnisonSpreadDecorrelatesTheStack) {
     // Eight phase-correlated sines at the same pitch sum to 8x one sine; spreading their start
     // phases around the cycle makes them cancel instead. Detune stays at 0 so the ONLY
     // difference between the two renders is the start phase.
+    // Rand off: a new Wavetable starts with Rand 100 %, which scatters the start phases on its own.
     setFloat(*module, "position", 0.0f);
     setInt(*module, "unison", 8);
     setFloat(*module, "detune", 0.0f);
+    setFloat(*module, "randomPhase", 0.0f);
     setFloat(*module, "spread", 0.0f);
     module->prepareToPlay(kSampleRate, kBlockSize);
     const float correlated = rms(renderNote(*module, 60, 2), 0);

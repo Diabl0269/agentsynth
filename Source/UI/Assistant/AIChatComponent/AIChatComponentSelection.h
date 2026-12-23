@@ -1,0 +1,159 @@
+#pragma once
+
+#include "AIChatComponent.h"
+#include "ChatChipRow.h"
+#include "SelectionContext.h"
+#include <functional>
+#include <memory>
+
+namespace synth {
+
+class AddContextButton;
+class ChatDropOutline;
+class ChatFieldDrop;
+class ChatAtNames;
+
+/** The groups of chips on the line above the request field, in the order they sit and Tab reaches them. */
+enum class ChipGroup { card, words, selection };
+
+/**
+ * What is selected in the project, as chips above the request field (docs/ai/chat-component.md#selection-as-context):
+ * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
+ * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
+ * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
+ * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 3;
+ * the app owns what each box covers and its outline, and hears of a chip's x, its hover and the send through `points`.
+ */
+struct AIChatComponent::SelectionChips : private juce::Timer {
+    explicit SelectionChips(AIChatComponent& owner);
+    ~SelectionChips() override;
+
+    /** Where the selection is read from (the app); unset, nothing is selected. */
+    void setProvider(std::function<selectionctx::Snapshot()> provider);
+    /** Reads the selection now and shows what changed; the panel's 5 Hz timer calls it while the panel is visible. */
+    void poll();
+    /** Starts or stops reading with the panel's visibility. */
+    void syncTimer();
+    bool isPolling() const { return isTimerRunning(); }
+
+    /** The parts the chips show now: the live selection minus what was sent or removed. */
+    const selectionctx::Snapshot& shown() const { return shown_; }
+    /** The live selection as last read. */
+    const selectionctx::Snapshot& live() const { return live_; }
+    /** Hides chip `index`'s kind until that kind's selection changes. */
+    void remove(int index);
+    /** The ask-about-selection key or menu item: every kind shows again and the keys go to the request field; a
+     *  `pinned` part (Kind::pinned) joins the chips and stays until it is sent or removed. */
+    void askAbout(const std::optional<selectionctx::Part>& pinned = {});
+    int askCount() const noexcept { return asks_; }
+    /** The keys were rebound: the chips' tooltips name the new key. */
+    void refreshTooltips();
+    /** A new or restored chat: nothing hidden, nothing armed or in flight. */
+    void clear();
+
+    /** Takes the shown parts for the message about to go; they hide until the selection changes. */
+    void armChips();
+    /** Puts back what an earlier message carried (Try again, a sign-in that went through); null for none. */
+    void arm(const std::shared_ptr<const selectionctx::Snapshot>& sent);
+    /** The armed parts become the ones the request now going out carries. */
+    void beginRequest();
+    /** What the request in flight carries, for a notice to keep; null for none. */
+    std::shared_ptr<const selectionctx::Snapshot> snapshot() const;
+    /** Marks `m` (the user message just added) with the selection it carries. */
+    void stamp(AIChatComponent::MessageData& m) const;
+    /** The block for the request in flight, then `field`. */
+    juce::String wrap(const juce::String& field) const { return selectionctx::build(current_, field); }
+
+    /** Moves the keys on after the chip `index` of `group` left: the next chip on the line, else the request field. */
+    void focusAfterRemoval(ChipGroup group, int index);
+    /** The chip texts, for test mode. */
+    juce::String chipTexts() const { return chipRow->texts(); }
+
+    /** What the app hears about the point chips; each is empty when nothing listens. */
+    struct PointHooks {
+        std::function<void()> requested;    ///< "Point at something" was picked in the + menu: start Point.
+        std::function<void()> toggle;       ///< The Point key: start Point, or leave it.
+        std::function<void(int)> removed;   ///< A point chip's x (or Backspace): the point's number.
+        std::function<void(int, bool)> lit; ///< The pointer or keys came onto (or left) the point's chip.
+        std::function<void(bool)> sent;     ///< A message went out; true when it carries points.
+        std::function<void()> cleared;      ///< A new or restored chat: every point is gone.
+    };
+    PointHooks points;
+    /** The lowest number (1 to 3) no chip holds, or 0 when all three are taken. */
+    int nextPointNumber() const;
+    /** How many point chips the field holds. */
+    int pointCount() const noexcept { return (int)points_.size(); }
+    /** Puts a point chip (`number` 1 to 3, `full` its words) with the selection chips; false when it cannot be one. */
+    bool addPoint(int number, const juce::String& full);
+    /** Takes the chip of point `number` away (the app removed it); the keys move on as for an x. */
+    void removePoint(int number);
+    /** The point chips as "1:Filter, Reverb|2:Bass", for test mode. */
+    juce::String pointTexts() const;
+    /** What the + menu can offer from the app; each is empty when nothing is wired (the menu then shows a disabled
+     *  line). */
+    struct PresetChoice {
+        juce::String name, category, detail; ///< `detail`: "modules: Saw, Filter", for the block only
+    };
+    struct SoundChoice {
+        juce::String name, detail; ///< the file name ("kick_09.wav") and "one-shot, 0.4 s, Drums"
+    };
+    struct ContextSources {
+        std::function<std::vector<PresetChoice>()> presets;
+        std::function<std::vector<SoundChoice>()> favouriteSounds;
+        std::function<std::vector<SoundChoice>(const juce::String& query, int limit)> searchSounds;
+        std::function<void()> openSoundBrowser;
+        std::function<std::optional<SoundChoice>(const juce::String& path)> soundAt; ///< what the index knows of a file
+    };
+    ContextSources sources;
+
+    /** The most parts the + menu adds to one message. */
+    static constexpr int kMaxAdded = 8;
+    /** Adds a preset or a sample chip (several allowed, in the order added; none twice); false when it was there, has
+     *  no name or the cap is reached. The keys go to the request field. */
+    bool addPreset(const juce::String& name, const juce::String& detail = {});
+    bool addSample(const juce::String& name, const juce::String& detail = {});
+    /** Adds the whole-project chip (at most once). */
+    bool addWholeProject();
+    /** Adds a track, clip or other named part to the "About:" chip, as the right-click menu does. */
+    void addPin(const juce::String& name);
+    /** The added chips as "Preset: Night Bass|Sample: kick_09.wav", for test mode. */
+    juce::String addedTexts() const;
+    /** True when the message about to go (or in flight) carries the whole project: it routes as an edit request. */
+    bool carriesProject() const;
+    /** Takes the + button's room off the left of the input row `row` and places it there; the field gets the rest. */
+    void placeAddContext(juce::Rectangle<int>& row);
+    std::unique_ptr<AddContextButton> addContext;
+    /** Places the row of the + button and the request field, and the outline a drag over it lights. */
+    void placeInputRow(juce::Rectangle<int> row);
+    /** The request field takes audio files, browser sounds and earlier AI cards (ChatFieldDrop); typing @ and a name
+     *  adds a chip. */
+    std::unique_ptr<ChatDropOutline> outline;
+    std::unique_ptr<ChatFieldDrop> drop; // what the panel's drag-and-drop calls reach
+    std::unique_ptr<ChatAtNames> atNames;
+
+    AIChatComponent& chat;
+    std::unique_ptr<ChatChipRow> chipRow;
+
+private:
+    void timerCallback() override { poll(); }
+    void sync();
+    void relightPoint(int index);
+    void installContextMenu();
+    void installFieldContext();
+    bool addPart(const std::optional<selectionctx::Part>& part);
+    std::vector<ChatChipRow::Entry> entries() const;
+
+    std::function<selectionctx::Snapshot()> provider_;
+    selectionctx::Snapshot live_;
+    selectionctx::Snapshot shown_;
+    juce::StringArray pinned_;               // names asked about, shown as one chip
+    std::vector<selectionctx::Part> points_; // the boxes drawn, by number
+    std::vector<selectionctx::Part> added_;  // presets, samples, the whole project: added from the + menu
+    int litPoint_ = 0;                       // the point whose chip is hovered or has the keys, 0 none
+    std::vector<selectionctx::Part> hidden_; // a kind sent or removed, at the value it had then
+    selectionctx::Snapshot armed_;
+    selectionctx::Snapshot current_;
+    int asks_ = 0;
+};
+
+} // namespace synth

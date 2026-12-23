@@ -18,7 +18,7 @@ steps:
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
   - expect: {id: canvasEdgeLimitMarker, sides: ""}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1100, y: 500}
   - mouseMoveHeld: {id: window, x: 1590, y: 500}
   - expect: {id: canvasEdgeLimitMarker, right: true, within_ms: 8000}
@@ -40,7 +40,7 @@ steps:
   - expect: {id: canvasEdgeLimitMarker, sides: "", within_ms: 2000}
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1100, y: 500}
   - mouseMoveHeld: {id: window, x: 1590, y: 500}
   - expect: {id: canvasEdgeLimitMarker, right: true, within_ms: 8000}
@@ -57,7 +57,7 @@ steps:
   - wait: {}
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1100, y: 500}
   - mouseMoveHeld: {id: window, x: 1590, y: 500}
   - expect: {id: canvasEdgeLimitMarker, right: true, within_ms: 8000}
@@ -74,7 +74,7 @@ steps:
   - wait: {}
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1100, y: 500}
   - mouseMoveHeld: {id: window, x: 1590, y: 500}
   - expect: {id: canvasEdgeLimitMarker, right: true, within_ms: 8000}
@@ -93,7 +93,7 @@ steps:
   - wait: {}
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 1100, y: 500}
   - mouseMoveHeld: {id: window, x: 1590, y: 500}
   - expect: {id: canvasEdgeLimitMarker, right: true, within_ms: 8000}

@@ -62,7 +62,7 @@ TEST(SoundBrowserTextTest, LengthsDetailsAndSpokenDescriptions) {
     EXPECT_EQ(synth::ui::describePathForAccessibility({"Places", "Core"}), "Path, Places, Core");
 }
 
-TEST(SoundBrowserTextTest, EveryRowEndsWithItsLengthAndTheSpokenTextReadsTheSameFields) {
+TEST(SoundBrowserTextTest, TheRowAndTheSpokenTextReadTheSameFields) {
     const auto dot = juce::String::fromUTF8("\xc2\xb7");
     const auto sound = [](SoundKind kind, double tempo, double seconds) {
         synth::soundbrowser::SoundEntry e;
@@ -97,28 +97,7 @@ TEST(SoundBrowserTextTest, EveryRowEndsWithItsLengthAndTheSpokenTextReadsTheSame
     keyed.key = "A minor";
     EXPECT_EQ(synth::ui::describeSoundForAccessibility(keyed, 1, 3),
               "Dusty, loop, 120 BPM, 2 bars, 4.0 seconds, A minor, 1 of 3");
-}
-
-TEST(SoundBrowserTextTest, ARowDetailDropsPartsFromTheLeftInsteadOfCrowdingTheName) {
-    const auto dot = juce::String::fromUTF8("\xc2\xb7");
-    synth::soundbrowser::SoundEntry loop;
-    loop.name = "dusty";
-    loop.kind = SoundKind::Loop;
-    loop.tempo = 120.0;
-    loop.lengthSeconds = 4.0;
-    EXPECT_EQ(synth::ui::soundDetailText(loop, 2), "2 bars " + dot + " 4.0 s");
-    EXPECT_EQ(synth::ui::soundDetailText(loop, 1), "4.0 s");
-
-    const juce::Font font(juce::FontOptions(12.0f));
-    const auto width = [&](const juce::String& text) { return juce::GlyphArrangement::getStringWidth(font, text); };
-    const float narrow = synth::ui::soundDetailMaxWidth(200); // the narrowest sidebar
-    const auto fitted = synth::ui::soundDetailTextFitting(loop, font, narrow);
-    EXPECT_LE(width(fitted), narrow);
-    EXPECT_TRUE(fitted.endsWith("4.0 s")) << "the length always stays";
-    EXPECT_GE(200 - 2 * synth::ui::kSoundRowSideMargin - width(fitted) - 8.0f, 60.0f) << "the name keeps room";
-    EXPECT_EQ(synth::ui::soundDetailTextFitting(loop, font, 300.0f), synth::ui::soundDetailText(loop))
-        << "a wide row shows everything";
-    EXPECT_EQ(synth::ui::soundDetailTextFitting(loop, font, 1.0f), "4.0 s") << "never less than the length";
+    EXPECT_EQ(synth::ui::soundDetailText(keyed), "120 BPM " + dot + " 2 bars " + dot + " 4.0 s " + dot + " Am");
 }
 
 TEST(SoundBrowserTextTest, TheFileBrowserHasItsPlatformName) {

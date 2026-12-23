@@ -1,7 +1,9 @@
-// Concern: stripping an input device name off a device-state XML that never
-// actually enabled input channels.
+// Concern: repairing a saved device-state XML before JUCE opens it: an input name that was never opted into, and
+// a Bluetooth microphone nobody picked.
 
 #include "DeviceStateInputs.h"
+
+#include "DeviceInputEnable.h"
 
 namespace synth {
 
@@ -35,6 +37,40 @@ void stripUnusedInputDevice(juce::XmlElement& deviceSetup) {
             deviceSetup.setAttribute("audioOutputDeviceName", deviceSetup.getStringAttribute("audioDeviceName"));
         deviceSetup.removeAttribute("audioDeviceName");
     }
+}
+
+// The legacy "audioDeviceName" attribute names both directions, so it is split before the input half changes.
+void replaceUnpickedBluetoothInput(juce::XmlElement& deviceSetup, const juce::StringArray& inputDeviceNames,
+                                   const juce::String& defaultInput, const juce::String& pickedInput,
+                                   const audio::Transports& transports,
+                                   const std::function<int(const juce::String& deviceName)>& inputCount) {
+    if (!deviceStateEnablesInput(deviceSetup))
+        return;
+    const auto legacy = deviceSetup.getStringAttribute("audioDeviceName");
+    const auto named = legacy.isNotEmpty() ? legacy : deviceSetup.getStringAttribute("audioInputDeviceName");
+    const auto opened = named.isNotEmpty() ? named : defaultInput;
+    if (opened.isEmpty() || opened == pickedInput || !transports.isBluetooth(opened))
+        return;
+    const auto output = legacy.isNotEmpty() ? legacy : deviceSetup.getStringAttribute("audioOutputDeviceName");
+    const auto chosen =
+        chooseInputDeviceToEnable(opened, output, inputDeviceNames, defaultInput, pickedInput, transports);
+    if (chosen.isEmpty() || transports.isBluetooth(chosen))
+        return;
+    if (legacy.isNotEmpty()) {
+        deviceSetup.removeAttribute("audioDeviceName");
+        deviceSetup.setAttribute("audioOutputDeviceName", legacy);
+    }
+    deviceSetup.setAttribute("audioInputDeviceName", chosen);
+    // Bit strings, input 0 last ("01" is input 0 only).
+    juce::BigInteger mask;
+    mask.parseString(deviceSetup.getStringAttribute("audioDeviceInChans"), 2);
+    const int jacks = inputCount ? inputCount(chosen) : 0;
+    if (jacks <= 0)
+        return;
+    mask.setRange(jacks, juce::jmax(0, mask.getHighestBit() + 1 - jacks), false);
+    if (mask.isZero())
+        mask.setBit(0);
+    deviceSetup.setAttribute("audioDeviceInChans", mask.toString(2));
 }
 
 } // namespace synth

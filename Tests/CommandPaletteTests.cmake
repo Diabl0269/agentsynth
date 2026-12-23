@@ -9,3 +9,4 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ModMatrixPickerSpacingTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Layout/TagHueTests.cpp
 )
+include(${CMAKE_CURRENT_SOURCE_DIR}/UndoHistoryTests.cmake) # the Undo History, chained for the same cap

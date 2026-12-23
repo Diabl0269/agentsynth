@@ -58,10 +58,11 @@ static juce::Point<int> bespokeCardSizeTable(const juce::String& typeName) {
         return {synth::LayoutUtil::kNarrowWidth, synth::LayoutUtil::kNarrowWidth};
     if (typeName == "Parametric EQ")
         // Double-width card: a 150px response curve set between the port-label gutters, a one-row band strip (a
-        // fresh EQ has every band off), the selected band's row and the Output trim row. Mirrors parametricEQHeight().
-        return {synth::LayoutUtil::kDoubleWidth, 432};
+        // fresh EQ has every band off), then the Main and Out lanes, one row of knobs each. Mirrors
+        // parametricEQHeight().
+        return {synth::LayoutUtil::kDoubleWidth, 386};
     if (typeName == "External MIDI")
-        return {280, 150};
+        return {280, 196}; // the 166 px body under the Midi Out row
     if (typeName == "Hosted Plugin")
         // Bypass and mute live in the header; a bare card's body is the Open Editor / Edit Layout...
         // button row, one jack a side while empty. The card grows with the loaded plugin's real port count,
@@ -233,7 +234,10 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
         // finalizeNewDrop: locate the newly created ModuleComponent, compute its
         // real final position (snapped + anti-overlapped using actual dimensions),
         // then animate it from the raw drop point to the settled position.
-        auto finalizeNewDrop = [this, initialPlaced, joining, inserting](juce::AudioProcessorGraph::NodeID newNodeId) {
+        // Returns the cables drawn before the drop's auto-wiring, for the caller to run the split once the card's glide
+        // is armed (its Scope closed): the card grows in first and the halves then run to it.
+        auto finalizeNewDrop = [this, initialPlaced, joining,
+                                inserting](juce::AudioProcessorGraph::NodeID newNodeId) -> std::vector<VisibleCable> {
             ModuleComponent* newComp = nullptr;
             for (auto* comp : content.getModules()) {
                 if (comp != nullptr && comp->getNodeId() == newNodeId) {
@@ -242,7 +246,7 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
                 }
             }
             if (newComp == nullptr)
-                return;
+                return {};
 
             // Compute final position using the real component size. An insert makes its gap for that size and lands
             // in it, growing in with the small bounce.
@@ -284,9 +288,9 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
 
             // Auto-wire any smart-connection previews the user saw while dragging. Already inside
             // a structural undo transaction when one is open, so do not nest another.
-            const auto cablesBefore = snapshotCablesForRetract();
+            auto cablesBefore = snapshotCablesForRetract();
             smartConnections_.applySmartSuggestions(newNodeId, /*recordUndo=*/false);
-            morphCablesSince(cablesBefore); // an insert on a cable splits it in two, running to the new card
+            return cablesBefore;
         };
 
         // Shared by the undo and no-undo paths; the node is handed over through a shared_ptr so the
@@ -300,21 +304,33 @@ void GraphEditor::addModuleAtCanvasPosition(const juce::String& name, juce::Poin
                 return;
             if (onModuleAdded) // a user dropped or inserted this module from the library (usage statistics)
                 onModuleAdded(name);
-            CardGlideAnimator::Scope glide(cardGlide_); // a snapped drop settles into place, see finalizeNewDrop
-            node->properties.set("x", initialPlaced.x);
-            node->properties.set("y", initialPlaced.y);
-            const auto newNodeId = node->nodeID;
-            const juce::String uuid =
-                joinMacroId.isNotEmpty() ? synth::AIStateMapper::ensureNodeUuid(node.get()) : juce::String();
-            updateComponents();
-            finalizeNewDrop(newNodeId);
-            if (uuid.isNotEmpty()) {
-                macroController_.addSelectionToMacro(joinMacroId, {uuid}, /*recordUndo=*/false);
-                // The card sits where it was dropped: members it overlaps are pushed aside (and the hull grows),
-                // inside this same undo record, gliding like any other push.
-                macroController_.makeRoomFor("n:" + juce::String(static_cast<juce::int64>(newNodeId.uid)));
+            std::vector<VisibleCable> cablesBefore;
+            const auto hullsBefore = snapshotPaintedHulls();
+            {
+                CardGlideAnimator::Scope glide(cardGlide_); // a snapped drop settles into place, see finalizeNewDrop
+                node->properties.set("x", initialPlaced.x);
+                node->properties.set("y", initialPlaced.y);
+                const auto newNodeId = node->nodeID;
+                const juce::String uuid =
+                    joinMacroId.isNotEmpty() ? synth::AIStateMapper::ensureNodeUuid(node.get()) : juce::String();
+                updateComponents();
+                cablesBefore = finalizeNewDrop(newNodeId);
+                if (uuid.isNotEmpty()) {
+                    macroController_.addSelectionToMacro(joinMacroId, {uuid}, /*recordUndo=*/false);
+                    // The card sits where it was dropped: members it overlaps are pushed aside (and the hull grows),
+                    // inside this same undo record, gliding like any other push.
+                    macroController_.makeRoomFor("n:" + juce::String(static_cast<juce::int64>(newNodeId.uid)));
+                }
+                reflowOutputDock(); // the drop may sit right of the dock: the dock moves, inside this undo step
             }
-            reflowOutputDock(); // the drop may sit right of the dock: the dock moves, inside this undo step
+            // An insert on a cable splits it in two, running to the new card once it has grown: after every open Scope
+            // (the gap's Commit holds one around this record) has armed the card's timeline.
+            // The border it grows opens with the card's grow, on the same timeline (after the cables set their lead).
+            cardGlide_.afterScopes([this, cablesBefore, hullsBefore] {
+                if (!cablesBefore.empty())
+                    morphCablesSince(cablesBefore);
+                glideHullsFrom(hullsBefore);
+            });
         };
 
         // An insert can push collapsed macro cards, whose place lives in the macros: record those too.

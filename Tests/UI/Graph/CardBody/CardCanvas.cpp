@@ -1,6 +1,7 @@
 // CardCanvas.cpp -- the test canvas's node adding, kept out of the header so the layout-override header reaches only
 // the tests that use it.
 #include "CardCanvas.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 
 namespace cardbody_test {

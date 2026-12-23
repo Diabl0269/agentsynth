@@ -168,6 +168,23 @@ void CardGlideAnimator::dropCarriedExitsThatReturn(const std::vector<Entry>& now
                  items_.end());
 }
 
+// Whether a card or macro border that exits stands where a moving card lands, so the move has to wait for the
+// shrink (a delete: the others close up into the space it frees). A macro border exits only with its macro, whose
+// modules all went too, so it always blocks. A restore whose exits are all clear of every landing (the macro port card
+// a take-out frees sits on the border, not where the module lands) slides at once instead of waiting 180 ms.
+bool CardGlideAnimator::exitsBlockMoves() const {
+    for (const auto& exit : items_) {
+        if (exit.kind != Kind::Exit)
+            continue;
+        if (exit.border != nullptr)
+            return true;
+        for (const auto& move : items_)
+            if (move.kind == Kind::Move && move.to.intersects(exit.from))
+                return true;
+    }
+    return false;
+}
+
 bool CardGlideAnimator::armGhosts(const std::vector<Captured>& before, const std::vector<Entry>& now,
                                   float snapshotScale) {
     landGhosts();
@@ -229,18 +246,45 @@ bool CardGlideAnimator::armGhosts(const std::vector<Captured>& before, const std
     timeline_.outline = restoring_;
     timeline_.bounce = !restoring_ && !reducedMotion_;
     timeline_.hasGap = hasMoveItems();
+    timeline_.exitWithGap = restoring_ && anyExit && timeline_.hasGap && !exitsBlockMoves();
     // The timeline restarts at 0: cards still gliding go on from where they are drawn, not from where they began.
     for (auto& item : items_)
         if (item.kind == Kind::Move)
             item.from = currentRect(item).toNearestInt();
     frame_ = {};
+    elapsedMs_ = 0.0;
     progress_ = 0.0f;
+    return true;
+}
+
+double CardGlideAnimator::msUntilEntersGrown() const noexcept {
+    if (!phased_ || !timeline_.hasEnter || timeline_.hasExit || items_.empty())
+        return 0.0;
+    return std::max(0.0, timeline_.grownAtMs() - elapsedMs_);
+}
+
+std::optional<synth::ui::ExitEnterTimeline::BorderSpan> CardGlideAnimator::borderSpan() const noexcept {
+    if (!phased_ || items_.empty() || timeline_.together || (!timeline_.hasExit && !timeline_.hasEnter))
+        return std::nullopt;
+    return timeline_.borderSpan();
+}
+
+// Only before the first frame: a timeline already under way keeps its pace. Only the exit waits: cards that close the
+// gap after it wait with it, and cards that slide from the first frame (exitWithGap: a take-out's module,
+// CardGlideMacroTakeOutUndo) still do. The driver restarts with the longer total, so the VBlank and the test seams
+// read the same timeline.
+bool CardGlideAnimator::leadExitsBy(double ms) {
+    if (!phased_ || !timeline_.hasExit || timeline_.hasEnter || elapsedMs_ > 0.0 || ms <= 0.0 || items_.empty())
+        return false;
+    timeline_.leadMs = ms;
+    startDriver();
     return true;
 }
 
 void CardGlideAnimator::applyTimelineAtMs(double elapsedMs) {
     if (!phased_)
         return;
+    elapsedMs_ = elapsedMs;
     frame_ = timeline_.at(elapsedMs);
     progress_ = timeline_.hasGap ? frame_.gap : 0.0f;
     pruneItems();
@@ -309,12 +353,32 @@ void CardGlideAnimator::paintGhost(juce::Graphics& g, const Item& item) const {
         // On the card's body with the card's corner radius (CardOutline.h), so the ring hugs the card's corners. A
         // macro card is drawn by MacroCardComponent: its body is the whole component, 8 px round, its border 1 px in.
         if (isMacroKey(item.nodeUid)) {
-            g.drawRoundedRectangle(item.to.toFloat().reduced(1.0f), 8.0f, 1.0f);
+            g.drawRoundedRectangle(item.to.toFloat().reduced(1.0f), synth::ui::kMacroCardCornerRadius, 1.0f);
             return;
         }
         g.drawRoundedRectangle(synth::ui::cardBodyRect(item.to.toFloat()),
                                hooks_.cornerRadius ? hooks_.cornerRadius() : 10.0f, 1.0f);
     }
+}
+
+std::optional<CardGlideAnimator::DrawnBox> CardGlideAnimator::exitEnterBox() const noexcept {
+    using synth::ui::ExitEnterTimeline;
+    if (!phased_ || reducedMotion_)
+        return std::nullopt;
+    std::optional<DrawnBox> box;
+    for (const auto& item : items_) {
+        if (item.kind == Kind::Move || item.border != nullptr || item.via || item.grown || isMacroKey(item.nodeUid))
+            continue;
+        const bool exiting = item.kind == Kind::Exit;
+        const float scale = ExitEnterTimeline::ghostScale(exiting ? exitProgress(item) : frame_.grow, exiting, false);
+        const auto whole = (exiting ? item.from : item.to).toFloat();
+        const auto drawn = ExitEnterTimeline::scaledAboutCentre(exiting ? item.from : item.to, scale);
+        if (!box)
+            box = DrawnBox{drawn, whole, scale};
+        else
+            box = DrawnBox{box->painted.getUnion(drawn), box->full.getUnion(whole), std::min(box->scale, scale)};
+    }
+    return box;
 }
 
 int CardGlideAnimator::exitGhostCount() const noexcept {

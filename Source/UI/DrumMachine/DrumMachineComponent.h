@@ -6,9 +6,13 @@
 #include "DrumIdeasPanel.h"
 #include "DrumLanes.h"
 #include "DrumRowLabels.h"
+#include "Timeline/GrooveMath.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/KeyGlide/RestoreWatch.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/LaneChips/LaneChipRow.h"
 #include "UI/Layout/ScrollTween.h"
@@ -43,13 +47,20 @@ class TransportService;
 // the clip lanes (the same rect the piano roll uses) when such a clip is double-clicked. It reads and writes the same
 // notes the piano roll shows; docs/timeline/drum-machine.md has the cell mapping and the gesture table.
 namespace synth::ui {
+
+class RestoredColourGlide;
+
+class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
+class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
 
 class DrumMachineComponent
     : public juce::Component
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
-    , public KeyboardContextMenuProvider {
+    , public KeyboardContextMenuProvider
+    , public KeyboardColourProvider
+    , public ClipLoopHooks {
 public:
     static constexpr int kToolbarHeight = 20;
     static constexpr int kLabelColumnWidth = 132;
@@ -79,6 +90,8 @@ public:
     static constexpr int kRowMenuReset = 3;
     static constexpr int kRowMenuHidePad = 4;        ///< with a Drum Kit: hide the row's pad
     static constexpr int kRowMenuShowPadBase = 2000; ///< 2000 + i shows hidden pad i (0-based)
+    static constexpr int kRowMenuColour = 5;         ///< with a Drum Kit: the colour picker for the row's pad
+    static constexpr int kRowMenuDefaultColour = 6;
 
     struct Cell {
         int row = -1;
@@ -92,11 +105,11 @@ public:
 
     // ---- Wiring (all non-owning; null degrades to read-only) ----
     void setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
-    void setUndoManager(AppUndoManager* undoManager) noexcept { undoManager_ = undoManager; }
+    void setUndoManager(AppUndoManager* undoManager);
     void setTransport(synth::TransportService* transport) noexcept { transport_ = transport; }
     void setShortcutManager(const ShortcutManager* manager) noexcept {
         shortcuts_ = manager;
-        refreshPlayClipTexts();
+        refreshClipLoopShortcut();
     }
     void setScrollInverted(bool inverted) noexcept { scrollInverted_ = inverted; }
     void setZoomScrollInverted(bool inverted) noexcept { zoomScrollInverted_ = inverted; }
@@ -109,6 +122,8 @@ public:
     /** Called on every document change: follows the clip's notes, rows and settings; closes itself if the clip is gone.
      */
     void refreshFromDoc();
+    /** The first step (row, then column) of the hits an undo or redo brought back since the last refresh. */
+    std::optional<Cell> firstReturnedHit(const synth::Clip& clip) const;
 
     /** Fired when the grid asks to close (Escape, or its clip disappearing), not by closeGrid(). */
     std::function<void()> onCloseRequested;
@@ -121,19 +136,13 @@ public:
     /** A preview note on (`on` true) then off for the same pitch; the owner routes it to the track. */
     std::function<void(int pitch, float velocity01, bool on)> onAuditionNote;
 
-    // ---- Play clip: loops the open clip, even with the song stopped ----
-    /** Asks the owner to loop [startBeat, endBeat) (absolute beats) on the clip's track; false when nothing can. */
-    std::function<bool(double startBeat, double endBeat)> onStartClipPreview;
-    std::function<void()> onStopClipPreview;
-    /** The loop's current absolute beat, NaN once it has ended. */
-    std::function<double()> clipPreviewBeat;
-    /** The loop started or stopped; the owner keeps the playhead's frames running while it plays. */
-    std::function<void(bool playing)> onClipPreviewChanged;
-    bool isClipPreviewing() const noexcept { return previewing_; }
+    // ---- Play clip: loops the open clip, even with the song stopped (the hooks are ClipLoopHooks) ----
+    ClipLoopPreview& getClipLoop() noexcept { return *clipLoop_; }
+    HearNotes& getHearNotes() noexcept { return *hearNotes_; }
+    bool isClipPreviewing() const noexcept;
     void startClipPreview();
-    /** Stops the loop; every way the grid stops showing its clip ends it too. */
     void stopClipPreview();
-    juce::Button& getPlayClipButton() noexcept { return playClipButton_; }
+    juce::Button& getPlayClipButton() noexcept;
 
     // ---- Geometry: the grid's own horizontal mapping ----
     /** Pixels the ruler band keeps blank below the toolbar for the panel's ruler. */
@@ -203,8 +212,8 @@ public:
     CardStepper& getSwingField() noexcept { return swingField_; }
     CardStepper& getHumaniseField() noexcept { return humaniseField_; }
     /** The knob positions (percent) of a clip's swing and back: 0.5 is 0%, 0.75 is 100%. */
-    static double swingToPercent(double swing) noexcept { return (swing - synth::Clip::kStraightSwing) * 400.0; }
-    static double percentToSwing(double percent) noexcept { return synth::Clip::kStraightSwing + percent / 400.0; }
+    static double swingToPercent(double swing) noexcept { return synth::groove::swingToPercent(swing); }
+    static double percentToSwing(double percent) noexcept { return synth::groove::percentToSwing(percent); }
 
     // ---- Lanes under the grid: Loudness, Chance, Repeat, Nudge, Condition (DrumMachineLanes.cpp) ----
     /** The row the lanes under the grid edit, by pitch; Kick until a row name is chosen. */
@@ -251,6 +260,10 @@ public:
     void applyRowMenuChoice(int pitch, int itemId);
     void showRowMenu(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     bool showContextMenuForKeyboardFocus() override;
+    bool openColourForKeyboardFocus() override;
+    /** The colour row `pitch` is drawn in now, and the glide an undo or redo runs it through. */
+    juce::Colour drawnRowColour(int pitch) const;
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     juce::String getTooltip() override;
 
     // ---- Ideas: starters, variations, randomize (DrumMachineIdeas.cpp) ----
@@ -266,6 +279,8 @@ public:
      */
     void pickTake(const std::vector<synth::MidiNote>& notes);
     bool isChangedOutlineActive(int row, int step) const;
+    /** Tests: a marked outline paints at full strength, however long ago it was marked. */
+    void holdChangedOutlineForTest() noexcept { holdChangedForTest_ = true; }
     /** Gives the Ideas button the keyboard focus (the popover closed). */
     void focusIdeasButton();
     int getIdeasFocusReturns() const noexcept { return ideasFocusReturns_; }
@@ -274,12 +289,26 @@ public:
     /** Tab from the grid: the header's controls in screen order, then the grid again (DrumMachineAccessibility.cpp). */
     EditorTabWalk& getTabWalk() noexcept { return *tabWalk_; }
     CardSegmentedSwitch& getViewSwitch() noexcept { return viewSwitch_; }
+    /** The view switch's rect with clip `id` shown, for the piano roll to put its own in the same place. */
+    juce::Rectangle<int> viewSwitchBoundsFor(synth::ClipId id);
     juce::ComboBox& getStepsCombo() noexcept { return stepsCombo_; }
     juce::ToggleButton& getShowAllButton() noexcept { return showAllButton_; }
     DrumRowLabels& getRowLabels() noexcept { return labels_; }
     bool isHitMotionActive(int row, int step) const;
     /** The scale the hit at (row, step) is drawn at right now (1 at rest). */
     float hitScaleForTest(int row, int step) const;
+    /** The height (velocity, 0..127) the hit at (row, step) is drawn at right now: where an undo or redo is gliding it
+     *  (DrumMachineMotion.cpp). Its rest value when nothing glides. */
+    float drawnVelocityForTest(int row, int step) const;
+    /** How opaque the hit's fill is drawn from the velocity glide alone (below 1 only in Reduce Motion's fade). */
+    float velocityAlphaForTest(int row, int step) const;
+    /** The accent tick's strength at (row, step), 0..1: it fades with the glide when an undo adds or takes the accent.
+     */
+    float accentTickForTest(int row, int step) const;
+    bool isVelocityGlideActive() const noexcept { return velocityTween_.isAnimating(); }
+    /** Tests: run the velocity glide as if the grid were on screen, and step its clock. */
+    void forceVelocityGlideForTest(bool force) noexcept { velocityTween_.forceAnimateForTest(force); }
+    void stepVelocityGlideForTest(double ms) { velocityTween_.stepForTest(ms); }
     /** How many hits of the previous grid are still shrinking out. */
     int getLeavingHitCount() const noexcept { return static_cast<int>(leavingHits_.size()); }
     /** Test seam: makes every running hit motion `ms` older, standing in for the frames an off-screen grid never gets.
@@ -291,9 +320,18 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     void finishMotionsForTest();
     /** Test seams: one tick of the edge scroll a drag held at the grid's or a lane's edge runs, and its state. */
-    void tickEdgeScrollForTest() { edgeScroll_.frameForTest(); }
+    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0) { edgeScroll_.frameForTest(dtSeconds); }
     bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
     double getScrollYForTest() const noexcept { return scrollY_; }
+    /** The header captions' rects, and where their words are drawn: right-justified inside the rect, one caption gap
+     * (theme.metrics.captionGap) short of its right edge. textLeft/textRight are 0 for a caption the width dropped. */
+    struct HeaderCaptionForTest {
+        juce::String text;
+        juce::Rectangle<int> rect;
+        int textLeft = 0;
+        int textRight = 0;
+    };
+    std::vector<HeaderCaptionForTest> headerCaptionsForTest() const;
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
 
     // ---- juce::Component ----
@@ -311,6 +349,8 @@ public:
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
     void visibilityChanged() override;
+    /** The header's captions and fields are measured with the theme's type size: a live switch lays them out again. */
+    void lookAndFeelChanged() override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 protected:
@@ -375,6 +415,7 @@ private:
     int stepsPerBar() const;
     void syncLanes(bool animate);
     bool pullKitRows();
+    void noteRowColours(const KitRows& fresh); // called by every pull, so only the sync of an undo or redo eases
     void addKitPadItems(juce::PopupMenu& menu, int pitch) const;
     bool applyKitPadChoice(int pitch, int itemId);
     void refreshShowAllButton();
@@ -408,8 +449,12 @@ private:
     void setMuted(int pitch, bool muted);
     void setSoloed(int pitch, bool soloed);
     void audition(int pitch, int velocity);
+    void hearEdit(int pitch, int velocity); ///< audition, when Hear notes while editing is on
     bool isPastRowEnd(int pitch, int step) const;
     void rebuildCells(bool animate = true);
+    // DrumMachineMotion.cpp
+    void glideChangedVelocities(const std::unordered_map<drumgrid::CellKey, drumgrid::CellHits>& previous);
+    juce::Point<float> drawnHit(drumgrid::CellKey key, int velocity) const;
 
     // DrumMachineMotion.cpp
     bool motionAllowed() const;
@@ -442,6 +487,7 @@ private:
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
+    const char* stepsCaption() const; ///< the words drawn before the Steps per bar dropdown
     int swingFieldWidth() const;
 
     // DrumMachineGroove.cpp
@@ -460,6 +506,8 @@ private:
     // DrumMachineLanes.cpp
     void setupLanes();
     void refreshLane();
+    void recolourRows();
+    void openRowColourPicker(int pitch, std::optional<juce::Rectangle<int>> screenAnchor);
     void commitLane(DrumLaneKind kind, const std::vector<DrumHitLane::Hit>& changed);
     void layoutBottom();
     void startLaneMotion();
@@ -495,7 +543,8 @@ private:
     void setupIdeas();
     drumideas::Grid ideaGrid() const;
     DrumIdeasContext ideasContext() const;
-    void applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps, const juce::String& announcement);
+    void applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps, const juce::String& announcement,
+                        int drumStyle = -1);
     void markChanged(const std::vector<drumideas::ChangedCell>& cells);
     void outlinePatternChange(const std::vector<synth::MidiNote>& now);
     float changedAmount(drumgrid::CellKey key) const;
@@ -528,11 +577,9 @@ private:
     void announceFocus();
 
     // DrumMachinePreview.cpp
-    void toggleClipPreview();
-    void refreshPlayClipTexts();
-    void followPreviewBeat(double& beat);
     void flashSkippedSteps(int previous, int step);
-    bool showsPlayhead() const noexcept { return playing_ || previewing_; }
+    bool showsPlayhead() const noexcept { return playing_ || isClipPreviewing(); }
+    void refreshClipLoopShortcut();
 
     synth::TimelineDoc* doc_ = nullptr;
     AppUndoManager* undoManager_ = nullptr;
@@ -547,6 +594,7 @@ private:
     double scrollY_ = 0.0;
     bool showAll_ = false;
     KitRows kitRows_;
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     bool hasKit_ = false;
 
     std::vector<LaneSlot> slots_;
@@ -579,9 +627,6 @@ private:
     bool hasPlayheadX_ = false;
     int playStep_ = -1;
     bool playing_ = false;
-    bool previewing_ = false;
-    double previewStart_ = 0.0;
-    double previewEnd_ = 0.0;
 
     std::unordered_map<drumgrid::CellKey, HitMotion> hitMotions_;
     std::vector<LeavingHit> leavingHits_;
@@ -589,9 +634,15 @@ private:
     std::set<drumgrid::CellKey> settledKeys_;     ///< cells a stroke just wrote: their preview motion carries on
     std::unordered_map<drumgrid::CellKey, double> flashes_;
     std::unordered_map<drumgrid::CellKey, double>
-        changed_;                            ///< cells a pattern change touched, by the time they were marked
+        changed_; ///< cells a pattern change touched, by the time they were marked
+    bool holdChangedForTest_ = false;
     std::vector<synth::MidiNote> seenNotes_; ///< the clip's notes at the last refresh
-    bool ownEditPending_ = false;            ///< the next refresh follows this grid's own click or stroke
+    RestoreWatch restoreWatch_;              ///< tells a refresh inside or after an undo or redo
+    bool glideRestore_ = false;              ///< true while refreshFromDoc handles an undo or redo: values glide
+    /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by cell: an undo or redo that changes a
+     *  hit's velocity eases the fill and the tick to the restored value (DrumMachineMotion.cpp). */
+    KeyedPointTween velocityTween_{*this};
+    bool ownEditPending_ = false; ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;
     bool staggerNext_ = false;
     int ideasFocusReturns_ = 0;
@@ -603,11 +654,13 @@ private:
     AnimationDriver laneAnim_;
     WheelScrollRouter wheel_;
 
+    ClipsBackButton backButton_{"Close the drum machine and go back to the clips (Esc)"};
     CardSegmentedSwitch viewSwitch_;
     juce::ComboBox stepsCombo_;
     juce::ToggleButton showAllButton_{"Show all drums"}; // a toggle pill, like the card's Show all chip
-    juce::TextButton playClipButton_{"Play clip"};
     juce::TextButton ideasButton_{"Ideas"};
+    std::unique_ptr<ClipLoopPreview> clipLoop_;
+    std::unique_ptr<HearNotes> hearNotes_;
     CardStepper swingField_{"Swing"};
     CardStepper humaniseField_{"Humanise"};
     LaneChipRow chips_;
@@ -616,6 +669,7 @@ private:
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;
+    bool shortStepsCaption_ = false; ///< the header is too narrow to say "Steps per bar"
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMachineComponent)
 };

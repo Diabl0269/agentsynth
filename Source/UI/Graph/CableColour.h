@@ -167,11 +167,13 @@ inline ModuleCategory categoryFor(ModuleType t) noexcept {
     case ModuleType::Compressor:
     case ModuleType::Limiter:
     case ModuleType::Gate:
+    case ModuleType::MultibandCompressor:
         return ModuleCategory::Dynamics;
 
     case ModuleType::MacroControl:
     case ModuleType::SampleHold:
     case ModuleType::Comparator:
+    case ModuleType::MidiCc:
     case ModuleType::VoiceMixer:
     case ModuleType::Math:
     case ModuleType::Attenuverter:

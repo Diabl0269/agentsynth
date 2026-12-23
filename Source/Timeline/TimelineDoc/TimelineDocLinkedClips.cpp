@@ -64,9 +64,11 @@ void TimelineDoc::syncLinkedClips(const Clip& source) {
             clip.stepsPerBar = source.stepsPerBar;
             clip.swing = source.swing;
             clip.humanise = source.humanise;
+            clip.drumStyle = source.drumStyle;
             clip.drumRows = source.drumRows;
             clip.mutedPitches = source.mutedPitches;
             clip.soloPitches = source.soloPitches;
+            clip.ccLanes = source.ccLanes;
             clip.notes.clear();
             clip.notes.reserve(source.notes.size());
             for (const auto& note : source.notes) {

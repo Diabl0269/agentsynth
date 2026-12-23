@@ -99,9 +99,7 @@ void ShapeListEditor::buildToolbar(int& order) {
     if (adapter_->getAxisGuides().has_value()) {
         guidesToggle_ = std::make_unique<juce::ToggleButton>("Guides");
         guidesToggle_->setTitle("Guides");
-        setButtonTooltip(*guidesToggle_,
-                         "Show the labelled reference lines (100, 1k, 10k and the dB levels). The snapping "
-                         "lines of the grid stay");
+        setButtonTooltip(*guidesToggle_, "Show the labelled reference lines (100, 1k, 10k, dB levels)");
         guidesToggle_->setWantsKeyboardFocus(true);
         guidesToggle_->setExplicitFocusOrder(order++);
         setTogglePillStyle(*guidesToggle_, true);
@@ -162,8 +160,7 @@ void ShapeListEditor::layoutToolbar(juce::Rectangle<int> row) {
     if (pitchRows_ != nullptr) {
         // Two rows: the grid's own across the whole width, its second row's free right end holding the toggles.
         pitchRows_->setBounds(row);
-        row = row.withTrimmedTop(PitchGridRows::kRowHeight + PitchGridRows::kRowGap)
-                  .withTrimmedLeft(PitchGridRows::kSecondRowWidth);
+        row = row.withTrimmedTop(PitchGridRows::kSecondRowTop).withTrimmedLeft(PitchGridRows::kSecondRowWidth);
     }
     if (spectrumToggle_ != nullptr)
         spectrumToggle_->setBounds(row.removeFromRight(kToggleWidth));

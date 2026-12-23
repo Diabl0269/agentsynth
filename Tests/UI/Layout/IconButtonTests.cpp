@@ -3,6 +3,7 @@
 // is drawn on request. Images use SoftwareImageType(): the default native image type reads back
 // zeros on a Windows runner.
 
+#include "UI/Layout/HearNotes.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
@@ -53,7 +54,7 @@ bool identical(const juce::Image& a, const juce::Image& b) {
 
 TEST(IconButtonTest, EveryStylePaintsSomething) {
     synth::theme::AppLookAndFeel lf;
-    for (auto style : {Style::Framed, Style::Bare, Style::Round, Style::Danger}) {
+    for (auto style : {Style::Framed, Style::Bare, Style::Round, Style::Danger, Style::Pill}) {
         IconButton button("b", Glyph::Close, style);
         button.setLookAndFeel(&lf);
         EXPECT_TRUE(hasAnyPixel(render(button))) << "style " << (int)style;
@@ -72,7 +73,8 @@ TEST(IconButtonTest, EveryGlyphPaintsSomething) {
          {Glyph::Play,          Glyph::Stop,      Glyph::RecordIdle,  Glyph::RecordOn,    Glyph::Loop,
           Glyph::ReturnToStart, Glyph::Metronome, Glyph::Close,       Glyph::Pin,         Glyph::PinOn,
           Glyph::Delete,        Glyph::MenuDots,  Glyph::EyeOpen,     Glyph::EyeHidden,   Glyph::ShapeSine,
-          Glyph::ShapeTriangle, Glyph::ShapeSaw,  Glyph::ShapeSquare, Glyph::ShapeRandom, Glyph::ShapeCustom}) {
+          Glyph::ShapeTriangle, Glyph::ShapeSaw,  Glyph::ShapeSquare, Glyph::ShapeRandom, Glyph::ShapeCustom,
+          Glyph::Knowledge}) {
         IconButton button("b", glyph);
         button.setLookAndFeel(&lf);
         EXPECT_TRUE(hasAnyPixel(render(button))) << "glyph " << (int)glyph;
@@ -96,6 +98,24 @@ TEST(IconButtonTest, ColourLadderRestHoverOnDisabled) {
 
     button.setEnabled(false);
     EXPECT_EQ(button.glyphColour(true, false), c.textDisabled) << "disabled beats on and hover";
+    button.setLookAndFeel(nullptr);
+}
+
+// A lit toggle among text toggles (Hear notes beside Play clip) fills solid with the text button's on colour.
+TEST(IconButtonTest, HearNotesLightsAsThePillATextToggleDoes) {
+    synth::theme::AppLookAndFeel lf;
+    synth::ui::HearNotes hearNotes("hear");
+    auto& button = dynamic_cast<IconButton&>(hearNotes.button());
+    EXPECT_EQ(button.getStyle(), Style::Pill);
+    button.setLookAndFeel(&lf);
+    const auto onFill = button.findColour(juce::TextButton::buttonOnColourId);
+
+    button.setToggleState(true, juce::dontSendNotification);
+    EXPECT_EQ(render(button).getPixelAt(3, kSize / 2), onFill) << "lit";
+    EXPECT_EQ(button.glyphColour(false, false), button.findColour(juce::TextButton::textColourOnId));
+
+    button.setToggleState(false, juce::dontSendNotification);
+    EXPECT_NE(render(button).getPixelAt(3, kSize / 2), onFill) << "unlit";
     button.setLookAndFeel(nullptr);
 }
 
@@ -165,7 +185,7 @@ TEST(IconButtonTest, TheButtonNeverSetsItsOwnAccessibilityText) {
 
 TEST(IconButtonTest, FocusRingAppearsWhenForced) {
     synth::theme::AppLookAndFeel lf;
-    for (auto style : {Style::Framed, Style::Bare, Style::Round, Style::Danger}) {
+    for (auto style : {Style::Framed, Style::Bare, Style::Round, Style::Danger, Style::Pill}) {
         IconButton button("b", Glyph::Close, style);
         button.setLookAndFeel(&lf);
         const auto without = render(button);

@@ -1,0 +1,57 @@
+# Cmd+Z after a change in Edit Layout put the cards crowding the edited one back under it, and redo moved them again.
+# Opening Edit Layout now moves them clear (check 1), as no undo step, and undo and redo of a change leave them there
+# (checks 2 and 3).
+#
+# What a user does: opens a project where a Reverb and a Chorus overlap a Delay (fixture edit-layout-crowded-delay),
+# right-clicks the Delay's title, picks Edit Layout..., moves Feedback with Alt+Right, presses Cmd+Z, then Cmd+Shift+Z,
+# and clicks Done.
+record: true
+motion: true
+# The runner's own undo and redo would undo the steps this scenario films; it drives them itself.
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: FRO2645 neighbours stay clear
+steps:
+  - copyFixture: {name: "edit-layout-crowded-delay.agsproj"}
+  - openProject: {path: "${SCRATCH}/edit-layout-crowded-delay.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the cards in the stills"}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Reverb", canvasBounds: "560 60 320 337"}
+  - expect: {id: "card:Chorus", canvasBounds: "300 340 320 337"}
+  - screenshot: {name: 1-before-open}
+  - click: {id: "card:Delay", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - glide: {name: open-makes-room, frames: 20, crop: {x: 490, y: 130, w: 720, h: 760}, do: {key: {keys: return}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: "layoutOutline:feedback", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mark: {check: 1, name: open-makes-room}
+  - expect: {id: "card:Delay", canvasBounds: "300 60 280 337"}
+  - remember: {id: "card:Reverb", field: canvasBounds, as: reverb_open}
+  - remember: {id: "card:Chorus", field: canvasBounds, as: chorus_open}
+  - expect: {id: "card:Reverb", canvasBounds: "592 60 320 337"}
+  - expect: {id: "card:Chorus", canvasBounds: "300 412 320 337"}
+  - key: {keys: alt+right, target: "layoutOutline:feedback", instant: "the move itself is filmed by edit-layout-lane-move"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Reverb", canvasBounds: {remembered: reverb_open}}
+  - expect: {id: "card:Chorus", canvasBounds: {remembered: chorus_open}}
+  - slow_motion: {factor: 2}
+  - glide: {name: undo-keeps-neighbours, frames: 24, crop: {x: 490, y: 130, w: 720, h: 760}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: undo-keeps-neighbours}
+  - expect: {id: "card:Reverb", canvasBounds: {remembered: reverb_open}}
+  - expect: {id: "card:Chorus", canvasBounds: {remembered: chorus_open}}
+  - glide: {name: redo-keeps-neighbours, frames: 24, crop: {x: 490, y: 130, w: 720, h: 760}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 1500}
+  - mark: {check: 3, name: redo-keeps-neighbours}
+  - slow_motion: {factor: 1}
+  - expect: {id: "card:Reverb", canvasBounds: {remembered: reverb_open}}
+  - expect: {id: "card:Chorus", canvasBounds: {remembered: chorus_open}}
+  - click: {id: "Done", instant: "the editor fades out; not what this scenario proves"}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Reverb", canvasBounds: "592 60 320 337"}
+  - expect: {id: "card:Chorus", canvasBounds: "300 412 320 337"}

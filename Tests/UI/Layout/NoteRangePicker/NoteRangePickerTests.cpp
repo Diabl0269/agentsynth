@@ -38,7 +38,7 @@ struct Fixture {
             gestureHi = hi;
         };
         picker.setSize(280, 34);
-        picker.setRange(48, 60); // C3 to C4 when middle C is C4
+        picker.setRange(48, 60); // C2 to C3
         picker.onChange = [this](int lo, int hi) {
             ++changes;
             lastLo = lo;
@@ -69,7 +69,7 @@ TEST(NoteRangePicker, SetRangeShowsTheNotesWithoutNotifying) {
     EXPECT_EQ(f.picker.getLow(), 48);
     EXPECT_EQ(f.picker.getHigh(), 60);
     EXPECT_EQ(f.changes, 0);
-    EXPECT_EQ(f.picker.getTitle(), "Note range, C3 to C4");
+    EXPECT_EQ(f.picker.getTitle(), "Note range, C2 to C3");
 }
 
 TEST(NoteRangePicker, TheKeysShownFollowTheRangeAndStopAtTheEndsOfTheKeyboard) {
@@ -298,12 +298,12 @@ TEST(NoteRangePicker, AClickOnANoteNameTypesAnExactNote) {
     Fixture f;
     const auto band = f.picker.bandBounds();
     const float x = (float)band.getX() + 8.0f; // inside the low name
-    const float y = 34.0f - 7.0f;
+    const float y = f.picker.labelArea(Part::LowEdge).getCentreY();
     f.picker.mouseDown(mouseAt(f.picker, x, juce::ModifierKeys::leftButtonModifier, y));
     f.picker.mouseUp(mouseAt(f.picker, x, juce::ModifierKeys::leftButtonModifier, y));
     ASSERT_TRUE(f.picker.isEditingNote());
-    EXPECT_EQ(f.picker.getNoteEditor().getText(), "C3");
-    f.picker.getNoteEditor().setText("e3", false);
+    EXPECT_EQ(f.picker.getNoteEditor().getText(), "C2");
+    f.picker.getNoteEditor().setText("e2", false);
     f.picker.getNoteEditor().onReturnKey();
     EXPECT_FALSE(f.picker.isEditingNote());
     EXPECT_EQ(f.picker.getLow(), 52);
@@ -314,7 +314,7 @@ TEST(NoteRangePicker, AClickOnANoteNameTypesAnExactNote) {
 TEST(NoteRangePicker, ATypedEdgeThatPassesTheOtherPushesItAndANameThatDoesNotParseStaysOpen) {
     Fixture f;
     f.picker.beginNoteEdit(Part::LowEdge);
-    f.picker.getNoteEditor().setText("C#5", false);
+    f.picker.getNoteEditor().setText("C#4", false);
     f.picker.getNoteEditor().onReturnKey();
     EXPECT_EQ(f.picker.getLow(), 73);
     EXPECT_EQ(f.picker.getHigh(), 73) << "the range always holds a note";
@@ -333,7 +333,7 @@ TEST(NoteRangePicker, EnterOnAnEdgeOpensTheNoteEditorButNotOnTheBand) {
     EXPECT_FALSE(f.picker.isEditingNote());
     f.press(Part::HighEdge, juce::KeyPress::returnKey);
     EXPECT_TRUE(f.picker.isEditingNote());
-    EXPECT_EQ(f.picker.getNoteEditor().getText(), "C4");
+    EXPECT_EQ(f.picker.getNoteEditor().getText(), "C3");
 }
 
 TEST(NoteRangePicker, ThreeTabStopsInOrderEachNamedWithATooltip) {
@@ -384,9 +384,8 @@ TEST(NoteRangePicker, ArrowKeysStepByScaleNotesAndNeverCrossTheOtherEdge) {
     EXPECT_EQ(f.picker.getHigh(), 50);
 }
 
-TEST(NoteRangePicker, TheGroupReadsTheRangeAndNamesFollowTheMiddleCOctave) {
+TEST(NoteRangePicker, TheGroupReadsTheRangeInTheAppsNoteNames) {
     Fixture f;
-    f.picker.setMiddleCOctave(3);
     f.picker.setRange(48, 60);
     EXPECT_EQ(f.picker.getTitle(), "Note range, C2 to C3");
 }
@@ -472,20 +471,20 @@ TEST(NoteRangeGeometry, TheOverviewBarMapsTheWholeKeyboardAndCentresTheWindowOnT
     EXPECT_FLOAT_EQ(overviewScrollFor(150.0f, 150.0f, 28), 47.0f);
 }
 
-TEST(NoteRangeGeometry, ATypedKeyParsesInTheOwnersOctaveNumbering) {
-    using namespace synth::ui::noterange;
-    EXPECT_EQ(parseNoteName("C4", 4), 60);
-    EXPECT_EQ(parseNoteName("C3", 3), 60);
-    EXPECT_EQ(parseNoteName("c#3", 4), 49);
-    EXPECT_EQ(parseNoteName(" Bb2 ", 4), 46);
-    EXPECT_EQ(parseNoteName("C-1", 4), 0);
-    EXPECT_EQ(parseNoteName("G9", 4), 127);
-    EXPECT_FALSE(parseNoteName("G#9", 4).has_value()) << "above 127";
-    EXPECT_FALSE(parseNoteName("H3", 4).has_value());
-    EXPECT_FALSE(parseNoteName("C", 4).has_value());
-    EXPECT_FALSE(parseNoteName("", 4).has_value());
-    EXPECT_FALSE(parseNoteName("C3x", 4).has_value());
-    EXPECT_EQ(parseNoteName(synth::noteNameWithOctave(77, 3).toStdString(), 3), 77) << "names round-trip";
+TEST(NoteRangeGeometry, ATypedKeyParsesInTheAppsOctaveNumbering) {
+    using synth::parseNoteName;
+    EXPECT_EQ(parseNoteName("C3"), 60) << "middle C is C3";
+    EXPECT_EQ(parseNoteName("C4", 4), 60) << "a file format may name it C4";
+    EXPECT_EQ(parseNoteName("c#3"), 61);
+    EXPECT_EQ(parseNoteName(" Bb2 "), 58);
+    EXPECT_EQ(parseNoteName("C-2"), 0);
+    EXPECT_EQ(parseNoteName("G8"), 127);
+    EXPECT_FALSE(parseNoteName("G#8").has_value()) << "above 127";
+    EXPECT_FALSE(parseNoteName("H3").has_value());
+    EXPECT_FALSE(parseNoteName("C").has_value());
+    EXPECT_FALSE(parseNoteName("").has_value());
+    EXPECT_FALSE(parseNoteName("C3x").has_value());
+    EXPECT_EQ(parseNoteName(synth::noteNameWithOctave(77).toStdString()), 77) << "names round-trip";
 }
 
 // Regression test for FRO1238: a whole drag is one finished gesture, so the owner records one undo step, not one per
@@ -761,4 +760,34 @@ TEST(NoteRangePicker, ANameSitsInsideAWideBandOutsideANarrowOneAndPinnedWhenItsE
     press(226.0f);
     EXPECT_EQ(picker.labelSpot(Part::HighEdge), Spot::Pinned);
     EXPECT_FLOAT_EQ(picker.labelArea(Part::HighEdge).getX(), 8.0f) << "chevron on the left";
+}
+
+// Regression test for FRO1554: the names were tiny at the strip's bottom edge. They are 11 px type in a 14 px box
+// centred on the strip, and at both widths the picker is used at (Randomize 230, piano roll 158) the two names
+// never overlap each other.
+TEST(NoteRangePicker, TheNamesAreLargeCentredOnTheStripAndNeverOverlapAtBothWidths) {
+    using Part = NoteRangePicker::Part;
+    for (const int width : {230, 158}) {
+        NoteRangePicker picker;
+        picker.setSize(width, NoteRangePicker::kPreferredHeight);
+        const std::pair<int, int> ranges[] = {{0, 127}, {48, 72}, {60, 62}, {60, 61}, {60, 60}, {0, 12}, {115, 127}};
+        for (const auto& [lo, hi] : ranges) {
+            picker.setRange(lo, hi);
+            picker.finishMotionForTest();
+            const auto strip = juce::Rectangle<float>(0.0f, (float)picker.bandBounds().getY(), (float)width,
+                                                      (float)picker.bandBounds().getHeight());
+            for (const Part edge : {Part::LowEdge, Part::HighEdge}) {
+                if (!picker.labelVisible(edge))
+                    continue;
+                const auto area = picker.labelArea(edge);
+                EXPECT_GE(area.getHeight(), 14.0f) << width << " " << lo << "-" << hi;
+                EXPECT_NEAR(area.getCentreY(), strip.getCentreY(), 0.5f) << "centred on the strip";
+                EXPECT_GE(area.getX(), 0.0f);
+                EXPECT_LE(area.getRight(), (float)width);
+            }
+            if (picker.labelVisible(Part::HighEdge))
+                EXPECT_GT(picker.labelArea(Part::HighEdge).getX(), picker.labelArea(Part::LowEdge).getRight())
+                    << "names apart at " << width << " px, range " << lo << "-" << hi;
+        }
+    }
 }

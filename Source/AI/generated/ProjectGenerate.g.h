@@ -13,7 +13,7 @@
 
 namespace synth::generated {
 
-inline constexpr int kProjectGeneratePromptVersion = 12;
+inline constexpr int kProjectGeneratePromptVersion = 14;
 
 inline constexpr const char* kProjectGenerateProductNamePlaceholder = "{{productName}}";
 
@@ -724,13 +724,57 @@ detuned oscillator. The notes use rests, two accents, an octave jump and a diffe
 }
 ```
 
+### Follow-up suggestions
+
+Add a "suggestions" array of 1 to 3 short follow-ups the user might want to say next, each something they could send as their
+next message. Rules:
+- Fit them to this request and the answer you just gave (a question about the filter gets filter follow-ups). If the request has
+  "Notes about the user's taste", lean on them. Do not repeat what the answer already did.
+- Each is at most 40 characters, plain words, one sentence, no quotes, no trailing full stop.
+)PGP",
+    R"PGP(- Mix kinds: a change to the sound, a change to the arrangement, a question about what you did.
+- Never use the words song, track, tune, beat, piece, instrumental, build, make, create, write, compose, generate or produce,
+  and never name a music genre. A suggestion that contains one is thrown away. Say "Brighten the lead", "Add a second voice",
+  "Why this filter?".
+- Leave "suggestions" out when nothing useful follows.
+
+### One custom module
+
+Only when the user asks for ONE module, a custom module, or their own module ("make me a wobble bass as one module"), add a
+root "module" key next to "nodes". The app folds the modules you name into one card that shows only the controls you list.
+Without such a request never send "module".
+- Build the sound from new nodes, each with an id that "Current patch state" does not use. This holds even when the project
+  already has modules: a custom module can only hold modules this answer creates.
+- "name": 1 to 40 characters.
+- "members": 2 to 32 ids from this answer's "nodes". Never the Audio Output, never an existing module, and never an
+  instrument, insert or envelope made by addInstrumentTrack.
+- "face": "rows", 1 to 16 rows of {"title"?, "items"}; each item is {"node": a member id, "param": a parameter of that
+  module from the module table, "widget"?, "label"?}. Optional "width" 1, 1.5, 2 or 2.5 (default 1). "widget" is one of
+  auto, knob, knobLarge, faderV, faderH, toggle, choice. Titles and labels are at most 40 characters. No other fields.
+- Put on the face what the user named, plus at most a few controls they would reach for.
+- Do not send "macros": the app builds the card from "module".
+
+Example: a wobble bass as one module with cutoff, wobble and speed on the front:
+{"mode": "merge",
+ "nodes": [{"id": 20, "type": "Oscillator", "params": {"waveform": "Saw", "octave": -2}},
+           {"id": 21, "type": "Filter", "params": {"cutoff": 500, "resonance": 0.5}},
+           {"id": 22, "type": "LFO", "params": {"shape": "Sine", "rateSync": "1/8", "level": 0.7}}],
+ "connections": [{"src": 20, "srcPort": 0, "dst": 21, "dstPort": 0}, {"src": 21, "srcPort": 0, "dst": 5, "dstPort": 0}],
+ "modulations": [{"source": 22, "dest": 21, "destParam": "cutoff"}],
+ "module": {"name": "Wobble Bass", "members": [20, 21, 22],
+            "face": {"rows": [{"title": "Tone", "items": [{"node": 21, "param": "cutoff", "label": "Cutoff"}]},
+                              {"title": "Wobble", "items": [{"node": 22, "param": "level", "label": "Wobble"},
+                                                            {"node": 22, "param": "rateSync", "label": "Speed", "widget": "choice"}]}]}}}
+(5 stands for the id of the project's output module; take the real one from "Current patch state", or add one that is not a
+member.)
+
 ### Response format
 
 Return the raw JSON object and nothing else: no prose before it, no explanation after it, no
 Markdown fence around it.)PGP",
 };
 
-inline constexpr int kProjectGeneratePromptPartCount = 6;
+inline constexpr int kProjectGeneratePromptPartCount = 7;
 
 // The JSON Schema of the "song" field the v4+ prompts ask for. Flat, no $ref; an open subschema is
 // the boolean `true`, never `{}` (Ollama's grammar-constrained decoder mangles `{}`).

@@ -33,14 +33,59 @@ TEST(ParamNameRepairTest, FixesAnInstrumentAndAnInsertOfANewTrack) {
     EXPECT_GE(notes.size(), 1);
 }
 
-TEST(ParamNameRepairTest, LeavesAKeyItCannotPlaceAndRealKeysAlone) {
+TEST(ParamNameRepairTest, DropsAKeyThatMatchesNothingWithANoteAndKeepsRealKeys) {
     juce::var root = plan(R"({"nodes": [{"id": 1, "type": "Filter", "params": {"cutoff": 300, "wobbleness": 3}}]})");
     juce::StringArray notes;
     repairInventedParamNames(root, notes);
     const auto* params = root.getProperty("nodes", {})[0].getProperty("params", {}).getDynamicObject();
     EXPECT_TRUE(params->hasProperty("cutoff"));
-    EXPECT_TRUE(params->hasProperty("wobbleness")) << "the validator names a key that matches nothing";
-    EXPECT_TRUE(notes.isEmpty());
+    EXPECT_FALSE(params->hasProperty("wobbleness")) << "one stray name must not cost the whole plan";
+    ASSERT_EQ(notes.size(), 1);
+    EXPECT_TRUE(notes[0].contains("wobbleness") && notes[0].contains("left out"));
+}
+
+TEST(ParamNameRepairTest, ReadsAFillerSuffixAsTheRealParameter) {
+    // From the real e4b runs: "attackDiv_placeholder" on an ADSR (the one plan that was rejected whole).
+    juce::var root =
+        plan(R"({"nodes": [{"id": 1, "type": "ADSR", "params": {"attack": 0.01, "attackDiv_placeholder": 4}}]})");
+    juce::StringArray notes;
+    repairInventedParamNames(root, notes);
+    const auto* params = root.getProperty("nodes", {})[0].getProperty("params", {}).getDynamicObject();
+    EXPECT_TRUE(params->hasProperty("attackDiv"));
+    EXPECT_FALSE(params->hasProperty("attackDiv_placeholder"));
+    EXPECT_TRUE(params->hasProperty("attack"));
+    ASSERT_EQ(notes.size(), 1);
+}
+
+// Regression test for FRO2569: a rename passed a reference into the object's storage back to it and crashed.
+TEST(ParamNameRepairTest, KeepsTheValueOfARenamedParameterWhenTheStorageGrows) {
+    for (int extra = 0; extra < 40; ++extra) {
+        juce::DynamicObject::Ptr params = new juce::DynamicObject();
+        params->setProperty("attackDiv_placeholder", "1/4");
+        juce::StringArray notes;
+        const juce::StringArray fillers{"attack", "decay", "sustain", "release", "hold", "velocity", "poly", "muted"};
+        for (int i = 0; i < juce::jmin(extra, fillers.size()); ++i)
+            params->setProperty(fillers[i], 0.5);
+        juce::DynamicObject::Ptr node = new juce::DynamicObject();
+        node->setProperty("id", 1);
+        node->setProperty("type", "ADSR");
+        node->setProperty("params", juce::var(params.get()));
+        juce::DynamicObject::Ptr root = new juce::DynamicObject();
+        root->setProperty("nodes", juce::var(juce::Array<juce::var>{juce::var(node.get())}));
+        juce::var plan(root.get());
+        repairInventedParamNames(plan, notes);
+        ASSERT_EQ(params->getProperty("attackDiv").toString(), "1/4") << extra;
+    }
+}
+
+TEST(ParamNameRepairTest, ReadsAModulationTargetWithAFillerSuffix) {
+    // A real model habit: a destParam with an invented tail.
+    juce::var root = plan(R"({"nodes": [{"id": 1, "type": "LFO"}, {"id": 2, "type": "Filter"}],
+        "modulations": [{"source": 1, "dest": 2, "destParam": "cutoff_value_1"}]})");
+    juce::StringArray notes;
+    repairInventedParamNames(root, notes);
+    EXPECT_EQ(root.getProperty("modulations", {})[0].getProperty("destParam", {}).toString(), "cutoff");
+    EXPECT_EQ(notes.size(), 1);
 }
 
 TEST(ParamNameRepairTest, NeverOverwritesAParameterThatIsAlreadySet) {

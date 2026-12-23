@@ -1,6 +1,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <functional>
@@ -168,6 +169,13 @@ void PreferencesSettingsTab::setSmartConnectionMode(GraphEditor::SmartConnection
 
 bool PreferencesSettingsTab::isShowCurvesOnCablesEnabled() const { return showCurvesOnCablesToggle.getToggleState(); }
 
+bool PreferencesSettingsTab::isShowShapedOutputsEnabled() const { return showShapedOutputsToggle.getToggleState(); }
+
+void PreferencesSettingsTab::setShowShapedOutputsEnabled(bool enabled) {
+    showShapedOutputsToggle.setToggleState(enabled, juce::dontSendNotification);
+    persistShowShapedOutputs(enabled);
+}
+
 void PreferencesSettingsTab::setShowCurvesOnCablesEnabled(bool enabled) {
     showCurvesOnCablesToggle.setToggleState(enabled, juce::dontSendNotification);
     persistShowCurvesOnCables(enabled);
@@ -187,10 +195,6 @@ bool PreferencesSettingsTab::isDoubleClickPortDisconnectEnabled() const {
 void PreferencesSettingsTab::setDoubleClickPortDisconnectEnabled(bool enabled) {
     doubleClickDisconnectToggle.setToggleState(enabled, juce::dontSendNotification);
     persistDoubleClickPortDisconnect(enabled);
-}
-
-bool PreferencesSettingsTab::isReconnectChainOnDeleteEnabled() const {
-    return reconnectChainOnDeleteToggle.getToggleState();
 }
 
 void PreferencesSettingsTab::setReconnectChainOnDeleteEnabled(bool enabled) {
@@ -373,6 +377,14 @@ void PreferencesSettingsTab::setupCanvasDisplayToggles() {
         "modulation's response curve.");
     showCurvesOnCablesToggle.onClick = [this] { persistShowCurvesOnCables(showCurvesOnCablesToggle.getToggleState()); };
 
+    contentHost.addAndMakeVisible(showShapedOutputsToggle);
+    showShapedOutputsToggle.setToggleState(appProperties.getUserSettings()->getBoolValue("showShapedOutputs", true),
+                                           juce::dontSendNotification);
+    showShapedOutputsToggle.setTooltip(
+        "When on, an output jack gets a thin ring when any of its modulation cables has a bent response curve. With it "
+        "on, a Macros knob's own curve is set and shown in its output's jack panel.");
+    showShapedOutputsToggle.onClick = [this] { persistShowShapedOutputs(showShapedOutputsToggle.getToggleState()); };
+
     contentHost.addAndMakeVisible(alignmentGuideToggle);
     alignmentGuideToggle.setToggleState(appProperties.getUserSettings()->getBoolValue("alignmentGuidesEnabled", true),
                                         juce::dontSendNotification);
@@ -385,6 +397,21 @@ void PreferencesSettingsTab::setupCanvasDisplayToggles() {
     cablesOnTopToggle.setTooltip("When on, connected cables are drawn in front of the module cards. When off (the "
                                  "default) they pass behind the cards. A cable you are dragging is always in front.");
     cablesOnTopToggle.onClick = [this] { persistCablesOnTop(cablesOnTopToggle.getToggleState()); };
+
+    // Read by the Drum Kit card each time it shows the mark, so a change needs nothing pushed.
+    contentHost.addAndMakeVisible(padTargetCableToggle);
+    padTargetCableToggle.setButtonText(synth::ui::kPadTargetCableName);
+    padTargetCableToggle.setToggleState(
+        appProperties.getUserSettings()->getBoolValue(synth::ui::kPadTargetCableKey, false),
+        juce::dontSendNotification);
+    padTargetCableToggle.setTooltip(
+        "When on, pointing at a Drum Kit pad that plays another instrument, or picking it by key, also draws a cable "
+        "from the pad to it. The cable is only a picture: nothing is patched. Off (the default): the glow alone.");
+    padTargetCableToggle.onClick = [this] {
+        appProperties.getUserSettings()->setValue(synth::ui::kPadTargetCableKey,
+                                                  padTargetCableToggle.getToggleState() ? "1" : "0");
+        appProperties.getUserSettings()->saveIfNeeded();
+    };
 }
 
 void PreferencesSettingsTab::persistShowCurvesOnCables(bool enabled) {
@@ -393,6 +420,15 @@ void PreferencesSettingsTab::persistShowCurvesOnCables(bool enabled) {
     if (graphEditor) {
         graphEditor->showCurvesOnCables = enabled;
         graphEditor->notifyModuleContentChanged(); // the chips appear or vanish on the next paint
+    }
+}
+
+void PreferencesSettingsTab::persistShowShapedOutputs(bool enabled) {
+    appProperties.getUserSettings()->setValue("showShapedOutputs", enabled ? "1" : "0");
+    appProperties.getUserSettings()->saveIfNeeded();
+    if (graphEditor) {
+        graphEditor->showShapedOutputs = enabled;
+        graphEditor->notifyModuleContentChanged(); // the next tick fades the rings in or out
     }
 }
 
@@ -752,6 +788,18 @@ void PreferencesSettingsTab::layoutGraphGroups(int& y, int contentWidth, bool& p
         pendingDivider = pendingDivider || visible;
     }
 
+    // Group 2c: rings round outputs with a bent curve
+    {
+        const bool visible = groupMatches({&showShapedOutputsToggle});
+        setGroupVisible({&showShapedOutputsToggle}, visible);
+        beginGroup(visible);
+        if (visible) {
+            showShapedOutputsToggle.setBounds({0, y, contentWidth, 24});
+            y += 24;
+        }
+        pendingDivider = pendingDivider || visible;
+    }
+
     // Group 3: alignment guides
     {
         const bool visible = groupMatches({&alignmentGuideToggle});
@@ -766,12 +814,13 @@ void PreferencesSettingsTab::layoutGraphGroups(int& y, int contentWidth, bool& p
 
     // Group 3b: cables on top of the cards
     {
-        const bool visible = groupMatches({&cablesOnTopToggle});
-        setGroupVisible({&cablesOnTopToggle}, visible);
+        const bool visible = groupMatches({&cablesOnTopToggle, &padTargetCableToggle});
+        setGroupVisible({&cablesOnTopToggle, &padTargetCableToggle}, visible);
         beginGroup(visible);
         if (visible) {
             cablesOnTopToggle.setBounds({0, y, contentWidth, 24});
-            y += 24;
+            padTargetCableToggle.setBounds({0, y + 24, contentWidth, 24});
+            y += 48;
         }
         pendingDivider = pendingDivider || visible;
     }

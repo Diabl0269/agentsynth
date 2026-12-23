@@ -10,7 +10,7 @@
 //                       getExtraState/setExtraState (the mechanism docs/macros/configure-io.md#adding-a-port will
 //                       drive)
 //   • registration   — internal-only exclusion from the AI factory checklist lives in
-//                       Tests/AI/AIStateMapperTests.cpp (AuthorableModuleTypesGolden,
+//                       Tests/AI/AIStateMapper/AIStateMapperPatchFormatTests.cpp (AuthorableModuleTypesGolden,
 //                       UntrustedPatchRejectsInternalOnlyModuleTypes); not duplicated here.
 
 #include "Modules/MacroInletModule.h"

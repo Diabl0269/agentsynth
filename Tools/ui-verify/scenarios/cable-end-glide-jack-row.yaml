@@ -12,6 +12,7 @@
 # by frame. The scenario checks both resting places and records the toggle for the pictures.
 # Needs the app to be the active application (the library search field must have keyboard focus).
 motion: true
+pop_check: {ignore: ["card:LFO", minimap, statusBarStrip]}   # the status bar's CPU readout ticks on its own; the LFO card's activity light follows its output on its own; the minimap redraws as cards are added, which this scenario is not about
 record: true
 save_project: cable-end-glide-jack
 steps:
@@ -24,18 +25,18 @@ steps:
   - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
   - type: {text: oscillator}
   - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: down, instant: "the library search caret blinks"}
+  - key: {keys: down, instant: "the library search caret blinks"}
+  - key: {keys: return, instant: "the library search caret blinks"}
   - wait: {}
   - key: {keys: cmd+f, instant: "the caret moves in the library search field"}
   - wait: {}
   - key: {keys: cmd+a, instant: "the text selection highlight appears in the library search field"}
   - type: {text: lfo}
   - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: down, instant: "the library search caret blinks"}
+  - key: {keys: down, instant: "the library search caret blinks"}
+  - key: {keys: return, instant: "the library search caret blinks"}
   - wait: {}
   - click: {id: Hide Panel}
   - wait: {}
@@ -43,12 +44,14 @@ steps:
   - wait: {settleMs: 500}
   - key: {keys: down}
   - key: {keys: down}
-  - key: {keys: down}                                          # "Hide from card"
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}                                          # "Hide from card" (after Modulate, Automate, MIDI Learn, Ask Synthy about this)
   - key: {keys: return}
   - wait: {settleMs: 500}
   - click: {id: "card:Oscillator > cardMoreRow"}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Oscillator > Level"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Oscillator > Level"}
   - wait: {}
   - expect: {id: "card:Oscillator", contains: {cabledTargets: Level}, within_ms: 3000}
   - expect: {id: "card:Oscillator", contains: {cableEndOnKnob: "true", cableEndGliding: "false"}, within_ms: 3000}

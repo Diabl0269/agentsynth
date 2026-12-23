@@ -19,18 +19,19 @@ EXPECT_META = {"id", "contains", "above", "exists", "count", "within_ms"}
 # Fields that say what the window shows or where the pointer and keys are, not what the project holds: a fresh app
 # does not show the same pop-up, selection or focus, so a check on them alone is not compared after the reopen.
 UI_ONLY_FIELDS = {"showing", "visible", "hasFocus", "bounds", "tooltip", "selected", "selectedPoints", "selectedStrips",
-                  "selectedInView", "cursor", "topBarRing", "cableFlowPhase", "cableEndGliding", "outlinedSteps", "animationMode",
+                  "selectedInView", "cursor", "topBarRing", "focusRingShown", "cableFlowPhase", "cableEndGliding", "outlinedSteps", "animationMode",
                   "enabled", "heldKey", "litKeys", "landingOutline", "modHoverChip", "modHoverChipRows", "focusedColumn",
                   "focusedRow", "focusedRowIndex", "zonesCursor", "outlinedStrip", "tipText", "tipAtPointer", "message",
                   "pickedPad", "pickedKind", "modDots", "modHoverChipAlpha", "cableEndOnKnob", "nameFits", "compactLook",
                   "pixelsPerSemitone", "frameRunning", "frameCount", "firstRowText", "firstStopText", "severity",
-                  "filterSpectrumAtFloor"}
+                  "filterSpectrumAtFloor", "dotsOutsideView", "headerNameX"}
 # Components of the window's view, not of the project: an editor, panel or pop-up a fresh app does not have open (or
 # opens in its own default look). A check on one is not compared after the reopen; the id is its first segment (`a > b`).
 UI_ONLY_IDS = {"drumMachineState", "curveEditorState", "controllerSurfaceState", "timelineClipSizingState", "eqWindowStrip",
                "portConnectionsPanel", "modDotPopover", "modulatorBandState", "pianoRollZoomState", "samplerMapDrumHint",
                "modCurveSnap", "soundBrowser", "timelineToolSplit", "timelineSnapCombo", "toastState", "timelinePlayhead",
-               "depthPicker", "High key", "Plays on state", "drumPlayClip", "statusBar"}
+               "depthPicker", "aiNameLinks", "High key", "Plays on state", "drumPlayClip", "statusBar",
+               "timelineTransportBpmLabel", "automationLaneState"}  # the transport bar and the lane editor sit in the bottom panel, closed in a fresh app, and a hidden panel is not polled
 UI_ONLY_ID_PREFIXES = ("Filter shapes:", "packDisclosure:")
 UI_ONLY_ID_PARTS = (" mod lane on ",)  # a modulation lane row exists only while its card's lanes are open
 OWN_PATHS = ("${FIXTURES}", "${SCRATCH}", "${OUT}")  # fixtures, the run's own copy, a bundle an earlier scenario saved
@@ -73,6 +74,36 @@ def project_part(args):
     return kept if fields or "count" in kept or "exists" in kept else None
 
 
+def copy_bundle(source, destination):
+    """Copies a project bundle without its autosave sidecars (`openProject` refuses a bundle that has one)."""
+    shutil.copytree(source, destination)
+    for leftover in os.listdir(destination):
+        if leftover.startswith("autosave") and leftover.endswith(".json"):
+            os.remove(os.path.join(destination, leftover))
+
+
+def copy_fixture(args, settings_dir, fixtures):
+    """A `copyFixture` step: ({"copied": destination}, None), or (None, "no project at <source>") when it is missing."""
+    destination = os.path.join(settings_dir, args.get("to") or args["name"])
+    source = os.path.expanduser(args["from"]) if args.get("from") else os.path.join(fixtures, args["name"])
+    if not os.path.isdir(source):
+        return None, "no project at " + source
+    copy_bundle(source, destination)
+    return {"copied": destination}, None
+
+
+def private_fixture(path, fixtures, scratch):
+    """The path `openProject` should open: a fixture bundle under `fixtures` is opened as this run's own copy, so the app
+    never autosaves beside the committed fixture and a sidecar left there by a run that died (a froze-app stop, a timeout)
+    cannot make `openProject` refuse the bundle for every later run (129 scenarios failed one night). Any other path stays."""
+    if not str(path).startswith(os.path.join(fixtures, "")) or not os.path.isdir(path):
+        return path
+    copy = os.path.join(scratch, "fixture-copies", os.path.relpath(path, fixtures))
+    shutil.rmtree(copy, ignore_errors=True)  # a second open starts from the fixture again, as the original did
+    copy_bundle(path, copy)
+    return copy
+
+
 def check_project_paths(steps, name):
     """Raises ValueError when an `openProject` names a project outside fixtures/ (and not a copy or a saved bundle)."""
     for index, (command, args) in enumerate(steps, 1):
@@ -99,12 +130,14 @@ def describe(args, app, list_ids):
     return dict({"id": args["id"]}, **{field: state.get(field, "<missing>") for field in wanted})
 
 
-def reopen_message(app_factory, app_path, bundle, expects, before, remembered, run_expect, list_ids, extra):
+def reopen_message(app_factory, app_path, bundle, expects, before, remembered, run_expect, list_ids, extra, seed):
     """"" when every expect holds again in a fresh app that opened `bundle`, else the message with both states.
-    `before` is describe() of each expect read in the scenario's own app; `extra` are the app factory's launch arguments (motion, visible)."""
+    `before` is describe() of each expect read in the scenario's own app; `extra` are the app factory's launch arguments (motion, visible);
+    `seed(settings_dir)` writes the scenario's own settings (a plugin scan list the project needs), as for its first app."""
     settings = tempfile.mkdtemp(prefix="agentsynth-reopen-")
     app = None
     try:
+        seed(settings)
         app = app_factory(app_path, settings_dir=settings, **extra)
         app.start()
         app.call("openProject", path=bundle)

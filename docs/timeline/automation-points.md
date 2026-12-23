@@ -13,11 +13,13 @@ a filled accent dot; unselected points keep the curve's colour.
 
 | Gesture | Result |
 |---|---|
-| Click a point | Select just it; a click on an already selected point keeps the group so it can be dragged |
+| Click a point | Select just it; a click on one of several selected points picks just that point on release (the group stays selected while the button is down, so dragging it moves the group; the move starts only past the drag threshold, so a wobbly click is no edit and no undo step) |
 | Shift, Cmd or Ctrl + click a point | Toggle it in the selection (never starts a drag) |
 | Drag a selected point | Move every selected point by the same beat delta (snapped like one point, the block stops with its first point at beat 0) and the same value delta (each value clamped on its own); one undo step |
 | Plain drag on empty space | Box select, replacing the selection; Shift/Cmd/Ctrl + drag adds to it |
 | Click empty space (no drag) | Clear the selection; double-click still adds a point |
+| Double-click a point | Remove just that point (the same path as Delete: one undo step, the next point takes the selection); never adds one |
+| Return | Open the value field on the cursor point to type its exact value |
 | Escape | Clear the selection (the key is consumed only when something was selected) |
 | Delete / Backspace | Remove the selected points, one undo step |
 | Cmd+A, Cmd+C, Cmd+X, Cmd+V | The app's Select All / Copy / Cut / Paste commands, routed to the focused lane editor through `EditSurface::AutomationLane`; Duplicate and Repeat are inactive there |
@@ -37,38 +39,98 @@ the lane and the point, and clears when a point disappears or the editor is poin
 (`setActiveLane`, or the editor leaving the pool when its track folds).
 
 Removal and return animate (`LanePointGlide`): when a doc change only removes points (a delete, a cut, a redo) they
-shrink and fade out over 110 ms `easeInCubic` while the old curve cross-fades into the re-formed one; when it only
-brings points back (an undo, a paste, an added point) they fade in over 160 ms `easeOutCubic` the same way. A move
-is both a removal and an addition, so it lands at once, as does everything under Reduce Motion or off screen. The
+shrink and fade out over 110 ms `easeInCubic`; when it only brings points back (an undo, a paste, an added point) they
+grow in over 160 ms `easeOutCubic`. On the same clock the line glides (`easeOutCubic`) from the shape it was drawn in
+to the new one, so a deleted dot's neighbours are joined by a line that slides into place and an added dot pulls the
+line toward it (`LineMorph`, `line_morph::blendAcrossSteps`: at every x the arriving and the leaving level each ease,
+so a Hold's step stays a step). The dots that stay are drawn whole throughout, and a second change while one runs (an
+undo straight after a delete) starts the line from where it is drawn and each fading dot from the size it has. Under
+Reduce Motion the points only fade and the old curve cross-fades into the new one (80 ms); Animations Off and an
+off-screen lane land at once. A move is both a removal and an addition, so it lands at once (an undo of a move glides
+its dots instead, see [undo-glide](../layout/undo-glide.md#points-dots-and-clips)). An undo or redo that re-shapes a
+segment (a bend, a Hold or Jump, alone or with a move) makes the line travel too, on the dots' clock
+(`AutomationLaneEditor::glideRestoredShapes`): each restored tension eases from the bend it is drawn with
+(`tensionTween_`, keyed like the dots), and a segment that changed kind blends from the line it had kind by kind
+(`shapeTween_`, `line_morph::blendAcrossSteps`), so a Hold undone into a ramp tilts over instead of cross-fading; a
+second Cmd+Z mid-glide continues from the drawn shape. Under Reduce Motion a restored shape melts in (the old curve
+cross-fades into the new one) and Animations Off lands it at once. The release of a dot drag only changes the
+stroke's weight: the line stays where it was last drawn. The
 editor follows the doc through `laneDocChanged()` (from `TimelineAutomationLanes::refreshPooled`) and lazily from
 paint and the input entry points by `TimelineDoc::getRevision()`.
 
 ### Bending a segment
 
-Press the line between two points and drag: the curve follows the pointer, so its half-way point sits under it and
-dragging up bulges it up on a rising and on a falling segment alike (`SegmentBendDrag.h`, shared with the curve
-editor's bend handle). The bend stops at its limit when you go toward the end value. Drag all the way toward the START
-value (a rising segment: down; a falling one: up, so both sides behave alike) and on by `holdOvershootPx` (at least
-24 px, or 35% of the segment's height on a tall one, so the curve is never one small nudge from a step) and the segment
-becomes a **Hold**, a step that keeps the start value. Across that overshoot the drawn segment flattens onto the start
-value with the pointer (`LaneBend::toHold`, drawn as the curve moved that share of the way onto the step, FRO2019), so
-it glides into the step with no dead zone and no flip; at the hold the value bubble says "Hold". A jump across the
-zone in one event eases there over 240 ms `easeInOutCubic` (at once under Reduce Motion), and a release short of the
-hold commits the steepest curve while the flattening eases back onto it. The zone never leaves the lane: it is capped
-at the room between the extreme and the lane's edge on the start side, less 2 px (`holdRoomPx`, at least
-`kMinHoldOvershootPx` 8 px), so a segment starting at the lane's top or bottom value still holds inside the lane. Back
-out past the threshold and it is a curve again; a segment that already is a Hold needs about 11 px (`kHoldExitPx`)
-toward the end value to become the steepest curve. The release writes the tension and the curve
-kind in ONE undo step, Escape cancels, and Shift counts a tenth of the pointer's travel. Keyboard: no new key, Alt+arrows
-already move the point and the curve kind's key path is the segment menu's Hold and Linear (right-click or the menu key),
-which stay.
+Press the line between two points and drag: away from the ends the curve passes under the pointer, whatever the
+segment's shape and wherever along it you pressed. The drag is **absolute**: with the segment `S` pixels from its start
+row to its end row, the pointer `along` pixels from the start row toward the end row, and the press at fraction `xp` of
+the segment's beats, the tension is the one whose curve `x^g` (`g = 2^(2t)`) passes through that row at `xp`,
+`t = log2(ln(along / S) / ln xp) / 2`. The press itself never jumps the curve (the gap between pointer and curve at the
+press is kept), retracing the pointer retraces the curve, and the end row is reachable at the lane's bottom (or top for
+a rising segment). Travel past an end row counts for `kHoldExitPx` (2 px) at most: the drag rebases there, so a hand
+trembling on the row keeps the step, and a pointer that went 40 px past the bottom and turns back leaves the step
+within 5 px and moves the line from then on, never after walking the 40 px back (from then on the curve sits that
+overshoot away from the pointer). Dragging up bulges the curve up on a rising and on a falling
+segment alike (`SegmentBendDrag.h`, `LaneBendDrag`; the curve editor's bend handle keeps its own drag).
+
+Lane tension runs **-7 to 7** (`kMaxLaneTension`, gamma 1/16384 to 16384), not -1 to 1: the curve has to be drawn as
+the step itself before the drag hands over to it. The lane draws a column every 2 px, and `x^g` sits within half a
+pixel of the Hold's square corner once `g >= W * ln(2S) / 2` (a segment `W` px wide, `S` px tall), of the Jump's once
+`g >= 2S * ln(W / 2)`; a 4000 x 1000 px segment needs `g ~ 15200`, tension ~6.95. At the old +-3 (`x^64`) a 300 px wide
+segment's corner was still ~10 px round, and the hand-over squared it in one pixel. (AI ops keep +-1: `TimelineOps.cpp`,
+the backend contract.)
+
+Both ends are steps. At or past the START row the segment is a **Hold** (flat at the start value, a vertical step at
+its right point); at or past the END row it is a **Jump** (`BreakpointCurve::Jump`: a vertical step at its left point,
+then flat at the end value), so a slow drag down to the bottom of a falling line ends in a real step, not a
+nearly-vertical curve (on a log lane such as Cutoff, tension -3 drew a drop part-way, a flat and a second drop). The
+value bubble says "Hold" on the start value or "Jump" on the end value while the step lasts.
+
+The drawn shape is a function of the pointer's row alone, planned at the press: nothing eases over time during the
+drag (the 240 ms curve-to-step blend is gone), so a pointer standing still draws a still line. The measure of "how much
+the line moved" is in **drawn pixels**: at the press the drag places every tension on one scale, from the Hold through
+the curves to the Jump, each step as long as the drawn line moves between its neighbours (the largest gap between the
+two lines along any 45-degree diagonal, so a flat rising, a steep edge sliding sideways and a corner squaring off each
+count what they move; a vertical measure reads a sliding edge as its whole height). Each end of the scale is the
+tension at which this segment's curve is drawn within half a pixel of its step (`drawnAsStepTension`), so the drag's
+limit is per segment. (The scale replaced the curve's average level, its area `1 / (g + 1)`, which barely changes while
+a corner sharpens: by area the last ten pixels of a corner were one pixel of drag.) The closed form alone leaves most of the bend
+for the last few pixels before the start row (`x^g` reaches a step only as `g` grows without bound), and with a press
+near either end of the line it bends the whole curve in a few pixels. So beside each end an **ease** takes over: the
+scale's distance from the step itself is `a*d + b*d^2` at `d` pixels from the **step edge** (1 px, `kEndRowSlackPx`,
+before the row), meeting the followed curve with its value and its speed, so the speed changes evenly and never steps.
+The ease arrives on the step at the edge, and the drag becomes the Hold or the Jump on that same pixel (or earlier, on
+the pixel where the curve already draws as the step): there is no stretch where the line looks finished but is still a
+Curve, and every pixel up to the step moves the line, with Shift every tenth of one. (The ease used to stop at
+the limit 3 px before the row, kept for the exit's margin, so the last 2 px drew one shape, 20 px of hand travel with
+Shift, and a release there committed a Curve.) Its length is the shortest (from 5 px past the edge, `kStepZonePx`
+from the row) whose speed stays within 3 times the side's even share (`kMaxSpeedShare`: the change from the press's
+shape to the step over the pixels from the press to the row), typically 5-17 px on a lane 120 px tall, longer at the top
+of a tall one. A short segment holds its pixels to 1.5 times its share (10 px tall or less, rising to 3 times at 40
+px): it has only a few rows to cross the whole scale, and an ease that speeds up threefold over them reads as a jump. A
+press within a pixel of the edge still moves the line on every pixel on its way in. On a side where even that
+would be faster (a press near the end of the line, where the closed form bends steeply), the side is blended toward the
+straight path on the scale just enough to keep the bound. Each side is scaled to run from its limit exactly to the shape
+the segment had at the press, so the press never moves the line. The step arrives at the pace the line came in at (never more than half again the
+pixels before it). To leave a step the pointer must come `kHoldExitPx` back past where it began, so a hand trembling on
+the row keeps one shape and one bubble; on leaving, the drag rebases by `kHoldExitPx`, so the line leaves from the step
+instead of jumping to where the pointer got to. The rebase holds for 2 px, so a tremor right where the step let go
+settles back into it (a 1 px tremor flips back once, a 2 px one settles within three flips), and is then paid back
+0.15 px per pixel while the pointer moves on, so a Hold dragged on to the bottom still jumps at the end row (within a pixel of it on a short segment) (a pointer under a
+pixel short of the row, `kEndRowSlackPx`, is on it when it moves toward the row: the row and the press offset are fractional, pointer rows whole); a segment that already
+was a Hold or a Jump keeps its tension while it stays one. What the drag draws is exactly what a release commits
+(preview == commit): the last drawn frame, wherever the pointer is when it lets go (even outside the lane or after
+standing still), never a shape in between. The release writes the tension and the curve kind in ONE undo step, Escape
+cancels, and Shift counts a tenth of the pointer's travel. No tooltip opens while a drag runs.
+Keyboard: no new key, Alt+arrows already move the point and the curve kind's key path is the segment menu's Hold, Jump
+and Linear (right-click or the menu key). The same editor serves the modulator rows' amount lanes
+(`ModulatorBand`), so they bend the same way.
 
 Research: Cubase (drag the segment between two points; the curve follows the pointer; steps come from Jump or hold
 drawing, not from dragging), Ableton (Alt/Option-drag a segment to curve it; it clamps at the limit), Bitwig (drag the
 segment's curve handle; it clamps; hold is the point's interpolation), Reaper (Alt-drag the tension on a bezier shape,
 clamps; Square shape from the point's shape menu), FL Studio (drag the tension handle, clamps; Hold and Stairs from the
 point's mode menu), Logic (curve drag, clamps). None turns a bend dragged past its limit into a step, so drag-to-hold is
-our own addition on top of the standard direction.
+our own addition on top of the standard direction; the end-value step takes Cubase's name, Jump.
 
 ### Keyboard moves
 

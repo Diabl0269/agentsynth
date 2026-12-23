@@ -15,8 +15,8 @@ TimelineRowLayout::TimelineRowLayout(int trackCount, int clipRowHeight, const st
         extras_[i] = std::max(0, extraBelow[i]);
     heights_.assign((size_t)trackCount_, rowHeight_);
     for (size_t i = 0; i < heights_.size() && i < rowHeightOverride.size(); ++i)
-        if (rowHeightOverride[i] > 0)
-            heights_[i] = rowHeightOverride[i];
+        if (rowHeightOverride[i] != 0) // positive: its own height; negative: hidden in a folded folder (no height)
+            heights_[i] = std::max(0, rowHeightOverride[i]);
     tops_.reserve((size_t)trackCount_ + 1);
     int top = 0;
     for (int i = 0; i < trackCount_; ++i) {

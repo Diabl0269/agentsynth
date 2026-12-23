@@ -1,8 +1,8 @@
 #include "AccountSettingsTab.h"
+#include "AI/AccountUsage.h"
 #include "AI/UpgradeUrl.h"
 #include "AccountButtonStyle.h"
 #include "Branding.h"
-#include "UI/Assistant/PlanBadge.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -142,12 +142,12 @@ void AccountSettingsTab::applySnapshot(const synth::AccountSnapshot& snapshot) {
                        juce::dontSendNotification);
     emailLabel.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
 
-    const juce::String planText = synth::PlanBadge::formatText(snapshot, true);
+    const juce::String planText = synth::planUsageText(snapshot);
     planLabel.setVisible(signedIn);
     planLabel.setText(planText.isNotEmpty() ? planText : juce::String("Your plan isn't available right now."),
                       juce::dontSendNotification);
 
-    const juce::String periodText = synth::PlanBadge::formatPeriodLine(snapshot);
+    const juce::String periodText = synth::planPeriodLine(snapshot);
     periodLabel.setVisible(signedIn && periodText.isNotEmpty());
     periodLabel.setText(periodText, juce::dontSendNotification);
 

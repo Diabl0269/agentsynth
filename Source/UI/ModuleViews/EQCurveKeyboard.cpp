@@ -14,6 +14,7 @@
 
 #include "EQBandKinds.h"
 #include "EQCurveHoldState.h"
+#include "EQCurveKeyStep.h"
 #include "ModuleViewAccessibility.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
@@ -47,7 +48,7 @@ juce::KeyPress defaultKey(const juce::String& id) {
         return {'t', none, 0};
     if (id == "eqAddBand")
         return {'+', none, 0};
-    if (id == "eqRemoveBand")
+    if (id == "eqRemoveBand") // Backspace = Delete (removes, the next band is selected); Return is the on/off toggle
         return {juce::KeyPress::backspaceKey, none, 0};
     if (id == "eqDuplicateBand")
         return {'d', juce::ModifierKeys::commandModifier, 0};
@@ -65,13 +66,17 @@ bool plusKeyArrives(const juce::KeyPress& binding, const juce::KeyPress& key) {
     return shiftOnly && (key.getKeyCode() == '+' || key.getKeyCode() == '=');
 }
 
-// A semitone, in octaves, and the Shift (fine) fraction every keyboard step shrinks to (EQCurveKeyGlide.cpp holds the
-// same steps for a held key).
-constexpr float kSemitoneOctaves = 1.0f / 12.0f;
-constexpr float kFineFactor = 0.25f;
-constexpr float kGainStepDb = 1.0f;
+// The Alt+arrow tap steps live in EQCurveKeyStep.h (EQCurveKeyGlide.cpp holds the same ones for a held key); the Q
+// step and the fine fraction every keyboard step shrinks to stay here.
+using eq_key_step::kFineFactor;
+using eq_key_step::kTapGainDb;
+using eq_key_step::kTapOctaves;
 constexpr float kQStepOctaves = 0.25f;
 } // namespace
+
+juce::KeyPress EQCurveComponent::bindingFor(const ShortcutManager* manager, const char* actionId) {
+    return manager == nullptr ? defaultKey(actionId) : manager->getBinding(actionId);
+}
 
 juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const char* actionId) {
     return shortcutHintFor(manager, actionId, defaultKey(actionId));
@@ -80,7 +85,7 @@ juce::String EQCurveComponent::keyHint(const ShortcutManager* manager, const cha
 // A manager that has never heard of an id answers with an invalid binding, which means "no key"; the default is only
 // for a curve with no manager at all.
 bool EQCurveComponent::matchesAction(const juce::KeyPress& key, const char* actionId) const {
-    const auto binding = shortcuts_ == nullptr ? defaultKey(actionId) : shortcuts_->getBinding(actionId);
+    const auto binding = bindingFor(shortcuts_, actionId);
     return binding.isValid() && (ShortcutManager::keyPressMatches(binding, key) || plusKeyArrives(binding, key));
 }
 
@@ -97,39 +102,32 @@ bool EQCurveComponent::matchesStepAction(const juce::KeyPress& key, const char* 
     return fine;
 }
 
+// Over a dot, its two mouse gestures; elsewhere the name, the keys to pick and move a band and the fine move chord.
+// The rest of the keys and gestures are in the EQ window's hint line and key list and the module help
+// (docs/modules/fx-modules.md, "Parametric EQ curve keys"), not in a hover tip that covers the plot.
 juce::String EQCurveComponent::getTooltip() {
+    if (hoveredBand >= 0)
+        return "Band " + juce::String(hoveredBand + 1) + ": drag to move, scroll for width";
     juce::StringArray parts;
-    const auto add = [&](const juce::String& keys, const char* what) {
-        if (keys.isNotEmpty())
-            parts.add(keys + " " + what);
-    };
-    const auto pair = [this](const char* a, const char* b) {
+    const auto add = [&](const char* a, const char* b, const char* what) {
         const auto first = keyHint(shortcuts_, a), second = keyHint(shortcuts_, b);
-        return first.isNotEmpty() && second.isNotEmpty() ? first + " / " + second : juce::String();
+        if (first.isNotEmpty() && second.isNotEmpty())
+            parts.add(first + " / " + second + " " + what);
     };
-    add(pair("eqSelectPrev", "eqSelectNext"), "pick a band (with Shift, extend)");
-    add(pair("eqWidthUp", "eqWidthDown"), "its width");
-    add(pair("eqMoveLeft", "eqMoveRight"), "its frequency");
-    add(pair("eqMoveUp", "eqMoveDown"), "its gain");
-    add(keyHint(shortcuts_, "eqSolo"), "solos it");
-    add(keyHint(shortcuts_, "eqTypeMenu"), "opens its type");
-    add(keyHint(shortcuts_, "eqAddBand"), "adds a band");
-    add(keyHint(shortcuts_, "eqDuplicateBand"), "duplicates it");
-    add(keyHint(shortcuts_, "eqRemoveBand"), "removes it");
-    parts.add("Return switches it on or off");
-    return "EQ curve: " + parts.joinIntoString(", ") +
-           ". Mouse: double-click to add or remove a point, drag to move, drag a box to select several, scroll for Q, "
-           "right-click a point for its type, Option-click to solo it";
+    add("eqSelectPrev", "eqSelectNext", "pick");
+    add("eqMoveLeft", "eqMoveRight", "move");
+    parts.add(synth::ui::fineChordLabel() + " finely"); // fixed, not an action: shown whatever is rebound
+    return "EQ curve: " + parts.joinIntoString(", ");
 }
 
-// The order the chips show, so the keys walk what the eye sees (the slot number is only an identity).
+// The order the chips show, so the keys walk what the eye sees: creation order, which is the band number (the slot
+// number is the identity and the chip's label), so the numbers always read 1 2 3 and a band moved past another changes
+// nothing in the strip.
 std::vector<int> EQCurveComponent::shownBandsInOrder() const {
     std::vector<int> shown;
     for (int b = 0; b < ParametricEQModule::kMaxBands; ++b)
-        if (lastBands[(size_t)b].enabled || b == selectedBand)
+        if (lastBands[(size_t)b].shown || b == selectedBand)
             shown.push_back(b);
-    std::stable_sort(shown.begin(), shown.end(),
-                     [this](int a, int b) { return lastBands[(size_t)a].freqHz < lastBands[(size_t)b].freqHz; });
     return shown;
 }
 
@@ -151,15 +149,30 @@ bool EQCurveComponent::toggleSelectedBand() {
     if (selectedBand < 0)
         return false;
     const int band = selectedBand;
-    if (eqModule.isBandEnabled(band)) {
-        removeBand(band);
-    } else {
+    if (!eqModule.isBandShown(band)) { // a free slot the selection still names: switching it on brings it back
         beginGesture();
         eqModule.setBandEnabled(band, true);
         endGesture();
+        refreshFromModule();
+    } else {
+        toggleBandOn(band);
     }
     setSelectedBand(band);
+    return true;
+}
+
+// Off keeps the band (its chip dims, its settings stay); the soloed band going off ends the solo (syncSolo).
+bool EQCurveComponent::toggleBandOn(int band) {
+    if (!eqModule.isBandShown(band))
+        return false;
+    beginGesture();
+    if (eqModule.isBandEnabled(band))
+        eqModule.setBandSwitchedOff(band);
+    else
+        eqModule.setBandEnabled(band, true);
+    endGesture();
     refreshFromModule();
+    syncSolo();
     return true;
 }
 
@@ -208,8 +221,8 @@ bool EQCurveComponent::handleActionKey(const juce::KeyPress& key) {
         float octaves;
         float db;
     };
-    for (const auto& move : {Move{"eqMoveLeft", -kSemitoneOctaves, 0.0f}, Move{"eqMoveRight", kSemitoneOctaves, 0.0f},
-                             Move{"eqMoveUp", 0.0f, kGainStepDb}, Move{"eqMoveDown", 0.0f, -kGainStepDb}})
+    for (const auto& move : {Move{"eqMoveLeft", -kTapOctaves, 0.0f}, Move{"eqMoveRight", kTapOctaves, 0.0f},
+                             Move{"eqMoveUp", 0.0f, kTapGainDb}, Move{"eqMoveDown", 0.0f, -kTapGainDb}})
         if (matchesAction(key, move.id))
             return pressMove(key.getKeyCode(), move.octaves, move.db, false);
     // Up widens (a lower Q), Down narrows, like Page Up/Down's opposite.
@@ -247,7 +260,7 @@ bool EQCurveComponent::handleActionKey(const juce::KeyPress& key) {
         return true;
     }
     if (matchesAction(key, "eqRemoveBand")) {
-        removeSelectedBands(false); // Backspace keeps the selection on the band, so Return can bring it back
+        removeSelectedBands(true); // Backspace is Delete: the next band takes the selection; Return switches off and on
         return true;
     }
     return false;

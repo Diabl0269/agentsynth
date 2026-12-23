@@ -78,14 +78,32 @@ a fix for corrupted structured output and makes it worse on a reasoning model.
 
 ## The `params`-openness tradeoff
 
-The patch schema's `params` must stay open (`additionalProperties: true`) because numeric parameter
-values cannot be fully enumerated. That requirement is unconditional, and `true` — not `{}` —
-already satisfies it safely.
+The patch schema's `params` values stay open: numeric values cannot be fully enumerated, and `true` (not `{}`)
+already satisfies that safely. The **keys** are a different matter. With `additionalProperties: true` a key is
+any string, and a string may hold escaped quotes, so a small local model wrote keys the grammar allowed and the
+validator then refused (`"resonance\": 0.4"`, `scale_Choice`, `rate`).
 
-Where a real conflict would exist — a field that legitimately needs to be open-shaped for one
-backend but cannot be — the resolution is a per-provider variant: open for hosted providers, a
-narrower client-only form for Ollama. That is exactly what the timeline-ops `"track"` field above
-is.
+The resolution is the per-provider variant: the hosted schema keeps `params` open, and `OllamaProvider` sends
+`AIStateMapper::withClosedParamKeys(schema)`. In that copy `nodes[].items` is an `anyOf` with one branch per
+authorable module: `type` is that module alone, and `params` lists only the parameters the model is shown for it
+(`modelVisibleParam`; a choice keeps its own option list, any other id is `{"type": "number"}`) with
+`additionalProperties: false`. Values stay open-ended numbers.
+
+What was measured on the way (FRO200, [log](ollama-provider.md#corruption-investigation-log-structured-output-leak)):
+
+- Closing `properties` binds on both Ollama runners (ggml and MLX); `propertyNames` with `enum` or `pattern` does not
+  bind on ggml (`gpt-oss:20b` wrote keys with a hyphen and an escaped quote through a `pattern`), so it is not used.
+- **One key set shared by every module does not work:** the 353 ids of all modules together fail to compile in the ggml
+  runner (`HTTP 400 ... failed to parse grammar`; 200 ids compile), and on MLX it made a small model worse by letting it
+  write another module's id. Per-module branches (40 branches, about 40 KB) compile and bind on both.
+- `anyOf` is poorly handled by llama.cpp in general, so this one is a measured exception: the branches are
+  structurally identical and discriminated by the `type` enum.
+
+Only `nodes[].params` is closed. The `params` inside a timeline op (`inserts[]`, `instrumentParams`, `envelope`) stay
+open, since they are keyed by a sibling `type` or `instrument` that would need the same per-module treatment.
+
+Pinned by `AIStateMapperTest.LocalSchemaGivesEachModuleItsOwnClosedParamsBranch` (a branch per module whose keys equal
+the catalog's ids, so the grammar never forbids a legal write) and `HostedSchemaKeepsParamsKeysOpen`.
 
 ## Measuring a schema change
 
@@ -95,9 +113,6 @@ extended schema — so a change here is verified against both local structured-o
 client actually sends, not only the plain patch one. See its README, and
 [measuring](patch-safety.md#measuring) for the rules on quoting a rate.
 
-**Known defect: structured-output corruption under the full schema.** A local model can replace a
-JSON key with garbage containing leaked reasoning text. It is reproducible with the real patch
-schema under longer generation, and not with a trivial hand-written schema, which confirms `format`
-genuinely constrains decoding on the same setup — so the cause is specific to the larger schema
-with many optional properties and real conversation context, and is not "the grammar is not binding
-at all".
+**Structured-output corruption.** A local model replaced a JSON key with garbage. The cause was the open `params` key
+grammar above (any string is a legal key, escaped quotes included), not leaked reasoning text and not a grammar that
+failed to bind. The per-module closed keys are the fix.

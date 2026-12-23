@@ -350,3 +350,48 @@ TEST(TimelineClipLaneWaveformZoom, RealSamplesAgreeWithThePeaksJustBelowTheSwitc
     EXPECT_LT(samplesVersusPeaksDifference(0.0, 95.0), 0.2);
     EXPECT_LT(samplesVersusPeaksDifference(1.0, 95.0), 0.2);
 }
+
+// The deepest timeline zoom at the fallback 44.1 kHz and 120 BPM: 8 px per sample.
+constexpr double kDeepestPixelsPerBeat = 176400.0;
+
+TEST(TimelineClipLaneDeepZoom, TheDeepestZoomDrawsTheSampleLineWithADotPerSample) {
+    WaveformScene s;
+    const auto base = baselineAt(s, kDeepestPixelsPerBeat);
+    s.installPeaks();
+    s.installSamples();
+    s.f.state.firstVisibleBeat = 0.5;
+    const auto img = s.paint();
+    EXPECT_EQ(s.f.lane.getLastWaveformSourceForTest(), Source::SampleLine);
+    EXPECT_LE(s.largestRead, 1 << 20) << "only the samples on screen are read";
+    const auto rect = s.f.lane.getClipRect(s.clip);
+    // 7.35 px per sample: a dot on every sample makes the sample columns carry more ink than the ones between them.
+    const double samplesPerPixel = kFileRate / 2.0 / kDeepestPixelsPerBeat; // 2 beats a second at 120 BPM
+    const double firstSample = s.f.state.firstVisibleBeat * kFileRate / 2.0;
+    const auto inkNear = [&](double offset) {
+        double sum = 0.0;
+        for (int i = 2; i < 120; ++i) {
+            const int x = (int)std::floor(((double)i + offset) / samplesPerPixel);
+            for (int y = rect.getY() + 1; y < rect.getBottom() - 1; ++y)
+                sum += std::abs(base.getPixelAt(x, y).getBrightness() - img.getPixelAt(x, y).getBrightness());
+        }
+        return sum;
+    };
+    ASSERT_DOUBLE_EQ(firstSample, std::floor(firstSample)) << "the view starts on a sample";
+    EXPECT_GT(inkNear(0.0), inkNear(0.5) * 1.3);
+}
+
+TEST(TimelineClipLaneDeepZoom, AClipStartingFarOffScreenEndsOnItsExactPixel) {
+    ClipLaneFixture f;
+    const auto track = f.doc.addTrack(TrackKind::Midi, "Lead");
+    const auto clip = f.doc.addClip(track, 0.0, 2000.0, ""); // about 350 million pixels wide at this zoom
+    ASSERT_TRUE(clip.isValid());
+    f.lane.setSize(1000, 200);
+    f.state.pixelsPerBeat = kDeepestPixelsPerBeat;
+    f.state.firstVisibleBeat = 2000.0 - 500.0 / kDeepestPixelsPerBeat;
+    f.lane.refreshFromDoc();
+    const auto img = WaveformScene::paintLaneSoftware(f.lane);
+    const int y = f.lane.getClipRect(clip).getCentreY();
+    EXPECT_GT(img.getPixelAt(100, y).getAlpha(), 0) << "the clip body reaches across the view";
+    EXPECT_GT(img.getPixelAt(495, y).getAlpha(), 0) << "up to its end";
+    EXPECT_EQ(img.getPixelAt(505, y).getAlpha(), 0) << "and no further";
+}

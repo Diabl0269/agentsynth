@@ -1,4 +1,5 @@
 #include "SongCardBase.h"
+#include "StudioGlow.h"
 #include "UI/Layout/ReducedMotion.h"
 
 namespace synth {
@@ -9,12 +10,15 @@ SongCardBase::SongCardBase(bool fadeIn)
 SongCardBase::~SongCardBase() { fadeAnim.stop(vblank); }
 
 void SongCardBase::paint(juce::Graphics& g) {
-    const auto& c = colours();
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto& c = theme.colors;
     const auto b = getLocalBounds().toFloat().reduced(0.5f);
     g.setColour(c.surface);
     g.fillRoundedRectangle(b, 8.0f);
+    synth::ui::studioglow::paintEdgeGlow(g, b, 8.0f, theme);
     g.setColour(c.border);
     g.drawRoundedRectangle(b, 8.0f, 1.0f);
+    synth::ui::studioglow::paintCardEdge(g, b, 8.0f, theme);
 }
 
 // The fade starts once the card is on screen; not on screen (a test, a hidden panel) or with motion off, it is simply

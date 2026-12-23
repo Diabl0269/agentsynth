@@ -10,8 +10,10 @@
 // another clip, Delete, undo) therefore ends keyboard mode without this file being told, and every
 // existing selection-based verb (copy, split, mute, loop the selection) acts on it unchanged.
 
+#include "ClipFadeGainHandles.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -20,6 +22,7 @@
 #include "UI/Timeline/ClipKeyboardNav.h"
 #include "UI/Timeline/ScrollIntoView.h"
 #include "UI/Timeline/SectionCapMessages.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
@@ -82,8 +85,26 @@ void TimelineClipLaneArea::setKeyboardClip(synth::ClipId id) {
         return;
     }
     keyboardClip_ = id;
+    lostKeyboardClip_ = {};
     selection_.setSelection({id});
     publishKeyboardClip();
+}
+
+// After a restore: selects the clips it returned; an undo that returns the clip a delete took from keyboard mode puts
+// the keyboard cursor back on it, so Left/Right and Return act on it at once.
+void TimelineClipLaneArea::selectReturnedClips(const std::vector<synth::ClipId>& returned) {
+    if (returned.empty())
+        return;
+    const auto stood = std::find(returned.begin(), returned.end(), lostKeyboardClip_);
+    if (stood != returned.end()) {
+        setKeyboardClip(*stood);
+        selection_.setSelection(returned);
+        return;
+    }
+    selection_.setSelection(returned);
+    if (const auto* clip = doc_ != nullptr ? doc_->getClip(returned.front()) : nullptr)
+        scrollClipIntoView(*clip);
+    repaint();
 }
 
 // A description is announced only when it differs from the last one handed out, so an unrelated
@@ -92,6 +113,7 @@ void TimelineClipLaneArea::refreshKeyboardClip() {
     if (!keyboardClip_.isValid())
         return;
     if (!getKeyboardClip().isValid()) {
+        lostKeyboardClip_ = keyboardClip_;
         keyboardClip_ = {};
         announcedKeyboardText_ = {};
         return;
@@ -148,6 +170,19 @@ synth::ClipId TimelineClipLaneArea::keyboardVerbTarget() const {
     return doc_->getClip(id) != nullptr ? id : synth::ClipId{};
 }
 
+bool TimelineClipLaneArea::returnToTrackHeader(synth::ClipId id) {
+    const auto* track = id.isValid() ? doc_->getTrackForClip(id) : nullptr;
+    if (track == nullptr)
+        return false;
+    const auto trackId = track->id;
+    keyboardClip_ = {};
+    announcedKeyboardText_ = {};
+    repaint();
+    if (onReturnToTrackHeaderRequested)
+        onReturnToTrackHeaderRequested(trackId);
+    return true;
+}
+
 // Escape is a fixed platform key (like Delete) and so is not in the shortcut table; Shift+Tab is the region cycle's
 // key; every other verb resolves through a Timeline-category action. Nothing here runs mid-drag or while the inline
 // rename editor owns the keyboard.
@@ -158,19 +193,8 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
     // Shift+Tab (the region cycle's backward key) walks back from the clip to its track's row, as Escape does; Tab goes
     // on to the next region.
     const juce::KeyPress shiftTab(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0);
-    if (key == juce::KeyPress::escapeKey || matchesClipAction(key, "focusPrevRegion", shiftTab)) {
-        const auto id = getKeyboardClip();
-        const auto* track = id.isValid() ? doc_->getTrackForClip(id) : nullptr;
-        if (track == nullptr)
-            return false;
-        const auto trackId = track->id;
-        keyboardClip_ = {};
-        announcedKeyboardText_ = {};
-        repaint();
-        if (onReturnToTrackHeaderRequested)
-            onReturnToTrackHeaderRequested(trackId);
-        return true;
-    }
+    if (key == juce::KeyPress::escapeKey || matchesClipAction(key, "focusPrevRegion", shiftTab))
+        return returnToTrackHeader(getKeyboardClip());
 
     // Acts on the whole selection, so it is resolved before the single keyboard-verb target.
     const juce::KeyPress linkedKey('d', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
@@ -188,9 +212,12 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
     const auto withAlt = [](int code) { return juce::KeyPress(code, juce::ModifierKeys::altModifier, 0); };
 
     synth::ClipId target;
-    if (matchesClipAction(key, "timelineClipPrevious", plain(juce::KeyPress::leftKey)))
+    if (matchesClipAction(key, "timelineClipPrevious", plain(juce::KeyPress::leftKey))) {
+        // Right on the track row came in here, so Left off the first clip goes back to it.
         target = clipnav::adjacentOnTrack(*track, id, -1);
-    else if (matchesClipAction(key, "timelineClipNext", plain(juce::KeyPress::rightKey)))
+        if (!target.isValid())
+            return returnToTrackHeader(id);
+    } else if (matchesClipAction(key, "timelineClipNext", plain(juce::KeyPress::rightKey)))
         target = clipnav::adjacentOnTrack(*track, id, 1);
     else if (matchesClipAction(key, "timelineClipAbove", plain(juce::KeyPress::upKey)))
         target = clipnav::nearestOnAdjacentTrack(*doc_, id, -1);
@@ -198,6 +225,8 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         target = clipnav::nearestOnAdjacentTrack(*doc_, id, 1);
     else if (matchesClipAction(key, "timelineClipOpen", plain(juce::KeyPress::returnKey))) {
         // The same hook a double-click on the clip fires.
+        if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+            return true;
         if (onClipDoubleClicked)
             onClipDoubleClicked(id);
         return true;
@@ -208,9 +237,9 @@ bool TimelineClipLaneArea::handleKeyboardClipKey(const juce::KeyPress& key) {
         moveKeyboardClipByStep(id, 1);
         return true;
     } else
-        return false;
+        return handles_->handleKey(key);
 
-    // A step with nowhere to go (the first or last clip, no clipped track above) is consumed but
+    // A step with nowhere to go (the last clip, no clipped track above) is consumed but
     // changes nothing, like the track header's clamped Up/Down. A clip picked with the mouse still
     // becomes the keyboard clip, so the ring and description follow the first key press.
     setKeyboardClip(target.isValid() ? target : id);
@@ -228,7 +257,7 @@ double TimelineClipLaneArea::keyboardGridStepBeats() const {
 // with. The clip keeps its id, so it stays the keyboard clip; it is clamped at beat 0.
 void TimelineClipLaneArea::moveKeyboardClipByStep(synth::ClipId id, int direction) {
     const auto* clip = doc_->getClip(id);
-    if (clip == nullptr)
+    if (clip == nullptr || TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
         return;
     const double newStart = std::max(0.0, clip->startBeat + (double)direction * keyboardGridStepBeats());
     if (std::abs(newStart - clip->startBeat) < 1e-9)
@@ -261,7 +290,7 @@ void TimelineClipLaneArea::paintKeyboardClipRing(juce::Graphics& g) {
     const auto rect = getClipRect(id);
     if (rect.isEmpty())
         return;
-    synth::ui::paintFocusRing(g, rect.toFloat().expanded(1.5f), *this, 4.0f);
+    synth::ui::paintFocusRing(g, paintableRect(rect, g.getClipBounds()).toFloat().expanded(1.5f), *this, 4.0f);
 }
 
 void TimelineClipLaneArea::focusGained(juce::Component::FocusChangeType) {

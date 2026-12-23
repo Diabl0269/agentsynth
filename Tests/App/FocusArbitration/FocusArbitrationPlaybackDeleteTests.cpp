@@ -173,16 +173,15 @@ TEST_F(FocusArbitrationTest, BareArrowKeyFallsThroughTheGlobalHandlerUntouched) 
     EXPECT_EQ(graph.getNumNodes(), nodesBefore) << "nothing was invoked";
     EXPECT_EQ(editor.getSelectionCount(), selectionBefore) << "and nothing was cleared either";
 
-    // Same for the other five piano-roll arrows and for the bare tool digits, so a future rename
-    // cannot leave one of them dispatching.
+    // Same for the other five piano-roll arrows (panel-scoped: every area keeps its own arrows), so a future
+    // rename cannot leave one of them dispatching. The tool digits and P are global keys now (ShortcutScope.cpp) and
+    // are covered by GlobalKeySweepTests.
     for (const auto& kp : {juce::KeyPress(juce::KeyPress::rightKey, juce::ModifierKeys::noModifiers, 0),
                            juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::noModifiers, 0),
                            juce::KeyPress(juce::KeyPress::downKey, juce::ModifierKeys::noModifiers, 0),
                            juce::KeyPress(juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0),
                            juce::KeyPress(juce::KeyPress::leftKey, juce::ModifierKeys::altModifier, 0),
-                           juce::KeyPress('3', juce::ModifierKeys::noModifiers, 0),
-                           juce::KeyPress('q', juce::ModifierKeys::noModifiers, 0),
-                           juce::KeyPress('p', juce::ModifierKeys::noModifiers, 0)})
+                           juce::KeyPress('q', juce::ModifierKeys::noModifiers, 0)})
         EXPECT_FALSE(mc.keyPressed(kp)) << ShortcutManager::keyPressToDisplayString(kp).toStdString();
 }
 

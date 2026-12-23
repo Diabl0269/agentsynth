@@ -53,13 +53,92 @@ double storedItemCreationSeconds() {
 }
 } // namespace
 
+namespace {
+// What a Keychain lookup of this service says without reading the secret (attributes only, so it never
+// prompts): errSecSuccess when an item is still stored, errSecItemNotFound when none is.
+OSStatus lookupStatus(const juce::String& service) {
+    CFStringRef serviceRef = service.toCFString();
+    CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                             &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+    CFDictionarySetValue(query, kSecAttrService, serviceRef);
+    CFDictionarySetValue(query, kSecReturnAttributes, kCFBooleanTrue);
+    CFTypeRef result = nullptr;
+    const OSStatus status = SecItemCopyMatching(query, &result);
+    if (result != nullptr)
+        CFRelease(result);
+    CFRelease(query);
+    CFRelease(serviceRef);
+    return status;
+}
+
+OSStatus rawDeleteStatus(const juce::String& service) {
+    CFStringRef serviceRef = service.toCFString();
+    CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                             &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+    CFDictionarySetValue(query, kSecAttrService, serviceRef);
+    const OSStatus status = SecItemDelete(query);
+    CFRelease(query);
+    CFRelease(serviceRef);
+    return status;
+}
+
+// Every service name in the login keychain that this process's tests created (".refreshtoken.test.<this
+// process's id>." prefix). Attributes only, so it never prompts.
+juce::StringArray survivingServicesOfThisProcess() {
+    juce::StringArray found;
+    CFMutableDictionaryRef query = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks,
+                                                             &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword);
+    CFDictionarySetValue(query, kSecReturnAttributes, kCFBooleanTrue);
+    CFDictionarySetValue(query, kSecMatchLimit, kSecMatchLimitAll);
+    CFTypeRef result = nullptr;
+    if (SecItemCopyMatching(query, &result) == errSecSuccess && result != nullptr) {
+        const juce::String prefix =
+            juce::String(synth::branding::kBundleIdentifier) + ".refreshtoken.test." + processSuffix() + ".";
+        auto* items = static_cast<CFArrayRef>(result);
+        for (CFIndex i = 0; i < CFArrayGetCount(items); ++i) {
+            auto* item = static_cast<CFDictionaryRef>(CFArrayGetValueAtIndex(items, i));
+            auto* service = static_cast<CFStringRef>(CFDictionaryGetValue(item, kSecAttrService));
+            if (service != nullptr && juce::String::fromCFString(service).startsWith(prefix))
+                found.add(juce::String::fromCFString(service));
+        }
+        CFRelease(result);
+    }
+    CFRelease(query);
+    return found;
+}
+
+// Fails the run when any "refreshtoken.test.*" item this process made is still in the login keychain
+// after the last test. A later build cannot delete an item an earlier build made (the OS refuses, status -25244), so a
+// leak is permanent: it has to be caught in the run that makes it.
+class RefreshTokenTestItemsGuard : public ::testing::Environment {
+public:
+    void TearDown() override {
+        for (const auto& service : survivingServicesOfThisProcess()) {
+            ADD_FAILURE() << "Keychain item left behind by the tests: " << service << " (raw SecItemDelete status "
+                          << rawDeleteStatus(service) << ")";
+        }
+    }
+};
+
+[[maybe_unused]] const auto* const refreshTokenGuard =
+    ::testing::AddGlobalTestEnvironment(new RefreshTokenTestItemsGuard);
+} // namespace
+
 class KeychainTokenStoreTest : public ::testing::Test {
 protected:
     void TearDown() override {
         // Always clears, even after a failed assertion, so a broken test run never leaves a
-        // stray Keychain item behind on the dev machine.
+        // stray Keychain item behind on the dev machine, and says so when the delete did not take.
         synth::KeychainTokenStore store{testService()};
         store.clear();
+        if (lookupStatus(testService()) == errSecSuccess) {
+            const OSStatus deleteStatus = rawDeleteStatus(testService());
+            ADD_FAILURE() << "clear() left the Keychain item " << testService() << " behind; a direct delete says "
+                          << deleteStatus;
+        }
     }
 };
 

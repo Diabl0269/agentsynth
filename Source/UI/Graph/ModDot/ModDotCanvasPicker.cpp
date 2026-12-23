@@ -2,6 +2,7 @@
 // scrolling on to the canvas underneath so the user can reach a module that is out of view.
 
 #include "ModDotCanvasPicker.h"
+#include "UI/Graph/CardOrder.h"
 
 #include "ModDotPalette.h"
 #include "UI/Graph/CardOutline.h"
@@ -65,12 +66,11 @@ void ModDotCanvasPicker::parentSizeChanged() {
 }
 
 juce::AudioProcessorGraph::NodeID ModDotCanvasPicker::eligibleNodeAt(juce::Point<int> screenPoint) const {
-    juce::AudioProcessorGraph::NodeID found;
-    for (auto* card : editor_.getModuleComponents())
-        if (card != nullptr && card->isVisible() && card->getScreenBounds().contains(screenPoint) && isEligible_ &&
+    for (auto* card : synth::ui::cardsTopDown(editor_.getModuleComponents()))
+        if (card->isVisible() && card->getScreenBounds().contains(screenPoint) && isEligible_ &&
             isEligible_(card->getNodeId()))
-            found = card->getNodeId();
-    return found;
+            return card->getNodeId();
+    return {};
 }
 
 void ModDotCanvasPicker::setHovered(juce::AudioProcessorGraph::NodeID node) {
@@ -87,8 +87,8 @@ std::optional<ModDotCanvasPicker::JackHit> ModDotCanvasPicker::eligibleJackAt(ju
     std::optional<JackHit> found;
     if (!isEligibleJack_)
         return found;
-    for (auto* card : editor_.getModuleComponents()) {
-        if (card == nullptr || !card->isVisible() || !card->getScreenBounds().contains(screenPoint))
+    for (auto* card : synth::ui::cardsTopDown(editor_.getModuleComponents())) {
+        if (!card->isVisible() || !card->getScreenBounds().contains(screenPoint))
             continue;
         const auto local = card->getLocalPoint(nullptr, screenPoint);
         std::optional<JackHit> hit;
@@ -96,8 +96,10 @@ std::optional<ModDotCanvasPicker::JackHit> ModDotCanvasPicker::eligibleJackAt(ju
             hit = JackHit{card->getNodeId(), port->area, port->index, port->isInput, port->isMidi, false};
         else if (const auto knob = card->getModTargetPortForPoint(local))
             hit = JackHit{card->getNodeId(), knob->area, knob->index, true, false, true};
-        if (hit.has_value() && isEligibleJack_(*hit))
+        if (hit.has_value() && isEligibleJack_(*hit)) {
             found = hit;
+            break;
+        }
     }
     return found;
 }

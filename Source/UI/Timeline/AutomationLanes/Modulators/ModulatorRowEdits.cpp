@@ -6,6 +6,7 @@
 
 #include "UI/Layout/DragCursor.h"
 
+#include "UI/Layout/PointerState.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/LaneMenuHook.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
@@ -224,7 +225,7 @@ void ModulatorRow::mouseMove(const juce::MouseEvent& e) {
 void ModulatorRow::mouseExit(const juce::MouseEvent&) { nameButton_.setHovered(false); }
 
 juce::String ModulatorRow::getTooltip() {
-    if (nameButton_.getBounds().contains(getMouseXYRelative()))
+    if (nameButton_.getBounds().contains(synth::ui::pointerIn(*this)))
         return nameButton_.getTooltip();
     return juce::SettableTooltipClient::getTooltip();
 }

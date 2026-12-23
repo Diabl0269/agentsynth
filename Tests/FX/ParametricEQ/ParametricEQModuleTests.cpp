@@ -249,7 +249,10 @@ TEST(ParametricEQModuleTest, BypassPassesDryAudio) {
     }
 }
 
-TEST(ParametricEQModuleTest, BypassClearsCVChannels) {
+// The CV jacks are inputs only (the EQ has two outputs): the graph never reads them back, and a patched one can be
+// its source's own buffer, so the EQ leaves them as it got them.
+TEST(ParametricEQModuleTest, BypassLeavesInputOnlyCVChannelsAlone) {
+    ASSERT_EQ(ParametricEQModule().getTotalNumOutputChannels(), 2);
     ParametricEQModule eq;
     eq.prepareToPlay(kSampleRate, kBlockSize);
 
@@ -265,7 +268,7 @@ TEST(ParametricEQModuleTest, BypassClearsCVChannels) {
 
     for (int ch = 2; ch < 6; ++ch)
         for (int i = 0; i < kBlockSize; ++i)
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " sample " << i;
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " sample " << i;
 }
 
 TEST(ParametricEQModuleTest, MuteSilencesOutput) {
@@ -286,7 +289,7 @@ TEST(ParametricEQModuleTest, MuteSilencesOutput) {
             EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "Ch" << ch << " sample " << i;
 }
 
-TEST(ParametricEQModuleTest, ProcessingClearsCVChannels) {
+TEST(ParametricEQModuleTest, ProcessingLeavesInputOnlyCVChannelsAlone) {
     ParametricEQModule eq;
     eq.prepareToPlay(kSampleRate, kBlockSize);
 
@@ -302,7 +305,7 @@ TEST(ParametricEQModuleTest, ProcessingClearsCVChannels) {
 
     for (int ch = 2; ch < 6; ++ch)
         for (int i = 0; i < kBlockSize; ++i)
-            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.0f) << "CV ch" << ch << " must not leak downstream";
+            EXPECT_FLOAT_EQ(buffer.getSample(ch, i), 0.5f) << "CV ch" << ch << " is an input, never read back";
 }
 
 // ============================================================================
@@ -763,4 +766,62 @@ TEST(ParametricEQModuleTest, EveryBandFreqKnobMovesEqualOctavesPerEqualTravel) {
         freq->setValueNotifyingHost(freq->convertTo0to1(1234.0f));
         EXPECT_NEAR(freq->get(), 1234.0f, 0.01f) << "a saved hertz value keeps its hertz";
     }
+}
+
+// A band can be switched off and kept: it keeps its chip and its place, and a new band never takes its slot.
+TEST(ParametricEQSwitchedOff, ASwitchedOffBandIsKeptAndShownButNotOn) {
+    ParametricEQModule eq;
+    eq.setBandEnabled(0, true);
+    eq.setBandEnabled(1, true);
+    eq.setBandEnabled(2, true);
+    eq.setBandSwitchedOff(2);
+    EXPECT_FALSE(eq.isBandEnabled(2));
+    EXPECT_TRUE(eq.isBandShown(2));
+    EXPECT_TRUE(eq.getBandSnapshots()[2].shown);
+    EXPECT_EQ(eq.findFreeBand(), 3) << "a kept band's slot is not free";
+    EXPECT_NE(eq.findBandForNewPoint(eq.getBandSnapshots()[2].freqHz), 2);
+}
+
+TEST(ParametricEQSwitchedOff, TheKeptMarkIsSavedAsKeptOffBandNumbersAndRestoredAndCleared) {
+    ParametricEQModule eq;
+    EXPECT_TRUE(eq.getExtraState().isVoid()) << "nothing kept: no extra state";
+    eq.setBandEnabled(2, true);
+    eq.setBandSwitchedOff(2);
+    const auto state = eq.getExtraState();
+    ASSERT_TRUE(state.isObject());
+    const auto* list = state.getProperty("keptOff", {}).getArray();
+    ASSERT_NE(list, nullptr);
+    ASSERT_EQ(list->size(), 1);
+    EXPECT_EQ((int)(*list)[0], 3) << "band numbers are 1-based";
+
+    ParametricEQModule other;
+    other.setExtraState(state);
+    EXPECT_TRUE(other.isBandShown(2));
+    EXPECT_FALSE(other.isBandEnabled(2));
+    EXPECT_EQ(juce::JSON::toString(other.getExtraState()), juce::JSON::toString(state)) << "the state round-trips";
+
+    other.setExtraState(juce::var());
+    EXPECT_FALSE(other.isBandShown(2)) << "a void state clears every kept mark";
+    EXPECT_TRUE(other.getExtraState().isVoid());
+}
+
+TEST(ParametricEQSwitchedOff, DeletingASwitchedOffBandFreesItsSlot) {
+    ParametricEQModule eq;
+    eq.setBandEnabled(2, true);
+    eq.setBandSwitchedOff(2);
+    eq.setBandEnabled(2, false);
+    EXPECT_FALSE(eq.isBandShown(2));
+    EXPECT_TRUE(eq.getExtraState().isVoid());
+    eq.setBandEnabled(0, true);
+    eq.setBandEnabled(1, true);
+    EXPECT_EQ(eq.findFreeBand(), 2) << "slot 3 is a free slot again";
+}
+
+TEST(ParametricEQSwitchedOff, SwitchingABandBackOnClearsItsKeptMark) {
+    ParametricEQModule eq;
+    eq.setBandEnabled(2, true);
+    eq.setBandSwitchedOff(2);
+    eq.setBandEnabled(2, true);
+    EXPECT_TRUE(eq.isBandEnabled(2));
+    EXPECT_TRUE(eq.getExtraState().isVoid());
 }

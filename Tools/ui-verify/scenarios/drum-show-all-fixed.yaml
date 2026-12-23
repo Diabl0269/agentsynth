@@ -1,8 +1,7 @@
 # The Drum Kit's Show all chip moved when it was pressed and the pad-count stepper touched the Level value box.
 #
 # What a user does: adds a Drum Kit, hides a few pads (clicking their Shown switch), then presses Show all. The chip
-# sits on the Pads row beside the "Pads" title and stays at the same place when lit; the Pads row keeps a gap under the
-# Level box. DrumKitPadsRowTests and CardBodyOverlap check the geometry; this checks the real window.
+# sits on the Pads row beside the "Pads" title and stays at the same place when lit; the Pads row stays put. DrumKitPadsRowTests and CardBodyOverlap check the geometry; this checks the real window.
 motion: true
 record: true
 save_project: fro1678 drum kit hidden pads
@@ -38,15 +37,15 @@ steps:
   - wait: {}
   - click: {id: "card:Drum Kit > Show on card: Tom"}
   - wait: {}
-  - expect: {id: "card:Drum Kit > drumPads", visiblePads: 5, chipVisible: true, chipLit: false, chipX: 68, levelToStepperGap: 6, within_ms: 2000}
+  - expect: {id: "card:Drum Kit > drumPads", visiblePads: 5, chipVisible: true, chipLit: false, chipX: 68, controlsToCaptionGap: 8, within_ms: 2000}
   - getState: {id: "card:Drum Kit > drumPads"}
   - screenshot: {id: "card:Drum Kit", name: three-hidden}
   # Check 1: with three pads hidden the Show all chip sits on the Pads row, next to the title; the caption says
-  # "3 hidden" under the grid, and the Pads row is clear of the Level value box.
+  # "3 hidden" under the grid, and the pad controls with the Level knob start a fixed 8 px under that caption.
   - mark: {check: 1, name: show-all-by-pads-title}
   - glide: {name: press-show-all, frames: 10, crop: {x: 380, y: 80, w: 320, h: 640}, do: {click: {id: "card:Drum Kit > Show all hidden pads"}}}
   - wait: {}
-  - expect: {id: "card:Drum Kit > drumPads", visiblePads: 8, chipVisible: true, chipLit: true, chipX: 68, levelToStepperGap: 6, within_ms: 2000}
+  - expect: {id: "card:Drum Kit > drumPads", visiblePads: 8, chipVisible: true, chipLit: true, chipX: 68, controlsToCaptionGap: 8, within_ms: 2000}
   - getState: {id: "card:Drum Kit > drumPads"}
   # Check 2: the pads came back and the lit chip is at the same x as before.
   - mark: {check: 2, name: show-all-stays-put}

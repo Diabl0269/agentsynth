@@ -1,0 +1,40 @@
+# The finished song card explains itself on hover: a section block shows its name, length and what plays; a dot shows
+# its track's name in the colour the timeline gives that track. The project already has two tracks, so the song's
+# tracks do not take the colours of their place in the plan.
+record: true
+motion: true
+test_account: true
+save_project: song-card-summary-tips
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the tips, rings and chips"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - hover: {id: window, x: 1100, y: 620}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Kit","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Pad","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"FX","instrument":"Oscillator"}]}'
+  - wait: {settleMs: 1500}
+  - expect: {id: songSummarySection0, showing: true, within_ms: 3000}
+  # The song's tracks sit under the two the project had: scroll the track list so the timeline shows their colours.
+  - wheel: {id: window, x: 120, y: 810, dy: -3}
+  - wait: {settleMs: 800}
+  - hover: {id: songSummarySection2}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Drop"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
+  - mark: {check: 2, name: section-block-tip}
+  - hover: {id: window, x: 1100, y: 620}
+  - wait: {settleMs: 1200}
+  - hover: {id: songSummaryDot3}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Lead"}}
+  - mark: {check: 3, name: track-dot-tip-and-colour}

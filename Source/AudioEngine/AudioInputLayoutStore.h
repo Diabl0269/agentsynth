@@ -76,6 +76,9 @@ public:
     /** Saves nothing and notifies nobody when the values are what is already stored. */
     void setDeviceSettings(const juce::String& deviceType, const juce::String& deviceName,
                            const DeviceSettings& settings);
+    /** The input device the user last chose by hand, empty when none: the one Bluetooth microphone the app may open. */
+    juce::String pickedInput() const { return pickedInput_; }
+    void setPickedInput(const juce::String& deviceName);
     /** Removes only this interface; false when it was not there. */
     bool forget(const juce::String& deviceType, const juce::String& deviceName);
 
@@ -97,6 +100,7 @@ private:
     void changed();
 
     std::map<Key, Entry> entries_;
+    juce::String pickedInput_;
     juce::ListenerList<Listener> listeners_;
 };
 

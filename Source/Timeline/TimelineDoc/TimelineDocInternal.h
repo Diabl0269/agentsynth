@@ -5,6 +5,7 @@
 // Everything here is an implementation detail of the split, never included from outside this
 // directory — the class itself is declared in TimelineDoc.h.
 
+#include "../AutomationKernel.h"
 #include "TimelineDoc.h"
 
 #include <algorithm>
@@ -38,6 +39,10 @@ inline bool noteLess(const MidiNote& a, const MidiNote& b) {
         return a.pitch < b.pitch;
     return a.id.value < b.id.value;
 }
+
+// -- controller curves (TimelineDocControllers.cpp) ----------------------------
+void writeClipControllerFields(juce::DynamicObject& out, const Clip& clip);
+bool readClipControllerFields(const juce::DynamicObject& in, Clip& clip);
 
 // -- note partitioning --------------------------------------------------------
 // THE rule for cutting a clip's notes at a clip-relative beat, shared by splitClip and every
@@ -134,7 +139,7 @@ inline bool isValidRange(const AutomationLane::RangeSnapshot& range) noexcept {
 }
 
 inline bool isValidCurve(int curve) noexcept {
-    return curve >= static_cast<int>(BreakpointCurve::Hold) && curve <= static_cast<int>(BreakpointCurve::Bezier);
+    return curve >= static_cast<int>(BreakpointCurve::Hold) && curve <= kLastBreakpointCurve;
 }
 
 inline bool isValidRecordMode(int mode) noexcept {
@@ -148,7 +153,7 @@ inline AutomationLane::Breakpoint makeBreakpoint(const AutomationLane::RangeSnap
     // Values are stored denormalised, so the lane's captured range is the only thing that can
     // bound them.
     point.value = juce::jlimit(static_cast<double>(range.minValue), static_cast<double>(range.maxValue), value);
-    point.tension = juce::jlimit(-1.0f, 1.0f, tension);
+    point.tension = juce::jlimit(-kMaxLaneTension, kMaxLaneTension, tension);
     point.curve = curve;
     return point;
 }
@@ -177,6 +182,12 @@ juce::var writeBreakpointVar(const AutomationLane::Breakpoint& point);
 bool readBreakpointVar(const juce::var& pointVar, const AutomationLane::RangeSnapshot& range,
                        AutomationLane::Breakpoint& out);
 
+// -- track freeze (TimelineDocFreeze.cpp) ---------------------------------------
+// Writes "freeze" only for a frozen track. The reader is tolerant: a malformed freeze loads as not frozen and never
+// fails the load, so it always returns true.
+void writeTrackFreeze(juce::DynamicObject& trackObj, const Track& track);
+bool readTrackFreeze(const juce::DynamicObject& trackObj, Track& track);
+
 // -- clip stretch origin (TimelineDocStretchOriginSerialization.cpp) -------------
 // A stretch origin the format accepts: a non-empty bundle-relative ref (the same rule as Clip::assetRef), a finite
 // offset >= 0 and a finite ratio > 0.
@@ -197,6 +208,12 @@ std::optional<synth::MusicalScale> normaliseClipScale(const std::optional<synth:
 
 // A note range in its one normal form (0..127, low <= high).
 std::optional<std::pair<int, int>> normaliseNoteRange(const std::optional<std::pair<int, int>>& range);
+
+// A track's take sets (TimelineDocTakes.cpp): the saved form, its reader (false on anything malformed) and the one
+// rule setTakeSets and the reader share.
+bool validTakeSets(const std::vector<TakeSet>& sets);
+juce::var writeTakeSets(const std::vector<TakeSet>& sets);
+bool readTakeSets(const juce::var& v, std::vector<TakeSet>& out);
 
 } // namespace detail
 } // namespace synth

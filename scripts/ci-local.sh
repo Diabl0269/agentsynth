@@ -35,6 +35,8 @@
 #   5c. scripts/check-fixed-waits.sh against the real tree -- the Lint job's "Check fixed-time
 #      waits" step: tests that pump the message loop for a fixed time and then assert, plus a
 #      strict ratchet baseline, run directly (not just its unit test).
+#   5c2. scripts/check-block-loops.sh against the real tree -- the Lint job's "Check block loops" step: DSP
+#      tests that step a signal in whole blocks without clamping the last one, plus a shrink-only baseline.
 #   5d. scripts/check-header-reach.sh against the real tree -- the Lint job's "Check header reach"
 #      step: how many .cpp files reach each header, capped per header + strict ratchet baseline,
 #      run directly (not just its unit test).
@@ -72,8 +74,10 @@
 # the real tree always run), and a whole gate that already passed on this exact tree returns at once.
 # Every step prints its time and the run ends with a table.
 #
-# --fast is the iteration mode, not a replacement for CI: clang-format on changed files only, no
-# guards and no script tests, the Tests target only, and only the test suites the change can reach
+# --fast is the iteration mode, not a replacement for CI: clang-format on changed files only, the
+# quick guards (parallel, a few seconds; the slow ones -- docs, doc paths, tests in CMake, incomplete unique_ptr,
+# unity clashes -- are left to the full gate), no trial merge and only the tree-scanning script tests, the Tests target only, and
+# only the test suites the change can reach
 # (scripts/lib/changed-tests.py).
 #
 # NOT reproduced here (deliberately -- see docs/development/local-ci.md): the Ubuntu coverage gate
@@ -83,8 +87,9 @@
 # Usage:
 #   bash scripts/ci-local.sh [--fast] [--priority] [--open] [--skip-tests] [-h|--help]
 #
-#   --fast        Check only what the change reaches, against origin/main; skips the guards and
-#                 the script tests (the full gate and CI run them); CI still runs the rest.
+#   --fast        Check only what the change reaches, against origin/main; runs the quick guards but skips
+#                 the slow guards (SLOW_GUARDS below), the trial merge and the fixture-based script tests
+#                 (the tree-scanning ones run; the full gate and CI run the rest).
 #   --priority    Let the compile step also take the one reserved build slot beyond the normal
 #                 slots, so an urgent run does not queue behind routine builds (same as
 #                 CI_LOCAL_PRIORITY=1). At most one priority build holds it at a time.
@@ -186,8 +191,10 @@ full mapping to what CI actually runs.
 
   --fast        Check only what the change reaches, against origin/main:
                 formatting of changed files, the Tests target, and the test
-                suites that include a changed file. Skips the guards and the
-                script tests; the full gate and CI run them.
+                suites that include a changed file. Runs the quick guards; skips the slow guards
+                (docs, doc paths, tests in CMake, incomplete unique_ptr, unity
+                clashes), the trial merge and the fixture-based script tests (the
+                tree-scanning ones run; the full gate and CI run the rest).
   --open        After every check passes, `open` the built app bundle
                 (macOS only). Default off, since this also runs headless
                 in the pre-push hook.
@@ -250,6 +257,11 @@ STAMP_DIR="$STAMP_DIR/agentsynth-gate-stamps"
 mkdir -p "$STAMP_DIR"
 find "$STAMP_DIR" -type f -mtime +14 -delete 2>/dev/null || true
 
+# The pinned clang-format is a pip user install that agent shells often lack on PATH; find it before anything runs it.
+# shellcheck source=scripts/lib/find-clang-format.sh
+source "$REPO_ROOT/scripts/lib/find-clang-format.sh"
+ensure_pinned_clang_format "$(cat "$REPO_ROOT/.clang-format-version" 2>/dev/null || true)"
+
 # gate_key -- a hash of everything this gate's answer depends on: tracked content, uncommitted changes,
 # untracked files, the flags, and (for --fast) the base it diffs against.
 gate_key() {
@@ -275,7 +287,7 @@ fi
 run_parallel() {
     local max="$1" dir item i=0 rc=0 running=0
     shift
-    dir="$(mktemp -d)"
+    dir="$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX")"
     local pids=() labels=()
     for item in "$@"; do
         bash -c "${item#*::}" >"$dir/$i.log" 2>&1 &
@@ -353,25 +365,28 @@ fi
 echo "ci-local: formatting OK."
 
 # --- 2-6. Guards against the real tree, together: they only read the tree -----------------------
-step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header comments, comment provenance, fixed waits, header reach, docs"
-fast_skip "the guards" || run_parallel "$CORES" \
-    "utf8-literal-check::bash scripts/utf8-literal-check.sh" \
-    "check-file-sizes::bash scripts/check-file-sizes.sh" \
-    "check-unity-clashes::bash scripts/check-unity-clashes.sh" \
-    "ci-cache-budget::bash scripts/ci-cache-budget.sh" \
-    "check-function-sizes::bash scripts/check-function-sizes.sh" \
-    "check-header-comments::bash scripts/check-header-comments.sh" \
-    "check-comment-provenance::bash scripts/check-comment-provenance.sh" \
-    "check-fixed-waits::bash scripts/check-fixed-waits.sh" \
-    "check-header-reach::bash scripts/check-header-reach.sh" \
-    "check-docs::bash scripts/check-docs.sh" || fail "a guard failed (see above)."
+step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header comments, comment provenance, fixed waits, header reach, incomplete unique_ptr, docs"
+# Under --fast only the quick guards run (a few seconds together); SLOW_GUARDS (about 3 minutes of CPU) are left to the
+# full gate and CI. One list: a guard named in SLOW_GUARDS is the only difference between the two modes.
+SLOW_GUARDS=" check-docs check-doc-paths check-tests-in-cmake check-incomplete-unique-ptr check-unity-clashes "
+guard_specs=()
+for g in utf8-literal-check check-file-sizes check-unity-clashes ci-cache-budget check-function-sizes \
+    check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-header-reach \
+    check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake check-timer-gates; do
+    if [ "$FAST" = true ] && [[ "$SLOW_GUARDS" == *" $g "* ]]; then continue; fi
+    guard_specs+=("$g::bash scripts/$g.sh")
+done
+if [ "$FAST" = true ]; then
+    echo "ci-local: --fast runs the quick guards and skips${SLOW_GUARDS% }; the full gate and CI run them."
+fi
+run_parallel "$CORES" ${guard_specs[@]+"${guard_specs[@]}"} || fail "a guard failed (see above)."
 
 # --- 2b. The ratchets on the branch merged into origin/main, which is what CI tests ---------------
 step "Ratchet guards on a trial merge with origin/main"
 # shellcheck source=scripts/lib/trial-merge.sh
 source "$REPO_ROOT/scripts/lib/trial-merge.sh"
 if ! fast_skip "the trial merge"; then
-    trial_dir="$(mktemp -d)"
+    trial_dir="$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX")"
     trial_rc=0
     TRIAL_MERGE_FETCH=1 trial_merge_tree "$REPO_ROOT" "$trial_dir/tree" origin/main || trial_rc=$?
     case "$trial_rc" in
@@ -393,6 +408,10 @@ if ! fast_skip "the trial merge"; then
     rm -rf "$trial_dir" "$trial_dir.objects"
 fi
 
+# FetchContent patches only a fresh JUCE clone, so a long-lived build dir (the nightly scenario run's) keeps an older
+# revision of a patch that later changed (FRO3042: the nightly died at juce-patch.test.sh). Bring it up to date first.
+bash scripts/refresh-juce-patches.sh "$BUILD_DIR/_deps/juce-src" || fail "could not bring $BUILD_DIR/_deps/juce-src up to date with cmake/patches (see above); delete $BUILD_DIR/_deps/juce-src to fetch it again."
+
 # --- 7. Every scripts/tests/*.test.sh ----------------------------------------------------------
 step "scripts/tests/*.test.sh"
 shopt -s nullglob
@@ -405,10 +424,14 @@ fi
 # against fixtures: it gives the same answer until its own file, a file it names, or what those name
 # changes (scripts/lib/test-deps.py; an empty key means the mapping is in doubt, so the test runs). A pass
 # leaves a stamp keyed by that hash. CI's Lint job always runs them all.
-tree_scanning="check-nonascii-literals check-ui-caps no-pipe-into-grep-q no-bare-array-expansion"
+tree_scanning="check-nonascii-literals check-ui-caps check-wording no-pipe-into-grep-q no-bare-array-expansion mktemp-safe"
 to_run=()
-if ! fast_skip "the script self-tests"; then
-    dep_keys="$(python3 scripts/lib/test-deps.py --root "$REPO_ROOT" ${test_scripts[@]+"${test_scripts[@]}"} 2>/dev/null || true)"
+# Under --fast only the tree-scanning tests run (a few seconds in parallel): they catch what CI's Lint job
+# catches on a changed script. The fixture-based tests are left to the full gate and CI.
+if :; then
+    [ "$FAST" = true ] && echo "ci-local: --fast runs the tree-scanning script tests and skips the fixture-based ones; the full gate and CI run them."
+    dep_keys=""
+    [ "$FAST" = true ] || dep_keys="$(python3 scripts/lib/test-deps.py --root "$REPO_ROOT" ${test_scripts[@]+"${test_scripts[@]}"} 2>/dev/null || true)"
     for t in ${test_scripts[@]+"${test_scripts[@]}"}; do
         name="$(basename "$t" .test.sh)"
         key="$(awk -F'\t' -v n="$name" '$1 == n { print $2 }' <<<"$dep_keys")"
@@ -416,7 +439,9 @@ if ! fast_skip "the script self-tests"; then
         case " $tree_scanning " in
             *" $name "*) to_run+=("$name::bash $t") ;;
             *)
-                if [ -n "$key" ] && [ -f "$stamp" ]; then
+                if [ "$FAST" = true ]; then
+                    :
+                elif [ -n "$key" ] && [ -f "$stamp" ]; then
                     echo "ci-local: $name unchanged since it last passed, skipped."
                 else
                     to_run+=("$name::bash $t${key:+ && touch \"$stamp\"}")
@@ -435,7 +460,7 @@ step "Configure ($BUILD_DIR)"
 # ENABLE_AI_HARNESS is ON here even though the macOS/Windows CI jobs no longer set it (only the
 # Linux job does, for compile coverage). This is the pre-push gate, so catching a harness that
 # stopped compiling BEFORE the push is worth the extra targets; ccache makes repeat runs cheap.
-cmake_args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DENABLE_AI_HARNESS=ON -DAGENTSYNTH_AUTOMATION=ON)
+cmake_args=(-B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DENABLE_AI_HARNESS=ON -DAGENTSYNTH_AUTOMATION=ON)
 # Only pick a generator on the FIRST configure. Once build-ci-local/CMakeCache.txt exists, CMake
 # is locked to whatever generator created it -- re-passing -G Ninja against an existing Makefiles
 # (or vice versa) cache is a hard "does not match the generator used previously" error with no
@@ -481,6 +506,14 @@ fi
 # A plain build re-runs CMake by itself when a CMake input changed, so an explicit configure only
 # matters the first time and when the flags here change.
 cmake_key="$(content_key CMakeLists.txt cmake Tests/CMakeLists.txt 'Tests/*.cmake' scripts/ci-local.sh)"
+# shellcheck source=scripts/lib/deps-reuse.sh
+source "$REPO_ROOT/scripts/lib/deps-reuse.sh"
+deps_reuse_stale_args "$BUILD_DIR/CMakeCache.txt"
+if [ "${#DEPS_STALE_ARGS[@]}" -gt 0 ]; then
+    echo "ci-local: forgetting cached dependency sources that no longer exist: ${DEPS_STALE_ARGS[*]}"
+    cmake_args+=(${DEPS_STALE_ARGS[@]+"${DEPS_STALE_ARGS[@]}"})
+    rm -f "$BUILD_DIR"/.gate-configured-*
+fi
 if [ "$FIRST_CONFIGURE" = true ] || [ ! -f "$BUILD_DIR/.gate-configured-$cmake_key" ]; then
     rm -f "$BUILD_DIR"/.gate-configured-*
     cmake -S . ${cmake_args[@]+"${cmake_args[@]}"}
@@ -518,10 +551,28 @@ else
         dep="$(basename "$dep_src" -src | tr '[:lower:]' '[:upper:]')"
         ci_flags_args+=("-DFETCHCONTENT_SOURCE_DIR_$dep=$REPO_ROOT/$dep_src")
     done
+    # Sources borrowed from the main checkout are not under this build's _deps, only in its cache.
+    while IFS= read -r cached; do
+        ci_flags_args+=("-D${cached%%:*}=${cached#*=}")
+    done < <(grep '^FETCHCONTENT_SOURCE_DIR_.*=.' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null || true)
     # Pch.cmake refuses a precompiled header next to a ccache base_dir, which CI never sets but a
     # developer's ~/.ccache may; clear it for this one configure only.
     CCACHE_BASEDIR="" cmake -S . ${ci_flags_args[@]+"${ci_flags_args[@]}"} || fail "configure with CI's flags failed (see above): CI's configure step would fail the same way."
     touch "$ci_flags_stamp"
+fi
+
+# --- 8c. Compile only the changed .cpp files, with the build's own flags, before the long build ----
+# A missing include or a wrong constructor would otherwise show up after the whole build. Only once the build
+# folder has built before: a first build has not made its generated headers yet, so a compile here would fail
+# for the wrong reason.
+step "Early compile of changed translation units"
+if [ ! -x "$BUILD_DIR/Tests/Tests" ]; then
+    echo "ci-local: no earlier build in $BUILD_DIR (generated headers may be missing); skipping the early compile."
+else
+    early_base="$(git merge-base origin/main HEAD 2>/dev/null || echo HEAD)"
+    early_list="$( { git diff --name-only "$early_base" -- Source Tests Tools; git ls-files -o --exclude-standard -- Source Tests Tools; } | grep -E '\.cpp$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"  # deleted files: nothing to compile
+    # shellcheck disable=SC2086 -- the list is newline-separated paths without spaces
+    python3 scripts/lib/compile-changed.py --build "$BUILD_DIR" $early_list || fail "a changed file does not compile (see above); the full build would fail the same way."
 fi
 
 step "Build (all CMake targets: Core, AppUI, AgentSynth, AgentSynthPlugin, Tests)"
@@ -546,9 +597,9 @@ trap ci_local_on_exit EXIT
 # CI_LOCAL_BUILD_CMD is a seam for scripts/tests/ci-local-build-slots.test.sh; unset, it is cmake.
 build_edges="$(build_edges_left "$BUILD_DIR" $([ "$FAST" = true ] && echo Tests))"
 if [ -n "${CI_LOCAL_BUILD_CMD:-}" ]; then
-    build_slot_run "$REPO_ROOT" "$JOBS" "$build_edges" bash -c "$CI_LOCAL_BUILD_CMD"
+    BUILD_SLOT_BUILD_DIR="$BUILD_DIR" build_slot_run "$REPO_ROOT" "$JOBS" "$build_edges" bash -c "$CI_LOCAL_BUILD_CMD"
 else
-    build_slot_run "$REPO_ROOT" "$JOBS" "$build_edges" cmake --build "$BUILD_DIR" ${build_args[@]+"${build_args[@]}"}
+    BUILD_SLOT_BUILD_DIR="$BUILD_DIR" build_slot_run "$REPO_ROOT" "$JOBS" "$build_edges" cmake --build "$BUILD_DIR" ${build_args[@]+"${build_args[@]}"}
 fi
 
 # --- 9. Dev-sign the app bundle (macOS only, before tests so a signing failure surfaces early) --
@@ -558,7 +609,18 @@ step "Dev-sign app bundle (stable TCC identity)"
 # would trip `set -e` and abort the whole script here instead of just leaving APP_PATH empty.
 APP_PATH="$( (find "$BUILD_DIR" -name "Agent Synth.app" -type d 2>/dev/null || true) | head -n 1)"
 if [ "$FAST" = true ]; then
-    echo "ci-local: --fast builds no app bundle, skipping dev-sign."
+    # --fast builds no app bundle, but its configure may have copied CMake's generated Info.plist over an existing
+    # bundle's, dropping BuildCommit and breaking the signature (the app is then killed at launch): put the key back
+    # and re-sign. A bundle that still has its key is left alone.
+    if [ "$(uname)" = "Darwin" ] && [ -n "$APP_PATH" ] &&
+        ! /usr/libexec/PlistBuddy -c "Print :BuildCommit" "$APP_PATH/Contents/Info.plist" >/dev/null 2>&1; then
+        echo "ci-local: the configure rewrote $APP_PATH/Contents/Info.plist; restoring BuildCommit and re-signing."
+        bash scripts/write-build-commit.sh --restore "$APP_PATH" &&
+            bash scripts/dev-sign-app.sh "$APP_PATH" ||
+            echo "ci-local: WARNING could not restore $APP_PATH (see above); a full ci-local run rebuilds and re-signs it."
+    else
+        echo "ci-local: --fast builds no app bundle, skipping dev-sign."
+    fi
 elif [ "$(uname)" = "Darwin" ]; then
     if [ -n "$APP_PATH" ]; then
         bash scripts/dev-sign-app.sh "$APP_PATH" || fail "scripts/dev-sign-app.sh failed (see above)."
@@ -612,7 +674,12 @@ fi
 # --- Done: point at a build the user can actually launch ---------------------------------------
 end_step
 printf '\n=== Time per step ===\n%s%6s s  total\n' "$STEP_TIMES" "$(($(date +%s) - RUN_START))"
-[ "$FAST" = true ] && echo "ci-local: --fast passed; the full gate and CI still run the guards, the script tests, every test and every target."
+if [ "$FAST" = true ]; then
+    # shellcheck source=scripts/lib/stale-binaries.sh
+    source "$REPO_ROOT/scripts/lib/stale-binaries.sh"
+    warn_stale_binaries "$BUILD_DIR" "$CHANGE_BASE" "$APP_PATH"
+fi
+[ "$FAST" = true ] && echo "ci-local: --fast passed; the full gate and CI still run the slow guards, the trial merge, the fixture-based script tests, every test and every target."
 step "All checks passed"
 echo "passed $(date '+%Y-%m-%d %H:%M')" >"$GATE_STAMP"
 

@@ -21,6 +21,7 @@ struct ClipEdgeResult {
     double startBeat = 0.0;
     double lengthBeats = 0.0;
     std::vector<MidiNote> notes;
+    std::vector<CcLane> ccLanes;
 };
 
 // The single rule for an edge drag to [newStartBeat, newStartBeat + newLengthBeats). The clip-lane preview

@@ -3,6 +3,7 @@
 // TimelineRoutingPaneActions.cpp.
 #include "TimelineRoutingPane.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/TimelineRoutingPane/BluetoothMicNote.h"
 
 #include "UI/Timeline/TrackColour.h"
 
@@ -13,7 +14,7 @@ constexpr int kPad = 8;
 constexpr int kHeaderHeight = 34;
 constexpr int kHeadingHeight = 16;
 constexpr int kButtonHeight = 24;
-constexpr int kLinkHeight = 18;
+constexpr int kLinkHeight = 20; // a Secondary pill is 20 px high
 constexpr int kChipHeight = 22;
 constexpr int kNoteHeight = 42;
 constexpr int kRowGap = 4;
@@ -24,8 +25,8 @@ juce::String chevron() { return juce::String::fromUTF8("\xE2\x80\xBA"); }
 } // namespace
 
 TimelineRoutingPane::TimelineRoutingPane()
-    : showOnCanvas_("Show on canvas " + chevron())
-    , showInMixer_("Show in mixer " + chevron()) {
+    : showOnCanvas_("Show on canvas " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary)
+    , showInMixer_("Show in mixer " + chevron(), juce::Justification::centredLeft, TextLinkRole::Secondary) {
     colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setComponentID("timelineRoutingPane");
     // A control fading in or out resizes its row from the fade's progress, so the rows below slide.
@@ -79,6 +80,12 @@ TimelineRoutingPane::TimelineRoutingPane()
     for (auto* child : controls)
         addChildComponent(*child);
     addChildComponent(inputMeter_);
+    bluetoothMicNote_ = std::make_unique<BluetoothMicNote>();
+    addChildComponent(*bluetoothMicNote_);
+    bluetoothMicNote_->onFadeFrame([this] {
+        layoutSections();
+        repaint();
+    });
     addChildComponent(channelChip_);
     for (auto* control : controls)
         paneKeys_.attach(*control);
@@ -87,7 +94,11 @@ TimelineRoutingPane::TimelineRoutingPane()
 
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
+juce::Label& TimelineRoutingPane::getBluetoothMicNoteForTest() noexcept { return *bluetoothMicNote_; }
+
 bool TimelineRoutingPane::keyPressed(const juce::KeyPress& key) {
+    if (optionStepPane(*this, key))
+        return true;
     const bool plain = !key.getModifiers().isAnyModifierKeyDown();
     if (plain && key.isKeyCode(juce::KeyPress::downKey))
         return stepFocusWithin(*this, +1, nullptr);
@@ -215,6 +226,7 @@ void TimelineRoutingPane::applyViewToChildren() {
     audioInputFade_.setShown(routable && view_.isAudio);
     inputMeterFade_.setShown(routable && view_.isAudio && view_.meterCount > 0);
     midiDestinationsFade_.setShown(routable && view_.isMidi);
+    bluetoothMicNote_->setShown(routable && view_.isAudio && view_.onlyBluetoothMic);
     showOnCanvasFade_.setShown(routable && view_.bound);
     channelFade_.setShown(routable && view_.hasChannel);
     if (!routable)
@@ -274,7 +286,7 @@ void TimelineRoutingPane::layoutSections() {
         y += kRowGap;
     }
     if (const float p = showOnCanvasFade_.progress(); p > 0.0f)
-        showOnCanvas_.setBounds(row(scaled(kLinkHeight, p)));
+        showOnCanvas_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showOnCanvas_.getIdealWidth()));
     endSection();
 
     if (const float p = midiInputFade_.progress(); p > 0.0f) {
@@ -299,7 +311,7 @@ void TimelineRoutingPane::layoutSections() {
     if (const float p = channelFade_.progress(); p > 0.0f) {
         channelChip_.setBounds(row(scaled(kChipHeight, p)));
         y += scaled(kRowGap, p);
-        showInMixer_.setBounds(row(scaled(kLinkHeight, p)));
+        showInMixer_.setBounds(row(scaled(kLinkHeight, p)).withWidth(showInMixer_.getIdealWidth()));
     }
     if (const float p = channelFade_.progress(); p < 1.0f) {
         layout_.noChannelAlpha = 1.0f - p;
@@ -327,6 +339,7 @@ int TimelineRoutingPane::layoutAudioInput(int y, int contentWidth) {
         y += scaled(kRowGap, p);
         layout_.audioInputNote = row(scaled(kNoteHeight, p));
     }
+    y = bluetoothMicNote_->layoutBelow(kPad, y, contentWidth, kRowGap, p);
     if (const float m = inputMeterFade_.progress() * p; m > 0.0f) {
         y += scaled(kRowGap, m);
         inputMeter_.setBounds(row(scaled(kMeterHeight, m)));

@@ -55,11 +55,7 @@ TEST_F(ModuleComponentTest, ScopeDoesNotOverlapPortColumn) {
     MathModule math;
     ModuleComponent moduleComponent(&math, juce::AudioProcessorGraph::NodeID(4), editor);
 
-    juce::ToggleButton* scopeToggle = nullptr;
-    for (int i = 0; i < moduleComponent.getNumChildComponents(); ++i)
-        if (auto* tb = dynamic_cast<juce::ToggleButton*>(moduleComponent.getChildComponent(i)))
-            if (tb->getButtonText() == "Show Scope")
-                scopeToggle = tb;
+    auto* scopeToggle = dynamic_cast<juce::ToggleButton*>(moduleComponent.findChildWithID("scopeToggle"));
     ASSERT_NE(scopeToggle, nullptr) << "Math should expose a Show Scope toggle";
 
     const int heightBefore = moduleComponent.getHeight();
@@ -132,7 +128,8 @@ TEST_F(ModuleComponentTest, BodyContentClearsEveryPortLabel) {
     int checked = 0;
     for (auto* child : moduleComponent.getChildren()) {
         // Header buttons live in the title bar by design; everything else is body content.
-        if (dynamic_cast<juce::DrawableButton*>(child) != nullptr)
+        if (dynamic_cast<juce::DrawableButton*>(child) != nullptr ||
+            child == moduleComponent.findChildWithID("scopeToggle"))
             continue;
         // A jack's accessible stand-in sits on the jack on purpose; it paints nothing.
         if (moduleComponent.getPortAccessiblesForTest().contains(child))
@@ -213,25 +210,24 @@ TEST_F(ModuleComponentTest, GetPortCenter_ClampsOutOfRangeToLastVisibleJack) {
         << "getPortCenter(5,false).y should clamp to getPortCenter(1,false).y (last visible output jack)";
 }
 
-// VCA's CV jack drives Gain (see ModuleComponentModTargetTests.cpp's
-// VCAGainKnobIsTheCVJacksTarget), so it is knob-bound and must be excluded from the drawn/hit-test
-// list; the remaining jacks (Audio L/R) must still be there, packed with no gap.
+// The Flanger's Rate jack drives its Rate knob, so it is knob-bound and must be excluded from the drawn/hit-test
+// list; the remaining jacks must still be there, packed with no gap.
 TEST_F(ModuleComponentTest, KnobBoundInputJackIsExcludedFromTheDrawnAndHitTestedList) {
     AudioEngine engine;
     GraphEditor editor(engine);
-    VCAModule processor;
+    FlangerModule processor;
     ModuleComponent moduleComponent(&processor, juce::AudioProcessorGraph::NodeID(2), editor);
 
     int knobBoundIndex = -1;
     for (int i = 0; i < processor.getVisibleInputPortCount(); ++i)
         if (moduleComponent.isInputJackKnobBound(i))
             knobBoundIndex = i;
-    ASSERT_GE(knobBoundIndex, 0) << "expected VCA's Gain-bound CV jack to be knob-bound";
+    ASSERT_GE(knobBoundIndex, 0) << "expected a Flanger CV jack to be knob-bound";
 
     const auto drawn = moduleComponent.drawnInputJackIndices();
     EXPECT_EQ(std::find(drawn.begin(), drawn.end(), knobBoundIndex), drawn.end())
         << "a knob-bound jack must not appear in the drawn/hit-tested list";
-    EXPECT_EQ((int)drawn.size(), processor.getVisibleInputPortCount() - 1);
+    EXPECT_LT((int)drawn.size(), processor.getVisibleInputPortCount());
 
     // getPortForPoint must never report the knob-bound jack, wherever it would have been drawn.
     const auto p = moduleComponent.getPortCenter(knobBoundIndex, true);

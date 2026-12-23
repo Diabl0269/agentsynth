@@ -58,15 +58,15 @@ struct Clip {
     double lengthBeats = 4.0;
     std::vector<MidiNote> notes;
 
-    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected: a security
-    // boundary.
+    std::vector<CcLane> ccLanes; // drawn controller curves, sorted by controller
+
+    // The audio asset, relative to the bundle root; empty for a MIDI clip. Anything else is rejected (security).
     juce::String assetRef;
 
-    // Playback gain applied to the asset, in dB. 0 dB = unity, and the value is deliberately
-    // unbounded here (the model does not know what a sane ceiling is for a given renderer).
+    // Playback gain applied to the asset, in dB; unbounded here (no model-level ceiling).
     double gainDb = 0.0;
 
-    // Fades measured in beats from the clip's own start / end. 0 = no fade. Never negative.
+    // Fades in beats from the clip's own start / end; never negative.
     double fadeInBeats = 0.0;
     double fadeOutBeats = 0.0;
 
@@ -103,6 +103,14 @@ struct Clip {
     double swing = kStraightSwing;
     // Humanise: small deterministic random loudness and timing per hit, applied in the snapshot only.
     double humanise = 0.0; // 0..1
+    // The genre the Ideas popover last filled this clip with (an index of the Ideas styles); -1 = none. Shown nowhere
+    // on the clip or timeline; it only keeps the popover's chip lit and leans the popover's takes. Never played.
+    static constexpr int kNoDrumStyle = -1;
+    static constexpr int kMaxDrumStyle = 63;
+    static constexpr bool isValidDrumStyle(int style) noexcept {
+        return style >= kNoDrumStyle && style <= kMaxDrumStyle;
+    }
+    int drumStyle = kNoDrumStyle;
     // A drum's own pattern length and swing; absent = follows the clip. Sorted by pitch, unique; an entry with
     // both defaults is removed.
     static constexpr int kMaxRowLengthSteps = 256;
@@ -161,7 +169,7 @@ struct AutomationLane {
     struct Breakpoint {
         double beat = 0.0;
         double value = 0.0;
-        float tension = 0.0f;                                  // Bezier shape, [-1, 1]; unused by Hold/Linear
+        float tension = 0.0f;                                  // Curve shape, +-kMaxLaneTension; unused by Hold/Jump
         int curve = static_cast<int>(BreakpointCurve::Linear); // a BreakpointCurve value
     };
 
@@ -217,6 +225,9 @@ struct Track {
     bool muted = false;
     bool soloed = false;
     bool armed = false;
+    // Track folders (docs/timeline/track-folders.md). A member names its folder row; the members sit right below it.
+    TrackId folder;         // invalid = top level; never set on a Folder row (one level of folders)
+    bool collapsed = false; // Folder rows only: the members are hidden
     // The clip row's height relative to the timeline's shared row height (1 = default). Display
     // data only, saved with the project; always within [kMinHeightScale, kMaxHeightScale].
     static constexpr double kMinHeightScale = 0.5;
@@ -233,7 +244,9 @@ struct Track {
     AudioInputChoice audioInput;                 // Audio tracks only; None records nothing
     MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks only
     std::vector<Clip> clips;
+    std::vector<TakeSet> takeSets; // Audio tracks: recorded takes and their comps (Timeline/TakeComp.h)
     std::vector<AutomationLane> lanes;
+    TrackFreeze freeze; // frozen playback (docs/timeline/freeze.md); a frozen track's clips and notes are locked
 
     // RUNTIME-ONLY: same contract as AutomationLane::orphaned, but for bindingUuid — see
     // that field's comment for the full unbound-vs-orphaned distinction. Never written by toVar,
@@ -282,6 +295,13 @@ struct SectionPlacement {
     int variation = 0; // a letter present in its section
 };
 
+// Time opened at one placement's end when a section grows to hold a clip (TimelineDoc::growSectionsToFit): everything
+// from `atBeat` on moved later by `lengthBeats`.
+struct SectionGrowth {
+    double atBeat = 0.0;
+    double lengthBeats = 0.0;
+};
+
 // What to do with the music already at a drop target.
 enum class SectionDropMode { MakeRoom, Cover };
 
@@ -305,6 +325,20 @@ public:
 
     void addListener(Listener* listener);
     void removeListener(Listener* listener);
+
+    // While one is alive, edits still apply and bump the revision, but listeners hear nothing; when the outermost one
+    // ends, they hear one timelineChanged if anything changed. For a caller that makes many edits in a row (an AI
+    // plan placing a song's notes), so the panels refresh once instead of once per note.
+    class NotificationBatch {
+    public:
+        explicit NotificationBatch(TimelineDoc& doc);
+        ~NotificationBatch();
+        NotificationBatch(const NotificationBatch&) = delete;
+        NotificationBatch& operator=(const NotificationBatch&) = delete;
+
+    private:
+        TimelineDoc& doc_;
+    };
 
     // -- Hard caps ------------------------------------------------------------
     // The model is bounded before validateTimeline ever sees untrusted input: both the
@@ -347,8 +381,19 @@ public:
     // at any time. newIndex is clamped to the non-Automation slots (an Automation track never
     // moves). No-op (no revision bump, no notification) when id doesn't resolve or is at newIndex.
     bool moveTrack(TrackId id, int newIndex);
+    // The whole order in one step (a permutation of the non-Automation ids); false when it is not one. Folder
+    // membership follows position afterwards (TimelineDocFolders.cpp).
+    // `moved` are the tracks the user dragged: their old folder is forgotten, where they landed decides.
+    bool setTrackOrder(const std::vector<TrackId>& order, const std::vector<TrackId>& moved = {});
+    // Track folders (TimelineDocFolders.cpp). groupTracks puts `members` (tracks, never folders) in one new Folder row
+    // placed where the first of them stood, as one step; invalid TrackId when nothing qualifies. ungroupFolder removes
+    // the row and frees its members. A Folder's own muted/soloed (setTrackMuted/Soloed) apply to every member at play.
+    TrackId groupTracks(const std::vector<TrackId>& members, const juce::String& name, juce::uint32 colourArgb);
+    bool ungroupFolder(TrackId folder);
+    bool setFolderCollapsed(TrackId folder, bool collapsed);
     // Removes every lane-less, clip-less Automation track as one mutation; false when none.
     bool removeEmptyAutomationTracks();
+    bool setTakeSets(TrackId track, std::vector<TakeSet> sets); // Audio tracks; validated (TimelineDocTakes.cpp)
     bool setTrackName(TrackId id, const juce::String& name);
     bool setTrackColour(TrackId id, juce::uint32 colourArgb);
     bool setTrackMuted(TrackId id, bool muted);
@@ -366,6 +411,8 @@ public:
     bool setTrackMonitorMode(TrackId id, MonitorMode mode);
     // Binds the track to a graph node by its "uuid" property. Pass an empty string to unbind.
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
+    bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes
+    bool hasFrozenTrack() const noexcept;                       // true while any track plays frozen
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).
     TrackId duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                            const std::map<juce::String, juce::String>& uuidRemap);
@@ -421,19 +468,20 @@ public:
     // Mutes / un-mutes the clip: a muted clip is excluded WHOLESALE from TimelineSnapshot (see
     // Clip::muted). Setting the flag it already has is a no-op — no revision bump, no notification.
     bool setClipMuted(ClipId id, bool muted);
-    // Drum-machine settings. stepsPerBar must be 8, 16, 32 or 64 and pitch 0..127, else false; a
-    // no-op change returns true without bumping the revision.
+    // Drum-machine settings. stepsPerBar must be 8/16/32/64 and pitch 0..127, else false; a no-op change returns true.
     bool setClipStepsPerBar(ClipId id, int stepsPerBar);
     // Swing must be 0.5 to 0.75, else false.
     bool setClipSwing(ClipId id, double swing);
     // Humanise 0..1.
     bool setClipHumanise(ClipId id, double amount);
-    // A drum's own length in steps (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else
-    // Clip::isValidSwing). pitch 0..127.
+    // The Ideas genre (-1 clears, else 0..Clip::kMaxDrumStyle).
+    bool setClipDrumStyle(ClipId id, int style);
+    // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
     bool setClipRowLength(ClipId id, int pitch, int lengthSteps);
     bool setClipRowSwing(ClipId id, int pitch, double swing);
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
+    bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it
     bool setClipPitchMuted(ClipId id, int pitch, bool muted);
     bool setClipPitchSoloed(ClipId id, int pitch, bool soloed);
 
@@ -578,7 +626,7 @@ public:
     bool moveLaneToTrack(LaneId laneId, TrackId destTrack);
     bool moveLane(LaneId laneId, int newIndex);
     // Sorted insert. A point at the exact same beat REPLACES the existing one. `value` is
-    // denormalised and clamped into the lane's range snapshot; `tension` is clamped to [-1, 1];
+    // denormalised and clamped into the lane's range snapshot; `tension` is clamped to +-kMaxLaneTension (7);
     // `curve` must be a BreakpointCurve value.
     bool addBreakpoint(LaneId laneId, double beat, double value, float tension = 0.0f,
                        int curve = static_cast<int>(BreakpointCurve::Linear));
@@ -593,7 +641,7 @@ public:
     // Removes every existing point whose beat is in `removeBeats` (a beat with no matching point
     // is silently skipped, same as removeBreakpoint), then inserts every point in `addPoints`,
     // each validated and clamped exactly like addBreakpoint (finite beat >= 0, finite value/
-    // tension, a legal curve; value clamped into the lane's range, tension into [-1, 1]; a point
+    // tension, a legal curve; value clamped into the lane's range, tension into +-kMaxLaneTension; a point
     // whose beat collides with an earlier one already inserted from `addPoints` replaces it, the
     // same "last one wins" rule a single addBreakpoint call has for a repeated beat). Order and
     // duplicates within `removeBeats` don't matter.
@@ -773,6 +821,16 @@ public:
     double capToPlacementEnd(double start, double end) const;
     // Trims an existing clip's end to the end of the placement its start lies in; true when it was shortened.
     bool capClipToPlacement(ClipId id);
+    // Option-drag / Option-paste: makes every section that a span [start, end) in `spans` runs past the end of longer,
+    // by the most any of its spans overshoots, to a length of whole bars (`beatsPerBar` <= 0: the exact overshoot).
+    // Each of the section's placements opens that time at its end (the music and placements after it move later; the
+    // new bars are empty), so repeats stay the same length. One edit; empty when no span overshoots a placement.
+    // Callers add the clips AFTER it and place them with beatAfterGrowth, since a span's start moves with what grew
+    // before it.
+    std::vector<SectionGrowth> growSectionsToFit(const std::vector<std::pair<double, double>>& spans,
+                                                 double beatsPerBar, double secondsPerBeat);
+    // Where a beat that was `beat` before growSectionsToFit sits after it.
+    static double beatAfterGrowth(const std::vector<SectionGrowth>& growth, double beat);
     std::vector<PlacementId> placementsOf(SectionId id) const;
     // 1-based position of the placement among its section's placements; 0 when unknown.
     int placementOrdinal(PlacementId id) const;
@@ -858,6 +916,8 @@ private:
     }
 
     void finishMutation();
+    int batchDepth_ = 0;
+    bool changedInBatch_ = false;
     // `list` with its Automation tracks moved last, each group keeping its order.
     static std::vector<Track> automationTracksLast(std::vector<Track> list);
     // splitClip's body; `secondsPerBeat` 0 keeps sourceStartSeconds unchanged.
@@ -893,6 +953,9 @@ private:
     void forgetLaneInVariations(LaneId lane);
     void eraseLanePoints(double startBeat, double endBeat);
     std::vector<TrackId> trackIds(bool includeAutomation) const;
+    bool moveFolderBlock(TrackId folder, int newIndex);
+    void adoptLoadedTracks(std::vector<Track> loaded); // a load: Automation last, folder references repaired
+    void settleFolderMembership(); // after any reorder: a track strictly inside a folder's block joins it, else leaves
     void removePlacementsOverlapping(double startBeat, double endBeat, PlacementId except);
     bool placementOverlaps(double startBeat, double endBeat) const;
     void openRoomAt(double atBeat, double length, double secondsPerBeat);

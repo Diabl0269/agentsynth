@@ -39,7 +39,73 @@ void tickCard(Fixture& f) {
     f.vcaCard->timerCallback();
 }
 
+// The worst channel difference, over the gain knob and its value box, between what the window shows (the card's cached
+// picture and its live layer) and the card painted whole.
+int knobDifferenceOnScreen(Fixture& f) {
+    auto* cache = dynamic_cast<synth::ui::ZoomFrozenCachedImage*>(f.vcaCard->getCachedComponentImage());
+    juce::Image shown(juce::Image::ARGB, f.vcaCard->getWidth(), f.vcaCard->getHeight(), true);
+    {
+        juce::Graphics g(shown);
+        cache->paint(g);
+    }
+    juce::Image whole(juce::Image::ARGB, f.vcaCard->getWidth(), f.vcaCard->getHeight(), true);
+    {
+        juce::Graphics g(whole);
+        f.vcaCard->paintEntireComponent(g, true);
+    }
+    const auto area = f.gainKnob->getBounds().getIntersection(shown.getBounds());
+    int worst = 0;
+    for (int y = area.getY(); y < area.getBottom(); ++y)
+        for (int x = area.getX(); x < area.getRight(); ++x) {
+            const auto p = shown.getPixelAt(x, y);
+            const auto q = whole.getPixelAt(x, y);
+            worst = std::max({worst, std::abs(p.getRed() - q.getRed()), std::abs(p.getGreen() - q.getGreen()),
+                              std::abs(p.getBlue() - q.getBlue()), std::abs(p.getAlpha() - q.getAlpha())});
+        }
+    return worst;
+}
+
+// Walks one control through its first source and its removal, comparing screen and card on every frame.
+void expectDrawnOnEveryFadeFrame(Fixture& f) {
+    tickCard(f);
+    ASSERT_LE(knobDifferenceOnScreen(f), 2) << "before the first source";
+
+    const auto atten = f.engine.addModRouting(f.lfoId, 0, f.vcaId, f.gainChannel);
+    // A muted source holds still, so both paintings read the same ring.
+    dynamic_cast<ModuleBase*>(f.engine.getGraph().getNodeForId(f.lfoId)->getProcessor())->setMuted(true);
+    tickCard(f);
+    for (const float t : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
+        if (t > 0.0f)
+            synth::ui::FadeAmount::stepAllForTest(t);
+        EXPECT_LE(knobDifferenceOnScreen(f), 2) << "fading in, t " << t;
+    }
+    tickCard(f);
+
+    f.engine.removeModRouting(atten);
+    tickCard(f);
+    for (const float t : {0.0f, 0.5f, 1.0f}) {
+        if (t > 0.0f)
+            synth::ui::FadeAmount::stepAllForTest(t);
+        EXPECT_LE(knobDifferenceOnScreen(f), 2) << "fading out, t " << t;
+    }
+    tickCard(f);
+    EXPECT_LE(knobDifferenceOnScreen(f), 2) << "after the ring has gone";
+}
+
 } // namespace
+
+// Regression test for FRO2570: a knob getting its first modulation vanished for the first frame of its ring's fade.
+TEST_F(ModuleComponentTest, AKnobStaysDrawnOnEveryFrameOfItsRingFadingInAndOut) {
+    AnimateOffScreen animate;
+    Fixture f(/*modulated*/ false);
+    expectDrawnOnEveryFadeFrame(f);
+}
+
+TEST_F(ModuleComponentTest, AFaderStaysDrawnOnEveryFrameOfItsModBarFadingInAndOut) {
+    AnimateOffScreen animate;
+    Fixture f(/*modulated*/ false, /*gainAsKnob*/ true, /*designedLayout*/ true);
+    expectDrawnOnEveryFadeFrame(f);
+}
 
 // Regression test for FRO795: the ring around a modulated knob popped in and out.
 TEST_F(ModuleComponentTest, AKnobsRingFadesInWithItsFirstModulation) {
@@ -130,23 +196,28 @@ TEST_F(ModuleComponentTest, AnAmountChangeUnderAStillSourceRepaintsTheRingOnTheN
     auto* cache = dynamic_cast<synth::ui::ZoomFrozenCachedImage*>(f.vcaCard->getCachedComponentImage());
     ASSERT_NE(cache, nullptr);
     paintCardCache(*f.vcaCard, *cache);
+    int repaints = cache->getLiveRepaintCountForTest();
     tickCard(f);
-    EXPECT_EQ(cache->getStaleAreaForTest(), 0) << "nothing changed, so nothing repaints";
+    EXPECT_EQ(cache->getLiveRepaintCountForTest(), repaints) << "nothing changed, so nothing repaints";
 
     const auto knob = f.gainKnob->getBounds().expanded(8);
     f.editor->beginModAmountGesture();
     for (const float target : {0.8f, 0.3f, -0.4f}) {
         f.editor->adjustModAmount(f.attenId, target - f.amount(f.attenId)); // the cable midpoint drag's own step
         paintCardCache(*f.vcaCard, *cache); // what the step's own repaint drew, from the routing cache before the tick
+        repaints = cache->getLiveRepaintCountForTest();
         tickCard(f);
         EXPECT_FLOAT_EQ(f.editor->getCachedModDisplayInfo().front().amount, target);
-        const int stale = cache->getStaleAreaForTest();
-        EXPECT_GT(stale, 0) << "amount " << target << ": the ring stayed put until the mouse was let go";
-        EXPECT_LE(stale, knob.getWidth() * knob.getHeight()) << "only the driven knob repaints, never the card";
+        EXPECT_GT(cache->getLiveRepaintCountForTest(), repaints)
+            << "amount " << target << ": the ring stayed put until the mouse was let go";
+        const auto area = synth::ui::ZoomFrozenCachedImage::lastRepaint().area;
+        EXPECT_TRUE(knob.contains(area)) << "only the driven knob repaints, never the card";
     }
     f.editor->commitModAmountGesture();
 
     paintCardCache(*f.vcaCard, *cache);
+    repaints = cache->getLiveRepaintCountForTest();
     tickCard(f);
-    EXPECT_EQ(cache->getStaleAreaForTest(), 0) << "once the amount rests, the tick repaints nothing again";
+    EXPECT_EQ(cache->getLiveRepaintCountForTest(), repaints)
+        << "once the amount rests, the tick repaints nothing again";
 }

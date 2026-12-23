@@ -4,6 +4,7 @@
 #include "Envelope/EnvelopeTempoSync.h"
 #include "ModuleBase.h"
 #include "ParameterText.h"
+#include "RenderShortcuts.h"
 #include "SchmittTrigger.h"
 #include "ThresholdMeterSource.h"
 #include <algorithm>
@@ -11,6 +12,8 @@
 #include <atomic>
 #include <bitset>
 #include <cmath>
+#include <cstring>
+#include <limits>
 #include <vector>
 
 class ADSRModule
@@ -163,23 +166,17 @@ public:
     }
 
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) override {
+        restedLastBlock_.store(false, std::memory_order_relaxed);
         if (buffer.getNumSamples() == 0 || buffer.getNumChannels() == 0)
             return;
-
-        // Pure source / CV generator: there is no dry audio path, so both branches clear.
-        // Kept as two conditions so a fused `isBypassed() || isMuted()` cannot sneak back in.
+        // Pure source / CV generator: there is no dry audio path, so both branches clear. Kept as two conditions so a
+        // fused `isBypassed() || isMuted()` cannot sneak back in.
         if (isBypassed()) {
-            buffer.clear();
-            resetMeters();
-            if (auto* vb = getVisualBuffer())
-                vb->pushConstant(0.0f, buffer.getNumSamples());
+            renderSilence(buffer);
             return;
         }
         if (isMuted()) {
-            buffer.clear();
-            resetMeters();
-            if (auto* vb = getVisualBuffer())
-                vb->pushConstant(0.0f, buffer.getNumSamples());
+            renderSilence(buffer);
             return;
         }
 
@@ -196,8 +193,10 @@ public:
         // like every other parameter-CV jack added under the normalised-CV convention
         // (docs/modules/modulation.md#cv-in-normalised-units), then fed into the same per-sample
         // smoother the base parameter already used.
-        smoothedSustain.setTargetValue(
-            modulateNormalised(*sustainParam, *sustainParam, blockCV(buffer, kSustainChannel)));
+        const float modulatedSustain =
+            modulateNormalised(*sustainParam, *sustainParam, blockCV(buffer, kSustainChannel));
+        smoothedSustain.setTargetValue(modulatedSustain);
+        modulatedSustainLevel.store(modulatedSustain, std::memory_order_relaxed);
 
         // Velocity amount: a level (an output gain), so like Sustain it is never gated by tempo sync.
         smoothedVelocity.setTargetValue(
@@ -215,6 +214,10 @@ public:
         const float attackCurve = *attackCurveParam;
         const float decayCurve = *decayCurveParam;
         const float releaseCurve = *releaseCurveParam;
+
+        if (synth::RenderShortcuts::enabled() &&
+            renderIdleBlock(buffer, midiMessages, poly, baseThreshold, thresholdCV))
+            return;
 
         float meterPeak = 0.0f;
         float lastThreshold = baseThreshold;
@@ -356,10 +359,7 @@ public:
 
         // Lock-free UI playhead for the most recently (re)triggered voice, written once per
         // block -- not per sample -- for a future graph-editor overlay.
-        const int voiceForPlayhead = juce::jlimit(0, MAX_VOICES - 1, lastTriggeredVoice);
-        playheadStage.store(envelopes[voiceForPlayhead].getStage(), std::memory_order_relaxed);
-        playheadProgress.store(envelopes[voiceForPlayhead].getProgress(), std::memory_order_relaxed);
-        playheadLevel.store(envelopes[voiceForPlayhead].getLevel(), std::memory_order_relaxed);
+        publishPlayhead();
     }
 
     // processBlock consumes note-on/off to drive heldNotes (a MIDI fallback for the Gate
@@ -506,6 +506,19 @@ public:
     // card's BPM-mode graph/pickers read this rather than touching getPlayHead() themselves.
     double getLastSeenBpm() const noexcept { return lastSeenBpm.load(std::memory_order_relaxed); }
 
+    // Lock-free UI getters: the stage time (seconds; the tempo division's seconds while tempoSync is on) or
+    // sustain level the sound plays, knob plus CV, stored once per block; the knob itself before the first
+    // block and while bypassed or muted.
+    float getModulatedAttack() const noexcept { return publishedOr(modulatedAttack, attackParam->get()); }
+    float getModulatedHold() const noexcept { return publishedOr(modulatedHold, holdParam->get()); }
+    float getModulatedDecay() const noexcept { return publishedOr(modulatedDecay, decayParam->get()); }
+    float getModulatedRelease() const noexcept { return publishedOr(modulatedRelease, releaseParam->get()); }
+    float getModulatedSustain() const noexcept { return publishedOr(modulatedSustainLevel, sustainParam->get()); }
+
+    /** Any thread: the last block this module rendered was its idle fast path (every voice at rest, output +0), so
+        with no MIDI and no gate the next block outputs +0 too. False before the first block. */
+    bool restedLastBlock() const noexcept { return restedLastBlock_.load(std::memory_order_relaxed); }
+
 private:
     struct StageTimes {
         float attack, hold, decay, release;
@@ -548,7 +561,29 @@ private:
             decay = modulateNormalised(*decayParam, decay, blockCV(buffer, kDecayChannel));
             release = modulateNormalised(*releaseParam, release, blockCV(buffer, kReleaseChannel));
         }
+        modulatedAttack.store(attack, std::memory_order_relaxed);
+        modulatedHold.store(hold, std::memory_order_relaxed);
+        modulatedDecay.store(decay, std::memory_order_relaxed);
+        modulatedRelease.store(release, std::memory_order_relaxed);
         return {attack, hold, decay, release};
+    }
+
+    // The bypassed and muted output: silence, resting meters and a flat visual trace, with no stage values published.
+    void renderSilence(juce::AudioBuffer<float>& buffer) {
+        buffer.clear();
+        resetMeters();
+        clearModulatedStages();
+        if (auto* vb = getVisualBuffer())
+            vb->pushConstant(0.0f, buffer.getNumSamples());
+    }
+
+    // Returns the published stage values to "not yet rendered", so the getters fall back to the knobs.
+    void clearModulatedStages() noexcept {
+        modulatedAttack.store(kNoModulated, std::memory_order_relaxed);
+        modulatedHold.store(kNoModulated, std::memory_order_relaxed);
+        modulatedDecay.store(kNoModulated, std::memory_order_relaxed);
+        modulatedRelease.store(kNoModulated, std::memory_order_relaxed);
+        modulatedSustainLevel.store(kNoModulated, std::memory_order_relaxed);
     }
 
     /** Records the velocity (0..1) a voice was triggered with. A voice whose envelope is idle takes
@@ -654,6 +689,64 @@ private:
         return ep;
     }
 
+    /** Renders a block whose every rendered voice is idle and whose gate is silent without running the per-sample
+        loop; false (nothing touched) when any condition for a bit-identical result fails. */
+    bool renderIdleBlock(juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midiMessages, bool poly,
+                         float baseThreshold, const float* thresholdCV) {
+        // Every condition below makes the slow loop a no-op: no events (empty MIDI, no held note), nothing for a
+        // Schmitt trigger to do (a zero gate cannot rise, and a low trigger cannot fall), no smoother stepping, and
+        // an idle envelope returns +0 and changes nothing. The output is then +0 times a finite, non-negative scale
+        // that velocityScaleFor would leave exactly where it is, i.e. +0.
+        if (!midiMessages.isEmpty() || smoothedSustain.isSmoothing() || smoothedVelocity.isSmoothing())
+            return false;
+        const int numChannels = buffer.getNumChannels();
+        const int numSamples = buffer.getNumSamples();
+        const int voices = poly ? std::min(MAX_VOICES, numChannels) : 1;
+        if (!poly && (heldNotes.any() || previousActive[0]))
+            return false;
+        const float amount = smoothedVelocity.getTargetValue();
+        for (int v = 0; v < voices; ++v) {
+            const auto& env = envelopes[v];
+            const float level = env.getLevel();
+            if (gateTriggers[v].high || riseSamplesLeft[v] != 0 || env.getStage() != synth::EnvelopeStage::Idle ||
+                !(level == 0.0f) || std::signbit(level))
+                return false;
+            const float scale = velocityScale[v];
+            const float target = 1.0f - amount + amount * voiceVelocity[v];
+            const float next = scale + juce::jlimit(-velocitySlewStep, velocitySlewStep, target - scale);
+            if (!(scale >= 0.0f && scale <= std::numeric_limits<float>::max()) ||
+                std::memcmp(&next, &scale, sizeof(float)) != 0)
+                return false;
+            const float* gate = buffer.getReadPointer(v);
+            for (int smp = 0; smp < numSamples; ++smp)
+                if (gate[smp] != 0.0f)
+                    return false;
+        }
+
+        float lastThreshold = baseThreshold;
+        if (thresholdCV != nullptr)
+            lastThreshold = juce::jlimit(0.0f, 1.0f, lastThreshold + thresholdCV[numSamples - 1]);
+        lastThreshold = std::max(lastThreshold, kMinGateThreshold);
+
+        buffer.clear();
+        if (auto* vb = getVisualBuffer())
+            vb->pushBlock(buffer.getReadPointer(0), numSamples);
+        meterLevel.store(0.0f, std::memory_order_relaxed);
+        effectiveThreshold.store(lastThreshold, std::memory_order_relaxed);
+        overThreshold.store(false, std::memory_order_relaxed);
+        publishPlayhead();
+        restedLastBlock_.store(true, std::memory_order_relaxed);
+        return true;
+    }
+
+    /** Writes the playhead atomics from the most recently triggered voice. */
+    void publishPlayhead() {
+        const int voice = juce::jlimit(0, MAX_VOICES - 1, lastTriggeredVoice);
+        playheadStage.store(envelopes[voice].getStage(), std::memory_order_relaxed);
+        playheadProgress.store(envelopes[voice].getProgress(), std::memory_order_relaxed);
+        playheadLevel.store(envelopes[voice].getLevel(), std::memory_order_relaxed);
+    }
+
     void resetMeters() {
         meterLevel.store(0.0f, std::memory_order_relaxed);
         overThreshold.store(false, std::memory_order_relaxed);
@@ -702,4 +795,15 @@ private:
     std::atomic<float> playheadProgress{0.0f};
     std::atomic<float> playheadLevel{0.0f};
     std::atomic<double> lastSeenBpm{120.0};
+    static constexpr float kNoModulated = -1.0f;
+    std::atomic<float> modulatedAttack{kNoModulated};
+    std::atomic<float> modulatedHold{kNoModulated};
+    std::atomic<float> modulatedDecay{kNoModulated};
+    std::atomic<float> modulatedRelease{kNoModulated};
+    std::atomic<float> modulatedSustainLevel{kNoModulated};
+    static float publishedOr(const std::atomic<float>& published, float knob) noexcept {
+        const float v = published.load(std::memory_order_relaxed);
+        return v >= 0.0f ? v : knob;
+    }
+    std::atomic<bool> restedLastBlock_{false};
 };

@@ -4,6 +4,7 @@
 // component here is peer-less, which is also the contract that keeps headless runs untouched.
 
 #include "NativeWindowTestGuard.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -599,4 +600,24 @@ TEST(PopupMotionShutdown, DeleteOpenModalDialogsDeletesAnAsyncDialogBeforeJuceWo
 
     EXPECT_EQ(safe.getComponent(), nullptr);
     EXPECT_EQ(juce::ModalComponentManager::getInstance()->getNumModalComponents(), 0);
+}
+
+// A list whose rows arrive while it is still growing out of its button kept the window of the half-grown size.
+TEST(PopupMotionResize, ACallOutResizedWhileItsContentIsScaledStillHoldsItWhole) {
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "needs a display";
+    auto content = std::make_unique<juce::Component>();
+    content->setSize(200, 80);
+    auto* body = content.get();
+    juce::Component::SafePointer<juce::CallOutBox> box =
+        synth::ui::launchPopover(std::move(content), {300, 300, 20, 20}, nullptr);
+    ASSERT_NE(box, nullptr);
+    body->setTransform(juce::AffineTransform::scale(0.4f));
+    body->setSize(200, 300);
+    EXPECT_GE(box->getWidth(), 200);
+    EXPECT_GE(box->getHeight(), 300);
+    box->exitModalState(0); // the launch that owns the box is deleted by this
+    pumpUntil([&] { return box == nullptr; });
 }

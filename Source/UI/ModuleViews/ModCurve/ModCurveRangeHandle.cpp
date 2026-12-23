@@ -73,6 +73,8 @@ void ModCurveRangeHandle::mouseUp(const juce::MouseEvent&) {
 }
 
 bool ModCurveRangeHandle::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const float step = key.getModifiers().isShiftDown() ? 0.1f : 0.01f;
     float target = value_;
     if (key.isKeyCode(juce::KeyPress::upKey))

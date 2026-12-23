@@ -16,7 +16,21 @@ void spliceRenderRow(std::vector<Entry>& rows) {
         return std::string_view(row.id) == "timelineClipDuplicateLinked";
     });
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
+                         Entry{"timelineClipReverse", ShortcutCategory::Timeline},
+                         Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
+}
+
+// An audio clip's fades and gain by key (the handles on the clip are the mouse side), after Move Clip Later.
+template <class Entry>
+void spliceClipLevelRows(std::vector<Entry>& rows) {
+    std::vector<Entry> levelRows;
+    for (const char* id : {"timelineClipFadeInShorter", "timelineClipFadeInLonger", "timelineClipFadeOutLonger",
+                           "timelineClipFadeOutShorter", "timelineClipGainUp", "timelineClipGainDown"})
+        levelRows.push_back({id, ShortcutCategory::Timeline});
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelineClipMoveLater"; });
+    rows.insert(at + 1, levelRows.begin(), levelRows.end());
 }
 
 // The grid commands follow the other Timeline rows: the straight values, the triplet and dotted ones, then the cycle.
@@ -47,11 +61,63 @@ void spliceDrumRowLengthRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, lengthRows.begin(), lengthRows.end());
 }
 
+// Group tracks into a folder row and dissolve it (Cmd+G / Cmd+Shift+G), filed right after Paste Tracks.
+template <class Entry>
+void spliceFolderRows(std::vector<Entry>& rows) {
+    const std::vector<Entry> folderRows{{"timelineGroupTracks", ShortcutCategory::Timeline},
+                                        {"timelineUngroupFolder", ShortcutCategory::Timeline},
+                                        {"timelineFreezeTrack", ShortcutCategory::Timeline}};
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelinePasteTracks"; });
+    rows.insert(at + 1, folderRows.begin(), folderRows.end());
+}
+
+// Take lanes: show them, move between them, swipe a bar into the composite, keep it. Filed after the folder rows.
+template <class Entry>
+void spliceTakeRows(std::vector<Entry>& rows) {
+    const std::vector<Entry> takeRows{{"timelineToggleTakeLanes", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneUp", ShortcutCategory::Timeline},
+                                      {"timelineTakeLaneDown", ShortcutCategory::Timeline},
+                                      {"timelineCompBar", ShortcutCategory::Timeline},
+                                      {"timelineKeepComposite", ShortcutCategory::Timeline}};
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "timelineUngroupFolder"; });
+    rows.insert(at + 1, takeRows.begin(), takeRows.end());
+}
+
+// Cuts the selected clips (every clip the playhead is inside when none is selected) at the playhead (Opt+X), filed
+// right after the linked duplicate.
+template <class Entry>
+void spliceSplitAtPlayheadRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "timelineClipDuplicateLinked";
+    });
+    rows.insert(at + 1, Entry{"timelineSplitAtPlayhead", ShortcutCategory::Timeline});
+}
+
+// The four fit-the-view keys (Z, Shift+Z, Alt+Z, Alt+Shift+Z), filed right after the split at playhead row.
+template <class Entry>
+void spliceZoomFitRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "timelineSplitAtPlayhead";
+    });
+    const std::vector<Entry> zoomRows = {Entry{"timelineZoomToSelection", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomToSong", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomToLoop", ShortcutCategory::Timeline},
+                                         Entry{"timelineZoomPrevious", ShortcutCategory::Timeline}};
+    rows.insert(at + 1, zoomRows.begin(), zoomRows.end());
+}
+
 template <class Entry>
 void spliceTimelineRows(std::vector<Entry>& rows) {
     spliceSnapRows(rows);
+    spliceFolderRows(rows);
+    spliceTakeRows(rows);
     spliceRenderRow(rows);
+    spliceClipLevelRows(rows);
     spliceDrumRowLengthRows(rows);
+    spliceSplitAtPlayheadRow(rows);
+    spliceZoomFitRows(rows);
 }
 
 // The positional dock keys sit right before the per-view show actions they replace as the digit owners: show the tab
@@ -68,12 +134,36 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key follows Return to Start, the last of the transport verbs.
+// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs; Show / Hide Tempo Lane
+// follows the tempo change editor.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "transportReturnToStart"; });
-    rows.insert(at + 1, Entry{"setSongKey", ShortcutCategory::General});
+    const std::vector<Entry> added = {Entry{"setSongKey", ShortcutCategory::General},
+                                      Entry{"transportMetronomeOptions", ShortcutCategory::General}};
+    rows.insert(at + 1, added.begin(), added.end());
+    rows.insert(
+        std::find_if(rows.begin(), rows.end(),
+                     [](const Entry& row) { return std::string_view(row.id) == "transportEditTempoAtPlayhead"; }) +
+            1,
+        Entry{"transportToggleTempoLane", ShortcutCategory::General});
+}
+
+// Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
+template <class Entry>
+void spliceKnowledgeRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "toggleAiPanel"; });
+    rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
+}
+
+// Show Undo History follows Redo, the key it shares.
+template <class Entry>
+void spliceUndoHistoryRow(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "redo"; });
+    rows.insert(at + 1, Entry{"toggleUndoHistory", ShortcutCategory::General});
 }
 
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
@@ -84,14 +174,15 @@ void spliceFocusTransportRow(std::vector<Entry>& rows) {
     rows.insert(at + 1, Entry{"focusTransportBar", ShortcutCategory::General});
 }
 
-// The focused column's own keys follow Open Mixer EQ: its colour picker, its pan, hiding it and its fader nudge.
+// The focused column's own keys follow Open Mixer EQ: its EQ bypass, colour picker, pan, hiding it and its fader nudge.
 template <class Entry>
 void spliceMixerColumnRows(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "mixerOpenEq"; });
     std::vector<Entry> columnRows;
-    for (const char* id : {"mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
-                           "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
+    for (const char* id :
+         {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
+          "mixerToggleChannelLink", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
         columnRows.push_back({id, ShortcutCategory::Mixer});
     rows.insert(at + 1, columnRows.begin(), columnRows.end());
 }
@@ -126,17 +217,81 @@ void spliceSamplerMapRow(std::vector<Entry>& rows) {
     rows.push_back(Entry{"samplerMapPlaySelected", ShortcutCategory::SamplerMap});
 }
 
+// The Edit Layout keys of a lane card (move by slot, nudge, reset), filed right after the other LayoutEditor rows.
+template <class Entry>
+void spliceLaneRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "layoutEditorRemoveControl";
+    });
+    std::vector<Entry> lane;
+    for (const char* id : {"layoutEditorLanePrevSlot", "layoutEditorLaneNextSlot", "layoutEditorLaneSlotUp",
+                           "layoutEditorLaneSlotDown", "layoutEditorLaneNudgeLeft", "layoutEditorLaneNudgeRight",
+                           "layoutEditorLaneNudgeUp", "layoutEditorLaneNudgeDown", "layoutEditorLaneNudgeReset"})
+        lane.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+    rows.insert(at + 1, lane.begin(), lane.end());
+}
+
+// AI Panel -- keys read only while keyboard focus is inside the AI panel (AIChatComponent).
+template <class Entry>
+void appendAIChatRows(std::vector<Entry>& rows) {
+    for (const char* id :
+         {"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection", "aiPoint", "aiEditLastMessage"})
+        rows.push_back(Entry{id, ShortcutCategory::AIChat});
+}
+
+// Shape Editor -- the tool keys read only by the shape window (ShapeToolKeys); last section.
+template <class Entry>
+void appendShapeEditorRows(std::vector<Entry>& rows) {
+    for (const char* id : {"shapeEditorToolSelect", "shapeEditorToolFree", "shapeEditorToolLine", "shapeEditorToolSine",
+                           "shapeEditorToolTriangle", "shapeEditorToolSaw", "shapeEditorToolSquare"})
+        rows.push_back(Entry{id, ShortcutCategory::ShapeEditor});
+}
+
+// Open Card Editor follows Enter Card, the other key that goes into the selected card. A command, so the command
+// palette lists it; CanvasCardKeyboard keeps it to the canvas.
+template <class Entry>
+void spliceCardEditorRow(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(),
+                                 [](const Entry& row) { return std::string_view(row.id) == "canvasEnterCard"; });
+    rows.insert(at + 1,
+                {Entry{"cardOpenEditor", ShortcutCategory::Graph}, Entry{"cardTogglePolarity", ShortcutCategory::Graph},
+                 Entry{"cardTogglePolarityY", ShortcutCategory::Graph}});
+}
+
+// The Functions chip's menu key and its six verbs, filed right after the Groove row.
+template <class Entry>
+void splicePianoRollFunctionRows(std::vector<Entry>& rows) {
+    const auto at = std::find_if(rows.begin(), rows.end(), [](const Entry& row) {
+        return std::string_view(row.id) == "pianoRollQuantiseGroove";
+    });
+    const std::vector<Entry> added = {Entry{"pianoRollMidiFunctions", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollLegato", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollFixedLength", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollDeleteOverlaps", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollDeleteDuplicates", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollVelocityUp", ShortcutCategory::PianoRoll},
+                                      Entry{"pianoRollVelocityDown", ShortcutCategory::PianoRoll}};
+    rows.insert(at + 1, added.begin(), added.end());
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
     spliceCommandPaletteRow(rows);
     spliceFocusTransportRow(rows);
     spliceMixerColumnRows(rows);
     spliceTimelineRows(rows);
+    splicePianoRollFunctionRows(rows);
     spliceDockKeyRows(rows);
     spliceSongKeyRow(rows);
+    spliceKnowledgeRow(rows);
     appendEqRows(rows);
     spliceTrackHeaderRow(rows);
     spliceSamplerMapRow(rows);
+    spliceLaneRows(rows);
+    appendAIChatRows(rows);
+    appendShapeEditorRows(rows);
+    spliceCardEditorRow(rows);
+    spliceUndoHistoryRow(rows);
 }
 
 } // namespace
@@ -180,6 +335,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"selectAllModules", ShortcutCategory::General},
             {"copySelection", ShortcutCategory::General},
             {"pasteSelection", ShortcutCategory::General},
+            {"pasteGrowSection", ShortcutCategory::General},
             {"duplicateSelection", ShortcutCategory::General},
             {"cutSelection", ShortcutCategory::General},
             {"repeatSelection", ShortcutCategory::General},
@@ -205,17 +361,16 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"transportRecord", ShortcutCategory::General},
             {"transportToggleMetronome", ShortcutCategory::General},
             {"transportReturnToStart", ShortcutCategory::General},
-            // Cursor moves and loop jumps, unbound by default like the transport verbs above.
+            // Cursor moves, loop and marker jumps and selection stepping, all unbound by default.
             {"transportNudgeBackBeat", ShortcutCategory::General},
             {"transportNudgeForwardBeat", ShortcutCategory::General},
             {"transportNudgeBackBar", ShortcutCategory::General},
             {"transportNudgeForwardBar", ShortcutCategory::General},
             {"transportJumpToLoopStart", ShortcutCategory::General},
             {"transportJumpToLoopEnd", ShortcutCategory::General},
-            // Jump to the next/previous timeline marker, unbound by default.
             {"transportJumpToNextMarker", ShortcutCategory::General},
             {"transportJumpToPreviousMarker", ShortcutCategory::General},
-            // Selection stepping, unbound by default.
+            {"transportEditTempoAtPlayhead", ShortcutCategory::General},
             {"selectNextModule", ShortcutCategory::General},
             {"selectPreviousModule", ShortcutCategory::General},
             {"selectNextTrack", ShortcutCategory::General},
@@ -243,7 +398,6 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"canvasEnterCard", ShortcutCategory::Graph},
             // Timeline — the panel's own keys (TimelinePanelComponent / TimelineClipLaneArea) plus the grid commands.
             {"timelineSnapToggle", ShortcutCategory::Timeline},
-            {"timelineToggleLoop", ShortcutCategory::Timeline},
             {"timelineLoopSelection", ShortcutCategory::Timeline},
             {"timelineFollowPlayheadToggle", ShortcutCategory::Timeline},
             {"timelineFollowModeCycle", ShortcutCategory::Timeline},
@@ -295,7 +449,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             // The focused automation lane up or down within its track (Alt+Up / Down).
             {"timelineMoveLaneUp", ShortcutCategory::Timeline},
             {"timelineMoveLaneDown", ShortcutCategory::Timeline},
-            // Deletes the focused track header's track, after a question that can be turned off (Cmd+Backspace).
+            // Deletes the focused track, after a question that can be turned off (Backspace or Delete).
             {"timelineDeleteFocusedTrack", ShortcutCategory::Timeline},
             // Piano roll — consulted by PianoRollComponent::keyPressed only.
             {"pianoRollNudgeLeft", ShortcutCategory::PianoRoll},
@@ -309,8 +463,10 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"pianoRollQuantise", ShortcutCategory::PianoRoll},
             {"pianoRollQuantiseLength", ShortcutCategory::PianoRoll},
             {"pianoRollQuantisePitches", ShortcutCategory::PianoRoll},
+            {"pianoRollQuantiseGroove", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScalePanel", ShortcutCategory::PianoRoll},
             {"pianoRollToggleVelocityLane", ShortcutCategory::PianoRoll},
+            {"pianoRollNextLane", ShortcutCategory::PianoRoll},
             {"pianoRollToggleScaleFilter", ShortcutCategory::PianoRoll},
             // Drum machine -- consulted by DrumMachineComponent::keyPressed only.
             {"drumMachineToggleHit", ShortcutCategory::DrumMachine},
@@ -328,8 +484,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"mixerMoveRowUp", ShortcutCategory::Mixer},
             {"mixerMoveRowDown", ShortcutCategory::Mixer},
             {"mixerFocusTopBar", ShortcutCategory::Mixer},
-            // Layout Editor -- the card layout editor's list (CardLayoutEditorComponent) and the on-card
-            // editor's nudge keys (CardLayoutOnCardEditor), live only while an editor is open.
+            // Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
             {"layoutEditorToggleShown", ShortcutCategory::LayoutEditor},
             {"layoutEditorMoveUp", ShortcutCategory::LayoutEditor},
             {"layoutEditorMoveDown", ShortcutCategory::LayoutEditor},

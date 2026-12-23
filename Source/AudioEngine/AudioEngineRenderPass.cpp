@@ -2,6 +2,9 @@
 // slicing, the device-input snapshot and the feedback guard.
 
 #include "AudioEngine.h"
+#include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/TrackWorkerRender.h"
+#include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
 #include <algorithm>
 #include <bit>
@@ -145,7 +148,9 @@ void AudioEngine::audioDeviceIOCallbackWithContext(const float* const* inputChan
 
     // MIDI messages from collector are already in midiMessages.
 
+    renderingDeviceBlock_ = true;
     renderNextBlock(buffer, midiMessages);
+    renderingDeviceBlock_ = false;
 }
 
 // Returns once every render pass that had already started has finished — the handshake an owner
@@ -217,6 +222,8 @@ void AudioEngine::renderNextBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     // read of the borrowed midiCaptureSink_ / automationRecordState_ pointers below — see
     // drainAudioCallbacks(), which is what an owner destroying either of them waits on.
     const ScopedRenderPass renderPassGuard(renderPassesStarted_, renderPassesFinished_);
+    // Armed only in the run-rtsan build: an allocation, lock or I/O below is reported with its call stack.
+    const synth::RealtimeScope realtimeScope;
 
     // Off by default, in which case this is one pass over the whole buffer and the
     // behaviour is byte-identical to what it was before slicing existed. The scratch check is a
@@ -250,9 +257,10 @@ void AudioEngine::renderNextBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     applyLoadGate(buffer);
 
     // The Sounds view's preview, summed AFTER the master mute and the load gate so the song's volume, mute and master
-    // effects never reach it. A bounce suspends it (BounceGuards.h). Only the graph's output channels get it. Before
-    // the scrub below, which stays the one place a bad sample is caught.
-    soundPreview_.process(buffer, std::min(buffer.getNumChannels(), mainProcessorGraph.getTotalNumOutputChannels()),
+    // effects never reach it. A bounce suspends it (BounceGuards.h). Only Main gets it: the outputs past it carry the
+    // strips routed there. Before the scrub below, which stays the one place a bad sample is caught.
+    soundPreview_.process(buffer,
+                          std::min({2, buffer.getNumChannels(), mainProcessorGraph.getTotalNumOutputChannels()}),
                           previewBlockInfo_);
 
     // The LAST write to `buffer` before either caller hands it to hardware or the host --
@@ -366,7 +374,23 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     transport.setMixerPanLawCompensatedForBlock(mixerPanLaw_.load(std::memory_order_relaxed) ==
                                                 synth::MixerPanLaw::Compensated);
 
-    mainProcessorGraph.processBlock(buffer, midiMessages);
+    // A live device block may render on the track workers (the app's Render cores setting; never offline, so a
+    // bounce stays byte-identical); they fall back here whenever they cannot take the block or the graph's topology
+    // changed since their plan was built. A project at rest (stopped, no MIDI, output silent for a moment) also
+    // renders here, so the workers sleep instead of waking on every device block: the output is the same bits, and
+    // Play, a note or any sound puts the next block back on the workers.
+    // Strips routed past Main write their sound into these during the graph; silence them first so a strip that did
+    // not render this pass (just removed) leaves nothing behind.
+    directOuts_->beginPass(buffer.getNumSamples());
+    const bool blockPlaying = transport.getCurrentBlockInfo().playing;
+    const bool blockHasMidi = !midiMessages.isEmpty() || midiSourcedBlock_.count > 0;
+    if (!renderingDeviceBlock_ || trackWorkers_->restGate().atRest(blockPlaying, blockHasMidi) ||
+        !trackWorkers_->render(buffer, midiMessages, mainProcessorGraph.getPlayHead())) {
+        // The graph's own bookkeeping is JUCE's; each module re-arms the sanitizer for its own render
+        // (ModuleBase::processBlock).
+        const synth::RealtimePause graphIsJuces;
+        mainProcessorGraph.processBlock(buffer, midiMessages);
+    }
 
     // Every strip slot records what its channel strip just tapped, anchored where pushInputTakes anchored.
     inputRecorder_.pushStripSlots(buffer.getNumSamples(), transport.getCurrentBlockInfo().blockStartSample);
@@ -379,8 +403,15 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         const int numSamples = buffer.getNumSamples();
         const float left = buffer.getMagnitude(0, 0, numSamples);
         outputMeterLatches_[0].storeBlockPeak(left);
-        outputMeterLatches_[1].storeBlockPeak(numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left);
+        const float right = numChannels > 1 ? buffer.getMagnitude(1, 0, numSamples) : left;
+        outputMeterLatches_[1].storeBlockPeak(right);
+        trackWorkers_->restGate().noteBlock(blockPlaying, blockHasMidi, std::max(left, right), numSamples,
+                                            transport.getCurrentBlockInfo().sampleRate);
     }
+
+    // The strips routed past Main, straight onto their outputs: after Master's meter (they are not in the main mix)
+    // and before the master mute, the load gate and the scrub in renderNextBlock, which treat them as any output.
+    directOuts_->mixInto(buffer, mainProcessorGraph.getTotalNumOutputChannels());
 
     transport.setDeviceInputForBlock(nullptr, 0, 0);
 
@@ -390,7 +421,11 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // and BEFORE renderNextBlock's master-mute zero-fill, which runs after renderPass/renderSliced
     // return. That ordering is deliberate: master mute clears the WHOLE buffer, so it silences the
     // click along with everything else the engine produces, exactly as it silences the graph.
-    metronome_.renderClicks(buffer, transport.getCurrentBlockInfo());
+    metronome_.setRecording(recordingEngaged_.load(std::memory_order_relaxed) || inputRecorder_.isAnyCapturing());
+    // On Main only: outputs past it carry the strips routed there and nothing else.
+    juce::AudioBuffer<float> mainPair(buffer.getArrayOfWritePointers(), std::min(2, buffer.getNumChannels()),
+                                      buffer.getNumSamples());
+    metronome_.renderClicks(mainPair, transport.getCurrentBlockInfo());
 
     // The first pass of the callback fixes where a preview loop aligns to; later slices of the same callback keep it.
     if (inputSampleOffset == 0) {

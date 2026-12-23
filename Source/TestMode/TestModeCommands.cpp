@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeCommands.h"
 #include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentSnippetShareSeams.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "ProjectBundle.h"
@@ -15,7 +16,9 @@
 #include "TestMode/TestModePopWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <cmath>
 #if JUCE_WINDOWS
@@ -63,8 +66,8 @@ Lookup lookupArg(const juce::var& args, const char* key) {
     return findComponent(id);
 }
 
-juce::Point<int> localPointArg(const juce::var& args, const juce::Component& c, const char* xKey, const char* yKey) {
-    const auto centre = centreOf(c);
+juce::Point<int> localPointArg(const juce::var& args, const Lookup& found, const char* xKey, const char* yKey) {
+    const auto centre = found.anchor.value_or(centreOf(*found.component));
     return {args.hasProperty(xKey) ? static_cast<int>(args[xKey]) : centre.x,
             args.hasProperty(yKey) ? static_cast<int>(args[yKey]) : centre.y};
 }
@@ -129,11 +132,12 @@ StepResult cmdClick(const juce::var& args, Scratch&, int) {
     const auto button = args.getProperty("button", "left").toString() == "right" ? Button::right : Button::left;
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const int clicks = args.hasProperty("clicks") ? static_cast<int>(args["clicks"]) : 1;
+    const auto id = found.component->getComponentID(); // read first: the input may destroy the component
     if (!click(*found.component, point, button, clicks, keys, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // The rest of a wheel series: one more event every `everyMs`, each `decay` times the last, so a swipe or a fling is on
@@ -159,23 +163,24 @@ StepResult cmdWheel(const juce::var& args, Scratch&, int) {
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     const float dx = args.hasProperty("dx") ? static_cast<float>(static_cast<double>(args["dx"])) : 0.0f;
     const float dy = args.hasProperty("dy") ? static_cast<float>(static_cast<double>(args["dy"])) : 0.0f;
     const bool inertial = static_cast<bool>(args.getProperty("inertial", false));
     const bool smooth = static_cast<bool>(args.getProperty("smooth", false));
     const int count = juce::jlimit(1, 400, static_cast<int>(args.getProperty("count", 1)));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (!wheel(*found.component, point, dx, dy, keys, error, smooth, inertial))
         return StepResult::failed(error);
     if (count > 1) {
         const int everyMs = juce::jlimit(1, 1000, static_cast<int>(args.getProperty("everyMs", 8)));
         const float decay = static_cast<float>(static_cast<double>(args.getProperty("decay", 1.0)));
-        juce::Timer::callAfterDelay(everyMs, [=,
-                                              target = juce::Component::SafePointer<juce::Component>(found.component)] {
+        juce::Timer::callAfterDelay(everyMs, [=] {
             sendWheelSeries(target, point, dx * decay, dy * decay, keys, smooth, inertial, count - 1, everyMs, decay);
         });
     }
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 // A mouse move with no button down: what a user does to rest the pointer on something (a hover, a tooltip).
@@ -183,11 +188,27 @@ StepResult cmdHover(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
     if (found.component == nullptr)
         return StepResult::failed(found.error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     juce::String error;
+    const auto id = found.component->getComponentID();
     if (!sendMouse({found.component, point, juce::ModifierKeys(), false, Button::left}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
+}
+
+// The content of the window holding `id` becomes width x height, as a drag on the window's corner would make it (a
+// native title bar's corner is not a component, so no `drag` reaches it).
+StepResult cmdResizeWindow(const juce::var& args, Scratch&, int) {
+    const auto found = lookupArg(args, "id");
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto* window = dynamic_cast<juce::ResizableWindow*>(found.component->getTopLevelComponent());
+    const int width = static_cast<int>(args.getProperty("width", 0));
+    const int height = static_cast<int>(args.getProperty("height", 0));
+    if (window == nullptr || width <= 0 || height <= 0)
+        return StepResult::failed("resizeWindow needs an id inside a resizable window, and a width and height");
+    window->setContentComponentSize(width, height);
+    return StepResult::done(object({{"width", width}, {"height", height}}));
 }
 
 // One held-button step apart from the others, so a scenario can read the app with the button still down. `press`
@@ -200,15 +221,17 @@ StepResult sendHeldMouse(const juce::var& args, bool buttonDown, bool arriveFirs
     const auto keys = modifiersArg(args, error);
     if (error.isNotEmpty())
         return StepResult::failed(error);
-    const auto point = localPointArg(args, *found.component, "x", "y");
+    const auto point = localPointArg(args, found, "x", "y");
     // Held-button steps go to the window the press happened in, as the OS sends them, so a move past the window's
     // edge reaches the drag as a real mouse's does; `captured: false` refuses a point outside the target's window.
     const bool captured = static_cast<bool>(args.getProperty("captured", true));
+    const auto id = found.component->getComponentID();
+    const juce::Component::SafePointer<juce::Component> target(found.component);
     if (arriveFirst && !sendMouse({found.component, point, keys, false, Button::left, captured}, error))
         return StepResult::failed(error);
-    if (!sendMouse({found.component, point, keys, buttonDown, Button::left, captured}, error))
+    if (!sendMouse({target.getComponent(), point, keys, buttonDown, Button::left, captured}, error))
         return StepResult::failed(error);
-    return StepResult::done(object({{"id", found.component->getComponentID()}, {"point", pointToVar(point)}}));
+    return StepResult::done(object({{"id", id}, {"point", pointToVar(point)}}));
 }
 
 StepResult cmdMouseDown(const juce::var& args, Scratch&, int) { return sendHeldMouse(args, true, true); }
@@ -234,8 +257,8 @@ StepResult cmdDrag(const juce::var& args, Scratch& s, int attempt) {
         if (peer == nullptr || to.component->getPeer() != peer)
             return StepResult::failed("both ends of a drag must be on the same native window");
         auto& top = peer->getComponent();
-        const auto a = top.getLocalPoint(from.component, localPointArg(args, *from.component, "fromX", "fromY"));
-        const auto b = top.getLocalPoint(to.component, localPointArg(args, *to.component, "toX", "toY"));
+        const auto a = top.getLocalPoint(from.component, localPointArg(args, from, "fromX", "fromY"));
+        const auto b = top.getLocalPoint(to.component, localPointArg(args, to, "toX", "toY"));
         s.target = &top;
         s.vars->setProperty("ax", a.x);
         s.vars->setProperty("ay", a.y);
@@ -321,6 +344,21 @@ StepResult cmdKeyDown(const juce::var& args, Scratch&, int) {
     return StepResult::done(object({{"handled", handled}}));
 }
 
+// Changes only the keyboard modifiers the app reads as held, as a key the OS holds but never delivered to the
+// component: no event is sent and no modifierKeysChanged runs. The last pointer position and any held mouse button
+// stay.
+StepResult cmdHoldModifiers(const juce::var& args, Scratch&, int) {
+    juce::String error;
+    const auto keys = modifiersArg(args, error);
+    if (error.isNotEmpty())
+        return StepResult::failed(error);
+    const auto point = lastPointerScreenPoint();
+    if (!point)
+        return StepResult::failed("holdModifiers needs a pointer position: move or press the mouse first");
+    ui::setSyntheticPointer(*point, ui::currentModifiers().withOnlyMouseButtons().withFlags(keys.getRawFlags()));
+    return StepResult::done(object({{"mods", args.getProperty("mods", juce::var())}}));
+}
+
 // A key-up as the OS sends one: the focused component hears that the keys changed, so a hold ends now even with
 // animations off (it would otherwise wait for a frame that never comes).
 void sendKeyUp() {
@@ -350,8 +388,14 @@ StepResult cmdKeyUp(const juce::var& args, Scratch&, int) {
 
 StepResult cmdGetState(const juce::var& args, Scratch&, int) {
     const auto found = lookupArg(args, "id");
-    return found.component != nullptr ? StepResult::done(describeState(*found.component))
-                                      : StepResult::failed(found.error);
+    if (found.component == nullptr)
+        return StepResult::failed(found.error);
+    auto state = describeState(*found.component);
+    // A jack id answers with its card; "anchor" is the jack's centre in the card, where a click with no x/y goes.
+    if (found.anchor.has_value())
+        if (auto* object = state.getDynamicObject())
+            object->setProperty("anchor", pointToVar(*found.anchor));
+    return StepResult::done(state);
 }
 
 // The "screen" id: the main window with every other window of the app and the pointer, as a user sees it.
@@ -460,6 +504,36 @@ StepResult cmdSaveProject(const juce::var& args, Scratch&, int) {
         return StepResult::failed("not a project bundle path: " + bundle.getFullPathName());
     return mc->saveProjectForTest(bundle) ? StepResult::done(object({{"path", bundle.getFullPathName()}}))
                                           : StepResult::failed("could not save " + bundle.getFullPathName());
+}
+
+// What picking a file in the snippet Export... and Import... dialogs does, without the dialog: both answer `path`
+// until the command is sent again with no path.
+StepResult cmdSnippetFilePick(const juce::var& args, Scratch&, int) {
+    auto* mc = mainComponent();
+    if (mc == nullptr)
+        return StepResult::failed("no main window");
+    const juce::String path = args.getProperty("path", {}).toString();
+    if (path.isEmpty()) {
+        synth::snippetShareSeams() = {};
+        return StepResult::done(object({{"path", juce::String()}}));
+    }
+    const juce::File file(path);
+    synth::snippetShareSeams().exportPrompt = [file](const juce::String&,
+                                                     std::function<void(const juce::File&)> onFile) { onFile(file); };
+    synth::snippetShareSeams().importPrompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
+}
+
+// What picking a file in the Knowledge card's Import... dialog does, without the dialog: it answers `path` until the
+// command is sent again with no path.
+StepResult cmdKnowledgeFilePick(const juce::var& args, Scratch&, int) {
+    const juce::String path = args.getProperty("path", {}).toString();
+    synth::ui::knowledgeImportSeams() = {};
+    if (path.isEmpty())
+        return StepResult::done(object({{"path", juce::String()}}));
+    const juce::File file(path);
+    synth::ui::knowledgeImportSeams().prompt = [file](std::function<void(const juce::File&)> onFile) { onFile(file); };
+    return StepResult::done(object({{"path", file.getFullPathName()}}));
 }
 
 StepResult cmdWaitForIdle(const juce::var& args, Scratch& s, int attempt) {
@@ -592,6 +666,7 @@ CommandTable CommandTable::standard() {
     table.add("click", {cmdClick});
     table.add("wheel", {cmdWheel});
     table.add("hover", {cmdHover});
+    table.add("resizeWindow", {cmdResizeWindow});
     table.add("mouseDown", {cmdMouseDown});
     table.add("mouseMoveHeld", {cmdMouseMoveHeld});
     table.add("mouseUp", {cmdMouseUp});
@@ -599,10 +674,13 @@ CommandTable CommandTable::standard() {
     table.add("key", {cmdKey});
     table.add("keyDown", {cmdKeyDown});
     table.add("keyUp", {cmdKeyUp});
+    table.add("holdModifiers", {cmdHoldModifiers});
     table.add("getState", {cmdGetState});
     table.add("screenshot", {cmdScreenshot});
     table.add("openProject", {cmdOpenProject});
     table.add("saveProject", {cmdSaveProject});
+    table.add("snippetFilePick", {cmdSnippetFilePick});
+    table.add("knowledgeFilePick", {cmdKnowledgeFilePick});
     table.add("skipPluginForNextLoad", {cmdSkipPluginForNextLoad});
     table.add("systemWillSleep", {cmdSystemWillSleep});
     table.add("systemDidWake", {cmdSystemDidWake});

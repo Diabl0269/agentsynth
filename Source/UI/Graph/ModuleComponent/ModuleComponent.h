@@ -16,11 +16,13 @@
 #include "UI/ModuleViews/ScopeComponent.h"
 #include "UI/ModuleViews/ThresholdControlComponent.h"
 #include "UI/ModuleViews/WavetableDisplayComponent.h"
+#include <array>
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <vector>
@@ -44,7 +46,11 @@ class CardControlGestures;   // Forward declaration — see UI/Graph/CardWidgets
 struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorGeometry.h
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
+class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
+class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
+struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
+class MidiLearnableRegistry; // Forward declaration -- see UI/MidiRemote/MidiLearnableRegistry.h
 class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLengthMenu/NoteLengthBox.h
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
@@ -86,17 +92,19 @@ public:
     void resized() override;
     void childBoundsChanged(juce::Component* child) override;
     void timerCallback() override;
-
     void mouseDown(const juce::MouseEvent& e) override;
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
+    void mouseDoubleClick(const juce::MouseEvent& e) override;
     void moved() override;
 
     /** Test mode: selected, moduleType, title and nodeId (docs/development/test-mode.md). */
     void addTestModeState(juce::DynamicObject& into) const override;
     juce::AudioProcessor* getModule() const { return module; }
-    /** Where the body may go: the card's width, less the jack-label gutter on the Macros card. */
+    bool isBoundTo(const juce::AudioProcessor* live) const; // `live` is this card's very processor
+    // Where the body may go: the card's width, less the jack-label gutter on the Macros card.
     synth::cardbody::BodyGeometry bodyGeometry() const;
+    juce::Rectangle<int> freePlaceArea(); ///< Below title and jacks: where a lane control may be placed freely.
     juce::AudioProcessorGraph::NodeID getNodeId() const { return nodeId; }
 
     // Detach from the processor before a graph rebuild: drops listeners and attachments, stops the timer.
@@ -106,8 +114,7 @@ public:
      *  MacroCardComponent::paint). A null `port` counts as unset. */
     static juce::Colour resolveMacroPortJackColour(const synth::MacroPort* port, juce::Colour kindTint);
 
-    // Live preview of a docked widget's jack colour while the Configure I/O picker is open -- a view-layer
-    // transient, so a pick pushes no undo step. Each setter is idempotent and reports whether it changed.
+    // Live jack-colour preview while the Configure I/O picker is open: view-layer, no undo step.
     bool setPortColourPreview(juce::Colour c);
     bool clearPortColourPreview();
 
@@ -117,7 +124,8 @@ public:
 
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
-    synth::CardHeightGlide& heightGlideForTest();                                   // creates it on first use
+    void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body, not the blocks
+    synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
     /** Audio Output card only: sets the muted destination line under its title (empty hides it); a no-op on
@@ -208,7 +216,7 @@ public:
     /** Drawn/hit-tested visible INPUT jack indices, packed (gap-free) order. See .cpp. */
     std::vector<int> drawnInputJackIndices() const;
     /** Message thread only. While alive, each card reads its modulation targets, its jack column and each jack's knob
-     *  anchor once; nothing may change a card's controls or ports meanwhile (GraphEditor's cable rebuild opens one). */
+     *  anchor once; nothing may change a card's controls or ports meanwhile. A nested pass joins the outer one. */
     struct JackLayoutPass {
         JackLayoutPass();
         ~JackLayoutPass();
@@ -255,9 +263,18 @@ public:
     bool unfoldMoreRowForCableDrag(juce::Point<int> localPoint);
     /** Null for a card whose widgets are not built by a card body. */
     synth::CardBody* getCardBody() const noexcept { return cardBody_.get(); }
+    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
+    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
     int getModDropTargetChannel() const noexcept { return modDropTargetChannel; }
     synth::ui::ModRingFades& getModRingFades() noexcept { return ringFades_; }
+    /** The ring round an output jack with a bent curve (ModuleComponentShapedRing.cpp). */
+    synth::ui::ShapedOutputRing& getShapedRing() const;
+    /** The editor's tick: output jack -> its bent cables and knob curve; repaints only what changed. */
+    void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
+    bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
+    /** The ADSR graph's display-rate frames (null on other cards); tests step them. */
+    synth::ui::MotionFramePump* getEnvelopePump() const noexcept { return envelopePump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
@@ -334,6 +351,9 @@ public:
      *  for tests, which cannot see a popup headless. */
     juce::PopupMenu buildModuleContextMenu();
 
+    /** "<control> on <card title>" for the learnable control that is or holds `control`; empty when it is none. */
+    juce::String askLabelFor(const juce::Component* control) const;
+
     /** A macro port node's right-click menu: "Delete Port", plus "Rename Port..." and "Configure I/O..." while its
      *  macro is live. Public for tests, like buildModuleContextMenu. */
     juce::PopupMenu buildMacroPortContextMenu();
@@ -387,56 +407,40 @@ protected:
     virtual void launchCardLayoutEditorCallOutBox(std::unique_ptr<juce::Component> editor, juce::Rectangle<int> anchor);
 
 public:
-    void driveEqKnobGlideForTest(bool force, double stepMs); ///< Test: the EQ knob glide while hidden.
+    void driveEqKnobGlideForTest(bool force, double stepMs); ///< Test: the EQ knob glide, lane slide and height glide.
     /** Test/inspection: the param a right-click on `component` would open MIDI Learn for, or null
      *  (also null for a hosted entry -- see findMidiLearnableEntryForTest() below). */
-    juce::RangedAudioParameter* findMidiLearnableParamForTest(const juce::Component* component) const {
-        const auto* entry = midiLearnableRegistry_.find(component);
-        return entry != nullptr ? dynamic_cast<juce::RangedAudioParameter*>(entry->param) : nullptr;
-    }
+    juce::RangedAudioParameter* findMidiLearnableParamForTest(const juce::Component* component) const;
 
     /** Test/inspection: a registered control's paramId + hosted flag, or nullopt if unregistered. */
     struct MidiLearnableEntryForTest {
         juce::String paramId;
         bool hosted = false;
     };
-    std::optional<MidiLearnableEntryForTest> findMidiLearnableEntryForTest(const juce::Component* component) const {
-        const auto* entry = midiLearnableRegistry_.find(component);
-        if (entry == nullptr)
-            return std::nullopt;
-        return MidiLearnableEntryForTest{entry->paramId, entry->hosted};
-    }
+    std::optional<MidiLearnableEntryForTest> findMidiLearnableEntryForTest(const juce::Component* component) const;
     std::vector<MidiLearnableEntryForTest> midiLearnableEntriesForTest() const;
 
     /** Test/inspection: `component`'s MIDI-mapped badge cache, as of the last timerCallback() tick. */
-    bool isMidiLearnBadgeMappedForTest(const juce::Component* component) const {
-        for (const auto& e : midiLearnableRegistry_.entries())
-            if (e.component == component)
-                return e.mapped;
-        return false;
-    }
+    bool isMidiLearnBadgeMappedForTest(const juce::Component* component) const;
 
     // Test seam for the armed breathing outline's per-tick repaint -- see timerCallback().
     int getMidiLearnArmedRepaintCountForTest() const noexcept { return midiLearnArmedRepaintCount_; }
     void collectPickCandidates(std::vector<synth::ui::PickCandidate>& out) const;
 
     // ---- Keyboard (ModuleComponentKeyboard.cpp) ----
-    /** Moves keyboard focus to the card's first control. False when the card has none. */
-    bool enterFromKeyboard();
+    bool enterFromKeyboard();      // focuses the card's first control; false when it has none
+    bool showFocusedControlMenu(); // Shift+F10 on a knob: its right-click menu beside it
     /** The card's controls in the order Tab visits them; header buttons come last. */
     std::vector<juce::Component*> getKeyboardControls();
     bool keyPressed(const juce::KeyPress& key) override;
-    /** Headless tests: record focus moves here instead of grabbing real focus (needs a peer). */
+    // Headless tests: record focus moves instead of grabbing real focus (which needs a peer).
     void setRecordFocusForTest(bool record) noexcept { recordFocusForTest_ = record; }
     juce::Component* getRecordedFocusForTest() const noexcept { return recordedFocus_.getComponent(); }
 
     // ---- Accessibility (ModuleComponentAccessibility.cpp) ----
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
-    /** The card's controls for the accessibility tree, a rule-disabled one included. */
-    std::unique_ptr<juce::ComponentTraverser> createFocusTraverser() override;
-    /** Makes the card the tree container of its controls; the constructor calls it. */
-    void makeAccessibilityContainer();
-    /** The accessible stand-ins for the card's jacks, in jack order. */
+    std::unique_ptr<juce::ComponentTraverser> createFocusTraverser() override; // rule-disabled controls included
+    void makeAccessibilityContainer(); // the card is the tree container of its controls (constructor)
     const juce::OwnedArray<juce::Component>& getPortAccessiblesForTest() const noexcept { return portAccessibles_; }
 
 private:
@@ -450,13 +454,13 @@ private:
     juce::Component::SafePointer<juce::Component> recordedFocus_;
     juce::OwnedArray<juce::Component> portAccessibles_;
 
-    // Non-owning: the juce::Component base owns this via setCachedComponentImage(). See
-    // ZoomFrozenCachedImage.h — installed instead of setBufferedToImage(true) so a canvas zoom
-    // gesture can pin the raster scale. Never call setBufferedToImage() on a ModuleComponent again:
-    // JUCE asserts (and silently deletes this cache) if a CachedComponentImage is already installed.
+    // Non-owning: the juce::Component base owns this via setCachedComponentImage() (ZoomFrozenCachedImage.h, so a zoom
+    // gesture can pin the raster scale). Never call setBufferedToImage() on a ModuleComponent again: JUCE asserts
+    // (and silently deletes this cache) if a CachedComponentImage is already installed.
     synth::ui::ZoomFrozenCachedImage* rasterCache = nullptr;
 
     juce::AudioProcessor* module;
+    std::uint64_t moduleSerial_ = 0; // ModuleBase::getInstanceSerial() at construction; 0 for a foreign processor
     juce::AudioProcessorGraph::NodeID nodeId;
     bool nodeWasInGraphAtConstruction_ = false;     // see detachFromProcessor()'s own comment
     std::optional<juce::Colour> portColourPreview_; // live jack-colour preview; view-layer only
@@ -532,76 +536,31 @@ private:
     juce::Array<juce::RangedAudioParameter*> sliderParams;
     juce::Array<juce::RangedAudioParameter*> comboParams;
 
-    /** Every learnable control on this card and the parameter it drives (non-owning, same lifetime as
-     *  sliderParams). Design: ModuleComponentMidiLearn.cpp. */
-    class MidiLearnableRegistry {
-    public:
-        struct Entry {
-            juce::Component* component = nullptr;
-            juce::AudioProcessorParameter* param = nullptr; // base class: ranged (built-in) or hosted
-            juce::String paramId;                           // ranged: param->paramID; hosted: the slot's stable paramId
-            bool hosted = false;                            // true for a plugin-card knob/toggle/choice
-            bool mapped = false;                            // badge cache, written only by refreshBadges() below
-            juce::String tooltip;                    // assignment text, e.g. "MIDI: Knob 1 on Launchkey Mini MK3"
-            juce::String baseTooltip;                // component's own tooltip at registration (e.g. "Bypass")
-            synth::ui::AutomatedMarkerFade marker;   // the "has an automation lane" glyph's fade
-            juce::String automatedName;              // what the tooltip says is automated; set with the marker
-            juce::String descriptionBeforeAutomated; // restored when the lane goes
-        };
-
-        void add(juce::Component& component, juce::RangedAudioParameter* param);
-        /** Points `component`'s entry at `param` (adds one if missing); true when it added. */
-        bool rebind(juce::Component& component, juce::RangedAudioParameter* param);
-        /** Hosted-card counterpart of add() -- see the .cpp for why `param`/`paramId` differ. */
-        void addHosted(juce::Component& component, juce::AudioProcessorParameter& param, const juce::String& paramId);
-        /** Drops every hosted entry; call before a hosted card rebuild destroys its widgets. */
-        void clearHosted();
-        const Entry* find(const juce::Component* component) const;
-        /** A tooltip given to `component` after it registered; no-op for an unregistered one. */
-        void setBaseTooltip(const juce::Component& component, const juce::String& tooltip);
-        const std::vector<Entry>& entries() const { return entries_; }
-
-        /** Mapped display label for `paramId` ("Knob 1 on Launchkey Mini"), or empty if unmapped.
-         *  Refreshes every entry's badge/tooltip cache; returns whether anything changed. */
-        bool refreshBadges(const std::function<juce::String(const juce::String&)>& mappingLabelFor);
-
-        /** Moves every entry's automated marker towards its parameter's state, and rewrites the control's tooltip
-         *  and screen-reader description to match. Returns whether any entry changed target. */
-        bool refreshAutomated(const std::set<juce::String>& automatedParamIds, double nowMs, bool reducedMotion);
-        /** The control's tooltip: its own text, then the MIDI mapping, then the "Automated: ..." line. */
-        static void applyTooltip(Entry& entry);
-        std::vector<Entry>& mutableEntries() { return entries_; }
-
-    private:
-        std::vector<Entry> entries_;
-    };
-
-    MidiLearnableRegistry midiLearnableRegistry_;
+    std::unique_ptr<synth::ui::MidiLearnableRegistry> midiLearnableRegistry_;
     juce::String midiLearnArmedParamId_; // the control that should breathe, while armed
     double midiLearnArmedSinceMs_ = 0.0;
     // Backs getMidiLearnArmedRepaintCountForTest() -- test-only, never read in production.
     int midiLearnArmedRepaintCount_ = 0;
 
     std::unique_ptr<ScopeComponent> scopeComponent;
-    std::unique_ptr<juce::ToggleButton> scopeToggle;
+    std::unique_ptr<juce::ToggleButton> scopeToggle; // a synth::ui::CardIconToggle in the header, next to Mute
     std::unique_ptr<FrequencyResponseComponent> freqResponseComponent;
     std::unique_ptr<juce::ToggleButton> freqResponseToggle;
     std::unique_ptr<EQCurveComponent> eqCurveComponent;
     class EqBandRow;
     std::unique_ptr<EqBandRow> eqBand_;
     std::unique_ptr<juce::ToggleButton> spectrumToggle;
-    // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after
-    // the panels they fade, so they go first.
+    // The Show Scope / Show Response panels fade with their height (ModuleComponentCardView.cpp); declared after them.
     synth::CardBlockFade scopeFade_;
     synth::CardBlockFade responseFade_;
     std::unique_ptr<synth::ui::MorphShapesCard> morphCard_; // Filter, LFO: the Custom map and button
     bool settlingFootprint_ = false;                      // measuring at the final footprint (CardBlockFade::setShown)
+    bool layoutHeld_ = false;                             // see setLayoutHeld
     std::unique_ptr<synth::CardHeightGlide> heightGlide_; // the Macros bank's height, drawn gliding to its count
     std::unique_ptr<DualIOJackGlide> dualIOGlide_;        // the jacks a Dual I/O change moves, drawn gliding
     friend class DualIOJackGlide;
-    // Pop-out EQ editor. The dialog self-deletes when closed, so we only hold a SafePointer and
-    // must close it in detachFromProcessor() — it references the module by reference.
-    std::unique_ptr<juce::TextButton> eqPopOutButton;
+    // Pop-out EQ editor: it self-deletes, so a SafePointer, closed in detachFromProcessor() (it references the module).
+    std::unique_ptr<juce::ToggleButton> eqPopOutButton; // a synth::ui::CardIconToggle (Open EQ Window)
     juce::Component::SafePointer<juce::DialogWindow> eqWindow;
     // Hosted Plugin only: fires owner.onOpenPluginEditorRequested, routed to MainComponent's
     // HostedPluginWindowManager. Enabled only while the module reports hasInstance() — refreshed
@@ -626,10 +585,12 @@ private:
     // frequency-response toggles, not Macro Group's collapse; docs/modules/modules.md#adsr-envelope-module).
     synth::ui::CurveEditorComponent* envelopeCurveEditor = nullptr;
     std::unique_ptr<juce::ToggleButton> envelopeGraphToggle;
-    // True between the curve editor's onGestureStart/onGestureEnd (a live node/bend drag): the
-    // graph is the gesture's source of truth for that span, so parameterValueChanged's reverse
-    // sync (params -> graph) skips rebuilding the model out from under the drag.
+    // True during a curve drag (onGestureStart..End): the graph is the source of truth, so no sync rebuilds the model.
     bool envelopeCurveGestureActive = false;
+    std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
+    double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
+    std::unique_ptr<synth::ui::MotionFramePump> envelopePump; // display-rate frames while a stage moves
+    int envelopeRestPolls = 0; // follow polls in a row with no stage modulated; enough of them drop the growth
 
     // --- LFO custom-waveform card -- see ModuleComponentLfoCard.cpp ---
     std::unique_ptr<synth::ui::CurveEditorComponent> lfoCurveEditor; // shown only for shape == Custom
@@ -664,6 +625,11 @@ private:
     bool fileDragHighlight = false;
     int modDropTargetChannel = -1; // channel of the knob highlighted as the modulation drop target, or -1
     synth::ui::ModRingFades ringFades_{*this};
+    mutable std::unique_ptr<synth::ui::ShapedOutputRing> shapedRing_; // made on first use
+    bool hasJackMarks() const;
+    void paintJackMarks(juce::Graphics& g);
+    juce::String shapedTooltipAtPointer();
+    bool paintsOutputRings() const;
 
     std::unique_ptr<juce::DrawableButton> bypassButton;
     std::unique_ptr<juce::ButtonParameterAttachment> bypassAttachment;
@@ -683,29 +649,25 @@ private:
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles
     // selection WITHOUT arming the dragger, and this flag stops the next mouseDrag from moving a component the
-    // dragger was never started on. Cmd no longer toggles-without-dragging — see cmdReparentPending below.
+    // dragger was never started on. A Ctrl/Cmd press sets it with nothing armed yet: see togglePressSelection.
     bool bodyDragActive = false;
 
-    // Ctrl+press arms an insert-between DRAG and an additive-select TOGGLE at once, because at
-    // mouse-down they are indistinguishable (mirrors PianoRollComponent::cmdToggleNote_). The press
-    // collapses the selection onto this module so the drag is single-module — a group drag would
-    // suppress smart connections — and mouseUp restores this snapshot and flips membership instead,
-    // but only if nothing moved.
-    bool ctrlTogglePending = false;
-    std::vector<juce::AudioProcessorGraph::NodeID> ctrlPressSelection;
+    // Whether startBodyDrag() has armed the drag: at once for a plain press, on the first real move of a Ctrl/Cmd one.
+    bool bodyDragStarted = false;
+    void startBodyDrag(const juce::MouseEvent& e);
+    static constexpr int kModifierDragThreshold = 4; // screen px a Ctrl/Cmd press may wobble and still be a click
+
+    // The selection a Ctrl/Cmd press found, set until its release. Such a press is a toggle (completed in mouseUp) or a
+    // single-card drag; until it moves the selection on screen stays as it was.
+    std::optional<std::vector<juce::AudioProcessorGraph::NodeID>> togglePressSelection;
 
     // A plain press on a module that is already part of a multi-selection keeps the group so a drag
     // moves it all; if the press turns out to be a click (no movement) mouseUp collapses the
     // selection onto this module instead. Mirrors the Controller Surface's collapse-on-mouseUp.
     bool plainClickCollapsePending = false;
 
-    // Cmd+press arms a deferred additive-select TOGGLE and a macro-membership DRAG at
-    // once, resolved at mouseUp by whether the press moved. See mouseDown/mouseUp.
-    bool cmdReparentPending = false;
-    std::vector<juce::AudioProcessorGraph::NodeID> cmdPressSelection;
-
-    // Whether THIS drag can reparent right now — NOT `ctrlTogglePending ||
-    // cmdReparentPending`, which is also true for a plain macOS Ctrl+drag. Re-derived every
+    // Whether THIS drag can reparent right now — NOT "togglePressSelection is set",
+    // which is also true for a plain macOS Ctrl+drag. Re-derived every
     // mouseDrag tick for a single-module drag, so Cmd pressed/released mid-drag arms/disarms it.
     bool reparentArmed = false;
     bool computeReparentArmed(const juce::ModifierKeys& mods) const;
@@ -715,7 +677,7 @@ private:
     std::unique_ptr<juce::TextEditor> titleEditor;
 
     float cachedRMS = 0.0f;
-    float lastPaintedRMS = -1.0f;
+    float lastPaintedLedAlpha_ = 0.0f; // the activity LED as last drawn: 0 when off
     std::vector<float> rmsReadBuffer;
 
     // Output-card identity treatment (Audio Output only — see setOutputDeviceInfoText). Empty
@@ -751,20 +713,17 @@ private:
     void layoutMidiKeyboardCard();
     void updateLayout();
 
-    // The optional panels (Show Scope / Show Response / Show Spectrum) -- ModuleComponentCardView.cpp.
-    // The setters are the body of a toggle's click and of restoreCardView(); message thread only.
+    // The optional panels (Scope / Response / Spectrum), ModuleComponentCardView.cpp: a click and restoreCardView().
     void setScopeShown(bool show);
-    void setResponseShown(bool show);
+    void setResponseShown(bool show, bool remember = true); // `remember`: write it to the module (false on restore)
     void setSpectrumShown(bool show);
     void restoreCardView();
-    void createMorphShapesCard();  // ModuleComponentMorphCard.cpp
-    void wireMorphStripGestures(); // the map sliders' modulation gestures, same file
+    void createMorphShapesCard(); // ModuleComponentMorphCard.cpp
+    void createFilterPicture();   // ModuleComponentFilterPicture.cpp
     int blockHeight(const synth::CardBlockFade& block, int full) const;
     void fadeBlock(synth::CardBlockFade& block, bool show);
     void attachBlockFade(synth::CardBlockFade& block, std::vector<juce::Component*> targets);
     void rememberCardView(const std::function<void(synth::CardViewState&)>& edit);
-    // The toggles that join a footer row (Show Response, Show Spectrum, Show Scope), in that order.
-    std::vector<juce::ToggleButton*> footerChromeToggles(bool visibleOnly = false) const;
 
     // Compact docked widget for the four macro-port types
     // (docs/macros/ports.md#how-a-port-is-drawn) — no header chrome, no body. layoutMacroPortWidget sizes the
@@ -785,52 +744,48 @@ private:
     juce::Rectangle<int> macroPortNameArea(bool boundaryIsInput) const;
     bool macroPortNameIsTruncated(const juce::String& name, bool boundaryIsInput) const;
 
-    // The drop-target ring and the live modulation rings on knobs, split out of paint() (function-size ceiling).
-    void paintModulationRings(juce::Graphics& g, ModuleBase* mod, juce::Colour jackAccentColour);
-    void paintModHoverChip(juce::Graphics& g);                                  // ModuleComponentModChip.cpp
-    bool repaintMovingModulation(const std::vector<int>& changedChannels = {}); // true when any repainted
+    // The drop-target ring and the modulation rings; `overKnobs`: draw each ringed knob again over its ring.
+    void paintModulationRings(juce::Graphics& g, ModuleBase* mod, juce::Colour accent, bool overKnobs = false);
+    void paintModHoverChip(juce::Graphics& g); // ModuleComponentModChip.cpp
     static juce::String knobNameForModTarget(const ModuleBase* mod, const ModulationTarget& target);
-    /** Right-click-any-knob menu: "Automate '<Param>'" plus the MIDI Learn block, through
-     *  showContextMenuHook_ so a test can capture it headlessly. mouseDown() dispatches here for a
-     *  generic slider (`sliders`, index-parallel to `sliderParams`); `screenAnchor` places the menu
-     *  beside that area instead of at the mouse. */
+    // ---- The modulation menu from the control itself (ModuleComponentModDot.cpp) ----
+    struct ModControl {
+        juce::Component* control = nullptr;
+        juce::RangedAudioParameter* param = nullptr;
+        int channel = -1;
+        juce::String slotParamId, slotParamName; // a slot knob's parameter; `channel` is -1 until it holds a slot
+        bool canOpen() const { return control != nullptr && (channel >= 0 || slotParamId.isNotEmpty()); }
+    };
+    static constexpr int kModulateItemId = 0x6d0d; // pre-highlighted when a menu opens from the keyboard
+    ModControl modControlFor(juce::Component* component);
+    void openModMenu(const ModControl& target);
+    bool openModMenuFromKey(const juce::KeyPress& key, juce::Component& focused);
+    void appendModulateItem(juce::PopupMenu& menu, const ModControl& target, const juce::String& name);
+    void appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
+    // A slider's right-click menu (Modulate, Automate, MIDI Learn); `screenAnchor` replaces the mouse.
     void showAutomateMenuForSlider(juce::RangedAudioParameter* param,
                                    std::optional<juce::Rectangle<int>> screenAnchor = std::nullopt);
 
     // ---- MIDI Learn (ModuleComponentMidiLearn.cpp) ----
-
     /** A control whose right-click offers MIDI Learn, registered once; a null `param` is ignored. */
     void registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
-    /** `control` now drives `param` (registered on first call): a re-binding knob, the Drum Kit's pad knobs. */
+    /** `control` now drives `param` (registers on first call): the Drum Kit's re-binding pad knobs. */
     void rebindMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
 
-    /** Hosted-card counterpart of registerMidiLearnable(); see ModuleComponentHostedPluginCard.cpp. */
+    // The hosted-card counterpart (ModuleComponentHostedPluginCard.cpp), and its clear before a rebuild.
     void registerHostedMidiLearnable(juce::Component& control, juce::AudioProcessorParameter& param,
                                      const juce::String& paramId);
-    /** Drops every hosted registry entry; call before a hosted card rebuild tears down its widgets. */
     void clearHostedMidiLearnable();
-
-    /** mouseDown()'s right-click handler for every registered control OTHER than a generic slider.
-     *  Routes through showContextMenuHook_, same as showAutomateMenuForSlider. */
+    // Right-click on any other registered control, then on a hosted toggle or choice (no RangedAudioParameter).
     void showMidiLearnOnlyMenu(juce::RangedAudioParameter* param);
-    /** Hosted-card counterpart for a toggle/choice control (no RangedAudioParameter to key on). */
     void showMidiLearnOnlyMenu(const juce::String& paramId, const juce::String& displayName);
     bool showMacroWidgetMenu(juce::Component& widget); ///< Right-click on an XY pad or button; false for others.
     /** Right-click on a hosted-card KNOB: "Automate..." plus the shared MIDI Learn block. */
     void showHostedKnobMenu(const juce::String& paramId, const juce::String& displayName);
 
-    /** Shared by both menu builders above: appends the doc-exact MIDI Learn block
-     *  (docs/control/midi-remote-ui.md#the-learn-interaction) to `menu`. A no-op if
-     *  owner.onQueryMidiMappingsForNode isn't set. */
+    /** Appends the MIDI Learn block (docs/control/midi-remote-ui.md#the-learn-interaction); no-op with no host. */
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, juce::RangedAudioParameter* param);
-    /** The hosted-parameter overload every menu builder above funnels into. */
     void appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce::String& paramId, const juce::String& displayName);
-
-    /** "MIDI Learn"/"MIDI Learn again" menu action: fires owner.onMidiLearnRequested(nodeId, paramId). */
-    void armMidiLearnFor(const juce::String& paramId);
-
-    /** "Forget MIDI" menu action: fires owner.onMidiForgetRequested(nodeId, paramId). */
-    void forgetMidiFor(const juce::String& paramId);
 
     /** Refreshes every registered control's MIDI-mapped badge cache (ONE query per module) and
      *  repaints only if something changed. Called from the existing gated 15 Hz timerCallback. */
@@ -845,28 +800,22 @@ private:
 public:
     /** Test/inspection: whether `component`'s parameter was automated as of the last tick, and its marker's level now.
      */
-    bool isAutomatedMarkerShownForTest(const juce::Component* component) const {
-        const auto* e = midiLearnableRegistry_.find(component);
-        return e != nullptr && e->marker.isAutomated();
-    }
-    float automatedMarkerLevelForTest(const juce::Component* component) const {
-        const auto* e = midiLearnableRegistry_.find(component);
-        return e != nullptr ? e->marker.level(synth::ui::AutomatedMarkerFade::nowMs()) : 0.0f;
-    }
+    bool isAutomatedMarkerShownForTest(const juce::Component* component) const;
+    float automatedMarkerLevelForTest(const juce::Component* component) const;
 
     // ---- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ----
     // Public so a menu item and a test call the same code as each other.
     void applyLfoWavePreset(int presetIndex); // replaces the whole wave, one undo step
     void applyLfoWaveTool(int toolIndex);     // 0-3: LfoCustomWave::Tool; 4: Reset to Default
     void setLfoGridDivisions(int n);          // 0: grid Off (no snap); else {n, min(n, 8)}, snap on
-    /** Opens (or raises) this card's shape list editor on `shapeIndex`; null without one or when a test hook took it.
-     */
+    /** Opens (or raises) the shape list editor on `shapeIndex`; null without one or when a test hook took it. */
     juce::DialogWindow* openShapesWindow(int shapeIndex = 0);
 
     // ---- Parametric EQ card ----
-    /** Opens the pop-out EQ editor, or raises it when it is already open. Public so the mixer's EQ key
-     *  reaches the same window the card's "Open EQ Window" button does. */
+    /** Opens the pop-out EQ editor, or raises it when it is already open (the mixer's EQ key calls it too). */
     void openEqWindow();
+    /** The button that opens this card's editor window now; null when the card offers none. */
+    juce::Button* cardEditorButton() const;
 
 private:
     /** Paints the "mapped" badge on every registered control that has one, and the armed control's
@@ -887,8 +836,7 @@ private:
     /** updateLayout() with a Macros bank's height gliding; true when a glide began or runs (room is made). */
     bool updateLayoutGliding();
 
-    // First y below the header, the MIDI row and every visible jack, derived from getPortCenter() so content never
-    // lands on a port label.
+    // First y below header, MIDI row and every visible jack (from getPortCenter()): content never lands on a label.
     int getContentTopY();
 
     // The default (non-Sequencer/ADSR/keyboard) body layout; apply == false only measures. Returns the height needed.
@@ -897,7 +845,12 @@ private:
     // The body's controls: the card body's sections, or (no card body) the widget arrays as runs.
     int layoutBodyControls(int y, int width, bool apply);
     int layoutWavetableChrome(int y, int contentX, int contentW, bool apply);
-    int layoutChromeRows(int y, int contentX, int contentW, bool apply);
+    int layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter);
+    // Every block outside the body that spans the card is placed by one of these two and nowhere else.
+    int layoutBlocksAboveBody(int y, int contentX, int contentW, int narrowX, int narrowW, bool apply);
+    int layoutBlocksBelowBody(int y, int contentX, int contentW, bool apply, bool applyFooter);
+    void layoutHeldBlocks(); // both, at the drawn size, while the layout is held
+    int layoutFilterPicture(int y, int contentX, int contentW, bool apply); // the Filter's picture, FilterPicture.cpp
 
     // Builds the Sampler's or Drum Kit's instrument chrome. No-op for other modules.
     void createSamplerControls();
@@ -940,12 +893,14 @@ private:
     // Curve, strip, the selected band's controls (EqBandRow), trim, buttons; height from parametricEQHeight().
     void layoutParametricEQ();
     int parametricEQHeight() const;
+    std::optional<std::pair<juce::Point<int>, int>> eqLaneStop(const juce::Component* stop) const;
+    /** Tells a Parametric EQ card which band channels' cables land on a chip now; no-op on any other card. */
+    void setEqChipBadges(const std::vector<int>& channels);
     // Brackets a curve's edits in one undo step. Uses a SafePointer, so a pop-out window that
     // outlives this component becomes a no-op rather than a dangling call.
     void wireEqGestureCallbacks(EQCurveComponent& curve);
     // Auto-UI controls are looked up by their parameter display name (set as the componentID in
     // createControls), which keeps the layout independent of parameter ordering.
-    void layoutNamedKnob(const juce::String& name, int x, int y, int w, int h);
 
     // --- Envelope (ADSR) card ---
     // Wires the body's Envelope view (the curve editor, fixed 5-node topology) to the parameters and builds
@@ -955,16 +910,15 @@ private:
     // Brackets a whole curve drag in one undo step (mirrors wireEqGestureCallbacks) and toggles
     // envelopeCurveGestureActive around it.
     void wireEnvelopeGestureCallbacks();
-    // Forward sync: reads envelopeCurveEditor's current model and writes attack/hold/decay/
-    // release/sustain/*Curve back via setValueNotifyingHost (epsilon-gated, so an unmoved value
-    // never emits a redundant host-automation write). Installed as onNodeChanged/onBendChanged.
+    // Forward sync: writes the graph's change since envelopeShown (the modulated values it was drawn from) onto the
+    // stored stage/sustain/*Curve params, epsilon-gated; installed as onNodeChanged/onBendChanged.
     void writeEnvelopeParamsFromCurve();
-    // Reverse sync: rebuilds a fresh CurveModel from the module's current parameter values and
-    // hands it to envelopeCurveEditor->setModel(). No-op while envelopeCurveGestureActive (the
-    // graph is already the source of truth mid-drag) or outside ADSR/without a curve editor.
-    void syncEnvelopeCurveFromParams();
-    // Polls ADSRModule's lock-free playhead accessors and maps EnvelopeStage -> the curve's
-    // segment/progress, called from the existing gated 15 Hz timerCallback (no new Timer).
+    // Reverse sync: hands envelopeCurveEditor a fresh model of the values the module plays; no-op mid-drag or without
+    // a curve editor. With followModulation it redraws (gliding) only when a modulated value moved since last drawn.
+    // True when it drew (always, outside the follow); `countsAsPoll` is false for the display-rate frames.
+    bool syncEnvelopeCurveFromParams(bool followModulation = false, bool countsAsPoll = true);
+    // Polls ADSRModule's lock-free playhead accessors and maps EnvelopeStage -> the curve's segment/progress, and
+    // redraws the graph at the modulated stage values; called from the existing gated 15 Hz timerCallback.
     void updateEnvelopePlayhead();
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---

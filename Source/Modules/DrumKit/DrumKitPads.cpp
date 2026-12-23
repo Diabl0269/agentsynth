@@ -1,6 +1,7 @@
 // DrumKitPads.cpp -- the default pad table, the count rule and the saved form of the pads.
 #include "DrumKitPads.h"
 #include "Modules/ModuleFileStateKeys.h"
+#include "Music/NoteNames.h"
 
 namespace synth::drums {
 
@@ -101,11 +102,7 @@ int revealSoundFor(int index) noexcept {
     return index >= 0 && index < kMaxPads ? kDefaults[(size_t)index].revealSound : kNoSound;
 }
 
-juce::String noteName(int note) {
-    static const char* const names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-    note = juce::jlimit(0, 127, note);
-    return juce::String(names[note % 12]) + juce::String(note / 12 - 2);
-}
+juce::String noteName(int note) { return synth::noteNameWithOctave(juce::jlimit(0, 127, note)); }
 
 std::optional<int> parseNote(const juce::String& text) {
     const auto trimmed = text.trim();
@@ -115,10 +112,7 @@ std::optional<int> parseNote(const juce::String& text) {
         const int value = trimmed.getIntValue();
         return trimmed.length() <= 3 && value <= 127 ? std::optional<int>(value) : std::nullopt;
     }
-    for (int note = 0; note < 128; ++note)
-        if (noteName(note).equalsIgnoreCase(trimmed))
-            return note;
-    return std::nullopt;
+    return synth::parseNoteName(trimmed.toStdString());
 }
 
 void writePadState(const PadTable& table, juce::DynamicObject& state) {
@@ -132,6 +126,8 @@ void writePadState(const PadTable& table, juce::DynamicObject& state) {
         p->setProperty("shown", pad.shown);
         if (pad.revealed) // only when set, so a kit saved before Show all remembered anything reads back the same
             p->setProperty("revealed", true);
+        if (pad.colour != 0) // only a picked colour
+            p->setProperty("colour", juce::String::toHexString((juce::int64)pad.colour));
         if (pad.instrumentUuid.isNotEmpty()) {
             p->setProperty("instrument", pad.instrumentUuid);
             p->setProperty("pitch", pad.instrumentPitch);
@@ -174,6 +170,8 @@ bool readPadState(const juce::DynamicObject& state, PadTable& table) {
             pad.name = obj->getProperty("name").toString().substring(0, 64);
         pad.shown = obj->hasProperty("shown") ? (bool)obj->getProperty("shown") : true;
         pad.revealed = pad.shown && (bool)obj->getProperty("revealed"); // a hidden pad is never one to hide again
+        const auto colour = obj->getProperty("colour").toString();
+        pad.colour = colour.isEmpty() ? 0u : ((std::uint32_t)colour.getHexValue64() | 0xff000000u);
         pad.instrumentUuid = obj->getProperty("instrument").toString().substring(0, 64);
         pad.instrumentPitch = clampNote(obj->getProperty("pitch"), 60);
         if (files != nullptr && i < files->size())

@@ -84,6 +84,7 @@ struct Rig {
     double cursor = 8.0;
     double grid = 0.0;
     bool keyHeld = true;
+    bool framesArrive = true;
     std::vector<double> writes;
     std::vector<double> visible;
     synth::ui::TimelineCursorGlide glide{owner, makeHost()};
@@ -100,6 +101,7 @@ struct Rig {
         };
         host.ensureVisible = [this](double beat) { visible.push_back(beat); };
         host.isKeyHeld = [this](const juce::KeyPress&) { return keyHeld; };
+        host.framesArrive = [this] { return framesArrive; }; // the owner is never shown; the frames are driven by hand
         return host;
     }
 
@@ -336,25 +338,43 @@ TEST(TimelineCursorGlide, ATapMovesExactlyOneGridStepOnAnyGrid) {
 
 // ---- the panel ------------------------------------------------------------------------------
 
-TEST(TimelinePanelCursorGlide, CmdRightIsConsumedAndATapNudgesTheSharedState) {
+// Regression test for FRO2730: a hidden panel gets no frames and no key-up, so a press steps once at once and holds
+// nothing; each OS key repeat steps again.
+TEST(TimelinePanelCursorGlide, CmdRightOnAHiddenPanelIsConsumedAndStepsOncePerPressWithoutHolding) {
     synth::TransportService transport;
     synth::TransportNudgeState nudge;
     synth::ui::TimelinePanelComponent panel;
     panel.setSize(1200, 320);
     panel.setTransport(&transport);
     panel.setTransportNudgeState(&nudge);
-    panel.setGlideClockForTest([] { return 1000.0; }); // frozen: press and release are one tap apart
+    panel.setGlideClockForTest([] { return 1000.0; });
+    panel.setKeyedWhileClosed(true);
 
     const juce::KeyPress cmdRight(juce::KeyPress::rightKey, juce::ModifierKeys::commandModifier, 0);
     EXPECT_TRUE(panel.keyPressed(cmdRight));
-    EXPECT_TRUE(panel.getCursorGlide().isHeld());
-    EXPECT_TRUE(panel.keyPressed(cmdRight)) << "OS key repeat is swallowed too";
-
-    // No physical key is down in a test run, so the next key-state change reads as the release.
-    panel.keyStateChanged(false);
-    EXPECT_FALSE(panel.getCursorGlide().isHeld());
+    EXPECT_FALSE(panel.getCursorGlide().isHeld()) << "nothing would ever release it";
+    EXPECT_FALSE(panel.getCursorGlide().isAnimating());
     EXPECT_TRUE(nudge.pending);
     EXPECT_DOUBLE_EQ(nudge.target, 1.0) << "a tap moves one grid step (the default quarter-note grid)";
+}
+
+// Regression test for FRO2730: the press on a hidden owner is a tap, repeat after repeat.
+TEST(TimelineCursorGlide, APressOnAHiddenOwnerMovesOneStepAndIsNotHeld) {
+    Rig rig;
+    rig.framesArrive = false;
+    rig.grid = 0.25;
+    rig.cursor = 8.0;
+    rig.press();
+    EXPECT_FALSE(rig.glide.isHeld());
+    EXPECT_FALSE(rig.glide.isAnimating());
+    EXPECT_DOUBLE_EQ(rig.cursor, 8.25);
+    rig.press(); // the OS key repeat
+    EXPECT_DOUBLE_EQ(rig.cursor, 8.5);
+    rig.press(GlideDirection::Back);
+    EXPECT_DOUBLE_EQ(rig.cursor, 8.25);
+    rig.glide.tick();
+    rig.glide.keyStateMayHaveChanged();
+    EXPECT_DOUBLE_EQ(rig.cursor, 8.25) << "no later frame or key-up moves it again";
 }
 
 TEST(TimelinePanelCursorGlide, WithoutATransportTheKeysAreLeftAlone) {

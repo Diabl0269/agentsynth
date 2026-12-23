@@ -3,10 +3,14 @@
 // What the Sounds view shows and says for a sound, a folder or a place. Pure, so the wording is unit-testable
 // without a component or a native accessibility peer.
 
-#include "Modules/Shapes/ShapeLibrary.h"
 #include "SoundBrowser/LoopStretch.h"
 #include "SoundBrowser/SoundEntry.h"
 #include "UI/Library/SoundBrowser/SoundBrowserPackLayout.h"
+#include "UI/Library/SoundBrowser/SoundDetailFields.h"
+
+namespace synth::shapes {
+struct LibraryShape;
+}
 
 namespace synth::ui {
 
@@ -21,10 +25,31 @@ juce::String formatSoundLength(double seconds);
 /** Whole bars of 4/4 a loop of `seconds` lasts at `tempo`; 0 when either is unknown. */
 int soundBarCount(double tempo, double seconds);
 
-/** The right-hand column of a row, always ending in the length: "0.8 s" for a one-shot, "120 BPM . 2 bars . 4.0 s" for
- * a loop (the dot is U+00B7; no bars when the length rounds to 0 bars, and just "4.0 s" with no tempo), "instrument"
- * for an .sfz. `maxParts` keeps only that many parts, dropping from the left (BPM, then bars), for a narrow row. */
-juce::String soundDetailText(const synth::soundbrowser::SoundEntry& entry, int maxParts = 3);
+/** One detail of a sound as each surface words it: the row ("Am"), the screen reader ("A minor") and the footer
+ *  ("Key Am \u00b7 song Dm"). */
+struct SoundDetailPart {
+    enum class Field { Bpm, Bars, Length, Key };
+    Field field;
+    juce::String row;
+    juce::String spoken;
+    juce::String footer;
+};
+
+/** The details a sound has among those switched on, always in the order BPM, bars, length, key: the one list the row,
+ *  the spoken description and the footer are all made from. BPM, bars and key are a loop's only (no bars when the
+ *  length rounds to 0 bars); an .sfz instrument has none. */
+std::vector<SoundDetailPart> soundDetailParts(const synth::soundbrowser::SoundEntry& entry,
+                                              const SoundDetailFields& fields = {}, const juce::String& songKey = {});
+
+/** The right-hand column of a row: "0.8 s" for a one-shot, "120 BPM . 2 bars . 4.0 s . Am" for a loop (the dot is
+ *  U+00B7), "instrument" for an .sfz. `maxParts` keeps only that many, for a narrow row: the length is dropped first,
+ *  then the bars, then the BPM, and the key last. */
+juce::String soundDetailText(const synth::soundbrowser::SoundEntry& entry, const SoundDetailFields& fields = {},
+                             int maxParts = 4);
+
+/** The same fields as the row, as the footer lists them; empty when there are none. */
+juce::String soundFooterFieldsText(const synth::soundbrowser::SoundEntry& entry, const SoundDetailFields& fields,
+                                   const juce::String& songKey);
 
 /** What the footer says about a loop's key: "Key Am . song Dm" (the dot is U+00B7), "Key Am" while the song has no
  *  key, "Key Am (detected)" when the key was found from the audio; empty for a sound that is not a loop or whose key
@@ -35,10 +60,10 @@ juce::String soundKeyMetaText(const synth::soundbrowser::SoundEntry& entry, cons
  *  at the narrowest sidebar. */
 float soundDetailMaxWidth(int rowWidth);
 
-/** soundDetailText with the fewest parts dropped (BPM first, then bars) that make it at most `maxWidth` wide in `font`;
- *  the length alone when even that is wider. */
+/** soundDetailText with the fewest parts dropped (length, bars, BPM, key last) that make it at most `maxWidth` wide
+ *  in `font`; the last part alone when even that is wider. */
 juce::String soundDetailTextFitting(const synth::soundbrowser::SoundEntry& entry, const juce::Font& font,
-                                    float maxWidth);
+                                    float maxWidth, const SoundDetailFields& fields = {});
 
 /** What the footer says under a loop about Match key: "Plays 2 semitones up, to D minor", "Already in D minor", "No key
  *  in the song", "This loop has no key"; empty when Match key is off. */
@@ -49,8 +74,9 @@ juce::String matchKeyNotLoopText(synth::soundbrowser::SoundKind kind);
 juce::String matchKeyNotLoopFooterText(synth::soundbrowser::SoundKind kind);
 
 /** "acoustic-snare-center, one-shot, 0.8 seconds, 2 of 23"; a loop reads "dusty, loop, 120 BPM, 2 bars, 4.0 seconds,
- *  Am, 3 of 9" (the same fields as the row, in words). */
-juce::String describeSoundForAccessibility(const synth::soundbrowser::SoundEntry& entry, int position, int count);
+ *  A minor, 3 of 9" (the same fields as the row, in words, in the same order). */
+juce::String describeSoundForAccessibility(const synth::soundbrowser::SoundEntry& entry, int position, int count,
+                                           const SoundDetailFields& fields = {});
 /** "Drums, folder, 24 sounds, 2 of 5". */
 juce::String describeFolderForAccessibility(const juce::String& name, int soundCount, int position, int count);
 /** "Core instruments, 214 sounds, 3 of 6"; a non-empty `status` ("Scanning", "Not found") replaces the count. */

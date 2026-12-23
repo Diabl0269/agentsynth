@@ -42,8 +42,9 @@ all three. At the narrowest width the M/S/R block and the fold arrow still fit; 
 
 **Toggle sizing.** The `M`/`S`/`R` toggles are `kToggleWidth` (24 px) with an explicit
 `kToggleGap` (4 px) between adjacent buttons; laid out edge-to-edge with no gap they read as one
-fused block. The default `Metrics::timelineTrackHeaderWidth` is 200 px so the gapped toggle group, the
-fold arrow and the kind badge do not crush the name label.
+fused block. The default `Metrics::timelineTrackHeaderWidth` is 240 px so the gapped toggle group, the
+fold arrow and the kind badge leave a short name such as "AI Pad A" whole (at 200 px the label was
+about 27 px and an A/B pair both read "Al...").
 
 ## The document is the truth
 
@@ -167,6 +168,9 @@ automation lane header and a modulator row, which have no "..." button either.
 `onSelectRequested`. Double-click still renames; a plain click on the LABEL itself does not reach
 the row's own `mouseDown()`, but a click anywhere else on the row does.
 
+Cmd+Z of a track delete selects the returned track and puts the row focus on it (`selectReturnedTracks`) without moving
+keyboard focus; Cmd+Shift+Z deletes it again and the selection is pruned as usual.
+
 The four toggle buttons (`M`/`S`/`R`/`A`) opt OUT of taking focus for themselves
 (`setWantsKeyboardFocus(false)` plus `setMouseClickGrabsKeyboardFocus(false)`) — `juce::Button`
 opts IN by default, and without this a click on one of them would silently move real focus off the
@@ -175,6 +179,12 @@ would without the identical treatment. `nameLabel_` is deliberately excluded: it
 focus machinery for double-click rename. The row's `focusOfChildComponentChanged()` override
 repaints for that case (and for the binding chip), since `hasKeyboardFocus(true)` — what the focus
 outline checks — includes descendants.
+
+## Folder rows
+
+A `TrackKind::Folder` row groups the tracks under it: one short row (swatch, chevron, folder glyph, name, S, M),
+collapsible, with a folder mute and solo. The model, repair rules, audio and keys are in
+[track folders](track-folders.md); a folder row has no binding, arm, monitor or Duplicate. A heavy track can be frozen to audio and unfrozen: [freeze](freeze.md).
 
 ## Selecting several tracks
 
@@ -214,7 +224,7 @@ transaction:
 | **Cmd+D** (or the row menu's Duplicate Track) | A copy of every selected track, in the same relative order, after the **last** selected track. The copies become the selection. One audio-graph rebuild for all of them (`GraphRebuildBatch`), not one per track. |
 | **Cmd+C**, then **Cmd+V** on a row | Cmd+C remembers the selected tracks; Cmd+V pastes a copy of each, in order, directly below the row that has focus (the primary track), through the same duplicate path, and selects the copies. A copied track deleted since is skipped. |
 | **A** on a row | The focused row's automation lanes decide for every selected track: open, so all close; closed, so all open. One layout change, so the lanes animate together. The fold arrow click still folds only its own track. |
-| **Cmd+Backspace** (or the row menu's Delete Track; the same on a mixer strip, see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) | One confirmation ("Delete 3 tracks?", unless switched off in Preferences), then `deleteTrack` per track, one undo step. |
+| **Backspace** or **Delete** (or the row menu's Delete Track; the same on a mixer strip, see [strip focus](../mixer/strip-focus.md#select-delete-and-move-strips)) | One confirmation ("Delete 3 tracks?", unless switched off in Preferences), then `deleteTrack` per track, one undo step. |
 | **M** / **S** button or key | The clicked track toggles as before and every other selected track takes the state it ended in (a linked track's channel strip included), so a mixed selection ends uniform. |
 | Colour swatch | One pick colours every selected track, live preview included. Every selected track that owns its channel macro has the macro recoloured too, inside the same undo step. |
 | Dragging a selected row | Pressing a selected row keeps the selection (a plain click without a drag collapses it on release), and the drop moves the whole selection as a block, keeping its relative order, to where the dragged row lands among the unselected tracks. The grabbed row is the one that lifts; the others glide into place on the drop. |
@@ -224,8 +234,8 @@ Cmd+C only with two or more tracks selected and Cmd+V only while tracks are copi
 General meaning (copy / paste modules). The track clipboard holds ids, so it survives nothing but the session.
 
 Paste placement (FRO1833, kept on purpose): the copies land as one contiguous block directly below the focused row, in
-the sources' order, with any gaps between the sources closed; Cmd+V is one undo step and the rows grow open at the paste
-slot, not out of the originals (FRO2138; Cmd+D still grows each copy out of its own original). Research: Bitwig (user guide) and Cubase add pasted tracks after the selected track; Ableton Live and Logic
+the sources' order, with any gaps between the sources closed; Cmd+V is one undo step and the rows grow at the paste
+slot as the space opens, not out of the originals (FRO2138; Cmd+D still grows each copy out of its own original). Research: Bitwig (user guide) and Cubase add pasted tracks after the selected track; Ableton Live and Logic
 Pro place copies after the selection too (those two are from general knowledge, their manuals have no paste-tracks page to
 cite). So the rule matches the DAWs and the multi-select Duplicate above, which also lands one block (after the last
 selected track).
@@ -387,6 +397,24 @@ Colour resolves *only* through `synth::ui::resolveTrackColour`
 deterministic 8-entry palette indexed by the track's position. A muted track comes back desaturated
 and dimmed, same hue.
 
+### Muted looks
+
+Whether a surface draws a track muted is one rule, `DrawnMuteStates` in `Source/UI/Timeline/DrawnMuted.h`: a track is
+drawn muted when its own M is on (for a track linked to a channel strip, the strip's M), when its folder's M is on, or
+when another track is soloed and this one is not (it is silent the same way, so it reads the same way). A clip is also
+drawn muted by its own clip mute. Every surface that colours by mute asks this rule: the header's swatch and stripe, the
+clips and the audio clip editor, the takes rows, the automation lane's stripe, curve and modulator tag, the mixer strip's
+dot and the AI chat's track names.
+
+A change of the drawn-muted state always fades (160 ms, the restore glide's tween, `noteTrackColour`), forward and on
+undo; any other colour change keeps its own rule (lands at once, eases on undo). The guard is
+`MuteGlideSurfaces.EverySurfaceFadesAMuteForwardAndBackOnUndoForEveryCause`: a new surface that colours by mute joins
+it.
+
+The M itself has two looks. Solid (filled, the theme's `trackMuteOn`) is the track's own mute. **Ringed** (a 2 px edge
+and the M in the mute colour, the middle empty) is a track muted by its folder (`showMuteState`, `FolderMuteLook.h`,
+`ButtonStateEase::kRingProperty`). The fill and the ring each ease like the button's other states (110 ms in).
+
 **Why the palette is fixed rather than theme-derived.** The add-track flow *writes* the resolved
 colour into the document, so a theme-dependent value would mean a project opened under another
 theme came back recoloured. Unlike `CableColour.h` there is no persisted override layer: the doc
@@ -543,6 +571,10 @@ write is not a document change, nothing notifies the header afterwards — the t
 row itself, and `MainComponent::reconcileTimelineAfterGraphChange` refreshes every row after an
 undo or redo restore.
 
+## The switched-off plugin badge
+
+While a plugin on the track was switched off by "Open without it" after a crash, the header's top row shows a small bypass-glyph **badge** between the name and Monitor/R/S/M (`PluginOffBadge`, `Source/UI/Mixer/MixerHeader/PluginOffBadge.h`; the mixer column header shows the same one). Its tooltip names the plugin and says to use Turn on on its card; pressing it (Tab stop, Return or Space) shows the track's module on the canvas, the Show Module hop. The header asks `TrackChannelLinkSurface::switchedOffPlugins(track)` on refresh and, on the 15 Hz tick, only when `HostedPluginModule::switchedOffRevision()` moved, so Turn on removes it without a doc edit. The slot opens and closes with the fade (a plain fade under Reduce Motion, none with Animations off) and the name makes room. Runtime only, never saved. Details: [plugin-layer](../architecture/plugin-layer.md#when-a-plugin-takes-the-app-down).
+
 ## The Mono/Poly switch
 
 A track whose voice graph holds a poly-capable module (Oscillator, Wavetable, Noise, Filter, ADSR or VCA) shows a
@@ -696,6 +728,10 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
   the jack items give way to a disabled "The inputs of <device> are turned off." and "Turn on its inputs", which
   asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`). That lands as a device
   change, which refreshes the pane. No device with inputs at all: a disabled "No audio input device found".
+  A Bluetooth microphone is never chosen over a wired one
+  ([settings](../layout/settings-preferences.md#the-audio-tab)); when every input is Bluetooth, a fading line in
+  the `warning` colour under the Input row says that using it puts the headphones into call mode
+  (`BluetoothMicNote`).
 - **Not connected.** An input picked on another device (or a project from another machine) stays the track's
   input, like an unplugged MIDI controller: "In 1 + 2 (MOTU M4 not connected)" in the `warning` colour, a note
   line "This track records and plays nothing until MOTU M4 is connected." and a ticked menu entry. An input of the
@@ -809,13 +845,13 @@ The menu's items:
   When the track's macro is shared (another track is bound to a node in it, or another track feeds a strip in it) the
   macro stays and only the track's own node and strip go. A channel other tracks feed too, a bus and any strip no
   track owns stay: only the strip the deleted track alone feeds goes. The menu item asks only when a macro would go with
-  the track (below); **Cmd+Backspace** on the focused row (rebindable `timelineDeleteFocusedTrack`, shown beside the item) runs the same
+  the track (below); **Backspace** or **Delete** on the focused row (rebindable `timelineDeleteFocusedTrack`, shown beside the item) runs the same
   `deleteTrack` after asking "Delete Track 1?" with a **Don't ask again** box, **Delete** as the Return default and
   Escape cancelling (`MainComponent::deleteTrackAfterConfirm`, `DeleteTrackConfirm.{h,cpp}`). Ticking the box on
   Delete writes the user setting `timelineAskBeforeDeletingTrack` (default ON); Settings, Preferences, Timeline
   ("Ask before deleting a track or its macro") turns the question back on. Cmd+Z brings the track back either way.
   **A track whose macro would go with it asks Remove macro / Keep macro / Cancel** from every route (the row menu's Delete,
-  Cmd+Backspace, several selected rows: one question, "Delete 3 tracks?"), on the shared three-way window (`showConfirmChoice`,
+  Backspace or Delete, several selected rows: one question, "Delete 3 tracks?"), on the shared three-way window (`showConfirmChoice`,
   the mirror of "Delete the macro of a track" below; `confirmDeleteTrackMacro`). **Remove macro** (Return) is the delete above. **Keep
   macro** drops only the track row with its clips and lanes: the macro, every module in it, the bound Track In / Track
   Audio node, the mixer strip, the sends and every cable stay as they were, so the macro is a plain macro (its Track In

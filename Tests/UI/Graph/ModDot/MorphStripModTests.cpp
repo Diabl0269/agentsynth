@@ -1,7 +1,7 @@
-// The Filter's morph map sliders as landing widgets for Morph X / Y cables: the landing dot clear of the bar, a mod dot
-// that opens and drags like a knob's, the modulation bar, and the amount drag on that bar -- all driven by real mouse
-// events delivered to the real map inside a real card. Also the focus-ring guard for every mod dot (knob and map
-// slider): the ring is centred on the dot at every zoom.
+// The Filter's morph map sliders beside the Morph X / Y knobs: the knobs take the cables and the mod dots whether the
+// map shows or not, the sliders' modulation bars are a read-only readout (a press on a bar or beside it never changes
+// an amount), the slider still moves the cursor -- all driven by real mouse events delivered to the real map inside a
+// real card. Also the focus-ring guard for every mod dot: the ring is centred on the dot at every zoom.
 
 #include "ModDotTestFixture.h"
 #include "Modules/FilterModule.h"
@@ -174,101 +174,63 @@ void expectRingCentredOnDot(const Surface& s) {
     }
 }
 
-float landingDot() { return ModuleComponent::kKnobLandingDotDiameter; }
-
 } // namespace
 
-// Regression test for FRO955: the landing dot sat 3 px from the slider and covered its bar.
-TEST_F(ModuleComponentTest, TheMorphSliderLandingDotSitsClearOfTheBarAndInsideTheMap) {
+TEST_F(ModuleComponentTest, TheMorphSliderMenuPointSitsClearOfTheBarAndInsideTheMap) {
     MorphRig rig(false);
     ASSERT_NE(rig.card, nullptr);
-    const float radius = landingDot() * 0.5f;
+    const float room = MorphMap::kStripMenuRoom;
     const auto inner = rig.map().getLocalBounds().toFloat();
     for (const auto axis : {MorphMap::Axis::X, MorphMap::Axis::Y}) {
         const auto strip = rig.map().getStripBounds(axis);
         const auto anchor = rig.map().stripAnchor(axis);
         const float gap = axis == MorphMap::Axis::X ? anchor.y - strip.getBottom() : strip.getX() - anchor.x;
-        EXPECT_GE(gap, radius + 1.0f + MorphMap::kModBarThickness) << "dot centre clear of the slider and its bar";
-        const auto dot = juce::Rectangle<float>(landingDot(), landingDot()).withCentre(anchor);
-        EXPECT_TRUE(inner.contains(dot)) << "the dot is drawn inside the map";
-        EXPECT_EQ(rig.map().stripAt(anchor), MorphMap::Axis::None) << "a plain press on the dot is not on the slider";
-        EXPECT_TRUE(rig.map().getModBarTrack(axis).getIntersection(dot).isEmpty()) << "the dot does not cover the bar";
+        EXPECT_GE(gap, room * 0.5f + 1.0f + MorphMap::kModBarThickness) << "clear of the slider and its bar";
+        const auto point = juce::Rectangle<float>(room, room).withCentre(anchor);
+        EXPECT_TRUE(inner.contains(point)) << "inside the map";
+        EXPECT_TRUE(rig.map().getModBarTrack(axis).getIntersection(point).isEmpty()) << "off the bar";
     }
 }
 
-TEST_F(ModuleComponentTest, AMorphSliderWithACableGetsAModDotButtonAtItsAnchor) {
+// The knobs own the cable: the mod dot sits on the Morph X knob with the map shown, and stays there when it is hidden.
+TEST_F(ModuleComponentTest, AMorphCableGetsItsModDotOnTheMorphKnobWhetherTheMapShowsOrNot) {
     MorphRig rig;
     ASSERT_NE(rig.card, nullptr);
+    ASSERT_TRUE(rig.map().isVisible());
+    auto* knob = dynamic_cast<juce::Slider*>(rig.card->findChildWithID("Morph X"));
+    ASSERT_NE(knob, nullptr);
+    EXPECT_TRUE(knob->isVisible()) << "the knob shows beside the map";
     auto* button = rig.card->getModDotButton(FilterModule::kMorphXCVChannel);
     ASSERT_NE(button, nullptr);
     EXPECT_TRUE(button->isVisible());
+    EXPECT_EQ(button->getKnob(), knob);
     const auto anchor = rig.card->getModTargetKnobAnchor(FilterModule::kMorphXCVChannel);
     ASSERT_TRUE(anchor.has_value());
     EXPECT_EQ(button->getBounds().getCentre(), anchor->roundToInt());
+    EXPECT_LT(anchor->getDistanceFrom(knob->getBounds().getCentre().toFloat()), (float)knob->getWidth())
+        << "the cable lands on the knob, not on the map";
+    EXPECT_FALSE(rig.map().getBounds().contains(anchor->roundToInt()));
     EXPECT_EQ(button->getTitle(), "Morph X modulation, 1 source");
-    EXPECT_EQ(button->getKnob(), rig.card->getMorphCard()->stripControlFor(FilterModule::kMorphXCVChannel));
     EXPECT_EQ(rig.card->getModDotButton(FilterModule::kMorphYCVChannel), nullptr) << "no cable, no dot";
-
-    rig.engine.addModRouting(rig.lfoId, 0, rig.filterId, FilterModule::kMorphYCVChannel);
-    rig.refresh();
-    ASSERT_NE(rig.card->getModDotButton(FilterModule::kMorphYCVChannel), nullptr);
 
     rig.card->getMorphCard()->getToggle().setToggleState(false, juce::sendNotificationSync);
     rig.refresh();
     auto* back = rig.card->getModDotButton(FilterModule::kMorphXCVChannel);
-    ASSERT_NE(back, nullptr) << "hiding the map hands the dot back to the Morph X knob";
-    EXPECT_NE(back->getKnob(), rig.card->getMorphCard()->stripControlFor(FilterModule::kMorphXCVChannel));
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(back->getKnob(), knob) << "hiding the map leaves the dot where it was";
 }
 
-TEST_F(ModuleComponentTest, APressOnAMorphSliderDotOpensTheDotAndDoesNotMoveTheCursor) {
+// The bar is a readout: a press on it, or where the old landing dot was, changes no amount, opens no dot and starts no
+// cable.
+TEST_F(ModuleComponentTest, APressOnTheMorphSliderBarOrBesideItLeavesTheAmountAlone) {
     MorphRig rig;
     ASSERT_NE(rig.card, nullptr);
-    const auto cursor = rig.map().getCursor();
-    int moved = 0;
-    int gestures = 0;
-    rig.map().onCursorMoved = [&](float, float) { ++moved; };
-    rig.map().onGestureStart = [&](MorphMap::Gesture) { ++gestures; };
-
-    const auto dot = rig.map().stripAnchor(MorphMap::Axis::X);
-    rig.pressDragRelease(dot, dot);
-
-    EXPECT_EQ(rig.clicks, 1) << "a click on the dot opens what a knob's dot opens";
-    EXPECT_EQ(moved, 0);
-    EXPECT_EQ(gestures, 0);
-    EXPECT_EQ(rig.map().getCursor(), cursor);
-}
-
-TEST_F(ModuleComponentTest, DraggingTheMorphSliderDotChangesTheAmountInOneUndoStep) {
-    MorphRig rig;
-    ASSERT_NE(rig.card, nullptr);
-    const auto cursor = rig.map().getCursor();
-    const auto dot = rig.map().stripAnchor(MorphMap::Axis::X);
-
-    rig.pressDragRelease(dot, dot + juce::Point<float>(0.0f, 20.0f));
-
-    EXPECT_NEAR(rig.amount(), 0.25f - 0.20f, 0.005f);
-    EXPECT_EQ(rig.map().getCursor(), cursor);
-    ASSERT_TRUE(rig.undo.undo());
-    EXPECT_NEAR(rig.amount(), 0.25f, 1e-4f);
-    EXPECT_FALSE(rig.undo.canUndo());
-}
-
-TEST_F(ModuleComponentTest, DraggingTheMorphSliderBarChangesTheAmountLikeAFadersBarAndLeavesTheCursor) {
-    MorphRig rig;
-    ASSERT_NE(rig.card, nullptr);
-    const auto cursor = rig.map().getCursor();
-    int gestures = 0;
-    rig.map().onGestureStart = [&](MorphMap::Gesture) { ++gestures; };
-    const auto bar = rig.barCentre(MorphMap::Axis::X);
-
-    rig.pressDragRelease(bar, bar + juce::Point<float>(0.0f, -30.0f)); // up: more
-
-    EXPECT_NEAR(rig.amount(), 0.25f + 0.30f, 0.005f);
-    EXPECT_EQ(rig.map().getCursor(), cursor);
-    EXPECT_EQ(gestures, 0) << "the cursor never starts a gesture";
-    ASSERT_TRUE(rig.undo.undo());
-    EXPECT_NEAR(rig.amount(), 0.25f, 1e-4f);
-    EXPECT_FALSE(rig.undo.canUndo()) << "the whole drag is one undo step";
+    for (const auto from : {rig.barCentre(MorphMap::Axis::X), rig.map().stripAnchor(MorphMap::Axis::X)}) {
+        rig.pressDragRelease(from, from + juce::Point<float>(0.0f, -30.0f));
+        EXPECT_NEAR(rig.amount(), 0.25f, 1e-5f);
+        EXPECT_EQ(rig.clicks, 0);
+    }
+    EXPECT_FALSE(rig.undo.canUndo()) << "no amount was recorded";
 }
 
 TEST_F(ModuleComponentTest, APressOnTheSliderItselfStillMovesTheCursor) {
@@ -305,8 +267,8 @@ TEST_F(ModuleComponentTest, TheMorphSliderBarShowsTheReachableRangeAndTheLiveMod
     EXPECT_TRUE(rig.map().getStripModulation(MorphMap::Axis::X).empty()) << "no cable, no bar";
 }
 
-// Opt-in visual check of the Custom Filter card with a cable on Morph X: the footer pill and the
-// slider's landing dot and amount bar. Set FILTER_CUSTOM_CARD_PNG=<path> to write it.
+// Opt-in visual check of the Custom Filter card with a cable on Morph X: the knob's dot, the pills under Edit shapes
+// and the slider's read-only amount bar. Set FILTER_CUSTOM_CARD_PNG=<path> to write it.
 TEST_F(ModuleComponentTest, CustomFilterCardRendersToPngForVisualInspection) {
     const char* pngPath = std::getenv("FILTER_CUSTOM_CARD_PNG");
     if (pngPath == nullptr || juce::String(pngPath).isEmpty())
@@ -341,13 +303,14 @@ TEST_F(ModuleComponentTest, EveryDotWithRingPaintsItsRingCentredOnTheDot) {
             [&] { f.editor->timerCallback(); }};
         expectRingCentredOnDot(s);
     }
-    // A morph map slider's mod dot, the card resized so the strip anchor lands on fractions.
+    // The Custom Filter's Morph X knob dot (a small knob beside the map), the card resized so its anchor lands on
+    // fractions.
     {
         MorphRig rig;
         ASSERT_NE(rig.card, nullptr);
         const auto base = rig.card->getBounds();
         Surface s{
-            "morph map dot", rig.card, FilterModule::kMorphXCVChannel,
+            "morph knob dot", rig.card, FilterModule::kMorphXCVChannel,
             [&](int step) { rig.card->setSize(base.getWidth() + step * 7 % 13, base.getHeight() + step * 3 % 9); },
             [&] { rig.editor->timerCallback(); }};
         expectRingCentredOnDot(s);

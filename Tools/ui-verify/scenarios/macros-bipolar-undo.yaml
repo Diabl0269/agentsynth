@@ -1,0 +1,24 @@
+# Undo of a flip fades the mark back out the way the flip faded it in (the card is not rebuilt), and redo fades it in.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro1856 macros bipolar undo
+steps:
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - click: {id: "card:Macros Row > M2", button: right, instant: "the keyboard focus frame around the canvas shows at once on the first press"}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - expect: {id: "card:Macros Row > M2", title: "Pan, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - slow_motion: {factor: 3}
+  - glide: {name: undo-fades-out, frames: 32, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros Row > M2", title: "Pan", bipolarMark: 0.0, within_ms: 3000}
+  - mark: {check: 1, name: undo-fades-out}
+  - glide: {name: redo-fades-in, frames: 32, do: {key: {keys: cmd+shift+z}}}
+  - expect: {id: "card:Macros Row > M2", title: "Pan, bipolar", bipolarMark: 1.0, within_ms: 3000}
+  - mark: {check: 2, name: redo-fades-in}

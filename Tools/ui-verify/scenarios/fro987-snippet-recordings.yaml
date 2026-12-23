@@ -1,0 +1,68 @@
+# Feature: saving a snippet with a Sampler keeps its sounds. A pack instrument is saved by name and always comes back,
+# and your own recording comes too while "Include recordings" is on. The other half, the switch turned off, is
+# fro987-snippet-recordings-left-out.yaml.
+#
+# What a user does:
+#   1. Opens a project with two Samplers, one playing the starter French horn and one a drum loop of their own, selects
+#      both and saves them as a snippet: the window offers "Include recordings (1 file, 44 KB)", on.
+#   2. Opens another project, drags the snippet onto the canvas, cables the two Samplers to the output and plays: both
+#      sound, and each sounds alone with the other muted.
+record: true
+save_project: snippet-recordings-included
+steps:
+  - copyFixture: {name: snippet-sounds-source.agsproj}
+  - copyFixture: {name: snippet-sounds-target.agsproj}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-source.agsproj"}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Sampler 1", x: 90, y: 13}
+  - click: {id: "card:Sampler 2", x: 90, y: 13, mods: shift}
+  - key: {keys: "cmd+alt+s"}
+  - wait: {settleMs: 600}
+  - type: {text: "Keys and loop", target: name}
+  - expect: {id: includeRecordingsSwitch, exists: true}
+  - screenshot: {id: window, name: save-window}
+  - mark: {check: 1, name: save-window-include-recordings}
+  - key: {keys: return, target: "Save Snippet"}
+  - wait: {settleMs: 800}
+  - openProject: {path: "${SCRATCH}/snippet-sounds-target.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {id: window, name: target-empty}
+  - drag: {from: "Module library", fromX: 60, fromY: 107, to: window, toX: 230, toY: 360}
+  - wait: {settleMs: 1500}
+  - drag: {from: "card:MIDI Keyboard > jack:out:Midi Out", to: "card:Sampler 1 > jack:in:Midi In"}
+  - drag: {from: "card:Sampler 1 > jack:out:Audio L", to: "card:Audio Output > jack:in:L / Mono"}
+  - drag: {from: "card:MIDI Keyboard > jack:out:Midi Out", to: "card:Sampler 2 > jack:in:Midi In"}
+  - drag: {from: "card:Sampler 2 > jack:out:Audio L", to: "card:Audio Output > jack:in:L / Mono"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: window, name: dropped-with-recordings}
+  - audioPump: {levels: {note: 60, velocities: [110], ms: 500, releaseMs: 800, requireRising: true}}
+  - mouseDown: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 250}
+  - expect: {id: statusBar, above: {voices: 0}}
+  - screenshot: {id: window, name: dropped-with-recordings-both-play-playing}
+  - mark: {check: 3, name: dropped-with-recordings-both-play}
+  - mouseUp: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler 1", x: 397, y: 13}
+  - wait: {settleMs: 400}
+  - audioPump: {levels: {note: 60, velocities: [110], ms: 500, releaseMs: 800, requireRising: true}}
+  - mouseDown: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 250}
+  - expect: {id: statusBar, above: {voices: 0}}
+  - screenshot: {id: window, name: your-loop-plays-alone-playing}
+  - mark: {check: 4, name: your-loop-plays-alone}
+  - mouseUp: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler 1", x: 397, y: 13}
+  - click: {id: "card:Sampler 2", x: 397, y: 13}
+  - wait: {settleMs: 400}
+  - audioPump: {levels: {note: 60, velocities: [110], ms: 500, releaseMs: 800, requireRising: true}}
+  - mouseDown: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 250}
+  - expect: {id: statusBar, above: {voices: 0}}
+  - screenshot: {id: window, name: pack-horn-plays-alone-playing}
+  - mark: {check: 5, name: pack-horn-plays-alone}
+  - mouseUp: {id: "card:MIDI Keyboard", x: 250, y: 130}
+  - wait: {settleMs: 900}
+  - click: {id: "card:Sampler 2", x: 397, y: 13}
+  - wait: {settleMs: 400}

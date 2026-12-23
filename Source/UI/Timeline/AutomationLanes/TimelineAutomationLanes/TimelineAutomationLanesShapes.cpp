@@ -55,4 +55,29 @@ bool TimelineAutomationLanes::deleteLaneRangePoints() {
     return editor != nullptr && editor->getShapeGesture().deleteRangePoints();
 }
 
+// `[` and `]` reach the timeline panel from any focus owner, not only the lane editor, so the editor that owns the
+// count is found here: the one drawing a box right now, else the one whose lane (or modulator band) has the keyboard.
+void TimelineAutomationLanes::stepDrawCount(const juce::KeyPress& key) {
+    const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+    AutomationLaneEditor* live = nullptr;
+    AutomationLaneEditor* focusedEditor = nullptr;
+    const auto consider = [&](AutomationLaneEditor* editor, const juce::Component& owner) {
+        if (editor == nullptr)
+            return;
+        if (live == nullptr && editor->getShapeGesture().isActive())
+            live = editor;
+        if (focusedEditor == nullptr && (&owner == focused || owner.isParentOf(focused)))
+            focusedEditor = editor;
+    };
+    for (const auto& [id, editor] : editors_)
+        consider(editor.get(), *editor);
+    for (const auto& [id, entry] : modulators_)
+        for (const auto& band : entry.bands)
+            consider(band->getEditor(), *band);
+    if (focusedEditor == nullptr) // the lane's header (or anything else of its row) has the keyboard
+        focusedEditor = editorFor(laneOwning(focused));
+    if (auto* target = live != nullptr ? live : focusedEditor)
+        target->keyPressed(key);
+}
+
 } // namespace synth::ui

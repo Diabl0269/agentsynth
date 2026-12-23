@@ -355,7 +355,7 @@ TEST(MixerMasterColumnInsertTests, MasterColumnInsertsGiveWayInATightColumnInste
     auto& faderSlider = master->getAccessibilityFocusTargetForTest();
     const auto faderBounds = master->getLocalArea(&faderSlider, faderSlider.getLocalBounds());
     auto& section = master->getInsertViewportForTest();
-    EXPECT_GE(master->getFaderForTest().getHeight(), synth::ui::MixerSectionLayout::kMinFaderHeight)
+    EXPECT_GE(master->getFaderForTest().getSlider().getHeight(), synth::ui::MixerSectionLayout::kMinFaderHeight)
         << "the shared sections give way before the fader drops under its minimum";
     EXPECT_LE(section.getBottom(), faderBounds.getY());
     EXPECT_TRUE(section.isScrollable()) << "the four rows scroll inside what is left of the section";

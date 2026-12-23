@@ -1,0 +1,27 @@
+# A long tab title is cut with an ellipsis inside its tab: it never crosses the strip's border or a divider, and keeps
+# clear of the room at the tab's left where a parked cable's dot stands (FRO2528, FRO2534).
+#
+# What a user does: opens a project with a Pluck whose card layout has three tabs, the second titled "Pick position and
+# hardness", drops an LFO on Pick Position (that tab) and stays on the first tab. The long title is cut inside its tab
+# and the cable's dot sits at its left, touching nothing. Proof mark, check 1: long-title.
+motion: true
+record: true
+pop_check: {off: "the proof is where the title is cut, not a motion"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/pluck-tabbed-long-title.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Pluck > cardTabStrip", showing: true, within_ms: 3000}
+  - click: {id: "card:Pluck > cardTabStrip", x: 128, y: 12}   # the Pick tab
+  - wait: {}
+  - drag: {from: "card:LFO 1 > jack:out:CV", to: "card:Pluck > Pick Position"}
+  - wait: {}
+  - click: {id: "card:Pluck > cardTabStrip", x: 40, y: 12}    # back to the String tab
+  - wait: {}
+  - expect: {id: "card:Pluck", contains: {cabledTargets: Pick Position}, within_ms: 3000}
+  - expect: {id: "card:Pluck", contains: {cableEndGliding: "false"}, within_ms: 2000}
+  - hover: {id: window, x: 1000, y: 800}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: long-title}

@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "Timeline/ArrangementContext.h"
@@ -15,6 +16,10 @@
 
 class AppUndoManager; // Forward declaration — the service only holds a non-owning pointer.
 
+namespace synth::planrevert {
+struct PlanSnapshot;
+}
+
 namespace synth {
 
 class MacroSet;
@@ -22,6 +27,15 @@ class MacroSet;
 /** Runs a graph mutation and routes every cable it adds across a macro boundary through macro ports; returns the
  *  mutation's own result. Must call `mutation` exactly once, synchronously. */
 using ConnectionRouter = std::function<bool(const std::function<bool()>& mutation)>;
+
+/** One change of a plan's patch as the card lists it: "Filter 1 | Cutoff | 2.0 kHz -> 800 Hz". */
+struct PlanChangeRow {
+    juce::String part;    // the module ("Filter", "Filter 2" when two of a type are named) or "Cable" / "Modulation"
+    juce::String setting; // the parameter, "New module", or the endpoints of a cable
+    juce::String before;  // empty for something added
+    juce::String after;   // "added" / "removed" for a module or cable
+    songsteps::StepKind kind = songsteps::StepKind::settings; // the icon
+};
 
 /** The outcome of previewing or applying one edit plan (a patch plus a sibling "timelineOps" list). */
 struct ProjectEditResult {
@@ -32,12 +46,22 @@ struct ProjectEditResult {
     bool merge = false;             // the mode the patch phase ran in
     juce::var patchBefore;          // graphToJSON around the patch phase (preview: of the scratch); void without one
     juce::var patchAfter;
+    // On success the plan with its tracks as repaired (skipped lanes are still in it): name and count tracks from this.
+    juce::var playedPlan;
     // Small mistakes the plan was repaired around instead of being refused for, in plain words
     // (docs/ai/timeline-ops.md#one-bad-detail-does-not-sink-the-plan): `skippedCount` of them dropped an op or an
     // id, `adjustedCount` moved a value into its range. Empty for a plan with nothing to repair.
     juce::StringArray notes;
     int skippedCount = 0;
     int adjustedCount = 0;
+    // The patch phase as one row per change (a merge's diff, a replace's new modules), for the card; empty when the
+    // plan carries no patch, changes nothing in it, or changes more than the card lists. `patchLineCount` of the first
+    // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
+    std::vector<PlanChangeRow> changeRows;
+    int patchLineCount = 0;
+    // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
+    // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
+    std::shared_ptr<const planrevert::PlanSnapshot> liveBefore, liveAfter;
 };
 
 /**
@@ -68,9 +92,17 @@ public:
     /** True when the last request built left a track out of the patch it sent; a replace is then applied as a merge. */
     bool lastContextWasCollapsed() const { return lastContextCollapsed_; }
 
+    /** True when the last request went to a local (non-hosted) model about a patch that had modules; its plan or patch
+     *  then always runs as a merge, because a small model's "replace" would wipe the user's sound. */
+    bool lastRequestWasMergeOnly() const { return lastRequestMergeOnly_; }
+
     /** Sets (or clears) the bearer token forwarded to the active provider. Safe to call before a
      *  provider is installed — the value is re-pushed once one is (see setProvider()). */
     void setAuthToken(const juce::String& token);
+
+    /** Sets (or clears) the callback the provider uses to get a new access token after a 401. Same re-push contract as
+     *  setAuthToken(). */
+    void setAuthRefresher(AIProvider::AuthRefresher refresher);
 
     /** Sets the request timeout, in milliseconds, forwarded to the active provider. Same re-push
      *  contract as setAuthToken()/setConversationId() — safe to call before a provider exists. */
@@ -91,6 +123,9 @@ public:
         transportService = transport;
         refreshSystemPrompt(); // the timeline tool section is gated on context being present
     }
+
+    /** The timeline installed by setTimelineContext(), or null. */
+    const TimelineDoc* getTimelineDoc() const { return timelineDoc; }
 
     /** Switches the LOCAL model's timeline/automation authoring on or off. `MainComponent` sets
      *  this unconditionally on at startup now that the timeline is GA (there is no more
@@ -173,6 +208,21 @@ public:
      *  timeline ops still applies: its patch goes through applyPatch() in the mode the preview chose. */
     ProjectEditResult applyProjectEdit(const juce::var& root);
 
+    /** What the live project holds that an edit plan can change; nullopt without a host (a plugin build). */
+    std::optional<planrevert::PlanSnapshot> capturePlanSnapshot() const;
+
+    /** Puts the project's graph, timeline, macros, tempo and song key to `target` as ONE new undo step on the shared
+     *  stack (Cmd+Z brings the state before back), the way a card's Undo and Apply again do; the editor is told
+     *  before and after like for an apply. Refused while the project loads. */
+    ProjectEditResult restorePlanSnapshot(const planrevert::PlanSnapshot& target);
+
+    /** Runs `hook` after every undo or redo step settles, while the returned handle lives (null without an undo
+     *  manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
+    [[nodiscard]] std::shared_ptr<void> addUndoSettledHook(std::function<void()> hook);
+
+    /** The undo manager's edit serial (it moves with every edit, undo and redo); 0 without an undo manager. */
+    int undoEditSerial() const;
+
     /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
     AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);
 
@@ -188,6 +238,8 @@ public:
         Kind kind = Kind::failed;
         songsteps::PlanReply reply;
         AIProvider::AIError error;
+        juce::String sentMelodyName;     // the melody the request carried, empty when it carried none
+        std::int64_t sentMelodyClip = 0; // that melody's timeline clip id (0 when none)
     };
     using SongPlanCallback = std::function<void(const SongPlanOutcome&)>;
 
@@ -220,6 +272,10 @@ public:
      * stream; the server gives the uses back. */
     AIProvider::RequestId buildSong(const juce::String& requestText, const songsteps::PlanReply& reply,
                                     SongBuildCallbacks callbacks);
+
+    /** Where the Knowledge lines of a request come from (the store's `linesToSend`); empty source = none. Read at each
+     *  hosted `patch.generate` and `project.generate` request, never cached. */
+    void setKnowledgeSource(std::function<juce::StringArray()> source) { knowledgeSource = std::move(source); }
 
     /** The `project.generate` request body for `text`; public so tests reproduce the real request. */
     juce::var buildProjectRequestBody(const juce::String& text) const;
@@ -281,8 +337,17 @@ public:
      *  the caller may apply again once it is done. Unset (a test, a plugin) never refuses. */
     void setEditGate(std::function<bool()> refusesEdit) { editGate = std::move(refusesEdit); }
 
+    /** Installed by the app: the melody a new song plan request carries (the one selected MIDI clip), or nothing. A
+     *  re-plan never carries one; the server keeps the first plan's. Unset sends none. */
+    void setGivenMelodySource(std::function<std::optional<songsteps::GivenMelody>()> source) {
+        givenMelodySource = std::move(source);
+    }
+
     /** Applies a JSON patch to the graph. */
     bool applyPatch(const juce::String& jsonString, bool mergeMode = false);
+
+    /** applyPatch() for a patch an outside agent wrote against the whole live patch (docs/ai/mcp-server.md). */
+    bool applyAgentPatch(const juce::String& jsonString, bool mergeMode);
 
     /** Computes the before/after graph snapshots a proposed patch would produce, WITHOUT applying
      *  anything to the live graph — the basis for the chat UI's diff preview.
@@ -379,7 +444,9 @@ private:
     const MacroSet* scopeMacros_ = nullptr;
     std::function<std::vector<juce::AudioProcessorGraph::NodeID>()> scopeSelection_;
     mutable bool lastContextCollapsed_ = false;
+    mutable bool lastRequestMergeOnly_ = false;
     juce::String currentAuthToken;
+    AIProvider::AuthRefresher currentAuthRefresher;
     juce::String currentConversationId;
     int currentRequestTimeoutMs = 240000;
     bool songRoutesMissing = false; // the hosted service answered a plan request with 404
@@ -396,7 +463,8 @@ private:
 
     // The host's write path, installed by MainComponent — see setTimelineOpsApplyCallback().
     TimelineOpsApplyCallback timelineOpsApply;
-    std::function<bool()> editGate; // see setEditGate()
+    std::function<bool()> editGate;                                           // see setEditGate()
+    std::function<std::optional<songsteps::GivenMelody>()> givenMelodySource; // see setGivenMelodySource()
     bool editsRefused() const { return editGate && editGate(); }
     TimelineOpsHost* timelineOpsHost = nullptr; // see setTimelineOpsHost()
 
@@ -404,6 +472,10 @@ private:
     // section, schema extension and targets context only exist once the app explicitly opts in.
     bool timelineToolsEnabled = false;
     int projectPromptVersionOverride = 0;
+    std::function<juce::StringArray()> knowledgeSource;
+    juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
+    // The Knowledge notes as a "tasteProfile" list for a request body; void (field omitted) when there are none.
+    juce::var tasteProfileVar() const;
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

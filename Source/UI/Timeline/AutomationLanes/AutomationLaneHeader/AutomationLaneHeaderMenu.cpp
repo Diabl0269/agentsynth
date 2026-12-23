@@ -5,6 +5,7 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
+#include "UI/Layout/PointerState.h"
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
@@ -216,7 +217,7 @@ void AutomationLaneHeaderComponent::mouseMove(const juce::MouseEvent& e) {
 void AutomationLaneHeaderComponent::mouseExit(const juce::MouseEvent&) { nameButton_.setHovered(false); }
 
 juce::String AutomationLaneHeaderComponent::getTooltip() {
-    if (nameArea_.contains(getMouseXYRelative()))
+    if (nameArea_.contains(synth::ui::pointerIn(*this)))
         return nameButton_.getTooltip();
     return juce::SettableTooltipClient::getTooltip();
 }
@@ -261,7 +262,7 @@ void AutomationLaneHeaderComponent::setLift(float lift) {
 }
 
 juce::MouseCursor AutomationLaneHeaderComponent::getMouseCursor() {
-    if (host_ != nullptr && nameArea_.contains(getMouseXYRelative()))
+    if (host_ != nullptr && nameArea_.contains(synth::ui::pointerIn(*this)))
         return juce::MouseCursor::PointingHandCursor;
     return juce::Component::getMouseCursor();
 }

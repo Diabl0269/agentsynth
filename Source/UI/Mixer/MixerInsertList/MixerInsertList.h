@@ -77,6 +77,10 @@ public:
     /** Fires after a mutation changed the graph -- the caller runs its own post-topology-change
      *  reconcile (MainComponent::reconcileTimelineAfterGraphChange). */
     std::function<void()> onMutated;
+    /** Fires with the new module's node while an add is applied, before any rebuild it causes. */
+    std::function<void(juce::AudioProcessorGraph::NodeID)> onModuleAdded;
+    /** The on-screen row of module `node`, or -1. */
+    int rowOfNode(juce::AudioProcessorGraph::NodeID node) const;
     /** Fires from removeRow(), with the node about to be removed, BEFORE
      *  graph_->removeNode() frees its processor. graph.removeNode() destroys the Node (and any
      *  processor it owns) synchronously, but the caller's own reaction to onMutated -- bubbling up
@@ -165,6 +169,8 @@ public:
         std::vector<juce::AudioProcessorGraph::NodeID> acrossSuccessors;
         /** True for the add behind a split's paths, false for the one in front of them. */
         bool behindPaths = false;
+        /** True for the first add into a bus's empty chain: it takes over the sends landing on the strip. */
+        bool busHead = false;
         bool isAcross() const noexcept { return !acrossPredecessors.empty() && !acrossSuccessors.empty(); }
     };
     /** True when the list ends in a "+ Insert" row: an editable chain that can take an add at its end (after the
@@ -178,6 +184,8 @@ public:
     void activateAddRow();
     /** Adds module `moduleTypeName` at `target` (one undo step), placing its card on the canvas. */
     void addModuleAt(const juce::String& moduleTypeName, AddTarget target);
+    /** addModuleAt() for a user's pick: the new row is reported through onModuleAdded so the panel focuses it. */
+    void addModuleAndFocus(const juce::String& moduleTypeName, AddTarget target);
     /** The gap "+" target at `position`, if the pointer is on the line between two rows that share a cable: two
      *  neighbours on a path, the source and the first row, the line above a split (before all its paths) and the line
      *  below one (after all its paths, before the next row). */
@@ -213,7 +221,7 @@ public:
     static void resetSplitOpenStateForTest();
 
     /** The tooltip for whatever part of the list the pointer is over. */
-    juce::String getTooltip() override { return tooltipAt(pointer_.x >= 0 ? pointer_ : getMouseXYRelative()); }
+    juce::String getTooltip() override;
     /** The tooltip at `position`: on a split row "Split" over its icon, else the split's paths, one line each. */
     juce::String tooltipAt(juce::Point<int> position) const;
 
@@ -295,9 +303,7 @@ public:
 
 private:
     static constexpr int kRowHeight = 18;
-    static constexpr int kBypassWidth = 18;
-    static constexpr int kShowWidth = 16; // a module row's "Show on canvas" button, left of its bypass button
-    static constexpr int kIndent = 12;    // per split level
+    static constexpr int kIndent = 12; // per split level
     static constexpr int kArrowWidth = 12;
     static constexpr int kSplitIconWidth = 16;
 
@@ -316,8 +322,6 @@ private:
     /** The width a row's buttons take at its right edge: bypass, and "Show on canvas" for a module. */
     int rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept;
     int rowIndexAt(juce::Point<int> position) const;
-    /** Not-connected rows that sit right after chain row `slot` (-1: before the first row). */
-    int danglingAfterSlot(int slot) const noexcept;
     /** Whether a dragged run of rows `first..last` has a not-connected row between two of its rows. */
     bool danglingWithin(int first, int last) const noexcept;
     void paintDangling(juce::Graphics& g, int index);
@@ -352,6 +356,7 @@ private:
     void paintRow(juce::Graphics& g, int rowIndex, float lift);
     void placeRows();
     bool canAddAtEnd() const noexcept;
+    bool isEmptyBusChain() const noexcept;
     AddTarget endTarget() const;
     juce::String addRowName() const;
     /** The add in front of every path of the split at entry `splitEntry` (the fork feeds `node`, `node` feeds each
@@ -384,6 +389,7 @@ private:
     GraphEditor* graphEditor_ = nullptr;
 
     std::vector<synth::MixerInsertEntry> entries_;
+    bool focusNewRow_ = false; // set around a user's pick; the add then reports its row
     /** The not-connected modules, and for each the visible row it sits after (-1: above the first), read when the rows
      *  were last rebuilt. */
     std::vector<synth::MixerDanglingEntry> dangling_;

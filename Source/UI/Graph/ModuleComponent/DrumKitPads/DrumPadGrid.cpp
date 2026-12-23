@@ -3,8 +3,13 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
 #include "Modules/SamplerModule.h"
 #include "UI/DrumMachine/DrumLanes.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
+#include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/MarkFade.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -20,6 +25,7 @@ namespace {
 constexpr float kCorner = 5.0f;
 constexpr float kDot = 8.0f;
 constexpr int kInset = 6;
+constexpr int kNameBottomInset = 4; // the name's box stands this far above the tile's bottom edge
 constexpr float kNameFont = 12.0f;
 
 juce::String kindWords(const DrumKitModule& kit, int index) {
@@ -36,8 +42,19 @@ juce::String kindWords(const DrumKitModule& kit, int index) {
     return "built-in sound";
 }
 
-// The pitch the pad's colour follows: the drum it plays, or its own note when it plays none.
-int colourPitch(const Pad& pad) { return pad.sound >= 0 ? pad.sound : pad.note; }
+// The mark a pad of this kind carries, or -1 for none.
+int markOf(PadKind kind) {
+    switch (kind) {
+    case PadKind::File:
+        return (int)DrumPadGrid::Mark::Wave;
+    case PadKind::Instrument:
+        return (int)DrumPadGrid::Mark::Keys;
+    case PadKind::Kit:
+    case PadKind::BuiltIn:
+        break;
+    }
+    return -1;
+}
 
 // The file mark: one period of a wave.
 void paintWaveMark(juce::Graphics& g, juce::Rectangle<float> r) {
@@ -49,6 +66,19 @@ void paintWaveMark(juce::Graphics& g, juce::Rectangle<float> r) {
                     r.getCentreY() - std::sin(t * juce::MathConstants<float>::twoPi) * r.getHeight() * 0.5f);
     }
     g.strokePath(wave, juce::PathStrokeType(1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+// The instrument mark: piano keys, three white keys in an outline with the two black keys filled from its top.
+void paintKeysMark(juce::Graphics& g, juce::Rectangle<float> r) {
+    constexpr float kStroke = 1.4f;
+    const auto frame = r.reduced(kStroke * 0.5f);
+    g.drawRoundedRectangle(frame, 1.0f, kStroke);
+    const float blackWidth = frame.getWidth() * 0.22f;
+    const float blackBottom = frame.getY() + frame.getHeight() * 0.58f;
+    for (const float x : {frame.getX() + frame.getWidth() / 3.0f, frame.getRight() - frame.getWidth() / 3.0f}) {
+        g.fillRect(juce::Rectangle<float>(x - blackWidth * 0.5f, frame.getY(), blackWidth, blackBottom - frame.getY()));
+        g.fillRect(juce::Rectangle<float>(x - 0.5f, blackBottom, 1.0f, frame.getBottom() - blackBottom));
+    }
 }
 
 } // namespace
@@ -86,6 +116,7 @@ DrumPadGrid::DrumPadGrid(DrumKitModule& kit)
     : kit_(kit) {
     setComponentID("drumPads");
     setTitle("Drum pads");
+    colourGlide_ = std::make_unique<RestoredColourGlide>(*this);
     setWantsKeyboardFocus(true);
     for (int i = 0; i < synth::drums::kMaxPads; ++i) {
         cells_[(size_t)i] = std::make_unique<Cell>(*this, i);
@@ -98,6 +129,7 @@ DrumPadGrid::~DrumPadGrid() {
     slide_.stop();
     ringSlide_.stop();
     flash_.stop();
+    markFade_.stop();
 }
 
 juce::Component& DrumPadGrid::padCell(int index) {
@@ -128,6 +160,8 @@ void DrumPadGrid::refresh() {
         if (isPadVisible(i))
             cell.setTitle(padTitle(i));
     }
+    retargetMarks();
+    refreshColours();
     if (picked_ >= count_)
         pick(count_ - 1, false);
     if (countChanged || (orderChanged && !laidOut_)) {
@@ -141,6 +175,36 @@ void DrumPadGrid::refresh() {
     }
     laidOut_ = true;
     repaint();
+}
+
+void DrumPadGrid::refreshColours() {
+    const bool restored = colourGlide_->takeRestore();
+    bool changed = false;
+    for (int i = 0; i < synth::drums::kMaxPads; ++i) {
+        auto& was = colours_[(size_t)i];
+        const auto now = padColour(i, kit_.pad(i));
+        if (was == now)
+            continue;
+        if (was.isTransparent()) // the first read: nothing was drawn
+            colourGlide_->forget(i);
+        else
+            colourGlide_->note(i, was, now, restored);
+        was = now;
+        changed = true;
+    }
+    if (changed)
+        repaint();
+}
+
+juce::Colour DrumPadGrid::drawnColour(int index) const {
+    return colourGlide_->drawn(index, colours_[(size_t)juce::jlimit(0, synth::drums::kMaxPads - 1, index)]);
+}
+
+bool DrumPadGrid::openColourForKeyboardFocus() {
+    if (!onPickColour || !isPadVisible(picked_))
+        return false;
+    onPickColour(picked_);
+    return true;
 }
 
 juce::Rectangle<int> DrumPadGrid::padBounds(int index) const {
@@ -157,6 +221,42 @@ juce::Rectangle<int> DrumPadGrid::padBounds(int index) const {
     return {x, row * (padH + kGap), w, padH};
 }
 
+// The pad under the pointer is what an instrument pad's canvas mark follows (DrumKitPadsSection::refreshTargetMark).
+// Pointing takes over from a pad picked by key.
+// JUCE repeats a pointer report at the same spot when what is under a resting pointer repaints (a fake move); that is
+// no pointing, so a key pick keeps the ring until the pointer really moves.
+void DrumPadGrid::mouseMove(const juce::MouseEvent& e) {
+    const bool sameSpot = lastPointer_ == e.getPosition();
+    lastPointer_ = e.getPosition();
+    if (pickedByKey_ && sameSpot)
+        return;
+    if (const int under = padAt(e.getPosition()); under != hovered_) {
+        hovered_ = under;
+        if (under >= 0)
+            pickedByKey_ = false;
+        if (onPointerOrFocusChanged)
+            onPointerOrFocusChanged();
+    }
+}
+
+void DrumPadGrid::mouseExit(const juce::MouseEvent&) {
+    lastPointer_.reset();
+    if (hovered_ < 0)
+        return;
+    hovered_ = -1;
+    if (onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+}
+
+void DrumPadGrid::focusGained(FocusChangeType) { repaint(); }
+
+void DrumPadGrid::focusLost(FocusChangeType) {
+    repaint();
+    pickedByKey_ = false;
+    if (onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+}
+
 int DrumPadGrid::padAt(juce::Point<int> p) const {
     for (const int pad : order_)
         if (padBounds(pad).contains(p))
@@ -164,17 +264,33 @@ int DrumPadGrid::padAt(juce::Point<int> p) const {
     return -1;
 }
 
+// The module an instrument pad reaches, or empty: not an instrument pad, or its module is gone.
+juce::String DrumPadGrid::linkedModule(int index) const {
+    return kit_.pad(index).kind == PadKind::Instrument && instrumentName ? instrumentName(index) : juce::String();
+}
+
 juce::String DrumPadGrid::padTitle(int index) const {
-    return kit_.pad(index).name + " pad, " + kindWords(kit_, index) + ", " + juce::String(slotOf(index) + 1) + " of " +
+    auto words = kindWords(kit_, index);
+    if (kit_.pad(index).kind == PadKind::Instrument) {
+        const auto module = linkedModule(index);
+        words << (module.isNotEmpty() ? ", plays " + module + " on your canvas" : juce::String(", removed, silent"));
+    }
+    return kit_.pad(index).name + " pad, " + words + ", " + juce::String(slotOf(index) + 1) + " of " +
            juce::String(visibleCount());
 }
 
 juce::String DrumPadGrid::padTooltip(int index) const {
-    return kit_.pad(index).name + ": click to play, Shift+click to pick without sound, right-click for its sound";
+    const juce::String gestures = "click to play, Shift+click to pick without sound, right-click for its sound";
+    if (kit_.pad(index).kind != PadKind::Instrument)
+        return kit_.pad(index).name + ": " + gestures;
+    const auto module = linkedModule(index);
+    if (module.isEmpty())
+        return kit_.pad(index).name + " was removed, so this pad is silent: right-click for another sound";
+    return "Plays " + module + " on your canvas, no cable needed: " + gestures;
 }
 
 juce::String DrumPadGrid::getTooltip() {
-    const int under = padAt(getMouseXYRelative());
+    const int under = padAt(synth::ui::AppTooltipWindow::pointerIn(*this).roundToInt());
     return under >= 0 ? padTooltip(under) : "Drum pads: click a pad to play it, Shift+click to pick it without sound";
 }
 
@@ -274,6 +390,58 @@ void DrumPadGrid::finishSlide() {
     repaint();
 }
 
+// ---- Kind marks ----
+
+float DrumPadGrid::markAlpha(int index, Mark mark) const noexcept {
+    return markAlpha_[(size_t)juce::jlimit(0, synth::drums::kMaxPads - 1, index)][(size_t)mark];
+}
+
+// A pad whose kind changed fades its old mark out and its new mark in (110 / 160 ms, an 80 ms fade under Reduce
+// Motion). One driver runs every pad's marks from the opacity they have now, so a change during a fade carries on from
+// where it is; a refresh that changes no mark leaves a running fade alone. With Animations Off, off screen or before
+// the first layout the marks land at once.
+void DrumPadGrid::retargetMarks() {
+    bool changed = false;
+    for (int i = 0; i < synth::drums::kMaxPads; ++i) {
+        const int mark = markOf(kit_.pad(i).kind);
+        for (int m = 0; m < kMarkCount; ++m) {
+            const float target = m == mark ? 1.0f : 0.0f;
+            changed = changed || target != markTarget_[(size_t)i][(size_t)m];
+            markTarget_[(size_t)i][(size_t)m] = target;
+        }
+    }
+    if (!changed)
+        return;
+    markFade_.stop();
+    if (!laidOut_ || getWidth() <= 0 || !FadeVisibility::canAnimateIn(this)) {
+        markAlpha_ = markTarget_;
+        repaint();
+        return;
+    }
+    markFrom_ = markAlpha_;
+    markReduced_ = prefersReducedMotion();
+    markFade_.start(
+        updater_, markfade::durationMs(markReduced_), [](float t) { return t; }, [this](float t) { stepMarks(t); },
+        [this] { stepMarks(1.0f); });
+}
+
+// The wave grows from its centre outward as it fades in and shrinks into the centre as it fades out, on the fade's own
+// clock (so a mid-fade reversal turns round from where it is). Reduce Motion has the plain fade only.
+float DrumPadGrid::waveReveal(int index) const noexcept { return markReduced_ ? 1.0f : markAlpha(index, Mark::Wave); }
+
+juce::Rectangle<float> DrumPadGrid::waveRevealClip(juce::Rectangle<float> mark, float reveal) {
+    const float width = mark.getWidth() * juce::jlimit(0.0f, 1.0f, reveal);
+    return mark.withSizeKeepingCentre(width, mark.getHeight()).expanded(0.0f, 2.0f);
+}
+
+void DrumPadGrid::stepMarks(float t) {
+    for (size_t i = 0; i < markAlpha_.size(); ++i)
+        for (size_t m = 0; m < (size_t)kMarkCount; ++m)
+            markAlpha_[i][m] =
+                t >= 1.0f ? markTarget_[i][m] : markfade::alphaAt(markFrom_[i][m], markTarget_[i][m], t, markReduced_);
+    repaint();
+}
+
 // ---- Picking and playing ----
 
 void DrumPadGrid::pick(int index, bool play) {
@@ -319,6 +487,7 @@ void DrumPadGrid::moveRingTo(int index, bool animate) {
 }
 
 void DrumPadGrid::mouseDown(const juce::MouseEvent& e) {
+    pickedByKey_ = false;
     const int index = padAt(e.getPosition());
     if (index < 0)
         return;
@@ -389,6 +558,12 @@ void DrumPadGrid::filesDropped(const juce::StringArray& files, int x, int y) {
     setDropTarget(-1);
     if (index < 0 || files.isEmpty())
         return;
+    // The target outline just left; its ring takes over in place (same rectangle and stroke as paintDropOutlines) so
+    // the ring never slides from the old pad.
+    if (const auto here = padBounds(index).toFloat(); !here.isEmpty()) {
+        ringSlide_.stop();
+        ringRect_ = here;
+    }
     pick(index, false);
     if (onFileDropped)
         onFileDropped(index, juce::File(files[0]));
@@ -406,7 +581,21 @@ bool DrumPadGrid::keyPressed(const juce::KeyPress& key) {
             onToggleShown(picked_);
         return true;
     }
-    return pickKey(key);
+    // A pad reached by key shows what an instrument pad plays as a pointed-at one does, until the pointer moves, a
+    // click or the grid losing focus takes over (DrumKitPadsSection::refreshTargetMark): the last thing done wins, so a
+    // pointer resting on another pad no longer counts until it moves again.
+    const bool wasByKey = pickedByKey_;
+    const int wasHovered = hovered_;
+    pickedByKey_ = true;
+    hovered_ = -1;
+    if (!pickKey(key)) {
+        pickedByKey_ = wasByKey;
+        hovered_ = wasHovered;
+        return false;
+    }
+    if ((!wasByKey || wasHovered >= 0) && onPointerOrFocusChanged)
+        onPointerOrFocusChanged();
+    return true;
 }
 
 bool DrumPadGrid::pickKey(const juce::KeyPress& key) {
@@ -444,6 +633,44 @@ bool DrumPadGrid::pickKey(const juce::KeyPress& key) {
 
 // ---- Painting ----
 
+// The tile's top band: the colour dot at its left, the kind mark at its right.
+static juce::Rectangle<float> topBand(juce::Rectangle<int> tile) {
+    return tile.reduced(kInset).removeFromTop(10).toFloat();
+}
+
+juce::Rectangle<float> DrumPadGrid::colourDotBounds(juce::Rectangle<int> tile) {
+    const auto top = topBand(tile);
+    return {top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot};
+}
+
+// The kind mark at the top band's right: a wave for a file pad, piano keys for an instrument pad, each
+// 12 px wide. On a short tile the keys stand lower than 12 px, to stay clear of a parked cable's dot.
+juce::Rectangle<float> DrumPadGrid::kindMarkBounds(juce::Rectangle<int> tile, bool instrument) {
+    const auto top = topBand(tile);
+    const auto right = top.withLeft(top.getRight() - 12.0f);
+    const float keys = tile.getHeight() < kTallPad ? 9.0f : 12.0f;
+    return instrument ? right.withSizeKeepingCentre(12.0f, keys) : right.reduced(0.0f, 1.0f);
+}
+
+// A parked cable's dot stands on the tile's right edge, level with its middle.
+juce::Rectangle<float> DrumPadGrid::parkedDotBounds(juce::Rectangle<int> tile) {
+    return juce::Rectangle<float>(kParkedDotDiameter, kParkedDotDiameter)
+        .withCentre({(float)tile.getRight() - kParkedEdgeMargin - kParkedDotDiameter * 0.5f, (float)tile.getCentreY()});
+}
+
+// The name's box, trimmed on the right where the parked dot stands beside the name's letters (a pixel kept clear), so
+// the name never runs under the dot. The 12 px name sits centred in its 14 px box, so the letters leave the box's top
+// and bottom pixel clear: on a tall tile the dot passes above them and the name keeps its full width; on a short tile
+// (more than 16 pads) it is level with them. The grid does not know which pads have a dot, so every short tile trims.
+juce::Rectangle<int> DrumPadGrid::nameBounds(juce::Rectangle<int> tile) {
+    auto box = tile.reduced(kInset, 0).removeFromBottom(kNameBottomInset + 14).removeFromTop(14);
+    const auto dot = parkedDotBounds(tile).expanded(1.0f);
+    const auto letters = box.toFloat().reduced(0.0f, 1.0f);
+    if (dot.getBottom() > letters.getY() && dot.getY() < letters.getBottom())
+        box.setRight(juce::jmin(box.getRight(), (int)std::floor(dot.getX())));
+    return box;
+}
+
 void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> area) const {
     const auto& c = synth::theme::themeOf(*this).colors;
     const auto& pad = kit_.pad(index);
@@ -453,19 +680,23 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.border);
     g.drawRoundedRectangle(r, kCorner, 1.0f);
 
-    const auto top = area.reduced(kInset).removeFromTop(10).toFloat();
-    g.setColour(drumLaneForPitch(colourPitch(pad)).colour);
-    g.fillEllipse(top.getX(), top.getCentreY() - kDot * 0.5f, kDot, kDot);
-    g.setColour(c.accent);
-    if (pad.kind == PadKind::File)
-        paintWaveMark(g, top.withLeft(top.getRight() - 12.0f).reduced(0.0f, 1.0f));
-    else if (pad.kind == PadKind::Instrument)
-        g.drawRect(top.withLeft(top.getRight() - 9.0f).withSizeKeepingCentre(9.0f, 9.0f), 1.4f);
+    g.setColour(drawnColour(index));
+    g.fillEllipse(colourDotBounds(area));
+    if (const float a = markAlpha(index, Mark::Wave); a > 0.0f) {
+        g.setColour(c.accent.withMultipliedAlpha(a));
+        const auto wave = kindMarkBounds(area, false);
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(waveRevealClip(wave, waveReveal(index)).getSmallestIntegerContainer());
+        paintWaveMark(g, wave);
+    }
+    if (const float a = markAlpha(index, Mark::Keys); a > 0.0f) {
+        g.setColour(c.accent.withMultipliedAlpha(a));
+        paintKeysMark(g, kindMarkBounds(area, true));
+    }
 
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));
-    g.drawText(pad.name, area.reduced(kInset, 0).removeFromBottom(kInset + 14).removeFromTop(14),
-               juce::Justification::centredLeft, true);
+    g.drawText(pad.name, nameBounds(area), juce::Justification::centredLeft, true);
 }
 
 // The picked pad's accent ring (sliding between pads) and, while the grid holds keyboard focus, the focus ring
@@ -479,7 +710,7 @@ void DrumPadGrid::paintOverChildren(juce::Graphics& g) {
         g.drawRoundedRectangle(ringRect_.reduced(1.0f), kCorner, 2.0f);
     }
     paintDropOutlines(g);
-    if (hasKeyboardFocus(false))
+    if (hasKeyboardFocus(false) && focusMarksShown())
         paintFocusRingAlways(g, getLocalBounds().toFloat(), *this, kCorner);
 }
 
@@ -491,7 +722,8 @@ void DrumPadGrid::paintDropOutlines(juce::Graphics& g) const {
     for (int i = 0; i < count_; ++i) {
         const bool target = i == dropTarget_;
         g.setColour(target ? c.accent : c.accent.withAlpha(0.35f));
-        g.drawRoundedRectangle(padBounds(i).toFloat().reduced(target ? 1.5f : 1.0f), kCorner, target ? 2.5f : 1.0f);
+        // The target's outline is the picked ring's own rectangle and stroke, so a drop turns it into the ring unseen.
+        g.drawRoundedRectangle(padBounds(i).toFloat().reduced(1.0f), kCorner, target ? 2.0f : 1.0f);
     }
 }
 
@@ -502,6 +734,10 @@ std::unique_ptr<juce::AccessibilityHandler> DrumPadGrid::createAccessibilityHand
 }
 
 void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
+    juce::StringArray colours;
+    for (const int i : order_)
+        colours.add(juce::String(i + 1) + ":" + padColour(i, kit_.pad(i)).toDisplayString(false));
+    into.setProperty("padColours", colours.joinIntoString(","));
     into.setProperty("padCount", count_);
     into.setProperty("visiblePads", visibleCount());
     into.setProperty("pickedPad", picked_ + 1);
@@ -512,11 +748,21 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     const auto& pad = kit_.pad(picked_);
     into.setProperty("pickedName", pad.name);
     into.setProperty("pickedKind", kindWords(kit_, picked_));
+    into.setProperty("pickedTitle", padTitle(picked_));
+    into.setProperty("pickedTooltip", padTooltip(picked_));
     into.setProperty("pickedSound", pad.sound);
     into.setProperty("soundOutline", isShowingSoundOutline());
     into.setProperty("dropTargetPad", dropTarget_ + 1);
+    into.setProperty("markFading", isMarkFading());
+    const float marked = std::max(markAlpha(picked_, Mark::Wave), markAlpha(picked_, Mark::Keys));
+    into.setProperty("pickedMarkPercent", juce::roundToInt(marked * 100.0f));
+    into.setProperty("pickedWavePercent", juce::roundToInt(markAlpha(picked_, Mark::Wave) * 100.0f));
+    into.setProperty("pickedWaveRevealPercent", juce::roundToInt(waveReveal(picked_) * 100.0f));
+    into.setProperty("ringLeft", ringRect_.getX());
     if (addAreaTestState)
         addAreaTestState(into);
 }
+
+void DrumPadGrid::setUndoManager(AppUndoManager* undo) { colourGlide_->setUndoManager(undo); }
 
 } // namespace synth::ui

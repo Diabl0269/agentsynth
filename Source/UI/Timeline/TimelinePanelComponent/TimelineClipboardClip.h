@@ -20,6 +20,7 @@ struct TimelineClipboardClip {
     double lengthBeats = 4.0;
     juce::String name;
     std::vector<synth::MidiNote> notes; // each note's own muted flag travels with it
+    std::vector<synth::CcLane> ccLanes;
     bool muted = false;
     // Audio fields, drum machine settings and the piano roll scale: captured and restored so a paste yields the
     // same clip.
@@ -32,6 +33,7 @@ struct TimelineClipboardClip {
     int stepsPerBar = synth::Clip::kDefaultStepsPerBar;
     double swing = synth::Clip::kStraightSwing;
     double humanise = 0.0;
+    int drumStyle = synth::Clip::kNoDrumStyle;
     std::vector<synth::Clip::DrumRow> drumRows;
     std::vector<int> mutedPitches, soloPitches;
     std::optional<synth::MusicalScale> scale; // the piano roll's scale choice

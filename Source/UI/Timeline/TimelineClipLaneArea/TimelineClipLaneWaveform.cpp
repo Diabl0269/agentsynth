@@ -12,6 +12,7 @@
 #include "UI/Timeline/TrackColour.h"
 
 #include "Transport/TransportService.h"
+#include "UI/Timeline/TimelineZoomDepth.h"
 #include <algorithm>
 #include <cmath>
 
@@ -21,6 +22,10 @@ namespace {
 // Below this many samples per pixel the wave is drawn as the sample line itself, not as per-column min/max.
 constexpr double kSampleLineSamplesPerPixel = 2.0;
 constexpr float kSampleLineWidth = 1.2f;
+// Each sample gets a dot once they are this many pixels apart, fading in up to full over the second figure.
+constexpr float kDotFadeInFrom = 3.0f;
+constexpr float kDotFullAt = 6.0f;
+constexpr float kSampleDotRadius = 1.8f;
 } // namespace
 
 using namespace detail;
@@ -46,7 +51,7 @@ WaveformInk waveformInkFor(juce::Colour clipOnLane) {
 
 // "Nothing resolves" covers no resolver set, an unresolvable ref, or an unreadable/absent peaks file.
 void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                         juce::Colour onLane) {
+                                         juce::Colour onLane, const WaveformInk* inkOverride) {
     lastWaveformSource_ = WaveformSource::None;
     const auto* data = findPeaksData(clip.assetRef);
     if (data == nullptr)
@@ -60,12 +65,16 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
             bpm = snap.bpm;
         if (snap.sampleRate > 0.0)
             sampleRate = snap.sampleRate;
+        // Under a tempo change the clip spans its own time, not the playhead's tempo.
+        const auto& tempo = transport_->getTempoMap();
+        if (tempo.hasTempoChanges())
+            bpm = tempo.averageBpm(clip.startBeat, clip.startBeat + clip.lengthBeats);
     }
     // A warped clip's beat is its own source tempo's beat, whatever the song tempo is.
     if (clip.sourceBpm > 0.0)
         bpm = clip.sourceBpm;
 
-    const WaveformInk ink = waveformInkFor(onLane);
+    const WaveformInk ink = inkOverride != nullptr ? *inkOverride : waveformInkFor(onLane);
     g.setColour(ink.flat);
     if (rect.getWidth() <= kMinWidthForWaveform) {
         lastWaveformSource_ = WaveformSource::Peaks;
@@ -79,6 +88,20 @@ void TimelineClipLaneArea::paintWaveform(juce::Graphics& g, const synth::Clip& c
     const auto range = bucketRangeForClip(*data, clip.lengthBeats, clip.sourceStartSeconds, bpm, sampleRate);
     paintWaveformColumns(g, rect, data->buckets, data->rms, data->numChannels, range.firstBucket, range.bucketCount,
                          ink);
+}
+
+// The audio clip editor's way in: the same painter, peaks cache and sample cache as the lane, so the editor shows the
+// waveform the lane shows, only larger (zoomed in far enough it draws the real samples). The lane's own "what did the
+// last paint draw from" readout belongs to the lane's paint, so it is kept as it was.
+bool TimelineClipLaneArea::paintWaveformFor(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                                            juce::Colour onLane) {
+    if (clip.assetRef.isEmpty() || !assetExists(clip.assetRef))
+        return false;
+    const auto lanesOwn = lastWaveformSource_;
+    paintWaveform(g, clip, rect, onLane);
+    const bool drawn = lastWaveformSource_ != WaveformSource::None;
+    lastWaveformSource_ = lanesOwn;
+    return drawn;
 }
 
 // What paintWaveform draws for `clip` in a rect `width` wide: nothing without peaks, a one-bar summary below
@@ -122,13 +145,18 @@ void TimelineClipLaneArea::paintWaveformColumns(juce::Graphics& g, juce::Rectang
     if (bounds.getWidth() <= 0 || bounds.getHeight() <= 0)
         return;
 
-    const auto columns =
-        synth::PeaksFile::smoothToColumns(buckets, numChannels, firstBucket, bucketCount, bounds.getWidth());
-    const auto bodies =
-        rms.size() == buckets.size()
-            ? synth::PeaksFile::smoothRmsToColumns(rms, numChannels, firstBucket, bucketCount, bounds.getWidth())
-            : std::vector<float>{};
-    fillWaveformColumns(g, bounds, 0, columns, bodies, ink);
+    // Only the columns being painted: zoomed in, a clip can be millions of pixels wide.
+    const auto visible = paintableRect(bounds, g.getClipBounds());
+    if (visible.getWidth() <= 0)
+        return;
+    const int first = visible.getX() - bounds.getX();
+    const auto columns = synth::PeaksFile::smoothToColumns(buckets, numChannels, firstBucket, bucketCount,
+                                                           bounds.getWidth(), first, visible.getWidth());
+    const auto bodies = rms.size() == buckets.size()
+                            ? synth::PeaksFile::smoothRmsToColumns(rms, numChannels, firstBucket, bucketCount,
+                                                                   bounds.getWidth(), first, visible.getWidth())
+                            : std::vector<float>{};
+    fillWaveformColumns(g, bounds, first, columns, bodies, ink);
 }
 
 // Two filled anti-aliased paths, so the wave is smooth on a 2x display: the peak shape (top edge = max, bottom edge =
@@ -242,27 +270,38 @@ bool TimelineClipLaneArea::paintWaveformFromSamples(juce::Graphics& g, const syn
     const float midY = (float)bounds.getCentreY();
     const float halfHeight = (float)bounds.getHeight() * 0.5f;
     juce::Path line;
+    std::vector<juce::Point<float>> points;
     const int channels = block->getNumChannels();
     const std::int64_t last = std::min<std::int64_t>(needEnd, blockStart + block->getNumSamples() - 1);
     for (std::int64_t i = needStart; i <= last; ++i) {
         float v = 0.0f;
         for (int ch = 0; ch < channels; ++ch) {
-            const float s = block->getReadPointer(ch)[i - blockStart];
-            if (std::abs(s) > std::abs(v))
-                v = s;
+            const float sample = block->getReadPointer(ch)[i - blockStart];
+            if (std::abs(sample) > std::abs(v))
+                v = sample;
         }
-        const float x = (float)bounds.getX() + (float)(((double)i - span.startSample) / samplesPerPixel);
+        // Summed in double: far into a clip the two terms are millions of pixels and nearly cancel.
+        const auto x = (float)((double)bounds.getX() + ((double)i - span.startSample) / samplesPerPixel);
         const float y = midY - juce::jlimit(-1.0f, 1.0f, v) * halfHeight;
         if (i == needStart)
             line.startNewSubPath(x, y);
         else
             line.lineTo(x, y);
+        points.push_back({x, y});
     }
     juce::Graphics::ScopedSaveState guard(g);
     g.reduceClipRegion(bounds);
     g.setColour(ink.outline);
     g.strokePath(line,
                  juce::PathStrokeType(kSampleLineWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const float pixelsPerSample = (float)(1.0 / samplesPerPixel);
+    const float dotAlpha = juce::jlimit(0.0f, 1.0f, (pixelsPerSample - kDotFadeInFrom) / (kDotFullAt - kDotFadeInFrom));
+    if (dotAlpha > 0.0f) {
+        g.setColour(ink.outline.withMultipliedAlpha(dotAlpha));
+        for (const auto p : points)
+            g.fillEllipse(p.x - kSampleDotRadius, p.y - kSampleDotRadius, kSampleDotRadius * 2.0f,
+                          kSampleDotRadius * 2.0f);
+    }
     lastWaveformSource_ = WaveformSource::SampleLine;
     return true;
 }

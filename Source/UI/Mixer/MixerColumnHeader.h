@@ -7,6 +7,7 @@
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Mixer/MixerHeader/MixerColourDot.h"
 #include "UI/Mixer/MixerHeader/MixerIconButton.h"
+#include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TrackShowModuleButton.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -21,8 +22,8 @@
 // Two real buttons sit in the row: the colour dot at the left (click, Return or Space opens the colour picker,
 // docs/mixer/panel.md#the-colour-dot) and, only on a channel something plays into, the sources badge at the right
 // of the name (hover shows who plays into it, docs/mixer/panel.md#the-sources-badge). Both are Tab stops with a
-// screen-reader name and a tooltip. A third sits at the far right of every channel and Master header: the target
-// button of the timeline's track headers, "Edit on canvas" (docs/mixer/edit-on-canvas.md).
+// screen-reader name and a tooltip. A third, on every channel and Master header, is the target button of the
+// timeline's track headers, "Edit on canvas", in the "show" icon column (docs/mixer/edit-on-canvas.md).
 //
 // The name is also double-click-to-rename in place -- nameLabel_ reuses the exact
 // juce::Label(false, true, false) + onTextChange pattern TimelineTrackHeaderComponent::nameLabel_
@@ -36,6 +37,18 @@
 namespace synth::ui {
 
 class RestoredColourGlide;
+class IconButton;
+
+/** The painted arrow and sender count of a header's "receives sends" badge; the header's own words describe it. */
+class MixerReceivesBadge : public juce::Component {
+public:
+    MixerReceivesBadge() {
+        setInterceptsMouseClicks(false, false);
+        setAccessible(false);
+    }
+    void paint(juce::Graphics& g) override;
+    int count = 0; // the last non-zero sender count, so a fade-out still has it to draw
+};
 
 class MixerColumnHeader
     : public juce::Component
@@ -44,9 +57,26 @@ public:
     MixerColumnHeader();
     ~MixerColumnHeader() override; // out of line: RestoredColourGlide is incomplete here
 
-    /** An unset (default-constructed, alpha 0) colour shows no dot -- Direct's header has no
-     *  colour of its own (docs/mixer/panel.md#what-the-mixer-shows). */
+    /** An unset (default-constructed, alpha 0) colour shows no dot -- Master and Direct have no colour of their own
+     *  and show their kind mark in its place instead (docs/mixer/panel.md#what-the-mixer-shows). */
     void setColour(juce::Colour colour, bool restored = false);
+    /** Dims the dot and stripe while the column's M is lit or ringed; the change eases. */
+    void setMuteDimmed(bool dimmed);
+
+    /** What a header with no colour shows in the dot's place: a speaker on Master, a cable on Direct. A painted label
+     *  in text grey, not a button: no click, no Tab stop; the column's own name already says what it is. */
+    enum class KindMark { None, Master, Direct };
+    void setKindMark(KindMark mark) {
+        if (kindMark_ == mark)
+            return;
+        kindMark_ = mark;
+        repaint();
+    }
+    KindMark getKindMark() const noexcept { return kindMark_; }
+    /** Where the kind mark is painted; empty when none shows. */
+    juce::Rectangle<int> getKindMarkBoundsForTest() const {
+        return kindMarkShown() ? layoutSlots().dot : juce::Rectangle<int>();
+    }
 
     /** Whether clicking the dot opens a colour picker. A channel with no track or macro to recolour keeps the dot as
      *  a plain swatch: it still paints and is still named, but takes no click and no focus. */
@@ -79,6 +109,14 @@ public:
     }
     juce::String getSources() const { return sources_; }
 
+    /** The plugins on this channel that were switched off after a crash (their card titles); empty hides the badge.
+     *  The same badge, words and fade as the track header's (PluginOffBadge). `snap`: land at once, for a column
+     *  built with the panel rather than one whose plugin just changed. */
+    void setPluginsOff(const juce::StringArray& titles, bool snap = false) { pluginOffBadge_.setPlugins(titles, snap); }
+    /** Fires when the badge is pressed or activated from the keyboard: shows the switched-off plugin's card. */
+    std::function<void()> onPluginOffClicked;
+    PluginOffBadge& getPluginOffBadge() noexcept { return pluginOffBadge_; }
+
     /** Fires when the "Edit on canvas" button is clicked or activated from the keyboard. */
     std::function<void()> onEditOnCanvasClicked;
 
@@ -95,6 +133,10 @@ public:
     TrackShowModuleButton& getEditOnCanvasButtonForTest() noexcept { return editOnCanvasButton_; }
     MixerColourDot& getColourDotForTest() noexcept { return colourDot_; }
     MixerIconButton& getSourcesButtonForTest() noexcept { return sourcesButton_; }
+    /** Where the link glyph is painted; empty when none shows. */
+    juce::Rectangle<int> getLinkBadgeBoundsForTest() const {
+        return linkedBadgeVisible_ && !busBadgeVisible_ ? layoutSlots().badge : juce::Rectangle<int>();
+    }
 
     // Named setDisplayName/getDisplayName, not setName/getName -- juce::Component already declares
     // a virtual setName()/getName() pair for its OWN (debug/accessibility) component name, and
@@ -159,8 +201,8 @@ public:
      *  undoing a live edit the label is still showing. */
     void restoreDisplayName() { nameLabel_.setText(name_, juce::dontSendNotification); }
 
-    /** docs/mixer/mixer.md#channels-follow-audio-not-tracks: a small link glyph next to the name when this strip is
-     * linked to a track; `trackName` names it in the tooltip/AX text (empty reads "Linked to a track"). */
+    /** docs/mixer/mixer.md#channels-follow-audio-not-tracks: a small link glyph in the right icon column when this
+     * strip is linked to a track; `trackName` names it in the tooltip/AX text (empty reads "Linked to a track"). */
     void setLinkedTrack(bool linked, const juce::String& trackName) {
         if (linkedBadgeVisible_ == linked && linkedTrackName_ == trackName)
             return;
@@ -169,7 +211,7 @@ public:
         badgesChanged();
     }
 
-    /** A "BUS" badge in place of the link glyph when this column is a group/send bus -- a bus has no track
+    /** A "BUS" tag in the right icon column when this column is a group/send bus -- a bus has no track
      * to link to, so the two are mutually exclusive by construction (see docs/mixer/sends-and-buses.md). */
     void setBusBadgeVisible(bool visible) {
         if (busBadgeVisible_ == visible)
@@ -184,8 +226,28 @@ public:
         if (receivesFrom_ == sources)
             return;
         receivesFrom_ = sources;
+        if (!sources.isEmpty())
+            receivesBadge_.count = sources.size();
+        receivesBadge_.repaint();
+        receivesFade_.setShown(!sources.isEmpty());
         badgesChanged();
     }
+    int getReceivesCount() const noexcept { return receivesFrom_.size(); }
+
+    /** Channel link (docs/mixer/channel-link.md): the lit link chip beside the badges, naming the other strips linked
+     *  with this one in its tooltip; empty hides it with the app's soft fade. Pressing it unlinks this strip. */
+    void setLinkedWith(const juce::StringArray& otherNames);
+    bool isLinkChipShown() const { return linkFade_->isShown(); }
+    /** The key that links and unlinks, named in the chip's tooltip ("" names none). */
+    void setLinkShortcutText(const juce::String& keys);
+    IconButton& getLinkChipForTest() noexcept;
+    juce::StringArray getLinkedWith() const { return linkedWith_; }
+    /** Fires when the chip is pressed or activated from the keyboard. */
+    std::function<void()> onLinkChipClicked;
+
+    /** For a header that replaces one in a rebuild, once on screen: fades each badge from what the old one showed. */
+    void fadeBadgesFrom(bool hadSources, int receivesCount, bool hadLink = false);
+    MixerReceivesBadge& getReceivesBadgeForTest() noexcept { return receivesBadge_; }
 
     /** Whether double-click-to-rename is armed at all. Direct and Master have no
      *  ChannelStripModule name (Direct has no node; Master is a MasterModule) for a rename to write
@@ -246,20 +308,14 @@ public:
         }
 
         const auto slots = layoutSlots();
-        g.setFont(juce::Font(juce::FontOptions(11.0f)));
+        if (kindMarkShown())
+            paintKindMark(g, slots.dot, text.withAlpha(0.7f)); // the BUS tag's ink: a label
         if (busBadgeVisible_) {
             g.setColour(text.withAlpha(0.7f));
+            g.setFont(juce::Font(juce::FontOptions(9.0f))); // small enough to clear both edges of its column
             g.drawText("BUS", slots.badge, juce::Justification::centred, false);
         } else if (linkedBadgeVisible_) {
             paintLinkGlyph(g, slots.badge.toFloat(), accent);
-        }
-        if (!receivesFrom_.isEmpty()) {
-            // A small right-pointing arrow (audio arriving) followed by the sender count.
-            auto badge = slots.receives.toFloat();
-            const auto arrow = badge.removeFromLeft(9.0f);
-            g.setColour(text.withAlpha(0.7f));
-            g.drawArrow({arrow.getX(), arrow.getCentreY(), arrow.getRight(), arrow.getCentreY()}, 1.2f, 5.0f, 4.0f);
-            g.drawText(juce::String(receivesFrom_.size()), badge, juce::Justification::centred, false);
         }
         // The name itself is nameLabel_ (a real child component, so double-click can turn it into a
         // live text editor) -- resized() positions it over exactly this same reduction of bounds
@@ -273,13 +329,7 @@ public:
         nameLabel_.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
     }
 
-    void resized() override {
-        const auto slots = layoutSlots();
-        colourDot_.setBounds(slots.dot);
-        sourcesButton_.setBounds(slots.sources);
-        editOnCanvasButton_.setBounds(slots.editOnCanvas);
-        nameLabel_.setBounds(slots.name);
-    }
+    void resized() override;
 
     /** Drag-to-reorder hooks. All unset (Direct, Master, a pinned column) leaves the header a plain
      *  click target. `onRelease` returns true when the gesture was a drag, which swallows the click.
@@ -326,42 +376,11 @@ public:
     }
 
 private:
-    // Where every part of the row sits, left to right: the colour dot, the name, then (right to left) the
-    // linked/bus badge, the receives badge, the sources button and the Edit on canvas button. Painting the badges
-    // and placing the child components both read this, so they can never drift apart; the name label takes
-    // whatever is left.
+    // Where every part of the row sits; painting and child placement both read it, so they cannot drift apart.
     struct Slots {
-        juce::Rectangle<int> dot, name, editOnCanvas, badge, receives, sources;
+        juce::Rectangle<int> dot, name, editOnCanvas, badge, receives, sources, pluginOff, link;
     };
-    Slots layoutSlots() const {
-        Slots slots;
-        auto bounds = getLocalBounds().reduced(4);
-        if (colour_.getAlpha() > 0)
-            slots.dot = bounds.removeFromLeft(kDotButtonWidth);
-        if (busBadgeVisible_)
-            slots.badge = bounds.removeFromRight(kBusBadgeWidth);
-        else if (linkedBadgeVisible_)
-            slots.badge = bounds.removeFromRight(kLinkBadgeWidth);
-        if (!receivesFrom_.isEmpty())
-            slots.receives = bounds.removeFromRight(kReceivesBadgeWidth);
-        if (!sources_.isEmpty())
-            slots.sources = bounds.removeFromRight(kSourcesBadgeWidth);
-        const bool hasBadges = !slots.badge.isEmpty() || !slots.receives.isEmpty() || !slots.sources.isEmpty();
-        // The button sits left of the badges so the name is its only neighbour on the left, a caption gap away.
-        if (editOnCanvasButton_.isVisible()) {
-            if (hasBadges)
-                bounds.removeFromRight(kPartGap);
-            slots.editOnCanvas = bounds.removeFromRight(kEditOnCanvasWidth);
-        }
-        // The name keeps off the dot (a part gap: the dot's click target is wider than the 10 px it paints) and
-        // a caption gap off the first thing to its right.
-        if (!slots.dot.isEmpty())
-            bounds.removeFromLeft(kPartGap);
-        if (!slots.editOnCanvas.isEmpty() || hasBadges)
-            bounds.removeFromRight(kCaptionGap);
-        slots.name = bounds;
-        return slots;
-    }
+    Slots layoutSlots() const;
 
     // The screen-reader name and the tooltip follow the channel's name, like the colour dot's title.
     void refreshEditOnCanvasTexts() {
@@ -403,18 +422,24 @@ private:
         g.drawRoundedRectangle(link.withCentre(centre.translated(2.5f, 0.0f)), 2.2f, 1.2f);
     }
 
-    static constexpr int kBusBadgeWidth = 26;
     static constexpr int kLinkBadgeWidth = 16;
     static constexpr int kReceivesBadgeWidth = 22;
     static constexpr int kSourcesBadgeWidth = 16;
-    static constexpr int kEditOnCanvasWidth = 16;
+    static constexpr int kLinkChipWidth = 18;
     // The least that is not touching, and the design system's space unit a caption keeps to its control (the same
     // values as MixerSectionLayout's, which this header leaves out to keep its reach small).
     static constexpr int kPartGap = 1;
     static constexpr int kCaptionGap = 6;
+    static constexpr int kInset = 4;           // left, top and bottom; the right edge belongs to the icon columns
     static constexpr int kDotButtonWidth = 16; // the painted dot is 10 px wide, centred, so the target is larger
 
+    void paintKindMark(juce::Graphics& g, juce::Rectangle<int> area, juce::Colour ink) const;
+    bool kindMarkShown() const noexcept { return kindMark_ != KindMark::None && colour_.getAlpha() == 0; }
+
     juce::Colour colour_; // alpha 0 by default -- see setColour()
+    bool muteDimmed_ = false;
+    juce::Colour shownColour() const;
+    KindMark kindMark_ = KindMark::None;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     juce::String name_;
     // The old name while an undo's rename cross-fade runs (empty otherwise), and how far along it is.
@@ -434,6 +459,14 @@ private:
     TrackShowModuleButton editOnCanvasButton_;
     FadeVisibility colourDotFade_{&colourDot_}; // the dot and the badge fade as a colour or sources appear
     FadeVisibility sourcesFade_{&sourcesButton_};
+    MixerReceivesBadge receivesBadge_;
+    FadeVisibility receivesFade_{&receivesBadge_};
+    PluginOffBadge pluginOffBadge_;
+    juce::StringArray linkedWith_;
+    juce::String linkShortcut_;
+    void refreshLinkChipTexts();
+    std::unique_ptr<IconButton> linkChip_; // made in the .cpp so this header need not reach IconGlyphs.h
+    std::unique_ptr<FadeVisibility> linkFade_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixerColumnHeader)
 };

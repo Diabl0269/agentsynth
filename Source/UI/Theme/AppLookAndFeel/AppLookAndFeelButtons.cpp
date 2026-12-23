@@ -1,10 +1,15 @@
 #include "AppLookAndFeel.h"
 #include "TickToggleMetrics.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
+#include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
+#include "UI/Timeline/FollowPlayheadButton.h"
 #include "UI/Timeline/TrackColour.h"
 
 namespace synth::theme {
@@ -12,6 +17,44 @@ namespace synth::theme {
 using synth::ui::ButtonStateEase;
 
 // Concern: text buttons, drawable (toolbar) buttons, icon buttons, and toggle buttons.
+
+// The fill while the button shows its ring: a fill that would swallow the ring steps in from its outer edges (not from
+// an edge it is joined to a neighbour on), so the surface shows as a band between fill and ring.
+namespace {
+juce::Rectangle<float> steppedInFill(const juce::Button& button, juce::Rectangle<float> bounds, juce::Colour fill,
+                                     const Theme& theme) {
+    if (!synth::ui::fillHidesFocusRing(fill, theme))
+        return bounds;
+    const float inset = synth::ui::focusFillInset(button, theme);
+    if (inset <= 0.0f)
+        return bounds;
+    const int edges = button.getConnectedEdgeFlags();
+    const float left = (edges & juce::Button::ConnectedOnLeft) != 0 ? 0.0f : inset;
+    const float right = (edges & juce::Button::ConnectedOnRight) != 0 ? 0.0f : inset;
+    // A short button keeps its label on the fill: the step-in from the top and bottom leaves the text's own height.
+    const float textHeight = (float)juce::jmin(15, button.getHeight() - 6);
+    const float vertical = juce::jmin(inset, juce::jmax(0.0f, ((float)button.getHeight() - textHeight) * 0.5f));
+    const float top = (edges & juce::Button::ConnectedOnTop) != 0 ? 0.0f : vertical;
+    const float bottom = (edges & juce::Button::ConnectedOnBottom) != 0 ? 0.0f : vertical;
+    return bounds.withTrimmedLeft(juce::jmax(0.0f, left - bounds.getX()))
+        .withTrimmedRight(juce::jmax(0.0f, right - ((float)button.getWidth() - bounds.getRight())))
+        .withTrimmedTop(juce::jmax(0.0f, top - bounds.getY()))
+        .withTrimmedBottom(juce::jmax(0.0f, bottom - ((float)button.getHeight() - bounds.getBottom())));
+}
+} // namespace
+
+namespace {
+// The ringed state (ButtonStateEase::kRingProperty): a 2 px edge in the lit colour over the border, the middle left
+// empty, so "held by something else" reads apart from both lit and a disabled control. A lit fill eases in over it.
+void paintStateRing(juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour ink, float radius) {
+    if (ink.getAlpha() == 0)
+        return;
+    constexpr float kRingWidth = 2.0f;
+    g.setColour(ink);
+    g.drawRoundedRectangle(bounds.reduced(kRingWidth * 0.5f - 0.5f), juce::jmax(0.0f, radius - kRingWidth * 0.5f),
+                           kRingWidth);
+}
+} // namespace
 
 void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
                                           bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) {
@@ -24,6 +67,10 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // `backgroundColour` is one of them (a plain TextButton); a caller that passes its own colour keeps it.
     const auto offFill = button.findColour(juce::TextButton::buttonColourId);
     const auto onFill = button.findColour(juce::TextButton::buttonOnColourId);
+    if (static_cast<bool>(button.getProperties()[kStripSegmentProperty])) {
+        ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+        return; // the strip owns the fill, the border and the ring
+    }
     const bool ownsFill = backgroundColour == (button.getToggleState() ? onFill : offFill);
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
     const juce::Colour fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
@@ -33,7 +80,12 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
 
     const float dim = paintsDimmed(button) ? kDisabledControlAlpha : 1.0f;
     g.setColour(fill.withMultipliedAlpha(dim));
-    g.fillRoundedRectangle(bounds, m.pillRadius);
+    // A fill stepped in from the ring keeps the ring's curve: its corner radius shrinks by how far it stands in, so the
+    // band between the two is even all round (the same centre for both curves).
+    const auto fillArea = steppedInFill(button, bounds, fill, theme);
+    const float stepIn = juce::jmax(fillArea.getX() - bounds.getX(), fillArea.getY() - bounds.getY());
+    const float edgeToFill = stepIn > 0.0f ? stepIn + 0.5f : 0.0f; // bounds already stands 0.5 px in from the button
+    g.fillRoundedRectangle(fillArea, juce::jmax(0.0f, m.pillRadius - edgeToFill));
 
     // A juce::TextButton needs its own keyboard-focus indicator: LookAndFeel_V4's default draws
     // none, and Button::paint() only ever passes this function isOver()/isDown()
@@ -41,26 +93,53 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
     // "accent outline when focused, same border weight" convention rather than inventing a new
     // style, so every plain TextButton in the app shows focus. The focused ring is the shared one
     // (thicker on a light theme, where a 1 px accent line beside the grey border read as no ring).
-    g.setColour(c.border.withMultipliedAlpha(dim));
+    if (auto* pen = dynamic_cast<const synth::ui::DrawPenButton*>(&button))
+        pen->paintMarkUnderBorder(g);
+
+    // A button may name its own border (juce's usual outline id): a filled chip needs one that stands off the page.
+    const auto border = button.isColourSpecified(juce::ComboBox::outlineColourId)
+                            ? button.findColour(juce::ComboBox::outlineColourId)
+                            : c.border;
+    g.setColour(border.withMultipliedAlpha(dim));
     g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+    paintStateRing(g, bounds, onFill.withMultipliedAlpha(dim * amounts.ring), m.pillRadius);
     synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat(), button, m.pillRadius);
 }
 
-juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton&, int buttonHeight) {
+juce::Font AppLookAndFeel::getTextButtonFont(juce::TextButton& button, int buttonHeight) {
+    // A button that pads its content (the dock tab, whose ring sits on its edge) keeps the label size of its rows.
+    if (const auto& fixed = button.getProperties()[kTextFontHeightProperty]; !fixed.isVoid())
+        return juce::Font(juce::FontOptions((float)fixed));
     return juce::Font(juce::FontOptions((float)juce::jmin(15, buttonHeight - 6)));
 }
 
 void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button, bool /*shouldDrawButtonAsHighlighted*/,
                                     bool /*shouldDrawButtonAsDown*/) {
     g.setFont(getTextButtonFont(button, button.getHeight()));
+    g.setColour(textButtonInk(button));
+    g.drawFittedText(button.getButtonText(), textButtonLabelArea(button), juce::Justification::centred, 1);
+}
+
+juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
     const auto textOff = button.findColour(juce::TextButton::textColourOffId);
     const auto textOn = button.findColour(juce::TextButton::textColourOnId);
     const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
-    g.setColour(ButtonStateEase::mix(textOff, textOn, ButtonStateEase::current(button).on).withMultipliedAlpha(alpha));
+    // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
+    const auto amounts = ButtonStateEase::current(button);
+    const auto restInk =
+        ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
+    return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);
+}
 
-    auto textArea = button.getLocalBounds().reduced(4, 0);
-    textArea.removeFromRight(static_cast<int>(button.getProperties()[kTextInsetRightProperty]));
-    g.drawFittedText(button.getButtonText(), textArea, juce::Justification::centred, 1);
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button) {
+    return textButtonLabelArea(button, button.getWidth());
+}
+
+juce::Rectangle<int> AppLookAndFeel::textButtonLabelArea(const juce::TextButton& button, int width) {
+    // A negative inset gives back some of the 4 px each side (a segment too narrow to spare them).
+    const int left = 4 + static_cast<int>(button.getProperties()[kTextInsetLeftProperty]);
+    const int right = 4 + static_cast<int>(button.getProperties()[kTextInsetRightProperty]);
+    return {left, 0, juce::jmax(0, width - left - right), button.getHeight()};
 }
 
 void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton& button,
@@ -74,12 +153,23 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
     // setImages() (MixerIconButton: muted/textPrimary/accent, mirroring the label ladder below), not
     // from anything painted in here. The top bar's buttons are ToolbarButtons, painted by
     // drawToolbarButton instead.
+    // A card header's icon button is the shared chip, the same as Show Scope (CardChipPaint.h).
+    if (button.getProperties()[synth::ui::kCardChipProperty]) {
+        synth::ui::paintCardChipButton(g, button, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
+        return;
+    }
     const auto& c = theme.colors;
     const auto& m = theme.metrics;
 
     const bool isEnabled = button.isEnabled();
     const bool isHot = shouldDrawButtonAsHighlighted || shouldDrawButtonAsDown; // hover OR press
-    const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
+    // A resting chip (the timeline's Follow button) is the Snap chip's size and rows, outlined at rest: the one border
+    // is its own, so nothing is painted behind it by a parent and no pixel falls outside its shape.
+    const bool restingChip = dynamic_cast<const synth::ui::FollowPlayheadButton*>(&button) != nullptr;
+    const auto bounds = restingChip ? toolbarIconChipIn(button.getLocalBounds().toFloat()).reduced(0.5f)
+                                    : button.getLocalBounds().toFloat().reduced(1.0f);
+    const float radius =
+        restingChip ? synth::ui::toolbarChipSpec(synth::ui::ToolbarButtonLayout::Inline).chipRadius : m.pillRadius;
 
     // Background pill. Disabled never fills. Toggled-on reads as "active", not as a big filled
     // button: a light ~13-15% accent wash, with hover/press only nudging it a couple of points
@@ -90,23 +180,34 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
     const juce::Colour fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool down) {
         if (!isEnabled)
             return juce::Colours::transparentBlack;
+        // A resting chip lit is the button's solid on colour (the glyph turns to the dark icon ink on it), as it always
+        // was.
         if (on)
-            return c.accent.withAlpha(down ? 0.20f : (hot ? 0.15f : 0.13f));
+            return restingChip ? button.findColour(juce::TextButton::buttonOnColourId)
+                               : c.accent.withAlpha(down ? 0.20f : (hot ? 0.15f : 0.13f));
         if (down)
             return c.surfaceHi.withAlpha(0.85f);
         return hot ? c.surface.withAlpha(0.6f) : juce::Colours::transparentBlack;
     });
 
+    if (restingChip && isEnabled) {
+        g.setColour(c.border.withAlpha(0.35f));
+        g.fillRoundedRectangle(bounds, radius);
+    }
     if (!fill.isTransparent()) {
         g.setColour(fill);
-        g.fillRoundedRectangle(bounds, m.pillRadius);
+        g.fillRoundedRectangle(bounds, radius);
+    }
+    if (restingChip) {
+        g.setColour(c.border.withAlpha(isEnabled ? 0.7f : 0.35f));
+        g.drawRoundedRectangle(bounds, radius, m.borderWidth);
     }
 
     // A hairline accent stroke at low alpha reinforces "toggled on" without outlining the whole
     // pill heavily (the old 0.6-alpha ring read as a button, not a state). It fades with the toggle.
-    if (isEnabled && amounts.on > 0.0f) {
+    if (isEnabled && amounts.on > 0.0f && !restingChip) {
         g.setColour(c.accent.withAlpha(0.35f * amounts.on));
-        g.drawRoundedRectangle(bounds, m.pillRadius, m.borderWidth);
+        g.drawRoundedRectangle(bounds, radius, m.borderWidth);
     }
 
     // Label colour follows the same rest -> hover -> toggled-on ladder as the icon Drawable
@@ -139,6 +240,12 @@ void AppLookAndFeel::drawDrawableButton(juce::Graphics& g, juce::DrawableButton&
         g.drawFittedText(button.getButtonText(), textArea.toNearestInt(), juce::Justification::centred, 1);
     }
 
+    if (restingChip) {
+        // The Snap chip's ring: the button's box less 1 px, at the chip's corner less the ring's stroke.
+        synth::ui::paintFocusRing(g, button.getLocalBounds().toFloat().reduced(1.0f), button,
+                                  juce::jmax(0.0f, radius - synth::ui::focusRingThickness(theme)));
+        return;
+    }
     synth::ui::paintFocusRing(g, bounds, button, m.pillRadius);
 }
 
@@ -215,6 +322,7 @@ juce::Colour washColour(const Theme& theme, const synth::ui::IconButton& button,
     case IconStyle::Danger:
         return hot ? c.error.withAlpha(down ? kDangerPressAlpha : kDangerHoverAlpha) : juce::Colours::transparentBlack;
     case IconStyle::Framed:
+    case IconStyle::Pill: // painted by paintGlyphPill
         break;
     }
     return juce::Colours::transparentBlack;
@@ -240,6 +348,7 @@ void paintIconButtonBackground(juce::Graphics& g, const synth::ui::IconButton& b
             g.setColour(wash);
             g.fillRoundedRectangle(bounds, radius);
         }
+        button.paintUnderBorder(g, bounds, radius);
         g.setColour(
             ButtonStateEase::blend(amounts, [&](bool on, bool, bool) { return framedBorder(theme, button, on); }));
         g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
@@ -299,7 +408,8 @@ void AppLookAndFeel::drawIconButton(juce::Graphics& g, synth::ui::IconButton& bu
 
 void AppLookAndFeel::drawToggleButton(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                       bool /*shouldDrawButtonAsDown*/) {
-    paintToggleButton(g, button, shouldDrawButtonAsHighlighted, button.hasKeyboardFocus(false));
+    paintToggleButton(g, button, shouldDrawButtonAsHighlighted,
+                      button.hasKeyboardFocus(false) && synth::ui::focusMarksShown());
 }
 
 void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& button,
@@ -311,13 +421,16 @@ void AppLookAndFeel::paintToggleButton(juce::Graphics& g, juce::ToggleButton& bu
     // A disabled or dimmed toggle paints whole at reduced alpha; a dimmed one (still focusable) keeps
     // its focus ring at full strength, outside the layer.
     const bool dimmed = paintsDimmed(button);
+    const auto paintMark = (bool)button.getProperties()[synth::ui::kSwitchToggleProperty]
+                               ? &AppLookAndFeel::paintSwitchToggle
+                               : &AppLookAndFeel::paintTickToggle;
     if (dimmed)
         g.beginTransparencyLayer(kDisabledControlAlpha);
-    paintTickToggle(g, button, shouldDrawButtonAsHighlighted, keyboardFocused && !dimmed);
+    (this->*paintMark)(g, button, shouldDrawButtonAsHighlighted, keyboardFocused && !dimmed, false);
     if (dimmed) {
         g.endTransparencyLayer();
         if (keyboardFocused)
-            paintTickToggle(g, button, false, true, /*focusRingOnly*/ true);
+            (this->*paintMark)(g, button, false, true, /*focusRingOnly*/ true);
     }
 }
 
@@ -334,7 +447,7 @@ int AppLookAndFeel::togglePillWidth(const juce::String& text) {
 }
 
 // The footer row's small toggle: a rounded pill, filled with the tick colour when on (text in the
-// background colour), an outlined surface when off; the accent focus ring hugs the pill.
+// background colour), an outlined surface when off; the accent focus ring hugs the pill (a lit pill steps in from it).
 void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
                                      bool keyboardFocused) {
     const auto& c = theme.colors;
@@ -347,17 +460,49 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     // Toggled-on and hover ease (ButtonStateEase).
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, false);
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
-    const auto outline = button.findColour(juce::ToggleButton::tickDisabledColourId);
+    // The off outline reaches the 3:1 border floor on the surface and the window background, like a chip's border.
+    const auto outline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
+                                                       {c.surface, c.bg0}, 3.0);
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
+    // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
+    // step in from it (focusSteppedFill), so the surface shows as a band between them.
+    // Between mixed and on the two amounts swap places; their sum keeps the half already lit from dimming on the way.
+    const float filled = juce::jmin(1.0f, amounts.on + amounts.mixed);
+    const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, filled);
+    const float bodyRadius = body.getHeight() * 0.5f;
     g.setColour(ButtonStateEase::mix(c.surface, tick, amounts.on));
-    g.fillRoundedRectangle(bounds, radius);
-    g.setColour(ButtonStateEase::mix(outline, tick, amounts.on));
-    g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
+    g.fillRoundedRectangle(body, bodyRadius);
+    // Mixed: the fill covers the left half only, the same half-filled mark a macro card's mixed bypass and mute use.
+    const auto leftHalf = body.withWidth(body.getWidth() * 0.5f).getSmallestIntegerContainer();
+    if (amounts.mixed > 0.0f) {
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(c.surface, tick, filled));
+        g.fillRoundedRectangle(body, bodyRadius);
+    }
+    g.setColour(ButtonStateEase::mix(outline, tick, filled));
+    g.drawRoundedRectangle(body, bodyRadius, theme.metrics.borderWidth);
 
-    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * amounts.on);
-    g.setColour(ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha));
+    const float textAlpha = juce::jmax(0.9f + 0.1f * amounts.hover, 0.9f + 0.1f * filled);
+    const auto textColour = ButtonStateEase::mix(textOff, c.bg0, amounts.on).withMultipliedAlpha(textAlpha);
+    g.setColour(textColour);
     g.setFont(uiFont(kTogglePillFontHeight));
-    g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    const auto offWord = button.getProperties()[kPillOffWordProperty].toString();
+    if (offWord.isEmpty()) {
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    } else { // never a blank pill: one word fades out as the other fades in
+        g.setColour(textColour.withMultipliedAlpha(1.0f - amounts.on));
+        g.drawFittedText(offWord, button.getLocalBounds(), juce::Justification::centred, 1);
+        g.setColour(textColour.withMultipliedAlpha(amounts.on));
+        g.drawFittedText(button.getProperties()[kPillOnWordProperty].toString(), button.getLocalBounds(),
+                         juce::Justification::centred, 1);
+    }
+    if (amounts.mixed > 0.0f) { // the letters on the filled half read in the lit pill's ink
+        const juce::Graphics::ScopedSaveState state(g);
+        g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
+        g.setColour(ButtonStateEase::mix(textOff, c.bg0, filled).withMultipliedAlpha(textAlpha));
+        g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
+    }
 
     if (disabled)
         g.endTransparencyLayer();

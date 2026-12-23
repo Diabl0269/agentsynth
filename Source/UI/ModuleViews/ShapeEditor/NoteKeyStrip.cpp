@@ -2,6 +2,7 @@
 // shape dots, clicks, keys and the accessibility buttons. The buttons take no clicks or focus themselves (the
 // strip does), the same arrangement as CardSegmentedSwitch.
 #include "NoteKeyStrip.h"
+#include "Music/NoteNames.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/PianoKeyShape.h"
 #include "UI/Layout/TooltipHelpHandler.h"
@@ -15,7 +16,7 @@ constexpr float kBlackHeight = synth::ui::pianokeys::kBlackKeyHeightShare; // of
 constexpr float kBlackWidth = 0.6f;                                        // of a white key's width
 constexpr float kDot = 9.0f;
 
-juce::String noteName(int note) { return juce::MidiMessage::getMidiNoteName(note, true, true, 4); }
+juce::String noteName(int note) { return synth::noteNameWithOctave(note); }
 } // namespace
 
 /** A key as the accessibility tree sees it: a press cycles the key, like a click on the strip. It paints
@@ -39,7 +40,8 @@ private:
 NoteKeyStrip::NoteKeyStrip() {
     keys_.fill(-1);
     setTitle("Key map");
-    setTooltip("Key map: click a key to pick the shape its notes go to (Space cycles, Page Up/Down shift the octave)");
+    setTooltip("Key map: click a key to pick the shape its notes go to (Space cycles)");
+    setDescription("Page Up and Page Down shift the octave");
     setWantsKeyboardFocus(true);
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
     for (int i = 0; i < kNumKeys; ++i) {
@@ -206,7 +208,7 @@ void NoteKeyStrip::paint(juce::Graphics& g) {
 
 /** The ring follows the focused key while the strip holds focus. */
 void NoteKeyStrip::paintOverChildren(juce::Graphics& g) {
-    if (hasKeyboardFocus(false))
+    if (showsFocusRing(*this))
         paintFocusRingAlways(g, getKeyBounds(base_ + focused_).toFloat(), *this, 2.0f);
 }
 

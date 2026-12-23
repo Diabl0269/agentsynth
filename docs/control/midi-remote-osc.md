@@ -243,7 +243,7 @@ Assignment.spec                   // denormalised copy gains address + argIndex,
 | same | flood of 10 000 packets | ring caps, no growth, drain survives |
 | same | threading (TSan) | network-thread push while the message thread republishes |
 | `Tests/MidiRemote/RemoteModelTests.cpp` | `osc` spec/profile round-trip, invalid address on load | all-or-nothing |
-| `Tests/MidiRemote/OscRemoteSourceTests.cpp` (new, app layer) | a real `juce::OSCSender` → receiver on `127.0.0.1` | end-to-end loopback; a localhost bind is not reachable on the LAN address (skipped if no non-loopback interface) |
+| no test yet (new, app layer) | a real `juce::OSCSender` → receiver on `127.0.0.1` | end-to-end loopback; a localhost bind is not reachable on the LAN address (skipped if no non-loopback interface) |
 | same | feedback | fake sender records `/1/fader3 0.5` after a mouse edit, not during the cooldown |
 | same | port already bound | clear error surfaced, no crash |
 

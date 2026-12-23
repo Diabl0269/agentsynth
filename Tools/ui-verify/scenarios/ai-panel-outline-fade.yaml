@@ -1,0 +1,34 @@
+# The AI panel's focus outline eases out when Return opens the reply box (a popover that takes the keys), instead of
+# vanishing in one frame; the outline still appears at once on the click.
+record: true
+motion: true
+test_account: true
+save_project: ai panel outline fade
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "hello there"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the panel focus outline appears on click"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - glide: {name: outline-leaves, frames: 40, do: {key: {keys: return}}}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - mark: {check: 1, name: outline-eased-out}
+  # The box is not part of a saved project: close it so the saved project reopens in the state the scenario ends in.
+  - key: {keys: escape, instant: "the reply box closes"}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "false"}, within_ms: 3000}

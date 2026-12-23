@@ -1,0 +1,69 @@
+# The small copies of a modulation curve morph instead of jumping, and the curve editor's bend handles travel or fade
+# instead of popping (docs/layout/glyph-morph.md).
+#
+# What a user does (Mod Matrix open, "Show curves on cables" on, the curve's Enlarge window open):
+#   1. Clicks the presets Exp, S-curve and Linear in the window: the Mod Matrix row's curve chip and the chip on the
+#      cable bend through in-between shapes into each preset, and the window's bend handles travel or fade.
+#   2. Double-clicks the line to add a point, double-clicks it to delete it, then Cmd+Z and Cmd+Shift+Z: the chips morph
+#      each time and no bend handle pops.
+#   3. Drags a point with the mouse: the chips follow the pointer with no lag (not morphing while the button is held).
+# The cable chip has no component of its own; it reads the same curve key as the Mod Matrix chip, whose `morphing`
+# field (modCurve > curveChipState) the checks read. The first glide films the cable chip from the small box (the run's
+# undo/redo pop-watch then closes it); the window covers the cable chip, so later glides film the window and the
+# Mod Matrix chip together (slowed 6 times). Every edit is followed by that pop-watch, so Animations Off is
+# proven with plain clicks in mod-curve-glyph-off.yaml.
+# Proof marks: 1 presets-morph, 2 add-delete-undo-redo-morph, 3 drag-follows (4 off-lands: mod-curve-glyph-off.yaml).
+record: true
+motion: true
+save_project: mod curve morph
+settings:
+  showCurvesOnCables: true
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {}
+  - click: {id: toggleModMatrix}
+  - wait: {}
+  - click: {id: modCurve}
+  - wait: {}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - slowMotion: {factor: 6}
+  - glide: {name: cable-chip-exp, frames: 30, crop: {x: 700, y: 150, w: 840, h: 410}, do: {click: {id: "modCurveBox > Exp curve"}}}
+  - wait: {}
+  - slowMotion: {factor: 1}
+  - click: {id: modCurve}
+  - wait: {}
+  - click: {id: "Enlarge curve editor"}
+  - wait: {}
+  - expect: {id: modCurveWindow, showing: true, within_ms: 2000}
+  - slowMotion: {factor: 6}
+  # 1. Presets.
+  - glide: {name: preset-exp, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > Exp curve"}}}
+  - wait: {}
+  - glide: {name: preset-s-curve, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > S-curve curve"}}}
+  - wait: {}
+  - glide: {name: preset-linear, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: "modCurveWindow > Linear curve"}}}
+  - mark: {check: 1, name: presets-morph}
+  - wait: {}
+  # 2. Add, delete, undo, redo.
+  - glide: {name: add-point, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
+  - wait: {}
+  - glide: {name: delete-point, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}}}
+  - wait: {}
+  - glide: {name: undo-delete, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {key: {keys: "cmd+z", target: modCurveWindow}}}
+  - wait: {}
+  - glide: {name: redo-delete, frames: 30, crop: {x: 500, y: 150, w: 1100, h: 550}, do: {key: {keys: "cmd+shift+z", target: modCurveWindow}}}
+  - mark: {check: 2, name: add-delete-undo-redo-morph}
+  - wait: {}
+  # 3. A drag follows the pointer.
+  - click: {id: modCurveWindowEditor, x: 300, y: 120, clicks: 2}
+  - wait: {}
+  - mouseDown: {id: modCurveWindowEditor, x: 300, y: 120}
+  - mouseMoveHeld: {id: modCurveWindowEditor, x: 300, y: 80}
+  - expect: {id: "modCurve > curveChipState", morphing: false}
+  - mouseMoveHeld: {id: modCurveWindowEditor, x: 300, y: 40}
+  - expect: {id: "modCurve > curveChipState", morphing: false}
+  - mouseUp: {id: modCurveWindowEditor, x: 300, y: 40}
+  - expect: {id: "modCurve > curveChipState", morphing: false}
+  - mark: {check: 3, name: drag-follows}
+  - wait: {}
+  - slowMotion: {factor: 1}

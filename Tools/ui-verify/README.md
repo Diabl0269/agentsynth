@@ -16,12 +16,44 @@ python3 Tools/ui-verify/examples/edge_scroll_drags.py  # each canvas drag held a
 Both take `--app <path to Agent Synth.app>`, `--out <dir>` and `--visible`. Each run starts its own app with `--automation 0`
 (a free port) and a fresh temporary settings directory, so it runs next to your own Agent Synth and next to other runs.
 
+## Loaded machines
+
+Many scenarios at once (`run-all.sh --jobs 8`, a nightly beside builds) answer slowly and show the pop watch too few frames.
+`runner_load.py` reads how contended the machine is (1 when idle) only when a check is about to fail: stall limits and
+`expect` waits grow by it, and a scenario that failed while the machine was loaded is run again, up to three runs. Nothing
+changes on an idle machine. Details: [`docs/development/test-mode.md`](../../docs/development/test-mode.md#a-loaded-machine).
+
 ## Idle CPU
 
-`idle_cpu.py` measures the % CPU Activity Monitor shows for an idle app (CPU seconds over a fixed window, repeated):
-`python3 Tools/ui-verify/idle_cpu.py --project "~/Music/AgentSynth/Load test.agsproj" --motion --visible` opens a copy of
-the project with Animations On, on screen. audio already renders through the silent test device (there is no `--pump`), `--sample <file>` writes a `sample` call tree
-([rendering.md](../../docs/layout/rendering.md#an-idle-canvas-with-moving-flow-dots-draws-one-picture)).
+`idle_cpu.py` measures the % CPU Activity Monitor shows for an idle app (CPU seconds over a fixed window, repeated).
+A test-mode launch is **not** that number: it renders through the silent device and skips the real audio device, the
+plugin scan and the update check, and it read about half of what a user-style launch burns. `--real` launches like a
+user (real audio device, visible window; only the keychain and the settings folder stay private), and `--table` runs
+the empty app and `--project` with Animations On and Off in both styles and marks a gap over 25% as a finding:
+
+`python3 Tools/ui-verify/idle_cpu.py --table --project "~/Music/AgentSynth/Load test.agsproj"`
+
+Any CPU claim quotes that table (the user-style column is the Activity Monitor figure). The table also covers a new
+project, the device buffer sizes in `--buffers` (default `0,512,128`, 0 = the device's own default; the buffer the device
+really opened at is read back from the app's settings file and shown as `opened (asked N)`) and a **playing** row per
+launch: after the idle windows the app presses Play itself (`--play-after <seconds>`, a launch flag for measuring) and
+the same windows are measured with the transport running (the Mac's output is muted meanwhile and restored after;
+`--audible` keeps it), then an **idle after play** row: the app presses Stop (`--stop-after`), waits 20 s and the
+same windows are measured again. It must come back to the launch's own idle row: one more than 25% above it is marked
+`FINDING: stays awake after play` and the table (or a single `--real --play --stop` run) exits 1. With `--stop` the first
+idle window waits at least 30 s after the load, so a still-settling main thread never hides a rising engine.
+`--render-cores N` pins the Render cores setting for the launch (0 = Auto, 1 = one core). Every row splits the number per
+thread from `ps -M` (the audio device thread at real-time priority, the main thread, all others), and with
+`--bench-idle-us` / `--bench-playing-us` (the mean block of the engine bench,
+[audio-engine.md](../../docs/architecture/audio-engine.md#measuring-render-cost)) the `--project` rows say how many of
+their Activity Monitor points the bench explains. Run it unsandboxed (`ps`, `sample`): a full table takes about 30 minutes and
+brings a window to the front once per launch.
+
+Single runs: `--project <bundle> --motion --visible` (test mode, a copy of the project), `--real` (user-style),
+`--real --play --buffer 128` (idle, then playing, at that buffer). `--sample <file>` writes a `sample` call tree
+([rendering.md](../../docs/layout/rendering.md#an-idle-canvas-with-moving-flow-dots-draws-one-picture)), with `--table`
+or `--play` one per launch and state named from it, and the JSON carries each one's busy share per thread and the audio
+and main threads' top functions (`cpu_threads.py`); in a real launch the audio device thread is its biggest share.
 
 ## Hidden by default
 
@@ -49,7 +81,7 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios/poly-switch-chain.yaml 
 Screenshots and a `run.log` land in the output folder (one per scenario when a directory runs), plus an MP4 with
 `record: true` and a saved project with `save_project: <name>`. `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
 `proof/<name>.png` and cuts a short clip around it ([Proof marks](../../docs/development/test-mode.md#proof-marks)); a
-recorded video is made of the same frames. `stale_pixel_check: true` fails a step that leaves
+recorded video is made of the same frames. A `mark` after a `glide` cuts its clip from the glide's first frame, cropped to the glide's `crop` and scaled up, and fails when that crop holds fewer than three distinct in-between frames. `stale_pixel_check: true` fails a step that leaves
 pixels on screen that a full repaint would not draw, with the pictures in `stale-step-NN/`
 ([Stale pixels](../../docs/development/test-mode.md#stale-pixels)). The step format and how to add a scenario are in
 [`docs/development/test-mode.md`](../../docs/development/test-mode.md#scenarios). A recorded `drag` ending in another window (a drop onto the shape window) is filmed in screen coordinates, and `feedVisual` fills a module's spectrum or scope buffer with a sine, noise or silence so a display that follows sound can be filmed (the launch renders on a silent audio device; `feedVisual` detaches its callback first) ([feedVisual](../../docs/development/test-mode.md#feedvisual)). `bash scripts/tests/ui-verify-run.test.sh`
@@ -59,6 +91,8 @@ A run holds a scenario to what a hand and a real app do ([Realism rules](../../d
 a recorded drag trembles and overshoots (`straight_drags: "<reason>"` turns it off), a step whose input takes over 400 ms
 to answer fails (`max_step_ms: {ms, reason}`), `feedVisual` cannot sit with a Mute, Bypass or note check, the audio is
 re-attached at the end and a click under another window of the app fails (`click_through_windows: "<reason>"`). A scenario with `save_project` reopens the saved project in a fresh app and repeats its last `expect`s there (`skip_reopen_check: "<reason>"`); a user's own project is copied first with `copyFixture: {name, from}`.
+
+The app's local agent server is driven by a real MCP client with `mcp: {tool, patch?, mode?, arguments?, expect_error?, expect_contains?, expect_absent?, max_chars?, until_contains?, within_s?}` (`runner_mcp.py`, `mcp_client.py`, patches in `fixtures/mcp/`): turn the server on first with `click: {id: agentServerToggle}`; the step reads the address and key from that switch's state and talks HTTP to it ([mcp-server](../../docs/ai/mcp-server.md)). `until_contains` repeats the call every 2 s until its reply holds that text (a tool error, or `within_s`, default 120, ends it): how a scenario waits for `get_ask_result` to say Done. The server may also list the two ask tools after the four patch tools. `python3 mcp_client.py --command '<copied command>' tools` does the same by hand.
 
 A few checks need a real, visible window (focus, CPU, keys the OS delivers). A scenario with `real_window: true` starts the
 app visible with motion on and sends its `key` and `type` steps to the app's pid through System Events. It runs only with

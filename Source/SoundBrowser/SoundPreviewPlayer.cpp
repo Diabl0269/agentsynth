@@ -2,6 +2,7 @@
 // buffers, a gain ramp and the state the UI reads. The decoder thread is SoundPreviewDecoder.cpp.
 #include "SoundBrowser/SoundPreviewPlayer.h"
 #include "SoundBrowser/SoundPreviewShared.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 
@@ -78,8 +79,6 @@ int SoundPreviewPlayer::heldClips() const {
     return (int)clips_.size();
 }
 
-int SoundPreviewPlayer::heldClipCountForTests() const { return heldClips(); }
-
 // Message or decoder thread. A Play command carries a clip, which gets the next sequence number under the same lock
 // that orders the FIFO, so the audio thread meets clips in sequence order.
 void SoundPreviewPlayer::post(Command command, const std::shared_ptr<Clip>& owner) {
@@ -106,7 +105,13 @@ int SoundPreviewPlayer::samplesUntilNextBar(const synth::BlockTimeInfo& info, in
     const double bps = info.beatsPerSample();
     if (!(beatsPerBar > 0.0) || !(bps > 0.0))
         return 0;
-    const double nextBar = std::ceil(info.startPpq / beatsPerBar - 1.0e-9) * beatsPerBar;
+    double nextBar = std::ceil(info.startPpq / beatsPerBar - 1.0e-9) * beatsPerBar;
+    if (info.tempoMap != nullptr && info.tempoMap->hasMeterChanges()) {
+        const auto bar = info.tempoMap->barAtBeat(info.startPpq);
+        nextBar = info.tempoMap->beatOfBar(bar);
+        if (nextBar < info.startPpq - 1.0e-9)
+            nextBar = info.tempoMap->beatOfBar(bar + 1);
+    }
     const double samples = juce::jmax(0.0, (nextBar - info.startPpq) / bps);
     const auto offset = (std::int64_t)std::llround(samples);
     if (info.loopWrapSample >= 0 && offset >= info.loopWrapSample)

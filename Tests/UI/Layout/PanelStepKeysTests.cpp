@@ -1,9 +1,11 @@
 // PanelStepKeysTests.cpp -- the AI panel and the MIDI Remote panel are plain-container focus regions: Up and Down step
 // through their controls and Escape returns to the panel (UI/Layout/FocusStepWithin.h). Keys are delivered the way the
 // window does (PaneKeysWalk.h); a headless window cannot take focus, so the step is read from PaneKeys.
+#include "../../TestWait.h"
 #include "../Assistant/AIChatComponent/AIChatComponentTestFixture.h"
 #include "../MidiRemote/MidiRemotePanelTestFixture.h"
 #include "PaneKeysWalk.h"
+#include "UI/Assistant/AIChatComponent/AIChatComponentEditVersions.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceComponent.h"
 #include <functional>
@@ -38,6 +40,8 @@ TEST_F(AIChatComponentTest, UpAndDownStepThroughTheAIPanelControlsAndEscapeRetur
             editor = stop;
     ASSERT_NE(editor, nullptr);
     EXPECT_FALSE(keys.isAttachedTo(*editor)) << "the message box has its own listener (Escape cancels a request)";
+    // A field holding text: Up steps (in an empty one it edits the last message sent, tested below).
+    static_cast<juce::TextEditor*>(editor)->setText("a request", juce::dontSendNotification);
     EXPECT_TRUE(dispatchKey(keys, chat, *editor, plainKey(juce::KeyPress::downKey)));
     EXPECT_TRUE(dispatchKey(keys, chat, *editor, plainKey(juce::KeyPress::upKey)));
 
@@ -46,7 +50,7 @@ TEST_F(AIChatComponentTest, UpAndDownStepThroughTheAIPanelControlsAndEscapeRetur
     for (auto* stop : synth::ui::focusableDescendants(chat))
         if (stop != editor)
             stops.push_back(stop);
-    for (const char* name : {"AI model", "History", "New Chat", "Send"}) {
+    for (const char* name : {"AI model", "History", "New chat", "Send"}) {
         bool found = false;
         for (auto* stop : stops)
             found = found || stop->getTitle() == name ||
@@ -74,6 +78,32 @@ TEST_F(AIChatComponentTest, UpAndDownStepThroughTheAIPanelControlsAndEscapeRetur
     EXPECT_FALSE(chat.keyPressed(plainKey(juce::KeyPress::escapeKey)));
 }
 
+// Up in the empty message box edits the last message sent, once there is one; before that it steps like Down does.
+TEST_F(AIChatComponentTest, UpInTheEmptyMessageBoxEditsTheLastMessageSent) {
+    AudioEngine engine;
+    synth::AIIntegrationService service(engine.getGraph());
+    service.setProvider(std::make_unique<MockChatProvider>());
+    juce::ApplicationProperties props;
+    juce::PropertiesFile::Options options;
+    options.applicationName = "PanelStepKeysTest";
+    options.filenameSuffix = "test";
+    options.storageFormat = juce::PropertiesFile::storeAsXML;
+    props.setStorageParameters(options);
+    synth::AIChatComponent chat(service, props);
+    chat.setSize(400, 600);
+    auto& editor = chat.getInputFieldForTesting();
+
+    chat.pressKeyInInputForTesting(plainKey(juce::KeyPress::upKey));
+    EXPECT_FALSE(chat.editVersionsForTesting().isEditing()) << "no message yet: Up only steps";
+    editor.setText("hello there", juce::dontSendNotification);
+    chat.triggerSend();
+    synth::test::waitUntil([&] { return chat.getMessageCountForTesting() >= 1u; });
+    ASSERT_GE(chat.getMessageCountForTesting(), 1u);
+    editor.setText({}, juce::dontSendNotification);
+    EXPECT_TRUE(chat.pressKeyInInputForTesting(plainKey(juce::KeyPress::upKey)));
+    EXPECT_TRUE(chat.editVersionsForTesting().isEditing()) << "Up in the empty box opens the last message to edit";
+}
+
 // Regression test for FRO1816: the "Upgrade to Pro" strip and a reply's Upgrade button show later than the first
 // layout; the keys they ignore bubble to the panel, which steps from where focus is.
 TEST_F(AIChatComponentTest, UpgradeToProIsAStopOfTheAIPanelOnceShown) {
@@ -88,7 +118,7 @@ TEST_F(AIChatComponentTest, UpgradeToProIsAStopOfTheAIPanelOnceShown) {
     props.setStorageParameters(options);
     synth::AIChatComponent chat(service, props);
     chat.setSize(400, 600);
-    auto* upsell = findDescendantWithText<juce::TextButton>(&chat, "Upgrade to Pro");
+    auto* upsell = findDescendantWithText<juce::Button>(&chat, "Upgrade to Pro");
     ASSERT_NE(upsell, nullptr);
     EXPECT_TRUE(chat.getPaneKeysForTest().isAttachedTo(*upsell));
     EXPECT_TRUE(upsell->getWantsKeyboardFocus());

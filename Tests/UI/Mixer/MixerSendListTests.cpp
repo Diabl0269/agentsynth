@@ -17,6 +17,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Modules/ChannelStripModule.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -139,9 +140,14 @@ TEST(MixerSendListTests, AddingASendWiresTheCableAndShowsARow) {
                 return synth::resolveThroughPorts(rig.graph(), connections, c.destination);
         return juce::AudioProcessorGraph::NodeAndChannel{};
     };
-    EXPECT_EQ(landing(ChannelStripModule::sendLeftChannel(0)), (juce::AudioProcessorGraph::NodeAndChannel{rig.bus, 0}));
+    // A bus's sends land on the head of its own insert chain, so its inserts process them.
+    const auto head = synth::busChainHead(rig.graph(), rig.bus);
+    ASSERT_NE(head, rig.bus);
+    const auto [headLeft, headRight] = synth::busHeadInputChannels(rig.graph(), head, rig.bus);
+    EXPECT_EQ(landing(ChannelStripModule::sendLeftChannel(0)),
+              (juce::AudioProcessorGraph::NodeAndChannel{head, headLeft}));
     EXPECT_EQ(landing(ChannelStripModule::sendRightChannel(0)),
-              (juce::AudioProcessorGraph::NodeAndChannel{rig.bus, ChannelStripModule::kRightBase}));
+              (juce::AudioProcessorGraph::NodeAndChannel{head, headRight}));
     EXPECT_EQ(synth::findSendTarget(rig.graph(), sourceId, 0), rig.bus);
     EXPECT_EQ(rig.sourceColumn()->getSendListForTest().getRowCountForTest(), 1);
 }

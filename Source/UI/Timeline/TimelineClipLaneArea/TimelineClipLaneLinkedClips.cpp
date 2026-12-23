@@ -6,11 +6,14 @@
 // synth::TimelineDoc's, in TimelineDocLinkedClips.cpp. TimelineClipLaneArea is declared in
 // TimelineClipLaneArea.h; sibling TimelineClipLane*.cpp files hold the rest of the class.
 
+#include "ClipFadeGainHandles.h"
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 
 #include "AppUndoManager.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
+#include "UI/Layout/PointerState.h"
+#include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -46,7 +49,11 @@ void TimelineClipLaneArea::paintLinkMark(juce::Graphics& g, juce::Rectangle<int>
     g.drawRoundedRectangle(second, ringH * 0.5f, 1.4f);
 }
 
-juce::String TimelineClipLaneArea::getTooltip() { return linkTooltipAt(getMouseXYRelative()); }
+juce::String TimelineClipLaneArea::getTooltip() {
+    const auto pos = synth::ui::pointerIn(*this);
+    const auto handle = handles_->tooltipAt(pos);
+    return handle.isNotEmpty() ? handle : linkTooltipAt(pos);
+}
 
 // Chorus, when `clip` starts inside a placement that shares this track's music with another placement of the section:
 // such a clip is kept in step with the other copies exactly like a linked one (docs/timeline/sections.md), so it
@@ -121,6 +128,8 @@ bool TimelineClipLaneArea::duplicateLinkedSelection() {
         const auto* clip = doc_->getClip(id);
         if (clip == nullptr || clip->assetRef.isNotEmpty())
             continue;
+        if (TrackFreezeUi::refuseClipEdit(freezeUi_, *doc_, id))
+            return true; // a frozen track's clips are not copied by an edit key
         const double end = clip->startBeat + clip->lengthBeats;
         spanStart = sources.empty() ? clip->startBeat : std::min(spanStart, clip->startBeat);
         spanEnd = sources.empty() ? end : std::max(spanEnd, end);

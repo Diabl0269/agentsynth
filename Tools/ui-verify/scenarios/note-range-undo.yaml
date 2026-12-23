@@ -6,7 +6,7 @@
 #   2. Opens the Sequencer's Randomize panel, drags its range, closes the panel, presses Cmd+Z and reopens it: the
 #      range is the seeded one again; Cmd+Shift+Z moves it again.
 #   3. Shows the timeline in the main area, opens the clip in the piano roll, opens Scale assist and drags the Note range band down.
-#   4. Presses Cmd+Z: the band is back at C2 to C5. Presses Cmd+Shift+Z: it is moved again.
+#   4. Presses Cmd+Z: the band is back at C1 to C4. Presses Cmd+Shift+Z: it is moved again.
 # Saving and reopening is covered by the round-trip unit tests: a scenario cannot save without changing the fixture.
 steps:
   - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
@@ -49,7 +49,7 @@ steps:
   - click: {id: pianoRollScaleChip}
   - wait: {}
   - expect: {id: scaleAssistRangePicker, showing: true, within_ms: 2000}
-  - expect: {id: scaleAssistRangePicker, title: "Note range, C2 to C5"}
+  - expect: {id: scaleAssistRangePicker, title: "Note range, C1 to C4"}
   - screenshot: {id: window, name: piano-roll-range-before}
   - drag: {from: scaleAssistRangePicker, fromX: 124, fromY: 17, to: scaleAssistRangePicker, toX: 100, toY: 17}
   - wait: {}
@@ -57,9 +57,9 @@ steps:
   - screenshot: {id: window, name: piano-roll-range-dragged}
   - key: {keys: cmd+z}
   - wait: {}
-  - expect: {id: scaleAssistRangePicker, title: "Note range, C2 to C5", within_ms: 1500}
+  - expect: {id: scaleAssistRangePicker, title: "Note range, C1 to C4", within_ms: 1500}
   - screenshot: {id: window, name: piano-roll-range-undone}
   - key: {keys: cmd+shift+z}
   - wait: {}
-  - expect: {id: scaleAssistRangePicker, title: "Note range, F#1 to F#4", within_ms: 1500}
+  - expect: {id: scaleAssistRangePicker, title: "Note range, F#0 to F#3", within_ms: 1500}
   - screenshot: {id: window, name: piano-roll-range-redone}

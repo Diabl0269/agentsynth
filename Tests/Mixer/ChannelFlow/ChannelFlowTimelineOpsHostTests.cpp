@@ -114,7 +114,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackBuildsTheMenuChainThroughTh
     // Split jacks, so every module's Right leg has a jack and the chain wires it.
     mc.getGraphEditor().setDefaultDualIOForNewModules(true);
     auto& graph = mc.getAudioEngine().getGraph();
-    auto& aiService = mc.getAiServiceForTest();
+    auto& aiService = mc.getAiService();
     const auto before = snapshotCFT(mc);
 
     const juce::var envelope = juce::JSON::parse(kEnvelopeJson);
@@ -143,13 +143,13 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackBuildsTheMenuChainThroughTh
     auto* oscillator = findMacroMemberOfTypeCFT(graph, *macro, ModuleType::Oscillator);
     auto* vca = findMacroMemberOfTypeCFT(graph, *macro, ModuleType::VCA);
     auto* filter = findMacroFilterCFT(graph, *macro, /*bypassed=*/false);
-    auto* defaultFilter = findMacroFilterCFT(graph, *macro, /*bypassed=*/true);
     auto* gate = findMacroMemberOfTypeCFT(graph, *macro, ModuleType::Gate);
     auto* strip = findMacroMemberOfTypeCFT(graph, *macro, ModuleType::ChannelStrip);
     ASSERT_NE(oscillator, nullptr);
     ASSERT_NE(vca, nullptr);
     ASSERT_NE(filter, nullptr) << "the insert joins the track's macro";
-    ASSERT_NE(defaultFilter, nullptr) << "the track's own bypassed Filter sits between the VCA and the insert";
+    ASSERT_EQ(findMacroFilterCFT(graph, *macro, /*bypassed=*/true), nullptr)
+        << "the op's Filter replaces the default one";
     ASSERT_NE(gate, nullptr);
     ASSERT_NE(strip, nullptr);
 
@@ -160,12 +160,11 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackBuildsTheMenuChainThroughTh
     ASSERT_NE(filterModule, nullptr);
     const int filterRight = filterModule->rightAudioLegChannel();
     ASSERT_GE(filterRight, 0);
-    EXPECT_TRUE(graph.isConnected({{vca->nodeID, 0}, {defaultFilter->nodeID, 0}}));
-    EXPECT_TRUE(graph.isConnected({{defaultFilter->nodeID, 0}, {filter->nodeID, 0}}));
-    EXPECT_TRUE(graph.isConnected({{defaultFilter->nodeID, FilterModule::kRightBase}, {filter->nodeID, filterRight}}));
+    EXPECT_TRUE(graph.isConnected({{vca->nodeID, 0}, {filter->nodeID, 0}}));
+    EXPECT_TRUE(graph.isConnected({{vca->nodeID, VCAModule::kRightBase}, {filter->nodeID, filterRight}}));
     EXPECT_TRUE(graph.isConnected({{filter->nodeID, 0}, {gate->nodeID, 0}}));
     EXPECT_TRUE(graph.isConnected({{filter->nodeID, filterRight}, {gate->nodeID, 1}}));
-    EXPECT_FALSE(graph.isConnected({{defaultFilter->nodeID, 0}, {gate->nodeID, 0}})) << "the insert sits between them";
+    EXPECT_FALSE(graph.isConnected({{vca->nodeID, 0}, {gate->nodeID, 0}})) << "the insert sits between them";
     EXPECT_NEAR(rawParamValue(filter->getProcessor(), "cutoff"), 800.0, 1.0) << "the insert's params were applied";
 
     EXPECT_TRUE(stripFeedsMasterMixCFT(graph, strip, findNodeOfTypeCFT(graph, ModuleType::Master)));
@@ -184,7 +183,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackRejectsAnExistingTrackNameW
     addInstrumentTrack(mc, "Sampler"); // "Sampler 1", through the menu
     const auto before = snapshotCFT(mc);
 
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(
+    const auto applied = mc.getAiService().applyTimelineOps(juce::JSON::parse(
         R"({"timelineOps": [{"op": "addInstrumentTrack", "name": "Sampler 1", "instrument": "Oscillator"}]})"));
     EXPECT_FALSE(applied.ok);
     expectSameSnapshotCFT(snapshotCFT(mc), before);
@@ -237,7 +236,7 @@ TEST_F(ChannelFlowTest, TimelineOpsAddInstrumentTrackIdsAreAcceptedAndInert) {
     mc.getAudioEngine().suspendDeviceCallback();
     auto& graph = mc.getAudioEngine().getGraph();
 
-    const auto applied = mc.getAiServiceForTest().applyTimelineOps(juce::JSON::parse(R"({"timelineOps": [
+    const auto applied = mc.getAiService().applyTimelineOps(juce::JSON::parse(R"({"timelineOps": [
         {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Sampler", "instrumentId": 7,
          "inserts": [{"type": "Filter", "id": 3}]}]})"));
     ASSERT_TRUE(applied.ok) << applied.message;

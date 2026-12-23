@@ -202,8 +202,6 @@ public:
     void paint(juce::Graphics& g) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress& key) override;
-    /** The area chips lie in, in this component's coordinates. */
-    juce::Rectangle<int> chipArea() const;
 
     static constexpr int kPad = 6;
     static constexpr int kPitch = 24;

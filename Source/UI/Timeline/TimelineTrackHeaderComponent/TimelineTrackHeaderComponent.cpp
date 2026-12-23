@@ -1,5 +1,7 @@
 #include "TimelineTrackHeaderComponent.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelineTrackHeaderInternal.h"
 #include "UI/Chrome/ColourPickerPopup.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -9,10 +11,17 @@
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/RenameKey.h"
+#include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/DeleteTrackKey.h"
+#include "UI/Timeline/DrawnMuted.h"
+#include "UI/Timeline/FolderMuteLook.h"
+#include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
+#include "UI/Timeline/TrackFolderAction.h"
+#include "UI/Timeline/TrackFreezeButton.h"
 #include "UI/Timeline/TrackRoutingMenus.h"
 
 namespace synth::ui {
@@ -35,10 +44,13 @@ const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::commandModi
 #else
 const juce::KeyPress kTogglePluginWindowKey('e', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier, 0);
 #endif
+const juce::KeyPress kGroupKey('g', juce::ModifierKeys::commandModifier, 0);
+const juce::KeyPress kUngroupKey('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
+const juce::KeyPress kFreezeKey(
+    'f', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kResetHeightKey('0', juce::ModifierKeys::altModifier, 0);
-const juce::KeyPress kDeleteTrackKey(juce::KeyPress::backspaceKey, juce::ModifierKeys::commandModifier, 0);
 // Pixel distance a background mouseDrag must cross before it commits to a track-reorder
 // drag rather than staying a plain click-to-select — small enough to feel immediate, large enough
 // that an ordinary click's jitter never starts one.
@@ -53,6 +65,27 @@ static void setControlShown(synth::ui::FadeVisibility& fade, bool shown, bool ar
         fade.setShown(shown);
     else if (fade.isShown() != shown || fade.isFading())
         fade.snapTo(shown);
+}
+
+void detail::layoutPluginOffBadge(PluginOffBadge& badge, juce::Rectangle<int>& row, int gap) {
+    const float p = badge.progress();
+    const int width = juce::roundToInt(static_cast<float>(PluginOffBadge::kSize) * p);
+    badge.setBounds(
+        row.removeFromRight(width).withSizeKeepingCentre(width, juce::jmin(PluginOffBadge::kSize, row.getHeight())));
+    if (p > 0.0f)
+        row.removeFromRight(juce::roundToInt(static_cast<float>(gap) * p));
+}
+
+// Re-reads which of the track's plugins are switched off after a crash and fades the badge to match; true when the
+// badge appeared or went (its slot in the row opens or closes). `snap`: land at once (the row is still arriving).
+static bool syncPluginOffBadge(synth::ui::PluginOffBadge& badge, const synth::ui::TrackChannelLinkSurface* link,
+                               synth::TrackId track, bool snap) {
+    badge.seenRevision = synth::HostedPluginModule::switchedOffRevision();
+    const bool was = badge.isShownLogically();
+    if (link != nullptr)
+        link->getChannelInfo(track); // re-resolves the strip, so a plugin wired in after the last layout is seen
+    badge.setPlugins(link != nullptr ? link->switchedOffPlugins(track) : juce::StringArray(), snap);
+    return badge.isShownLogically() != was;
 }
 
 TimelineTrackHeaderComponent::~TimelineTrackHeaderComponent() = default;
@@ -149,12 +182,30 @@ TimelineTrackHeaderComponent::TimelineTrackHeaderComponent(synth::TimelineDoc& d
             onDrumMachineRequested(trackId_);
     };
 
+    // Midi and Audio tracks only (refreshFromDoc shows it): the chip does what Cmd+Opt+F and the menu item do.
+    addChildComponent(*(freezeButton_ = std::make_unique<TrackFreezeButton>()));
+    freezeButton_->onClick = [this] {
+        if (onFreezeRequested)
+            onFreezeRequested(trackId_);
+    };
+
     // Ctrl+E's pointer and Tab twin. Its tooltip names the binding, so refreshFromDoc rebuilds it.
     addAndMakeVisible(showModuleButton_);
     showModuleButton_.onClick = [this] {
         if (host_ != nullptr)
             host_->showTrackModule(trackId_);
     };
+
+    // Only visible while a plugin on this track is switched off after a crash; pressing it shows that plugin's card,
+    // where its Turn on button is (the same hop as the Show Module button).
+    pluginOffBadge_ = std::make_unique<synth::ui::PluginOffBadge>();
+    addChildComponent(*pluginOffBadge_);
+    pluginOffBadge_->setComponentID("trackPluginOffBadge");
+    pluginOffBadge_->onClick = [this] {
+        if (host_ != nullptr)
+            host_->showTrackModule(trackId_);
+    };
+    pluginOffBadge_->setOnFade([this] { resized(); });
 
     addAndMakeVisible(bindingChip_);
     bindingChip_.setComponentID("trackBindingChip");
@@ -215,6 +266,11 @@ int TimelineTrackHeaderComponent::getKindBadgeIconForTest() const {
     return (int)detail::kindBadgeIcon(t->kind);
 }
 
+void TimelineTrackHeaderComponent::hidePluginOffBadge() {
+    if (pluginOffBadge_ != nullptr)
+        pluginOffBadge_->setVisible(false);
+}
+
 void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& mutation) {
     if (host_ != nullptr)
         host_->performTrackEdit(mutation);
@@ -224,8 +280,8 @@ void TimelineTrackHeaderComponent::performEdit(const std::function<void()>& muta
 
 void TimelineTrackHeaderComponent::toggleArmed() {
     const auto* t = track();
-    if (t == nullptr)
-        return;
+    if (t == nullptr || t->kind == synth::TrackKind::Folder)
+        return; // a folder plays nothing, so there is nothing to arm
     const bool next = !t->armed;
     performEdit([this, next] { doc_.setTrackArmed(trackId_, next); });
 }
@@ -255,6 +311,12 @@ std::unique_ptr<synth::ui::ColourPickerPopup> TimelineTrackHeaderComponent::buil
 }
 
 bool TimelineTrackHeaderComponent::tickChannelMeter() {
+    // A plugin turned back on (or switched off by a load) changes the badge with no doc edit, so the tick looks at the
+    // module counter and asks the graph only when it moved.
+    if (pluginOffBadge_ != nullptr && !isSectionHeader() &&
+        pluginOffBadge_->seenRevision != synth::HostedPluginModule::switchedOffRevision() &&
+        syncPluginOffBadge(*pluginOffBadge_, linkSurface(), trackId_, false))
+        resized();
     if (!channelChip_.isVisible())
         return false;
     auto* link = linkSurface();
@@ -301,7 +363,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     setTitle(t->name);
     setTooltip("Right-click, Shift+F10 or Return for the track menu; " +
                bindingText("timelineDuplicateFocusedTrack", kDuplicateKey) + " duplicates the track, " +
-               bindingText("timelineDeleteFocusedTrack", kDeleteTrackKey) + " deletes it, " +
+               bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey()) + " deletes it, " +
                bindingText("timelineShowFocusedTrackModule", kShowModuleKey) + " shows its module, " +
                bindingText("timelineToggleFocusedTrackPluginWindow", kTogglePluginWindowKey) +
                " opens or closes a plugin's window");
@@ -313,24 +375,39 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     if (auto* link = linkSurface())
         channelInfo_ = link->getChannelInfo(trackId_);
 
+    if (pluginOffBadge_ != nullptr && !isSectionHeader() &&
+        syncPluginOffBadge(*pluginOffBadge_, linkSurface(), trackId_, arriving_))
+        resized(); // the badge shares the top row with the name
+
     // A LINKED track's mute/solo live on its CHANNEL (5.2 (c)), so that is what the buttons show --
     // and what dims the row's colour. An unlinked track reads its own doc flags, exactly as before.
     const bool showMuted = channelInfo_.linked ? channelInfo_.channelMuted : t->muted;
     const bool showSoloed = channelInfo_.linked ? channelInfo_.channelSoloed : t->soloed;
-
-    // An undo or redo eases the stripe and the swatch from the colour drawn now to the restored one; a picker preview
-    // or an ordinary edit lands at once (RestoredColourGlide).
+    // Muted by its folder: the M is ringed and says so (the mixer strip's M reads the same way, FolderMuteLook.h).
+    const auto* folder = synth::folderOf(doc_, *t);
+    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr && folder->muted ? folder->name : "");
+    muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
+    // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
+    // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
+    const bool drawnMuted = DrawnMuteStates::read(doc_, linkSurface()).trackMuted(trackId_);
     const auto wasColour = resolvedColour_;
-    resolvedColour_ = resolveTrackColour(t->colourArgb, trackIndex(), showMuted);
-    colourGlide_->note(0, wasColour, resolvedColour_, colourGlide_->takeRestore());
+    resolvedColour_ = drawnTrackColour(*t, trackIndex(), drawnMuted);
+    noteTrackColour(*colourGlide_, 0, wasColour, resolvedColour_, colourGlide_->takeRestore());
     colourSwatch_.colour = getDrawnColour();
-
-    muteButton_.setToggleState(showMuted, juce::dontSendNotification);
     soloButton_.setToggleState(showSoloed, juce::dontSendNotification);
     armButton_.setToggleState(t->armed, juce::dontSendNotification);
     monitorButton_.setVisible(t->kind == synth::TrackKind::Audio);
     monitorButton_.setState(t->monitorMode, t->armed, t->name);
+    freezeButton_->setState(t->freeze.active(), t->name, bindingText("timelineFreezeTrack", kFreezeKey));
+    freezeButton_->setVisible(t->kind == synth::TrackKind::Midi || t->kind == synth::TrackKind::Audio); // never changes
 
+    if (isFolderHeader()) {
+        refreshFolderRow(*t);
+        applyThemeDerivedColours();
+        resized();
+        repaint();
+        return;
+    }
     // 5.2: every track whose notes/audio play into a channel shows the chip -- linked or not.
     const bool showChannelChip = channelInfo_.hasChannel && t->kind != synth::TrackKind::Automation;
     if (channelChipFade_.isShown() != showChannelChip) {
@@ -375,7 +452,8 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
              {static_cast<juce::Component*>(&colourSwatch_), static_cast<juce::Component*>(&voiceToggle_),
               static_cast<juce::Component*>(&muteButton_), static_cast<juce::Component*>(&soloButton_),
               static_cast<juce::Component*>(&armButton_), static_cast<juce::Component*>(&monitorButton_),
-              static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_)})
+              static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_),
+              static_cast<juce::Component*>(freezeButton_.get()), static_cast<juce::Component*>(pluginOffBadge_.get())})
             hidden->setVisible(false);
         nameLabel_.setText("Unassigned automation", juce::dontSendNotification);
         setTitle("Unassigned automation");
@@ -586,13 +664,19 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
     // Cmd+D copies THIS row below itself. Claimed here, ahead of the app-wide Cmd+D (duplicate the
     // selection), because the focused row is what the user is pointing at; the Automation section
     // header has nothing to copy and lets the key bubble.
-    if (!isSectionHeader() && matchesAction(key, "timelineDuplicateFocusedTrack", kDuplicateKey)) {
+    if (!isSectionHeader() && !isFolderHeader() && matchesAction(key, "timelineDuplicateFocusedTrack", kDuplicateKey)) {
         if (host_ != nullptr)
             host_->duplicateTrack(trackId_);
         return true;
     }
     if (handleTrackClipboardKey(key))
         return true;
+    // Cmd+Opt+F freezes or unfreezes THIS row's track, like its chip; a folder and the section header have none.
+    if (freezeButton_->isVisible() && matchesAction(key, "timelineFreezeTrack", kFreezeKey)) {
+        if (onFreezeRequested)
+            onFreezeRequested(trackId_);
+        return true;
+    }
     // Ctrl+E shows THIS row's module (the same request as its button); a section header has no module of its own.
     if (!isSectionHeader() && matchesAction(key, "timelineShowFocusedTrackModule", kShowModuleKey)) {
         if (host_ != nullptr)
@@ -629,10 +713,13 @@ bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
         }
         return true;
     }
-    // Cmd+Backspace deletes THIS row's track (after the host's question). Only a focused row sees the key, so
-    // Backspace and Delete on clips and the canvas are untouched; the Automation section header has no track to delete.
-    if (!isSectionHeader() && matchesAction(key, "timelineDeleteFocusedTrack", kDeleteTrackKey)) {
-        if (host_ != nullptr)
+    // Backspace or Delete deletes THIS row's track (after the host's question). Only a focused row sees the key, so
+    // Backspace and Delete on clips and the canvas are untouched; the name editor keeps its own editing keys, and the
+    // Automation section header has no track to delete.
+    if (!isSectionHeader() && !isTextEditorFocused() && synth::ui::isDeleteTrackKey(shortcuts_, key)) {
+        if (isFolderHeader() && onFolderActionRequested) // deleting a folder row ungroups it: its tracks stay
+            onFolderActionRequested(FolderAction::Ungroup, trackId_);
+        else if (host_ != nullptr)
             host_->deleteTrackAfterConfirm(trackId_);
         return true;
     }
@@ -662,6 +749,10 @@ public:
 
     juce::AccessibleState getCurrentState() const override {
         auto state = juce::AccessibilityHandler::getCurrentState().withSelectable().withMultiSelectable();
+        if (row_.isFolderHeader()) // a folder row is a tree item a screen reader can open and close
+            state = state.withExpandable();
+        if (row_.isFolderHeader())
+            state = row_.getFoldArrow().isExpanded() ? state.withExpanded() : state.withCollapsed();
         return row_.isSelected() ? state.withSelected() : state;
     }
 
@@ -727,6 +818,19 @@ void TimelineTrackHeaderComponent::showBindingMenu() {
 }
 
 void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
+    if (onFolderActionRequested &&
+        (menuId == kGroupTracksMenuId || menuId == kUngroupFolderMenuId || menuId == kToggleFolderMenuId ||
+         (menuId == kDeleteTrackMenuId && isFolderHeader()))) {
+        onFolderActionRequested(menuId == kGroupTracksMenuId    ? FolderAction::Group
+                                : menuId == kToggleFolderMenuId ? FolderAction::ToggleCollapsed
+                                                                : FolderAction::Ungroup,
+                                trackId_);
+        return;
+    }
+    if (menuId == kFreezeTrackMenuId && onFreezeRequested) {
+        onFreezeRequested(trackId_);
+        return;
+    }
     if (host_ == nullptr)
         return;
     if (menuId == kDeleteTrackMenuId && bulkTargets().size() > 1)
@@ -753,6 +857,16 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
 
 juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu menu;
+    const auto* self = track();
+    if (isFolderHeader()) { // a folder has no source: its menu is its own few verbs
+        menu.addItem(kToggleFolderMenuId, self->collapsed ? "Expand Folder" : "Collapse Folder");
+        juce::PopupMenu::Item ungroup("Ungroup Folder");
+        ungroup.itemID = kUngroupFolderMenuId;
+        ungroup.shortcutKeyDescription = bindingText("timelineUngroupFolder", kUngroupKey);
+        menu.addItem(std::move(ungroup));
+        return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
+    }
+    const bool inFolder = self != nullptr && self->folder.isValid();
     // Disabled rather than hidden once the track has a channel, so the row sits in
     // a stable place (the canvas menu's "Locate Master" idiom).
     menu.addItem(kMakeChannelMenuId, "Make Channel", host_ != nullptr && host_->canMakeChannelForTrack(trackId_));
@@ -771,6 +885,18 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         duplicate.itemID = kDuplicateTrackMenuId;
         duplicate.shortcutKeyDescription = bindingText("timelineDuplicateFocusedTrack", kDuplicateKey);
         menu.addItem(std::move(duplicate));
+        juce::PopupMenu::Item group("Group Tracks into Folder");
+        group.itemID = kGroupTracksMenuId;
+        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
+        menu.addItem(std::move(group));
+        if (inFolder)
+            menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
+        if (self != nullptr && freezeButton_->isVisible()) {
+            juce::PopupMenu::Item freeze(freezeMenuText(self->freeze.active()));
+            freeze.itemID = kFreezeTrackMenuId;
+            freeze.shortcutKeyDescription = bindingText("timelineFreezeTrack", kFreezeKey);
+            menu.addItem(std::move(freeze));
+        }
         menu.addSeparator();
     }
     // The keyboard path to the row height, each item naming its rebindable shortcut.
@@ -792,9 +918,10 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu::Item deleteItem("Delete Track");
     deleteItem.itemID = kDeleteTrackMenuId;
     if (!isSectionHeader())
-        deleteItem.shortcutKeyDescription = bindingText("timelineDeleteFocusedTrack", kDeleteTrackKey);
+        deleteItem.shortcutKeyDescription =
+            bindingText("timelineDeleteFocusedTrack", synth::ui::defaultDeleteTrackKey());
     menu.addItem(std::move(deleteItem));
-    return menu;
+    return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
 }
 
 bool TimelineTrackHeaderComponent::openColourForKeyboardFocus() {

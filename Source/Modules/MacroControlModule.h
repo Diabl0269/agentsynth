@@ -163,7 +163,7 @@ public:
     /** Sets knob `index`'s response curve and publishes its table to the audio thread (no allocation there). Message
      *  thread only. */
     void setMacroCurve(int index, const synth::ModCurve& curve);
-    /** Bumped whenever a curve changes (a set, an undo, a load); the card polls it to redraw its glyphs. */
+    /** Bumped whenever a curve changes (a set, an undo, a load); the editor polls it to redraw the output rings. */
     int getCurvesRevision() const noexcept { return curvesRevision_.load(); }
 
     /** Parameter id of macro `index`'s polarity ("macro1Bipolar" ...). */

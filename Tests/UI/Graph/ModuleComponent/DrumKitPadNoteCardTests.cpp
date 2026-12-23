@@ -8,6 +8,7 @@
 #include "AppUndoManager.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/Sequencer/SequencerScaleSnap.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/FollowKeyField.h"
 #include <algorithm>

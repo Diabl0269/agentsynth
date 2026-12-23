@@ -22,7 +22,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return, instant: "the menu item opens the editor, whose own fade is not under test"}
   - wait: {settleMs: 800}
-  - click: {id: window, x: 803, y: 485}
+  - click: {id: "layoutOutline:level"}
   - wait: {settleMs: 300}
   - key: {keys: return}
   - wait: {settleMs: 600}

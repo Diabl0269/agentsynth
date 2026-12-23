@@ -1,0 +1,716 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 16,
+      "type": "Audio Output",
+      "uuid": "0f58957a-78f5-4fb1-b9b9-145f694601f2",
+      "params": {},
+      "position": {
+        "x": 1700,
+        "y": 60
+      }
+    },
+    {
+      "id": 20,
+      "type": "Macros",
+      "uuid": "ac97ed40-7214-44b6-9ffe-dd157450a054",
+      "params": {
+        "bypassed": false,
+        "macroCount": 4.0,
+        "macro1": 0.6,
+        "macro2": 0.35,
+        "macro3": 0.5,
+        "macro4": 0.25,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "macro9": 0.0,
+        "macro10": 0.0,
+        "macro11": 0.0,
+        "macro12": 0.0,
+        "macro13": 0.0,
+        "macro14": 0.0,
+        "macro15": 0.0,
+        "macro16": 0.0,
+        "macro1Bipolar": false,
+        "macro2Bipolar": false,
+        "macro3Bipolar": false,
+        "macro4Bipolar": false,
+        "macro5Bipolar": false,
+        "macro6Bipolar": false,
+        "macro7Bipolar": false,
+        "macro8Bipolar": false,
+        "macro9Bipolar": false,
+        "macro10Bipolar": false,
+        "macro11Bipolar": false,
+        "macro12Bipolar": false,
+        "macro13Bipolar": false,
+        "macro14Bipolar": false,
+        "macro15Bipolar": false,
+        "macro16Bipolar": false,
+        "muted": false
+      },
+      "position": {
+        "x": 40,
+        "y": 40
+      },
+      "cardLayout": {
+        "version": 2,
+        "sections": [
+          {
+            "id": "bank",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macroCount",
+                "widget": "auto",
+                "span": 1
+              }
+            ]
+          },
+          {
+            "id": "macros",
+            "columns": 8,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macro1",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro2",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro3",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro4",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro5",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro6",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro7",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro8",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro9",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro10",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro11",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro12",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro13",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro14",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro15",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro16",
+                "widget": "knob",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "basedOn": "Macros@1"
+      },
+      "displayName": "Macros Row",
+      "state": {
+        "1": "Cutoff",
+        "2": "Pan",
+        "3": "Drive",
+        "4": "Detune"
+      }
+    },
+    {
+      "id": 21,
+      "type": "Macros",
+      "uuid": "5415d875-c1b0-47ca-80fb-44278052f42a",
+      "params": {
+        "bypassed": false,
+        "macroCount": 4.0,
+        "macro1": 0.6,
+        "macro2": 0.35,
+        "macro3": 0.5,
+        "macro4": 0.25,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "macro9": 0.0,
+        "macro10": 0.0,
+        "macro11": 0.0,
+        "macro12": 0.0,
+        "macro13": 0.0,
+        "macro14": 0.0,
+        "macro15": 0.0,
+        "macro16": 0.0,
+        "macro1Bipolar": false,
+        "macro2Bipolar": true,
+        "macro3Bipolar": false,
+        "macro4Bipolar": false,
+        "macro5Bipolar": false,
+        "macro6Bipolar": false,
+        "macro7Bipolar": false,
+        "macro8Bipolar": false,
+        "macro9Bipolar": false,
+        "macro10Bipolar": false,
+        "macro11Bipolar": false,
+        "macro12Bipolar": false,
+        "macro13Bipolar": false,
+        "macro14Bipolar": false,
+        "macro15Bipolar": false,
+        "macro16Bipolar": false,
+        "muted": false
+      },
+      "position": {
+        "x": 40,
+        "y": 360
+      },
+      "cardLayout": {
+        "version": 2,
+        "sections": [
+          {
+            "id": "bank",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macroCount",
+                "widget": "auto",
+                "span": 1
+              }
+            ]
+          },
+          {
+            "id": "macros",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macro1",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro2",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro3",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro4",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro5",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro6",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro7",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro8",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro9",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro10",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro11",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro12",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro13",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro14",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro15",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro16",
+                "widget": "knob",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "basedOn": "Macros@1"
+      },
+      "displayName": "Macros Grid",
+      "state": {
+        "1": "Cutoff",
+        "2": "Pan",
+        "3": "Drive",
+        "4": "Detune"
+      }
+    },
+    {
+      "id": 22,
+      "type": "Macros",
+      "uuid": "1604cb31-8775-4c8e-b214-ecb00420602a",
+      "params": {
+        "bypassed": false,
+        "macroCount": 4.0,
+        "macro1": 0.6,
+        "macro2": 0.35,
+        "macro3": 0.5,
+        "macro4": 0.25,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "macro9": 0.0,
+        "macro10": 0.0,
+        "macro11": 0.0,
+        "macro12": 0.0,
+        "macro13": 0.0,
+        "macro14": 0.0,
+        "macro15": 0.0,
+        "macro16": 0.0,
+        "macro1Bipolar": false,
+        "macro2Bipolar": false,
+        "macro3Bipolar": false,
+        "macro4Bipolar": false,
+        "macro5Bipolar": false,
+        "macro6Bipolar": false,
+        "macro7Bipolar": false,
+        "macro8Bipolar": false,
+        "macro9Bipolar": false,
+        "macro10Bipolar": false,
+        "macro11Bipolar": false,
+        "macro12Bipolar": false,
+        "macro13Bipolar": false,
+        "macro14Bipolar": false,
+        "macro15Bipolar": false,
+        "macro16Bipolar": false,
+        "muted": false
+      },
+      "position": {
+        "x": 640,
+        "y": 500
+      },
+      "cardLayout": {
+        "version": 2,
+        "sections": [
+          {
+            "id": "bank",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macroCount",
+                "widget": "auto",
+                "span": 1
+              }
+            ]
+          },
+          {
+            "id": "macros",
+            "columns": 8,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macro1",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro2",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro3",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro4",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro5",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro6",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro7",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro8",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro9",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro10",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro11",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro12",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro13",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro14",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro15",
+                "widget": "faderV",
+                "span": 1
+              },
+              {
+                "paramId": "macro16",
+                "widget": "faderV",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "basedOn": "Macros@1"
+      },
+      "displayName": "Macros Faders",
+      "state": {
+        "1": "Cutoff",
+        "2": "Pan",
+        "3": "Drive",
+        "4": "Detune"
+      }
+    },
+    {
+      "id": 23,
+      "type": "Macros",
+      "uuid": "9efa601b-f50e-466c-87c5-7aaf2c2b5ebe",
+      "params": {
+        "bypassed": false,
+        "macroCount": 4.0,
+        "macro1": 0.6,
+        "macro2": 0.35,
+        "macro3": 0.5,
+        "macro4": 0.25,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "macro9": 0.0,
+        "macro10": 0.0,
+        "macro11": 0.0,
+        "macro12": 0.0,
+        "macro13": 0.0,
+        "macro14": 0.0,
+        "macro15": 0.0,
+        "macro16": 0.0,
+        "macro1Bipolar": false,
+        "macro2Bipolar": false,
+        "macro3Bipolar": false,
+        "macro4Bipolar": false,
+        "macro5Bipolar": false,
+        "macro6Bipolar": false,
+        "macro7Bipolar": false,
+        "macro8Bipolar": false,
+        "macro9Bipolar": false,
+        "macro10Bipolar": false,
+        "macro11Bipolar": false,
+        "macro12Bipolar": false,
+        "macro13Bipolar": false,
+        "macro14Bipolar": false,
+        "macro15Bipolar": false,
+        "macro16Bipolar": false,
+        "muted": false
+      },
+      "position": {
+        "x": 640,
+        "y": 40
+      },
+      "cardLayout": {
+        "version": 2,
+        "sections": [
+          {
+            "id": "bank",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macroCount",
+                "widget": "auto",
+                "span": 1
+              }
+            ]
+          },
+          {
+            "id": "pad",
+            "columns": 1,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macro1",
+                "widget": "xyPad",
+                "span": 1,
+                "yParam": "macro2"
+              }
+            ]
+          },
+          {
+            "id": "macros",
+            "columns": 4,
+            "presentation": "grid",
+            "items": [
+              {
+                "paramId": "macro3",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro4",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro5",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro6",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro7",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro8",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro9",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro10",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro11",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro12",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro13",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro14",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro15",
+                "widget": "knob",
+                "span": 1
+              },
+              {
+                "paramId": "macro16",
+                "widget": "knob",
+                "span": 1
+              }
+            ]
+          }
+        ],
+        "hidden": [
+          "macro2"
+        ],
+        "basedOn": "Macros@1"
+      },
+      "displayName": "Macros XY",
+      "state": {
+        "1": "Cutoff",
+        "2": "Pan",
+        "3": "Drive",
+        "4": "Detune"
+      }
+    },
+    {
+      "id": 24,
+      "type": "LFO",
+      "uuid": "1ea554db-03b1-42a3-a2c1-57baba0a81f3",
+      "params": {
+        "bypassed": false,
+        "shape": "Sine",
+        "mode": true,
+        "bipolar": true,
+        "rateHz": 1.0,
+        "rateSync": "1/4",
+        "retrig": false,
+        "level": 1.0,
+        "glide": 0.0,
+        "phase": 0.0,
+        "fadeIn": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "muted": false
+      },
+      "position": {
+        "x": 1240,
+        "y": 40
+      }
+    }
+  ],
+  "connections": [],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [],
+    "markers": []
+  },
+  "macros": [],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  }
+}

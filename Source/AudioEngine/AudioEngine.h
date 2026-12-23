@@ -27,12 +27,22 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <vector>
 
+namespace synth::audio {
+struct Transports; // AudioEngine/AudioBluetooth.h
+std::shared_ptr<Transports> makeTransports();
+} // namespace synth::audio
+
 namespace synth {
-class AuditionMonitor; // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
-class MidiRecorder;    // Forward declaration (Source/Timeline/MidiRecorder.h)
-class TimelineDoc;     // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
+class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
+class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
+class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -196,8 +206,27 @@ public:
     bool setChannelStripSoloed(juce::AudioProcessorGraph::NodeID node, bool soloed);
     int getSoloedStripCount() const noexcept { return soloedStripCount_.load(std::memory_order_relaxed); }
 
+    // ---- Output pairs (docs/mixer/output-pairs.md). MESSAGE THREAD. ----
+    /** The UI's one call: sets the strip's pair (not an undo step on its own), turns the pair's device outputs on when
+     *  they are off, and re-routes. False when `node` is not a Channel Strip. */
+    bool setStripOutputPair(juce::AudioProcessorGraph::NodeID node, const synth::OutputPair& pair);
+    /** The outputs the open device offers, Main first; Main alone with no device and in the plugin. */
+    std::vector<synth::OutputPair> availableOutputPairs() const;
+    /** Whether `pair` plays where it says right now; false means the strip falls back to Main. */
+    bool isOutputPairLive(const synth::OutputPair& pair) const;
+    /** False in the plugin, whose host owns a fixed output layout. */
+    bool canRouteOutputPairs() const noexcept { return !isHosted(); }
+    /** Re-reads every strip's pair against the device and arms or disarms its direct out. */
+    void refreshOutputRouting();
+    const synth::DirectOutBus& getDirectOutsForTest() const noexcept { return *directOuts_; }
+
     // MESSAGE THREAD. Re-publishes which modules have a cable on a Sidechain (Key) input.
     void refreshSidechainKeys();
+
+    // MESSAGE THREAD. Switches frozen tracks' chains off and feeds their strips the rendered copy
+    // (docs/timeline/freeze.md).
+    void refreshFrozenTracks(const synth::TimelineDoc& doc);
+    bool frozenTracksApplied_ = false; // some module is switched off by a freeze; message thread only
 
     // MESSAGE THREAD. Sampler MIDI-fed flags and Drum Kit pad links; see AudioEngineTimelinePublish.cpp.
     void refreshMidiWiring();
@@ -325,6 +354,18 @@ public:
     void setAutomationSlicingEnabled(bool enabled) noexcept;
     bool isAutomationSlicingEnabled() const noexcept;
 
+    // MESSAGE THREAD. Renders live device blocks on `workers` extra threads, one job per track; 0 (the default) is
+    // off. Offline renders (bounce, hosted) always stay single-thread.
+    void setTrackWorkerCount(int workers);
+    int getTrackWorkerCount() const noexcept;
+    // MESSAGE THREAD. True while a device block would render on the workers (switch on and a usable plan).
+    bool isTrackWorkerRenderActive() const noexcept;
+    // MESSAGE THREAD. Idle workers poll this long before sleeping, from the next device start or count change.
+    void setTrackWorkerIdleSpinMicros(int micros) noexcept;
+    int getTrackWorkerPlansBuilt() const noexcept;
+    // Any thread. How many device blocks have rendered on the workers so far (a project at rest renders on one core).
+    std::uint64_t getTrackWorkerBlocksRendered() const noexcept;
+
     // MESSAGE THREAD. Returns once every render pass that had already started has finished — the
     // handshake an owner needs before destroying anything the audio thread borrows. Bounded (a
     // wedged device thread degrades into "carry on" rather than hanging teardown). Never call it
@@ -437,7 +478,7 @@ public:
     // Introspection for tests: the dimensions audioDeviceAboutToStart sized the device
     // callback's scratch to. The callback must never allocate, so the scratch has to cover the
     // widest/longest block the device can deliver BEFORE the first one arrives — see
-    // Tests/AudioInputTests.cpp.
+    // Tests/Engine/AudioInputTests.cpp.
     struct DeviceScratchInfo {
         int numChannelPointers = 0; // channel-pointer array the render buffer is built from
         int numScratchChannels = 0; // spare writable channels (inputs past the output count)
@@ -478,6 +519,8 @@ public:
     void setDeviceInputsUsed(int firstJack, int numJacks, bool used);
     // Pairs and names per interface (docs/layout/settings-preferences.md#the-audio-tab); the owner saves it.
     synth::AudioInputLayoutStore& getInputLayoutStore() noexcept { return inputLayout_; }
+    // How devices are connected: CoreAudio, or the fake inputs of an automation launch.
+    synth::audio::Transports& getDeviceTransports() noexcept { return *deviceTransports_; }
     // MESSAGE THREAD. Records the interface that is open now as used (a first sighting gets an empty entry).
     void noteOpenInterface();
     // MESSAGE THREAD, Standalone only. Call for a setup the user chose, never for a change the system made.
@@ -509,6 +552,7 @@ public:
     std::vector<ModRoutingInfo> getActiveModRoutings() const;
     std::vector<ModulationDisplayInfo> getModulationDisplayInfo() const;
     std::vector<ModulationDisplayInfo> getModulationDisplayInfo(const std::vector<ModulationRouting>& routings) const;
+    void refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const; // values only, no walk
     /** Inserts an attenuverter between source and destination. Returns the new attenuverter's
      *  NodeID (invalid on failure) so callers that rebuild a routing can carry the old
      *  attenuverter's amount across; callers that just want the wire can ignore it. */
@@ -521,7 +565,7 @@ public:
     void releaseUnconnectedHostedModSlots();
     void toggleModBypass(juce::AudioProcessorGraph::NodeID attenuverterNodeID);
     bool isModBypassed(juce::AudioProcessorGraph::NodeID attenuverterNodeID) const;
-    void updateModuleNames();
+    void updateModuleNames(const std::set<juce::AudioProcessorGraph::NodeID>* only = nullptr);
     void ensureMidiDeviceOpen(const juce::String& deviceName);
     // Device *names*; a no-op in Hosted mode. Caller picks which, this only opens them.
     void openMidiDevicesForRemote(const std::vector<juce::String>& deviceNames);
@@ -592,6 +636,8 @@ private:
     synth::AutomationUiFeed automationUiFeed_;
     juce::AudioProcessorGraph mainProcessorGraph;
     std::unique_ptr<synth::AuditionMonitor> auditionMonitor_; // after the graph: it goes first
+    std::unique_ptr<synth::TrackWorkerRender> trackWorkers_;  // after the graph: it holds node references
+    bool renderingDeviceBlock_ = false;                       // audio thread only: inside the device callback
     juce::AudioProcessorPlayer processorPlayer;
 
     // Message-thread only (initialise / shutdown / suspendDeviceCallback / resumeDeviceCallback),
@@ -615,8 +661,18 @@ private:
     std::atomic<int> soloedStripCount_{0};
 
     void timerCallback() override;
+    std::unique_ptr<synth::DirectOutBus> directOuts_; // made in the constructor, never null
+    int deviceOutputNames_ = 0;                       // message thread: the device's physical outputs, active or not
+    juce::BigInteger deviceActiveOutputs_; // message thread: the ones open now, in the order the callback gets them
+    std::uint64_t outputRoutingSignature_ = 0;
+    std::uint64_t openedForRoutingSerial_ = 0; // the strip pairs whose outputs were last opened
+    void openOutputsTheStripsChose();
+    std::uint64_t currentOutputRoutingSignature() const;
+    void noteDeviceOutputs(juce::AudioIODevice* device);
+    bool openDeviceOutputs(const std::vector<synth::OutputPair>& pairs);
     // What refreshNormalling last saw of the sources' silence. Message thread only.
     std::uint64_t silentSourcesSignature_ = 0;
+    mutable std::optional<std::set<juce::uint32>> heardVoiceNodes_; // message thread; empty after a graph change
 
     // Whether Audio Output's Right currently borrows Left. Message-thread writes
     // (refreshNormalling), audio-thread reads (renderNextBlock, right after the render pass). See
@@ -765,6 +821,21 @@ private:
 
     void prepareDeviceInputSnapshot(int numInputChannels, int blockSize);
 
+    // Message thread only: a device stop leaves the graph prepared until a start, suspend, shutdown or timer flush.
+    struct PreparedFormat {
+        bool valid = false;
+        double sampleRate = 0.0;
+        int blockSize = 0;
+        juce::BigInteger activeInputs;
+        juce::BigInteger activeOutputs;
+        bool matches(double rate, int block, const juce::BigInteger& inputs, const juce::BigInteger& outputs) const;
+    };
+    PreparedFormat preparedFormat_;
+    bool graphReleasePending_ = false;
+    int pendingReleaseTicks_ = 0;
+    static constexpr int kPendingReleaseTicks = 5;
+    void flushPendingGraphRelease(); // releases the graph now if a release is pending
+
     // Input-take state; see AudioEngineInputRecording.cpp. The channel map turns a device input number into its
     // index in the (packed, active-only) input snapshot, -1 when that input is off.
     synth::InputTakeRecorder inputRecorder_;
@@ -773,6 +844,7 @@ private:
     std::array<const float*, synth::InputTakeRecorder::kMaxInputChannels> inputTakePointers_{};
     std::map<juce::String, int> deviceInputCountCache_; // message thread only
     synth::AudioInputLayoutStore inputLayout_;
+    const std::shared_ptr<synth::audio::Transports> deviceTransports_ = synth::audio::makeTransports();
     void mapActiveInputs(const juce::BigInteger& activeInputs) noexcept;
     std::atomic<bool> recordingEngaged_{false};
     std::atomic<int> inputDeviceHash_{0}; // hashCode() of the open input device's name, 0 when Hosted

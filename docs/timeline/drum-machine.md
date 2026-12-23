@@ -6,20 +6,26 @@ opens the roll. It edits the same notes the roll shows, so a clip can be viewed 
 
 ## What it shows
 
-- A header strip: the clip name, a "Drum machine | Piano roll" switch, "Play clip", "Show all drums", the
+- A header strip: a "◀ Clips" back button and the clip name (the same left end as the piano roll, `UI/Layout/ClipEditorHeader.h`), a "Drum machine | Piano roll" switch (a view change, so its arrows are not its own: Left/Right step along the header like on any other stop, and only Return opens the piano roll, with focus staying on the switch; the piano roll of a drum clip shows the same switch in the same place, with "Piano roll" lit), "Play clip", "Show all drums", the
   Steps per bar dropdown (8, 16, 32, 64), the Swing field, the Humanise field and the Ideas button.
+  Each caption ("Steps per bar", "Swing", "Humanise") is sized from its text at the current type size and ends 6 px
+  (`kCaptionGap`) before the control it names; touching counts as a collision (`DrumMachineHeaderTest`).
+  A header too narrow for every group at full spacing says "Steps" instead of "Steps per bar" (the dropdown's name and
+  tooltip stay in full), so a wider system font costs no field.
 - One row per drum: a coloured dot, the name (a button: click it to pick the row the lanes under the grid edit, drawn
   in the accent colour while picked, Kick at first), and Mute (M) and Solo (S) toggles. The default rows are Kick, Snare,
   Clap, Closed hat, Open hat, Tom, Cymbal, Cowbell; "Show all drums" adds the rest of the General MIDI drum map.
   A pitch that holds a note always has a row, and a pitch outside the table is named "Note N".
 - Cells are rounded squares with every other beat group (the cells of beats 2 and 4 in 4/4) shaded with text-primary at 3%, as the step sequencer shades its groups. A hit fills the cell to its velocity; an accent adds
-  a white tick on top. While the transport plays the playing column is tinted and a hit flashes as it plays. A hit that carries per-hit settings shows [marks](#grid-marks).
+  a white tick across the top of the hit: the hit's full width from its top edge, clipped to the same rounded shape as the fill (and as the fill under the changed outline), so no lane colour shows above or beside it. While the transport plays the playing column is tinted and a hit flashes as it plays. A hit that carries per-hit settings shows [marks](#grid-marks).
 
 ## A Drum Kit's pads as rows
 
 When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the General MIDI table:
 
-- One row per **shown** pad within the pad count, in pad order, named and coloured by the pad. A pad the person hid
+- One row per **shown** pad within the pad count, in pad order, named and coloured by the pad (the pad's own
+  [colour](../modules/drum-kit.md#a-pads-colour), so a sound swap keeps it; the lanes under the grid and their "for
+  Kick" caption follow the same row). A pad the person hid
   with its Shown switch (see [Drum Kit pads](../modules/drum-kit.md#hiding-a-pad)) has no row, though its hits stay in the
   clip and still play. A note on a pad that is hidden and has no shown twin is not drawn either; a note no pad owns still
   gets a "Note N" row.
@@ -29,7 +35,8 @@ When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the 
   exactly the pads it brought back, as one more undo step. A Shown change by hand anywhere forgets that set (see
   [Hiding a pad](../modules/drum-kit.md#hiding-a-pad)). Without a kit it stays the General MIDI table's toggle, lit
   while the extra rows show; its width follows its text.
-- The row menu (below) gains, after a line, **Hide pad**, which hides every shown pad on the row's note (the row goes,
+- The row menu (below) gains, after a line, **Change colour...** (also Alt+C on the focused name or row) and **Use the
+  default colour**, then **Hide pad**, which hides every shown pad on the row's note (the row goes,
   its hits stay and still play; a drum with hits asks the card's "hide it anyway?" first), and a **Show pad** submenu
   that lists the hidden pads by name. Each is one undo step, through the same helpers as the card.
 - The rows follow the kit while the editor is open (the timeline's 15 Hz tick re-reads them), so hiding a pad on the
@@ -57,8 +64,23 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
+The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
+uses it too: it derives from `ClipLoopHooks`, and `TimelinePanelComponent::wireClipPreview` wires it. The playhead line
+cross-fades between the song's position and the loop's when the loop starts and stops.
+
 It stops on its own when the transport plays, the grid closes or switches to the piano roll, the clip is deleted, or
 the project changes. A change to the clip's start or length restarts the loop on the new range.
+
+Play clip and the song take turns, so a press is never silent. With the song playing, Play clip (Shift+Space or the
+button) stops the song, and the loop starts on the panel's transport poll that reads the song stopped (the button lights
+then, not before; a second press before it takes the switch back). The stop and the start go through the transport's
+own order, so the module never takes the loop request in a block that still plays the song. Space plays the song and
+the panel's poll (`TimelinePanelComponent::updateFromTransport`, `ClipLoopPreview::transportChanged`) unlights the button
+at once, for both editors. A press first drops a loop the module ended on its own (its loop beat reads NaN: a device
+restart, the track went), so it starts the loop again instead of stopping silence. In test mode both editors' probes
+(`pianoRollZoomState`, `drumMachineState`) report `clipLoop` (the button is lit), `clipLoopRunning` (the module runs the
+loop) and `clipLoopWaiting` (waiting for the song to stop). Guard: `ClipPreviewTransportGuard`
+(`Tests/UI/Layout/ClipPreviewTransportGuardTests.cpp`); scenario `clip-preview-keys-vs-transport.yaml`.
 
 `TimelineMidiSourceModule` (the track's Track In) plays the loop: the message thread publishes a start or stop
 request through atomics (a version counter, odd while being written) and the audio thread reads it at the top of a
@@ -91,7 +113,7 @@ an empty cell it only adds, started on a hit it only removes, so crossing a hit 
 the first 3 px decide: more sideways than up or down is an erase, otherwise it is a loudness drag. The pointer is
 sampled every half cell between two mouse events, so a fast drag skips no cell. Nothing is written while the button is
 down: added hits show in their row, growing in with a faint accent outline, and removed ones shrink out. Release writes
-the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms. Under Reduce
+the whole stroke as ONE undo step and the hits keep the size they had (the previewed motions carry on into the written cells: no second grow-in, no flash back for erased ones); Escape drops it. Each new hit sounds once, at most one every 40 ms (with [Hear notes while editing](piano-roll.md#note-audition) on). Under Reduce
 Motion they fade in instead of growing. A stroke is announced ("Added 8 hits", "Removed 3 hits"); the keyboard form is one undo
 step per key press. The shortcuts are the rebindable actions `drumMachineCarryRight` and `drumMachineCarryLeft`.
 
@@ -100,7 +122,7 @@ in the left or right 24 px edge zone, scroll the grid sideways, faster nearer th
 bottom of the grid also scrolls the rows (`DrumMachineEdgeScroll.cpp`, the shared `EdgeScrollTimer`). Each tick
 re-derives the drag from the still pointer, so the stroke and the ramp reach the cells and hits that scroll in and the
 end edge stays under the pointer; release, Escape and the pointer moving back in stop it, and the drag stays one undo
-step. A loudness drag on one hit only changes a value and never scrolls. Escape in a lane ends its ramp without
+step. The stroke's point is kept on the last pixel inside the grid (never on its rounded-out edge), so a pointer held exactly at or past the right edge still paints every cell that scrolls in, to the clip's end. A loudness drag on one hit only changes a value and never scrolls. Escape in a lane ends its ramp without
 closing the drum machine.
 
 An accent is a velocity of 120 or more. Every edit is one undo step through the `TimelineDoc` mutators.
@@ -219,7 +241,9 @@ press moves to the option above or below it.
 Press and drag across a lane to set each hit under the pointer to the pointer's height (a discrete lane steps through its
 options); a drag is a straight ramp between its pointer samples, previewed in the lane and written once on release as ONE
 undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
-Right move between the row's hits, Up and Down change the value, each press one undo step. The grid's cell text also
+Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
+height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
+([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also
 reads a hit's non-default settings ("Kick, step 5, hit, loudness 100, chance 50%, condition 2/4").
 
 The per-hit values are applied by the snapshot and Track In, never written into the notes' timing.
@@ -260,7 +284,7 @@ undo step with exactly the previewed length; dragging to or past the clip's end 
 `openContextMenu` action, on a focused name or on the grid's focused row) opens a menu: Length (Clip length, then 1 step
 to the clip's step count, the current one ticked; the clip's own count is the same as Clip length), Swing (Clip swing,
 then 0% to 100% in tens, the same mapping as the Swing field) and Reset (clears both, one undo step); on a Drum Kit
-clip, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
+clip, Change colour..., Use the default colour, Hide pad and Show pad follow after a line (see [A Drum Kit's pads as rows](#a-drum-kits-pads-as-rows)). Each
 choice is one undo step and is announced. A right-click on a name opens the menu without selecting the row.
 
 **Keys.** Four rebindable actions in the Drum Machine category act on the row of the focused name button, else the
@@ -279,17 +303,24 @@ jumps; with Animations off or off screen both land at once. Menus use the shared
 ## Ideas
 
 The Ideas button opens a popover grown out of it (`DrumIdeasPanel`, a `CallOutBox` with the shared reveal) holding
-four parts. The pattern logic is plain functions over notes in `DrumIdeas.cpp`, deterministic for a seed (real use
+four parts (starters, fills, one change amount with its two buttons, and the takes). The pattern logic is plain functions over notes in `DrumIdeas.cpp`, deterministic for a seed (real use
 seeds from the time); every result is ONE undo step. New hits grow in from left to right, 8 ms per column (none under
 Reduce Motion).
 
 **Changed-cell outline.** Any pattern change that is not your own click, stroke or velocity drag on the grid outlines the
-cells it changed in orange for 0.8 s: undo, redo, ideas, AI edits and presets included. The grid compares the notes it
+cells it changed for 0.8 s in the theme's `changeOutline` colour (a line in the canvas colour just inside parts it from a hit's lane colour, leaving the accent tick clear): undo, redo, ideas, AI edits and presets included. The outline's outer edge is exactly the cell's rounded rectangle, and the hit's fill pulls in under it while it shows, so the lane colour never peeks past it; every border on a cell (resting, stroke preview, this outline) is stroked through `drumcell::strokeBorder` (`DrumCellBorder.h`), one inset rule. The keyboard focus ring on the focused cell (and on a velocity lane's focused bar) goes through the same header, `drumcell::strokeFocusRing`: the theme's ring thickness, concentric with the cell (outer radius = the cell's radius + the ring's reach, square on a dense grid), its inner edge overlapping the cell's edge by half a pixel so no seam or background shows between ring and cell; `ThemeSweepChangeOutline` reads the ring and the tick from painted pixels in every theme at render scales 1 to 3. The grid compares the notes it
 last showed with the notes it shows now (`outlinePatternChange`, run by every `refreshFromDoc`), so Cmd+Z of a picked
 idea outlines exactly the cells the pick did. After a Steps per bar change only cells of the new grid are marked. Reduce
 Motion keeps the fade; Animations Off, or a grid not on screen, lands without it.
 
-- **Starters by style**: House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
+- **Starters by style**: the chip you press stays lit (a 20% accent wash, an accent border, semibold text, eased by the
+  shared button ease, which follows Reduce Motion); pressing it again refills and keeps it lit, and nothing clears it.
+  The lit chip is a toggle for the screen reader ("House starter, selected"). The genre is stored on the clip
+  (`Clip::drumStyle`, an index of the starter styles, -1 for none; saved as `drumStyle` only when set, copied with the
+  clip by duplicate, split, linked clips, copy and paste, and compared by section sync) and shown nowhere on the clip
+  or the timeline: it only lights the chip when the popover opens (and after Cmd+Z or Cmd+Shift+Z, through
+  `AppUndoAware`) and leans the takes. It is written inside the starter's own undo step, so one undo brings back the
+  notes and the genre together. Fills, Randomize and Pick leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
   Afrobeat, Lo-fi. A style's one-bar pattern (16 sixteenths on the default rows, Trap with hat rolls on 32nds) is
   repeated across the clip and replaces its notes. The grid is lifted to 16 steps per bar (32 for Trap) in the same
   undo step when it is coarser. The tempo is not changed.
@@ -299,14 +330,20 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   of the clip's last bar; with the toggle on, of bars 4, 8, 12 and so on (the last bar when the clip is under 4 bars).
   A bar the clip cuts short keeps only the hits that start inside the clip. The grid is lifted to 16 steps per bar in
   the same undo step when coarser. One undo step, the changed-cell outline, and an announcement ("Added a snare roll").
-- **Vary**: an Amount slider (Subtle to Wild) and "Make 3 takes" show three mini grids side by side. Pressing a mini
+- **Change amount**: one slider (Subtle to Wild, 40 by default) shared by two accent buttons side by side. "Make 3 takes"
+  uses it as the Vary amount and "Randomize" as its density (value / 100); a hint line under the label says so.
+- **Vary**: "Make 3 takes" shows three mini grids side by side. Pressing a mini
   grid plays one pass of that take at the project tempo through the single-note audition path (a timer; it stops after
   the pass or on the next press). "Pick" under a take always replaces this clip's pattern (the same path starters and Randomize use: the grid, swing,
   humanise and per-drum length and swing stay, no clip is added, the clip stays open, and a looping "Play clip" keeps
   going); one Cmd+Z brings the old pattern back. To keep the old pattern, duplicate the clip first. The rules move, add and remove
   ghost hits on the snare and hats, push the kick, swap a closed hat for an open one and humanise some velocities;
   the amount scales how many; a kick on a bar's first beat and the snare backbeats stay unless the amount is Wild.
-- **Randomize**: a Density slider (Sparse to Busy) and "Keep kick and snare"; with it on the existing kick (35, 36) and
+  With a lit style, `drumideas::vary(..., style)` then pulls each take toward that style's starter: up to
+  1 + round(amount * 5) of its hits the take lacks are added and up to half that many hits it does not have, in the
+  drums the style plays, are dropped (seeded, so repeatable); only hits that land on a step of the clip's own grid are
+  added, so a coarser grid skips the finer hits. With no style the takes are exactly as before.
+- **Randomize**: the same amount slider as its density, and "Keep kick and snare" (the last row); with it on the existing kick (35, 36) and
   snare (38, 40) notes stay exactly as they are and only the other drums are generated.
 
 Up and Down step between the popover's controls (stopping at the ends) and Escape closes it, returning focus to the Ideas button; each result is announced ("Filled with House
@@ -316,9 +353,9 @@ starter").
 
 The grid is one Tab stop titled "Drum machine grid". Arrow keys, Home and End move a focus cell (drawn with the
 focus ring); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
-by 10, Delete removes the hit, Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
+by 10, Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
 [length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent" or
-"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: View switch, Play
+"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Steps per bar, Swing, Humanise and Ideas, each with a name and a
 tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
 ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:
@@ -336,7 +373,8 @@ fade under Reduce Motion.
 ## How it is hosted
 
 `TimelinePanelComponent` holds the grid in a `DrumMachineHost` beside `pianoRoll_`, at the same rect with the same
-cross-fade. `clipEditorOpen()` is the one test for "an editor covers the clip lanes"; the ruler mapping, the toolbar
-carve, the playhead's local client and the track-list motion gate all go through it. The piano roll shows a "Drum
+cross-fade. `clipEditorOpen()` is the one test for "an editor covers the clip lanes" (the piano roll, the drum machine or the audio clip
+editor, `docs/timeline/clips.md`); the ruler mapping, the toolbar carve, the playhead's local client and the track-list motion
+gate all go through it. The piano roll shows a "Drum
 machine" chip on Drum Kit tracks that switches back, and `TrackHeaderHost::isDrumKitTrack` is how the panel asks
 whether a track's instrument is a Drum Kit.

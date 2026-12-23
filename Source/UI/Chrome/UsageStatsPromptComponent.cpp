@@ -1,5 +1,5 @@
 #include "UsageStatsPromptComponent.h"
-#include "UI/Layout/FocusRing.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -11,16 +11,8 @@ constexpr int kButtonRowHeight = 30;
 constexpr int kButtonWidth = 110;
 } // namespace
 
-void UsageStatsPromptComponent::LinkButton::paint(juce::Graphics& g) {
-    juce::HyperlinkButton::paint(g);
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, 3.0f);
-}
-
-void UsageStatsPromptComponent::LinkButton::lookAndFeelChanged() {
-    setColour(juce::HyperlinkButton::textColourId, synth::theme::themeOf(*this).colors.accent);
-}
-
-UsageStatsPromptComponent::UsageStatsPromptComponent() {
+UsageStatsPromptComponent::UsageStatsPromptComponent()
+    : learnMoreButton(std::make_unique<TextLinkButton>("What we collect", juce::Justification::centredRight)) {
     setTitle("Help make Agent Synth better");
     setDescription("Share anonymous usage statistics: which features and modules get used, and how long sessions "
                    "last. Never your audio, projects, prompts, file names or account. Off unless you say yes, and "
@@ -62,20 +54,23 @@ UsageStatsPromptComponent::UsageStatsPromptComponent() {
     };
     addAndMakeVisible(noThanksButton);
 
-    learnMoreButton.setTitle("What we collect");
-    learnMoreButton.setTooltip("Open the privacy policy section on usage statistics");
-    learnMoreButton.setFont(juce::Font(juce::FontOptions(13.0f)), false, juce::Justification::centredRight);
-    learnMoreButton.onClick = [this] {
+    learnMoreButton->setTitle("What we collect");
+    learnMoreButton->setTooltip("Open the privacy policy section on usage statistics");
+    learnMoreButton->onClick = [this] {
         if (onLearnMoreRequested)
             onLearnMoreRequested();
     };
-    addAndMakeVisible(learnMoreButton);
+    addAndMakeVisible(*learnMoreButton);
 }
+
+UsageStatsPromptComponent::~UsageStatsPromptComponent() = default;
+
+juce::Button& UsageStatsPromptComponent::getLearnMoreButtonForTest() { return *learnMoreButton; }
 
 void UsageStatsPromptComponent::showConfirmation(bool show) {
     shareButton.setVisible(!show);
     noThanksButton.setVisible(!show);
-    learnMoreButton.setVisible(!show);
+    learnMoreButton->setVisible(!show);
     confirmationLabel.setVisible(show);
     confirmationLabel.setAlpha(1.0f);
 }
@@ -101,7 +96,7 @@ void UsageStatsPromptComponent::resized() {
     shareButton.setBounds(row.removeFromLeft(kButtonWidth));
     row.removeFromLeft(10);
     noThanksButton.setBounds(row.removeFromLeft(kButtonWidth));
-    learnMoreButton.setBounds(row.removeFromRight(130));
+    learnMoreButton->setBounds(row.removeFromRight(learnMoreButton->getIdealWidth()));
 }
 
 } // namespace synth::ui

@@ -47,6 +47,7 @@ const std::vector<ModuleLevelPolicy>& levelPolicies() {
         {"Pitch Shifter", LevelPolicy::SharedStage, nullptr, nullptr},
         {"Ring Modulator", LevelPolicy::SharedStage, nullptr, nullptr},
         {"Gate", LevelPolicy::SharedStage, nullptr, nullptr},
+        {"Multiband Compressor", LevelPolicy::SharedStage, nullptr, nullptr},
 
         // --- Own level/gain parameter, predating the shared stage ---
         // These must NOT also adopt the shared stage: two knobs doing the same job on one panel.
@@ -80,6 +81,7 @@ const std::vector<ModuleLevelPolicy>& levelPolicies() {
         {"Sequencer", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV and MIDI output."},
         {"Poly Sequencer", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV and MIDI output."},
         {"MIDI Keyboard", LevelPolicy::NoLevelByDesign, nullptr, "MIDI output."},
+        {"MIDI CC", LevelPolicy::NoLevelByDesign, nullptr, "CV output: the controller's value, 0..1."},
         {"Poly MIDI", LevelPolicy::NoLevelByDesign, nullptr, "Pitch/gate CV output — scaling pitch CV detunes."},
         {"External MIDI", LevelPolicy::NoLevelByDesign, nullptr, "MIDI output."},
         {"Audio Input", LevelPolicy::NoLevelByDesign, nullptr,
@@ -151,7 +153,7 @@ TEST(ModuleAdoptionTests, EveryFactoryModuleIsClassified) {
     for (const auto& name : factoryModuleNames())
         EXPECT_TRUE(classified.count(name) > 0)
             << "Module '" << name
-            << "' is in the module factory but is not classified in Tests/ModuleAdoptionTests.cpp. "
+            << "' is in the module factory but is not classified in Tests/Modules/ModuleAdoptionTests.cpp. "
                "If its output carries audio it MUST have a level control — add it to the SharedStage bucket "
                "(and call addOutputLevelParameter/prepareOutputLevel/applyOutputLevel in the module). If it "
                "outputs CV/gate/MIDI, add it to NoLevelByDesign with a one-line rationale. See issue #122 and "

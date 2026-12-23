@@ -60,7 +60,8 @@ ModuleComponent* cardFor(GraphEditor& editor, juce::AudioProcessorGraph::NodeID 
 juce::AudioProcessorGraph::NodeID
 insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet& macros, const juce::String& name,
                       juce::AudioProcessorGraph::NodeID anchor,
-                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire) {
+                      const std::function<bool(juce::AudioProcessorGraph::NodeID)>& wire,
+                      const std::function<void(juce::AudioProcessorGraph::NodeID)>& placed) {
     using NodeID = juce::AudioProcessorGraph::NodeID;
     auto& graph = editor.getAudioEngine().getGraph();
     auto& controller = editor.getMacroController();
@@ -87,6 +88,8 @@ insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet
     }
 
     NodeID added;
+    const auto cablesBefore = editor.snapshotCablesForRetract();
+    const auto hullsBefore = editor.snapshotPaintedHulls();
     std::optional<InsertGap::Commit> commit;
     if (armed)
         commit.emplace(gap);
@@ -114,9 +117,17 @@ insertModuleAfterNode(GraphEditor& editor, AppUndoManager& undoManager, MacroSet
             }
             editor.getCardGlide().noteEnter(card, added.uid);
         }
+        if (placed)
+            placed(added);
     });
     commit.reset();
     gap.clearPending();
+    // Its cables draw out once the card has grown in (docs/layout/undo-glide.md, cables after their card): armed after
+    // the gap's Scope, so the card's timeline is known.
+    if (added.uid != 0) {
+        editor.retractCablesGoneSince(cablesBefore, /*growAdded=*/true);
+        editor.glideHullsFrom(hullsBefore); // the border opens with the card's grow
+    }
     return added;
 }
 

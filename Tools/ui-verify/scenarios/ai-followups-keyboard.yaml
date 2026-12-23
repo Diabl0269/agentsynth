@@ -1,0 +1,46 @@
+# AI chat follow-up suggestions, check 4: the keyboard on the row. Left and Right move across the chips, Return sends
+# the focused one, Escape hides the row.
+#
+# `aiServer` stands in for the hosted service (no network); its answer is an edit plan with a `suggestions` list.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the focus ring, the sent message and the hide line"}
+save_project: ai follow-ups keyboard
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":901,"type":"Reverb"}],"connections":[],"suggestions":["Brighten the lead","Add a second voice","Why this reverb?"]}'}
+  - accountUsage: {state: free, used: 7}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "add a reverb to the pad"}
+  - key: {keys: return}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  # Right then Left, delivered to a chip: the row moves the keyboard (and its ring) itself.
+  - key: {keys: right, target: followUpChip0}
+  - key: {keys: left, target: followUpChip1}
+  - expect: {id: followUpChip0, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: first-chip-focused}
+  - glide: {name: arrow-right, instant: "a focus ring moves at once, like every other control", do: {key: {keys: right, target: followUpChip0}}}
+  - expect: {id: followUpChip1, hasFocus: true}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: arrow-moved}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":902,"type":"Delay"}],"connections":[],"suggestions":["Shorten the echo","Why a delay?"]}'}
+  - glide: {name: return-sends, do: {key: {keys: return}}}
+  - expect: {id: followUpChip0, showing: true, within_ms: 8000}
+  - wait: {settleMs: 1200}
+  - mark: {check: 4, name: return-sent, before_s: 4}
+  - key: {keys: right, target: followUpChip0}
+  - expect: {id: followUpChip1, hasFocus: true}
+  - wait: {settleMs: 400}
+  - glide: {name: escape-hides, do: {key: {keys: escape, target: followUpChip1}}}
+  - expect: {id: followUpNever, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: escape-hid-the-row}

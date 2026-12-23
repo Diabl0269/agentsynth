@@ -9,7 +9,10 @@
 #include "TimelineTrackHeaderInternal.h"
 
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/FolderMuteLook.h"
+#include "UI/Timeline/TrackFreezeButton.h"
 
 namespace synth::ui {
 
@@ -53,6 +56,24 @@ struct HeaderColours {
     juce::Colour armOn;
 };
 
+// A folder: a tab on a body, in the muted ink the kind badges use.
+void paintFolderGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink) {
+    const auto box = juce::Rectangle<float>(14.0f, 10.0f).withCentre(area.getCentre());
+    juce::Path path;
+    path.startNewSubPath(box.getX(), box.getY() + 1.5f);
+    path.lineTo(box.getX(), box.getBottom());
+    path.lineTo(box.getRight(), box.getBottom());
+    path.lineTo(box.getRight(), box.getY() + 2.5f);
+    path.lineTo(box.getX() + 6.0f, box.getY() + 2.5f);
+    path.lineTo(box.getX() + 4.5f, box.getY());
+    path.lineTo(box.getX() + 1.5f, box.getY());
+    path.closeSubPath();
+    g.setColour(ink.withAlpha(0.25f));
+    g.fillPath(path);
+    g.setColour(ink.withAlpha(0.8f));
+    g.strokePath(path, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved));
+}
+
 HeaderColours coloursFor(const juce::Component& component) {
     const auto& c = synth::theme::themeOf(component).colors;
     HeaderColours result;
@@ -88,7 +109,7 @@ void TimelineTrackHeaderComponent::applyThemeDerivedColours() {
     // Active-state fill for each of M/S/R, with a dark contrasting label so the button text still
     // reads once the fill turns bright orange/yellow/red — the same buttonOnColourId/bg0 pairing
     // AppLookAndFeel's own defaults use for the accent-coloured "on" state everywhere else.
-    muteButton_.setColour(juce::TextButton::buttonOnColourId, colours.muteOn);
+    muteButton_.setColour(juce::TextButton::buttonOnColourId, colours.muteOn); // the ringed M's ink too
     muteButton_.setColour(juce::TextButton::textColourOnId, colours.bg0);
     soloButton_.setColour(juce::TextButton::buttonOnColourId, colours.soloOn);
     soloButton_.setColour(juce::TextButton::textColourOnId, colours.bg0);
@@ -100,6 +121,10 @@ void TimelineTrackHeaderComponent::lookAndFeelChanged() { applyThemeDerivedColou
 
 //==============================================================================
 void TimelineTrackHeaderComponent::resized() {
+    if (isFolderHeader()) {
+        layoutFolderRow();
+        return;
+    }
     if (isSectionHeader()) { // one short row: arrow, "Unassigned automation", lane badge
         auto row = getLocalBounds().reduced(kRowPadding, 0).withTrimmedLeft(kRowPadding);
         layoutFoldArrowAndBadges(row);
@@ -127,6 +152,8 @@ void TimelineTrackHeaderComponent::resized() {
     topRow.removeFromRight(kToggleGap);
     muteButton_.setBounds(topRow.removeFromRight(kToggleWidth));
     topRow.removeFromRight(kNameGap);
+    if (pluginOffBadge_ != nullptr)
+        detail::layoutPluginOffBadge(*pluginOffBadge_, topRow, kNameGap);
 
     layoutFoldArrowAndBadges(topRow);
     // The name ends the design system's space unit above the binding chip under it (the chip's row starts 1 px below
@@ -139,6 +166,13 @@ void TimelineTrackHeaderComponent::resized() {
     showModuleButton_.setBounds(showSlot.withSizeKeepingCentre(
         TrackShowModuleButton::kSize, juce::jmin(TrackShowModuleButton::kSize, showSlot.getHeight())));
     bottomRow.removeFromRight(kRowPadding);
+    if (freezeButton_->isVisible()) { // Midi and Audio tracks: the Freeze chip sits beside Show module
+        freezeButton_->setBounds(
+            bottomRow.removeFromRight(TrackShowModuleButton::kSize)
+                .withSizeKeepingCentre(TrackShowModuleButton::kSize,
+                                       juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
+        bottomRow.removeFromRight(kRowPadding);
+    }
     if (const float p = drumButtonFade_.progress(); p > 0.0f) { // the Drum Kit track's Drum machine button
         const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
         drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
@@ -157,6 +191,24 @@ void TimelineTrackHeaderComponent::resized() {
         bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(kRowPadding) * p));
     }
     bindingChip_.setBounds(bottomRow);
+}
+
+// A folder row is one short line: swatch, chevron, folder glyph, name, then S and M at the right edge.
+void TimelineTrackHeaderComponent::layoutFolderRow() {
+    heightHandle_.setVisible(false); // a fixed row, not a clip row to resize
+    auto bounds = getLocalBounds().reduced(kRowPadding);
+    colourSwatch_.setBounds(bounds.removeFromLeft(kSwatchWidth));
+    bounds.removeFromLeft(kRowPadding);
+    muteButton_.setBounds(bounds.removeFromRight(kToggleWidth));
+    bounds.removeFromRight(kToggleGap);
+    soloButton_.setBounds(bounds.removeFromRight(kToggleWidth));
+    bounds.removeFromRight(kNameGap);
+    foldArrow_.setBounds(
+        bounds.removeFromLeft(TrackFoldArrow::kSize)
+            .withSizeKeepingCentre(TrackFoldArrow::kSize, juce::jmin(TrackFoldArrow::kSize, bounds.getHeight())));
+    kindBadgeBounds_ = bounds.removeFromLeft(kKindBadgeWidth);
+    laneBadgeBounds_ = {};
+    nameLabel_.setBounds(bounds);
 }
 
 // The arrow leads the name row so it lines up with the lane rows indented beneath it. Only the
@@ -189,7 +241,7 @@ void TimelineTrackHeaderComponent::paint(juce::Graphics& g) {
         return;
     }
 
-    g.fillAll(colours.surface);
+    g.fillAll(isFolderHeader() ? colours.surfaceHi : colours.surface);
     if (selected_) {
         g.setColour(colours.accent.withAlpha(0.16f));
         g.fillRect(getLocalBounds());
@@ -207,6 +259,10 @@ void TimelineTrackHeaderComponent::paint(juce::Graphics& g) {
     // (see kindBadgeIcon above) — this is identity chrome, not a control. Falls back to the old
     // text pill when there's no themed LnF (headless) or the icon asset is absent, so a headless
     // build/test still gets a legible badge.
+    if (isFolderHeader()) { // its own glyph, no kind badge: a folder is not a kind of source
+        paintFolderGlyph(g, kindBadgeBounds_.toFloat().reduced(2.0f, 0.0f), colours.textMuted);
+        return;
+    }
     if (const auto* t = track()) {
         auto badgeBounds = kindBadgeBounds_.reduced(1, 3).toFloat();
         g.setColour(colours.textMuted.withAlpha(0.15f));
@@ -256,7 +312,9 @@ void TimelineTrackHeaderComponent::paintOverChildren(juce::Graphics& g) {
     // Reuses the region-root outline verbatim (same colour/alpha/thickness) rather than a
     // bespoke treatment — a track header row is now a real focusable leaf exactly the way a region
     // root is, just nested one level deeper (see docs/timeline/tracks.md#focus-outline).
-    synth::ui::paintFocusRegionOutline(*this, g);
+    // It marks one row, not a panel, so unlike a region root's it goes with the rings after a mouse press.
+    if (focusMarksShown() || regionOutlinesShownForTest())
+        synth::ui::paintFocusRegionOutline(*this, g);
 }
 
 } // namespace synth::ui

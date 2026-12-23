@@ -1,0 +1,31 @@
+# In Edit Layout the ADSR's lane card keeps its outlines apart at rest and while Atk is held over another lane.
+# Check 4.
+#
+# What a user does: opens a project with an ADSR, opens Edit Layout on it and holds Atk over Dec, then presses Esc.
+record: true
+save_project: FRO2587 adsr outlines
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "adsr-lane-card.agsproj"}
+  - openProject: {path: "${SCRATCH}/adsr-lane-card.agsproj"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:ADSR", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: adsr-outlines-rest}
+  - expect: {id: "layoutOutline:attack", contains: {tooltip: "Drag to a lane slot"}, within_ms: 3000}
+  - mouseDown: {id: "layoutOutline:attack"}
+  - mouseMoveHeld: {id: "layoutOutline:decay"}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: adsr-outlines-mid-drag}
+  - key: {keys: escape}
+  - mouseUp: {id: window, x: 5, y: 5}
+  - wait: {settleMs: 600}

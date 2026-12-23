@@ -26,6 +26,18 @@ public:
         driver_.start(updater_, durationMs, [](float t) { return t; }, std::move(frame), std::move(done));
     }
 
+    /** `run`, handing each frame the animation's own elapsed milliseconds (0 to `durationMs`) rather than leaving it
+     *  to the wall clock: film slow motion and a filmed 16 ms-per-frame run then pace it like every other glide. */
+    void runElapsed(double durationMs, std::function<void(double)> onFrame, std::function<void()> onDone = {}) {
+        auto frame = [onFrame, durationMs](float t) { onFrame(durationMs * static_cast<double>(t)); };
+        auto done = [onFrame, durationMs, onDone = std::move(onDone)] {
+            onFrame(durationMs);
+            if (onDone)
+                onDone();
+        };
+        driver_.start(updater_, durationMs, [](float t) { return t; }, std::move(frame), std::move(done));
+    }
+
     void stop() { driver_.stop(updater_); }
 
 private:

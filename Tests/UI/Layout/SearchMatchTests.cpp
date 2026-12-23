@@ -146,3 +146,30 @@ TEST(SearchMatch, SplitWordsHighlightEachRun) {
     EXPECT_EQ(spans[1].start, 4);
     EXPECT_EQ(spans[1].length, 1);
 }
+
+// A long highlighted name is cut with an ellipsis inside its bounds; it must not run into what sits beside it.
+TEST(SearchMatch, ALongHighlightedNameStaysInsideItsBounds) {
+    const juce::Colour background(0xff101010);
+    const juce::Colour accent(0xff00ff00);
+    const juce::Rectangle<int> bounds(10, 0, 100, 30);
+    juce::Image image(juce::Image::ARGB, 400, 30, true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        g.fillAll(background);
+        synth::ui::drawSearchHighlightedText(g, "Very Long Favourite Sampler Recording Name", "very", bounds,
+                                             juce::Font(juce::FontOptions(14.0f)), juce::Colours::white,
+                                             juce::Colours::red, accent);
+    }
+    int outside = 0;
+    int accentInside = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const auto c = image.getPixelAt(x, y);
+            if (!bounds.contains(x, y))
+                outside += c != background ? 1 : 0;
+            else if (c.getGreen() > c.getRed() + 60 && c.getGreen() > c.getBlue() + 60)
+                ++accentInside;
+        }
+    EXPECT_EQ(outside, 0) << "nothing is painted outside the bounds";
+    EXPECT_GT(accentInside, 10) << "the match keeps its accent letters";
+}

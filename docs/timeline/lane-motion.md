@@ -26,6 +26,11 @@ runs one shared grow / shrink tween for them (`TimelineAutomationLanesBlockMotio
   and its old lane's gap closes, so neither lane block and nothing below jumps. Its old row is not drawn fading in the
   old slot (`droppedRoutingKey_` hides it at once): it is the row growing in the new one. The undo moves it back the
   same way.
+- **A row's height changing.** A lane row's or modulator row's height scale set by a key step (Alt+= / Alt+-), the
+  double-click reset or an undo or redo eases to the new height on the same block clock (`heightTweens_`, from the
+  height drawn now, 160 ms `easeOutCubic`; `noteRowHeightChanges` in `TimelineAutomationLanesHeight.cpp`), so the rows
+  and tracks below glide instead of popping. A drag's own preview follows the pointer and its release eases nothing; a
+  project load, Reduce Motion and Animations Off land at once.
 - Every height feeds `extraHeights()`, so the track headers and lanes below glide through the usual `onLayoutChanged`
   layout, frame by frame.
 - Opening or folding a track, loading a project, a lane turning into a modulator's amount band, or a lane that comes and

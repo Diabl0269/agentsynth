@@ -9,4 +9,7 @@ target_sources(Core PRIVATE
     Source/AppUndoManagerSnapshotSize.h
     Source/AppUndoManagerSnapshotSize.cpp
     Source/AppUndoManagerNodeState.cpp
+    Source/AppUndoManagerDeltaSteps.cpp
+    Source/AppUndoManagerStepLabels.h
+    Source/AppUndoManagerStepLabels.cpp
 )

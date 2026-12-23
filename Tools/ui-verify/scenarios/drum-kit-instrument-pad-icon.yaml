@@ -1,0 +1,67 @@
+# An instrument pad carries piano keys at its top right, and its hover says what it plays and that no cable is needed.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit pad 1 plays a Pluck: the pad shows piano keys.
+#   2. Drags a sound onto pad 2: its wave mark stands where the keys stand on pad 1.
+#   3. Hovers pad 1 and reads what it plays.
+#   4. Drops the sound onto pad 1 too, so the keys cross-fade to the wave, then presses Cmd+Z: the keys fade back in.
+# Stills of the two marks side by side are taken in all four themes.
+motion: true
+record: true
+save_project: fro1400 pad keys
+settings:
+  soundBrowserFolders: "${FIXTURES}/sounds"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-instrument-pad.agsproj"}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument, pickedTitle: "on your canvas", pickedTooltip: "no cable needed"}, pickedMarkPercent: 100, within_ms: 3000}
+  - click: {id: "Sidebar view", x: 150, y: 12}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds"}
+  - type: {text: test loop}
+  - wait: {}
+  # The search runs in the background: wait for its row, or the drag starts on an empty list.
+  - expect: {id: soundBrowser, contains: {firstStopText: loop}, within_ms: 10000}
+  - key: {keys: down}
+  - wait: {}
+  - wait: {settleMs: 2500}
+  # A paint of the list first: without one a drag now and then starts before its row is laid out.
+  - screenshot: {id: soundBrowser, name: browser-before-drag}
+  - screenshot: {name: window-before-drag}
+  - drag: {from: soundBrowser, fromX: 80, fromY: 72, to: "card:Drum Kit > drumPads", toX: 95, toY: 22}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 2, contains: {pickedKind: audio file}, markFading: false, pickedWavePercent: 100, within_ms: 4000}
+  - click: {id: "card:Drum Kit > drumPads", x: 30, y: 22, mods: [shift]}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, within_ms: 1500}
+  - look: {theme: neon, motion: false}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Drum Kit > drumPads", scale: 3, name: marks-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Drum Kit > drumPads", scale: 3, name: marks-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Drum Kit > drumPads", scale: 3, name: marks-daylight}
+  - look: {theme: obsidian, motion: true}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Drum Kit > drumPads", scale: 3, name: marks-obsidian}
+  # Check 1: the hover on the Pluck pad says what it plays; the keys and the wave stand side by side.
+  - hover: {id: "card:Drum Kit > drumPads", x: 30, y: 22}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "on your canvas, no cable needed"}, within_ms: 3000}
+  - mark: {check: 1, name: hover-says-what-it-plays}
+  # A paint of the list first: without one a drag now and then starts before its row is laid out.
+  - screenshot: {id: soundBrowser, name: browser-before-drag}
+  - screenshot: {name: window-before-drag}
+  - drag: {from: soundBrowser, fromX: 80, fromY: 72, to: "card:Drum Kit > drumPads", toX: 30, toY: 22}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: audio file}, markFading: false, pickedWavePercent: 100, within_ms: 4000}
+  - slowMotion: {factor: 10}
+  - glide: {name: undo-fades-the-keys-in, frames: 10, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {pickedKind: instrument}, markFading: false, pickedMarkPercent: 100, within_ms: 4000}
+  # Check 2: Undo faded the keys back in.
+  - mark: {check: 2, name: keys-back-after-undo}
+  - slowMotion: {factor: 1}

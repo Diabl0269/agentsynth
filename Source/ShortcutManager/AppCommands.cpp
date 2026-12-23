@@ -4,6 +4,17 @@
 #include "ShortcutManager/SnapNoteValueActions.h"
 
 namespace AppCommands {
+// The commands that act on the card holding focus.
+static juce::CommandID cardCommandFor(const juce::String& actionId) {
+    if (actionId == "cardOpenEditor")
+        return openCardEditor;
+    if (actionId == "cardTogglePolarity")
+        return toggleMacroPolarity;
+    if (actionId == "cardTogglePolarityY")
+        return toggleMacroPolarityY;
+    return kNoCommand;
+}
+
 /** Maps an action id to the command it dispatches. Rationale per command, for whoever adds or
  *  changes a mapping below.
  *
@@ -118,9 +129,9 @@ namespace AppCommands {
  *    There is no transportTogglePlayStop enumerator: that action id is a pure alias resolved here
  *    straight to togglePlayback, so the persisted "togglePlayback" keybinding and its command id
  *    never move.
- *  - transportToggleLoop: command-dispatches the SAME setLoop(...,!looping) verb
- *    "timelineToggleLoop" already performs as a surface-resolved action -- the surface key keeps
- *    working unchanged (this function still answers kNoCommand for "timelineToggleLoop" itself).
+ *  - transportToggleLoop: the exception to "unbound": bare L by default. Loop is a transport verb like
+ *    Play/Stop, so it is a command MainComponent dispatches from every focus region instead of a
+ *    timeline-panel surface key (the old "timelineToggleLoop" id is migrated onto it on load).
  *  - transportRecord: routes through TimelineTransportBar's own record button, so it reaches the
  *    exact same MainComponent armed-track gate onRecordToggled does -- see
  *    MainComponentCommandTable.cpp.
@@ -138,6 +149,17 @@ namespace AppCommands {
  *    timeline. Two pairs rather than one focus-routed pair: a controller press must land the same
  *    way wherever the last mouse click was, and moving track focus itself changes which surface
  *    resolveEditSurface() reports. Appended last so no existing enumerator's value moves. */
+// The actions added after the long chain in getCommandForAction, so that function stays under the size cap.
+static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
+    if (actionId == "transportMetronomeOptions")
+        return transportMetronomeOptions;
+    if (actionId == "toggleUndoHistory")
+        return toggleUndoHistory;
+    if (actionId == "transportToggleTempoLane")
+        return toggleTempoLane;
+    return kNoCommand;
+}
+
 juce::CommandID getCommandForAction(const juce::String& actionId) {
     if (actionId == "openSettings")
         return openSettings;
@@ -163,6 +185,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return toggleMinimap;
     if (actionId == "toggleAiPanel")
         return toggleAiPanel;
+    if (actionId == "toggleKnowledge")
+        return toggleKnowledge;
     if (actionId == "autoArrange")
         return autoArrange;
     if (actionId == "groupSelection")
@@ -185,6 +209,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return copySelection;
     if (actionId == "pasteSelection")
         return pasteSelection;
+    if (actionId == "pasteGrowSection")
+        return pasteGrowSection;
     if (actionId == "duplicateSelection")
         return duplicateSelection;
     if (actionId == "cutSelection")
@@ -286,11 +312,12 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return renameSelectedModule; // the second key is an alias of the one command
     if (actionId == "replaceSelectedModule")
         return replaceSelectedModule;
+    if (const auto card = cardCommandFor(actionId); card != kNoCommand)
+        return card;
     if (actionId == "transportPlay")
         return transportPlay;
     if (actionId == "transportStop")
         return transportStop;
-    // The alias -- see its enum-side comment above.
     if (actionId == "transportTogglePlayStop")
         return togglePlayback;
     if (actionId == "transportToggleLoop")
@@ -315,6 +342,8 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return transportJumpToLoopStart;
     if (actionId == "transportJumpToLoopEnd")
         return transportJumpToLoopEnd;
+    if (actionId == "transportEditTempoAtPlayhead")
+        return editTempoAtPlayhead;
     if (actionId == "transportJumpToNextMarker")
         return transportJumpToNextMarker;
     if (actionId == "transportJumpToPreviousMarker")
@@ -329,7 +358,6 @@ juce::CommandID getCommandForAction(const juce::String& actionId) {
         return selectPreviousTrack;
     if (actionId == "openCommandPalette")
         return openCommandPalette;
-    // Every SURFACE action lands here — see kNoCommand.
-    return kNoCommand;
+    return getLaterCommandForAction(actionId);
 }
 } // namespace AppCommands

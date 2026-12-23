@@ -8,8 +8,9 @@
 #include <vector>
 
 // The Remembered interfaces section: one row per interface ever used -- a dot (green in use, grey not), the name
-// (bold in use) and a status: "in use . 3 inputs named", or, in the warning colour, "not connected . names kept". A
-// Forget link on every row but the one in use removes that interface's saved pairs and names.
+// (bold in use) and a status: "in use . 3 inputs named", "not in use . names kept" for one that is plugged in, or, in
+// the warning colour, "not connected . names kept". A Forget link on every row but the one in use removes that
+// interface's saved pairs and names.
 class AudioInterfacesList : public AudioSettingsSection {
 public:
     explicit AudioInterfacesList(AudioSettingsSource& source);
@@ -25,6 +26,7 @@ public:
         void resized() override;
         juce::String deviceType, deviceName;
         bool inUse = false;
+        bool present = false; // plugged in, whether or not it is the one in use
         juce::String status;
         std::unique_ptr<synth::ui::TextLinkButton> forget;
     };

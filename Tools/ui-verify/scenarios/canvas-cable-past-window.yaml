@@ -10,7 +10,7 @@ save_project: canvas-cable-past-window
 steps:
   - openProject: {path: "${FIXTURES}/macros.agsproj"}
   - wait: {}
-  - mouseDown: {id: window, x: 1030, y: 420}
+  - mouseDown: {id: "card:Oscillator 2 > jack:out:Audio"}
   - mouseMoveHeld: {id: window, x: 800, y: 500}
   - mouseMoveHeld: {id: window, x: 400, y: 560}
   - glide: {name: cable-past-the-window, frames: 16, do: {mouseMoveHeld: {id: window, x: -120, y: 560}}}

@@ -21,8 +21,12 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeLaunch.h
     Source/TestMode/TestModeAiAnswer.cpp
     Source/TestMode/TestModeAiAnswer.h
+    Source/TestMode/TestModeScriptedProvider.cpp
+    Source/TestMode/TestModeScriptedProvider.h
     Source/TestMode/TestModeMidiInject.cpp
     Source/TestMode/TestModeMidiInject.h
+    Source/TestMode/TestModeParentWatch.cpp
+    Source/TestMode/TestModeParentWatch.h
     Source/TestMode/TestModePopWatch.cpp
     Source/TestMode/TestModePopWatch.h
     Source/TestMode/TestModePresentedFrame.cpp
@@ -52,5 +56,6 @@ if(AGENTSYNTH_AUTOMATION)
 endif()
 
 include(cmake/PluginSleepSources.cmake) # Core and AppUI both exist here
+include(${CMAKE_CURRENT_LIST_DIR}/AgentServerSources.cmake) # the opt-in local agent server (AppUI)
 # The silent device an automation launch renders through (Core units).
 include(${CMAKE_CURRENT_LIST_DIR}/SilentDeviceSources.cmake)

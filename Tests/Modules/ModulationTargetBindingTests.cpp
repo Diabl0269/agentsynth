@@ -23,6 +23,7 @@ const std::set<std::string>& knoblessTargets() {
         "Oscillator/Pitch", // ch0 pitch CV; the oscillator has no pitch knob
         "Wavetable/Pitch",  // same, mono mode only
         "Wavetable/Sync",   // audio-rate sync input; its mode lives on the Sync In combo
+        "VCA/CV",           // the gate: it multiplies Level, so it rings no knob; Level's own cable is "Level"
     };
     return knobless;
 }
@@ -74,11 +75,14 @@ TEST(ModulationTargetBinding, ParamIdWinsOverAMatchingDisplayName) {
         << "a paramId that names nothing must not fall back to the label and bind the wrong knob";
 }
 
-TEST(ModulationTargetBinding, VCACVJackDrivesTheGainKnob) {
+TEST(ModulationTargetBinding, VCALevelKnobHasItsOwnChannelAndTheCVJackBindsNoKnob) {
     VCAModule vca;
     const auto targets = vca.getModulationTargets();
-    ASSERT_EQ(targets.size(), 1u);
-    const auto* gain = vca.parameterForModTarget(targets[0]);
+    ASSERT_EQ(targets.size(), 2u);
+    EXPECT_EQ(targets[0].channelIndex, 1);
+    EXPECT_EQ(vca.parameterForModTarget(targets[0]), nullptr) << "the CV jack is the gate";
+    EXPECT_EQ(targets[1].channelIndex, VCAModule::kLevelCVChannel);
+    const auto* gain = vca.parameterForModTarget(targets[1]);
     ASSERT_NE(gain, nullptr);
     EXPECT_EQ(gain->paramID, "gain");
 }

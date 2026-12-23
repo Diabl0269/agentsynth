@@ -42,6 +42,12 @@ inline CardParamItem dimUnless(CardParamItem item, const juce::String& condition
     return item;
 }
 
+/** `item` placed under its lane's columns, centred on them (CardParamItem::underColumns). */
+inline CardParamItem underColumns(CardParamItem item) {
+    item.underColumns = true;
+    return item;
+}
+
 inline CardViewItem view(CardView kind, bool open = true) { return CardViewItem{kind, open}; }
 
 inline CardSection section(const juce::String& id, std::optional<juce::String> title, std::vector<CardItem> items,
@@ -76,6 +82,19 @@ inline CardSection lane(const juce::String& id, const juce::String& title, std::
     auto result = section(id, title, std::move(items));
     result.presentation = CardPresentation::Lane;
     return result;
+}
+
+/** `section` (a lane) with its knobs drawn small, stacked in the whole band from its top (CardSection::smallKnobs). */
+inline CardSection smallKnobs(CardSection section) {
+    section.smallKnobs = true;
+    return section;
+}
+
+/** The Out lane (CardSection::kOutLaneId), last in a lane grid: the output stage as small knobs, in the order Mix, Pan,
+ *  then the module's output control (`outputLevel` on an effect, `level` on a source, `makeupGain` on a compressor),
+ *  only those the module has. */
+inline CardSection outLane(std::vector<CardItem> items) {
+    return lane(CardSection::kOutLaneId, "Out", std::move(items));
 }
 
 /** The mode row (CardSection::kModeRowId) above a lane grid: a switch on the left, small pills at the right end. */

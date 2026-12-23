@@ -12,7 +12,7 @@ steps:
   - wait: {}
   - wheel: {id: window, x: 800, y: 450, dx: -6.2, dy: 2.7}
   - wait: {}
-  - click: {id: "card:Macros", x: 60, y: 10, button: right}
+  - click: {id: "card:Macros", x: 300, y: 10, button: right}
   - wait: {settleMs: 300}
   - key: {keys: down}
   - key: {keys: down}
@@ -21,7 +21,7 @@ steps:
   - key: {keys: down}
   - key: {keys: return}
   - wait: {settleMs: 500}
-  - click: {id: window, x: 533, y: 330, clicks: 2}
+  - click: {id: "layoutOutline:macro3", clicks: 2}
   - wait: {settleMs: 500}
   - screenshot: {name: panel-open}
   - mark: {check: 1, name: panel-has-name-and-polarity-and-no-label}

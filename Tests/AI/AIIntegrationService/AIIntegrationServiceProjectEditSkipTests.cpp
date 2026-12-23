@@ -72,7 +72,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, APlanWithNothingToRepairCarriesN
 }
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ALaneOnANodeTheResponseNeverCreatesIsSkipped) {
-    const auto plan = planWith(lane("\"nodeId\": 42", "cutoff", 3000) + lane("\"nodeId\": 7002", "cutoff", 3000));
+    const auto plan = planWith(lane("\"nodeId\": 42", "gain", 3000) + lane("\"nodeId\": 7002", "cutoff", 3000));
     const auto preview = service->previewProjectEdit(plan);
     ASSERT_TRUE(preview.ok) << preview.message;
     EXPECT_EQ(preview.skippedCount, 1);
@@ -132,8 +132,8 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ARepeatedInsertIdIsLeftOutAndLan
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ThreeBadDetailsAreRepairedAndFourRefuseThePlan) {
     juce::String three;
     for (int i = 0; i < 3; ++i)
-        three += lane("\"nodeId\": 42", "cutoff", 3000);
-    const auto four = three + lane("\"nodeId\": 43", "cutoff", 3000);
+        three += lane("\"nodeId\": 42", "gain", 3000);
+    const auto four = three + lane("\"nodeId\": 43", "gain", 3000);
     const auto ok = service->previewProjectEdit(planWith(three));
     ASSERT_TRUE(ok.ok) << ok.message;
     EXPECT_EQ(ok.skippedCount, 3);
@@ -157,7 +157,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailThatLeavesNoNotesRefus
     const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
         {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator",
          "inserts": [{"type": "Filter", "id": 7002}]},
-        {"op": "writeLane", "nodeId": 42, "paramId": "cutoff", "points": [{"beat": 0, "value": 400}]}]})");
+        {"op": "writeLane", "nodeId": 42, "paramId": "gain", "points": [{"beat": 0, "value": 400}]}]})");
     const auto refused = service->previewProjectEdit(plan);
     EXPECT_FALSE(refused.ok);
     EXPECT_TRUE(refused.message.contains("is not a node this response creates")) << refused.message;
@@ -165,7 +165,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailThatLeavesNoNotesRefus
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ABadDetailOnAPlanWithOnlyThatOpRefusesIt) {
     const auto refused = service->previewProjectEdit(parse(R"({"timelineOps": [
-        {"op": "writeLane", "nodeId": 42, "paramId": "cutoff", "points": [{"beat": 0, "value": 400}]}]})"));
+        {"op": "writeLane", "nodeId": 42, "paramId": "gain", "points": [{"beat": 0, "value": 400}]}]})"));
     EXPECT_FALSE(refused.ok);
     EXPECT_TRUE(refused.message.contains("is not a node this response creates")) << refused.message;
 }
@@ -189,7 +189,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest,
 // Messages keep the response's own index even after an earlier op left the list.
 TEST_F(AIIntegrationServiceProjectEditSkipTest, RenumberingFollowsTheOpsThatStay) {
     const auto plan =
-        planWith(lane("\"nodeId\": 42", "cutoff", 3000) +
+        planWith(lane("\"nodeId\": 42", "gain", 3000) +
                  R"(, {"op": "placeClips", "track": "Nowhere", "clips": [{"startBeat": 0, "lengthBeats": 4}]})");
     const auto refused = service->previewProjectEdit(plan);
     EXPECT_FALSE(refused.ok);
@@ -197,7 +197,7 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, RenumberingFollowsTheOpsThatStay
 }
 
 TEST_F(AIIntegrationServiceProjectEditSkipTest, ARepairedPlanStillUndoesAsOneStep) {
-    const auto plan = planWith(lane("\"nodeId\": 42", "cutoff", 3000) + lane("\"nodeId\": 7002", "cutoff", 1.0e9));
+    const auto plan = planWith(lane("\"nodeId\": 42", "gain", 3000) + lane("\"nodeId\": 7002", "cutoff", 1.0e9));
     const auto applied = service->applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
     EXPECT_EQ(host->batches, 1);
@@ -220,6 +220,33 @@ TEST_F(AIIntegrationServiceProjectEditSkipTest, AStrayNodeIdOnAnInstrumentTrackI
     const auto applied = service->applyProjectEdit(plan);
     ASSERT_TRUE(applied.ok) << applied.message;
     EXPECT_EQ(doc.getTracks().size(), 1u);
+}
+
+// a local model adds an "envelope" to a Drum Kit or Sampler track, which shapes its own sound; the plan drops
+// it with a note instead of TimelineOps refusing the whole plan. An Oscillator track keeps its envelope.
+TEST_F(AIIntegrationServiceProjectEditSkipTest, AnEnvelopeOnADrumKitOrSamplerTrackIsLeftOut) {
+    for (const juce::String instrument : {"Drum Kit", "Sampler"}) {
+        const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
+            {"op": "addInstrumentTrack", "name": "Kick", "instrument": ")" +
+                                instrument + R"(", "instrumentId": 7001,
+             "envelope": {"id": 7002, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.8, "release": 0.2}}}]})");
+        const auto preview = service->previewProjectEdit(plan);
+        ASSERT_TRUE(preview.ok) << instrument << ": " << preview.message;
+        EXPECT_TRUE(preview.notes.joinIntoString("\n").contains("an envelope on a " + instrument +
+                                                                " track was left out: it shapes its own sound"))
+            << preview.notes.joinIntoString("\n");
+        EXPECT_FALSE(plan["timelineOps"][0].getDynamicObject()->hasProperty("envelope")) << instrument;
+    }
+}
+
+TEST_F(AIIntegrationServiceProjectEditSkipTest, AnEnvelopeOnAnOscillatorTrackIsKept) {
+    const auto plan = parse(R"({"mode": "merge", "nodes": [], "connections": [], "timelineOps": [
+        {"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 7001,
+         "envelope": {"id": 7002, "params": {"attack": 0.01, "decay": 0.3, "sustain": 0.8, "release": 0.2}}}]})");
+    const auto preview = service->previewProjectEdit(plan);
+    ASSERT_TRUE(preview.ok) << preview.message;
+    EXPECT_FALSE(preview.notes.joinIntoString("\n").contains("envelope on a"));
+    EXPECT_TRUE(plan["timelineOps"][0].getDynamicObject()->hasProperty("envelope"));
 }
 
 // Regression test for FRO2098: three refusals a local model's real answers hit (eval run levers123-project-e4b).

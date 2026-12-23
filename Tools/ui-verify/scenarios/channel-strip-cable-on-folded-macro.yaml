@@ -25,7 +25,7 @@ steps:
   - expect: {id: macroCard, collapsed: true, members: 2}
   - screenshot: {name: 1-before}
 
-  - drag: {from: "card:Channel Strip", to: macroCard, fromX: 269, fromY: 58, steps: 40}
+  - drag: {from: "card:Channel Strip > jack:out:Audio", to: macroCard, steps: 40}
   - wait: {}
   - expect: {id: macroCard, members: 3, within_ms: 1500}
   - screenshot: {name: 2-output-dropped}
@@ -34,7 +34,7 @@ steps:
   - expect: {id: macroCard, members: 2, within_ms: 1500}
   - screenshot: {name: 3-output-undone}
 
-  - drag: {from: "card:Channel Strip", to: macroCard, fromX: 11, fromY: 58, steps: 40}
+  - drag: {from: "card:Channel Strip > jack:in:Audio", to: macroCard, steps: 40}
   - wait: {}
   - expect: {id: macroCard, members: 3, within_ms: 1500}
   - screenshot: {name: 4-input-dropped}

@@ -1,0 +1,38 @@
+# Names of parts in Synthy's replies are links (FRO2799), Daylight. Hovering a name lights that card with the soft
+# accent wash; a click selects it. Check 1: hover lights the Reverb card. Check 2: a click selects it.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the wash fading in on the part and the link's own underline"}
+save_project: fro2799 name links light
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/fro2354-effects.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Reverb sets the space and Delay sets the echoes.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "tell me about my effects"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - expect: {id: aiNameLinks, links: "Reverb | Delay"}
+  - expect: {id: aiNameLinks, litPart: ""}
+  - hover: {id: window, x: 700, y: 900}
+  - glide:
+      name: hover-lights
+      frames: 10
+      do: {hover: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 20, y: 6}}
+  - expect: {id: aiNameLinks, litPart: "Reverb", within_ms: 2000}
+  - mark: {check: 1, name: hover-lights}
+  - click: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 20, y: 6}
+  - expect: {id: aiNameLinks, selectedCards: "Reverb", within_ms: 2000}
+  - mark: {check: 2, name: click-selects}

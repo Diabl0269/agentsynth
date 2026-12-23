@@ -1,5 +1,6 @@
 // Concern: AppUndoManager's transport (tempo, time signature, loop) undo step.
 #include "AppUndoManager.h"
+#include "AppUndoManagerStepLabels.h"
 #include "Transport/TransportDoc.h"
 
 namespace {
@@ -49,5 +50,6 @@ void AppUndoManager::recordTransportChange(std::function<void(const synth::Trans
         return;
 
     beginTransaction();
-    performAction(new TransportDocAction(std::move(apply), before, after));
+    const auto label = undo_label::forTransport(before, after);
+    performAction(new TransportDocAction(std::move(apply), before, after), label);
 }

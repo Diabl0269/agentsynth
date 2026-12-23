@@ -111,6 +111,8 @@ juce::var TrackPresetManager::extractTrackPreset(juce::AudioProcessorGraph& grap
     // "name" (docs/mixer/panel.md) is the SOURCE strip's own user-given identity -- applying a
     // preset captured from "Lead Vox" to a brand new "Backing Vox" channel must not rename it out
     // from under the user; the destination strip keeps whatever name (or none) it already had.
+    // "output" (docs/mixer/output-pairs.md) names outputs of the interface the preset was saved on, so an inserted
+    // preset plays on Main.
     if (auto* nodesArr = root->getProperty("nodes").getArray()) {
         for (auto& nVar : *nodesArr) {
             auto* nObj = nVar.getDynamicObject();
@@ -121,6 +123,7 @@ juce::var TrackPresetManager::extractTrackPreset(juce::AudioProcessorGraph& grap
                 stateObj->removeProperty("isBus");
                 stateObj->removeProperty("sends");
                 stateObj->removeProperty("name");
+                stateObj->removeProperty("output");
             }
         }
     }

@@ -1,0 +1,38 @@
+# Feature: Cmd+Z of a deleted lane dot brings it back selected, with the keyboard cursor on it, so Delete, Alt+arrows
+# and Return act on it at once; Cmd+Shift+Z deletes it again and hands the selection to the next dot, as Delete did.
+#
+# What a user does (fixture lane-four-points.agsproj, a Cutoff lane with four points at beats 0, 1.5, 3 and 4.5): opens
+# the bottom panel (the lane), clicks the second dot and presses Delete (the third dot is now selected), presses Cmd+Z
+# (the dot is back and shows the selection ring), Cmd+Shift+Z (gone again, the next dot selected), Cmd+Z again and
+# Alt+Right (the returned dot moves, so the keys act on it).
+# Proof marks: 1 undo-selects-returned-dot (the dot back with its ring).
+record: true
+motion: true
+save_project: lane-undo-delete-selects
+steps:
+  - openProject: {path: "${FIXTURES}/lane-four-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}   # a taller dock shows the lane whole
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
+  - click: {id: automationLaneState, x: 36, y: 65}
+  - wait: {}
+  - expect: {id: automationLaneState, selectedPoints: 1, cursorBeat: "1.5000"}
+  - key: {keys: delete, target: automationLaneState}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 3, selectedPoints: 1, cursorBeat: "3.0000", within_ms: 2000}
+  - glide: {crop: {x: 230, y: 410, w: 240, h: 100}, name: undo-brings-dot-back, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", selectedPoints: 1, cursorBeat: "1.5000", within_ms: 2000}
+  - mark: {check: 1, name: undo-selects-returned-dot}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 3, selectedPoints: 1, cursorBeat: "3.0000", within_ms: 2000}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, selectedPoints: 1, cursorBeat: "1.5000", within_ms: 2000}
+  - key: {keys: "alt+right", target: automationLaneState, instant: "the value readout changes its digits"}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, selectedPoints: 1, within_ms: 2000}

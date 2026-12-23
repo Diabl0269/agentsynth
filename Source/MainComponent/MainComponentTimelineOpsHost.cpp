@@ -81,12 +81,22 @@ bool MainComponentTimelineOpsHost::setTempo(double bpm) {
 }
 
 // Same for the song key.
-bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) {
+bool MainComponentTimelineOpsHost::setSongKey(const synth::MusicalScale& key) { return restoreSongKey(key); }
+
+// A card's Undo puts back "no key" as well as a key, so this takes the optional.
+bool MainComponentTimelineOpsHost::restoreSongKey(const std::optional<synth::MusicalScale>& key) {
     bool changed = false;
     if (!owner_.setSongKeyAsUndoStep(key, changed))
         return false;
     transportRecorded_ = transportRecorded_ || changed;
     return true;
+}
+
+// The macro set is part of the batch's snapshots; a card's Undo reads it before and after an apply and writes it back.
+juce::var MainComponentTimelineOpsHost::macroSnapshot() const { return owner_.graphEditor.getMacros().toVar(); }
+
+bool MainComponentTimelineOpsHost::restoreMacros(const juce::var& snapshot) {
+    return owner_.graphEditor.getMacros().fromVar(snapshot);
 }
 
 // The doc an AIIntegrationService edit plan writes to from inside recordBatch: the app's one live
@@ -103,3 +113,11 @@ void MainComponentTimelineOpsHost::placeNewModules(const std::vector<juce::Audio
 // module, the same rule project load applies (docs/timeline/automation.md#which-track-a-lane-lands-on), so the
 // move is part of the batch's one undo step.
 void MainComponentTimelineOpsHost::assignLanesToOwners() { owner_.moveLanesToOwningTracks(); }
+
+// Inside recordBatch, after placeNewModules: the plan's custom module, grouped and folded with its face by the
+// canvas' own grouping (docs/ai/patch-format.md#the-module-request), so it is part of the batch's one undo step.
+bool MainComponentTimelineOpsHost::buildCustomModule(const juce::String& name,
+                                                     const std::vector<juce::String>& memberUuids,
+                                                     const synth::MacroFace& face) {
+    return owner_.graphEditor.getMacroController().addCustomModule(name, memberUuids, face).isNotEmpty();
+}

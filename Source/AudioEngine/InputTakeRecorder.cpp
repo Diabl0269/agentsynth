@@ -82,21 +82,6 @@ void InputTakeRecorder::stopAll() {
         stopSlot(index);
 }
 
-bool InputTakeRecorder::isSlotCapturing(int slot) const noexcept {
-    const auto* found = slotAt(slot);
-    return found != nullptr && found->writer->isCapturing();
-}
-
-int InputTakeRecorder::getSlotChannelCount(int slot) const noexcept {
-    const auto* found = slotAt(slot);
-    return found != nullptr ? found->writer->getCaptureChannels() : 0;
-}
-
-bool InputTakeRecorder::getSlotCaptureStart(int slot, juce::int64& timelineSample) const noexcept {
-    const auto* found = slotAt(slot);
-    return found != nullptr && found->writer->getCaptureStartTimelineSample(timelineSample);
-}
-
 void InputTakeRecorder::copyLivePeaks(int slot, std::vector<std::pair<float, float>>& out,
                                       std::vector<float>* rmsOut) const {
     const auto* found = slotAt(slot);

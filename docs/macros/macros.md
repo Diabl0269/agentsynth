@@ -158,6 +158,8 @@ bounded retry, narrow repair, prompt), measured with `Tools/AIPatchHarness`
 ([`docs/ai/patch-safety.md`](../ai/patch-safety.md)). If the goal becomes "the AI can build a macro",
 the correct shape is an app-side **tool or action** the model invokes, with the app authoring the
 macro from a validated node set — never a `"macros"` key the model writes directly.
+That is how it is built: an edit plan's separately gated [`"module"` request](../ai/patch-format.md#the-module-request)
+asks the app to group nodes the same patch creates into one folded custom module with a face.
 
 ## Deleting a card inside an open macro
 
@@ -170,6 +172,10 @@ member span's own edge, never rounded outside it), so the macro outline is the s
 A new poly Oscillator or Wavetable track places its Poly MIDI card by the same rule (`LayoutUtil::findPolyMidiSlotBefore`): under
 Track In in Track In's column, with the envelope stage right after the instrument, so a new poly track and a Poly toggle
 land it in the same spot and the toggle never moves the outline (`GraphEditorPolyTrackPlacementTests.cpp`).
+Poly MIDI never lands left of the canvas origin: when the card it feeds sits too near the left edge for a slot at x >= 0
+before it, the whole patch slides right by just enough (`GraphEditor::slidePatchRightForNewCard`, inside the same undo
+step, the view staying put so the new card shows at the wall); only when even the slid layout has no clear slot does the
+card go in the first clear row under it (`CardPlacedOffOriginTests.cpp`).
 
 ## Adding a module between others inside an open macro
 
@@ -183,14 +189,18 @@ motion are in [layout.md](../layout/layout.md#making-room-for-a-module-dropped-b
 
 ## Deliberate limits
 
-- **A macro is not a saveable library item.** Snippets already cover "save this group and paste it
-  again" (`SnippetManager`); a macro-as-preset is a different feature.
 - **No per-voice macro instancing.** One macro instantiated per voice is the case that would justify
   a real container node as a DSP unit, and it is designed then — with the uuid-addressing question
   answered first — rather than anticipated now.
-- **No macro-level parameter exposure.** A knob on the card driving a member's parameter is what
-  `MacroControlModule` already does. `MacroControlModule` is a **modulation knob bank, not a
-  container** — the name is a false friend, and conflating the two would make it permanent.
+- **`MacroControlModule` is a modulation knob bank, not a container** — the name is a false friend,
+  and conflating the two would make it permanent. On a custom module's face it is just another member
+  whose knobs the user places ("your own knobs").
+
+Two earlier limits are lifted by the custom module
+([custom-module-design.md](custom-module-design.md)): a macro may carry a **face** that exposes its
+members' parameters on the folded card (`Macro::face`), and a faced macro is saved and reused as a
+snippet. The face's data, save/load, snippet remap and validator are built; the faced card, its editor
+and the library steps are not yet.
 
 ## Related
 

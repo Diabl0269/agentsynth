@@ -7,8 +7,11 @@
 using synth::soundshape::checkAccents;
 using synth::soundshape::checkAcid;
 using synth::soundshape::checkFilterEnvelope;
+using synth::soundshape::checkPattern;
 using synth::soundshape::checkPluck;
+using synth::soundshape::checkWobbleExisting;
 using synth::soundshape::dropDoubledClipNotes;
+using synth::soundshape::repairNotePatterns;
 using synth::soundshape::repairSequencerWiring;
 
 namespace {
@@ -355,6 +358,23 @@ TEST(SoundShapeChecksTest, ASequencerCableToATracksInstrumentBecomesAMidiCableAn
     EXPECT_EQ((int)response["connections"][0]["srcPort"], 0) << "the input is not modified";
 }
 
+TEST(SoundShapeChecksTest, ASequencerAlsoFeedsItsTracksEnvelopeSoTheEnvelopeOpens) {
+    const auto response = parse(R"({"nodes": [{"id": 7100, "type": "Poly Sequencer"}],
+        "connections": [{"src": 7100, "srcPort": -1, "dst": 7001, "dstPort": -1}],
+        "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Oscillator", "instrumentId": 7001,
+                         "envelope": {"id": 7003}}]})");
+    juce::StringArray notes;
+    const auto fixed = repairSequencerWiring(response, notes);
+    ASSERT_EQ(fixed["connections"].size(), 2);
+    EXPECT_EQ((int)fixed["connections"][1]["src"], 7100);
+    EXPECT_EQ((int)fixed["connections"][1]["dst"], 7003);
+    EXPECT_EQ((int)fixed["connections"][1]["srcPort"], -1);
+    EXPECT_EQ((int)fixed["connections"][1]["dstPort"], -1);
+    EXPECT_EQ(response["connections"].size(), 1) << "the input is not modified";
+    juce::StringArray again;
+    EXPECT_EQ(repairSequencerWiring(fixed, again)["connections"].size(), 2) << "an existing cable is not doubled";
+}
+
 TEST(SoundShapeChecksTest, ARunTheResponseStatedAndAnAlreadyMidiCableAreLeftAlone) {
     auto response = sequencerPlan(true, "");
     auto* node = response["nodes"][0].getDynamicObject();
@@ -380,4 +400,131 @@ TEST(SoundShapeChecksTest, ANonSequencerCableOrAnUnwiredSequencerIsUntouched) {
         "connections": [{"src": 7100, "srcPort": 0, "dst": 12, "dstPort": 0}], "timelineOps": []})");
     EXPECT_EQ(juce::JSON::toString(repairSequencerWiring(toExisting, notes)), juce::JSON::toString(toExisting))
         << "only a cable to a track this plan builds is repaired";
+}
+
+// -- checkWobbleExisting ----------------------------------------------------------------------------
+
+TEST(SoundShapeChecksTest, WobbleExistingPassesForAnLfoOnTheExistingFiltersCutoff) {
+    const auto check = checkWobbleExisting(parse(R"({"nodes": [{"id": 2000, "type": "LFO"}], "mode": "merge",
+        "modulations": [{"source": 2000, "dest": 1003, "destParam": "cutoff"}]})"),
+                                           parse(kExistingPatch));
+    EXPECT_TRUE(check.pass) << check.reason;
+}
+
+TEST(SoundShapeChecksTest, WobbleExistingFailsForASecondVoiceOrAPitchVibrato) {
+    const auto existing = parse(kExistingPatch);
+    EXPECT_FALSE(checkWobbleExisting(parse(R"({"nodes": [{"id": 4, "type": "LFO"}], "timelineOps":
+        [{"op": "addInstrumentTrack", "name": "Wobble Bass", "inserts": [{"type": "Filter", "id": 2}]}],
+        "modulations": [{"source": 4, "dest": 2, "destParam": "cutoff"}]})"),
+                                     existing)
+                     .pass);
+    EXPECT_FALSE(checkWobbleExisting(parse(R"({"nodes": [{"id": 4, "type": "LFO"}],
+        "modulations": [{"source": 4, "dest": 1003, "destParam": "resonance"}]})"),
+                                     existing)
+                     .pass);
+}
+
+namespace {
+
+juce::var patternPlan(const juce::String& instrument, const juce::String& clips) {
+    return juce::JSON::parse(R"({"timelineOps": [{"op": "addInstrumentTrack", "name": "Kick", "instrument": ")" +
+                             instrument + R"("}, {"op": "placeClips", "track": "Kick", "clips": [)" + clips + "]}]}");
+}
+
+juce::String noteJson(double start, int pitch) {
+    return R"({"startBeat": )" + juce::String(start) + R"(, "lengthBeats": 0.5, "pitch": )" + juce::String(pitch) +
+           R"(, "velocity": 100})";
+}
+
+juce::String clipJson(double start, double length, const juce::String& notes) {
+    return R"({"startBeat": )" + juce::String(start) + R"(, "lengthBeats": )" + juce::String(length) +
+           R"(, "notes": [)" + notes + "]}";
+}
+
+juce::String kickBar(int pitch = 36) {
+    return noteJson(0, pitch) + "," + noteJson(1, pitch) + "," + noteJson(2, pitch) + "," + noteJson(3, pitch);
+}
+
+} // namespace
+
+TEST(SoundShapeChecksTest, PatternPassesForOneBarClipWithAKickOnEveryBeat) {
+    EXPECT_TRUE(checkPattern(patternPlan("Drum Kit", clipJson(0, 4, kickBar())), true).pass);
+}
+
+// Regression test for FRO2603: four one-beat clips with one kick each were accepted as a pattern.
+TEST(SoundShapeChecksTest, PatternFailsForFourOneBeatClips) {
+    juce::StringArray clips;
+    for (int beat = 0; beat < 4; ++beat)
+        clips.add(clipJson(beat, 1, noteJson(0, 36)));
+    EXPECT_FALSE(checkPattern(patternPlan("Drum Kit", clips.joinIntoString(",")), true).pass);
+}
+
+TEST(SoundShapeChecksTest, PatternFailsForTooFewNotesAPitchNoDrumPlaysOrNoTrack) {
+    EXPECT_FALSE(checkPattern(patternPlan("Drum Kit", clipJson(0, 4, noteJson(0, 36)))).pass);
+    EXPECT_FALSE(checkPattern(patternPlan("Drum Kit", clipJson(0, 4, kickBar(0)))).pass);
+    EXPECT_TRUE(checkPattern(patternPlan("Oscillator", clipJson(0, 4, kickBar(0)))).pass);
+    EXPECT_FALSE(checkPattern(juce::JSON::parse("{}")).pass);
+}
+
+TEST(SoundShapeChecksTest, FourOnTheFloorNeedsAKickOnEveryBeat) {
+    const auto snares = patternPlan("Drum Kit", clipJson(0, 4, kickBar(38)));
+    EXPECT_TRUE(checkPattern(snares).pass);
+    EXPECT_FALSE(checkPattern(snares, true).pass);
+}
+
+// Regression test for FRO2603: a pattern written as one clip per beat stayed four clips.
+TEST(SoundShapeChecksTest, BackToBackOneBeatClipsBecomeOneBarClip) {
+    juce::StringArray clips, notes;
+    for (int beat = 0; beat < 4; ++beat)
+        clips.add(clipJson(beat, 1, noteJson(0, 36)));
+    const auto fixed = repairNotePatterns(patternPlan("Drum Kit", clips.joinIntoString(",")), "add a kick", notes);
+    EXPECT_TRUE(checkPattern(fixed, true).pass) << checkPattern(fixed, true).reason;
+    const auto merged = fixed["timelineOps"][1]["clips"];
+    ASSERT_EQ(merged.size(), 1);
+    EXPECT_DOUBLE_EQ(static_cast<double>(merged[0]["lengthBeats"]), 4.0);
+    EXPECT_DOUBLE_EQ(static_cast<double>(merged[0]["notes"][3]["startBeat"]), 3.0);
+    EXPECT_EQ(notes.size(), 1);
+}
+
+TEST(SoundShapeChecksTest, JoinedClipsStopAtTheNextClip) {
+    juce::StringArray notes;
+    const auto clips =
+        clipJson(0, 1, noteJson(0, 36)) + "," + clipJson(1, 1, noteJson(0, 36)) + "," + clipJson(3, 4, noteJson(0, 36));
+    const auto fixed = repairNotePatterns(patternPlan("Oscillator", clips), "", notes);
+    ASSERT_EQ(fixed["timelineOps"][1]["clips"].size(), 2);
+    EXPECT_DOUBLE_EQ(static_cast<double>(fixed["timelineOps"][1]["clips"][0]["lengthBeats"]), 3.0);
+}
+
+// Regression test for FRO2603: a drum note at pitch 0 plays nothing.
+TEST(SoundShapeChecksTest, ANoteNoDrumPlaysMovesToTheDrumTheTrackOrRequestNames) {
+    const auto pitchAfter = [](const juce::String& track, const juce::String& request) {
+        auto plan = juce::JSON::toString(patternPlan("Drum Kit", clipJson(0, 4, noteJson(0, 0))))
+                        .replace("\"Kick\"", "\"" + track + "\"");
+        juce::StringArray notes;
+        const auto fixed = repairNotePatterns(juce::JSON::parse(plan), request, notes);
+        EXPECT_EQ(notes.size(), 1);
+        return static_cast<int>(fixed["timelineOps"][1]["clips"][0]["notes"][0]["pitch"]);
+    };
+    EXPECT_EQ(pitchAfter("Snare", "add a kick"), 38);
+    EXPECT_EQ(pitchAfter("Drums", "add some hats"), 42);
+    EXPECT_EQ(pitchAfter("Drums", "add a clap"), 39);
+    EXPECT_EQ(pitchAfter("Drums", "do that"), 36);
+}
+
+TEST(SoundShapeChecksTest, APlayablePatternOrANonDrumPitchIsLeftAlone) {
+    juce::StringArray notes;
+    for (const auto& plan :
+         {patternPlan("Drum Kit", clipJson(0, 4, kickBar())), patternPlan("Oscillator", clipJson(0, 4, kickBar(0))),
+          patternPlan("Oscillator", clipJson(0, 1, noteJson(0, 40))),
+          patternPlan("Oscillator", clipJson(0, 2, noteJson(0, 40)) + "," + clipJson(4, 2, noteJson(0, 40)))})
+        EXPECT_EQ(juce::JSON::toString(repairNotePatterns(plan, "add a kick", notes)), juce::JSON::toString(plan));
+    EXPECT_TRUE(notes.isEmpty());
+}
+
+TEST(SoundShapeChecksTest, JoinedClipsReadATimelineBeatWrittenInsideAOneBeatClip) {
+    juce::StringArray clips, notes;
+    for (int beat = 0; beat < 4; ++beat)
+        clips.add(clipJson(beat, 1, noteJson(beat, 36)));
+    const auto fixed = repairNotePatterns(patternPlan("Drum Kit", clips.joinIntoString(",")), "", notes);
+    EXPECT_TRUE(checkPattern(fixed, true).pass) << checkPattern(fixed, true).reason;
 }

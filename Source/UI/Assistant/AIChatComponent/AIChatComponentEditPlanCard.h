@@ -1,17 +1,28 @@
 #pragma once
 
 #include "AIChatComponent.h"
+#include "CardUndoConflict.h"
+#include "CardUndoState.h"
+#include "PlanRowView.h"
+#include "SelectableChatText.h"
+#include "SongCardThumbs.h"
 #include "StepIcons.h"
+#include "UI/Layout/TextLinkButton.h"
 
 namespace synth {
 
-// The one card an answer that changes the project renders: what the plan would do, one line per
-// phase (the patch, then the timeline ops), and one Apply that hands the whole plan to
-// AIIntegrationService::applyProjectEdit as one undo step. A plan the engine refused shows the
+// The one card an answer that changes the project renders: what the plan would do (one row per change of the patch,
+// "Filter 1 | Cutoff | 2.0 kHz -> 800 Hz", then one line per timeline phase), and one Apply that hands the whole plan
+// to AIIntegrationService::applyProjectEdit as one undo step. Once applied the card says "Applied" and offers Undo,
+// which takes the plan back as ONE new step on the project's undo stack (Cmd+Z brings it back); an Undo that would
+// overwrite a setting the user moved since asks first (CardUndoConflict). Undone, it says "Undone" and offers Apply
+// again, which puts the plan's values back with no request. Each row's icon plays once on Apply and settles into a
+// check; Undo sets them still again. A plan the engine refused shows the
 // reason and no Apply. Below that, a details toggle (the per-change list and the plan's JSON) and
 // the thumbs feedback the patch card used to carry. A plan whose patch part is a complete patch of its own also
-// gets "Save as preset", which asks for a name and writes just that patch as a preset file, never touching the
-// project (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
+// gets an enabled "Save as preset" (any other plan with an Apply shows it off, with the reason as its tooltip), which
+// asks for a name and writes just that patch as a preset file, never touching the project
+// (AIChatComponent::savePlanAsPreset, docs/ai/plan-preset.md).
 //
 // To a screen reader the card is a group named "Edit plan"; the preview label carries the text as
 // its description. Every button is a Tab stop with the accent focus ring AppLookAndFeel draws, a
@@ -21,16 +32,31 @@ public:
     using RateCallback = std::function<void(AIChatComponent::PatchRatingUiState, const juce::String&)>;
 
     // `onApply` is ignored for a refused plan (data.planOk false), which gets no Apply button. It
-    // returns whether the plan was applied: on true the card turns Apply into a disabled "Applied"
-    // (data.planApplied starts a card in that state); on false Apply stays available.
-    EditPlanCard(const MessageData& data, std::function<bool()> onApply, RateCallback onRate);
+    // returns whether the plan was applied: on true the card shows "Applied" with an Undo (or a disabled "Applied"
+    // when `undoHooks` cannot take it back); on false Apply stays available. data.planApplied starts a card applied;
+    // with no snapshots it then offers Apply again instead of Undo.
+    EditPlanCard(const MessageData& data, std::function<bool()> onApply, RateCallback onRate,
+                 CardUndoHooks undoHooks = {});
+
+    // Where the card stands; setPhase() follows the project when Cmd+Z or Shift+Cmd+Z moved it.
+    CardPhase getPhase() const { return phase; }
+    void setPhase(CardPhase newPhase, bool animateIcons);
+    bool isConflictShown() const { return conflictFade_.isShown(); }
+    // The snapshots this card's Undo worked from are gone (a project was opened): Apply again is all that is left.
+    void snapshotsDropped();
 
     void resized() override;
+    /** Keeps `px` free to the right of the title (the chat's Reply button sits there). */
+    void setTitleReserve(int px) { titleReserve = px; }
 
     // The one line a plan with repairs shows under its preview: "1 detail skipped: <first note>", "(and N more)"
     // after it when there are several. "skipped" when every note dropped something, else "adjusted". Empty for none.
     static juce::String buildNotesLine(const juce::StringArray& notes, int skippedCount);
+    // The header line: "Edit plan", or "Edit plan - took 21.1s" when the answer's time is known (a negative time is
+    // unknown).
+    static juce::String headerText(int responseMs);
     void parentHierarchyChanged() override { applyThemeColours(); }
+    void lookAndFeelChanged() override;
 
     // The kind of change a preview sentence describes (its icon): the kind named earliest in the sentence, a module
     // when none is named. Static and pure so a test can pin the table.
@@ -50,51 +76,73 @@ private:
     void setRating(AIChatComponent::PatchRatingUiState rating);
     void notifyRate();
     void applyThemeColours();
-    void showApplied();
+    void pressApply();
+    void pressUndo();
+    void finishUndo(bool keepMine);
+    void pressApplyAgain();
+    bool undoAvailable() const { return undoHooks.canUndo && undoHooks.canUndo(); }
+    void showPhase();
+    juce::Component* primaryButton();
     void startSavePreset();
     void showPresetSaved();
     void fillDetails();
     int previewHeight(int width) const;
     int notesHeight(int width) const;
+    // The details panel's height: what its lines need at `width`, up to kDetailsHeight (a short plan gets a short
+    // panel, a long one scrolls).
+    int detailsHeight(int width) const;
     void relayout();
     int commentRowSlot() const;
 
+    int titleReserve = 0;
     static constexpr int kPadding = 8;
     static constexpr int kRowGap = 8;
     static constexpr int kHeaderHeight = 20;
-    static constexpr int kButtonRowHeight = 28;
+    // The editor keeps 2 px free at its right edge (SelectableChatText): measuring takes them off the width.
+    static constexpr int kEditorSlack = 2;
     static constexpr int kFeedbackRowHeight = 24;
-    static constexpr int kDetailsButtonWidth = 110;
-    static constexpr int kApplyButtonWidth = 88;
-    static constexpr int kSaveButtonWidth = 112;
     static constexpr int kDetailsHeight = 240;
     static constexpr int kIconSize = 18;
     static constexpr int kIconGap = 6;
 
     const bool planOk;
-    bool applied = false;
+    CardPhase phase = CardPhase::notApplied;
+    CardUndoHooks undoHooks;
+    std::function<bool()> applyFn;
+    bool restoredApplied = false; // came back applied from a saved chat: no snapshots, so Apply again, never Undo
     const juce::String planJson;
     const bool canSavePreset; // planOk and the patch part validates as a patch of its own
     bool presetSaved = false;
-    juce::StringArray previewLines;
+    bool saveRowShown =
+        false; // the Save as preset button exists: enabled for a patch of its own, else off with a reason
+    juce::StringArray previewLines; // the sentences below the rows (all of them when the plan has no rows)
+    std::vector<std::unique_ptr<PlanRowView>> rowViews;
+    int rowsHeight() const { return (int)rowViews.size() * PlanRowView::kHeight; }
     juce::String notesLine; // "1 detail skipped: ..."; empty when the plan needed no repair
     bool isExpanded = false;
     // What the details panel shows, held until it first opens (see fillDetails).
     juce::String planSummary;
+    juce::StringArray
+        detailsLines; // the first lines of planSummary: enough to size the panel without laying it all out
     bool detailsFilled = false;
     AIChatComponent::PatchRatingUiState currentRating = AIChatComponent::PatchRatingUiState::None;
     RateCallback onRate;
 
-    juce::Label headerLabel;
-    juce::Label previewLabel;
+    // Selectable (a drag selects, Cmd+C copies) and not Tab stops: the card's Tab order is its buttons.
+    SelectableChatText headerLabel;
+    SelectableChatText previewLabel;
     std::vector<std::unique_ptr<synth::ui::StepIconView>> rowIcons; // one per preview line, none for a refused plan
     int textInset() const { return rowIcons.empty() ? 0 : kIconSize + kIconGap; }
-    juce::Label notesLabel;
-    juce::TextButton detailsButton;
+    SelectableChatText notesLabel;
+    synth::ui::TextLinkButton detailsButton{"Show details", juce::Justification::centredLeft,
+                                            synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<juce::TextButton> applyButton;
+    juce::TextButton undoButton{"Undo"};
+    juce::Label statusLabel;
+    CardUndoConflict conflict;
     juce::TextButton savePresetButton;
-    juce::TextButton thumbsUpButton;
-    juce::TextButton thumbsDownButton;
+    ThumbButton thumbsUpButton{true};
+    ThumbButton thumbsDownButton{false};
     juce::TextEditor commentField;
     juce::TextButton commentSaveButton;
     juce::TextEditor detailsDisplay;
@@ -106,6 +154,12 @@ private:
     // Save as preset belongs to the card from its first frame, as Apply does (what is already on show does not fade in
     // on every redraw of the conversation); the fade is what lands it when the card is built on screen.
     synth::ui::FadeVisibility saveFade_{&savePresetButton};
+    // Apply and Undo take the same slot and cross-fade into each other; the Undo question opens like the comment row.
+    synth::ui::FadeVisibility undoFade_{&undoButton};
+    std::unique_ptr<synth::ui::FadeVisibility> applyFade_;
+    synth::ui::FadeVisibility statusFade_{&statusLabel};
+    synth::ui::FadeVisibility conflictFade_{&conflict};
+    int conflictSlot() const;
 };
 
 } // namespace synth

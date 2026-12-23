@@ -40,6 +40,10 @@ ToolbarChipSpec toolbarChipSpec(ToolbarButtonLayout layout) {
     return {30.0f, 24.0f, 7.0f, 19.0f, 10.5f, 0.0f, 0.0f, 0.0f};
 }
 
+float toolbarChipRingRoom(ToolbarButtonLayout layout) {
+    return layout == ToolbarButtonLayout::Stacked ? 0.0f : kChipRingRoom;
+}
+
 ToolbarButton::ToolbarButton(const juce::String& name)
     : juce::DrawableButton(name, juce::DrawableButton::ImageAboveTextLabel) {}
 
@@ -79,11 +83,15 @@ int ToolbarButton::getPreferredWidth() const { return getPreferredWidthFor(getBu
 
 int ToolbarButton::getPreferredWidthFor(const juce::String& text) const {
     const auto spec = toolbarChipSpec(layout_);
-    if (text.isEmpty() || !isInline())
+    if (!isInline())
         return (int)std::ceil(spec.chipWidth) + 4;
+    if (text.isEmpty())
+        return (int)std::ceil(spec.chipWidth) + kChipRingPad;
     const auto font = synth::theme::AppLookAndFeel::uiSemiBoldFont(spec.captionSize);
     const int textWidth = juce::GlyphArrangement::getStringWidthInt(font, text);
-    return (int)std::ceil(spec.inlineLeftInset + spec.chipWidth + spec.inlineGap + spec.inlineRightPad) + textWidth + 1;
+    const float room = toolbarChipRingRoom(layout_);
+    return (int)std::ceil(spec.inlineLeftInset + spec.chipWidth + spec.inlineGap + spec.inlineRightPad + 2.0f * room) +
+           textWidth + 1;
 }
 
 void ToolbarButton::setIcon(synth::theme::Icon icon, ToolbarGroup group) {
@@ -99,9 +107,32 @@ void ToolbarButton::setIcon(synth::theme::Icon icon, ToolbarGroup group) {
 // fill, and paper details a shade between ink and fill (toolbarLitDetail), so the glyph reads on its filled chip and
 // its two tones stay apart.
 void ToolbarButton::refreshArt() {
+    buildArt();
+    repaint();
+}
+
+// The rest and lit roles in one list, so a theme whose colours changed in place (the app re-skins its one look and
+// feel) is told apart from the one the art was built with.
+std::array<juce::Colour, 7> ToolbarButton::artColoursNow() const {
+    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
+    if (lf == nullptr)
+        return {};
+    const auto& theme = lf->getTheme();
+    return {toolbarGroupHue(theme, group_),
+            theme.colors.iconInk,
+            theme.colors.iconPaper,
+            toolbarLitInk(theme, group_),
+            toolbarLitFill(theme, group_),
+            toolbarLitDetail(theme, group_),
+            theme.colors.accent};
+}
+
+void ToolbarButton::buildArt() {
     restArt_ = {};
     litArt_ = {};
     auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
+    artLookAndFeel_ = &getLookAndFeel();
+    artColours_ = artColoursNow();
     if (lf != nullptr && icon_ != synth::theme::Icon::kCount) {
         const auto& c = lf->getTheme().colors;
         const auto hue = toolbarGroupHue(lf->getTheme(), group_);
@@ -114,7 +145,21 @@ void ToolbarButton::refreshArt() {
         restArt_ = splitToolbarIconArt(lf->getRoleIcon(icon_, rest));
         litArt_ = splitToolbarIconArt(lf->getRoleIcon(icon_, lit));
     }
-    repaint();
+}
+
+// A button given its icon before it has a parent (a constructor) baked the default look and feel's colours: the
+// look and feel it resolves only becomes the host's once it is in the hierarchy, and no lookAndFeelChanged follows
+// until a later switch. The app also re-skins its one look and feel in place, and a button outside the window then
+// (a panel not yet shown, a closed dock) hears nothing of it. Entering the hierarchy or showing rebuilds the art when
+// the resolved look and feel, or its theme colours, are not the ones the art was built with; otherwise nothing.
+bool ToolbarButton::artIsStale() const {
+    return icon_ != synth::theme::Icon::kCount &&
+           (artLookAndFeel_ != &getLookAndFeel() || artColours_ != artColoursNow());
+}
+
+void ToolbarButton::refreshArtIfLookChanged() {
+    if (artIsStale())
+        refreshArt();
 }
 
 void ToolbarButton::lookAndFeelChanged() {
@@ -139,11 +184,13 @@ void ToolbarButton::buttonStateChanged() {
 
 void ToolbarButton::visibilityChanged() {
     juce::DrawableButton::visibilityChanged();
+    refreshArtIfLookChanged();
     updateLoop();
 }
 
 void ToolbarButton::parentHierarchyChanged() {
     juce::DrawableButton::parentHierarchyChanged();
+    refreshArtIfLookChanged();
     updateLoop();
 }
 
@@ -241,6 +288,11 @@ juce::Point<float> ToolbarButton::getChipSquash() const {
 }
 
 void ToolbarButton::paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighlighted, bool shouldDrawButtonAsDown) {
+    // The art is checked against the theme at paint too, so no path that re-skins without telling this button (one
+    // it missed while out of the window) can leave the glyph in another theme's colours. Rebuilt here without a
+    // repaint.
+    if (artIsStale())
+        buildArt();
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
         lf->drawToolbarButton(g, *this, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
     else

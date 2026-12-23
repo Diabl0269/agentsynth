@@ -324,8 +324,8 @@ TEST(MixerRowRevealTest, ASendRowHasNoShowButtonAndTheNameKeepsItsWidth) {
     auto& sends = rig.column().getSendListForTest();
     ASSERT_LE(sends.getWidth(), 140) << "at most the fixed mixer column width";
     // The name runs from the left edge to the first control; the controls take the remove, PRE/POST, M, bypass and
-    // two knob widths (14 + 26 + 16 + 16 + 18 + 18) and nothing else.
-    constexpr int kControlsWidth = 14 + 26 + 16 + 16 + 18 + 18;
+    // two knob widths (18 + 26 + 16 + 16 + 18 + 18) and nothing else.
+    constexpr int kControlsWidth = 18 + 26 + 16 + 16 + 18 + 18;
     for (int row = 0; row < 2; ++row) {
         std::vector<juce::Rectangle<int>> controls{
             sends.getBypassButtonForTest(row)->getBounds(), sends.getMuteButtonForTest(row)->getBounds(),

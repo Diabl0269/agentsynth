@@ -34,6 +34,8 @@ public:
     /** The key chosen from the menu ("A minor"); empty for any. Choosing one switches Song key off. */
     const juce::String& pickedKey() const { return pickedKey_; }
     void setPickedKey(const juce::String& key);
+    /** The picked key as the Key field and its chip word it ("A Natural Minor"). */
+    juce::String pickedKeyName() const;
     bool useSongKey() const { return useSongKey_; }
     /** Needs a song key to be on; switches the picked key off. */
     void setUseSongKey(bool on);

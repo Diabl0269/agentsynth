@@ -1,0 +1,34 @@
+# On Pro the History list is the server's, which keeps no song builds: a built song's chat is still listed and
+# reopens with its card and "Apply again" (docs/ai/history.md#pro-songs).
+record: true
+motion: true
+test_account: true
+save_project: song-apply-again-pro
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the button, the tracks and the line under it"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - accountUsage: {state: pro, used: 7}
+  - cloudHistory: {titles: ["Warm pad ideas"]}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Song Bass","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Song Lead","instrument":"Oscillator"}]}'
+  - wait: {settleMs: 1500}
+  - expect: {id: songApplyAgain, showing: true, within_ms: 3000}
+  - click: {id: aiNewChatButton}
+  - wait: {settleMs: 600}
+  - click: {id: aiHistoryButton}
+  - expect: {id: aiHistoryList, showing: true, within_ms: 3000}
+  # Both rows are listed (this computer's song chat, newest, over the server's one); wait for the server's answer.
+  - wait: {settleMs: 2500}
+  - mark: {check: 1, name: pro-history-lists-the-song-chat}
+  - glide: {name: reopen-chat, do: {key: {keys: return}}}
+  - expect: {id: songApplyAgain, showing: true, within_ms: 5000}
+  - hover: {id: window, x: 700, y: 400}
+  - wait: {settleMs: 1200}
+  - mark: {check: 1, name: pro-reopened-song-keeps-apply-again, before_s: 5}

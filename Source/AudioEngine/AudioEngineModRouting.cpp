@@ -60,17 +60,8 @@ std::vector<AudioEngine::ModulationRouting> AudioEngine::getModulationRoutings()
     }
 
     // --- Pass 2: DirectCV / PolyBus routings ---
-    // Helper: read a peak value from a VisualBuffer by scanning its contents
-    auto readVisualPeak = [](VisualBuffer* vb) -> float {
-        if (!vb)
-            return 0.0f;
-        std::vector<float> buf(static_cast<size_t>(vb->getSize()));
-        vb->copyTo(buf);
-        float peak = 0.0f;
-        for (float s : buf)
-            peak = std::max(peak, std::abs(s));
-        return peak;
-    };
+    // Helper: read a peak value from a VisualBuffer (in place, no copy)
+    auto readVisualPeak = [](VisualBuffer* vb) -> float { return vb != nullptr ? vb->peakAbs() : 0.0f; };
 
     // Collect candidate direct edges: connections where neither endpoint is an AttenuverterModule
     // and the destination channel maps to role == ModCV on the dest module.
@@ -312,6 +303,7 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
             continue;
         ModulationDisplayInfo info;
         // attenuverterNodeID left default-constructed (invalid) for direct/poly routings
+        info.sourceNodeID = r.sourceNodeID;
         info.destNodeID = r.destNodeID;
         info.destChannelIndex = r.destChannelIndex;
         info.modSignalValue = r.modSignalValue;
@@ -323,6 +315,26 @@ AudioEngine::getModulationDisplayInfo(const std::vector<ModulationRouting>& allR
     }
 
     return result;
+}
+
+// The values a ring draws, from the same atomics getModulationRoutings reads: an attenuverter's last reading, or the
+// peak of a direct modulator's visual ring. Structure (amount, polarity, which routings exist) is the 30 Hz rebuild's.
+void AudioEngine::refreshModulationDisplayValues(std::vector<ModulationDisplayInfo>& infos) const {
+    for (auto& info : infos) {
+        if (info.attenuverterNodeID.uid != 0) {
+            auto* node = mainProcessorGraph.getNodeForId(info.attenuverterNodeID);
+            if (const auto* atten =
+                    node != nullptr ? dynamic_cast<AttenuverterModule*>(node->getProcessor()) : nullptr) {
+                info.modSignalValue = atten->getLastModValue();
+                info.modSignalPeak = atten->getLastOutputPeak();
+            }
+            continue;
+        }
+        auto* node = mainProcessorGraph.getNodeForId(info.sourceNodeID);
+        auto* source = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+        if (const auto* buffer = source != nullptr ? source->getVisualBuffer() : nullptr)
+            info.modSignalValue = info.modSignalPeak = buffer->peakAbs();
+    }
 }
 
 juce::AudioProcessorGraph::NodeID AudioEngine::addModRouting(juce::AudioProcessorGraph::NodeID sourceNodeID,
@@ -385,7 +397,9 @@ bool AudioEngine::isModBypassed(juce::AudioProcessorGraph::NodeID attenuverterNo
     return false;
 }
 
-void AudioEngine::updateModuleNames() {
+// Renumbers every module; with `only`, just those nodes take their (whole-graph) numbered name and the rest keep
+// theirs.
+void AudioEngine::updateModuleNames(const std::set<juce::AudioProcessorGraph::NodeID>* only) {
     // Two passes: the total per base type has to be known BEFORE any name is assigned, so a lone
     // instance can be told apart from one that genuinely needs disambiguating. Assigning
     // "<Type> 1" to a module that is the only one of its kind is a spurious rename with no
@@ -394,7 +408,15 @@ void AudioEngine::updateModuleNames() {
     // module the user thinks of as such (a macro's own inlet/outlet port splice on group/ungroup),
     // so a bare "Oscillator" would otherwise pick up a needless "1" the first time any of that
     // incidentally fires, then keep it forever after (recomputed the same way every time).
-    std::vector<std::pair<ModuleBase*, juce::String>> nameable;
+    const auto inScope = [only](const juce::AudioProcessorGraph::Node& node) {
+        return only == nullptr || only->count(node.nodeID) > 0;
+    };
+    struct Nameable {
+        ModuleBase* module;
+        juce::String baseName;
+        bool inScope;
+    };
+    std::vector<Nameable> nameable;
     std::map<juce::String, int> typeCounts;
     std::map<juce::String, int> hostedOrdinals;
     for (auto* node : mainProcessorGraph.getNodes()) {
@@ -405,7 +427,9 @@ void AudioEngine::updateModuleNames() {
             if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(module)) {
                 // Numbered by the plugin it hosts, not by the "Hosted Plugin" type: two Divas are "Diva" and
                 // "Diva 2" (the first stays bare), a Diva and a Serum are both bare.
-                hosted->setInstanceOrdinal(++hostedOrdinals[hosted->getPluginName()]);
+                const int ordinal = ++hostedOrdinals[hosted->getPluginName()];
+                if (inScope(*node))
+                    hosted->setInstanceOrdinal(ordinal);
                 continue;
             }
             juce::String baseName = module->getName();
@@ -415,15 +439,26 @@ void AudioEngine::updateModuleNames() {
             if (baseName.startsWith("Attenuverter"))
                 baseName = "Mod Slot";
             ++typeCounts[baseName];
-            nameable.emplace_back(module, baseName);
+            nameable.push_back({module, baseName, inScope(*node)});
         }
     }
 
+    // A module outside the scope keeps its name, so its number is taken: the scoped ones get the lowest free ones.
+    std::map<juce::String, std::set<int>> taken;
+    for (auto& [module, baseName, scoped] : nameable)
+        if (!scoped)
+            taken[baseName].insert(module->getName().getTrailingIntValue());
     std::map<juce::String, int> indices;
-    for (auto& [module, baseName] : nameable) {
-        if (typeCounts[baseName] <= 1)
+    for (auto& [module, baseName, scoped] : nameable) {
+        if (!scoped)
+            continue;
+        if (typeCounts[baseName] <= 1) {
             module->setModuleName(baseName); // the only one of its kind — no number needed
-        else
-            module->setModuleName(baseName + " " + juce::String(++indices[baseName]));
+            continue;
+        }
+        int& index = indices[baseName];
+        while (taken[baseName].count(++index) > 0) {
+        }
+        module->setModuleName(baseName + " " + juce::String(index));
     }
 }

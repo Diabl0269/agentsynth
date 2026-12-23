@@ -1,8 +1,10 @@
 // StepGridToolsTests.cpp -- the pattern tools row on the card: every button is named and focusable, a click is one
 // undo step that glides, Double sets Steps in the same step, Fit to scale is off when it would change nothing, the
 // Randomize popover keeps its settings and each Roll is one undo step, and the page strip never runs under Follow.
+#include "../../NoteEditing/NoteGestures.h"
 #include "Modules/Sequencer/SequencerPatternOps.h"
 #include "StepGridCardFixture.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/ModuleViews/StepGrid/StepGridModel.h"
 
 using stepgrid_test::SeqCard;
@@ -45,13 +47,15 @@ TEST(StepGridTools, EveryButtonHasTheBoardsTooltipAsItsNameAndTakesFocus) {
     }
 }
 
-TEST(StepGridTools, TheRowIsItsOwn28PixelRowAtTheTopWithTheButtonsOnTheRight) {
+TEST(StepGridTools, TheRowIsItsOwn28PixelRowAtTheTopWithTheButtonsCentred) {
     SeqCard c;
-    const auto& tools = c.grid->getTools();
+    auto& tools = c.grid->getTools();
     EXPECT_EQ(tools.getY(), 0);
     EXPECT_EQ(tools.getHeight(), 28);
     EXPECT_GE(c.grid->getPageStrip().getY(), 28);
-    EXPECT_GT(tools.getButton(Tool::Randomize).getX(), tools.getWidth() / 5);
+    const auto& hear = tools.getHearNotes().button();
+    const auto& last = tools.getButton(Tool::FitToScale);
+    EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "centred";
 }
 
 TEST(StepGridTools, ReverseIsOneUndoStepThatUndoesCleanly) {
@@ -297,4 +301,111 @@ TEST(StepGridTools, TheRandomizeRangeIsSavedWithThePatternAndAnOldPatternHasNone
     EXPECT_FALSE(synth::SequencerPattern::fromVar(saved, false, 0).noteRange.has_value());
     EXPECT_FALSE(synth::SequencerPattern::makeDefault(false).toVar(false).getProperty("noteRange", {}).isObject())
         << "an untouched pattern writes no range";
+}
+
+// ---- Hear notes while editing (the rows of HearNotesTests' guard) -------------------------------------------------
+namespace {
+
+// ---- Step grid (the sequencer cards) ------------------------------------------------------------------------------
+// The grid plays through its module, so what it asked for is read from the module's MIDI output.
+template <class Fn>
+note_gestures::Gesture noteSteps(const char* name, bool stepStartsOn, Fn act) {
+    return {name, [stepStartsOn, act](bool hear) {
+                stepgrid_test::SeqCard card("Sequencer", [stepStartsOn](synth::SequencerModuleBase& m) {
+                    auto pattern = m.getPattern();
+                    pattern.steps[2].on = stepStartsOn;
+                    pattern.steps[2].pitch = 48;
+                    m.setPattern(pattern);
+                });
+                card.grid->getTools().getHearNotes().button().setToggleState(hear, juce::dontSendNotification);
+                card.module->prepareToPlay(48000.0, 512);
+                const auto before = card.module->getPattern();
+                act(card);
+                EXPECT_FALSE(card.module->getPattern().steps == before.steps) << "the gesture must really edit";
+                note_gestures::Heard heard;
+                for (int block = 0; block < 40; ++block) {
+                    juce::AudioBuffer<float> audio(juce::jmax(2, card.module->getTotalNumInputChannels(),
+                                                              card.module->getTotalNumOutputChannels()),
+                                                   512);
+                    audio.clear();
+                    juce::MidiBuffer midi;
+                    card.module->processBlock(audio, midi);
+                    for (const auto event : midi) {
+                        heard.ons += event.getMessage().isNoteOn() ? 1 : 0;
+                        heard.offs += event.getMessage().isNoteOff() ? 1 : 0;
+                    }
+                }
+                return heard;
+            }};
+}
+
+} // namespace
+
+std::vector<note_gestures::Gesture> note_gestures::stepGridGestures() {
+    return {
+        noteSteps("step grid: pad adds", false,
+                  [](stepgrid_test::SeqCard& c) {
+                      const auto p = c.grid->padBounds(2).getCentre().toFloat();
+                      c.mouse("down", p);
+                      c.mouse("up", p);
+                  }),
+        noteSteps("step grid: Space adds", false,
+                  [](stepgrid_test::SeqCard& c) {
+                      c.press(juce::KeyPress::rightKey);
+                      c.press(juce::KeyPress::rightKey);
+                      c.press(juce::KeyPress::spaceKey);
+                  }),
+        noteSteps("step grid: Pitch lane drag moves", true,
+                  [](stepgrid_test::SeqCard& c) {
+                      c.mouse("down", c.pointIn(SequencerLane::Pitch, 2, 0.1f));
+                      c.mouse("up", c.pointIn(SequencerLane::Pitch, 2, 0.1f));
+                  }),
+        noteSteps("step grid: Up moves", true,
+                  [](stepgrid_test::SeqCard& c) {
+                      c.press(juce::KeyPress::rightKey);
+                      c.press(juce::KeyPress::rightKey);
+                      c.press(juce::KeyPress::upKey);
+                  }),
+    };
+}
+
+TEST(StepGridHearNotesTest, TheToggleIsAccessibleAtTheStartOfTheToolsGroup) {
+    stepgrid_test::SeqCard card;
+    auto& button = card.grid->getTools().getHearNotes().button();
+    EXPECT_TRUE(button.isVisible());
+    EXPECT_FALSE(button.getBounds().isEmpty());
+    EXPECT_TRUE(button.getWantsKeyboardFocus());
+    EXPECT_EQ(button.getTitle(), "Hear notes while editing");
+    EXPECT_LE(button.getRight(), card.grid->getTools().getButton(synth::ui::StepGridTools::Tool::Randomize).getX())
+        << "it never covers a pattern tool";
+    EXPECT_GT(button.getX(), 0) << "it sits in the centred group, not pinned to the left edge";
+}
+
+// Regression test for FRO2704: Hear notes sat alone at the far left while the tools sat at the right.
+TEST(StepGridTools, HearNotesAndTheToolsAreOneCentredGroupWithNoOverlap) {
+    synth::ui::StepGridTools tools;
+    tools.setSize(900, synth::ui::StepGridTools::kRowHeight);
+    auto& hear = tools.getHearNotes().button();
+    auto& last = tools.getButton(Tool::FitToScale);
+    EXPECT_NEAR(hear.getX(), tools.getWidth() - last.getRight(), 1) << "equal margins either side";
+    EXPECT_GT(hear.getX(), 0);
+    int previousRight = hear.getRight();
+    for (int i = 0; i < synth::ui::StepGridTools::kToolCount; ++i) {
+        auto& button = tools.getButton((Tool)i);
+        EXPECT_EQ(button.getX() - previousRight, 4) << i;
+        previousRight = button.getRight();
+    }
+}
+
+TEST(StepGridTools, ANarrowRowStartsAtTheLeftEdgeAndNothingOverlaps) {
+    synth::ui::StepGridTools tools;
+    tools.setSize(150, synth::ui::StepGridTools::kRowHeight);
+    auto& hear = tools.getHearNotes().button();
+    EXPECT_EQ(hear.getX(), 0);
+    int previousRight = hear.getRight();
+    for (int i = 0; i < synth::ui::StepGridTools::kToolCount; ++i) {
+        auto& button = tools.getButton((Tool)i);
+        EXPECT_GE(button.getX(), previousRight) << i;
+        previousRight = button.getRight();
+    }
 }

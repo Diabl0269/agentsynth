@@ -1,0 +1,55 @@
+# A dropped clip drag settles where the drag showed it. The project has a section played twice with a clip in each
+# repeat; both clips are selected and dragged one beat right. On release the drop stamps the section's other repeat,
+# and the clips must stay put: no clip glides again from where it was before the drag (check 1). Then the same with
+# Option: the faded copies turn solid where their ghosts were, with no grow-in (check 2). Undo glides the copies away
+# and the moved clips back once (the last mark).
+record: true
+motion: true
+save_project: "fro2598 two clips in a repeated section"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
+  - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - wait: {}
+  - key: {keys: return}
+  - wait: {}
+  - click: {id: timelineSectionStrip, x: 40, y: 12}
+  - key: {keys: cmd+d}
+  - wait: {}
+  - expect: {id: timelineSections, sections: "Section 1:0.000:4.000:1/2;Section 1:4.000:4.000:2/2", within_ms: 2000}
+  - click: {id: timelineToolDraw}
+  - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 12, fromY: 28, toX: 30, toY: 28, steps: 12}
+  - wait: {}
+  - click: {id: timelineToolSelect}
+  # Select the clip in repeat 1 and, with Shift, its copy in repeat 2.
+  - click: {id: timelineClipLaneArea, x: 20, y: 28}
+  - click: {id: timelineClipLaneArea, x: 84, y: 28, mods: shift}
+  - wait: {}
+  - expect: {id: timelineClipPitches, selectedClips: "Clip 1;Clip 1", within_ms: 2000}
+  # Check 1: drag both one beat right and let go; the frames from the release on show both clips staying put.
+  - mouseDown: {id: timelineClipLaneArea, x: 20, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 28, y: 28}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 36, y: 28}
+  - wait: {}
+  - mouseUp: {id: timelineClipLaneArea, x: 36, y: 28}
+  - expect: {id: timelineClipPitches, clipGliding: false, within_ms: 1}
+  - mark: {check: 1, name: move-drop-stays}
+  # Check 2: the same pair (still selected) copied with Option one beat further; the copies turn solid in place.
+  - mouseDown: {id: timelineClipLaneArea, x: 36, y: 28, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 44, y: 28, mods: alt}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 52, y: 28, mods: alt}
+  - wait: {}
+  - mouseUp: {id: timelineClipLaneArea, x: 52, y: 28, mods: alt}
+  - expect: {id: timelineClipPitches, clipGliding: false, within_ms: 1}
+  - mark: {check: 2, name: copy-drop-turns-solid}
+  # Undo the copy: the copies leave with one glide (undo still animates).
+  - glide: {name: undo-copy, frames: 14, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - mark: {check: 3, name: undo-glides-once}

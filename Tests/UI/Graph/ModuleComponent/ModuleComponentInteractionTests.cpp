@@ -2,6 +2,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "Modules/FX/DelayModule.h"
@@ -74,10 +75,10 @@ TEST_F(ModuleComponentTest, HeaderButtonsAreDrawableButtons) {
     ASSERT_NE(foundMute, nullptr) << "mute button should be a non-null DrawableButton";
     ASSERT_NE(foundDelete, nullptr) << "delete button should be a non-null DrawableButton";
 
-    // Verify bounds: delete at getWidth()-26, bypass at getWidth()-50, mute at getWidth()-74.
-    EXPECT_EQ(foundDelete->getX(), 280 - 26);
-    EXPECT_EQ(foundBypass->getX(), 280 - 50);
-    EXPECT_EQ(foundMute->getX(), 280 - 74);
+    // Verify bounds: delete, bypass and mute are the chips of slots 0, 1 and 2 from the right edge.
+    EXPECT_EQ(foundDelete->getBounds(), synth::ui::cardHeaderChipBounds(280, 0));
+    EXPECT_EQ(foundBypass->getBounds(), synth::ui::cardHeaderChipBounds(280, 1));
+    EXPECT_EQ(foundMute->getBounds(), synth::ui::cardHeaderChipBounds(280, 2));
     EXPECT_FALSE(foundBypass->getTooltip().isEmpty());
     EXPECT_FALSE(foundMute->getTooltip().isEmpty());
     EXPECT_FALSE(foundDelete->getTooltip().isEmpty());
@@ -98,7 +99,7 @@ TEST_F(ModuleComponentTest, DualIOHeaderButtonOnEveryStereoCapableModule) {
                 foundDual = db;
     }
     ASSERT_NE(foundDual, nullptr) << "FX modules expose Dual I/O as a header icon, not a labelled checkbox";
-    EXPECT_EQ(foundDual->getX(), 280 - 98);
+    EXPECT_EQ(foundDual->getBounds(), synth::ui::cardHeaderChipBounds(280, 3));
     EXPECT_FALSE(foundDual->getTooltip().isEmpty());
 
     // Since #219 the voice modules are stereo too, so they carry the same header icon. Their right

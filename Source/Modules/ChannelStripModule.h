@@ -9,6 +9,15 @@
 #include <atomic>
 #include <juce_audio_basics/juce_audio_basics.h>
 
+namespace synth {
+struct OutputPair; // Mixer/OutputPair.h
+}
+
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+class FrozenPlayback;     // Modules/FrozenPlayback.h
+} // namespace synth
+
 /**
  * @brief "Channel Strip" — the end of one mixer channel (docs/mixer/mixer.md#node-types).
  *
@@ -213,12 +222,9 @@ public:
         // Live in a graph from here on: the shape can no longer change (see the class comment).
         shapeLocked_.store(true, std::memory_order_relaxed);
 
-        float targetL = 0.0f, targetR = 0.0f;
-        computeTargetGains(targetL, targetR);
-        smoothedGainL_.reset(sampleRate, kSmoothingSeconds);
-        smoothedGainR_.reset(sampleRate, kSmoothingSeconds);
-        smoothedGainL_.setCurrentAndTargetValue(targetL);
-        smoothedGainR_.setCurrentAndTargetValue(targetR);
+        for (auto* smoothed : {&smoothedLL_, &smoothedRL_, &smoothedLR_, &smoothedRR_})
+            smoothed->reset(sampleRate, kSmoothingSeconds);
+        retargetGainAndPan(true);
         for (int slot = 0; slot < kMaxSends; ++slot) {
             smoothedSend_[slot].reset(sampleRate, kSmoothingSeconds);
             // A send restored as bypassed starts silent rather than ramping down from its level.
@@ -251,9 +257,12 @@ public:
             buffer.clear(ch, 0, numSamples);
         for (int ch = kRightBase + 1; ch < kNumOutputs; ++ch)
             buffer.clear(ch, 0, numSamples);
+        // A frozen track's rendered copy plays in here, where its chain's output would arrive.
+        mixFrozenPlayback(buffer, stereo, numSamples);
         // Mono: the right leg is the left input, in every branch — the output is always stereo.
         if (!stereo)
             buffer.copyFrom(kRightBase, 0, buffer, 0, 0, numSamples);
+        copyToInputTap(buffer, numSamples);
 
         const juce::uint32 audible = audibleLegsThisBlock();
 
@@ -276,19 +285,10 @@ public:
             return;
         }
 
-        float targetL = 0.0f, targetR = 0.0f;
-        computeTargetGains(targetL, targetR);
-        smoothedGainL_.setTargetValue(targetL);
-        smoothedGainR_.setTargetValue(targetR);
+        retargetGainAndPan(false);
 
         juce::uint32 advanced = writeSendLegs(buffer, numSamples, SendPhase::Pre, audible);
-
-        auto* left = buffer.getWritePointer(0);
-        auto* right = buffer.getWritePointer(kRightBase);
-        for (int i = 0; i < numSamples; ++i) {
-            left[i] *= smoothedGainL_.getNextValue();
-            right[i] *= smoothedGainR_.getNextValue();
-        }
+        applyGainAndPan(buffer.getWritePointer(0), buffer.getWritePointer(kRightBase), numSamples);
 
         advanced |= writeSendLegs(buffer, numSamples, SendPhase::Post, audible);
         skipSendSmoothers(numSamples, advanced);
@@ -387,6 +387,10 @@ public:
         return true;
     }
     Shape getShape() const { return shape_.load(std::memory_order_relaxed); }
+
+    /** What a Stereo strip's pan does (synth::StereoPanMode); a Mono strip ignores it. Message thread writes. */
+    void setStereoPanMode(synth::StereoPanMode mode) noexcept { stereoPanMode_.store(mode, std::memory_order_relaxed); }
+    synth::StereoPanMode getStereoPanMode() const noexcept { return stereoPanMode_.load(std::memory_order_relaxed); }
 
     // ---- Sends (message thread writes, audio thread reads) ----
     //
@@ -567,6 +571,32 @@ public:
     }
     juce::AudioBuffer<float>* getLiveTapBuffer() const noexcept { return liveTap_.load(std::memory_order_acquire); }
 
+    // ---- Input tap: what reaches the strip before its fader, pan, sends and mute (a freeze renders this). Same arming
+    // contract as the stem tap: message thread, a stereo buffer that outlives every block rendered while armed.
+    void setInputTapBuffer(juce::AudioBuffer<float>* buffer) noexcept {
+        inputTap_.store(buffer, std::memory_order_release);
+    }
+    juce::AudioBuffer<float>* getInputTapBuffer() const noexcept { return inputTap_.load(std::memory_order_acquire); }
+
+    // ---- Output pair (docs/mixer/output-pairs.md). The wanted pair is saved; the engine decides whether the device
+    // has it and, while it does, arms the direct out and diverts. Message thread writes, audio thread reads.
+    void setOutputPair(const synth::OutputPair& pair) noexcept;
+    synth::OutputPair getOutputPair() const noexcept;
+    /** Bumped by every setOutputPair() that changed a pair, on any strip; the engine re-routes when it moves. */
+    static juce::uint32 outputRoutingSerial() noexcept;
+    /** The engine's two-channel buffer (never freed while this strip lives) this strip writes into; null disarms. */
+    void setDirectOutBuffer(juce::AudioBuffer<float>* buffer) noexcept {
+        directOut_.store(buffer, std::memory_order_release);
+    }
+    /** True: the main legs go to the direct out instead of Master (glided). Needs an armed direct out. */
+    void setDiverted(bool diverted) noexcept { diverted_.store(diverted, std::memory_order_relaxed); }
+    bool isDiverted() const noexcept { return diverted_.load(std::memory_order_relaxed); }
+
+    /** Message thread: plays (or stops playing) the frozen track's rendered copy into this strip's input. */
+    void setFrozenPlaybackEnabled(bool on);
+    bool isFrozenPlaybackEnabled() const noexcept { return frozenPlayback_.load(std::memory_order_acquire) != nullptr; }
+    void mixFrozenPlayback(juce::AudioBuffer<float>& buffer, bool stereo, int numSamples) noexcept;
+
     // Test seam: true while a tap is armed. Lets a test prove a session disarms every tap on the
     // way out (cancel, failure, or normal completion) without needing a dangling pointer into
     // memory the session already freed.
@@ -582,6 +612,8 @@ public:
         obj->setProperty("solo", isSoloed());
         obj->setProperty("isBus", isBus());
         obj->setProperty("name", stripName_);
+        obj->setProperty("panMode", stereoPanModeText());
+        writeOutputPairState(*obj);
         juce::Array<juce::var> sends;
         for (int slot = 0; slot < kMaxSends; ++slot) {
             if (!isSendActive(slot))
@@ -610,6 +642,8 @@ public:
                 setStripName(obj->getProperty("name").toString());
             if (obj->hasProperty("sends"))
                 readSendsState(obj->getProperty("sends"));
+            readStereoPanMode(obj->getProperty("panMode"));
+            readOutputPairState(*obj);
         }
     }
 
@@ -684,20 +718,37 @@ private:
     }
     float sendPanNow(int slot) const noexcept { return knobNow(*sendPanParams_[slot], 2 + kMaxSends + slot); }
 
-    void computeTargetGains(float& targetL, float& targetR) const {
-        const float gain = juce::Decibels::decibelsToGain(knobNow(*gainParam_, 0), kMinGainDb);
-        float panL = 1.0f, panR = 1.0f;
-        applyPanLaw(knobNow(*panParam_, 1), panL, panR);
-        targetL = gain * panL;
-        targetR = gain * panR;
+    /** Points the four gain-and-pan smoothers at this block's fader and pan (jumping there when `snap`). */
+    void retargetGainAndPan(bool snap);
+    juce::String stereoPanModeText() const;
+    void readStereoPanMode(const juce::var& text);
+
+    /** Applies the smoothed matrix in place. While neither cross term is in play (Balance, a Mono strip, or Whole at
+     *  centre with nothing gliding) each leg is only scaled, bit for bit what a balance strip always did. */
+    void applyGainAndPan(float* left, float* right, int numSamples) noexcept {
+        const bool crossing = smoothedRL_.isSmoothing() || smoothedLR_.isSmoothing() ||
+                              smoothedRL_.getCurrentValue() != 0.0f || smoothedLR_.getCurrentValue() != 0.0f;
+        if (!crossing) {
+            smoothedRL_.skip(numSamples);
+            smoothedLR_.skip(numSamples);
+            for (int i = 0; i < numSamples; ++i) {
+                left[i] *= smoothedLL_.getNextValue();
+                right[i] *= smoothedRR_.getNextValue();
+            }
+            return;
+        }
+        for (int i = 0; i < numSamples; ++i) {
+            const float l = left[i], r = right[i];
+            left[i] = l * smoothedLL_.getNextValue() + r * smoothedRL_.getNextValue();
+            right[i] = l * smoothedLR_.getNextValue() + r * smoothedRR_.getNextValue();
+        }
     }
 
     /** The strip's OWN pan and a send's pan both route through this -- the project's pan law (read off
      *  the transport carrier a MONO strip's playhead already has, same downcast as
-     *  audibleLegsThisBlock()) applies ONLY while this strip is Mono-shaped; a Stereo strip's "pan" stays
-     *  the balance control it always was (docs/mixer/mixer.md#mono-and-stereo, industry convention: pan
-     *  pot on mono, balance on stereo). No transport, or Stereo, falls back to panGains unchanged
-     *  (see docs/mixer/mixer.md#pan-law). */
+     *  audibleLegsThisBlock()) applies ONLY while this strip is Mono-shaped. A Stereo strip's own pan reaches here
+     *  only in Balance mode (retargetGainAndPan; docs/mixer/mixer.md#stereo-pan-mode), and its sends' pan always.
+     *  No transport, or Stereo, falls back to panGains unchanged (see docs/mixer/mixer.md#pan-law). */
     void applyPanLaw(float pan, float& gainL, float& gainR) const {
         if (getShape() == Shape::Mono) {
             auto* transport = dynamic_cast<synth::TransportService*>(getPlayHead());
@@ -821,11 +872,22 @@ private:
         tap->copyFrom(1, 0, buffer, kRightBase, 0, frames);
     }
 
+    // Copies the input as it stands after the frozen copy and the mono duplication (pre fader, pre send) into the input
+    // tap, if armed.
+    void copyToInputTap(const juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
+        auto* tap = inputTap_.load(std::memory_order_acquire);
+        if (tap == nullptr || tap->getNumChannels() < 2)
+            return;
+        const int frames = juce::jmin(numSamples, tap->getNumSamples());
+        tap->copyFrom(0, 0, buffer, 0, 0, frames);
+        tap->copyFrom(1, 0, buffer, kRightBase, 0, frames);
+    }
+
     // The one place every processBlock exit path converges: updates the meter and, if a stem tap is
     // armed, copies this block's FINAL output into it. `buffer` at this point is exactly what the
     // strip hands to Master, in every branch (dry-bypassed, muted, solo-gated silent, or normal) —
     // see the class comment. Main legs only: a send leg is the bus's stem, never this strip's.
-    void finishBlock(const juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
+    void finishBlock(juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
         meterLatches_[0].storeBlockPeak(buffer.getMagnitude(0, 0, numSamples));
         meterLatches_[1].storeBlockPeak(buffer.getMagnitude(kRightBase, 0, numSamples));
 
@@ -837,7 +899,11 @@ private:
                 tap->copyFrom(1, 0, buffer, kRightBase, 0, numSamples);
             }
         }
+        divertToDirectOut(buffer, numSamples);
     }
+    void divertToDirectOut(juce::AudioBuffer<float>& buffer, int numSamples) noexcept;
+    void writeOutputPairState(juce::DynamicObject& state) const;
+    void readOutputPairState(const juce::DynamicObject& state);
 
     juce::AudioParameterFloat* gainParam_ = nullptr;
     juce::AudioParameterFloat* panParam_ = nullptr;
@@ -846,8 +912,11 @@ private:
     synth::ModTargetList mods_{kModTargets, kFirstCvChannel};
     std::array<float, kModTargets.size()> cableCv_{}; ///< each knob's cable at this block's first sample
 
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedGainL_{1.0f};
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedGainR_{1.0f};
+    // The gain-and-pan matrix (synth::StereoPanMatrix), one smoother per term so a pan move or a mode change glides.
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLL_{1.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRL_{0.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedLR_{0.0f};
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedRR_{1.0f};
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedSend_[kMaxSends];
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedSendPan_[kMaxSends];
 
@@ -857,6 +926,7 @@ private:
     std::atomic<bool> shapeLocked_{false};
     std::atomic<bool> soloed_{false};
     std::atomic<bool> isBus_{false};
+    std::atomic<synth::StereoPanMode> stereoPanMode_{}; // value-initialised: Balance, the enum's first value
 
     juce::String stripName_; // message thread only -- see setStripName()'s own comment above
 
@@ -877,6 +947,16 @@ private:
     std::atomic<juce::AudioBuffer<float>*> stemTap_{nullptr};
     // Non-owning; null unless a track is recording this strip. See setLiveTapBuffer() and the class comment.
     std::atomic<juce::AudioBuffer<float>*> liveTap_{nullptr};
+    // Non-owning; null unless a freeze is rendering this strip. See setInputTapBuffer().
+    std::atomic<juce::AudioBuffer<float>*> inputTap_{nullptr};
+    // The frozen track's copy: created once on the message thread, never freed before the strip, so a block still
+    // running when it is switched off reads live memory. The atomic is the switch.
+    std::shared_ptr<synth::FrozenPlayback> frozenOwner_;
+    std::atomic<synth::FrozenPlayback*> frozenPlayback_{nullptr};
+    std::atomic<int> outputPair_{0};                            // packed first * 4 + width; 0 is Main
+    std::atomic<juce::AudioBuffer<float>*> directOut_{nullptr}; // non-owning, see setDirectOutBuffer()
+    std::atomic<bool> diverted_{false};
+    float directGain_ = 0.0f; // audio thread: 0 all to Master, 1 all to the direct out
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ChannelStripModule)
 };

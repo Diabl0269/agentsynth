@@ -49,7 +49,8 @@ TEST(MixerSectionLayoutTest, WithRoomEverySectionGetsItsHeightAndTheFaderTakesTh
     EXPECT_EQ(g.panTop, 222);
     EXPECT_EQ(g.panHeight, 28);
     EXPECT_EQ(g.readoutTop, 250);
-    EXPECT_EQ(g.faderTop, 264);
+    EXPECT_EQ(g.faderTop, 250 + Layout::kMeterReadoutHeight) << "the readout line is 18 px";
+    EXPECT_EQ(g.faderTop, 268);
     EXPECT_EQ(g.msTop, 600 - 2 - 20);
     EXPECT_EQ(g.faderHeight, g.msTop - g.faderTop);
 }
@@ -62,14 +63,26 @@ TEST(MixerSectionLayoutTest, AShortColumnGivesWayEqThenSendsThenInsertsAndTheFad
     EXPECT_EQ(g.faderHeight, Layout::kMinFaderHeight);
     EXPECT_EQ(g.sectionHeight[at(MixerSection::Eq)], 0);
     EXPECT_EQ(g.sectionHeight[at(MixerSection::Sends)], 0);
-    EXPECT_EQ(g.sectionHeight[at(MixerSection::Inserts)], 32);
+    EXPECT_EQ(g.sectionHeight[at(MixerSection::Inserts)], 28);
     EXPECT_EQ(g.panHeight, Layout::kPanHeight) << "the pan knob gives way only after every section";
+}
+
+// The pan row is the last thing to give way: once every section is gone it shrinks, and the fader still keeps its
+// minimum.
+TEST(MixerSectionLayoutTest, ThePanRowShrinksOnlyAfterEverySectionIsGone) {
+    Layout layout;
+    const auto g = layout.resolve(150);
+    EXPECT_EQ(g.sectionHeight[at(MixerSection::Inserts)], 0);
+    EXPECT_LT(g.panHeight, Layout::kPanHeight);
+    EXPECT_GE(g.panHeight, 0);
+    EXPECT_EQ(g.faderHeight, Layout::kMinFaderHeight);
+    EXPECT_EQ(g.faderTop, g.readoutTop + Layout::kMeterReadoutHeight);
 }
 
 TEST(MixerSectionLayoutTest, RequiredColumnHeightFitsEverySectionWithTheFaderAtItsMinimum) {
     Layout layout;
     const int required = layout.requiredColumnHeight();
-    EXPECT_EQ(required, 342);
+    EXPECT_EQ(required, 346);
     const auto g = layout.resolve(required);
     EXPECT_EQ(g.faderHeight, Layout::kMinFaderHeight);
     EXPECT_EQ(g.sectionHeight[at(MixerSection::Inserts)], 90);

@@ -5,14 +5,19 @@
 // tooltip naming it; a knob's spoken value is the parameter's own text (SliderParameterAttachment
 // installs it as the slider's text function, which JUCE's slider handler reads), so VoiceOver says
 // "Cutoff, 1.2 kHz". The painted jacks get invisible stand-ins named "Audio L input" and so on:
-// they take no clicks and no focus, they only exist for the accessibility tree.
+// they take no clicks, but each is a Tab stop and Return opens its jack's connections panel.
 
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/ModuleBase.h"
+#include "ShapedOutputRing.h"
+#include "UI/Graph/CardBody/PolarityMarks.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/TooltipHelpHandler.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -36,24 +41,44 @@ private:
     ModuleComponent& card_;
 };
 
-// A jack's accessible stand-in: a named, click-through, unfocusable element over the painted dot.
+// A jack's accessible stand-in: a named element over the painted dot that takes no click (a press on the jack still
+// starts a cable) but is a Tab stop: Return or Enter opens the jack's connections panel, as a click does. The card
+// paints the focus ring round the jack it holds (ModuleComponentShapedRing.cpp).
 class PortAccessible final : public juce::Component {
 public:
-    explicit PortAccessible(const juce::String& name) {
+    explicit PortAccessible(const juce::String& name, std::function<void(juce::Component&)> activate,
+                            std::function<void()> focusChanged)
+        : activate_(std::move(activate))
+        , focusChanged_(std::move(focusChanged)) {
         setTitle(name);
         setInterceptsMouseClicks(false, false);
-        setWantsKeyboardFocus(false);
+        setWantsKeyboardFocus(true);
+        setMouseClickGrabsKeyboardFocus(false);
     }
+
+    bool keyPressed(const juce::KeyPress& key) override {
+        if (key != juce::KeyPress::returnKey)
+            return false;
+        if (activate_)
+            activate_(*this);
+        return true;
+    }
+    void focusGained(FocusChangeType) override { focusChanged_(); }
+    void focusLost(FocusChangeType) override { focusChanged_(); }
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
         return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::staticText);
     }
+
+private:
+    std::function<void(juce::Component&)> activate_;
+    std::function<void()> focusChanged_;
 };
 
 // The accessibility tree lists a container's children through its focus traverser, whose stock walk skips a
 // disabled component. A control a rule greys out must stay in the tree (named, reporting disabled), so this
 // walk is the stock one without the enabled filter: visible children, in explicit order, then
-// always-on-top, then top-to-bottom and left-to-right.
+// always-on-top, then top-to-bottom and left-to-right. The card header counts as one line.
 class CardTreeTraverser final : public juce::FocusTraverser {
 public:
     juce::Component* getDefaultComponent(juce::Component* parent) override {
@@ -80,9 +105,13 @@ private:
         for (auto* child : parent->getChildren())
             if (child->isVisible())
                 kids.push_back(child);
-        std::stable_sort(kids.begin(), kids.end(), [](const juce::Component* a, const juce::Component* b) {
-            return std::make_tuple(order(a), a->isAlwaysOnTop() ? 0 : 1, a->getY(), a->getX()) <
-                   std::make_tuple(order(b), b->isAlwaysOnTop() ? 0 : 1, b->getY(), b->getX());
+        const bool onCard = dynamic_cast<const ModuleComponent*>(parent) != nullptr;
+        const auto line = [onCard](const juce::Component* c) {
+            return onCard && c->getBottom() <= ModuleComponent::kHeaderHeight ? 0 : c->getY();
+        };
+        std::stable_sort(kids.begin(), kids.end(), [&line](const juce::Component* a, const juce::Component* b) {
+            return std::make_tuple(order(a), a->isAlwaysOnTop() ? 0 : 1, line(a), a->getX()) <
+                   std::make_tuple(order(b), b->isAlwaysOnTop() ? 0 : 1, line(b), b->getX());
         });
         for (auto* kid : kids) {
             out.push_back(kid);
@@ -188,7 +217,7 @@ void ModuleComponent::applyControlAccessibility() {
             c->setTitle(name);
         if (auto* tip = dynamic_cast<juce::SettableTooltipClient*>(c); tip != nullptr && tip->getTooltip().isEmpty()) {
             tip->setTooltip(name);
-            midiLearnableRegistry_.setBaseTooltip(*c, name);
+            midiLearnableRegistry_->setBaseTooltip(*c, name);
             if (captioned.count(c) > 0)
                 c->getProperties().set(synth::ui::AppTooltipWindow::kNameDrawnBeside, name);
         }
@@ -205,7 +234,13 @@ void ModuleComponent::syncPortAccessibility() {
     if (module == nullptr || isMacroPortType(getType(module)))
         return;
 
-    std::vector<std::pair<juce::String, juce::Point<int>>> jacks;
+    struct Jack {
+        juce::String name;
+        juce::Point<int> centre;
+        Port port;
+    };
+    std::vector<Jack> jacks;
+    const auto spec = [](int index, bool isInput, bool isMidi) { return Port{{}, index, isInput, isMidi}; };
     auto* mb = dynamic_cast<ModuleBase*>(module);
     const bool ioNode = dynamic_cast<juce::AudioProcessorGraph::AudioGraphIOProcessor*>(module) != nullptr;
     auto ioLabel = [](int i) {
@@ -213,31 +248,47 @@ void ModuleComponent::syncPortAccessibility() {
     };
 
     if (module->acceptsMidi())
-        jacks.emplace_back("Midi input", getMidiPortCenter(false));
+        jacks.push_back(
+            {"Midi input", getMidiPortCenter(false), spec(juce::AudioProcessorGraph::midiChannelIndex, true, true)});
     for (int i : drawnInputJackIndices()) {
         auto label = mb != nullptr ? mb->getInputPortLabel(i) : ioNode ? ioLabel(i) : juce::String();
         if (label.isEmpty())
             label = "In " + juce::String(i);
-        jacks.emplace_back(label + " input", getPortCenter(i, true));
+        if (mb != nullptr && detail::rightInputFollowsLeft(*mb, i))
+            label = synth::ui::followsLeftLabel(label);
+        jacks.push_back({label + " input", getPortCenter(i, true), spec(i, true, false)});
     }
     if (module->producesMidi())
-        jacks.emplace_back("Midi output", getMidiPortCenter(true));
+        jacks.push_back(
+            {"Midi output", getMidiPortCenter(true), spec(juce::AudioProcessorGraph::midiChannelIndex, false, true)});
     const int outs = mb != nullptr ? mb->getVisibleOutputPortCount() : module->getTotalNumOutputChannels();
     for (int i = 0; i < outs; ++i) {
         auto label = mb != nullptr ? mb->getOutputPortLabel(i) : ioNode ? ioLabel(i) : juce::String();
         if (label.isEmpty())
             label = "Out " + juce::String(i);
-        jacks.emplace_back(label + " output", getPortCenter(i, false));
+        jacks.push_back({label + " output" + synth::polarityRangeWords(*module, i), getPortCenter(i, false),
+                         spec(i, false, false)});
     }
 
     bool same = (int)jacks.size() == portAccessibles_.size();
     for (int i = 0; same && i < portAccessibles_.size(); ++i)
-        same = portAccessibles_[i]->getTitle() == jacks[(size_t)i].first;
+        same = portAccessibles_[i]->getTitle() == jacks[(size_t)i].name;
     if (!same) {
         portAccessibles_.clear();
-        for (const auto& jack : jacks)
-            addAndMakeVisible(portAccessibles_.add(new PortAccessible(jack.first)));
+        for (const auto& jack : jacks) {
+            // A jack opens its panel from the keyboard; the panel's Esc puts the keys back on the jack.
+            auto activate = [this, port = jack.port](juce::Component& stand) {
+                auto p = port;
+                p.area = juce::Rectangle<int>(10, 10).withCentre(stand.getBounds().getCentre());
+                owner.getPortPanel().openFromKeyboard(*this, p, stand);
+            };
+            auto focusChanged = [this] {
+                if (getShapedRing().repaintLive) // the ring is the live layer: no re-raster of the card's picture
+                    getShapedRing().repaintLive(getLocalBounds());
+            };
+            addAndMakeVisible(portAccessibles_.add(new PortAccessible(jack.name, activate, focusChanged)));
+        }
     }
     for (int i = 0; i < portAccessibles_.size(); ++i)
-        portAccessibles_[i]->setBounds(juce::Rectangle<int>(12, 12).withCentre(jacks[(size_t)i].second));
+        portAccessibles_[i]->setBounds(juce::Rectangle<int>(12, 12).withCentre(jacks[(size_t)i].centre));
 }

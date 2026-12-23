@@ -13,8 +13,10 @@
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/ModuleComponent/CardKnobSlider.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentPicker.h"
+#include "UI/Layout/ColourSwatchButton.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/TrackShowModuleButton.h"
 #include <array>
@@ -24,16 +26,22 @@
 #include <memory>
 #include <optional>
 
+class AppUndoManager;
+
 namespace synth::ui {
+
+class RestoredColourGlide;
 
 class FollowKeyField;
 
 class DrumPadControls
     : public juce::Component
+    , public KeyboardColourProvider
     , public synth::testmode::StateSource {
 public:
     static constexpr int kHeaderHeight = 20;
     static constexpr int kHeaderGap = 2;
+    static constexpr int kSwatchSize = 14;
     static constexpr int kSoundLabelWidth = 48;
     static constexpr int kRowGap = 4;
     static constexpr int kShownGap = 4;
@@ -58,6 +66,8 @@ public:
     int boundPad() const noexcept { return bound_; }
     /** Re-reads the bound pad's name, note, kind and whether it plays a recording. */
     void refresh();
+    /** True while the Sound row's text cross-fades after the bound pad's sound changed. */
+    bool isSoundTextFading() const noexcept { return sound_.isFading(); }
     /** True while a knob value, a column or the pick's ring cross-fade is still moving. */
     bool isMoving() const noexcept;
     void addTestModeState(juce::DynamicObject& into) const override;
@@ -111,6 +121,15 @@ public:
     /** Plays pitch stepped by `delta`, or typed. */
     std::function<void(int delta)> onPitchStep;
     std::function<void(const juce::String& text)> onPitchTyped;
+    /** The bound pad's colour swatch in the header; pressing it asks for the picker. */
+    ColourSwatchButton& colourSwatch() noexcept { return swatch_; }
+    /** The swatch or the recolour key asked for pad `index`'s colour picker. */
+    std::function<void(int index)> onPickColour;
+    /** Re-reads the bound pad's colour; once per poll, so an undo or redo eases it and a later edit does not. */
+    void refreshColour();
+    void setUndoManager(AppUndoManager* undo); // an undo or redo of a colour eases
+    RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
+    bool openColourForKeyboardFocus() override;
     /** The Shown switch of the bound pad. */
     juce::ToggleButton& shownSwitch() noexcept { return shown_; }
     /** The switch was flipped for pad `index` (the owner records the undo step and may ask first). */
@@ -130,7 +149,6 @@ public:
     std::function<void()> onEscape;
 
     void resized() override;
-    void paint(juce::Graphics& g) override;
     void lookAndFeelChanged() override;
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
@@ -144,6 +162,8 @@ private:
         /** The user moved the knob (drag, keys, typing): whatever glide was running gives way. */
         std::function<void()> onUserValue;
         bool keyPressed(const juce::KeyPress& key) override;
+        void mouseDown(const juce::MouseEvent& e) override;
+        void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
         void valueChanged() override;
         /** The parameter this knob drives now. */
         void setModelParam(juce::RangedAudioParameter* param) noexcept { param_ = param; }
@@ -152,12 +172,21 @@ private:
         double shownProportion() const noexcept { return shown_; }
 
     private:
+        /** Ends any glide on the parameter's own value, so a gesture never starts from an in-between one. */
+        void takeHold();
         juce::RangedAudioParameter* param_ = nullptr;
         double shown_ = 0.0;
     };
 
     class ShownSwitch : public juce::ToggleButton {
     public:
+        std::function<void()> onEscape;
+        bool keyPressed(const juce::KeyPress& key) override;
+    };
+
+    class Swatch : public ColourSwatchButton {
+    public:
+        using ColourSwatchButton::ColourSwatchButton;
         std::function<void()> onEscape;
         bool keyPressed(const juce::KeyPress& key) override;
     };
@@ -191,8 +220,12 @@ private:
     juce::Label pitchCaption_{"Plays pitch label", "Plays pitch"};
     CardStepper pitch_{"Plays pitch"};
     ShownSwitch shown_;
-    juce::Colour dot_;
+    Swatch swatch_{"Pad colour"};
+    juce::Colour colour_;                              // the bound pad's resting colour
+    int colourPad_ = -1;                               // the pad colour_ belongs to: a pick changes it without a glide
+    std::unique_ptr<RestoredColourGlide> colourGlide_; // made by the constructor
     int bound_ = -1;
+    bool rebinding_ = false;    // a pick is re-binding the panel: the Sound row's text changes at once
     bool glideBinding_ = false; // a pick is re-binding the knobs: their new values glide
     bool bindingKnobs_ = false; // the knobs are being re-attached: their own echoes are not the user
     bool armColumns_ = false;   // the next layout glides the knob columns

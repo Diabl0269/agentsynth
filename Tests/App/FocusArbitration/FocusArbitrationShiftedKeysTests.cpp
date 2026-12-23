@@ -142,12 +142,15 @@ TEST_F(FocusArbitrationTest, LocatorJumpKeysWorkWithFocusOutsideTheTimelinePanel
     EXPECT_TRUE(pressPumpAndDrain(mc, engine, juce::KeyPress('2', juce::ModifierKeys::altModifier, '2')));
     EXPECT_DOUBLE_EQ(transport.getPositionSnapshot().ppq, 12.0);
 
-    // The forward is a WHITELIST, not a blanket one: the panel's bare letters must NOT start firing
-    // while the canvas has focus.
+    // Every global timeline key works from the canvas the same way, the bare letters too
+    // (docs/control/shortcuts-key-scope.md): J flips Snap. J again puts it back, since Snap is a saved
+    // preference later tests read.
     const auto beforeSnap = mc.getTimelinePanel().getViewState().snapEnabled;
-    EXPECT_FALSE(pressPumpAndDrain(mc, engine, juce::KeyPress('j', juce::ModifierKeys::noModifiers, 'j')));
-    EXPECT_EQ(mc.getTimelinePanel().getViewState().snapEnabled, beforeSnap)
-        << "a bare panel letter must not reach the panel from the canvas";
+    EXPECT_TRUE(pressPumpAndDrain(mc, engine, juce::KeyPress('j', juce::ModifierKeys::noModifiers, 'j')));
+    EXPECT_NE(mc.getTimelinePanel().getViewState().snapEnabled, beforeSnap)
+        << "a global panel letter reaches the timeline from the canvas";
+    EXPECT_TRUE(pressPumpAndDrain(mc, engine, juce::KeyPress('j', juce::ModifierKeys::noModifiers, 'j')));
+    EXPECT_EQ(mc.getTimelinePanel().getViewState().snapEnabled, beforeSnap);
 }
 
 // The same keys with focus INSIDE the panel still go through the panel's own keyPressed (bubbling),

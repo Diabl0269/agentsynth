@@ -61,8 +61,17 @@
 #include "AppUndoManager.h"
 #include "PianoRollHeaderChip.h"
 #include "PianoRollInternal.h"
+#include "Transport/TransportService.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
+#include "UI/Layout/KeyGlide/ReturnedIds.h"
+#include "UI/Layout/PointerState.h"
+#include "UI/PianoRoll/NoteGlide.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
+#include "UI/Timeline/SectionLimitHint.h"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -97,13 +106,23 @@ bool noteRangeShownDiffers(const ScaleAssistPanel& panel, const synth::Clip& cli
 PianoRollComponent::PianoRollComponent(TimelineViewState& viewState)
     : viewState_(viewState)
     , autoScrollTimer_(std::make_unique<EdgeScrollTimer>(*this, kEdgeAutoScrollMaxRowsPerSec, 0.0)) {
+    limitHint_ = std::make_unique<synth::ui::SectionLimitHint>(*this);
+    noteGlide_ = std::make_unique<pianoroll::NoteGlide>(*this);
     autoScrollTimer_->onTick = [this] { autoScrollTick(); };
+    // A held note drag reads Option from the live key state every display frame: with the pointer still, the OS does
+    // not always deliver the change to modifierKeysChanged(), and the copy/move flip must not wait for a move.
+    autoScrollTimer_->onDragFrame = [this] {
+        if (dragMode_ == DragMode::Move)
+            setCopyDrag(currentModifiers().isAltDown());
+    };
     tabWalk_ = std::make_unique<EditorTabWalk>(*this); // first: initHeaderChips and focusLost use it
     setComponentID("pianoRollComponent");
     addTestModeProbe();
     setTitle("Piano roll");
     setInterceptsMouseClicks(true, false);
     setWantsKeyboardFocus(true);
+    initClipLoop();
+    initHearNotes();
     initHeaderChips();
     setOpaque(true); // paint() starts with an opaque g.fillAll(bg0), so the parent need not repaint behind us
     // No scale context yet, so this just fills visiblePitches_ with every pitch — see the class
@@ -167,12 +186,14 @@ PianoRollComponent::~PianoRollComponent() {
         scalePanelAnim_.stop(*scalePanelVblankUpdater_);
         ghostAnim_.stop(*scalePanelVblankUpdater_);
     }
+    scaleFade_.stop();
 }
 
 //==============================================================================
 // ---- Entry/exit ----
 
 void PianoRollComponent::openClip(synth::ClipId id) {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     tabWalk_->reset();
     clearVelocityPreview(); // a strip gesture on the OLD clip commits nothing
@@ -183,11 +204,14 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     moveUnquantized_ = false;
     setCopyDrag(false);
     clearGhostSettle(); // a ghost from the old clip must not paint over this one
+    scaleFade_.stop();  // no scale fade carries across clips, and the first context of a clip never fades
+    scaleFade_.clip = {};
     cmdToggleNote_ = {};
     // A note auditioned in the OLD clip has no mouse-up coming — this IS the end of that gesture.
     stopAudition();
     endKeysColumnPress();
     autoScrollTimer_->stop(); // a drag from the PREVIOUS clip cannot still be scrolling this one
+    limitHint_->press();
     selection_.clear();
     // The line has to be re-announced against the new framing before it is drawn again.
     hasPlayheadX_ = false;
@@ -215,6 +239,10 @@ void PianoRollComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
+    knownNotes_.clear();
+    for (const auto& note : clip->notes)
+        knownNotes_.push_back(note.id);
+    restoreWatch_ = RestoreWatch(undoManager_ != nullptr ? undoManager_->getRestoreSerial() : 0);
 
     const int visibleRows = std::max(1, (canvasBottom() - canvasTop()) / (int)pixelsPerSemitone_);
     const int median = medianPitchOf(clip->notes);
@@ -241,10 +269,14 @@ void PianoRollComponent::openClip(synth::ClipId id) {
     setHorizontalView(fitted, clip->startBeat);
     syncHeaderChipStates();
     refreshAccessibilityValue();
+    velocityLane_->syncVelocities(clip->notes, false); // the baseline the first undo glides from
+    noteGlide_->sync(clip->notes, false);              // and the notes' first glide
+    velocityLane_->syncController();
     repaint();
 }
 
 void PianoRollComponent::closeRoll() {
+    clipLoop_->stop(); // a loop belongs to the clip it was started on
     wheel_.stop();
     // BEFORE clipId_ is cleared, exactly like openClip's ordering — and load-bearing, not just
     // symmetry: stopAudition() calls out to the owner, and the owner resolves which track to send the
@@ -263,8 +295,11 @@ void PianoRollComponent::closeRoll() {
     moveUnquantized_ = false;
     setCopyDrag(false);
     clearGhostSettle(); // a ghost from the old clip must not paint over this one
+    scaleFade_.stop();
+    scaleFade_.clip = {};
     cmdToggleNote_ = {};
     autoScrollTimer_->stop(); // no clip left for a drag to be scrolling
+    limitHint_->press();
 
     hasPlayheadX_ = false;
     hasSplitPreview_ = false;
@@ -273,6 +308,7 @@ void PianoRollComponent::closeRoll() {
     if (scalePanelAnim_.isRunning())
         finishScalePanelAnimation();
     refreshAccessibilityValue();
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -288,6 +324,7 @@ void PianoRollComponent::requestClose() {
 }
 
 void PianoRollComponent::refreshFromDoc() {
+    clipLoop_->clipMayHaveMoved();
     if (!clipId_.isValid())
         return;
     const auto* clip = doc_ != nullptr ? doc_->getClip(clipId_) : nullptr;
@@ -300,7 +337,17 @@ void PianoRollComponent::refreshFromDoc() {
     alive.reserve(clip->notes.size());
     for (const auto& note : clip->notes)
         alive.push_back(note.id);
+    const bool restored =
+        undoManager_ != nullptr && restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
+    const auto returned = restored ? returnedIds(knownNotes_, alive) : std::vector<synth::NoteId>{};
+    knownNotes_ = alive;
     selection_.retainOnly(alive);
+    if (!returned
+             .empty()) { // an undo put notes back: they are selected, so the keys act on them (one is the focused note)
+        selection_.setSelection(returned);
+        if (const auto* first = doc_->getNote(returned.front()))
+            scrollNoteIntoView(*first);
+    }
     // Same pruning for the hovered cut: a Split click removes nothing, but an undo (or another
     // view's edit) can delete the note the preview line is drawn on.
     if (hasSplitPreview_ && doc_->getNote(splitPreviewNote_) == nullptr) {
@@ -319,6 +366,10 @@ void PianoRollComponent::refreshFromDoc() {
     else
         rebuildVisiblePitches();
     refreshAccessibilityValue(); // a nudge or velocity edit changes what the focused note reads as
+    const bool glides = restored || noteGlide_->isArmed();
+    noteGlide_->sync(clip->notes, glides); // an undo, redo or Functions pick eases the notes to their new place
+    velocityLane_->syncVelocities(clip->notes, glides); // an undo or redo eases the sticks and the notes' colour
+    velocityLane_->syncController();
     repaint();
 }
 
@@ -507,14 +558,6 @@ void PianoRollComponent::toggleScaleFilter() {
     repaint(); // the chip's lit state, plus whatever rows just appeared or collapsed
 }
 
-void PianoRollComponent::setScaleContext(std::function<bool(int)> isInScale, bool pitchVisibilityOn) {
-    isInScale_ = std::move(isInScale);
-    pitchVisibilityOn_ = pitchVisibilityOn;
-    rebuildVisiblePitches();
-    syncHeaderChipStates();
-    repaint();
-}
-
 //==============================================================================
 // ---- Simple accessors (moved out of the header — see PianoRollComponent.h for each contract) ----
 void PianoRollComponent::setTimelineDoc(synth::TimelineDoc* doc) noexcept { doc_ = doc; }
@@ -524,6 +567,7 @@ AppUndoManager* PianoRollComponent::getUndoManager() const noexcept { return und
 // A transport wired after a clip opened brings the song key a following clip uses: re-read it now.
 void PianoRollComponent::setTransport(synth::TransportService* transport) noexcept {
     transport_ = transport;
+    rollView_.meter = transport != nullptr ? &transport->getTempoMap() : nullptr;
     refreshSongKey();
 }
 

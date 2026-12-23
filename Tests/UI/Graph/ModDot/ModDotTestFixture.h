@@ -59,6 +59,19 @@ void showGainAsKnob(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph:
     synth::setCardLayoutOverride(graph, nullptr, vcaId, layout);
 }
 
+// The VCA's Gain as the horizontal fader these gestures are about (its designed default is the Out lane's small knob).
+void showGainAsFader(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID vcaId) {
+    synth::CardParamItem gain;
+    gain.paramId = "gain";
+    gain.widget = synth::CardWidget::FaderH;
+    synth::CardSection section;
+    section.id = "main";
+    section.items.emplace_back(gain);
+    synth::CardLayout layout;
+    layout.sections = {section};
+    synth::setCardLayoutOverride(graph, nullptr, vcaId, layout);
+}
+
 // A card with no knob at all: its modulation targets keep their visible CV jacks.
 void hideCardKnobs(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID vcaId) {
     synth::CardSection section;
@@ -82,7 +95,9 @@ struct Fixture {
     // The panel a click on the dot opened: a real window needs a display, so the launcher keeps it instead.
     std::unique_ptr<juce::Component> held;
 
-    explicit Fixture(bool modulated = true, bool gainAsKnob = true, bool designedLayout = false) {
+    // `onCvJack`: the routing goes into the VCA's CV jack (a visible gutter jack, no knob) instead of Level's knob.
+    explicit Fixture(bool modulated = true, bool gainAsKnob = true, bool designedLayout = false,
+                     bool onCvJack = false) {
         engine.initialise();
         engine.getGraph().clear();
         editor = std::make_unique<GraphEditor>(engine, &undo);
@@ -93,7 +108,7 @@ struct Fixture {
         lfoId = lfoNode->nodeID;
         vcaId = vcaNode->nodeID;
         if (designedLayout)
-            ; // the card's own default: Gain is a horizontal fader
+            showGainAsFader(graph, vcaId);
         else if (gainAsKnob)
             showGainAsKnob(graph, vcaId);
         else
@@ -101,6 +116,8 @@ struct Fixture {
         for (const auto& t : dynamic_cast<ModuleBase*>(vcaNode->getProcessor())->getModulationTargets())
             if (t.paramId == "gain")
                 gainChannel = t.channelIndex;
+        if (onCvJack)
+            gainChannel = 1;
         if (modulated) {
             attenId = engine.addModRouting(lfoId, 0, vcaId, gainChannel);
             setAmount(graph, attenId, 0.5f);

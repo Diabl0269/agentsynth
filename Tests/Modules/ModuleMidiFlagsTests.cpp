@@ -55,6 +55,7 @@ ExpectedMidiFlags expectedFlagsFor(ModuleType type) {
     case ModuleType::ADSR:       // note-on/off drives the gate fallback
     case ModuleType::PolyMidi:   // converts note-on/off into poly Pitch/Gate CV
     case ModuleType::LFO:        // note-on retriggers the phase
+    case ModuleType::MidiCc:     // follows one controller number
         return {true, false};
 
     // ---- Real MIDI emitters: processBlock writes note/CC events, never reads incoming MIDI ----
@@ -169,6 +170,7 @@ TEST(ModuleMidiFlagsTest, EveryFactoryModuleMatchesItsExpectedMidiFlags) {
     requiredTypes.insert(ModuleType::MacroOutlet);
     requiredTypes.insert(ModuleType::MacroMidiInlet);
     requiredTypes.insert(ModuleType::MacroMidiOutlet);
+    requiredTypes.insert(ModuleType::MidiCc);
 
     for (auto type : requiredTypes)
         EXPECT_TRUE(seenTypes.count(type) > 0)

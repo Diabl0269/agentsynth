@@ -127,6 +127,8 @@ void PortConnectionRow::resized() {
 }
 
 bool PortConnectionRow::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     if (onNavigate && (key.isKeyCode(juce::KeyPress::upKey) || key.isKeyCode(juce::KeyPress::downKey))) {
         onNavigate(*this, key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
         return true;

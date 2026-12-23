@@ -94,6 +94,12 @@ PatchValidationResult checkReservedKeysNotAllowed(const juce::DynamicObject* roo
                 "app-authored project data, not accepted from a patch suggestion. Remove it and resend "
                 "only nodes, connections and modulations."};
 
+    if (rootObj->hasProperty("knowledge"))
+        return {false, PatchValidationError::KnowledgeNotAllowed,
+                "Patch suggestions must not contain a \"knowledge\" property - the song's Knowledge notes are "
+                "app-authored project data, not accepted from a patch suggestion. Remove it and resend "
+                "only nodes, connections and modulations."};
+
     return {};
 }
 
@@ -376,6 +382,8 @@ juce::String patchValidationErrorName(PatchValidationError error) {
         return "MixerViewNotAllowed";
     case PatchValidationError::ViewNotAllowed:
         return "ViewNotAllowed";
+    case PatchValidationError::KnowledgeNotAllowed:
+        return "KnowledgeNotAllowed";
     }
     return "Unknown";
 }

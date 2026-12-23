@@ -118,7 +118,7 @@ CardLayoutParseResult CardLayout::fromVar(const juce::var& json) {
 // Anything else (a title, a view, a span, a condition, a widget beyond the v1 kinds, hidden ids, a
 // basedOn) needs v2.
 bool CardLayout::usesV2Features() const {
-    if (!hidden.isEmpty() || basedOn)
+    if (!hidden.isEmpty() || basedOn || widthStep)
         return true;
     if (sections.empty())
         return false;
@@ -127,12 +127,12 @@ bool CardLayout::usesV2Features() const {
 
     const auto& section = sections.front();
     if (section.title || section.visibleWhen || section.presentation != CardPresentation::Grid ||
-        section.columns != CardSection::kDefaultColumns)
+        section.columns != CardSection::kDefaultColumns || section.smallKnobs)
         return true;
     for (const auto& item : section.items) {
         const auto* param = std::get_if<CardParamItem>(&item);
-        if (param == nullptr || param->node || param->when || param->span != 1 || param->at || param->range ||
-            param->yParamId)
+        if (param == nullptr || param->node || param->when || param->span != 1 || param->at || param->nudge ||
+            param->range || param->yParamId || param->underColumns)
             return true;
         if (param->widget != CardWidget::Auto && param->widget != CardWidget::Knob &&
             param->widget != CardWidget::Toggle && param->widget != CardWidget::Choice)
@@ -171,6 +171,7 @@ CardLayout upgradeV1(const CardLayout& layout, const juce::StringArray& allParam
     upgraded.basedOn = layout.basedOn;
     upgraded.sections.push_back(detail::sectionFromSlots(layout.slots));
     upgraded.hidden = layout.hidden;
+    upgraded.widthStep = layout.widthStep;
     for (const auto& id : allParamIds) {
         const bool placed = std::any_of(layout.slots.begin(), layout.slots.end(),
                                         [&id](const CardSlot& slot) { return slot.paramId == id; });

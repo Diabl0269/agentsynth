@@ -1,0 +1,22 @@
+{
+  "id": "names-a",
+  "title": "Make a plucky bass",
+  "createdAt": "2026-11-19T12:00:00.000Z",
+  "updatedAt": "2026-11-19T12:00:00.000Z",
+  "titleSource": "auto",
+  "pinned": false,
+  "projectName": "",
+  "projectPath": "",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Make a plucky bass",
+      "createdAt": "2026-11-19T12:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "Here is a plucky bass.",
+      "createdAt": "2026-11-19T12:00:00.000Z"
+    }
+  ]
+}

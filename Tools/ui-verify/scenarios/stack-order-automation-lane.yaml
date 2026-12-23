@@ -1,0 +1,46 @@
+# Overlapping automation points stack by what was touched last, not by beat order.
+#
+# What a user does: opens the timeline's Cutoff lane with Snap off, drags the later point almost onto the earlier one
+# (it is on top), picks the other with Left, goes back with Right, then presses on the overlap and gets the top one.
+motion: true
+pop_check: {off: "a stacking change swaps which dot covers the other; nothing appears or leaves"}
+record: true
+skip_reopen_check: "which dot is on top is view state and is not saved"
+save_project: stack-order-automation-lane
+steps:
+  - copyFixture: {name: lane-two-points.agsproj}
+  - openProject: {path: "${SCRATCH}/lane-two-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - mouseDown: {id: dockResizeHandle, y: 2}
+  - mouseMoveHeld: {id: dockResizeHandle, y: -330}
+  - mouseUp: {id: dockResizeHandle, y: 2}
+  - wait: {}
+  - mouseDown: {id: laneHeightHandle, y: 2}
+  - mouseMoveHeld: {id: laneHeightHandle, y: 182}
+  - mouseUp: {id: laneHeightHandle, y: 2}
+  - wait: {}
+  - click: {id: timelineSnapToggle, instant: "Snap is a switch: the button and the grid change at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: automationLaneEditor, name: lane-before, scale: 2}
+  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 479, fromY: 37, toX: 101, toY: 123}
+  - wait: {settleMs: 900}
+  - expect: {id: automationLaneState, points: 2}
+  - screenshot: {id: automationLaneEditor, name: lane-overlap, scale: 4}
+  - expect: {id: automationLaneState, contains: {topBeat: "4.2"}}
+  - mark: {check: 1, name: dragged-point-on-top}
+  - key: {keys: left, target: automationLaneEditor}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, topBeat: "4.0000"}
+  - mark: {check: 1, name: key-picks-other-on-top}
+  - key: {keys: right, target: automationLaneEditor}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, contains: {topBeat: "4.2"}}
+  - mark: {check: 1, name: key-picks-back-on-top}
+  # Press on the overlap and drag up: only the point on top may move.
+  - expect: {id: automationLaneState, beats: "4.0000 4.2083"}
+  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 99, fromY: 123, toX: 99, toY: 80}
+  - wait: {settleMs: 700}
+  - expect: {id: automationLaneState, beats: "4.0000 4.1250"}
+  - mark: {check: 1, name: press-on-overlap-grabs-top}

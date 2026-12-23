@@ -26,11 +26,12 @@ constexpr int kKeyLabelWidth = 34 + kCaptionGap;
 constexpr int kKeyWidth = 240;
 constexpr int kRootLabelWidth = 38 + kCaptionGap;
 constexpr int kRootWidth = 170;
-// The Root box lists C1 to B6; the default root is A2 (110 Hz), the board's example.
+// The Root box lists C0 to B5. Until a note is picked the root is the song key's (A1, 110 Hz, with no song key);
+// Playing note falls back to A1 before the first note is heard.
 constexpr int kFirstRootNote = 24;
 constexpr int kLastRootNote = 95;
 constexpr int kDefaultRootNote = 45;
-// "Song key root" sits in the octave of A2, where a bass note's harmonics ring.
+// "Song key root" sits in the octave of A1, where a bass note's harmonics ring.
 constexpr int kSongRootOctaveBase = 36;
 constexpr const char* kNoScale = "none";
 
@@ -71,8 +72,7 @@ PitchGridRows::PitchGridRows(ShapeListAdapter& adapter)
     styleLabel(keyLabel_, "Key");
     styleLabel(rootLabel_, "Root");
 
-    kind_.setTooltip("Grid: what the curve snaps to across frequency: octave steps, notes or the harmonics of a note "
-                     "(Off: free)");
+    kind_.setTooltip("Grid: what the curve snaps to: octave steps, notes or harmonics (Off: free)");
     level_.setTooltip("Level: snap levels to this many dB (Off: free)");
     steps_.setTooltip("Steps: how fine the octave lines are (1/12 is one semitone)");
     snap_.setTitle("Snap");
@@ -176,8 +176,7 @@ void PitchGridRows::load() {
         ownKey_ = synth::keyFromVar(juce::JSON::parse(savedKey));
     songKey_ = adapter_.getSongKey();
     const int rootId = loadText(props, gridRootKey(kind)).getIntValue();
-    root_.setSelectedId(root_.indexOfItemId(rootId) >= 0 ? rootId : rootIdOf(kDefaultRootNote),
-                        juce::dontSendNotification);
+    root_.setSelectedId(root_.indexOfItemId(rootId) >= 0 ? rootId : kRootSongKey, juce::dontSendNotification);
     playedHz_ = adapter_.getPlayedNoteHz();
     refreshKeyField();
     updateRootTooltip();
@@ -234,7 +233,7 @@ void PitchGridRows::setRootId(int id) {
 
 std::optional<MusicalScale> PitchGridRows::activeKey() const { return followSongKey_ ? songKey_ : ownKey_; }
 
-// Playing note: the last pitch the Filter heard, holding the last one between notes (and A2 before the first).
+// Playing note: the last pitch the Filter heard, holding the last one between notes (and A1 before the first).
 double PitchGridRows::rootHz() const {
     const int id = root_.getSelectedId();
     if (id == kRootPlaying)
@@ -250,8 +249,7 @@ std::optional<CurveEditorComponent::CurveGrid> PitchGridRows::grid() const {
 
 void PitchGridRows::refreshSnapTooltips(const WindowSnapKey& key) {
     snap_.setTooltip(key.tooltip(SnapToggleButton::tooltipLead() +
-                                 ": points land on the grid's lines and the level lines. Off: the lines stay as a "
-                                 "guide and points move freely. Shift while dragging is always free"));
+                                 ": points land on the grid lines (Shift while dragging is always free)"));
     snapMode_.setTooltipDecorator([key](const juce::String& text) { return key.tooltip(text); });
 }
 
@@ -314,7 +312,7 @@ void PitchGridRows::refreshKeyField() { key_.setState(followSongKey_, songKey_, 
 
 // The Root box says what Playing note needs: the Filter's Pitch input, like the per-note modes.
 void PitchGridRows::updateRootTooltip() {
-    juce::String tip = "Root: harmonics are counted from this note. Playing note follows each note the Filter plays";
+    juce::String tip = "Root: harmonics count from this note";
     if (root_.getSelectedId() == kRootPlaying && adapter_.pitchInput() != PitchInput::Connected)
         tip += " (needs a Pitch cable)";
     root_.setTooltip(tip);
@@ -328,8 +326,9 @@ void PitchGridRows::lookAndFeelChanged() {
 }
 
 void PitchGridRows::resized() {
-    auto row1 = getLocalBounds().removeFromTop(kRowHeight);
-    auto row2 = getLocalBounds().withTrimmedTop(kRowHeight + kRowGap).withHeight(kRowHeight);
+    const auto firstRow = getLocalBounds().removeFromTop(kFirstRowHeight);
+    auto row1 = firstRow.withSizeKeepingCentre(firstRow.getWidth(), kRowHeight);
+    auto row2 = getLocalBounds().withTrimmedTop(kSecondRowTop).withHeight(kRowHeight);
     // The caption "Snap" shows only while the button with it fits the row; otherwise it is icon only (its tooltip
     // starts with the name).
     snap_.setLabel("Snap", false);
@@ -342,9 +341,14 @@ void PitchGridRows::resized() {
     levelLabel_.setBounds(row1.removeFromLeft(kLevelLabelWidth).withTrimmedRight(kCaptionGap));
     level_.setBounds(row1.removeFromLeft(kLevelWidth));
     row1.removeFromLeft(kPillGap);
-    snap_.setBounds(row1.removeFromLeft(snap_.getPreferredWidth()));
+    // The two chips are as tall as the whole first row, for their ring room.
+    const auto chipRow = [&](juce::Rectangle<int>& from, int width) {
+        auto cell = from.removeFromLeft(width);
+        return cell.withY(firstRow.getY()).withHeight(firstRow.getHeight());
+    };
+    snap_.setBounds(chipRow(row1, snap_.getPreferredWidth()));
     row1.removeFromLeft(kPillGap / 2);
-    snapMode_.setBounds(row1.removeFromLeft(snapMode_.getFixedWidth()));
+    snapMode_.setBounds(chipRow(row1, snapMode_.getFixedWidth()));
 
     auto steps = row2;
     stepsLabel_.setBounds(steps.removeFromLeft(kStepsLabelWidth).withTrimmedRight(kCaptionGap));

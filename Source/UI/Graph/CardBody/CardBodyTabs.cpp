@@ -5,9 +5,11 @@
 // resizes. The selected tab lives on the card only: a rebuilt card opens on its first tab.
 // docs/layout/module-card-layout.md#rendering.
 #include "CardBody.h"
+#include "UI/Graph/CardBody/CardBodyHost.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/ParkedDotMetrics.h"
 #include <algorithm>
 
 namespace synth {
@@ -15,6 +17,9 @@ namespace synth {
 namespace {
 
 constexpr const char* kTabStripTitle = "Control tabs";
+// While a parked cable's dot stands on a tab, its title stays this far from the tab's left edge (the dot's margin
+// and diameter, then a gap); with no dot the title rests centred.
+constexpr int kTitleGapAfterDot = 6;
 constexpr const char* kTabStripTooltip = "Pages of this card's controls: Left and Right switch between them";
 
 } // namespace
@@ -32,13 +37,15 @@ void CardBody::createTabStrips() {
         widgets_.add(strip);
         strip->setComponentID("cardTabStrip");
         strip->setTooltip(kTabStripTooltip);
+        strip->setLabelClearLeft((int)(synth::ui::kParkedEdgeMargin + ModuleComponent::kKnobLandingDotDiameter) +
+                                 kTitleGapAfterDot);
         strip->setSelectedIndex(group.selected, juce::dontSendNotification);
         strip->onChange = [this, g](int tab) { selectTab(g, tab); };
         // A press on a parked cable's dot (it sits on a tab button) goes to the card, which starts the cable drag.
         strip->declinesPress = [this, strip](juce::Point<int> p) {
-            return card_.parkedDotChannelAt(card_.getLocalPoint(strip, p)).has_value();
+            return host_->parkedDotChannelAt(host_->hostComponent().getLocalPoint(strip, p)).has_value();
         };
-        card_.addAndMakeVisible(strip);
+        host_->hostComponent().addAndMakeVisible(strip);
         group.strip = strip;
     }
 }
@@ -60,14 +67,14 @@ void CardBody::selectTab(int group, int tab) {
     auto& tabs = plan_.tabGroups[(size_t)group];
     if (tab < 0 || tab >= (int)tabs.sections.size() || tab == tabs.selected)
         return;
-    card_.glideCableEnds();
+    host_->glideCableEnds();
     tabs.selected = tab;
     if (auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(tabs.strip))
         strip->setSelectedIndex(tab, juce::dontSendNotification);
     applyVisibility();
-    card_.resized();
-    card_.repaint();
-    card_.owner.notifyModuleContentChanged();
+    host_->hostResized();
+    host_->hostComponent().repaint();
+    host_->moduleContentChanged();
     if (onTabSelected)
         onTabSelected();
 }
@@ -101,6 +108,23 @@ juce::Component* CardBody::tabButtonOf(const juce::Component& widget) const {
                                                              : nullptr;
     }
     return nullptr;
+}
+
+void CardBody::setParkedTabDots(const std::vector<juce::Point<float>>& dots) {
+    for (const auto& group : plan_.tabGroups) {
+        auto* strip = dynamic_cast<synth::ui::CardSegmentedSwitch*>(group.strip);
+        if (strip == nullptr)
+            continue;
+        for (int i = 0; i < strip->getNumSegments(); ++i) {
+            bool parked = false;
+            if (!dots.empty() && strip->isVisible()) {
+                const auto segment = strip->getSegment(i)->getBounds().toFloat();
+                for (const auto& dot : dots)
+                    parked = parked || segment.contains(strip->getLocalPoint(&host_->hostComponent(), dot));
+            }
+            strip->setSegmentDotParked(i, parked);
+        }
+    }
 }
 
 } // namespace synth

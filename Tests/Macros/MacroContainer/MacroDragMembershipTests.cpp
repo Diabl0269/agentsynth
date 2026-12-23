@@ -207,8 +207,18 @@ TEST(MacroDragMembership, SideStripsDoNotFollowAMemberDraggedOutOfTheMacro) {
         }
         const auto canvas = img.getPixelAt(clearOfGrid({live.getRight() + 20, live.getY() + 12}).x,
                                            clearOfGrid({live.getRight() + 20, live.getY() + 12}).y);
-        const auto stripOfExcluding = clearOfGrid({excluding.getRight() - outW + 12, excluding.getY() + 12});
-        const auto stripOfLive = clearOfGrid({live.getRight() - outW + 12, live.getY() + 12});
+        // A point inside the strip (the last outW columns of a border), off every grid dot.
+        const auto insideStrip = [&](juce::Rectangle<int> border) {
+            int x = border.getRight() - outW + 2;
+            while (std::abs(x % 40 - 20) > 10 && x < border.getRight() - 2)
+                ++x;
+            int y = border.getY() + 12;
+            while (std::abs(y % 40 - 20) > 10)
+                ++y;
+            return juce::Point<int>(x, y);
+        };
+        const auto stripOfExcluding = insideStrip(excluding);
+        const auto stripOfLive = insideStrip(live);
         EXPECT_NE(img.getPixelAt(stripOfExcluding.x, stripOfExcluding.y), canvas)
             << "the strip is still painted along the macro's own border";
         EXPECT_EQ(img.getPixelAt(stripOfLive.x, stripOfLive.y), canvas)
@@ -676,8 +686,8 @@ TEST(MacroDragMembership, CmdReleasedMidDragRevertsToAPlainMove) {
 // ---------------------------------------------------------------------------------------------
 // 7. The platform matrix (docs/macros/menu-and-membership.md#cmd-drag-across-a-hull-border): reparenting is gated on
 // `reparentArmed`
-//    (== e.mods.isCommandDown() at press), NOT on which of ctrlTogglePending/cmdReparentPending
-//    armed the press. On macOS Ctrl and Cmd are distinct keys, so a PLAIN Ctrl-drag must NEVER
+//    (== e.mods.isCommandDown() at press), NOT on a Ctrl or Cmd press being pending
+//    (togglePressSelection). On macOS Ctrl and Cmd are distinct keys, so a PLAIN Ctrl-drag must NEVER
 //    reparent even when it crosses a hull — that is the shipped insert-between gesture and this
 //    feature must not silently compound it. On Windows/Linux commandModifier IS ctrlModifier, so
 //    a Ctrl-drag there IS reparent-armed and is arbitrated at mouseUp by whether it crosses a hull
@@ -738,7 +748,7 @@ TEST(MacroDragMembership, WindowsLinuxCtrlDragNotCrossingAHullKeepsThePlainInser
 // THE REGRESSION this coordinator review caught: a PLAIN macOS Ctrl-drag (ctrlModifier alone,
 // commandModifier genuinely NOT set — the two keys are distinct there) must stay the shipped
 // insert-between gesture ONLY, even when it crosses a real expanded macro's hull. The first cut of
-// the arbitration gated reparent on `ctrlTogglePending || cmdReparentPending`, which is true for
+// the arbitration gated reparent on "a Ctrl or Cmd press is pending", which is true for
 // this exact gesture too, and would have silently joined the macro as well. reparentArmed
 // (== isCommandDown() alone) is the fix; this pins it.
 //

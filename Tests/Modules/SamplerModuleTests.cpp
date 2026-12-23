@@ -127,9 +127,10 @@ TEST_F(SamplerModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getModuleType(), ModuleType::Sampler);
     EXPECT_EQ(module->getName(), "Sampler");
     // bypassed, dualIO, playMode, pitch, rootNote, loop, start, grainSize, density, spray, level,
-    // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono  (dualIO only changes
-    // the jack layout — the module always emits a real stereo pair)
-    EXPECT_EQ(module->getParameters().size(), 23);
+    // end, fine, reverse, muted, attack, release, tone, feel, voices, releaseSound, glide, mono, pitchSpread,
+    // stereoSpread, scan, grainShape, chords  (dualIO only changes the jack layout — the module always emits a real
+    // stereo pair)
+    EXPECT_EQ(module->getParameters().size(), 28);
     EXPECT_EQ(module->getTotalNumInputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getTotalNumOutputChannels(), SamplerModule::kNumChannels);
     EXPECT_EQ(module->getVisibleInputPortCount(), SamplerModule::kNumChannels);
@@ -147,7 +148,8 @@ TEST_F(SamplerModuleTest, DefaultParameterValues) {
 
 TEST_F(SamplerModuleTest, ModulationTargetsExcludeTriggerJack) {
     auto targets = module->getModulationTargets();
-    EXPECT_EQ(targets.size(), 15u); // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th
+    // Root Note, End and Fine CV are the 7th-9th; Instrument knobs the 10th-15th; the Granular motion knobs the last 3
+    EXPECT_EQ(targets.size(), 18u);
     for (const auto& t : targets)
         EXPECT_NE(t.channelIndex, SamplerModule::kTriggerCh) << "the gate jack must never be auto-attenuverted";
 
@@ -160,6 +162,8 @@ TEST_F(SamplerModuleTest, PortRolesAndLabels) {
     EXPECT_EQ(module->mapInputChannel(SamplerModule::kPitchCVCh).role, PortRole::ModCV);
     EXPECT_EQ(module->mapOutputChannel(0).role, PortRole::Audio);
     EXPECT_EQ(module->getInputPortLabel(SamplerModule::kTriggerCh), "Trig");
+    EXPECT_EQ(module->getInputPortLabel(SamplerModule::kScanCVCh), "Scan");
+    EXPECT_EQ(module->mapInputChannel(SamplerModule::kScanCVCh).role, PortRole::ModCV);
     EXPECT_EQ(module->getOutputPortLabel(0), "Audio L");
     EXPECT_EQ(module->getOutputPortLabel(1), "Audio R");
 }
@@ -292,6 +296,24 @@ TEST_F(SamplerModuleTest, PitchParameterSetsPlaybackRate) {
 
     for (int i = SamplerModule::kFadeSamples; i < 512; ++i)
         EXPECT_NEAR(out.getSample(0, i), rampValue(2 * i, kFrames), 1e-4f) << "frame " << i;
+    file.deleteFile();
+}
+
+// Regression test for FRO2536: Pitch CV added a fixed cv * 24 semitones instead of moving the knob in
+// its own normalised range (the rule the modulation ring draws). With the knob at +12 a full +1 CV
+// sweeps it to its +24 maximum (4x rate); the old scaling went to +36 (8x).
+TEST_F(SamplerModuleTest, PitchCVMovesTheKnobInItsNormalisedRange) {
+    constexpr int kFrames = 16384;
+    auto file = writeRampWav("sampler-pitchcv-2536.wav", kFrames);
+    ASSERT_TRUE(module->loadSampleFile(file));
+    level()->setValueNotifyingHost(1.0f);
+    pitch()->setValueNotifyingHost(pitch()->getNormalisableRange().convertTo0to1(12.0f));
+    ASSERT_FLOAT_EQ(pitch()->get(), 12.0f);
+
+    auto out = render(*module, 1, 512, /*cvChannel*/ SamplerModule::kPitchCVCh, 1.0f);
+
+    for (int i = SamplerModule::kFadeSamples; i < 512; ++i)
+        EXPECT_NEAR(out.getSample(0, i), rampValue(4 * i, kFrames), 1e-4f) << "frame " << i;
     file.deleteFile();
 }
 

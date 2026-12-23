@@ -1,4 +1,6 @@
 #include "MidiClipFile.h"
+#include "Timeline/ControllerLanes.h"
+#include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -127,16 +129,6 @@ MidiClipFile::ImportResult MidiClipFile::importFromStream(juce::InputStream& str
     return result;
 }
 
-MidiClipFile::ImportResult MidiClipFile::importFromFile(const juce::File& file) {
-    auto stream = file.createInputStream();
-    if (stream == nullptr) {
-        ImportResult result;
-        result.message = "Could not open file: " + file.getFullPathName();
-        return result;
-    }
-    return importFromStream(*stream);
-}
-
 bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double startBeat, const ImportResult& result) {
     if (!result.ok)
         return false;
@@ -176,12 +168,46 @@ bool MidiClipFile::importIntoTrack(TimelineDoc& doc, TrackId trackId, double sta
     return true;
 }
 
+namespace {
+
+// How finely a controller curve is written out: a ramp becomes one event per changed value, at most this far apart.
+constexpr double kControllerExportStepBeats = 1.0 / 64.0;
+
+// One clip's curves as CC events over [from, to) clip-relative beats, written at `tickBeat + beat`. A value is written
+// when it changes, starting with the value in effect at `from`.
+void addControllerEvents(juce::MidiMessageSequence& sequence, const Clip& clip, double from, double to,
+                         double tickBeat) {
+    for (const auto& lane : clip.ccLanes) {
+        std::vector<double> beats{from};
+        for (double beat = from + kControllerExportStepBeats; beat < to; beat += kControllerExportStepBeats)
+            beats.push_back(beat);
+        for (const auto& point : lane.points)
+            if (point.beat > from && point.beat < to)
+                beats.push_back(point.beat);
+        std::sort(beats.begin(), beats.end());
+
+        int last = -1;
+        for (const double beat : beats) {
+            const int value = juce::jlimit(0, 127, static_cast<int>(std::lround(evaluateCc(lane.points, beat))));
+            if (value == last)
+                continue;
+            auto message = juce::MidiMessage::controllerEvent(1, lane.controller, value);
+            message.setTimeStamp((double)std::llround((tickBeat + beat) * (double)MidiClipFile::kExportPpq));
+            sequence.addEvent(message);
+            last = value;
+        }
+    }
+}
+
+} // namespace
+
 bool MidiClipFile::exportClip(const TimelineDoc& doc, ClipId clipId, juce::OutputStream& stream) {
     const Clip* clip = doc.getClip(clipId);
     if (clip == nullptr)
         return false;
 
     juce::MidiMessageSequence sequence;
+    addControllerEvents(sequence, *clip, 0.0, clip->lengthBeats, 0.0); // first, so they precede notes on the same tick
     for (const auto& note : clip->notes) {
         const double onTick = note.startBeat * (double)kExportPpq;
         const double offTick = (note.startBeat + note.lengthBeats) * (double)kExportPpq;
@@ -250,6 +276,10 @@ juce::MidiMessageSequence buildTrackSequence(const Track& track, double origin, 
         endBeat = std::max(endBeat, clip.startBeat + clip.lengthBeats);
         if (track.muted || clip.muted)
             continue;
+        const double from = trimmed ? std::max(0.0, origin - clip.startBeat) : 0.0;
+        const double to = trimmed ? std::min(clip.lengthBeats, limit - clip.startBeat) : clip.lengthBeats;
+        if (to > from)
+            addControllerEvents(sequence, clip, from, to, clip.startBeat - origin);
         for (const auto& note : clip.notes) {
             if (note.muted)
                 continue;
@@ -280,6 +310,23 @@ juce::MidiMessageSequence buildConductorSequence(const MidiClipFile::Arrangement
     sequence.addEvent(juce::MidiMessage::textMetaEvent(3, "Tempo"));
     sequence.addEvent(juce::MidiMessage::tempoMetaEvent((int)std::llround(60.0e6 / options.bpm)));
     sequence.addEvent(juce::MidiMessage::timeSignatureMetaEvent(options.timeSigNumerator, options.timeSigDenominator));
+    // A trimmed export starts at the range: a change before it lands on tick 0, where the last one wins.
+    const double origin = options.rangeBeats.has_value() ? options.rangeBeats->first : 0.0;
+    for (const auto& event : options.tempoEvents) {
+        if (event.bpm <= 0.0 || (options.rangeBeats.has_value() && event.beat >= options.rangeBeats->second))
+            continue;
+        const double tick = (double)toTick(std::max(event.beat - origin, 0.0));
+        auto tempo =
+            juce::MidiMessage::tempoMetaEvent((int)std::min<long long>(0xffffff, std::llround(60.0e6 / event.bpm)));
+        tempo.setTimeStamp(tick);
+        sequence.addEvent(tempo);
+        if (event.tempoOnly)
+            continue;
+        auto signature = juce::MidiMessage::timeSignatureMetaEvent(event.numerator, event.denominator);
+        signature.setTimeStamp(tick);
+        sequence.addEvent(signature);
+    }
+    endTick = std::max(endTick, sequence.getEndTime());
     auto endOfTrack = juce::MidiMessage::endOfTrack();
     endOfTrack.setTimeStamp(endTick);
     sequence.addEvent(endOfTrack);
@@ -339,6 +386,31 @@ bool MidiClipFile::exportArrangementToFile(const TimelineDoc& doc, const Arrange
         return false;
 
     return exportArrangement(doc, options, *stream);
+}
+
+// A file holds only jumps, so a ramp is written as a step every sixteenth, each at the average tempo of its own
+// sixteenth: every step then ends exactly when the song does, and the file's beats keep the song's time.
+void MidiClipFile::setTempoFromMap(ArrangementExportOptions& options, const TempoMapData& map) {
+    constexpr double kRampStepBeats = 0.25;
+    const auto& first = map.segment(0);
+    options.bpm = first.ramps() ? map.averageBpm(0.0, std::min(kRampStepBeats, first.lengthBeats)) : first.bpm;
+    options.timeSigNumerator = first.numerator;
+    options.timeSigDenominator = first.denominator;
+    options.tempoEvents.clear();
+    for (int i = 0; i < map.segmentCount(); ++i) {
+        const auto& s = map.segment(i);
+        if (i > 0) {
+            const double bpm =
+                s.ramps() ? map.averageBpm(s.startBeat, s.startBeat + std::min(kRampStepBeats, s.lengthBeats)) : s.bpm;
+            options.tempoEvents.push_back({s.startBeat, bpm, s.numerator, s.denominator, false});
+        }
+        if (!s.ramps())
+            continue;
+        const double end = s.startBeat + s.lengthBeats;
+        for (double beat = s.startBeat + kRampStepBeats; beat < end - 1.0e-9; beat += kRampStepBeats)
+            options.tempoEvents.push_back(
+                {beat, map.averageBpm(beat, std::min(beat + kRampStepBeats, end)), s.numerator, s.denominator, true});
+    }
 }
 
 } // namespace synth

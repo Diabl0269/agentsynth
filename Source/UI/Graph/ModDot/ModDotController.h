@@ -73,7 +73,9 @@ public:
         juce::ApplicationProperties* appProperties = nullptr;
     } host;
 
-    void openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor);
+    /** `slotKnob` names a slot knob's parameter; with it `destChannel` may be -1 (no slot claimed yet). */
+    void openPopover(juce::AudioProcessorGraph::NodeID card, int destChannel, juce::Component& anchor,
+                     const KnobModTarget& slotKnob = {});
     /** The open panel, or null. */
     ModDotPopover* getPopover() const;
     void closePopover();

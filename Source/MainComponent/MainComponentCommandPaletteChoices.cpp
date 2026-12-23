@@ -9,11 +9,13 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PointEditorDuplicate.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Theme/DepthLevel.h"
 #include "UI/Theme/KnobStyle.h"
 #include "UI/Theme/ThemeManager.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropWords.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
+#include "UI/Timeline/ToolHintDuration.h"
 #include "UserSettings.h"
 #include <algorithm>
 #include <iterator>
@@ -157,7 +159,8 @@ ChoiceSetting makeStringSetting(Env env, const char* name, const char* keywords,
     return s;
 }
 
-// Insert (the default) or Replace what is there, in the Preferences combo's words; written as that combo writes it.
+// Insert (the default) or Replace the sections under it, in the Preferences combo's words; written as that combo writes
+// it.
 ChoiceSetting makeSectionDropSetting(Env env) {
     using Words = synth::ui::SectionDropWords;
     ChoiceSetting s;
@@ -191,6 +194,28 @@ ChoiceSetting makeAnimationsSetting(Env env) {
         settings->setValue(synth::ui::kAnimationModeKey, synth::ui::animationModeToString(modes[index]));
         settings->saveIfNeeded();
         synth::ui::setAnimationMode(modes[index]);
+    };
+    return s;
+}
+
+ChoiceSetting makeChordSymbolsSetting(Env env) {
+    namespace sg = synth::ui::stepgrid;
+    ChoiceSetting s;
+    s.name = "Chord symbols";
+    s.keywords = "chord names poly sequencer maj7 min M7 delta lead sheet jazz minus spelled out compact symbol style";
+    for (const auto style : sg::kChordSymbolStyles)
+        s.choices.add(sg::chordSymbolStyleMenuName(style));
+    const auto now = sg::chordSymbolStyleFromString(env.settings.getValue(sg::kChordSymbolStyleKey, "standard"));
+    const auto* const at = std::find(std::begin(sg::kChordSymbolStyles), std::end(sg::kChordSymbolStyles), now);
+    setCurrent(s, at == std::end(sg::kChordSymbolStyles) ? 0 : (int)(at - std::begin(sg::kChordSymbolStyles)));
+    s.apply = [env](int index) {
+        if (index < 0 || index >= (int)std::size(sg::kChordSymbolStyles))
+            return;
+        const auto style = sg::kChordSymbolStyles[index];
+        auto* settings = &env.settings;
+        settings->setValue(sg::kChordSymbolStyleKey, sg::chordSymbolStyleToString(style));
+        settings->saveIfNeeded();
+        sg::setChordSymbolStyle(style);
     };
     return s;
 }
@@ -284,6 +309,7 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeAutosaveSetting(env));
     settings.push_back(makeSectionDropSetting(env));
     settings.push_back(makeAnimationsSetting(env));
+    settings.push_back(makeChordSymbolsSetting(env));
     settings.push_back(makeDuplicatePointsSetting(env));
     settings.push_back(makeMacroAutoPortsSetting(env));
     settings.push_back(makeDepthSetting(env));
@@ -296,6 +322,18 @@ std::vector<ChoiceSetting> MainComponentCommandPalette::buildChoiceSettings(Main
     settings.push_back(makeStringSetting(env, "Mixer placement", "mixer tab panel window dock", "mixerPlacement", "tab",
                                          {"Tab beside the Timeline", "Own panel", "Window"},
                                          {"tab", "ownPanel", "window"}));
+    {
+        juce::StringArray labels;
+        std::vector<const char*> values;
+        for (const auto& choice : synth::ui::kToolHintDurations) {
+            labels.add(choice.label);
+            values.push_back(choice.value);
+        }
+        settings.push_back(makeStringSetting(
+            env, synth::ui::kToolHintDurationName, "status bar tool name message time seconds",
+            synth::ui::kToolHintDurationKey, synth::ui::kToolHintDurations[synth::ui::kDefaultToolHintDuration].value,
+            labels, values));
+    }
     for (auto& s : settings)
         s.key = "settingChoice:" + s.name;
     return settings;

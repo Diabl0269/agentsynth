@@ -1,5 +1,13 @@
 #include "AI/PatchDiff.h"
 #include "AIChatComponent.h"
+#include "AIChatComponentAgentAsk.h"
+#include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlanRetry.h"
+#include "AIChatComponentSelection.h"
+#include "AIChatComponentWordReply.h"
+#include "AIChatNotice.h"
+#include "SpinnerDot.h"
 
 namespace synth {
 
@@ -64,9 +72,10 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     // The second group covers what used to need the Arrange mode: tracks, notes, automation and
     // modulation now go out in the same request as a patch edit, so they must count as edits too.
     static const char* kEditIntentWords[] = {
-        "patch", "create",   "modify",   "sound", "preset", "add",      "remove",    "delete",  "connect", "change",
-        "set",   "increase", "decrease", "swap",  "insert", "between",  "track",     "automat", "modulat", "arrang",
-        "clip",  "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",
+        "patch",  "create",   "modify",   "sound", "preset", "add",      "remove",    "delete",  "connect", "change",
+        "set",    "increase", "decrease", "swap",  "insert", "between",  "track",     "automat", "modulat", "arrang",
+        "clip",   "melod",    "chord",    "drum",  "notes",  "bassline", "bass line", "lane",    "write",
+        "module", // "make me a wobble bass as one module": a custom module request names no module type
     };
     for (const auto* word : kEditIntentWords)
         if (text.containsIgnoreCase(word))
@@ -75,13 +84,17 @@ bool AIChatComponent::shouldUseStructuredOutput(const juce::String& text, const 
     return false;
 }
 
-static const char* const kSendTooltip = "Send message to AI  (Enter)";
+static const char* const kSendTooltip = "Send your message (Enter)";
 static const char* const kSendLoadingTooltip = "Available once the project has finished loading";
 
 void AIChatComponent::setProjectLoading(bool loading) {
     if (projectLoading_ == loading)
         return;
     projectLoading_ = loading;
+    if (loading) {
+        dropCardSnapshots();
+        agentAsks_->cleared();
+    }
     // A request in flight keeps Send disabled either way; its reply re-enables it (unless a load is running again).
     sendButton.setEnabled(!loading && !isWaitingForResponse);
     sendButton.setTooltip(loading ? kSendLoadingTooltip : kSendTooltip);
@@ -90,41 +103,59 @@ void AIChatComponent::setProjectLoading(bool loading) {
 void AIChatComponent::sendButtonClicked() {
     if (projectLoading_)
         return; // Enter in the input reaches here too: nothing goes out while a project loads
-    auto text = inputField.getText().trim();
-    if (text.isEmpty())
+    const auto field = inputField.getText().trim();
+    if (field.isEmpty() && !wordReplies_->hasChips())
         return;
 
     inputField.clear();
+    updateInputRowHeight(false); // back to one line, eased
+    const auto replyTo = cardReply_->quoted();
+    cardReply_->drop();     // the quote moves into the message it is sent with
+    selection_->armChips(); // and so does the selection the chips show
+    sendRequest(wordReplies_->armChips(field), true, replyTo);
+}
 
+// `replyTo` is the id of the card this request is asked on top of, or 0. Everything below that routes reads `text`
+// alone: the context block for the card is added only where the text goes to the model (dispatchRequest,
+// startSongPlan).
+void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std::int64_t replyTo) {
+    // `text` is the user's own words (the replies to quoted words, then the request field): what every routing decision
+    // below reads. The quotes join it only in modelText.
+    wordReplies_->beginRequest();
+    planRetry_->beginRequest();
+    selection_->beginRequest();
+    lastRequestText_ = text;
+    cardReply_->setAnchor(replyTo);
     // One input, one kind of answer. With a timeline wired in, a message that asks for a change
     // (the classifier below; always on a hosted provider, which has no free-text chat) asks for an
     // edit plan through sendProjectMessage: hosted project.generate, or the local model with the
     // combined schema. A local conversational question still gets a free-text answer. With no
     // timeline (tests, a host without one) the request is the patch request it has always been.
-    const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames());
+    const bool editRequest = shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
+                             selection_->carriesProject(); // the whole project goes with the message: a local model too
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
+
+    // A song asked for while signed out is not sent: the chat asks to sign in and keeps the request.
+    if (askToSignInForSong(text))
+        return;
 
     // A message is going out to the assistant (usage statistics count requests, never their text).
     if (onMessageSent)
         onMessageSent();
 
     // Add user message to local state immediately
-    messages.push_back({"user", text, ""});
-    setWaiting(true);
-    requestStartMs = juce::Time::getMillisecondCounter();
-    updateChatDisplay();
-
-    sendButton.setEnabled(false);
-    inputField.setReadOnly(true);
-
-    // Show cancel affordance and start the pulse spinner.
-    cancelFade_.setShown(true);
-    spinnerFade_.setShown(true);
-    spinnerDot.startPulse(vblankUpdater);
-
-    // Live thinking-status timer (also enforces the request timeout). It covers every route below:
-    // a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.
-    startTimer(kWaitingStatusIntervalMs);
+    removeNotices([](const ChatNotice& n) { return !n.busy && n.kind != ChatNotice::Kind::signedInLine; });
+    if (addBubble) {
+        messages.push_back({"user", wordReplies_->bubbleText(text), ""});
+        cardReply_->stamp(messages.back());
+        wordReplies_->stamp(messages.back());
+        selection_->stamp(messages.back());
+        agentAsks_->stamp(messages.back());
+        editVersions_->noteSent(messages.back());
+    }
+    // Cancel takes Send's place and the thinking-status timer (which also enforces the request timeout) covers every
+    // route below: a hosted plan takes 20 to 30 seconds, well inside the 4-minute default.
+    beginWaiting();
 
     // Conversation-id persistence is Pro-only (server-enforced; see RemoteProvider's
     // x-conversation-id header). AIIntegrationService::sendMessage() auto-captures/re-pushes a
@@ -138,7 +169,9 @@ void AIChatComponent::sendButtonClicked() {
 
     // A hosted song request (or a change to a plan still waiting to be built) goes through the free plan first; the
     // rest, and a service without the song routes, use the single project request.
-    const int pendingPlan = pendingSongPlanIndex();
+    // A reply on a plan that is still waiting changes THAT plan, not the newest one.
+    const int quotedPlan = cardReply_->anchoredWaitingPlan();
+    const int pendingPlan = quotedPlan >= 0 ? quotedPlan : pendingSongPlanIndex();
     const bool songRequest = aiService.hasTimelineContext() && aiService.canPlanSongs() &&
                              (pendingPlan >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     beginTurn(text, songRequest   ? ChatTurn::Kind::song
@@ -163,17 +196,19 @@ void AIChatComponent::sendButtonClicked() {
 
 void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest) {
     const bool wantsPlan = projectPlan || editRequest;
-    AIProvider::CompletionCallback completion = [this, wantsPlan](const AIProvider::AIResponse& aiResponse) {
+    const auto serial = ++requestSerial_; // a cancelled request's late answer must not end the next one
+    AIProvider::CompletionCallback completion = [this, wantsPlan, serial](const AIProvider::AIResponse& aiResponse) {
         juce::Component::SafePointer<AIChatComponent> safeThis(this);
-        juce::MessageManager::callAsync([safeThis, aiResponse, wantsPlan]() {
-            if (auto* self = safeThis.getComponent())
+        juce::MessageManager::callAsync([safeThis, aiResponse, wantsPlan, serial]() {
+            if (auto* self = safeThis.getComponent(); self != nullptr && self->requestSerial_ == serial)
                 self->handleResponse(aiResponse, wantsPlan);
         });
     };
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
-    const auto requestId = projectPlan ? aiService.sendProjectMessage(text, std::move(completion))
-                                       : aiService.sendMessage(text, std::move(completion), editRequest);
+    const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
+    const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion))
+                                       : aiService.sendMessage(modelText, std::move(completion), editRequest);
 
     // Only record the handle if we are still waiting. A provider that answers synchronously (test
     // doubles, or the "no provider selected" path) has already run the teardown above by now, and
@@ -191,11 +226,6 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     activeRequestId = {};
     cancelRequest(); // stops timer, spinner, cancel btn, restores input
 
-    // The user already got their "Cancelled." bubble from handleUserCancel(); the provider is just
-    // confirming. An error bubble here would contradict it.
-    if (aiResponse.error.kind == AIProvider::AIErrorKind::Cancelled)
-        return;
-
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
 
     // The server counts every hosted request, so re-read the entitlement and the plan badge's
@@ -207,13 +237,29 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     const size_t turn = activeTurn_;
     activeTurn_ = kNoTurn;
 
-    if (aiResponse.success) {
+    // A retried request's notice leaves as its outcome arrives, whatever that is.
+    const auto retried = takeRetriedNotice();
+    std::optional<juce::String> retryReason; // set when the answer's plan was refused and the request may go out again
+    std::optional<size_t> answerIndex;       // the answer this added, for an agent's job
+    // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
+    // this far: the user's own Cancel stops the waiting first, so the provider dropped this one itself (replaced mid
+    // request).
+    const bool dropped = aiResponse.error.kind == AIProvider::AIErrorKind::Cancelled;
+    const bool blank = aiResponse.success && aiResponse.content.trim().isEmpty();
+    AIProvider::AIError noAnswer;
+    noAnswer.kind = AIProvider::AIErrorKind::Timeout;
+    noAnswer.message = dropped ? "The request was dropped." : "The answer was empty.";
+    const auto& error = blank || dropped ? noAnswer : aiResponse.error;
+    if (aiResponse.success && !blank) {
         // Parsed once: the plan's root goes to the preview here and its JSON to the card's Apply.
         juce::String prose;
-        const juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
+        juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
+        auto followUps = takeFollowUps(plan);
         const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
         messages.push_back({"assistant", prose.trim(), planJson});
         messages.back().responseMs = elapsed;
+        cardReply_->stamp(messages.back());
+        messages.back().followUps = std::move(followUps);
         // Only present on a Pro-plan hosted response whose persistence succeeded (see
         // AIResponse::messageId's doc comment) — empty for every other case (local Ollama, free
         // plan, no provider), which is exactly what keeps the later rating-sync check a no-op.
@@ -221,35 +267,63 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         attachPlanPreview(messages.back(), plan);
         messages.back().turnIndex = turn == kNoTurn ? -1 : (int)turn;
         recordAnswer(turn, aiResponse.content, plan, messages.back());
+        transcript.updateTurn(turn, [elapsed](ChatTurn& t) { t.durationMs = elapsed; });
         // Backstop: whichever route asked, an answer that builds a whole song is recorded as one.
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
+        retryReason = planRetry_->reasonToRetry(messages.back(), plan);
+        answerIndex = messages.size() - 1;
 
         // Local-first — every session writes here regardless of plan, right after the assistant
         // turn lands and `messages` reflects the full exchange. Not in the service's own callback:
         // that one can run on a provider worker thread and only has aiService.chatHistory
         // (unsplit text+plan), not this component's own text/planJson-split `messages`.
         saveCurrentConversationLocally();
-    } else if (aiResponse.error.kind == AIProvider::AIErrorKind::Quota) {
-        // The server's message is already a complete, user-facing sentence — no "Error: " prefix,
-        // same precedent as TrialExhausted/ServiceCapacityExceeded. showUpgradeAction=true adds the
-        // Upgrade-to-Pro button (see MessageBubble).
-        recordFailure(turn, aiResponse.error.message);
-        messages.push_back({"assistant", aiResponse.error.message, "", false, /*showUpgradeAction=*/true});
-        messages.back().responseMs = elapsed;
+    } else if (auto notice = noticeFor(error)) {
+        recordFailure(turn, error.message);
+        if (blank || dropped)
+            notice->reason = dropped ? "The request was dropped" : "The answer came back empty";
+        notice->resendText = lastRequestText_;
+        notice->resendReplyId = cardReply_->anchorId();
+        notice->resendWords = wordReplies_->snapshot();
+        notice->resendSelection = selection_->snapshot();
+        pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
         // prefixing those again read "Error: Error: ..." in the bubble.
-        const auto& text = aiResponse.error.message;
+        const auto& text = error.message;
         recordFailure(turn, text);
         messages.push_back({"assistant", text.startsWith("Error: ") ? text : "Error: " + text, ""});
         messages.back().responseMs = elapsed;
     }
 
     updateChatDisplay();
+    if (aiResponse.success)
+        crossFadeTo(messages.size() - 1, retried);
     inputField.grabKeyboardFocus();
+    focusNewestRetry();
+    agentAsks_->answered(answerIndex, error, retryReason.has_value());
+    if (retryReason)
+        planRetry_->retry(turn, *retryReason);
 }
 
+namespace {
+// Why a plan was refused, in the words a person reads under the bubble: the engine's message without its "Patch: "
+// label, and a cable or modulation naming a module the project does not hold said plainly.
+juce::String plainRejectionReason(const juce::String& message) {
+    if (message.contains("unknown source node id") || message.contains("unknown destination node id"))
+        return "it named a module that isn't in this project";
+    auto reason = message.startsWith("Patch: ") ? message.substring(7) : message;
+    reason = reason.trim();
+    while (reason.endsWithChar('.'))
+        reason = reason.dropLastCharacters(1);
+    return reason;
+}
+} // namespace
+
+// Called when a message carrying a plan is created (a live answer or a history replay), through
+// AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
+// build a scratch graph and doc per plan each time.
 void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan) {
     if (data.planJson.isEmpty())
         return;
@@ -258,12 +332,17 @@ void AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     data.planOk = preview.ok;
     if (!preview.ok) {
         data.planPreviewLines = {"This plan was rejected and was not applied: " + preview.message};
+        const auto reason = plainRejectionReason(preview.message);
         if (data.text.isEmpty())
-            data.text = "I couldn't produce changes that apply to this project.";
+            data.text = "I couldn't produce changes that apply to this project" +
+                        (reason.isEmpty() ? juce::String() : ": " + reason) + ".";
         return;
     }
     data.planPreviewLines = preview.previewLines;
+    data.planRows = preview.changeRows;
+    data.planPatchLines = preview.patchLineCount;
     data.planNotes = preview.notes;
+    data.planPlayed = preview.playedPlan;
     data.planSkippedCount = preview.skippedCount;
     if (data.text.isEmpty())
         data.text = "Here is what I would change.";

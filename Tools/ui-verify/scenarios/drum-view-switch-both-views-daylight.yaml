@@ -1,0 +1,24 @@
+# The piano roll's "Drum machine | Piano roll" switch in the daylight theme, on a Drum Kit clip.
+#
+# What a user does: opens a project with a Drum Kit clip, opens its drum machine and clicks "Piano roll".
+# Proof mark: check 1, the roll's header (daylight-roll-view-switch).
+settings:
+  themeId: daylight
+  themeMode: Light
+record: true
+save_project: drum view switch daylight
+skip_reopen_check: "the saved project holds no state of the header; the switch is view state only"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - screenshot: {name: 1-drum-view}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - screenshot: {name: 2-piano-roll}
+  - mark: {check: 1, name: daylight-roll-view-switch}

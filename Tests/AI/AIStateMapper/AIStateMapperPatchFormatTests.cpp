@@ -105,6 +105,36 @@ TEST(AIStateMapperTest, PolySequencerSurvivesRoundTrip) {
     EXPECT_EQ(reloaded.getNodes().getUnchecked(0)->getProcessor()->getName(), "Poly Sequencer");
 }
 
+// A new Filter saves its Resonance Mode as "Whole Shape" and loads it back; a saved Filter without the key (written
+// before the mode existed) loads Peak, and the same JSON on the untrusted path keeps the Whole Shape default.
+TEST(AIStateMapperTest, FilterResonanceModeRoundTripsAndAnOldSaveLoadsPeak) {
+    juce::AudioProcessorGraph graph;
+    ASSERT_NE(graph.addNode(synth::AIStateMapper::createModule("Filter")), nullptr);
+    juce::var json = synth::AIStateMapper::graphToJSON(graph);
+    auto node = nodeWithId(json, (int)graph.getNodes().getUnchecked(0)->nodeID.uid);
+    auto* params = node.getDynamicObject()->getProperty("params").getDynamicObject();
+    ASSERT_NE(params, nullptr);
+    EXPECT_EQ(params->getProperty("resonanceMode").toString(), "Whole Shape");
+
+    auto modeOf = [](juce::AudioProcessorGraph& g) {
+        auto* choice = dynamic_cast<juce::AudioParameterChoice*>(
+            findParameterByID(g.getNodes().getUnchecked(0)->getProcessor(), "resonanceMode"));
+        return choice != nullptr ? choice->getCurrentChoiceName() : juce::String();
+    };
+    juce::AudioProcessorGraph reloaded;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, reloaded, /*clearExisting=*/true, /*trusted=*/true));
+    EXPECT_EQ(modeOf(reloaded), "Whole Shape");
+
+    params->removeProperty("resonanceMode");
+    juce::AudioProcessorGraph old;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, old, /*clearExisting=*/true, /*trusted=*/true));
+    EXPECT_EQ(modeOf(old), "Peak");
+
+    juce::AudioProcessorGraph authored;
+    ASSERT_TRUE(synth::AIStateMapper::applyJSONToGraph(json, authored, /*clearExisting=*/true, /*trusted=*/false));
+    EXPECT_EQ(modeOf(authored), "Whole Shape");
+}
+
 // Golden: the exact paramIDs every factory module exposes.
 //
 // paramIDs are this app's real parameter ABI — presets, undo snapshots, AI patches and (next)
@@ -135,6 +165,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Chorus", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
         {"Comparator", "bypassed, muted, trigThreshold"},
         {"Compressor", "attack, bypassed, dualIO, knee, makeupGain, mix, muted, pan, ratio, release, threshold"},
+        {"Multiband Compressor",
+         "bypassed, depth, downward, dualIO, highGain, highSplit, lowGain, lowSplit, midGain, muted, "
+         "outputLevel, pan, threshold, time, upward"},
         {"Delay", "bypassed, dualIO, feedback, mix, muted, outputLevel, pan, pingPong, tempoSync, time, "
                   "timeDiv"},
         {"Distortion", "bypassed, drive, dualIO, mix, muted, outputLevel, oversampling, pan, type"},
@@ -162,7 +195,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
         {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morphX, morphY, "
-                   "muted, outputLevel, pan, poly, resonance, shift"},
+                   "muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
@@ -173,6 +206,7 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morphX, morphY, muted, phase, rateHz, rateSync, "
                 "retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
+        {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},
         // The four Macro I/O port node types: pure pass-throughs, so the inherited
         // "bypassed" is the whole parameter set — same reasoning as Rec Tap/Track In/Track Audio,
@@ -236,8 +270,9 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Ring Modulator", "bypassed, character, drive, dualIO, mix, muted, outputLevel, oversampling, pan"},
         {"Sample & Hold", "bypassed, clock, holdMode, level, muted, offset, rate, slew, source, trigThreshold"},
         {"Sampler",
-         "attack, bypassed, density, dualIO, end, feel, fine, glide, grainSize, level, loop, mono, muted, pitch, "
-         "playMode, release, releaseSound, reverse, rootNote, spray, start, tone, voices"},
+         "attack, bypassed, chords, density, dualIO, end, feel, fine, glide, grainShape, grainSize, level, loop, mono, "
+         "muted, pitch, pitchSpread, playMode, release, releaseSound, reverse, rootNote, scan, spray, start, "
+         "stereoSpread, tone, voices"},
         {"Sequencer",
          "bpm, bypassed, chance, followSongKey, gate, rate, run, scale, scaleRoot, steps, syncToTransport, "
          "transpose, velocity"},
@@ -248,9 +283,10 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         {"Track In", "bypassed"},
         {"VCA", "bypassed, dualIO, gain, muted, poly"},
         {"Voice Mixer", "bypassed, dualIO, level"},
-        {"Wavetable", "blend, bypassed, coarse, detune, dualIO, fine, importMode, interpolation, level, muted, "
-                      "octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
-                      "subShape, syncMode, table, unison, warp, warpAmount, width"},
+        {"Wavetable",
+         "blend, bypassed, coarse, detune, dualIO, fine, fmAmount, fmRatio, importMode, interpolation, "
+         "level, muted, octave, pan, phase, poly, position, randomPhase, spread, stack, subLevel, subOctave, "
+         "subShape, syncMode, table, unison, warp, warpAmount, width"},
     };
 
     const auto keys = synth::AIStateMapper::moduleFactoryTypeNames();
@@ -291,9 +327,10 @@ TEST(AIStateMapperTest, AuthorableModuleTypesGolden) {
                                       "External MIDI", "Filter",
                                       "Filter Env",    "Flanger",
                                       "Gate",          "LFO",
-                                      "Limiter",       "MIDI Keyboard",
-                                      "Macros",        "Mallet",
-                                      "Math",          "Midi Input",
+                                      "Limiter",       "MIDI CC",
+                                      "MIDI Keyboard", "Macros",
+                                      "Mallet",        "Math",
+                                      "Midi Input",    "Multiband Compressor",
                                       "Noise",         "Oscillator",
                                       "Parametric EQ", "Phaser",
                                       "Pitch Shifter", "Pluck",

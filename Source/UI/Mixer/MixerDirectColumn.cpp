@@ -6,6 +6,7 @@
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -20,6 +21,7 @@ MixerDirectColumn::MixerDirectColumn() {
     setTitle("Direct");
     addAndMakeVisible(header_);
     header_.setDisplayName("Direct");
+    header_.setKindMark(MixerColumnHeader::KindMark::Direct);
     header_.setRenameEnabled(false);     // Direct has no node, so no strip/macro name to write a rename to
     header_.setEditOnCanvasShown(false); // ...and nothing on the canvas to edit
     addAndMakeVisible(makeChannelButton_);
@@ -60,6 +62,8 @@ void MixerDirectColumn::refreshEnablement() {
     makeChannelButton_.setEnabled(resolveDirectFeeder() != juce::AudioProcessorGraph::NodeID{});
 }
 
+bool MixerDirectColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerDirectColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -74,11 +78,11 @@ void MixerDirectColumn::paint(juce::Graphics& g) {
     g.fillRect(getLocalBounds());
     g.setColour(border);
     g.drawRect(getLocalBounds(), 1);
-    synth::theme::paintCardRichLight(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
 }
 
 void MixerDirectColumn::paintOverChildren(juce::Graphics& g) {
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

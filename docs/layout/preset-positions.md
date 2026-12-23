@@ -24,7 +24,7 @@ auto-arrange advances a single-width column by. The two are separate concepts.
 | Signal row | 10 | Osc, Filter, VCA, FX chain |
 | Sequencer row | 620 | Sequencer (482 tall: bottom edge 1102) |
 | Modulator row | 620 | AmpEnv, FilterEnv, LFO |
-| Keyboard row | 1128 | MIDI Keyboard |
+| Keyboard row | 1250 | MIDI Keyboard |
 
 ## Sequencer-adjacent envelopes
 

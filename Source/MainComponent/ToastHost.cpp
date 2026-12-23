@@ -26,6 +26,7 @@ void ToastHost::show(ToastSurface surface, const juce::String& message, const ju
                      std::function<void()> action, const juce::String& actionTooltip,
                      ui::ToastComponent::Severity severity) {
     surface_ = surface;
+    ++shownCount_;
     place();
     toast_.show(message, actionLabel, std::move(action), actionTooltip, severity);
 }

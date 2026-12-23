@@ -2,6 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
 #include <set>
 #include <vector>
 
@@ -165,8 +166,9 @@ const ServerShape kServerInsert = {"insert", {"type", "id", "params"}, {"type"}}
 const ServerShape kServerEnvelope = {"envelope", {"id", "params"}, {}};
 
 // Ops and keys only the client's local grammar has (song-build and MIDI-file ops the server schema does not carry).
-const Keys kClientOnlyOps = {"placeMidiClip", "makeSection", "placeSection"};
-const Keys kClientOnlyOpKeys = {"startBeat", "endBeat", "midBase64"};
+// clearRange stays here until the hosted prompt teaches it; move it to kServerOps (and "tracks" with it) then.
+const Keys kClientOnlyOps = {"placeMidiClip", "makeSection", "placeSection", "clearRange"};
+const Keys kClientOnlyOpKeys = {"startBeat", "endBeat", "midBase64", "tracks"};
 
 Keys keysOf(const juce::var& properties) {
     Keys out;
@@ -265,6 +267,17 @@ TEST(AIStateMapperTest, ProjectEditSchemaBoundsEveryIntegerAndFreeString) {
     EXPECT_GT(patchIntegers, 0);
 }
 
+// Regression test for FRO2569: a cap below the app's own node ids left a local model unable to name any module.
+TEST(AIStateMapperTest, ProjectEditSchemaLetsAModelNameALiveNodeId) {
+    const juce::var schema = synth::AIStateMapper::getProjectEditSchema();
+    const auto modulation = schema.getProperty("properties", {})
+                                .getProperty("modulations", {})
+                                .getProperty("items", {})
+                                .getProperty("properties", {});
+    EXPECT_GE((int)modulation.getProperty("dest", {}).getProperty("maximum", 0), 10000000);
+    EXPECT_GE((int)modulation.getProperty("source", {}).getProperty("maximum", 0), 10000000);
+}
+
 // The decoder writes keys in schema order: the modulations that name a new track's insert and envelope ids must come
 // after the timelineOps that create them, or a small local model invents a target before the track exists.
 TEST(AIStateMapperTest, ProjectEditSchemaPutsModulationsAfterTheTimelineOps) {
@@ -285,4 +298,79 @@ TEST(AIStateMapperTest, ProjectEditSchemaPutsModulationsAfterTheTimelineOps) {
     // The shipped patch schema is untouched.
     const juce::var patchSchema = synth::AIStateMapper::getPatchSchema();
     EXPECT_TRUE(patchSchema.getProperty("properties", {}).getDynamicObject()->hasProperty("modulations"));
+}
+
+namespace {
+// The `params` schema objects of a schema: nodes[].params, and an op's inserts[].params, instrumentParams and
+// envelope.params.
+void collectParamsSchemas(const juce::var& node, std::vector<juce::DynamicObject*>& out) {
+    if (auto* object = node.getDynamicObject()) {
+        if (auto* properties = object->getProperty("properties").getDynamicObject())
+            for (const char* name : {"params", "instrumentParams"})
+                if (auto* params = properties->getProperty(name).getDynamicObject())
+                    out.push_back(params);
+        for (const auto& entry : object->getProperties())
+            collectParamsSchemas(entry.value, out);
+    } else if (auto* array = node.getArray()) {
+        for (const auto& item : *array)
+            collectParamsSchemas(item, out);
+    }
+}
+} // namespace
+
+// Regression test for FRO200: a local model wrote `"resonance\": 0.4` and `scale_Choice` as keys because the open
+// params grammar allows any string key. The local grammar has one branch per module whose params are that module's
+// own ids and nothing else, and a parameter the model is shown can never be missing from its branch (that would
+// forbid a legal write). One shared key set is not an option: it does not compile in Ollama's ggml runner.
+TEST(AIStateMapperTest, LocalSchemaGivesEachModuleItsOwnClosedParamsBranch) {
+    const juce::var open = synth::AIStateMapper::getPatchSchema();
+    const juce::var closed = synth::AIStateMapper::withClosedParamKeys(open);
+
+    const juce::var openItems = open.getProperty("properties", {}).getProperty("nodes", {}).getProperty("items", {});
+    EXPECT_TRUE(openItems.getProperty("properties", {}).hasProperty("params")) << "the input schema is not edited";
+
+    auto* branches = closed.getProperty("properties", {})
+                         .getProperty("nodes", {})
+                         .getProperty("items", {})
+                         .getProperty("anyOf", {})
+                         .getArray();
+    ASSERT_NE(branches, nullptr);
+
+    std::map<juce::String, std::set<juce::String>> keysByModule;
+    for (const auto& branch : *branches) {
+        const auto properties = branch.getProperty("properties", {});
+        const auto types = properties.getProperty("type", {}).getProperty("enum", {});
+        ASSERT_TRUE(types.isArray());
+        ASSERT_EQ(types.size(), 1);
+        const auto params = properties.getProperty("params", {});
+        EXPECT_FALSE(static_cast<bool>(params.getProperty("additionalProperties", true)));
+        auto* keys = params.getProperty("properties", {}).getDynamicObject();
+        ASSERT_NE(keys, nullptr);
+        for (const auto& entry : keys->getProperties()) {
+            keysByModule[types[0].toString()].insert(entry.name.toString());
+            EXPECT_TRUE(entry.value.getProperty("type", {}).isString())
+                << "no open {} subschema: " << entry.name.toString();
+        }
+    }
+
+    // The catalog lists exactly the ids the model is shown for each authorable module.
+    const juce::var catalog = juce::JSON::parse(synth::AIStateMapper::getModuleCatalogJson());
+    auto* modules = catalog.getProperty("modules", {}).getDynamicObject();
+    ASSERT_NE(modules, nullptr);
+    EXPECT_EQ(modules->getProperties().size(), branches->size()) << "one branch per authorable module";
+    for (const auto& module : modules->getProperties()) {
+        std::set<juce::String> shown;
+        for (const auto& param : *module.value.getProperty("params", {}).getArray())
+            shown.insert(param.getProperty("id", {}).toString());
+        EXPECT_EQ(keysByModule[module.name.toString()], shown) << module.name.toString();
+    }
+}
+
+TEST(AIStateMapperTest, HostedSchemaKeepsParamsKeysOpen) {
+    std::vector<juce::DynamicObject*> params;
+    const juce::var schema = synth::AIStateMapper::getPatchSchemaWithTimelineOps();
+    collectParamsSchemas(schema, params);
+    ASSERT_FALSE(params.empty());
+    for (auto* p : params)
+        EXPECT_TRUE(static_cast<bool>(p->getProperty("additionalProperties")));
 }

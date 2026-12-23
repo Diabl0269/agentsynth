@@ -2,7 +2,7 @@
 // A card that changes height in place on the canvas pushes the neighbours it now covers aside and, when it shrinks
 // again, brings them back (docs/layout/layout.md, "Making room when something grows"). Everything goes through the
 // real card path: the Macro bank's Controllers count (ModuleComponent::refreshPortLayout, the same steps the parameter
-// change takes) and a real click on a Show Scope toggle, with the app's undo manager around the gesture.
+// change takes) and a real click on a Show Scope chip, with the app's undo manager around the gesture.
 
 #include "../../Macros/MacroContainer/MacroContainerTestHelpers.h"
 
@@ -244,10 +244,7 @@ TEST(CardMakeRoom, TheScopeToggleMakesRoomAndGivesItBack) {
     const auto neighbour = c.neighbourCard(400, c.rect(osc).getBottom() + synth::LayoutUtil::kCollisionGap);
     const auto home = c.rect(neighbour);
     auto* card = findComponent(c.editor, osc);
-    juce::ToggleButton* toggle = nullptr;
-    for (auto* child : card->getChildren())
-        if (auto* t = dynamic_cast<juce::ToggleButton*>(child); t != nullptr && t->getButtonText() == "Show Scope")
-            toggle = t;
+    auto* toggle = dynamic_cast<juce::ToggleButton*>(card->findChildWithID("scopeToggle"));
     ASSERT_NE(toggle, nullptr);
 
     toggle->triggerClick();

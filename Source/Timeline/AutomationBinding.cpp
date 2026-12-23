@@ -88,6 +88,14 @@ double laneDefaultValueFor(const LaneParamResolution& resolution) {
     return 0.0;
 }
 
+double laneCurrentValueFor(const LaneParamResolution& resolution) {
+    if (resolution.rangedParam != nullptr)
+        return static_cast<double>(resolution.rangedParam->convertFrom0to1(resolution.rangedParam->getValue()));
+    if (resolution.hostedParam != nullptr)
+        return static_cast<double>(resolution.hostedParam->getValue());
+    return 0.0;
+}
+
 int captureParamIndexHint(juce::AudioProcessor* processor, const juce::String& paramId) {
     auto* hosted = dynamic_cast<HostedPluginModule*>(processor);
     return hosted != nullptr ? hosted->getInstanceParamIndexFallback(paramId) : -1;

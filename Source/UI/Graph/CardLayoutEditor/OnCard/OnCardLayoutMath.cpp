@@ -40,9 +40,9 @@ juce::Point<int> candidate(int direction, juce::Rectangle<int> cell, juce::Recta
     case 1:
         return {anchor.getRight() + kControlGap, cell.getY()};
     case 2:
-        return {cell.getX(), anchor.getY() - kControlGap - cell.getHeight()};
+        return {cell.getX(), anchor.getY() - kRowGap - cell.getHeight()};
     default:
-        return {cell.getX(), anchor.getBottom() + kControlGap};
+        return {cell.getX(), anchor.getBottom() + kRowGap};
     }
 }
 
@@ -72,7 +72,7 @@ juce::Rectangle<int> pushOut(juce::Rectangle<int> cell, juce::Rectangle<int> anc
     int bottom = anchor.getBottom();
     for (const auto& r : fixed)
         bottom = std::max(bottom, r.getBottom());
-    return cell.withY(bottom + kControlGap);
+    return cell.withY(bottom + kRowGap);
 }
 
 using Rect = juce::Rectangle<int>;
@@ -162,18 +162,21 @@ int placeRow(Rects& all, Ids ids, const Limits& limits, int gap) {
     int x = limits.minX;
     for (int id : overflow) {
         auto& r = all[(size_t)id];
-        r.setPosition(x, bottom + kControlGap);
+        r.setPosition(x, bottom + kRowGap);
         x += r.getWidth() + gap;
     }
     return placeRow(all, std::move(overflow), limits, gap);
 }
 
-// The rows from `first` on, each moved down only when it now collides with what is above it, and then far
-// enough to leave the gap (rows that stand flush and are not hit stay flush).
-void shiftRowsBelow(Rects& all, const std::vector<Ids>& rows, size_t first, int bottom) {
+// The rows from `first` on, each moved down far enough to leave the row gap when it now collides with what is above
+// it, or when what is above it reaches lower than it did (`was`) and into that gap. Rows that stand closer and are not
+// reached any further stay as they are.
+void shiftRowsBelow(Rects& all, const std::vector<Ids>& rows, size_t first, int bottom, int was) {
     for (size_t i = first; i < rows.size(); ++i) {
         const int top = topOf(all, rows[i]);
-        const int shift = bottom > top ? bottom + kControlGap - top : 0;
+        const bool reached = bottom > was ? bottom + kRowGap > top : bottom > top;
+        const int shift = reached ? std::max(0, bottom + kRowGap - top) : 0;
+        was = bottomOf(all, rows[i]);
         for (int id : rows[i])
             all[(size_t)id].translate(0, shift);
         bottom = bottomOf(all, rows[i]);
@@ -191,7 +194,7 @@ juce::String describeMove(const juce::String& caption, int dx, int dy) {
     return caption + " moved " + parts.joinIntoString(", ");
 }
 
-bool tooClose(juce::Rectangle<int> a, juce::Rectangle<int> b) { return a.expanded(kControlGap).intersects(b); }
+bool tooClose(juce::Rectangle<int> a, juce::Rectangle<int> b) { return a.expanded(kControlGap, kRowGap).intersects(b); }
 
 SnapResult snapDraggedRect(juce::Rectangle<int> dragged, const std::vector<juce::Rectangle<int>>& others,
                            bool enabled) {
@@ -380,7 +383,7 @@ void joinRow(Rects& all, std::vector<Ids> rows, size_t r, int dropped, juce::Poi
     std::stable_sort(ids.begin(), ids.end(),
                      [&](int a, int b) { return all[(size_t)a].getCentreX() < all[(size_t)b].getCentreX(); });
     const auto below = withoutMoved(rows, r + 1, back);
-    shiftRowsBelow(all, below, 0, placeRow(all, std::move(ids), limits, gap));
+    shiftRowsBelow(all, below, 0, placeRow(all, std::move(ids), limits, gap), bottomOf(baseline, rows[r]));
 }
 
 } // namespace
@@ -452,10 +455,14 @@ RowDrop dropIntoRow(Rect dropped, juce::Point<int> probe, const Rects& others, c
         } else {
             // Below the last row, between two rows or above the first: a row of its own, against the row above (in
             // the band the control left, where it stood).
-            const int above = r > 0 ? bottomOf(all, rows[r - 1]) + kControlGap : limits.top;
+            const int above = r > 0 ? bottomOf(all, rows[r - 1]) + kRowGap : limits.top;
             all.back().setY(inOwnBand ? context.vacated.getY() : above);
             out.newRowAt = all.back().getY();
-            shiftRowsBelow(all, rows, r, all.back().getBottom());
+            // Back in the band it left, it reaches no lower than before, so the rows under it stay as they were.
+            const int was = inOwnBand ? context.vacated.getBottom()
+                            : r > 0   ? bottomOf(baseline, rows[r - 1])
+                                      : limits.top;
+            shiftRowsBelow(all, rows, r, all.back().getBottom(), was);
         }
     }
     std::sort(vacated.begin(), vacated.end(), [](const Rect& a, const Rect& b) { return a.getY() > b.getY(); });
@@ -513,7 +520,8 @@ Rects repackRow(const Rects& cells, size_t changed, Rect before, const Limits& l
             oldRight = cell.getRight();
             cell.translate(delta, 0);
         }
-        shiftRowsBelow(all, rows, r + 1, placeRow(all, ids, limits, rowGap(all, ids, (int)changed)));
+        const int wasBottom = bottomOf(cells, ids);
+        shiftRowsBelow(all, rows, r + 1, placeRow(all, ids, limits, rowGap(all, ids, (int)changed)), wasBottom);
         break;
     }
     return all;
@@ -527,7 +535,7 @@ juce::Point<int> findFreeSpot(juce::Point<int> size, const std::vector<juce::Rec
     std::vector<int> ys{limits.top};
     for (const auto& r : occupied) {
         xs.push_back(r.getRight() + kControlGap);
-        ys.push_back(r.getBottom() + kControlGap);
+        ys.push_back(r.getBottom() + kRowGap);
     }
     std::sort(ys.begin(), ys.end());
     std::sort(xs.begin(), xs.end());

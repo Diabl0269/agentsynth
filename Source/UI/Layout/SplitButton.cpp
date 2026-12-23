@@ -37,6 +37,8 @@ public:
             triggerClick();
             return true;
         }
+        if (key.getModifiers().isAltDown())
+            return false; // Option+arrows step to the neighbouring control
         const bool toward =
             leftHalf_ ? key.isKeyCode(juce::KeyPress::rightKey) : key.isKeyCode(juce::KeyPress::leftKey);
         if (toward && sibling_ != nullptr) {

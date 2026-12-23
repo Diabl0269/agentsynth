@@ -13,6 +13,8 @@ class AppUndoManager; // Source/AppUndoManager.h — global namespace, like ever
 
 namespace synth {
 
+struct MacroFace;
+
 /** @brief Outcome of validating or applying a timeline-ops envelope. */
 struct TimelineOpsResult {
     /** False means NOTHING was applied — validation is all-or-nothing (see TimelineOps). */
@@ -41,6 +43,7 @@ struct InstrumentTrackBuildResult {
     std::vector<juce::String> insertUuids; // one per insert, in op order
     juce::String envelopeUuid;             // the track's own ADSR; empty for a Sampler (it has none)
     bool substitutedSampler = false;       // a pack Sampler was built in place of the planned stand-in
+    juce::String defaultFilterUuid;        // the bypassed Filter an Oscillator or Wavetable track gets; empty if none
 };
 
 /** What the app supplies so a batch can build graph-side tracks. */
@@ -71,6 +74,16 @@ struct TimelineOpsHost {
     virtual void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) {
         juce::ignoreUnused(created);
     }
+    /** True if this host can group an edit plan's new modules into a custom module; a plan with a "module" request
+     *  is refused without one. */
+    virtual bool canBuildCustomModules() const { return false; }
+    /** Inside recordBatch, after placeNewModules: groups `memberUuids` (fresh, already-validated nodes) into one folded
+     *  macro named `name` wearing `face`, with no undo record of its own. False = nothing was changed. */
+    virtual bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                                   const MacroFace& face) {
+        juce::ignoreUnused(name, memberUuids, face);
+        return false;
+    }
     /** Inside recordBatch after a batch applied: files each new lane under the track that plays its module. */
     virtual void assignLanesToOwners() {}
     /** True if this host can change the project tempo; a `setTempo` op is rejected without one. */
@@ -81,6 +94,16 @@ struct TimelineOpsHost {
         juce::ignoreUnused(bpm);
         return false;
     }
+    /** The macro set as JSON (MacroSet::toVar), for a card's Undo to snapshot; void (the default) = this host has none.
+     */
+    virtual juce::var macroSnapshot() const { return {}; }
+    /** Puts a macroSnapshot() back, inside recordBatch. False (the default) = nothing was restored. */
+    virtual bool restoreMacros(const juce::var& snapshot) {
+        juce::ignoreUnused(snapshot);
+        return false;
+    }
+    /** Sets or clears the song key inside recordBatch (a card's Undo puts back "no key" too). False = unchanged. */
+    virtual bool restoreSongKey(const std::optional<MusicalScale>& key) { return key.has_value() && setSongKey(*key); }
     /** True if this host can change the song key; a `setSongKey` op is rejected without one. */
     virtual bool canSetSongKey() const { return false; }
     /** Sets the song key (already checked: a root and one of the key scales) inside recordBatch, so the same undo step
@@ -94,7 +117,7 @@ struct TimelineOpsHost {
 /**
  * @brief The app-side timeline tools: discrete, validated, previewable operations a model
  *        may ask for (addTrack, addInstrumentTrack, placeClips, writeLane, placeMidiClip, setTempo, setSongKey,
- * addMarker, makeSection, placeSection), applied as ONE undo step.
+ * addMarker, makeSection, placeSection, clearRange), applied as ONE undo step.
  *
  * A **sibling** of a patch suggestion, never nested inside one — `"timelineOps"` is a distinct
  * envelope key from `"timeline"`, so a response may legitimately carry both side by side. Trust

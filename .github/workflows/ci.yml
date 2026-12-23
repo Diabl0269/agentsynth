@@ -105,9 +105,9 @@ jobs:
       # locale by accident. C, not C.UTF-8: the guards' regexes are written for byte semantics.
       LC_ALL: C
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set up Python
-      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.x'
     - name: Install pinned clang-format
@@ -143,34 +143,38 @@ jobs:
       # (choco retries, then a checksum-pinned direct download). Its outage path only ever runs
       # during a Chocolatey outage, so it is exercised here against a fake choco. ~2s, no network.
       run: bash scripts/tests/ci-install-nsis.test.sh
+    - name: Test release gate and runner retry
+      # The retry only ever runs when GitHub has no runner, so it is exercised here against a fake gh.
+      run: bash scripts/tests/retry-release-runners.test.sh
     - name: Check string literals are ASCII-safe
       # juce::String decodes a `const char*` as Latin-1, so a non-ASCII literal ships as mojibake
       # ("Rename…" rendered "Renameâ€¦"). A compiler cannot catch it and no test asserted on it.
       # Same deal as the two above: ~1s, no compiler.
-      run: bash scripts/tests/check-nonascii-literals.test.sh && bash scripts/tests/no-bare-array-expansion.test.sh
+      run: bash scripts/tests/check-nonascii-literals.test.sh && bash scripts/tests/no-bare-array-expansion.test.sh && bash scripts/tests/mktemp-safe.test.sh
     - name: Check UI text is not all caps
       # UI text is never written in ALL CAPS: no toUpperCase() and no capitals-only word in a string
       # literal under Source/UI (abbreviations such as MIDI excepted; `// not-ui-text: <reason>` opts a
       # line out) or the default accent/text colour as a literal outside Source/UI/Theme. ~1s, no compiler.
-      run: bash scripts/tests/check-ui-caps.test.sh
+      run: bash scripts/tests/check-ui-caps.test.sh && bash scripts/tests/check-wording.test.sh
     - name: Test AI eval ratchet
       # Guards the nightly/manual AIPatchHarness ratchet (P1-11), which never runs here itself
       # (needs a live model) but is cheap and deterministic to unit test. ~1s, no model, no network.
       run: bash scripts/tests/ai-eval-ratchet.test.sh && bash scripts/tests/check-prompt-pins.test.sh
     - name: Test UTF-8 literal check
-      run: bash scripts/tests/utf8-literal-check.test.sh
+      run: bash scripts/tests/utf8-literal-check.test.sh && bash scripts/tests/ui-verify-run.test.sh
     - name: Test dev-sign-app
       # scripts/dev-sign-app.sh itself only ever does anything on a macOS runner with an Apple
       # Development identity installed (neither is true here), but its identity-selection logic
       # is still worth testing -- via fake uname/security/codesign shims -- on every platform.
-      run: bash scripts/tests/dev-sign-app.test.sh
+      # write-build-commit's test skips without PlistBuddy (macOS only).
+      run: bash scripts/tests/dev-sign-app.test.sh && bash scripts/tests/write-build-commit.test.sh
     - name: Test ci-local worktree dependency-source reuse
       # FRO92: ci-local's worktree FetchContent reuse (scripts/lib/deps-reuse.sh) runs against fixture
       # trees here, no compiler involved; then the JUCE patch script (cmake/ApplyJucePatch.cmake).
       run: bash scripts/tests/ci-local-deps-reuse.test.sh && bash scripts/tests/juce-patch.test.sh
-    - name: Test ci-local test shards
+    - name: Test ci-local and Linux test shards
       # Only ever exercised locally otherwise: the slot limit, per-shard state, and red-shard handling.
-      run: bash scripts/tests/ci-local-test-shards.test.sh
+      run: bash scripts/tests/ci-local-test-shards.test.sh && bash scripts/tests/ci-linux-run-tests.test.sh
     - name: Check for un-decoded UTF-8 escapes
       # juce::String(const char*) decodes as ASCII, not UTF-8 -- a "\xe2\x80\x94"-style escape
       # passed straight to a String-taking API silently renders as mojibake (P6-16, 2026-08-26).
@@ -226,14 +230,14 @@ jobs:
       # A hole in the scanner that decides what counts as comment text (a string literal counted,
       # a block-comment line missed, an exemption leaking into Source/) or in the ratchet makes the
       # provenance rule decorative. ~2s, no compiler, no network.
-      run: bash scripts/tests/check-comment-provenance.test.sh && bash scripts/tests/check-fixed-waits.test.sh
+      run: bash scripts/tests/check-comment-provenance.test.sh && bash scripts/tests/check-fixed-waits.test.sh && bash scripts/tests/check-block-loops.test.sh
     - name: Check comment provenance and fixed-time waits
       # Comments in Source/ and Tests/ state behaviour and reasons, never provenance (ticket ids,
       # dates) -- that history lives in git. Per-file count of matching comment lines + strict
       # ratchet baseline (scripts/comment-provenance-baseline.txt) for files not yet rewritten. See
       # scripts/check-comment-provenance.sh's own doc comment and
       # docs/development/comment-provenance-guard.md for the full mechanism.
-      run: bash scripts/check-comment-provenance.sh && bash scripts/check-fixed-waits.sh
+      run: bash scripts/check-comment-provenance.sh && bash scripts/check-fixed-waits.sh && bash scripts/check-block-loops.sh
     - name: Check header reach
       # Caps how many .cpp files include each header (strict ratchet, scripts/header-reach-baseline.txt); the self-test runs first.
       run: bash scripts/tests/check-header-reach.test.sh && bash scripts/check-header-reach.sh
@@ -256,7 +260,7 @@ jobs:
       actions: write
 
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # The package list and the mirror-failover logic live in the script, which has tests
     # (scripts/tests/ci-install-linux-deps.test.sh, run by the Lint job). timeout-minutes is the
@@ -275,7 +279,7 @@ jobs:
     # on a run that had in fact restored at a 100% ccache hit rate.
     - name: Restore FetchContent Dependencies
       id: deps-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         # Keyed on the dependency pins ALONE (cmake/DependencyVersions.cmake), not on
@@ -290,7 +294,7 @@ jobs:
 
     - name: Restore ccache
       id: ccache-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         # Exact key is per-commit (never hits) — the restore-keys are what actually match:
@@ -375,7 +379,7 @@ jobs:
     # restore-key falls back to it.
     - name: Save FetchContent Dependencies
       if: always() && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         key: ${{ steps.deps-cache.outputs.cache-primary-key }}
@@ -383,7 +387,7 @@ jobs:
     - name: Save ccache
       id: ccache-save
       if: always() && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
@@ -461,7 +465,7 @@ jobs:
     # to seed the cache (see the note above the `lint` job).
     - name: Run Tests
       if: github.event_name == 'pull_request'
-      timeout-minutes: 30
+      timeout-minutes: 100  # above the 5400 s run budget in ci-linux-run-tests.sh
       run: |
         # Without xvfb: tests are headless, and its event loop adds ~44s per pumpMessages() on slow runners.
         bash scripts/ci-linux-run-tests.sh
@@ -492,7 +496,7 @@ jobs:
       actions: write
 
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # The same script as build-and-test, not awalsh128/cache-apt-pkgs-action: that action's cached
     # restore dropped libfontconfig1-dev's .pc file and .so symlink, so configure died building
@@ -508,7 +512,7 @@ jobs:
     # save step of its own needed here. Its ccache is the deliberate exception, below.
     - name: Restore FetchContent Dependencies
       id: deps-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         # See the build-and-test job for why this keys on the pins file alone.
@@ -528,7 +532,7 @@ jobs:
     # under refs/pull/<n>/merge the moment the PR closes (FRO209).
     - name: Restore ccache
       id: asan-ccache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ runner.os }}-asan-ccache-${{ github.ref_name }}-${{ github.sha }}
@@ -576,7 +580,7 @@ jobs:
     - name: Save ccache
       id: asan-ccache-save
       if: always()
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ steps.asan-ccache.outputs.cache-primary-key }}
@@ -616,7 +620,7 @@ jobs:
       actions: write
 
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # Same ceiling as the Linux job, for the same reason: a package manager with no timeout can
     # stall on a bad mirror until the 6-hour job limit rather than failing.
@@ -627,7 +631,7 @@ jobs:
     # See the build-and-test job for why restore and save are split.
     - name: Restore FetchContent Dependencies
       id: deps-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         # See the build-and-test job for why this keys on the pins file alone.
@@ -637,7 +641,7 @@ jobs:
 
     - name: Restore ccache
       id: ccache-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ runner.os }}-ccache-${{ github.ref_name }}-${{ github.sha }}
@@ -698,7 +702,7 @@ jobs:
     # restore-key falls back to it.
     - name: Save FetchContent Dependencies
       if: always() && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         key: ${{ steps.deps-cache.outputs.cache-primary-key }}
@@ -706,7 +710,7 @@ jobs:
     - name: Save ccache
       id: ccache-save
       if: always() && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
@@ -838,12 +842,12 @@ jobs:
       CCACHE_DIR: C:/Users/runneradmin/AppData/Local/ccache
 
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     # See the build-and-test job for why restore and save are split.
     - name: Restore FetchContent Dependencies
       id: deps-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         # See the build-and-test job for why this keys on the pins file alone.
@@ -853,7 +857,7 @@ jobs:
 
     - name: Restore ccache
       id: ccache-cache
-      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ runner.os }}-ccache-${{ github.ref_name }}-${{ github.sha }}
@@ -869,10 +873,8 @@ jobs:
       shell: bash
       run: |
         mkdir -p "$CCACHE_DIR"
-        # Unity batches: fewer, larger objects. At 512M the separate-file build evicted its own entries,
-        # 72-84% hits on a PR against 96-99% on the other jobs. 1500M since the objects carry /Z7 debug info (see
-        # Configure CMake), which makes them larger.
-        ccache --set-config=max_size=1500M
+        ccache --set-config=max_size=1500M  # why this cap and level 9: docs/development/ci-caching.md, "Windows ccache size"
+        ccache --set-config=compression_level=9
         ccache --set-config=compiler_check=content
         ccache --set-config=sloppiness=time_macros,include_file_mtime,include_file_ctime
         ccache --zero-stats
@@ -882,17 +884,14 @@ jobs:
       run: |
         bash scripts/ci-drop-stale-msvc-cache.sh  # reset _deps CMake caches from another MSVC toolset
         # No -DENABLE_AI_HARNESS here (see the macOS job); the Linux job builds the harnesses.
-        # Symbols for Tests/WindowsCrashReport.h: /Z7 (Embedded, needs CMP0141 NEW since the project asks
-        # for CMake 3.22) puts debug info in the objects, the only form ccache caches for MSVC; the Tests
-        # link then writes Tests.pdb (AGENTSYNTH_TEST_PDB). Release objects are bigger, hence max_size above.
+        # Symbols for Tests/WindowsCrashReport.h: the Tests link writes Tests.pdb (AGENTSYNTH_TEST_PDB) with
+        # the function names. No /Z7: it made the objects 4x larger in the cache (ci-caching.md).
         cmake -B build -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
           -DENABLE_TESTS=ON \
           -DAGENTSYNTH_PCH=ON \
           -DAGENTSYNTH_UNITY=ON \
           -DAGENTSYNTH_TEST_PDB=ON \
-          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW \
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded \
           -DCMAKE_C_COMPILER_LAUNCHER=ccache \
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -924,7 +923,7 @@ jobs:
     # restore-key falls back to it.
     - name: Save FetchContent Dependencies
       if: always() && steps.deps-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: build/_deps
         key: ${{ steps.deps-cache.outputs.cache-primary-key }}
@@ -932,7 +931,7 @@ jobs:
     - name: Save ccache
       id: ccache-save
       if: always() && github.ref == 'refs/heads/main'
-      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.CCACHE_DIR }}
         key: ${{ steps.ccache-cache.outputs.cache-primary-key }}

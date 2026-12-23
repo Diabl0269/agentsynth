@@ -23,12 +23,12 @@ constexpr double kSettleMs = 140.0;
 // row closed up), the target with its cells as the plan placed them. One write, so one undo step.
 void CardLayoutOnCardEditor::commitMoveToSection(int cell, juce::Rectangle<int> landed, int target,
                                                  const CellRects& placed) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr || cell < 0 || cell >= (int)cells_.size())
         return;
     const auto moving = cells_[(size_t)cell];
     const int from = moving.section;
-    const auto layout = body->explicitLayout();
+    const auto layout = source_->currentLayout();
     const int layoutTarget = layoutSectionIndexOfPlan(layout, target);
     if (layoutTarget < 0 || from == target)
         return;
@@ -49,12 +49,13 @@ void CardLayoutOnCardEditor::commitMoveToSection(int cell, juce::Rectangle<int> 
             moves.push_back({staying.back().key, cells_[(size_t)i].rect, staying.back().rect, kPushMs, false});
         }
 
-    const auto g = card_->bodyGeometry();
+    const auto g = surface()->bodyGeometry();
     const auto& sections = body->getPlan().sections;
     const int fromTop = sections[(size_t)from].cellTop;
     const int targetTop = sections[(size_t)target].cellTop;
-    auto written = withCellPositions(layout, staying, collectViews(*card_, from), g.contentX, fromTop);
-    written = withCellPositions(std::move(written), placedTarget, collectViews(*card_, target), g.contentX, targetTop);
+    auto written = withCellPositions(layout, staying, collectViews(*surface(), from), g.contentX, fromTop);
+    written =
+        withCellPositions(std::move(written), placedTarget, collectViews(*surface(), target), g.contentX, targetTop);
     const juce::Point<int> at(landed.getX() - g.contentX, landed.getY() - targetTop);
     const auto codeDefault = body->codeDefaultLayout();
     for (const auto& id : moving.paramIds)

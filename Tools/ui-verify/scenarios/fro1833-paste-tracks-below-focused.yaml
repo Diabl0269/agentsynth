@@ -1,5 +1,6 @@
 # Feature: Cmd+V pastes the copied tracks as one block directly below the focused track (not beside each original),
-# the rows growing open at the paste slot, not out of the originals far above (FRO2138); one Cmd+Z removes all three.
+# the rows growing at the paste slot as the space for them opens (one movement), not out of the originals far above;
+# one Cmd+Z removes all three, the rows shrinking as the space closes.
 #
 # What a user does:
 #   1. Selects the first three tracks (click, Shift+Down twice) and presses Cmd+C.
@@ -28,3 +29,7 @@ steps:
   - mark: {check: 1, name: copies-below-focused-track}
   - glide: {name: undo-paste, frames: 14, do: {key: {keys: cmd+z}}}
   - wait: {timeoutMs: 5000, settleMs: 500}
+  - mark: {check: 1, name: undo-closes-the-space}
+  - glide: {name: redo-paste, frames: 16, do: {key: {keys: shift+cmd+z}}}
+  - wait: {timeoutMs: 5000, settleMs: 500}
+  - mark: {check: 1, name: redo-opens-again}

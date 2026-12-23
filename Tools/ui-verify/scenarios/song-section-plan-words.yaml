@@ -1,0 +1,35 @@
+# A song plan's section tooltip says how full the AI planned the section, in plain words, with no "N of 5" score.
+# Checks 1 and 2.
+#
+# What a user does: asks for a song and gets the plan card, then rests the pointer on the quietest block (Intro,
+# planned at level 1: "Planned sparse and quiet, like a breakdown") and on the fullest (Drop, level 5: "Planned as
+# full as it gets, like the peak"). Each tooltip also says which tracks play and what the section does. The level is
+# the AI's own plan, not a measurement, so no tooltip shows a number for it. `songCard` puts the plan card in as the
+# real chat would.
+record: true
+save_project: song section plan words
+motion: true
+test_account: true
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the tooltips as shown"
+pop_check: {off: "the tooltip is the shared tooltip window; the proof is its text"}
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - hover: {id: window, x: 1420, y: 640}
+  - songCard: {phase: plan}
+  - wait: {settleMs: 600}
+  - expect: {id: "Song plan", showing: true, within_ms: 3000}
+  - glide: {name: pointer-onto-intro, frames: 16, do: {hover: {id: "songSection:Intro"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Planned sparse and quiet, like a breakdown"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
+  - mark: {check: 1, name: quietest-block-plan-words}
+  - hover: {id: window, x: 1420, y: 640}
+  - wait: {settleMs: 800}
+  - glide: {name: pointer-onto-drop, frames: 16, do: {hover: {id: "songSection:Drop"}}}
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Planned as full as it gets, like the peak"}}
+  - expect: {id: tooltipWindow, contains: {tipText: "Plays:"}}
+  - mark: {check: 2, name: fullest-block-plan-words}

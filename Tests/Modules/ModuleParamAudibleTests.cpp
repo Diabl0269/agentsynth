@@ -222,6 +222,17 @@ std::vector<Variant> hostedVariants(const std::string& type) {
             set(m, "playMode", 1);
             set(m, "spray", 0); // no spray: the grain positions are not random, so the render repeats
         }));
+        // Granular chords: three held notes, each its own cloud, so Pitch Spread, Stereo Spread and Scan act on
+        // every voice. Seeded, so a spread's random pitches and pans repeat.
+        Variant chord = plain("granular chord", [](juce::AudioProcessor& m) {
+            auto& sampler = dynamic_cast<SamplerModule&>(m);
+            sampler.loadSampleFile(testWav());
+            sampler.seedGrainRandom(11);
+            set(m, "playMode", 1);
+            set(m, "spray", 0);
+        });
+        chord.notes = {57, 61, 64};
+        v.push_back(chord);
         Variant instrument = plain("instrument, two notes", [](juce::AudioProcessor& m) {
             dynamic_cast<SamplerModule&>(m).loadInstrumentFromFiles({testWav().getFullPathName()});
         });

@@ -8,6 +8,7 @@
 #include "../../../TestWait.h"
 #include "../CardBody/CardBodyTestHelpers.h"
 #include "Modules/OscillatorModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardControlGestures.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardStepperBinding.h"
@@ -58,8 +59,7 @@ TEST(CardStepper, IsOneNamedTabStopWithAValueAndAGestureTooltip) {
     EXPECT_TRUE(f.stepper.getWantsKeyboardFocus());
     EXPECT_EQ(f.stepper.getTitle(), "Steps");
     EXPECT_TRUE(f.stepper.getTooltip().startsWith("Steps: "));
-    EXPECT_TRUE(f.stepper.getTooltip().contains("drag"));
-    EXPECT_TRUE(f.stepper.getTooltip().contains("Shift"));
+    EXPECT_TRUE(f.stepper.getTooltip().contains("Up/Down"));
     EXPECT_TRUE(f.stepper.getTooltip().contains("Cmd-click"));
     auto handler = static_cast<juce::Component&>(f.stepper).createAccessibilityHandler();
     ASSERT_NE(handler, nullptr);

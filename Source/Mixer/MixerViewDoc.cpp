@@ -39,10 +39,28 @@ MixerZone MixerViewDoc::getZone(const juce::String& channelId) const {
 void MixerViewDoc::setZone(const juce::String& channelId, MixerZone zone) {
     if (channelId.isEmpty())
         return;
+    if (getZone(channelId) != zone)
+        pinnedOrder_.erase(std::remove(pinnedOrder_.begin(), pinnedOrder_.end(), channelId), pinnedOrder_.end());
     if (zone == MixerZone::Scrolling)
         zones_.erase(channelId);
     else
         zones_[channelId] = zone;
+}
+
+void MixerViewDoc::setZoneOrder(const std::vector<juce::String>& orderedGroupIds) {
+    const auto inGroup = [&](const juce::String& id) {
+        return std::find(orderedGroupIds.begin(), orderedGroupIds.end(), id) != orderedGroupIds.end();
+    };
+    pinnedOrder_.erase(std::remove_if(pinnedOrder_.begin(), pinnedOrder_.end(), inGroup), pinnedOrder_.end());
+    for (const auto& id : orderedGroupIds)
+        if (id.isNotEmpty() && getZone(id) != MixerZone::Scrolling &&
+            std::find(pinnedOrder_.begin(), pinnedOrder_.end(), id) == pinnedOrder_.end())
+            pinnedOrder_.push_back(id);
+}
+
+size_t MixerViewDoc::pinnedRank(const juce::String& channelId) const {
+    const auto it = std::find(pinnedOrder_.begin(), pinnedOrder_.end(), channelId);
+    return static_cast<size_t>(it - pinnedOrder_.begin()); // end() is size(): after every ranked channel
 }
 
 bool MixerViewDoc::isHidden(const juce::String& channelId) const { return hidden_.count(channelId) != 0; }
@@ -76,6 +94,51 @@ std::vector<juce::String> MixerViewDoc::orderBuses(const std::vector<juce::Strin
     return ordered;
 }
 
+MixerViewDoc::LinkGroup MixerViewDoc::getLinkGroup(const juce::String& channelId) const {
+    for (const auto& group : links_)
+        if (std::find(group.begin(), group.end(), channelId) != group.end())
+            return group;
+    return {};
+}
+
+// A group that falls below two members is no group: its last member goes back to being on its own.
+static void dropSmallGroups(std::vector<MixerViewDoc::LinkGroup>& groups) {
+    groups.erase(std::remove_if(groups.begin(), groups.end(), [](const auto& g) { return g.size() < 2; }),
+                 groups.end());
+}
+
+bool MixerViewDoc::linkChannels(const std::vector<juce::String>& ids) {
+    LinkGroup group;
+    for (const auto& id : ids)
+        if (id.isNotEmpty() && id != kMasterId && id != kDirectId &&
+            std::find(group.begin(), group.end(), id) == group.end())
+            group.push_back(id);
+    if (group.size() < 2)
+        return false;
+    for (auto& other : links_)
+        other.erase(std::remove_if(other.begin(), other.end(),
+                                   [&](const juce::String& id) {
+                                       return std::find(group.begin(), group.end(), id) != group.end();
+                                   }),
+                    other.end());
+    dropSmallGroups(links_);
+    links_.push_back(std::move(group));
+    return true;
+}
+
+bool MixerViewDoc::unlinkChannel(const juce::String& channelId) {
+    bool found = false;
+    for (auto& group : links_) {
+        const auto it = std::find(group.begin(), group.end(), channelId);
+        if (it != group.end()) {
+            group.erase(it);
+            found = true;
+        }
+    }
+    dropSmallGroups(links_);
+    return found;
+}
+
 void MixerViewDoc::retainOnly(const std::vector<juce::String>& aliveIds) {
     auto alive = [&](const juce::String& id) {
         return id == kMasterId || id == kDirectId || std::find(aliveIds.begin(), aliveIds.end(), id) != aliveIds.end();
@@ -87,6 +150,13 @@ void MixerViewDoc::retainOnly(const std::vector<juce::String>& aliveIds) {
     busOrder_.erase(
         std::remove_if(busOrder_.begin(), busOrder_.end(), [&](const juce::String& id) { return !alive(id); }),
         busOrder_.end());
+    pinnedOrder_.erase(
+        std::remove_if(pinnedOrder_.begin(), pinnedOrder_.end(), [&](const juce::String& id) { return !alive(id); }),
+        pinnedOrder_.end());
+    for (auto& group : links_)
+        group.erase(std::remove_if(group.begin(), group.end(), [&](const juce::String& id) { return !alive(id); }),
+                    group.end());
+    dropSmallGroups(links_);
 }
 
 // Entries are written in id order, so the same document always serialises to the same text.
@@ -107,11 +177,27 @@ juce::var MixerViewDoc::toVar() const {
             order.add(id);
         root->setProperty("busOrder", order);
     }
+    if (!pinnedOrder_.empty()) {
+        juce::Array<juce::var> order;
+        for (const auto& id : pinnedOrder_)
+            order.add(id);
+        root->setProperty("pinnedOrder", order);
+    }
+    if (!links_.empty()) {
+        juce::Array<juce::var> groups;
+        for (const auto& group : links_) {
+            juce::Array<juce::var> members;
+            for (const auto& id : group)
+                members.add(id);
+            groups.add(members);
+        }
+        root->setProperty("links", groups);
+    }
     return juce::var(root);
 }
 
 // A zone name other than left/right/scrolling, a non-string id or a non-object/array container rejects the
-// whole value; a missing "zones", "hidden" or "busOrder" is just empty.
+// whole value; a missing "zones", "hidden", "busOrder" or "pinnedOrder" is just empty.
 bool MixerViewDoc::fromVar(const juce::var& v) {
     const auto* root = v.getDynamicObject();
     if (root == nullptr)
@@ -156,9 +242,47 @@ bool MixerViewDoc::fromVar(const juce::var& v) {
             busOrder.push_back(item.toString());
     }
 
+    std::vector<juce::String> pinnedOrder;
+    if (root->hasProperty("pinnedOrder")) {
+        const auto* array = root->getProperty("pinnedOrder").getArray();
+        if (array == nullptr)
+            return false;
+        for (const auto& item : *array)
+            if (!item.isString())
+                return false;
+        for (const auto& item : *array)
+            pinnedOrder.push_back(item.toString());
+    }
+
+    // "links": an array of id arrays. Anything that breaks the rules (a non-string id, a group under two members, an id
+    // in two groups) is a malformed value like the others.
+    std::vector<LinkGroup> links;
+    if (root->hasProperty("links")) {
+        const auto* groups = root->getProperty("links").getArray();
+        if (groups == nullptr)
+            return false;
+        std::set<juce::String> seen;
+        for (const auto& groupVar : *groups) {
+            const auto* members = groupVar.getArray();
+            if (members == nullptr || members->size() < 2)
+                return false;
+            LinkGroup group;
+            for (const auto& item : *members) {
+                const auto id = item.toString();
+                if (!item.isString() || id.isEmpty() || id == kMasterId || id == kDirectId || !seen.insert(id).second)
+                    return false;
+                group.push_back(id);
+            }
+            links.push_back(std::move(group));
+        }
+    }
+
     zones_ = std::move(zones);
+    links_ = std::move(links);
     hidden_ = std::move(hidden);
     setBusOrder(std::move(busOrder));
+    pinnedOrder_.clear();
+    setZoneOrder(pinnedOrder); // keeps only pinned, distinct, non-empty ids
     return true;
 }
 

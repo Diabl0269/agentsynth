@@ -32,3 +32,9 @@ TEST(ShortcutHintText, NamedKeysAndFunctionKeys) {
 }
 
 TEST(ShortcutHintText, InvalidKeyGivesNothing) { EXPECT_TRUE(formatKeyCapText(juce::KeyPress(), true).isEmpty()); }
+
+TEST(ShortcutHintText, MacGlyphsDrawReturnAsTheReturnArrowAndOtherPlatformsSpellItOut) {
+    const juce::KeyPress cmdReturn(juce::KeyPress::returnKey, kCmd, 0);
+    EXPECT_EQ(formatKeyCapText(cmdReturn, true), juce::String::fromUTF8("\xe2\x8c\x98\xe2\x86\xb5"));
+    EXPECT_EQ(formatKeyCapText(cmdReturn, false), juce::String("Ctrl+Return"));
+}

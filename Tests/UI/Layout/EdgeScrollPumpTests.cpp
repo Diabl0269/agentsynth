@@ -147,6 +147,44 @@ TEST(EdgeScrollPump, ReduceMotionAndAnimationsOffKeepThePan) {
     synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
 }
 
+// Regression test for FRO2497: the frames only ran inside an edge zone, so a drag held still in the middle of the view
+// had no clock to read a key that changed with no event.
+TEST(EdgeScrollPump, AnOwnerWithDragFramesGetsThemForTheWholeDragWithoutScrolling) {
+    juce::Component host;
+    host.setSize(400, 40);
+    synth::ui::EdgeScrollTimer follow(host);
+    synth::ui::TimelineViewState view;
+    int dragFrames = 0;
+    int ticks = 0;
+    follow.onDragFrame = [&] { ++dragFrames; };
+    follow.onTick = [&] {
+        ++ticks;
+        follow.scrollView(view);
+    };
+    follow.track(true, {200, 20}, host.getLocalBounds()); // the middle: no edge zone
+    EXPECT_FALSE(follow.isRunning()) << "nothing is scrolling";
+    follow.frameForTest();
+    follow.frameForTest();
+    EXPECT_EQ(dragFrames, 2) << "but the drag's frames run";
+    EXPECT_EQ(ticks, 0);
+    EXPECT_DOUBLE_EQ(view.firstVisibleBeat, 0.0);
+    follow.stop();
+    follow.frameForTest();
+    EXPECT_EQ(dragFrames, 2) << "stop() ends them";
+}
+
+TEST(EdgeScrollPump, WithoutDragFramesNothingRunsInTheMiddle) {
+    juce::Component host;
+    host.setSize(400, 40);
+    synth::ui::EdgeScrollTimer follow(host);
+    int ticks = 0;
+    follow.onTick = [&] { ++ticks; };
+    follow.track(true, {200, 20}, host.getLocalBounds());
+    follow.frameForTest();
+    EXPECT_FALSE(follow.isRunning());
+    EXPECT_EQ(ticks, 0);
+}
+
 // Every edge follower runs on the pump: none starts a timer at the old edge rate or owns a juce::Timer of its own.
 TEST(EdgeScrollPump, NoEdgeFollowerRunsItsOwnTimer) {
     namespace scan = synth::test::source_scan;

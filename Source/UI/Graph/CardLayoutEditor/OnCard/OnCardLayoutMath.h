@@ -10,8 +10,11 @@
 
 namespace synth::ui::oncard {
 
-/** The clear space controls keep from each other, and how close a line must come to pull a drag in. */
+/** The clear space controls keep side by side, and how close a line must come to pull a drag in. */
 inline constexpr int kControlGap = 8;
+/** The clear space between a control and one placed above or below it. Edit Layout draws each outline past its cell, so
+ *  anything under 13 px lets two outlines touch; the card keeps the same between its own rows. */
+inline constexpr int kRowGap = 13;
 inline constexpr int kSnapDistance = 4;
 /** The arrow-key step, and the Shift step. */
 inline constexpr int kNudgeStep = 1;
@@ -68,7 +71,7 @@ std::vector<juce::Rectangle<int>> returnHome(std::vector<juce::Rectangle<int>> c
                                              juce::Rectangle<int> dropped, juce::Rectangle<int> droppedOrigin);
 
 /** The top-left for a new control of `size` in a group whose cells stand at `occupied`: inside `limits`,
- *  kControlGap clear of every one of them, the highest such place and then the leftmost. Always found:
+ *  the control gaps clear of every one of them, the highest such place and then the leftmost. Always found:
  *  with no room beside or among them it lands below them all. */
 juce::Point<int> findFreeSpot(juce::Point<int> size, const std::vector<juce::Rectangle<int>>& occupied,
                               const Limits& limits);
@@ -127,7 +130,7 @@ std::vector<juce::Rectangle<int>> repackRow(const std::vector<juce::Rectangle<in
 /** What a screen reader hears after a move: "Cutoff moved right 8", or "Cutoff moved right 60, down 12". */
 juce::String describeMove(const juce::String& caption, int dx, int dy);
 
-/** True when `a` and `b` are closer than the gap (overlapping included). */
+/** True when `a` and `b` are closer than the gap (kControlGap across, kRowGap down; overlapping included). */
 bool tooClose(juce::Rectangle<int> a, juce::Rectangle<int> b);
 
 /** The side of its control a call-out sits on. */

@@ -154,7 +154,7 @@ they run are in [`shortcuts.md`](../control/shortcuts.md#timeline); this section
 
 **Tab** walks the same path. Tab on the panel root (`handleRootFocusKey`, the `focusNextRegion` key) lands on the [Sections strip](sections.md) (when it shows), then Tab walks to the track column's width handle ([tracks](tracks.md)), and Tab on the handle focuses the
 focused row, else row 0 (Shift+Tab on the handle goes back to the strip, Escape from either returns to the root; a stop that is not showing is skipped); Tab on a focused header enters that track's clips exactly as Right does; **Shift+Tab** on the
-keyboard clip goes back to its header, as Escape does. While a clip editor is open, Tab from any row goes to the open editor's grid (the piano roll's, else the drum machine's), whose Tab walk then takes over. A row with no clips and a panel with no tracks let Tab go on to the next region. Shift+Tab on a header goes to the previous region. Drum Kit
+keyboard clip goes back to its header, as Escape does. While a clip editor is open, Tab from any row goes to the open editor's grid (the piano roll's, the audio clip editor itself, else the drum machine's), whose Tab walk then takes over (the audio clip editor's walk is its Clips back chip). A row with no clips and a panel with no tracks let Tab go on to the next region. Shift+Tab on a header goes to the previous region. Drum Kit
 tracks are reached the same way; their clips open in the drum machine. The timeline tool buttons are not Tab stops
 (the top bar's key ring reaches them with Up from the root).
 
@@ -210,7 +210,7 @@ target (it runs the chip's one action, the same function a click runs).
   focus gained/lost and on every selection change.
 - **Screen reader.** The grid has title "Piano roll" and a group-role handler whose text value is
   the focused note from `describeNoteForAccessibility` (`Source/UI/PianoRoll/NoteAccessibilityText.h`),
-  e.g. "C4, bar 2 beat 1, length 1/8, velocity 100" (bar and beat are 1-based timeline positions;
+  e.g. "C3, bar 2 beat 1, length 1/8, velocity 100" (bar and beat are 1-based timeline positions;
   length is a fraction of a whole note when exact, else "0.3 beats"). With no single note focused it
   reads the clip name and note count ("Lead, 12 notes", plus ", 3 selected" for a multi-selection). A
   value-changed event is posted only when the text changes.
@@ -233,10 +233,10 @@ wants keyboard focus is never reached by Tab. Each clip editor's grid owns a `sy
 - **Arrows (FRO1549):** a bar of controls takes Left/Right, a panel of controls takes Up/Down, and Tab stays the walk. Left/Right on a focused header stop step along the same stops as Tab; past either end they return to the grid. A stop that keeps the plain arrows for itself (a slider or knob, the Swing field, the piano roll's velocity box) takes Alt+Left/Right instead, so every stop can be entered and left by arrows (`EditorTabWalk::watch`). Shift, Cmd and Ctrl arrows are not the header's.
 - A hidden, disabled or empty stop is skipped (the drum machine's Show all with a kit and nothing hidden).
 - The walk starts again when the editor opens a clip and when the grid loses focus to anything else.
-- **Drum machine** stops, in screen order: View switch, Play clip, Show all drums, Steps per bar, Swing, Humanise,
+- **Drum machine** stops, in screen order: Clips (back), View switch, Play clip, Show all drums, Steps per bar, Swing, Humanise,
   Ideas. Opening the editor focuses the grid. A key bubbling up from a focused stop never edits the grid's focus cell:
   only Escape (close) and Play clip (Space) still work from there.
-- **Piano roll** stops: the header chips left to right, the velocity Set box, the velocity strip.
+- **Piano roll** stops: Play clip (Shift+Space works from the grid and every stop), then the header chips left to right (on a Drum Kit clip the View switch comes right after Clips; Return on it opens the drum machine and focus stays on that view's switch, as it does the other way round; plain Left/Right walk the header), the velocity Set box, the velocity strip.
 
 Each stop has the accent focus ring, a `setTitle` name and a tooltip naming its shortcut, if any.
 `Tests/UI/Layout/EditorHeaderTabReachTests.cpp` is the guard: for every clip editor the timeline hosts it finds each

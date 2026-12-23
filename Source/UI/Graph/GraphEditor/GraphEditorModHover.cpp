@@ -8,6 +8,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorPaintMemo.h"
 
+#include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 
 #include <map>
@@ -76,8 +77,21 @@ void GraphEditor::reanchorCablesToKnobTargets(std::vector<VisibleCable>& cables)
         cable.p2 = dstComp->getBounds().getPosition().toFloat() + *anchor;
         cable.landsOnKnob = true;
     }
-    if (parked.empty())
+    // Where each card's parked dots stand, so a tab title moves aside only for a dot on its tab (and back, when the
+    // dot goes). Cards with none are told too, once, so a dot that left releases its title.
+    std::map<ModuleComponent*, std::vector<juce::Point<float>>> dotsOn;
+    const auto tellTabs = [&] {
+        for (auto* comp : content.getModules())
+            if (comp != nullptr && comp->getCardBody() != nullptr) {
+                const auto at = dotsOn.find(comp);
+                comp->getCardBody()->setParkedTabDots(at == dotsOn.end() ? std::vector<juce::Point<float>>{}
+                                                                         : at->second);
+            }
+    };
+    if (parked.empty()) {
+        tellTabs();
         return;
+    }
     for (auto& cable : cables) {
         const auto found = compForNode.find(cable.destNodeId);
         if (found == compForNode.end() || parked.count(found->second) == 0)
@@ -94,8 +108,10 @@ void GraphEditor::reanchorCablesToKnobTargets(std::vector<VisibleCable>& cables)
         if (const auto end = dstComp->parkedCableEnd(cable.destChannel, rank)) {
             cable.p2 = dstComp->getBounds().getPosition().toFloat() + *end;
             cable.parkedEnd = true;
+            dotsOn[dstComp].push_back(*end);
         }
     }
+    tellTabs();
 }
 
 // Sets/clears the shared hover-correlation target (see the HoveredModTarget doc comment in

@@ -28,8 +28,22 @@ public:
         into.setProperty("points", model.getNumNodes());
         into.setProperty("selected", (int)editor_.getSelectedIndices().size());
         into.setProperty("cursor", editor_.getSelectedIndex());
+        const auto order = editor_.stackOrder();
+        into.setProperty("topNode", order.empty() ? -1 : order.back());
         into.setProperty("xs", xs.joinIntoString(" "));
         into.setProperty("ys", ys.joinIntoString(" "));
+        // The time grid's pixel columns, so a check can tell a still axis from one that rescales.
+        const auto geometry = editor_.getGeometryForTest();
+        juce::StringArray grid;
+        for (const double t : geometry.computeGridTicks())
+            grid.add(juce::String(juce::roundToInt(geometry.xForTime(t))));
+        into.setProperty("gridColumns", grid.joinIntoString(" "));
+        // The bend handles as drawn now: how many, and each one's alpha (a handle travelling or fading reads below 1).
+        juce::StringArray alphas;
+        for (const auto& handle : editor_.getDrawnBendHandlesForTest())
+            alphas.add(juce::String(handle.alpha, 2));
+        into.setProperty("bendHandles", alphas.size());
+        into.setProperty("handleAlphas", alphas.joinIntoString(" "));
     }
 
 private:

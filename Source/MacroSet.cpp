@@ -1,4 +1,5 @@
 #include "MacroSet.h"
+#include "MacroFace.h"
 #include <map>
 #include <set>
 #include <utility>
@@ -282,6 +283,8 @@ bool MacroSet::retainOnly(const std::vector<juce::String>& aliveMemberUuids) {
     // Now that members are pruned, dissolve bottom-up (a parent emptied of its last child too).
     if (dissolveEmpty())
         changed = true;
+    if (pruneFaces())
+        changed = true;
     return changed;
 }
 
@@ -313,6 +316,9 @@ juce::var MacroSet::toVar() const {
         for (const auto& p : m.ports)
             portArr.add(p.toVar());
         obj->setProperty("ports", portArr);
+        // Written only when set, so a faceless macro saves byte-identical to a build that predates faces.
+        if (m.face)
+            obj->setProperty("face", m.face->toVar());
 
         arr.add(juce::var(obj));
     }
@@ -423,6 +429,12 @@ bool MacroSet::fromVar(const juce::var& state) {
                     return false;
         }
 
+        // "face" is presentation laid over the members: a malformed one drops only the face, never the macro or
+        // the load (a hand-edited or newer file must still open). Its nodes are checked by pruneFaces below.
+        if (obj->hasProperty("face"))
+            if (auto face = MacroFace::fromVar(obj->getProperty("face")))
+                m.face = *face;
+
         parsed.push_back(std::move(m));
     }
 
@@ -430,7 +442,36 @@ bool MacroSet::fromVar(const juce::var& state) {
         return false;
 
     macros_ = std::move(parsed);
+    pruneFaces();
     return true;
+}
+
+bool MacroSet::setFace(const juce::String& macroId, MacroFaceRef face) {
+    auto* macro = find(macroId);
+    if (macro == nullptr || macro->face == face)
+        return false;
+    macro->face = std::move(face);
+    pruneFaces();
+    return true;
+}
+
+// Membership changes take many paths (some edit `members` directly, some move a member out and back in), so faces
+// are pruned where the final membership is known: here after a load or a liveness pass, and by AppUndoManager after
+// every recorded macro mutation. A member taken out into the parent leaves the child's face but stays a descendant
+// of the parent, so the parent's face keeps it.
+bool MacroSet::pruneFaces() {
+    bool changed = false;
+    for (auto& macro : macros_) {
+        if (!macro.face)
+            continue;
+        auto allowed = descendantMembers(macro.id);
+        for (const auto& other : macros_)
+            for (const auto& port : other.ports)
+                allowed.erase(port.nodeUuid);
+        if (macro.face->retainNodes(allowed))
+            changed = true;
+    }
+    return changed;
 }
 
 } // namespace synth

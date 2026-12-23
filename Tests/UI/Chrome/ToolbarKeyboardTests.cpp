@@ -1,6 +1,8 @@
 // ToolbarKeyboardTests.cpp -- the toolbar's roving keyboard focus (docs/layout/chrome.md#toolbar-keyboard-access):
 // real juce::KeyPress objects through ToolbarComponent::keyPressed, asserting which button's onClick ran.
 #include "UI/Chrome/ToolbarComponent.h"
+#include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusRing.h"
 #include <array>
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -133,4 +135,58 @@ TEST_F(ToolbarKeyboardTest, FocusedButtonNameFollowsTheRingAndButtonsDoNotTakeFo
     EXPECT_FALSE(toolbar_.getTitle().isEmpty());
     for (auto& b : buttons_)
         EXPECT_FALSE(b->getWantsKeyboardFocus()) << "the toolbar is the one Tab stop";
+}
+
+// Regression test for FRO2239: a ringed button showed the bold ring and the thin outline of the whole bar at once.
+TEST_F(ToolbarKeyboardTest, AFocusedBarShowsOneRingOnTheButtonAndNoOutlineRoundTheBar) {
+    auto render = [this](bool outline) {
+        juce::Image image(juce::Image::ARGB, toolbar_.getWidth(), toolbar_.getHeight(), true,
+                          juce::SoftwareImageType());
+        juce::Graphics g(image);
+        synth::ui::setFocusRingsShownForTest(true);
+        synth::ui::regionOutlinesShownForTest() = outline;
+        toolbar_.paintOverChildren(g);
+        synth::ui::regionOutlinesShownForTest() = false;
+        synth::ui::setFocusRingsShownForTest(false);
+        return image;
+    };
+    const auto ringOnly = render(false);
+    const auto both = render(true);
+    for (int y = 0; y < ringOnly.getHeight(); ++y)
+        for (int x = 0; x < ringOnly.getWidth(); ++x)
+            ASSERT_EQ(ringOnly.getPixelAt(x, y), both.getPixelAt(x, y))
+                << "the region outline paints at " << x << "," << y << " beside the button's ring";
+}
+
+// Regression test for FRO2498: the ring was drawn 2 px outside a button that spans the bar's full height, so the bar
+// clipped its top and bottom and only the two sides showed (the Feedback button).
+TEST_F(ToolbarKeyboardTest, TheRingShowsAllFourSidesOnEveryButton) {
+    synth::ui::setFocusRingsShownForTest(true);
+    press(juce::KeyPress::homeKey);
+    for (int step = 0; step < ToolbarComponent::NumSlots; ++step, press(juce::KeyPress::rightKey)) {
+        const int slot = toolbar_.getFocusedSlot();
+        ASSERT_EQ(slot, step);
+        juce::Image image(juce::Image::ARGB, toolbar_.getWidth(), toolbar_.getHeight(), true,
+                          juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            toolbar_.paintOverChildren(g);
+        }
+        const auto b = button(slot).getBounds();
+        ASSERT_EQ(b.getHeight(), toolbar_.getHeight()) << "the case under test: a button as tall as the bar";
+        const int cx = b.getCentreX(), cy = b.getCentreY();
+        auto inked = [&image](juce::Rectangle<int> area) {
+            area = area.getIntersection(image.getBounds());
+            for (int y = area.getY(); y < area.getBottom(); ++y)
+                for (int x = area.getX(); x < area.getRight(); ++x)
+                    if (image.getPixelAt(x, y).getAlpha() > 0x80)
+                        return true;
+            return false;
+        };
+        EXPECT_TRUE(inked({cx - 2, 0, 5, 2})) << "slot " << slot << ": no top edge";
+        EXPECT_TRUE(inked({cx - 2, image.getHeight() - 2, 5, 2})) << "slot " << slot << ": no bottom edge";
+        EXPECT_TRUE(inked({b.getX() - 3, cy - 2, 3, 5})) << "slot " << slot << ": no left edge";
+        EXPECT_TRUE(inked({b.getRight(), cy - 2, 3, 5})) << "slot " << slot << ": no right edge";
+    }
+    synth::ui::setFocusRingsShownForTest(false);
 }

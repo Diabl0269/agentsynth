@@ -7,6 +7,7 @@
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/SamplerModule.h"
 #include "TestPaths.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"

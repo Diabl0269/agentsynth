@@ -3,7 +3,9 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "ShortcutManager/AppCommands.h"
+#include "ToastHost.h"
 #include "Transport/MarkerJump.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 
 namespace {
 // The current marker beats, for jumpToAdjacentMarker (MarkerJump.h) -- getMarkers() is
@@ -25,6 +27,16 @@ bool glidedJump(MainComponent& m, bool jumped) {
     return jumped;
 }
 
+// With the timeline closed the transport bar is off screen, so a toggle key says what it did and offers to show the
+// timeline. Button::triggerClick() posts its click, so the new state exists one message later: the toast is queued
+// behind the click and reads the state then, never inverting a copy here.
+void sayAfterClick(MainComponent& m, const juce::String& what, std::function<bool()> isOn) {
+    juce::MessageManager::callAsync([safe = juce::Component::SafePointer<MainComponent>(&m), what, isOn] {
+        if (safe != nullptr)
+            safe->toastHiddenTimeline(what + (isOn() ? " on" : " off"));
+    });
+}
+
 } // namespace
 
 // ---- Transport: promoted to command-dispatched actions (docs/control/midi-remote.md#action-targets's
@@ -38,8 +50,23 @@ bool glidedJump(MainComponent& m, bool jumped) {
 // Appended LAST in commandTable() (never interleaved -- see the snapSet id comment in
 // AppCommands.h for why that is always safe) so MainComponentCommandTableTests.cpp's
 // kExpectedOrder only gains a suffix.
+// A command that points a popover or editor at a control of the timeline: it has no place until the show slide
+// lands, and a slide closed again before it landed leaves nothing to point at.
+std::function<bool(MainComponent&)> MainComponent::openOnceTimelineShown(std::function<void(MainComponent&)> open) {
+    return [open](MainComponent& m) {
+        m.focusRegions_.focusRegionById("timeline");
+        m.timelineSlide_.whenSettled(
+            [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving(), open] {
+                if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
+                    open(*safe);
+            });
+        return true;
+    };
+}
+
 std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows() {
-    return {
+    const auto openOnceShown = openOnceTimelineShown;
+    std::vector<MainComponent::CommandSpec> rows = {
         {AppCommands::transportPlay,
          "Play",
          "Start the timeline transport",
@@ -74,6 +101,11 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          [](MainComponent& m) {
              m.timelinePanel.getTransportBar().getLoopButton().triggerClick();
+             // The button's own light follows the transport on the next poll; the transport document holds the answer
+             // at once (and says off when the locators span no range).
+             sayAfterClick(m, "Loop", [safe = juce::Component::SafePointer<MainComponent>(&m)] {
+                 return safe != nullptr && safe->getAudioEngine().getTransport().getDocumentState().loopEnabled;
+             });
              return true;
          }},
         {AppCommands::transportRecord,
@@ -83,7 +115,11 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportRecord",
          {},
          [](MainComponent& m) {
-             m.timelinePanel.getTransportBar().getRecordButton().triggerClick();
+             auto& button = m.timelinePanel.getTransportBar().getRecordButton();
+             button.triggerClick();
+             sayAfterClick(m, "Record", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
+                 return safe != nullptr && safe->getToggleState();
+             });
              return true;
          }},
         {AppCommands::transportToggleMetronome,
@@ -93,7 +129,11 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "transportToggleMetronome",
          {},
          [](MainComponent& m) {
-             m.timelinePanel.getTransportBar().getMetronomeButton().triggerClick();
+             auto& button = m.timelinePanel.getTransportBar().getMetronomeButton();
+             button.triggerClick();
+             sayAfterClick(m, "Metronome", [safe = juce::Component::SafePointer<juce::Button>(&button)] {
+                 return safe != nullptr && safe->getToggleState();
+             });
              return true;
          }},
         {AppCommands::setSongKey,
@@ -102,17 +142,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          "Transport",
          "setSongKey",
          {},
-         [](MainComponent& m) {
-             m.focusRegions_.focusRegionById("timeline");
-             // The picker anchors under the key field, which has no place until the show slide lands.
-             m.timelineSlide_.whenSettled(
-                 [safe = juce::Component::SafePointer<MainComponent>(&m), sliding = m.timelineSlide_.isMoving()] {
-                     // A slide closed again before it landed leaves nothing to anchor to.
-                     if (safe != nullptr && (!sliding || safe->isBottomDockVisible))
-                         safe->timelinePanel.getTransportBar().getSongKeyField().openPicker();
-                 });
-             return true;
-         }},
+         openOnceShown(
+             [](MainComponent& shown) { shown.timelinePanel.getTransportBar().getSongKeyField().openPicker(); })},
         {AppCommands::transportReturnToStart,
          "Return to Start",
          "Locate the transport to beat 0",
@@ -201,5 +232,41 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
              return glidedJump(m, synth::jumpToAdjacentMarker(m.audioEngine.getTransport(), m.transportNudge_,
                                                               markerBeats(m.getTimelineDoc()), false));
          }},
+        {AppCommands::editTempoAtPlayhead,
+         "Tempo / Time Signature Change at Playhead",
+         "Set the tempo or time signature from the playhead's bar on",
+         "Transport",
+         "transportEditTempoAtPlayhead",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getRuler().openTempoEditorAtPlayhead(); })},
+        {AppCommands::transportMetronomeOptions,
+         "Metronome Options",
+         "Open the metronome's options: click volume, sound, accent, only while recording, half beats",
+         "Transport",
+         "transportMetronomeOptions",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTransportBar().openMetronomeOptions(); })},
+        {AppCommands::toggleTempoLane,
+         "Show / Hide Tempo Lane",
+         "Open or fold the tempo lane under the ruler, where tempo jumps and ramps are drawn",
+         "Transport",
+         "transportToggleTempoLane",
+         {},
+         openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTempoLane().toggleOpen(); })},
     };
+    return rows;
+}
+
+// ---- A closed timeline says so (docs/layout/chrome.md#toast): a key that changes something only the timeline shows
+// (the grid, the selected track, the loop) toasts what it did, with a button that opens the timeline.
+void MainComponent::toastHiddenTimeline(const juce::String& message) {
+    if (isTimelineReachable() || !toast_)
+        return;
+    toast_->show(
+        synth::ToastSurface::canvas, message, "Show timeline",
+        [safe = juce::Component::SafePointer(this)] {
+            if (safe != nullptr)
+                safe->ensureBottomDockOpen();
+        },
+        "Open the timeline");
 }

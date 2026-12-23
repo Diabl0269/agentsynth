@@ -30,6 +30,8 @@ MARK_TAIL_SECONDS = 3.0  # ... and ends this long after it
 MARK_MIN_SECONDS = 4.0
 MARK_MAX_SECONDS = 6.0
 MARK_HOLD_SECONDS = 1.5
+MARK_GLIDE_LEAD_SECONDS = 0.3  # a clip anchored on a glide starts this long (three frames) before the glide's first frame
+MARK_CLIP_LONG_SIDE = 720  # a cropped clip is scaled up to at least this many pixels on its long side
 DEFAULT_TARGET = {"id": "screen", "scale": 1}
 FFMPEG_FALLBACKS = ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
 
@@ -78,10 +80,19 @@ class Recorder:
             return 0.0
         return sum(hold for _, hold in self.frames[:-1]) + LAST_FRAME_HOLD_SECONDS
 
-    def clip_window(self, mark_start):
+    def clip_window(self, mark_start, before_s=None, anchored=False):
         """(start, length) of the clip around a mark frame: 2.5 s before to 3 s after, clamped to the video, at least 4 s
-        and at most 6 s when the video allows."""
+        and at most 6 s when the video allows. With `before_s` the clip starts that long before the mark frame, ends when
+        the mark frame's hold does and has no 6 s cap (a walk of several steps). `anchored` (the clip of a glide, `before_s`
+        computed from the glide's first frame) also drops the 4 s minimum, so it never runs on past the landed frame."""
         total = self.duration()
+        if before_s is not None:
+            start = max(0.0, mark_start - before_s)
+            end = min(total, mark_start + MARK_HOLD_SECONDS)
+            if end - start < MARK_MIN_SECONDS and not anchored:
+                end = min(total, start + MARK_MIN_SECONDS)
+                start = max(0.0, min(start, end - MARK_MIN_SECONDS))
+            return start, end - start
         start = max(0.0, mark_start - MARK_LEAD_SECONDS)
         end = min(total, mark_start + MARK_TAIL_SECONDS)
         if end - start < MARK_MIN_SECONDS:
@@ -89,13 +100,23 @@ class Recorder:
             start = max(0.0, min(start, end - MARK_MIN_SECONDS))
         return start, min(end - start, MARK_MAX_SECONDS)
 
-    def cut_clip(self, video_path, mark_start, clip_path, ffmpeg=None):
-        """Re-encodes the clip around a mark out of the written video. Returns (ok, message)."""
+    @staticmethod
+    def clip_filter(crop):
+        """The ffmpeg -vf argument of a cropped clip: the `crop` {x, y, w, h} part of each frame, scaled up (even sizes) to
+        at least MARK_CLIP_LONG_SIDE pixels on its long side so a small lane fills the frame."""
+        factor = max(1.0, MARK_CLIP_LONG_SIDE / max(crop["w"], crop["h"]))
+        width, height = (int(round(crop[side] * factor / 2)) * 2 for side in ("w", "h"))
+        return "crop=%d:%d:%d:%d,scale=%d:%d:flags=lanczos" % (crop["w"], crop["h"], crop["x"], crop["y"], width, height)
+
+    def cut_clip(self, video_path, mark_start, clip_path, ffmpeg=None, before_s=None, crop=None, anchored=False):
+        """Re-encodes the clip around a mark out of the written video. With `crop` (a glide's {x, y, w, h}) the clip is
+        that part of the frame, scaled up, and, `anchored`, starts at the glide (`before_s` set). Returns (ok, message)."""
         ffmpeg = ffmpeg or find_ffmpeg()
         if not ffmpeg:
             return False, "ffmpeg not found; install it to get a clip"
-        start, length = self.clip_window(mark_start)
-        command = [ffmpeg, "-y", "-loglevel", "error", "-ss", "%.3f" % start, "-i", video_path, "-t", "%.3f" % length,
+        start, length = self.clip_window(mark_start, before_s, anchored=anchored)
+        zoom = ["-vf", self.clip_filter(crop)] if crop else []
+        command = [ffmpeg, "-y", "-loglevel", "error", "-ss", "%.3f" % start, "-i", video_path, "-t", "%.3f" % length] + zoom + [
                    "-c:v", "libx264", "-crf", "28", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", clip_path]
         try:
             done = subprocess.run(command, capture_output=True, text=True, timeout=300)
@@ -108,10 +129,15 @@ class Recorder:
     def distinct_frames(self, paths, crop=None, ffmpeg=None):
         """How many different images the given frames hold inside `crop` {x, y, w, h} (the whole frame when None), by an
         MD5 of each cropped frame's pixels. None when ffmpeg is missing or a frame cannot be read: no verdict."""
+        hashes = self.frame_hashes(paths, crop, ffmpeg)
+        return None if hashes is None else len(set(hashes))
+
+    def frame_hashes(self, paths, crop=None, ffmpeg=None):
+        """The MD5 of each given frame's pixels inside `crop`, in order. None when ffmpeg is missing or a frame cannot be read."""
         ffmpeg = ffmpeg or find_ffmpeg()
         if not ffmpeg:
             return None
-        seen = set()
+        seen = []
         for path in paths:
             command = [ffmpeg, "-loglevel", "error", "-i", path]
             if crop:
@@ -123,8 +149,8 @@ class Recorder:
                 return None
             if done.returncode != 0 or not done.stdout.strip():
                 return None
-            seen.add(done.stdout.strip())
-        return len(seen)
+            seen.append(done.stdout.strip())
+        return seen
 
     def changed_fraction(self, path_a, path_b, crop=None, ffmpeg=None):
         """The share of pixels (0 to 1) that differ clearly (a channel sum over 48) between two frames inside `crop`

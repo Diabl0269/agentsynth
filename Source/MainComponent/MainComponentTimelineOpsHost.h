@@ -27,10 +27,16 @@ public:
     synth::TimelineDoc* editableTimelineDoc() override;
     void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) override;
     void assignLanesToOwners() override;
+    bool canBuildCustomModules() const override { return true; }
+    bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
+                           const synth::MacroFace& face) override;
     bool canSetTempo() const override { return true; }
     bool setTempo(double bpm) override;
     bool canSetSongKey() const override { return true; }
     bool setSongKey(const synth::MusicalScale& key) override;
+    juce::var macroSnapshot() const override;
+    bool restoreMacros(const juce::var& snapshot) override;
+    bool restoreSongKey(const std::optional<synth::MusicalScale>& key) override;
 
 private:
     void stageNewChannels(const std::set<juce::AudioProcessorGraph::NodeID>& before);

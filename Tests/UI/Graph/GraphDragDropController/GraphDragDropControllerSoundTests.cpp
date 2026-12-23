@@ -4,6 +4,7 @@
 #include "../CardBody/CardCanvas.h"
 #include "../GraphEditor/GraphEditorTestHelpers.h"
 #include "Modules/SamplerModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphDragDropController/GraphDragDropController.h"
 #include "UI/Library/SoundBrowser/SoundDragPayload.h"
 

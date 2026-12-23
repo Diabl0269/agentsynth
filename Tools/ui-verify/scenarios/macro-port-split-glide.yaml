@@ -1,0 +1,60 @@
+# Check: splitting a folded macro's stereo port into Left and Right jacks glides, and so do Cmd+Z and Cmd+Shift+Z
+# (docs/macros/ports.md#switching-a-stereo-port-between-one-jack-and-two, MacroCardPortGlide.* headless).
+#
+# What a user does (macros fixture: the free "Oscillator 1" beside the folded "Collapsed macro", which has no ports):
+#   1. Drags a cable from Oscillator 1's output onto the folded card: one stereo input jack, cable on it.
+#   2. Right-clicks the card and picks "Split ... into Left/Right Jacks": the jack splits into two over a glide, the
+#      cable following (a `glide`).
+#   3. Cmd+Z joins them and Cmd+Shift+Z splits them again, the same way.
+# The glide is 160 ms, so a strip catches a frame or two; MacroCardPortGlideTests step it frame by frame.
+motion: true
+record: true
+save_project: "fro1898 port split"
+steps:
+  - copyFixture: {name: macros.agsproj}
+  - openProject: {path: "${SCRATCH}/macros.agsproj"}
+  - wait: {}
+  - wheel: {id: window, x: 900, y: 500, dx: 1.0}                  # pan right: Oscillator 1 starts under the library
+  - wait: {}
+  - mouseDown: {id: "card:Oscillator 1 > jack:out:Audio"}
+  - mouseMoveHeld: {id: "card:Oscillator 1", x: 540, y: 52}
+  - mouseMoveHeld: {id: "card:Oscillator 1", x: 630, y: 50}
+  - expect: {id: "macroCard:Collapsed macro", cableDropHint: newPort, within_ms: 1500}
+  - mouseUp: {id: "card:Oscillator 1", x: 630, y: 50}
+  - wait: {settleMs: 1000}
+  - expect: {id: "macroCard:Collapsed macro", members: 3}
+  - screenshot: {name: 1-joined}
+
+  - click: {id: "macroCard:Collapsed macro", x: 100, y: 60, button: right}
+  - wait: {settleMs: 600}
+  - screenshot: {name: 2-menu}
+  - key: {keys: down}                                           # Expand, Rename, Change Colour, Configure I/O,
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}                                           # then the port's Split item
+  - screenshot: {name: 2b-menu-pick}
+  - glide: {name: split-frames, frames: 12, crop: {x: 380, y: 340, w: 600, h: 160}, do: {key: {keys: return}}}
+  - wait: {settleMs: 800}
+  - expect: {id: "macroCard:Collapsed macro", collapsed: true}
+  - mark: {check: 1, name: port-split}
+  - screenshot: {name: 3-split}
+
+  - glide: {name: undo-join-frames, frames: 12, crop: {x: 380, y: 340, w: 600, h: 160}, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: port-undo-joined}
+  - screenshot: {name: 4-undone}
+
+  - glide: {name: redo-split-frames, frames: 12, crop: {x: 380, y: 340, w: 600, h: 160}, do: {key: {keys: cmd+shift+z}}}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: port-redo-split}
+  - screenshot: {name: 5-redone}
+
+  # One still in the light theme, then back to where the check starts: one joined jack.
+  - look: {theme: daylight}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 6-split-light}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}

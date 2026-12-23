@@ -93,6 +93,8 @@ juce::String SaturationBrightnessField::valueText() const {
 }
 
 bool SaturationBrightnessField::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int step = stepOf(key);
     Hsb next = hsb_;
     const int saturation = toPercent(hsb_.saturation);
@@ -165,6 +167,8 @@ juce::String HueBar::valueText() const {
 }
 
 bool HueBar::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int step = stepOf(key);
     const int degrees = juce::roundToInt(hsb_.hue * kHueDegrees);
     int next = degrees;

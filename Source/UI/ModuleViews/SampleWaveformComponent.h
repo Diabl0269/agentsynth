@@ -6,6 +6,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
+namespace synth::ui {
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+}
+
 /**
  * Waveform overview + playhead for a SamplerModule.
  *
@@ -110,6 +114,8 @@ public:
     }
 
     void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
         const int generation = sampler.getSampleGeneration();
         const int playheadX = currentPlayheadX();
 

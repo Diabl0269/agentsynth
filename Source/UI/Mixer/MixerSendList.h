@@ -54,6 +54,10 @@ public:
     /** Fires after a mutation changed the graph -- the caller runs its own post-topology-change
      *  reconcile, same contract as MixerInsertList::onMutated. */
     std::function<void()> onMutated;
+    /** Fires with the new send's slot while an add is applied, before any rebuild it causes. */
+    std::function<void(int slot)> onSendAdded;
+    /** The row showing send slot `slot`, or -1. */
+    int rowOfSlot(int slot) const;
 
     /** Fires once per row from rebuildKnobs(), right after that row's knob/attachment are
      *  created against a resolved sendNLevel parameter -- lets the owning MixerColumnComponent
@@ -131,6 +135,8 @@ public:
     void addSendTo(juce::AudioProcessorGraph::NodeID target);
     /** Either target kind -- the "Key: ..." menu items call this with `key` set. */
     void addSendTo(const synth::SendTarget& target);
+    /** addSendTo() for a user's pick: the new row is reported through onSendAdded so the panel focuses it. */
+    void addSendAndFocus(const synth::SendTarget& target);
     void removeRow(int rowIndex);
     void togglePreFaderForRow(int rowIndex);
     /** Flips row `rowIndex`'s mute bit via synth::setSendMuted, one recordGraphAndMacroChange. */
@@ -167,6 +173,8 @@ public:
      *  channel mute button, so a test can click it through the real mouse path. */
     juce::Button* getMuteButtonForTest(int rowIndex) const;
     int getRowCountForTest() const noexcept { return (int)entries_.size(); }
+    /** Where the row's "x" is painted and pressed. */
+    juce::Rectangle<int> getRemoveBoundsForTest(int rowIndex) const;
     /** The transparent, name-only "Add send" proxy -- see AddSendAccessibilityProxy's own
      *  comment. Always exists; only actually reachable (setVisible(true)) while canAddSend(). */
     juce::Component& getAddSendAccessibilityComponentForTest() noexcept { return addSendProxy_; }
@@ -233,7 +241,6 @@ private:
     static constexpr int kToggleWidth = 26;
     static constexpr int kMuteWidth = 16;
     static constexpr int kBypassWidth = 16;
-    static constexpr int kRemoveWidth = 14;
     // Painted (not a real component) only when a row is mono -- see paint()'s own comment.
     static constexpr int kMonoMarkerWidth = 6;
 
@@ -295,6 +302,7 @@ private:
     GraphEditor* graphEditor_ = nullptr;
 
     std::vector<synth::MixerSendEntry> entries_;
+    bool focusNewRow_ = false; // set around a user's pick; the add then reports its row
     std::vector<Row> rows_;
     juce::AudioProcessorGraph::NodeID stripNodeId_;
     AddSendAccessibilityProxy addSendProxy_;

@@ -2,6 +2,7 @@
 // Headless unit tests for ScopeComponent static helpers and paint smoke tests.
 
 #include "Modules/VisualBuffer.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/ScopeComponent.h"
 #include <gtest/gtest.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -145,4 +146,97 @@ TEST(ScopeTest, AScopeInAHiddenCardDoesNotReadItsBuffer) {
     card.setVisible(true);
     scope.timerCallback();
     EXPECT_EQ(scope.repaintRequests(), 1);
+}
+
+// Regression test for FRO2442: a scope on a card panned off the canvas read its buffer and repainted every tick.
+TEST(ScopeTest, AScopeOutsideTheViewReadsNothingAndCatchesUpWhenBack) {
+    VisualBuffer buf(256);
+    juce::Component view, card;
+    ScopeComponent scope(buf);
+    view.setVisible(true);
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(card);
+    card.setBounds(900, 10, 300, 200);
+    card.addAndMakeVisible(scope);
+    scope.setBounds(10, 10, 200, 100);
+    buf.pushSample(0.5f);
+    scope.timerCallback();
+    EXPECT_EQ(scope.repaintRequests(), 0);
+
+    card.setBounds(10, 10, 300, 200); // panned back into the view
+    scope.timerCallback();
+    EXPECT_EQ(scope.repaintRequests(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// The out-of-view gate every animating display asks before its per-tick work (UI/Layout/ScrolledOutOfView.h)
+// ---------------------------------------------------------------------------
+
+using synth::ui::isScrolledOutOfView;
+
+TEST(ScrolledOutOfView, AComponentWithNoParentIsNeverClipped) {
+    juce::Component alone;
+    alone.setBounds(5000, 5000, 100, 100);
+    EXPECT_FALSE(isScrolledOutOfView(alone));
+}
+
+TEST(ScrolledOutOfView, AChildInsideItsParentIsInView) {
+    juce::Component view, child;
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(child);
+    child.setBounds(10, 10, 100, 50);
+    EXPECT_FALSE(isScrolledOutOfView(child));
+}
+
+TEST(ScrolledOutOfView, AChildHalfInsideItsParentIsStillInView) {
+    juce::Component view, child;
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(child);
+    child.setBounds(350, 10, 100, 50);
+    EXPECT_FALSE(isScrolledOutOfView(child));
+}
+
+TEST(ScrolledOutOfView, AChildPannedOutsideTheViewIsOutOfView) {
+    juce::Component view, child;
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(child);
+    child.setBounds(500, 10, 100, 50);
+    EXPECT_TRUE(isScrolledOutOfView(child));
+    child.setBounds(100, 10, 100, 50); // panned back
+    EXPECT_FALSE(isScrolledOutOfView(child));
+}
+
+TEST(ScrolledOutOfView, ADisplayInsideACardIsClippedByTheViewAboveTheCard) {
+    juce::Component view, content, card, display;
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(content);
+    content.setBounds(0, 0, 4000, 3000);
+    content.addAndMakeVisible(card);
+    card.setBounds(1000, 1000, 300, 200);
+    card.addAndMakeVisible(display);
+    display.setBounds(10, 10, 100, 50);
+    EXPECT_TRUE(isScrolledOutOfView(display)); // inside the card, which the view does not reach
+
+    content.setBounds(-900, -900, 4000, 3000); // pan the content so the card lands in the view
+    EXPECT_FALSE(isScrolledOutOfView(display));
+}
+
+TEST(ScrolledOutOfView, AZoomedContentIsMeasuredInTheViewsOwnPixels) {
+    juce::Component view, content, card;
+    view.setBounds(0, 0, 400, 300);
+    view.addAndMakeVisible(content);
+    content.setBounds(0, 0, 4000, 3000);
+    content.addAndMakeVisible(card);
+    card.setBounds(1000, 100, 100, 100);
+    content.setTransform(juce::AffineTransform::scale(0.2f)); // the card lands at x 200 of the view
+    EXPECT_FALSE(isScrolledOutOfView(card));
+    content.setTransform(juce::AffineTransform::scale(2.0f)); // now at x 2000, far to the right
+    EXPECT_TRUE(isScrolledOutOfView(card));
+}
+
+TEST(ScrolledOutOfView, AnAncestorNotLaidOutYetClipsNothing) {
+    juce::Component view, child; // the view has no size yet, as in a card built before its first layout
+    view.addAndMakeVisible(child);
+    child.setBounds(500, 500, 100, 50);
+    EXPECT_FALSE(isScrolledOutOfView(child));
 }

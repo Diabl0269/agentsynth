@@ -374,6 +374,67 @@ TEST_F(RemoteProviderTest, UnparseableUnknownPromptVersionShowsPlainErrorWithout
     EXPECT_EQ(result.error.message, synth::promptVersionSkewUserMessage());
 }
 
+// Regression test for FRO2575: the service answers an unknown version with HTTP 400 and a code, not the old
+// "Known versions" sentence, so the retry never ran and the raw rejection reached the user.
+namespace {
+const juce::String kUnsupportedWithLatest =
+    R"({"error":{"code":"UNSUPPORTED_PROMPT_VERSION","message":"Unsupported promptVersion.","requestId":"r1","latestPromptVersion":11}})";
+const juce::String kUnsupportedNoLatest =
+    R"({"error":{"code":"UNSUPPORTED_PROMPT_VERSION","message":"Unsupported promptVersion.","requestId":"r1"}})";
+} // namespace
+
+TEST_F(RemoteProviderTest, UnsupportedPromptVersionCodeRetriesAtLatestPromptVersion) {
+    std::vector<int> versions;
+    auto performer = [&](const juce::String&, const juce::StringPairArray&, const juce::String& jsonBody, int,
+                         const std::atomic<bool>&) -> synth::RemoteProvider::HttpResult {
+        versions.push_back(sentVersion(jsonBody));
+        return versions.size() == 1 ? makeStatus(400, kUnsupportedWithLatest)
+                                    : makeSuccess(R"({"data":{"timelineOps":[]}})");
+    };
+    synth::RemoteProvider provider{kMockHost, performer};
+    provider.setTestMode(true);
+
+    const auto result = sendProject(provider);
+
+    EXPECT_TRUE(result.success);
+    ASSERT_EQ(versions.size(), 2u);
+    EXPECT_EQ(versions[1], 11);
+}
+
+TEST_F(RemoteProviderTest, UnsupportedPromptVersionCodeWithoutLatestShowsPlainErrorWithoutRetry) {
+    int calls = 0;
+    auto performer = [&](const juce::String&, const juce::StringPairArray&, const juce::String&, int,
+                         const std::atomic<bool>&) -> synth::RemoteProvider::HttpResult {
+        ++calls;
+        return makeStatus(400, kUnsupportedNoLatest);
+    };
+    synth::RemoteProvider provider{kMockHost, performer};
+    provider.setTestMode(true);
+
+    const auto result = sendProject(provider);
+
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(calls, 1);
+    EXPECT_EQ(result.error.message, synth::promptVersionSkewUserMessage());
+}
+
+TEST_F(RemoteProviderTest, UnsupportedPromptVersionCodeThatPersistsShowsPlainErrorAfterOneRetry) {
+    int calls = 0;
+    auto performer = [&](const juce::String&, const juce::StringPairArray&, const juce::String&, int,
+                         const std::atomic<bool>&) -> synth::RemoteProvider::HttpResult {
+        ++calls;
+        return makeStatus(400, kUnsupportedWithLatest);
+    };
+    synth::RemoteProvider provider{kMockHost, performer};
+    provider.setTestMode(true);
+
+    const auto result = sendProject(provider);
+
+    EXPECT_FALSE(result.success);
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(result.error.message, synth::promptVersionSkewUserMessage());
+}
+
 TEST_F(RemoteProviderTest, OrdinaryServerFailureIsNotRetried) {
     int calls = 0;
     auto performer = [&](const juce::String&, const juce::StringPairArray&, const juce::String&, int,

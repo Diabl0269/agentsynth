@@ -44,7 +44,6 @@ TEST_F(AIChatComponentTest, ExportChatControlIsNamedTippedAndDisabledWithNoTurns
     ExportRig rig(std::make_unique<MockChatProvider>());
     auto& button = rig.chat->getExportButtonForTesting();
     EXPECT_TRUE(button.isVisible());
-    EXPECT_EQ(button.getButtonText(), "Export chat");
     EXPECT_EQ(button.getTitle(), "Export chat");
     EXPECT_FALSE(button.isEnabled());
     EXPECT_TRUE(button.getTooltip().containsIgnoreCase("send a message"));
@@ -57,7 +56,8 @@ TEST_F(AIChatComponentTest, ExportChatEnablesOnceAMessageIsSent) {
     rig.send("hello there");
     auto& button = rig.chat->getExportButtonForTesting();
     EXPECT_TRUE(button.isEnabled());
-    EXPECT_TRUE(button.getTooltip().containsIgnoreCase("JSON"));
+    EXPECT_TRUE(button.getTooltip().startsWith("Export chat"));
+    EXPECT_FALSE(button.getTooltip().containsIgnoreCase("nothing to export"));
 }
 
 TEST_F(AIChatComponentTest, ExportedTextAnswerIsAChatTurnWithItsResponse) {

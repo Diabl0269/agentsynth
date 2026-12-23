@@ -1,0 +1,70 @@
+# An output jack whose cables have a bent response curve gets a thin ring round its dot; jacks are Tab stops; a Macros
+# output's panel starts with an "All cables" row (docs/layout/cables.md#shaped-outputs).
+#
+# What a user does (LFO 1 feeds the VCA's Level and the Filter's Cutoff; a Macros card feeds the Filter's Cutoff):
+#   1. Opens LFO 1's output panel, opens the Filter row's curve chip and picks Exp: LFO 1's output grows a ring (it fades
+#      in, no pop).
+#   2. Tabs to LFO 1's output jack: the accent round focus ring stands outside the ring. Return opens the jack's panel;
+#      Esc closes it and the keys are back on the jack.
+#   3. Opens the Macros card's first output panel: its first row is "All cables" with the knob's own curve chip. Picks Exp
+#      there: the Macros output wears the ring although none of its cables is bent.
+#   4. Switches Show shaped outputs off in the command palette: both rings fade away.
+# Checks: 5 no-ring-when-straight (preference on, every curve straight: nothing drawn), 1 ring-fades-in, 2 focus-ring (and panel-open), 3 all-cables-row (and knob-curve-ring), 4 pref-off.
+# The jack names in the key steps are the accessible names of the stand-ins ("<port> output, <polarity words>").
+record: true
+motion: true
+save_project: shaped-output-ring
+skip_reopen_check: "the rings are drawn from the saved curves; the checks read live fade state"
+steps:
+  - openProject: {path: "${FIXTURES}/shaped-output-ring.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:LFO 1", shapedCables: 0, ringAlpha: "0.000"}
+  - expect: {id: "card:Macros", shapedKnobs: 0, ringAlpha: "0.000"}
+  - mark: {check: 5, name: no-ring-when-straight}
+  # 1. Bend one LFO cable.
+  - click: {id: "card:LFO 1 > jack:out:CV"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - click: {id: "portConnectionsPanel > Filter · Cutoff curve"}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - slowMotion: {factor: 6}
+  - glide: {name: ring-fades-in, frames: 30, do: {click: {id: "modCurveBox > Exp curve"}}}
+  - slowMotion: {factor: 1}
+  - expect: {id: "card:LFO 1", shapedCables: 1, ringAlpha: "1.000", within_ms: 2000}
+  - mark: {check: 1, name: ring-fades-in}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  # 2. The keyboard reaches the jack.
+  - key: {keys: tab, target: "card:LFO 1 > Midi input", instant: "the focus ring moves to the next jack"}
+  - expect: {id: "card:LFO 1 > CV output, bipolar, -1 to +1", hasFocus: true}
+  - mark: {check: 2, name: focus-ring}
+  - key: {keys: return, target: "card:LFO 1 > CV output, bipolar, -1 to +1"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - mark: {check: 2, name: panel-open}
+  - key: {keys: escape}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  - expect: {id: "card:LFO 1 > CV output, bipolar, -1 to +1", hasFocus: true, within_ms: 1500}
+  # 3. A Macros output: the All cables row, then the knob's own curve.
+  - click: {id: "card:Macros > jack:out:M1"}
+  - expect: {id: portConnectionsPanel, within_ms: 3000}
+  - expect: {id: allCablesRow, showing: true}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: all-cables-row}
+  - click: {id: "portConnectionsPanel > All cables curve"}
+  - expect: {id: modCurveBox, showing: true, within_ms: 1500}
+  - glide: {name: knob-curve-ring, frames: 24, do: {click: {id: "modCurveBox > Exp curve"}}}
+  - expect: {id: "card:Macros", shapedKnobs: 1, ringAlpha: "1.000", within_ms: 2000}
+  - mark: {check: 3, name: knob-curve-ring}
+  - key: {keys: escape}
+  - key: {keys: escape}
+  - expect: {id: portConnectionsPanel, exists: false, within_ms: 2000}
+  # 4. The preference off: no rings.
+  - key: {keys: "cmd+k"}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: "Show shaped outputs"}
+  - key: {keys: return}
+  - key: {keys: escape}
+  - expect: {id: commandPalette, exists: false, within_ms: 2000}
+  - expect: {id: "card:LFO 1", ringAlpha: "0.000", within_ms: 2000}
+  - expect: {id: "card:Macros", ringAlpha: "0.000", within_ms: 2000}
+  - mark: {check: 4, name: pref-off}

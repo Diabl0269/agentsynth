@@ -101,10 +101,7 @@ bool SoundBrowserComponent::applyShapeAction(int rowIndex, ShapeAction action) {
         const auto file = shapeLibrary_->fileOf(shape.kind, shape.name);
         if (!file.existsAsFile())
             return false;
-        if (reveal_)
-            reveal_(file);
-        else
-            file.revealToUser();
+        revealFile(file);
         return true;
     }
     case ShapeAction::Delete: {

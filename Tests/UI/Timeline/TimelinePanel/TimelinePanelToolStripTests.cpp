@@ -318,7 +318,8 @@ TEST(TimelineToolStripTest, ButtonsMirrorTheActiveToolAndCarryTheirShortcutInThe
     EXPECT_EQ(f.panel.getToolButton(synth::ui::EditTool::Split)->getTooltip(), "Split  (3)");
     EXPECT_EQ(f.panel.getToolButton(synth::ui::EditTool::Draw)->getTooltip(),
               juce::String::fromUTF8(
-                  "Draw. Right-click, hold or press the corner to open more shapes  (8) \xc2\xb7 shapes: ") +
+                  "Draw. Right-click, hold or press the corner to open more shapes. With Snap off, Option+drag up or "
+                  "down, or [ and ], sets the cycles  (8) \xc2\xb7 shapes: ") +
                   synth::test::keyText('8', juce::ModifierKeys::shiftModifier));
 
     f.panel.setActiveTool(synth::ui::EditTool::Erase);
@@ -376,9 +377,36 @@ TEST(TimelineClipClipboardTest, PastingPastTheSectionEndTrimsTheClipAndTellsOnce
     EXPECT_DOUBLE_EQ(f.doc.getClip(pasted[0])->startBeat, 0.0);
     EXPECT_DOUBLE_EQ(f.doc.getClip(pasted[0])->lengthBeats, 3.0);
     ASSERT_EQ(toasts.size(), 1u);
-    EXPECT_EQ(toasts[0], "This clip now ends at its section's end. Make the section longer to keep it whole.");
+    EXPECT_EQ(toasts[0], "This clip now ends at its section's end. Hold Option to make the section longer instead.");
     f.undo.undo();
     EXPECT_EQ(f.doc.getTrackForClip(clip)->clips.size(), 1u) << "one undo step";
+}
+
+// the Option paste makes the section longer so the pasted clip keeps its whole length.
+TEST(TimelineClipClipboardTest, OptionPastePastTheSectionEndGrowsTheSectionInOneUndoStep) {
+    ToolPanelFixture f;
+    const auto track = f.doc.addTrack(synth::TrackKind::Midi, "Lead");
+    const auto clip = f.doc.addClip(track, 20.0, 4.0, "Riff");
+    const auto section = f.doc.makeSection(0.0, 3.0, "A", 0xff00ff00, 0.5);
+    ASSERT_TRUE(section.isValid()); // the paste lands at 0, past beat 3
+    std::vector<juce::String> toasts;
+    f.panel.onShowMessage = [&toasts](const juce::String& m) { toasts.push_back(m); };
+    f.select({clip});
+    ASSERT_TRUE(f.panel.copySelectedClips());
+
+    ASSERT_TRUE(f.panel.pasteClipsAtPlayhead(true));
+
+    const auto pasted = f.selection();
+    ASSERT_EQ(pasted.size(), 1u);
+    EXPECT_DOUBLE_EQ(f.doc.getClip(pasted[0])->startBeat, 0.0);
+    EXPECT_DOUBLE_EQ(f.doc.getClip(pasted[0])->lengthBeats, 4.0) << "whole, not trimmed to 3";
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 4.0) << "one bar";
+    ASSERT_EQ(toasts.size(), 1u);
+    EXPECT_EQ(toasts[0], "Section made longer to fit the clip.");
+    f.undo.undo();
+    EXPECT_EQ(f.doc.getTrackForClip(clip)->clips.size(), 1u);
+    EXPECT_DOUBLE_EQ(f.doc.getSection(section)->lengthBeats, 3.0);
+    EXPECT_FALSE(f.undo.canUndo()) << "one undo step";
 }
 
 TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
@@ -389,6 +417,7 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     ASSERT_TRUE(f.doc.setNoteChance(note, 40));
     ASSERT_TRUE(f.doc.setNoteCondition(note, 2, 4));
     ASSERT_TRUE(f.doc.setClipHumanise(clip, 0.3));
+    ASSERT_TRUE(f.doc.setClipDrumStyle(clip, 5));
     ASSERT_TRUE(f.doc.setClipRowLength(clip, 42, 12));
     ASSERT_TRUE(f.doc.setClipRowSwing(clip, 42, 0.7));
 
@@ -401,6 +430,7 @@ TEST(TimelineClipClipboardTest, CopyPasteCarriesTheDrumLaneSettings) {
     const auto* copy = f.doc.getClip(pasted[0]);
     ASSERT_NE(copy, nullptr);
     EXPECT_DOUBLE_EQ(copy->humanise, 0.3);
+    EXPECT_EQ(copy->drumStyle, 5) << "the Ideas genre rides along a paste";
     ASSERT_EQ(copy->drumRows.size(), 1u);
     EXPECT_EQ(copy->drumRows[0].lengthSteps, 12);
     EXPECT_DOUBLE_EQ(copy->drumRows[0].swing, 0.7);

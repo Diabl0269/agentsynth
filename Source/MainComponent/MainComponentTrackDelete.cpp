@@ -1,5 +1,5 @@
 // MainComponentTrackDelete.cpp — deleting a track: what leaves with it (its bound node, its macro, its mixer strip and
-// the modules only it used), the one undo step that brings it all back, and the Cmd+Backspace confirm. MainComponent
+// the modules only it used), the one undo step that brings it all back, and the delete key's confirm. MainComponent
 // is declared in MainComponent.h; the add-track flows are in MainComponentTrackCreation.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
@@ -195,7 +195,7 @@ void MainComponent::deleteTrackKeepingMacro(synth::TrackId track, bool keepMacro
     bottomDock.getMixerPanel().finishColumnChange();
 }
 
-// Every route that deletes tracks from a row (the menu, Cmd+Backspace, several selected rows) ends here.
+// Every route that deletes tracks from a row (the menu, the delete key, several selected rows) ends here.
 // - A track with a macro that would go with it asks "Remove macro / Keep macro / Cancel" (Remember my choice), on the
 //   same shared window as deleting a macro. With the question off (kAskBeforeDeletingTrackKey) the stored answer
 //   applies, "remove" when none was (what a delete did before the question).
@@ -272,5 +272,5 @@ void MainComponent::deleteTracksAsking(const std::vector<synth::TrackId>& tracks
 // The row menu's single Delete item: no question unless a macro would go with the track.
 void MainComponent::deleteTrackFromMenu(synth::TrackId track) { deleteTracksAsking({track}, false); }
 
-// Cmd+Backspace on a focused row: the whole selection when the row is one of several selected, else the row.
+// Backspace or Delete on a focused row: the whole selection when the row is one of several selected, else the row.
 void MainComponent::deleteTrackAfterConfirm(synth::TrackId track) { deleteTracksAsking(tracksActedOnBy(track), true); }

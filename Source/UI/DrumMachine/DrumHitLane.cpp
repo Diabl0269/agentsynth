@@ -1,8 +1,10 @@
 // DrumHitLane: the bars, the one-drag ramp, the keyboard and the screen-reader text of every lane under the grid.
 
 #include "DrumHitLane.h"
+#include "DrumCellBorder.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -25,9 +27,23 @@ DrumHitLane::DrumHitLane(DrumLaneKind kind)
     setWantsKeyboardFocus(true);
 }
 
-void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour) {
+void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide) {
     const int focusStep =
         focusedHit_ >= 0 && focusedHit_ < static_cast<int>(hits_.size()) ? hits_[(size_t)focusedHit_].step : 0;
+    // A bar that kept its step and changed its value eases there after an undo or redo; any other change (another row,
+    // a live drag, a hit that came or went) lands at once.
+    for (const auto& hit : hits_) {
+        const auto now = std::find_if(hits.begin(), hits.end(), [&](const Hit& h) { return h.step == hit.step; });
+        if (now == hits.end() || (rowName_ != rowName)) {
+            valueTween_.erase(hit.step);
+        } else if (now->value != hit.value) {
+            if (glide)
+                valueTween_.retarget(hit.step, valueTween_.drawnAt(hit.step, {static_cast<float>(hit.value), 0.0f}),
+                                     {static_cast<float>(now->value), 0.0f}, true);
+            else
+                valueTween_.erase(hit.step);
+        }
+    }
     hits_ = std::move(hits);
     preview_.clear();
     rowName_ = rowName;
@@ -61,12 +77,29 @@ juce::Rectangle<int> DrumHitLane::barsArea() const {
 
 // A bar is at least a pixel tall whatever its value (a chance of 0 or no repeat still has a bar to see and focus). A
 // bipolar lane draws from its centre line: up for a positive value, down for a negative one.
-juce::Rectangle<int> DrumHitLane::barBounds(int index) const {
+juce::Rectangle<int> DrumHitLane::barBounds(int index) const { return barFor(index, valueOf(index)); }
+
+// The bar of a hit as an undo's glide draws it: the same bar, at the drawn value. A live drag's preview wins.
+juce::Rectangle<int> DrumHitLane::drawnBarBounds(int index) const {
+    if (index < 0 || index >= static_cast<int>(hits_.size()))
+        return {};
+    if (preview_.size() == hits_.size())
+        return barBounds(index);
+    const auto& hit = hits_[(size_t)index];
+    return barFor(index, static_cast<double>(valueTween_.drawnAt(hit.step, {static_cast<float>(hit.value), 0.0f}).x));
+}
+
+float DrumHitLane::barAlpha(int index) const {
+    return index < 0 || index >= static_cast<int>(hits_.size()) ? 1.0f
+                                                                : valueTween_.alphaFor(hits_[(size_t)index].step);
+}
+
+juce::Rectangle<int> DrumHitLane::barFor(int index, double value) const {
     if (index < 0 || index >= static_cast<int>(hits_.size()) || !mapping_.stepRange)
         return {};
     const auto area = barsArea();
     const auto range = mapping_.stepRange(hits_[(size_t)index].step);
-    const double fraction = spec_.fractionOf(valueOf(index));
+    const double fraction = spec_.fractionOf(value);
     const double span = static_cast<double>(area.getHeight());
     int top = 0, height = 1;
     if (spec_.bipolar) {
@@ -99,14 +132,14 @@ void DrumHitLane::paintGutter(juce::Graphics& g) {
 
 void DrumHitLane::paintBar(juce::Graphics& g, int index) {
     const auto& theme = synth::theme::themeOf(*this);
-    const auto bar = barBounds(index);
+    const auto bar = drawnBarBounds(index);
     if (bar.isEmpty())
         return;
-    g.setColour(theme.colors.accent);
+    g.setColour(theme.colors.accent.withMultipliedAlpha(barAlpha(index)));
     g.fillRoundedRectangle(bar.toFloat(), theme.metrics.cornerRadiusSmall);
     // The value reads on hover or while the bar is being set: a bar this narrow has no room for it otherwise. A
     // discrete lane (Repeat, Condition) labels every bar wide enough, since its value is a word.
-    const bool hovered = isMouseOver(true) && bar.contains(getMouseXYRelative());
+    const bool hovered = isMouseOver(true) && bar.contains(synth::ui::pointerIn(*this));
     if (!dragging_ && !hovered && !(spec_.isDiscrete() && bar.getWidth() >= kLabelledBarMinWidth))
         return;
     g.setColour(theme.colors.textPrimary);
@@ -132,10 +165,10 @@ void DrumHitLane::paint(juce::Graphics& g) {
         for (int i = 0; i < static_cast<int>(hits_.size()); ++i)
             paintBar(g, i);
     }
-    if (hasKeyboardFocus(false) && focusedHit_ >= 0) {
-        const auto bar = barBounds(focusedHit_);
+    if (showsFocusRing(*this) && focusedHit_ >= 0) {
+        const auto bar = drawnBarBounds(focusedHit_);
         if (!bar.isEmpty())
-            paintFocusRingAlways(g, bar.toFloat().expanded(1.5f), *this, theme.metrics.cornerRadiusSmall);
+            drumcell::strokeFocusRing(g, theme, bar.toFloat(), theme.metrics.cornerRadiusSmall);
     }
 }
 

@@ -1,0 +1,58 @@
+# Feature: Cmd+Z of a Delete puts the thing back selected with the keys standing on it: a drum step takes the focus
+# cell, a timeline clip is selected again. (Piano-roll notes and tracks are held by UndoKeepsSelection in the unit tests;
+# the lane dots have lane-undo-delete-selects.yaml.)
+#
+# What a user does (fixture drum-kit-track-clip.agsproj, a Drum Kit track with an empty one-bar clip "Beat 1"): opens the
+# drum machine and picks the House starter, presses Home (focus on step 1 of the first row) and Delete (the hit goes),
+# moves the focus on with Right, presses Cmd+Z: the hit is back and the focus cell stands on it. Closes the grid, clicks
+# the clip, presses Delete and Cmd+Z: the clip is back and selected.
+# Proof marks: 1 undo-focuses-returned-step, 2 undo-selects-returned-clip.
+pop_check: {undo: false}   # undo off: the scenario tests undo itself and needs the undo history untouched
+record: true
+motion: true
+save_project: undo-delete-selects-items
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - click: {id: drumIdeas}
+  - wait: {}
+  - click: {id: House}
+  - wait: {}
+  - key: {keys: escape}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - key: {keys: home, target: timelineDrumMachine}
+  - expect: {id: drumMachineState, focusRow: 0, focusStep: 0}
+  - key: {keys: delete, target: timelineDrumMachine}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - key: {keys: right, target: timelineDrumMachine}
+  - key: {keys: right, target: timelineDrumMachine}
+  - expect: {id: drumMachineState, focusRow: 0, focusStep: 2}
+  - key: {keys: "cmd+z"}
+  - mark: {check: 1, name: undo-focuses-returned-step}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", focusRow: 0, focusStep: 0, within_ms: 1500}
+  - key: {keys: "cmd+shift+z"}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", focusRow: 0, focusStep: 0, within_ms: 1500}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 400}
+  - key: {keys: escape}   # back to the clip lanes
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 60, y: 28}
+  - wait: {}
+  - expect: {id: timelineClipPitches, selectedClips: "Beat 1"}
+  - key: {keys: delete}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, selectedClips: "", clipLengths: "", within_ms: 1500}
+  - key: {keys: "cmd+z"}
+  - mark: {check: 2, name: undo-selects-returned-clip}
+  - wait: {settleMs: 600}
+  - expect: {id: timelineClipPitches, selectedClips: "Beat 1", within_ms: 1500}
+  - click: {id: timelineClipLaneArea, x: 600, y: 28}   # a click on empty lane clears the selection, which a saved project does not hold
+  - expect: {id: timelineClipPitches, selectedClips: "", clipLengths: "Beat 1:4.000"}

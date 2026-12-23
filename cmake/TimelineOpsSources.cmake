@@ -7,6 +7,8 @@ target_sources(Core PRIVATE
     Source/Timeline/InstrumentTrackOpReader.cpp
     Source/Timeline/InstrumentTrackOpReader.h
     Source/Timeline/TimelineOps.cpp
+    Source/Timeline/TimelineOpsClear.cpp
+    Source/Timeline/TimelineOpsClear.h
     Source/Timeline/TimelineOps.h
     Source/Timeline/TimelineOpsLaneRepair.cpp
     Source/Timeline/TimelineOpsLaneRepair.h
@@ -23,4 +25,10 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/TimelineDocSectionSerialization.cpp
     Source/Timeline/TimelineValidatorSections.cpp
     Source/Timeline/TimelineValidatorSections.h
+    Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
+    Source/Timeline/TimelineDoc/TimelineDocFreeze.cpp
+    Source/Timeline/TrackFolders.h
+    Source/Timeline/TakeComp.cpp
+    Source/Timeline/TakeComp.h
+    Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
 )

@@ -1,4 +1,5 @@
 // Concern: clips, including their audio (streamed-asset) fields.
+#include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -14,7 +15,8 @@ using namespace detail;
 
 ClipId TimelineDoc::addClip(TrackId trackId, double startBeat, double lengthBeats, const juce::String& name) {
     auto* track = findTrack(trackId);
-    if (track == nullptr)
+    if (track == nullptr || track->kind == TrackKind::Folder ||
+        track->freeze.active()) // no clips on a folder or a frozen track
         return {};
     if (!isFiniteAtOrAfterZero(startBeat) || !isFinitePositive(lengthBeats))
         return {};
@@ -75,7 +77,7 @@ bool TimelineDoc::moveClipToTrack(ClipId id, TrackId destTrack, double newStartB
     if (clip == nullptr)
         return false;
     auto* dest = findTrack(destTrack);
-    if (dest == nullptr)
+    if (dest == nullptr || dest->freeze.active())
         return false;
 
     // Dropping a clip back on its own track IS moveClip — including its no-op case, and including
@@ -200,6 +202,22 @@ bool TimelineDoc::setClipHumanise(ClipId id, double amount) {
 
     return applyMutation([&] {
         clip->humanise = amount;
+        syncLinkedClips(*clip);
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipDrumStyle(ClipId id, int style) {
+    if (!Clip::isValidDrumStyle(style))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr)
+        return false;
+    if (clip->drumStyle == style)
+        return true;
+
+    return applyMutation([&] {
+        clip->drumStyle = style;
         syncLinkedClips(*clip);
         return true;
     });
@@ -377,6 +395,8 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         partitionNotesAt(
             clip->notes, atBeat, [this](const MidiNote&) { return NoteId{nextNoteId++}; }, leftNotes, rightNotes);
 
+        const auto rightCc = ccAfter(clip->ccLanes, atBeat);
+        clip->ccLanes = ccBefore(clip->ccLanes, atBeat);
         clip->notes = std::move(leftNotes);
         clip->lengthBeats = atBeat;
         // Neither half is the content the group shares any more, so both leave it (the right half
@@ -389,6 +409,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.startBeat = rightStart;
         right.lengthBeats = rightLength;
         right.notes = std::move(rightNotes);
+        right.ccLanes = rightCc;
         // The halves keep pointing at the same asset with the same gain, and
         // each keeps the fade at the edge it still owns (the left half's fade-out and the right
         // half's fade-in are at the cut, where there is nothing to fade). `sourceStartSeconds` is
@@ -409,6 +430,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.stepsPerBar = clip->stepsPerBar;
         right.swing = clip->swing;
         right.humanise = clip->humanise;
+        right.drumStyle = clip->drumStyle;
         right.drumRows = clip->drumRows;
         right.mutedPitches = clip->mutedPitches;
         right.soloPitches = clip->soloPitches;
@@ -461,6 +483,7 @@ bool TimelineDoc::joinClips(ClipId a, ClipId b) {
         std::merge(clipA->notes.begin(), clipA->notes.end(), rebasedB.begin(), rebasedB.end(),
                    std::back_inserter(merged), noteLess);
         clipA->notes = std::move(merged);
+        clipA->ccLanes = ccJoined(clipA->ccLanes, clipB->ccLanes, clipA->lengthBeats, rebase);
         clipA->lengthBeats = newEnd - clipA->startBeat;
         // `a` keeps its OWN asset, gain, source offset and fade-in; `b`'s are dropped along
         // with `b`. Two audio clips naming different assets cannot become one clip naming both, so
@@ -515,6 +538,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.stepsPerBar = clip->stepsPerBar;
         dup.swing = clip->swing;
         dup.humanise = clip->humanise;
+        dup.drumStyle = clip->drumStyle;
         dup.drumRows = clip->drumRows;
         dup.mutedPitches = clip->mutedPitches;
         dup.soloPitches = clip->soloPitches;
@@ -522,6 +546,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.scaleVisible = clip->scaleVisible;
         dup.noteRange = clip->noteRange;
         dup.stretchOrigin = clip->stretchOrigin;
+        dup.ccLanes = clip->ccLanes;
         dup.notes.reserve(clip->notes.size());
         for (const auto& note : clip->notes) {
             MidiNote copy = note;

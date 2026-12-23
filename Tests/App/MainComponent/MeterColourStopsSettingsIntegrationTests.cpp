@@ -10,7 +10,6 @@
 #include "../../TestWait.h"
 #include "MainComponentTestFixture.h"
 #include "UI/Mixer/MeterColourStops.h"
-#include "UI/Theme/BuiltInThemes.h"
 #include "UserSettings.h"
 #include <optional>
 

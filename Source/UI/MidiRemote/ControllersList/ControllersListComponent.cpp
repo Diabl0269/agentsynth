@@ -20,6 +20,7 @@
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
+#include "UI/Layout/PointerState.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -396,7 +397,7 @@ juce::String ControllersListComponent::getTooltipForProfile(const juce::String& 
 }
 
 juce::String ControllersListComponent::getTooltip() {
-    const int index = rowIndexAt(getMouseXYRelative());
+    const int index = rowIndexAt(synth::ui::pointerIn(*this));
     return index < 0 ? juce::String() : getTooltipForProfile(rows_[static_cast<size_t>(index)].profileId);
 }
 

@@ -101,8 +101,8 @@ ExportAudioDialog::ExportAudioDialog(double arrangementEndBeat, bool hasLoopRang
     tailSlider_->setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 20);
     tailSlider_->setRange(0.0, 30.0, 0.1);
     tailSlider_->setValue(0.0, juce::dontSendNotification);
-    tailLabel_.setTooltip("Extra render time after the range ends, so reverb/delay tails ring out. "
-                          "Type a value past the slider's end to extend it.");
+    tailLabel_.setTooltip("Extra render time after the range ends, so reverb tails ring out");
+    tailLabel_.setDescription("Type a value past the slider's end to extend it");
 
     tailUnitBox_.addItem("Seconds", 1);
     tailUnitBox_.addItem("Bars", 2);

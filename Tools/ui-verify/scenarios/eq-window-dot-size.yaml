@@ -1,0 +1,26 @@
+# The EQ window's dots and numbers are never smaller than the card's, and grow with the window.
+#
+# What a user does: with the canvas zoomed in on a Parametric EQ (1.25x), adds a band on the card, opens the EQ window,
+# shrinks it (the card stays visible beside it), then widens it.
+# Proof marks: 1 window-dot-vs-card (the smallest window's dot beside the card's), 1 window-dot-grows.
+record: true
+save_project: eq-window-dot-size
+steps:
+  - copyFixture: {name: eq-card-beside-window.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-card-beside-window.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 190, y: 60, clicks: 2}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Parametric EQ 2", x: 6, y: 100, clicks: 2}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 320}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: window-dot-vs-card}
+  - screenshot: {id: screen, name: small-window}
+  - resizeWindow: {id: eqWindowCurve, width: 600, height: 380}
+  - resizeWindow: {id: eqWindowCurve, width: 720, height: 450}
+  - resizeWindow: {id: eqWindowCurve, width: 860, height: 530}
+  - resizeWindow: {id: eqWindowCurve, width: 1100, height: 700}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: window-dot-grows}

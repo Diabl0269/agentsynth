@@ -17,7 +17,8 @@ struct FoldableHeader {
 // List-style arrow keys for a scope full of controls (a Settings tab, a dialog), as the module
 // library has for its rows: Up/Down move keyboard focus to the previous/next control in the order Tab
 // walks (clamped at the ends, no wrap), Right/Left tick/untick a focused check box or unfold/fold a
-// focused FoldableHeader. Every other key, and any arrow with a modifier, passes through. The keys are
+// focused FoldableHeader. Option+arrows (optionStepDirection) step like Up/Down from every stop, one that keeps its
+// plain arrows included. Every other key, and any arrow with another modifier, passes through. The keys are
 // fixed, not ShortcutManager actions. Native controls that own the arrows (ComboBox, Slider,
 // TextEditor, a rebind button capturing a key) consume them before they bubble here.
 //
@@ -33,7 +34,8 @@ public:
     ~ArrowKeyNavigation() override;
 
     void watchViewport(juce::Viewport& viewport);
-    // Watches every plain juce::Viewport already under the scope (not a ListBox's or TextEditor's own).
+    // Watches every plain juce::Viewport already under the scope (not a ListBox's or TextEditor's own), and every
+    // ListBox, for Option+arrows only.
     void watchViewportsInScope();
 
     bool keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) override;
@@ -49,7 +51,7 @@ public:
 
 private:
     std::vector<juce::Component*> focusStops() const;
-    bool moveFocus(juce::Component& from, int direction);
+    bool moveFocus(juce::Component& from, int direction, bool keepAtEnds);
     bool handleHorizontal(juce::Component& focused, bool rightKey);
 
     juce::Component::SafePointer<juce::Component> scope_;

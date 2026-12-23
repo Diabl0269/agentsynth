@@ -8,6 +8,7 @@
 #include "CardBody.h"
 #include "CardLayoutOverride.h"
 #include "DefaultCardLayouts.h"
+#include "PolarityMenuItem.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>
@@ -105,12 +106,14 @@ CardLayout CardBody::explicitLayout() const {
 }
 
 std::optional<CardLayout> CardBody::codeDefaultLayout() const {
-    if (const auto* entry = DefaultCardLayouts::builtIn().find(AIStateMapper::getFactoryTypeName(&module_)))
+    if (module_ == nullptr)
+        return std::nullopt;
+    if (const auto* entry = DefaultCardLayouts::builtIn().find(AIStateMapper::getFactoryTypeName(module_)))
         return entry->layout;
     return std::nullopt;
 }
 
-bool CardBody::drawsFromLayout() const { return cardBodyLayoutIsDataDriven(module_); }
+bool CardBody::drawsFromLayout() const { return module_ != nullptr && cardBodyLayoutIsDataDriven(*module_); }
 
 int homeSectionIndex(const CardLayout& layout, const CardLayout* codeDefault, const juce::String& paramId) {
     for (int i = 0; i < (int)layout.sections.size(); ++i)
@@ -209,6 +212,8 @@ void appendCardLayoutMenuItems(juce::PopupMenu& menu, GraphEditor& editor, AppUn
 
     if (menu.getNumItems() > 0)
         menu.addSeparator();
+    if (plan.items[(size_t)index].kind != CardBodyItem::Kind::XYPad) // a pad's axes carry it in their submenus
+        appendPolarityMenuItem(menu, editor, undo, nodeId, paramId);
     const bool inMore = std::find(plan.more.begin(), plan.more.end(), index) != plan.more.end();
     menu.addItem(inMore ? "Show on card" : "Hide from card",
                  action(inMore ? CardQuickEdit::ShowOnCard : CardQuickEdit::Hide));

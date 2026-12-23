@@ -10,8 +10,10 @@
 #include "Mixer/PeakMeterLatch.h"
 #include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -39,6 +41,7 @@ MixerMasterColumn::MixerMasterColumn() {
     setTitle("Master");
     addAndMakeVisible(header_);
     header_.setDisplayName("Master");
+    header_.setKindMark(MixerColumnHeader::KindMark::Master);
     header_.setRenameEnabled(false); // Master is a MasterModule, not a ChannelStripModule -- no strip name field
     insertViewport_.setList(insertList_);
     addAndMakeVisible(insertViewport_);
@@ -56,6 +59,10 @@ MixerMasterColumn::MixerMasterColumn() {
         if (onFocusModule)
             onFocusModule(uuid);
     };
+    insertList_.onModuleAdded = [this](juce::AudioProcessorGraph::NodeID node) {
+        if (onRowAdded)
+            onRowAdded(MixerRowKind::Insert, (int)node.uid);
+    };
     insertList_.onMutated = [this] {
         if (onMutated)
             onMutated();
@@ -70,7 +77,8 @@ MixerMasterColumn::MixerMasterColumn() {
     meter_.setTooltip("Master output level meter");
     meterReadout_.setTestModeId("masterMeterReadout");
     meterReadout_.setTitle("Master peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
+    meterReadout_.setFieldTestId("Master peak field");
+    fader_.setLevelFieldId("Master level field");
     addAndMakeVisible(meterReadout_);
     meterReadout_.onResetAllRequested = [this] {
         if (onResetAllMetersRequested)
@@ -130,7 +138,7 @@ void MixerMasterColumn::setInsertEntries(const synth::MixerColumn& column) {
         insertViewport_.setContentHeight(insertList_.getPreferredHeight());
         played = rowsMotion_.play(MixerRowsMotion::List::Inserts, rowsBefore,
                                   MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows()),
-                                  synth::theme::themeOf(*this).colors.surfaceHi);
+                                  synth::theme::themeOf(*this).colors.surfaceHi, addedInsertRows_);
     }
     if (changed && !played)
         insertList_.startLookGlide(looksBefore, !restoreRebuild_);
@@ -224,7 +232,7 @@ void MixerMasterColumn::toggleMuted() {
 // menu pick (setPanLaw(), below), and from refreshLiveVisuals() when a sibling live view (the mixer
 // mirror, docs/mixer/panel.md) reports its own pan-law change via onLiveStateChanged. An undo/redo
 // of the setting still only reaches this button the next time refreshMeter()'s tick or a rebuild
-// calls it -- see MixerPanLawAction in AppUndoManager.cpp, which has no restore-notification hook
+// calls it -- see MixerPanLawAction in AppUndoManagerDeltaSteps.cpp, which has no restore-notification hook
 // at all (see docs/mixer/mixer.md#pan-law).
 void MixerMasterColumn::refreshPanLawButton() {
     if (audioEngine_ == nullptr)
@@ -283,6 +291,8 @@ void MixerMasterColumn::refreshLiveVisuals() {
     refreshPanLawButton();
 }
 
+bool MixerMasterColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerMasterColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -292,6 +302,7 @@ void MixerMasterColumn::setKeyboardFocused(bool focused) {
 
 void MixerMasterColumn::unbindFromGraph() {
     fader_.unbind();
+    fader_.setMidiMappingLabel({});
     // Same use-after-free-on-undo hazard as fader_.unbind() above -- see MidiLearnMenu.h.
     midiLearnableFaderParam_ = nullptr;
     muteButton_.onClick = nullptr;
@@ -351,6 +362,7 @@ void MixerMasterColumn::mouseDown(const juce::MouseEvent& e) {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
+    synth::ui::asksynthy::appendControlItem(menu, content.targetName, "Master");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
@@ -382,7 +394,9 @@ void MixerMasterColumn::refreshMidiLearnBadges() {
     if (graphEditor_ == nullptr || !graphEditor_->onQueryMidiMappingsForNode || midiLearnableFaderParam_ == nullptr)
         return;
     const auto mappings = graphEditor_->onQueryMidiMappingsForNode(nodeId_);
-    const bool mapped = mappings.find(midiLearnableFaderParam_->paramID) != mappings.end();
+    const auto found = mappings.find(midiLearnableFaderParam_->paramID);
+    const bool mapped = found != mappings.end();
+    fader_.setMidiMappingLabel(mapped ? found->second : juce::String()); // the fader's tooltip names the assignment
     if (mapped == midiLearnBadgeMapped_)
         return;
     midiLearnBadgeMapped_ = mapped;
@@ -424,20 +438,21 @@ void MixerMasterColumn::paintMidiLearnOverlays(juce::Graphics& g) {
 }
 
 void MixerMasterColumn::paint(juce::Graphics& g) {
-    const auto bg = synth::theme::themeOf(*this).colors.surfaceHi;
+    // `surface` like a strip, bus and Direct: the header's lighter `surfaceHi` band then reads as a header.
+    const auto bg = synth::theme::themeOf(*this).colors.surface;
     const auto border = synth::theme::themeOf(*this).colors.border;
     g.setColour(bg);
     g.fillRect(getLocalBounds());
     g.setColour(border);
     g.drawRect(getLocalBounds(), 1);
-    synth::theme::paintCardRichLight(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
 }
 
 void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
     paintMidiLearnOverlays(g);
     paintAutomatedMarkers(g);
 
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 
@@ -445,10 +460,6 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
 // Inserts row and its fader line up with theirs: the Sends, EQ and pan rows Master has no content for
 // stay empty.
 void MixerMasterColumn::resized() {
-    // Same meter width as MixerColumnComponent -- the Master column stays visually consistent with
-    // every strip column's meter (docs/mixer/mixer.md meters section).
-    constexpr int kMeterWidth = 32;
-
     const auto geometry = sectionLayout_->resolve(getHeight());
     const auto inner = getLocalBounds().reduced(MixerSectionLayout::kColumnInset);
     header_.setBounds(inner.withHeight(MixerSectionLayout::kHeaderHeight));
@@ -471,11 +482,14 @@ void MixerMasterColumn::resized() {
     const int muteSlot = bottomRow.getWidth() / 3;
     muteButton_.setBounds(bottomRow.removeFromLeft(muteSlot).withTrimmedRight(2 * MixerSectionLayout::kMsButtonInset));
     panLawButton_.setBounds(bottomRow);
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    // The same readout line as a strip's: level field over the fader (inside fader_), peak field over the meter.
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterRingClearance);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 

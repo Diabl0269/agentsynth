@@ -11,6 +11,30 @@ An undo or redo moves every changed visual property (position, size, colour, cou
 
 `KeyedColourTween` (`Layout/KeyGlide/KeyedColourTween.h`) is `KeyedTween` over `TweenColour` (linear 0..1 channels), so it has the same 160 ms `easeOutCubic`, the same Animations Off, hidden-owner and Reduce Motion rules (a colour lands at once under Reduce Motion: `fadeWhenReduced` is false) and the default whole-owner repaint. The morph map keys each dot's RESOLVED colour (the picked one, else its palette slot) in `colourTween_` and starts a glide only on a restore with the same dot count; the live colour picker preview stays instant. The shape window's chips glide the same way (each chip owns a tween), triggered by the same `RestoreWatch`. A track's colour glides on every surface that shows it, each on its own `RestoredColourGlide` (`Layout/KeyGlide/RestoredColourGlide.h`: a `KeyedColourTween` plus the app's `RestoreWatch`), so the header stripe and swatch, the clips, the mixer strip's dot and stripe, the automation lane stripe and curve, and the modulator row's tag move in step without shared state; a section's colour (its strip blocks and the lane edge lines), a marker's (its flag and stem), the By hand key strip's shape dots and the routing pane's track stripe glide the same way; a macro's colour (its open border and name chip, its collapsed card, and the card of a macro its track's colour picker recolours with the track) and each port's jack (card and docked widget) glide on one `MacroColourGlide` (`Graph/MacroGroupController/MacroColourGlide.h`, owned by `MacroGroupController`, synced from `syncMacroCards`); every fill derives from the drawn colour, the model keeps the resting one. Guards: the `Morph map dot colour`, `Shape window chip colour` and `Track colour (...)`, `Automation lane colour (header)` and `Modulator row colour`, `Section colour (strip)`, `Ruler marker colour`, `Per-note key strip colour` and `Track colour (routing pane)`, `Module card colour`, `Macro card colour`, `Macro port colour` and `Linked macro colour` entries in `UndoGlideSurfaces`; the shrink-only `colourSurfacesNotYetCovered()` is empty, and a new colour surface needs an entry, not a line there.
 
+## Cables after their card
+
+A cable that runs to another card is not a part of either: it draws out once both of its
+ends are there, as the project load reveal and the macro expand already do. A structural edit that brings a card in
+with cables (the Poly pill and the track header's Poly switch, a module dropped on a cable, the mixer's add, the redo
+of each) grows
+the card fully first, then its cables grow (or the cable it was dropped on splits) out of its jacks: the cable motion
+is held for the card's grow (`CableRetractAnimator::setHoldMs`, from `CardGlideAnimator::msUntilEntersGrown`, the
+`ExitEnterTimeline` phases, no constant of its own). The edit that takes the card away (its undo, Poly off, the Delete
+key) runs the other way round: the cables pull back (or run together) first, and the card's timeline waits for them
+before it shrinks and its neighbours close up (`ExitEnterTimeline::leadMs`, set to the cable motion's 320 ms, 80 ms
+under Reduce Motion, by `CardGlideAnimator::leadExitsBy`); the cables stay fully drawn until their ends are at the
+source jacks, so the eye sees where they go. The macro border the card sits in moves on the same timeline
+(`GraphEditor::glideHullsFrom` follows `CardGlideAnimator::borderSpan`): held until the card's own motion starts, then
+closing with its exit (or opening with its grow), so border and card share start and end, on undo, redo, Poly on and
+Poly off, Delete, the mixer's add and a drop on a cable. A border change with no such card keeps its own 220 ms glide.
+Reduce Motion keeps the order with plain fades. Neighbours that
+make room slide during the hold, before the card grows; the cable being split stays whole until then. Only the
+shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), and a step that both
+adds and removes cards keeps one movement for both. The cables are diffed after the card glide's Scope has
+closed on every path (`GraphEditorCableRetract.cpp`). Guard: `Tests/UI/Graph/CablesAfterTheirCardTests.cpp`, one
+sweep over every edit that adds a card plus cables and its undo, in full motion and Reduce Motion; a new such edit
+adds a case there, and asserts the macro border holds until the card moves and lands with it.
+
 ## Where it lives
 
 - **Graph cards.** Both open a `CardGlideAnimator::Scope` around the restore. The scope captures every card's bounds
@@ -23,8 +47,13 @@ An undo or redo moves every changed visual property (position, size, colour, cou
   (it comes to life instead: [project load reveal](animation.md#project-load-reveal)).
 - **A forward edit that adds or removes cards glides the same way.** The Poly click (the pill and the track header's
   switch) brackets its change with the same `Scope(restore=true)` and `retractCablesGoneSince(..., growAdded=true)`
-  / `glideHullsFrom`, so the Poly MIDI card grows in and its cables grow out like Cmd+Z of it. The registry of such
+  / `glideHullsFrom`, so the Poly MIDI card grows in and its cables grow out like Cmd+Z of it: the card first, then the
+  cables, and on the way back the cables first, then the card (the cables are diffed after the Scope closes,
+  [cables after their card](animation.md#motion-rules)). The registry of such
   entry points is `structuralEdits()` in `Tests/UI/Layout/UndoGlideSurfacesTests.cpp`; a new structural click adds a row.
+- **A mute fades forward too.** A forward mute edit (a track's, a folder's or a clip's M, or a solo elsewhere) fades
+  every surface that colours by mute on the same 160 ms tween its undo uses: one rule decides what is drawn muted and
+  `noteTrackColour` eases any change of it ([muted looks](../timeline/tracks.md#muted-looks)).
 - **Edit Layout controls.** While the on-card layout editor is open, the card an undo or redo rebuilds gives the
   editor's controls the same treatment: `CardLayoutOnCardEditor` remembers each cell's rect before the re-sync and
   glides every control whose rect changed from there to the restored place (`startGlide`, 160 ms `easeOutCubic`, the
@@ -40,7 +69,8 @@ An undo or redo moves every changed visual property (position, size, colour, cou
   A second Cmd+Z or Cmd+Shift+Z while the first fold or glide runs starts the new fold from where every card is drawn
   then; the first fold keeps going ([interruption](macro-fold-motion.md)).
 - **Macro borders.** `undo()`/`redo()` also snapshot the painted macro borders before the restore and hand them to
-  `GraphEditor::glideHullsFrom` after it, so the border a take-out or join moved glides (220 ms, `MacroHullGlide`) back
+  `GraphEditor::glideHullsFrom` after it, so the border a take-out or join moved glides (220 ms, `MacroHullGlide`; on the card's timeline when a card
+  arrives or leaves with it, see above) back
   to where it was, like it glided out.
 - **Timeline track rows.** `AppUndoManager::isRestoring()` is true during the restore. When the timeline panel rebuilds
   its header rows while it is set and the rebuild is a pure reorder (same tracks, new order),
@@ -80,8 +110,27 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   second edit mid-glide continues from the line as drawn). `setModel` uses the same pair for a restore. A refresh from the
   model (`pushToTarget`, `refreshFromTarget`, the card's and the shape window's reload) never restarts or clears it.
   Guard: the edit-glide tests in `ModuleComponentFilterCurveViewTests.cpp` walk every surface of `CurveEditorSurfaces.h` and every way to add and delete.
+  An added dot also **grows in**: `dotMorphScale` takes its radius from nothing to full on the morph's clock (an add's
+  `EditMorph::newNode` only; Reduce Motion lands the line and fades the dot in at full size, Animations Off lands both).
+  In the mod curve box and window a change that arrives through the target's watchers (the other view of the same
+  curve, a preset chip) eases too: `ModCurveEditorView::refreshFromTarget` glides by default, and a view's own edit
+  never comes back through it. Guards: the `ADotAddedToTheCurveBox...` cases in `ModCurveBoxTests.cpp` (a partly grown dot and an in-between line in Full,
+  Reduce Motion and Off, both views, a preset) and the `Mod curve box added dot` entry in `UndoGlideSurfaces` (undo
+  and redo of the add).
+  **Undo and redo of one dot.** A restore whose count differs by exactly one dot, with every other dot and every other
+  segment's bend the same (the undo of a delete, the redo of an add, and the reverse), builds the same `EditMorph` the
+  add or delete would (`CurveEditorComponent::singleDotEdit`): the dots that exist on both sides stay at fade 1.0 and in
+  place on every frame, and only the dot that comes or goes (and the handle of the segment that splits or merges) grows
+  or fades. Any other change of the count keeps the hide-all morph. Guard: `UndoGlideSurfaces.EveryCurveSurfaceKeeps
+  TheOtherDotsSteadyOnUndoAndRedo` (`Surface::dots()`: every registered curve surface, the `Mod curve box deleted dot`
+  entry included, every 20 ms frame of an undo and a redo) and `CurveEditorEditMorph` in `CurveEditorPaintTests.cpp`.
 - **Automation lane points.** `AutomationLaneEditor` matches old to new by order when a restore keeps the point count and
-  changes beats or values; `LanePointGlide` still animates a pure add or remove.
+  changes beats or values; `LanePointGlide` animates a pure add or remove: the dot grows or shrinks while the line
+  glides between its two shapes on the same clock (the `Automation lane add` and `Automation lane delete` entries in
+  `UndoGlideSurfaces`; `LaneLineGlide.*` checks every x of every frame and that the dots that stay never fade). A
+  restored bend, segment kind or move-and-bend glides the line on the same clock (`Automation lane bend`, `Automation
+  lane Hold`, `Automation lane move and bend`, and `Automation lane drag release` for the drop of a dot drag;
+  [automation points](../timeline/automation-points.md#selecting-points)).
 - **Timeline clips.** `TimelineClipLaneArea` remembers each clip's start, length and row at every refresh; after a restore the
   clips that differ glide their rectangle (keyed by clip id), and the notes inside glide with it. It also remembers each clip's
   note ids and relative starts; `classifyClipNoteGlide` (`ClipEdgeSizing.cpp`, next to `clipEdgeResult`) compares the two syncs
@@ -101,6 +150,11 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   [sections](../timeline/sections.md#motion)): `ClipLaneEnterExit` keeps a copy of every clip at each sync and draws the leaving ones with the real `paintClip`
   under a scale (180 ms; Reduce Motion an 80 ms fade; Off nothing), repainting through `repaintMotionArea` so the
   frame guard below sees those repaints too. Mechanism: [sections](../timeline/sections.md#motion).
+  A dropped clip drag (move or Option copy) settles where the drag showed it, even when the drop stamps the section's
+  other repeat: the drop commits under one `TimelineDoc::NotificationBatch` (one refresh) and leaves `dropShown_`, the
+  rect each moved clip was drawn at and each copy's ghost, so `glideChangedClips` glides those clips only from there
+  (no motion when equal) and a copy, matched by its ghost's rect whatever id the stamp gave it, does not grow in.
+  Undo and redo glide as before (`TimelineClipLaneDropSettleTests`).
 - **Parametric EQ curves.** `EqBandGlide` (`UI/ModuleViews/EqBandGlide.h`) keeps the EQ's REAL band settings final at once and
   eases what is DRAWN. A band is two keys: place (log2 frequency, gain) and shape (Q, presence 0 to 1), plus one for the
   output trim, so frequency, gain, Q and on/off move in one 160 ms glide and the curve is re-summed from the drawn bands
@@ -136,6 +190,16 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
   bars` and `Sequencer step bars` (a note dragged in the Pitch lane) entries in `UndoGlideSurfaces`
   (`shortGlideUnderReduceMotion`); the grid repaints itself whole each frame, so the step bars entry sets
   `repaintsWholeComponent` and the frame check counts the whole grid as repainted. Steps never changes the pitch range, so changing it moves no bar.
+- **Mixer strips.** When a restore only puts the scrolling strips in another order (the same channels), or an edit
+  moves a strip between the track and bus groups (Delete track with Keep macro leaves its channel without a track),
+  `MixerPanelComponent::glideReorderedStrips` glides each strip from where it was drawn to its new place on the
+  column drag's animator (`ReorderDragAnimator`). At once under Reduce Motion, during a column drag and on a mixer
+  that is not showing. Guard: `MixerTrackSelection.UndoAndRedoOfAStripMoveGlideTheStripsToo` and
+  `MixerTrackSelection.KeepingTheMacroGlidesItsStripToItsNewPlace`.
+- **A split clip.** A clip cut in two (the remembered one now shorter, the rest a new clip on the same track ending
+  where it ended) leaves a picture of the whole old clip over the two halves that fades out, so the seam and the second
+  name appear gradually (`ClipLaneEnterExit::coverSplitClips`); it is a plain fade, the same under Reduce Motion. A
+  restore that rejoins them is not this path. Guards: `TimelineClipLaneSectionGlideTests.cpp` (the two `split` tests).
 - **Mixer insert and send rows, and the strip name.** A rebuild while `AppUndoManager::isRestoring()` is true takes the
   old column's drawn row looks (`MixerRowsMotion::Snapshot`: each row's top, dim and name) and the new column's lists
   ease from them (`MixerRowLookGlide`, one `KeyedRectTween` per list): rows that moved (a move, a reorder, a send move)
@@ -145,10 +209,25 @@ there over `control_motion::kReducedMs` from low opacity (`KeyedTween::retarget(
   Reduce Motion the rows are at their places on the first frame and fade in there; Animations Off and a mixer that is
   not showing land at once. A second restore mid-glide starts from the drawn looks. Guards: the `Mixer insert row`,
   `Mixer send row` and `Mixer insert bypass dim` entries in `UndoGlideSurfaces`, and `Tests/UI/Mixer/MixerRowsMotionTests.cpp`.
+- **Note velocity.** A velocity an undo or redo changes glides on every surface that draws it, on the
+  shared `KeyedPointTween` (160 ms `easeOutCubic`; a second Cmd+Z mid-glide continues from the drawn height; Reduce
+  Motion lands the value and fades it in; Animations Off and a hidden owner land it plain). A live edit (a drag, a key
+  step, a click) never glides: the fill follows the pointer. The drum grid keys one tween per cell
+  (`DrumMachineComponent::velocityTween_`, x the velocity, y how strongly the accent tick shows, so the tick fades in
+  or out with the fill; `refreshFromDoc` sets `glideRestore_` from its `RestoreWatch` and `rebuildCells` retargets each
+  cell whose velocity changed, `DrumMachineMotion.cpp`); a repeat ghost draws its source cell's height. Each lane
+  under the grid (`DrumHitLane`, every kind: loudness, chance, repeat, nudge, condition) keys one tween per step and
+  eases its bar when `setHits(..., glide)` follows a restore; picking another row lands at once. The piano roll's
+  strip owns the tween (`PianoRollVelocityLane::syncVelocities`, called from `PianoRollComponent::refreshFromDoc` and
+  `openClip` with every note): `effectiveGeometryFor` hands every painter the drawn velocity, so the stick and the note's
+  colour in the grid ease together; a live strip gesture's preview
+  still wins. Guards: the `Drum grid hit accent`, `Drum grid hit loudness`, `Drum lane bar` and `Piano roll velocity
+  stick` entries in `UndoGlideSurfaces`, `DrumMachineVelocityGlide.*` and `PianoRollVelocityGlide.*`.
 - **Drum Kit pad knobs.** `DrumPadControls` draws each of the four pad knobs at its parameter's value plus what is left of a
   `KeyedPointTween` glide (one key per knob, the value as a proportion of its range). A change the parameter makes while
   `AppUndoManager::isRestoring()` is true (an undo or redo of a knob change) and a pad pick both glide the drawn value from
-  the one shown; a drag, a key press or automation takes the knob where it is, frame for frame. Guard: the `Drum Kit pad
+  the one shown; automation moves the knob frame for frame. A press, wheel turn or value key mid-glide lands the knob on
+  the parameter's value first, because the knob's own value is what a gesture writes back. Guard: the `Drum Kit pad
   knob` entry in `UndoGlideSurfaces`; the pick itself is `DrumKitPadGlideTests`.
 - **A toggle that changes the jack layout.** Dual I/O on a card re-lays its jacks (one Audio jack, or Left and Right). `DualIOJackGlide` records each raw channel's drawn jack before the change and eases it to the new layout, the cables with it, on the click, its undo and its redo alike: the parameter callback runs while the old cables are still in the graph on every path. Guard: the `Dual I/O jack split` entry in `UndoGlideSurfaces` (lands at once under Reduce Motion); the frames and the cable ends are `DualIOJackGlideTests`.
 - **Controller surface cells.** `ControllerSurfaceComponent::setControls` recreates every cell at its final grid bounds, so it
@@ -203,7 +282,7 @@ Both scan through `Tests/UI/SourceScan.h`, which the theme sweep uses too.
 Every write of the on-card editor (`CardLayoutOnCardEditor::writeLayout`) runs in the card glide's restore
 `CardGlideAnimator::Scope`, exactly as the right-click quick path and an undo do, so the cards a bigger or smaller card
 pushes slide and its jack rows fade. The editor's own card is exempt from that slide (`setCardExempt`), so its controls
-glide through the editor instead: `writeLayout` keeps the cells, group titles and views as they were drawn and, once the
+glide through the editor instead: `writeLayout` keeps the cells, group titles and views (on a lane card also every lane title, divider and rule and the card's edge) as they were drawn and, once the
 card has rebuilt, `animateRestore` glides each from there to its new rect (160 ms, `easeOutCubic`). That covers a size
 change (Show as Fader, Size, Direction: the control grows or shrinks in place and the row it repacks follows, one glide
 for the one undo step), a Preset, the Shared | Separate switch, a control added from the strip and every write that
@@ -211,4 +290,4 @@ moves a neighbour. A write whose caller glides itself (a drop's settle and push,
 drop from the Add panel) holds `GlideHold` so the glide is not started twice. Under Reduce Motion, Animations Off or a
 canvas that is not on screen the write lands at once. `OnCardWriteGlide` (`OnCardControlMotionTests.cpp`) pins one
 write kind per case, with motion (first frame is where it was, a glide is in flight, the end is where it landed) and
-under Reduce Motion (landed at once).
+under Reduce Motion (landed at once). A width change (the card's edge dragged or stepped between its width steps, or fitted to a control added or removed) is one more write of this kind: the card's right edge and every control glide on the same 160 ms frames ([card-width-steps.md](card-width-steps.md#motion), `OnCardWidth.TheWidthChangeGlidesOnTheCardsEdgeAndLandsOnTheStep`).

@@ -33,6 +33,7 @@ bool CableRetractAnimator::arm(const std::vector<VisibleCable>& before, const st
     joinHalves_.clear();
     joinHidden_.clear();
     progress_ = 0.0f;
+    holdMs_ = 0.0;
     reduced_ = options.reduceMotion;
     const auto stillDrawn = sortedKeys(after);
     for (const auto& was : before)

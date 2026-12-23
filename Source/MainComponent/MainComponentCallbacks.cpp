@@ -5,14 +5,17 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
 #include "MainComponentShortcutHints.h"
 #include "PatchSaveLocation.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ProjectBundle.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Mixer/MeterColourStops.h"
@@ -121,6 +124,8 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // and so do the mixer's inserts (a module patched into a track's chain shows at once).
         timelinePanel.refreshModulators();
         bottomDock.rebuildIfStaleMixerViews();
+        if (auto* history = MainComponentUndoHistory::panelOf(*this); history != nullptr && history->isVisible())
+            history->refresh(); // a new step grows in at the top; an undo dims the row it took back
         return;
     }
 
@@ -132,6 +137,7 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         applyZoomScrollPreference();
         applyTimelineTransportPreferences();
         applyMidiRemotePreferences();
+        aiChatComponent.applyFollowUpPreference();
         applyTelemetryPreference();
         applyToolbarLabelPreference();
         // A live Preferences placement change applies immediately, no restart --
@@ -218,6 +224,8 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
     bottomDock.getMixerHost().refreshDetachedWindowTheme();
     bottomDock.getMidiRemoteHost().refreshDetachedWindowTheme();
     bottomDock.refreshMixerMirrorWindowTheme(); // The "both places" mirror window, if open
+    if (canvasWindow_ != nullptr)
+        canvasWindow_->refreshTheme();
     // Re-tint the toolbar / status-bar icons from the already-retinted IconLibrary cache.
     applyToolbarIcons();
     repaint();
@@ -259,6 +267,9 @@ void MainComponent::timerCallback() {
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
     const auto position = audioEngine.getTransport().getPositionSnapshot();
+    // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
+    if (midiRecorder.isRecording())
+        midiRecorder.drainLive();
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 
@@ -405,7 +416,8 @@ void MainComponent::timerCallback() {
         // AppUI), so this is the one call site that does the formatting.
         statusBar.updateTransport(position.playing,
                                   synth::ui::TimelineTransportBar::formatBarBeat(
-                                      position.ppq, position.timeSigNumerator, position.timeSigDenominator),
+                                      position.ppq, position.timeSigNumerator, position.timeSigDenominator,
+                                      position.barStartPpq, position.barIndex),
                                   position.bpm);
     }
 }
@@ -521,7 +533,8 @@ void MainComponent::aiPatchApplied() {
     // which reuse this pair as their restore hooks), so bindings can be reconciled straight away —
     // no need to wait for the async updateComponents() below.
     reconcileTimelineAfterGraphChange();
-    setCurrentPatchName("AI Patch");
+    // No rename here: this pair also runs on undo and redo, and an AI edit must not rename the project;
+    // a song build names an unnamed project via nameProjectIfUnnamed.
     juce::Component::SafePointer<MainComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis]() {
         if (auto* self = safeThis.getComponent())

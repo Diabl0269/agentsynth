@@ -1,0 +1,33 @@
+# The Parametric EQ card's Open EQ Window button draws the shared detach mark (a box open at the top right with an arrow
+# leaving it), like the dock tabs and the modulator row, in every theme; and a double-click on the margin around the
+# curve opens the EQ window (the card's background), while the plot itself still adds a band.
+#
+# What a user does: looks at the EQ card's top-right chips in each theme and hovers the window button (the tooltip
+# names the double-click), then double-clicks the curve's outer margin: the EQ window opens.
+record: true
+save_project: eq card detach icon
+steps:
+  - copyFixture: {name: two-tracks-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - hover: {id: "card:Parametric EQ 2 > eqPopOut"}
+  - wait: {settleMs: 900}
+  - expect: {id: "card:Parametric EQ 2 > eqPopOut", tooltip: "Open EQ Window: Edit in a larger window, or double-click the card  (E)"}
+  - mark: {check: 1, name: detach-icon-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: detach-icon-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: detach-icon-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: detach-icon-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - click: {id: "card:Parametric EQ 2 > eqCardCurve", x: 1, y: 1, clicks: 2}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: margin-opens-window}

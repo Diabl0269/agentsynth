@@ -3,9 +3,11 @@
 target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeProtocolTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeLaunchTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeParentWatchTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeComponentsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeInputTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/PointerStateTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/PopupMenuPointerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeServerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeCommandsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/TestModeScreenFrameTests.cpp
@@ -22,6 +24,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyModDotFixtureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyLaneRowsFixtureTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/TestMode/UiVerifyCrossTrackLanesFixtureTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Account/TestAccountStubTests.cpp
 )
 # Hidden automation windows, checked on the NSWindow itself (macOS only).
 if(APPLE)

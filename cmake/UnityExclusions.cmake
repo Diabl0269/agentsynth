@@ -16,6 +16,9 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorDrag.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroupMove.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneDrag.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneKeyboard.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorLaneNudge.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorGroups.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.cpp
     Source/UI/Graph/ModDot/ModDotSourceRow.cpp
@@ -36,7 +39,9 @@ set(SYNTH_UNITY_SKIP
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
     Source/UI/Timeline/AutomationLanes/PointReadout/PointValueField.cpp
     Source/UI/Timeline/TimelineTransportBar.cpp
+    Source/UI/Timeline/TimelineTransportBarMetronomeOptions.cpp
     Source/UI/Timeline/TrackMonitorButton.cpp
+    Tests/AI/AIIntegrationService/AIIntegrationServiceFollowUpEditTests.cpp
     Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditSkipTests.cpp
     Tests/AI/AIStateMapper/AIStateMapperIdScopeTests.cpp
     Tests/AI/FilterCustomShapesTrustTests.cpp
@@ -131,6 +136,7 @@ set(SYNTH_UNITY_SKIP
     Tests/Timeline/AudioClipSampleRateTests.cpp
     Tests/Timeline/AudioClipWarpTests.cpp
     Tests/Timeline/AutomationApplierTests.cpp
+    Tests/Timeline/AutomationHandWinsTests.cpp
     Tests/Timeline/AutomationRecordTests.cpp
     Tests/Timeline/AutomationSlicingTests.cpp
     Tests/Timeline/MidiClipFileArrangementTests.cpp
@@ -142,7 +148,9 @@ set(SYNTH_UNITY_SKIP
     Tests/Timeline/TimelineSnapshotTests.cpp
     Tests/Timeline/TimelineUndoTests.cpp
     Tests/Timeline/TimelineValidatorTests.cpp
+    Tests/UI/Assistant/AIChatComponent/AIChatCardActionRowTests.cpp
     Tests/UI/Assistant/AIChatComponent/SongCardsTests.cpp
+    Tests/UI/Assistant/AIChatComponent/StudioGlowTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintModifierTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintOverlayTests.cpp
     Tests/UI/Chrome/ShortcutHint/ShortcutHintShiftTests.cpp
@@ -181,6 +189,7 @@ set(SYNTH_UNITY_SKIP
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowCloseKeysTests.cpp
     Tests/UI/Layout/DetachablePanelHost/DetachedPanelWindowTests.cpp
     Tests/UI/Layout/ExitEnterList/ExitEnterListFromSourceTests.cpp
+    Tests/UI/Layout/ExitEnterList/ExitEnterListWithSpaceTests.cpp
     Tests/UI/Layout/IconButtonTests.cpp
     Tests/UI/Library/ModuleLibraryKeyboardNavTests.cpp
     Tests/UI/Library/ModuleLibraryScrollTests.cpp

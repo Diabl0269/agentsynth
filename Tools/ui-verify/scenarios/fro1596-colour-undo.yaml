@@ -10,7 +10,7 @@
 motion: true
 pop_check: {off: "this scenario films one colour glide; its setup steps (card type change, picking a colour) are not what it checks"}
 record: true
-record_target: {id: "card:Filter > Morph map", scale: 4}   # the card's morph map, zoomed 4x (frames are 1008 x 636 px on this display)
+record_target: {id: "card:Filter > Morph map", scale: 4}   # the card's morph map, zoomed 4x (frames are 1552 x 704 px on this display)
 save_project: fro1596 colour undo
 steps:
   - click: {id: New empty project}
@@ -31,7 +31,7 @@ steps:
   - key: {keys: cmd+-}
   - key: {keys: cmd+-}
   - wait: {}
-  - click: {id: window, x: 633, y: 363}                       # the Filter Type combo at this zoom
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}
@@ -55,9 +55,9 @@ steps:
   - getState: {id: morphDot0}
   - screenshot: {id: window, name: 1-dot-wears-green}
   - mark: {check: 1, name: colour-undo}                         # the clip runs from here: undo fades to the palette colour, redo back to green
-  - glide: {name: colour-undo, frames: 12, crop: {x: 196, y: 78, w: 160, h: 160}, do: {key: {keys: cmd+z}}}
+  - glide: {name: colour-undo, frames: 12, crop: {x: 353, y: 107, w: 160, h: 160}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: 2-dot-back-to-palette}
-  - glide: {name: colour-redo, frames: 12, crop: {x: 196, y: 78, w: 160, h: 160}, do: {key: {keys: cmd+shift+z}}}
+  - glide: {name: colour-redo, frames: 12, crop: {x: 353, y: 107, w: 160, h: 160}, do: {key: {keys: cmd+shift+z}}}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: 3-dot-green-again}

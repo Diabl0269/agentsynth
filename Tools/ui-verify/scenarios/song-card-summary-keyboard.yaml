@@ -1,0 +1,46 @@
+# The finished song card from the keyboard: Down from Play reaches the sections strip (one stop), Left and Right move
+# the ring inside it, and the ringed block's tip shows; Down again reaches the row of dots, the same way.
+record: true
+motion: true
+test_account: true
+save_project: song-card-summary-keyboard
+skip_reopen_check: "the song card is put in by the test-mode hook; the proofs are the chat as shown"
+pop_check: {off: "the card is built whole by the chat redraw; the proofs are the tips, rings and chips"}
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/two-tracks-folded.agsproj"}
+  - wait: {}
+  - click: {id: "Show Panel"}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - hover: {id: window, x: 700, y: 300}
+  - songCard:
+      phase: built
+      steps: 6
+      envelope: '{"mode":"merge","nodes":[],"connections":[],"timelineOps":[{"op":"addInstrumentTrack","name":"Kit","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Bass","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Pad","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"Lead","instrument":"Oscillator"},{"op":"addInstrumentTrack","name":"FX","instrument":"Oscillator"}]}'
+  - wait: {settleMs: 1500}
+  - expect: {id: songSummarySection0, showing: true, within_ms: 3000}
+  - key: {keys: down, target: songPlay}
+  - expect: {id: songSummarySections, hasFocus: true}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - glide: {name: strip-arrow, instant: "a focus ring moves at once, like every other control", do: {key: {keys: right}}}
+  - expect: {id: songSummarySections, hasFocus: true}
+  - wait: {settleMs: 600}
+  # Long enough for juce to bring back the tip under the resting mouse, which must not happen.
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Drop"}, within_ms: 3000}
+  - mark: {check: 4, name: section-strip-ring}
+  - key: {keys: down}
+  - expect: {id: songSummaryDots, hasFocus: true}
+  - wait: {settleMs: 600}
+  - glide: {name: dots-arrow, instant: "a focus ring moves at once, like every other control", do: {key: {keys: right}}}
+  - expect: {id: songSummaryDots, hasFocus: true}
+  - wait: {settleMs: 600}
+  # Long enough for juce to bring back the tip under the resting mouse, which must not happen.
+  - wait: {settleMs: 1500}
+  - expect: {id: tooltipWindow, contains: {tipText: "Bass"}, within_ms: 3000}
+  - mark: {check: 4, name: track-dots-ring}

@@ -1,6 +1,7 @@
 #include "TimelineValidator.h"
 
 #include "AutomationBinding.h"
+#include "AutomationKernel.h"
 #include "TimelineValidatorSections.h"
 #include <cmath>
 #include <cstdint>
@@ -144,29 +145,11 @@ std::map<juce::String, juce::AudioProcessor*> indexGraphByUuid(const juce::Audio
 constexpr std::initializer_list<const char*> kTrackKeys = {
     "id",          "kind",        "name",          "colourArgb",       "muted",      "soloed",  "armed", "heightScale",
     "bindingUuid", "midiInputId", "midiInputName", "midiInputChannel", "audioInput", "monitor", "clips", "lanes"};
-constexpr std::initializer_list<const char*> kClipKeys = {"id",
-                                                          "name",
-                                                          "linkGroup",
-                                                          "startBeat",
-                                                          "lengthBeats",
-                                                          "muted",
-                                                          "assetRef",
-                                                          "gainDb",
-                                                          "fadeInBeats",
-                                                          "fadeOutBeats",
-                                                          "sourceStartSeconds",
-                                                          "sourceBpm",
-                                                          "stepsPerBar",
-                                                          "swing",
-                                                          "humanise",
-                                                          "drumRows",
-                                                          "mutedPitches",
-                                                          "soloPitches",
-                                                          "scale",
-                                                          "scaleVisible",
-                                                          "noteRange",
-                                                          "stretchOrigin",
-                                                          "notes"};
+constexpr std::initializer_list<const char*> kClipKeys = {
+    "id",          "name",   "linkGroup",    "startBeat",    "lengthBeats",        "muted",
+    "assetRef",    "gainDb", "fadeInBeats",  "fadeOutBeats", "sourceStartSeconds", "sourceBpm",
+    "stepsPerBar", "swing",  "humanise",     "drumStyle",    "drumRows",           "mutedPitches",
+    "soloPitches", "scale",  "scaleVisible", "noteRange",    "stretchOrigin",      "notes"};
 constexpr std::initializer_list<const char*> kNoteKeys = {"id",       "startBeat", "lengthBeats", "pitch",
                                                           "velocity", "channel",   "muted",       "chance",
                                                           "repeat",   "flam",      "nudge",       "condition"};
@@ -475,13 +458,15 @@ TimelineValidationResult validateLane(const juce::var& laneVar, const juce::Stri
         if (!readOptionalFloat(pObj->getProperty("tension"), tension))
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
                                                   " has a non-numeric \"tension\".");
-        if (tension < -1.0f || tension > 1.0f)
+        if (tension < -kMaxLaneTension || tension > kMaxLaneTension)
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
-                                                  " has tension " + juce::String(tension) + ", outside -1 to 1.");
+                                                  " has tension " + juce::String(tension) + ", outside -" +
+                                                  juce::String(kMaxLaneTension) + " to " +
+                                                  juce::String(kMaxLaneTension) + ".");
         if (!readOptionalInt(pObj->getProperty("curve"), curve))
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
                                                   " has a non-integer \"curve\".");
-        if (curve < static_cast<int>(BreakpointCurve::Hold) || curve > static_cast<int>(BreakpointCurve::Bezier))
+        if (curve < static_cast<int>(BreakpointCurve::Hold) || curve > kLastBreakpointCurve)
             return fail(Error::MalformedRoot, "The breakpoint at beat " + juce::String(beat) + " on " + laneText +
                                                   " uses curve " + juce::String(curve) +
                                                   ". Use 0 (hold), 1 (linear) or 2 (bezier).");

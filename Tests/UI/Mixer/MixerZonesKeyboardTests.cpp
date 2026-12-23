@@ -3,8 +3,12 @@
 // toggle moving focus into the list, and the rebindable Ctrl+I/S/E section toggles and their tooltips.
 // Drives a real off-screen MainComponent, so every edit goes through the real undo and rebuild path.
 #include "../../TestWait.h"
+#include "MainComponent/ToastHost.h"
+#include "Mixer/MixerViewDoc.h"
 #include "MixerNativeHost.h"
 #include "MixerZonesTestRig.h"
+#include "Modules/ChannelStripModule.h"
+#include "Modules/ModuleBase.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelToolbar.h"
@@ -123,7 +127,7 @@ TEST(MixerZonesKeyboardTests, MixerControlsTheAuditFoundUnnamedNowCarryNames) {
     ASSERT_NE(column, nullptr);
     const auto name = column->getTitle();
     EXPECT_EQ(column->getHeaderForTest().getNameLabelForTest().getTitle(), name + " name");
-    EXPECT_EQ(column->getEqThumbnailForTest().getTitle(), name + " EQ curve");
+    EXPECT_EQ(column->getEqThumbnailForTest().getTitle(), name + " EQ curve, bypassed") << "a new EQ is bypassed";
     EXPECT_EQ(r.panel->getMasterColumnForTest()->getMeterReadoutForTest().getTitle(), "Master peak");
 }
 
@@ -380,7 +384,7 @@ TEST(MixerZonesKeyboardTests, LeftFromTheFirstStripEntersTheSidePaneListAndRight
     EXPECT_FALSE(pane.getCursorIdForTest().isEmpty());
     EXPECT_FALSE(r.panel->isFocusedColumnOutlineShownForTest())
         << "the strip's ring is off while the list has the keys";
-    EXPECT_EQ(r.panel->getStripColumnForTest(0)->isKeyboardFocusedForTest(), false);
+    EXPECT_EQ(r.panel->getStripColumnForTest(0)->isKeyboardFocusRingShown(), false);
 
     const auto first = pane.getCursorIdForTest();
     EXPECT_TRUE(pressThroughPeer(host, plain(juce::KeyPress::downKey)));
@@ -411,4 +415,203 @@ TEST(MixerZonesKeyboardTests, LeftFromTheFirstStripDoesNothingWhenTheSidePaneIsC
     ASSERT_EQ(r.panel->getFocusedColumnIndexForTest(), 0);
     EXPECT_TRUE(r.panel->keyPressed(plain(juce::KeyPress::leftKey)));
     EXPECT_EQ(r.panel->getFocusedColumnIndexForTest(), 0);
+}
+
+// ---- Channel link (docs/mixer/channel-link.md): the panel, the key, the chip, Mute and Solo ----
+
+namespace {
+juce::AudioParameterFloat* gainOf(juce::AudioProcessorGraph::Node& node) {
+    for (auto* param : node.getProcessor()->getParameters())
+        if (auto* f = dynamic_cast<juce::AudioParameterFloat*>(param); f != nullptr && f->paramID == "gain")
+            return f;
+    return nullptr;
+}
+using synth::ui::MixerColumnComponent;
+} // namespace
+
+namespace {
+
+struct LinkRig : MixerZonesRig {
+    explicit LinkRig(int tracks = 3)
+        : MixerZonesRig(tracks) {}
+
+    MixerColumnComponent& column(int i) { return *panel->getStripColumnForTest(i); }
+    juce::AudioProcessorGraph& graph() { return mc.getAudioEngine().getGraph(); }
+    juce::AudioProcessorGraph::Node* node(int i) { return graph().getNodeForId(column(i).getNodeId()); }
+    float db(int i) { return gainOf(*node(i))->get(); }
+    void setDb(int i, float value) {
+        auto* p = gainOf(*node(i));
+        p->setValueNotifyingHost(p->convertTo0to1(value));
+    }
+    bool muted(int i) { return dynamic_cast<ModuleBase*>(node(i)->getProcessor())->isMuted(); }
+    bool soloed(int i) { return dynamic_cast<ChannelStripModule*>(node(i)->getProcessor())->isSoloed(); }
+    bool chip(int i) { return column(i).getHeaderForTest().isLinkChipShown(); }
+    void press(int i, int mods = 0) { panel->pressStripHeaderForTest(i, juce::ModifierKeys(mods)); }
+    bool key(int code, int mods = 0, juce::juce_wchar text = 0) {
+        return panel->keyPressed(juce::KeyPress(code, juce::ModifierKeys(mods), text));
+    }
+    bool pressG() { return key('g'); }
+    // Selects strips `first` and `second` and focuses `second` (the last press), then links them with the key.
+    void linkWithKey(int first, int second) {
+        press(first);
+        press(second, juce::ModifierKeys::commandModifier);
+        ASSERT_TRUE(pressG());
+    }
+    AppUndoManager& undo() { return mc.getUndoManager(); }
+};
+
+} // namespace
+
+TEST(MixerChannelLinkPanel, SelectingTwoStripsAndPressingTheLinkKeyLinksThemInOneUndoStep) {
+    LinkRig r;
+    r.linkWithKey(0, 1);
+    const auto a = r.stripId(0);
+    const auto b = r.stripId(1);
+    EXPECT_EQ(r.panel->getViewDoc().getLinkGroup(a), (synth::MixerViewDoc::LinkGroup{a, b}));
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(r.stripId(2)));
+    EXPECT_TRUE(r.chip(0));
+    EXPECT_TRUE(r.chip(1));
+    EXPECT_FALSE(r.chip(2));
+    EXPECT_NE(r.column(0).getHeaderForTest().getLinkedWith().joinIntoString(","), juce::String())
+        << "the chip names the other strip";
+
+    ASSERT_TRUE(r.undo().undo());
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(a)) << "one Cmd+Z takes the whole link back";
+    EXPECT_FALSE(r.chip(0));
+    ASSERT_TRUE(r.undo().redo());
+    EXPECT_TRUE(r.panel->getViewDoc().isLinked(a));
+    EXPECT_TRUE(r.chip(1)) << "redo brings the chips back";
+}
+
+TEST(MixerChannelLinkPanel, TheLinkKeyWithOneStripSelectedSaysWhatToDoAndLinksNothing) {
+    LinkRig r;
+    r.press(0);
+    const int toastsBefore = r.mc.getToastHostForTest().shownCount();
+    EXPECT_TRUE(r.pressG()) << "the key is taken, never silent";
+    EXPECT_EQ(r.mc.getToastHostForTest().shownCount(), toastsBefore + 1);
+    EXPECT_TRUE(r.panel->getViewDoc().getLinkGroups().empty());
+}
+
+TEST(MixerChannelLinkPanel, TheLinkKeyOnALinkedStripUnlinksIt) {
+    LinkRig r;
+    r.linkWithKey(0, 1);
+    ASSERT_TRUE(r.pressG());
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(r.stripId(1)));
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(r.stripId(0))) << "a link of one is gone";
+    EXPECT_FALSE(r.chip(0));
+    EXPECT_FALSE(r.chip(1));
+}
+
+TEST(MixerChannelLinkPanel, PressingTheChipUnlinksThatStrip) {
+    LinkRig r;
+    r.linkWithKey(0, 1);
+    auto& chip = r.column(0).getHeaderForTest().getLinkChipForTest();
+    ASSERT_TRUE(chip.isVisible());
+    chip.onClick();
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(r.stripId(0)));
+}
+
+TEST(MixerChannelLinkPanel, TheFaderNudgeKeysMoveTheWholeLinkByTheSameDbAndUnlinkedStripsStayPut) {
+    LinkRig r;
+    r.setDb(0, -6.0f);
+    r.setDb(1, -12.0f);
+    r.setDb(2, -3.0f);
+    r.linkWithKey(0, 1); // focus is on strip 1
+    ASSERT_TRUE(r.key(juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier));
+    EXPECT_NEAR(r.db(1), -13.0f, 0.001f);
+    EXPECT_NEAR(r.db(0), -7.0f, 0.001f);
+    EXPECT_NEAR(r.db(2), -3.0f, 0.001f) << "the strip outside the link does not move";
+    ASSERT_TRUE(r.undo().undo());
+    EXPECT_NEAR(r.db(1), -12.0f, 0.05f);
+    EXPECT_NEAR(r.db(0), -6.0f, 0.05f) << "one undo step puts both back";
+}
+
+TEST(MixerChannelLinkPanel, AfterUnlinkingOnlyTheMovedFaderMoves) {
+    LinkRig r;
+    r.setDb(0, -6.0f);
+    r.setDb(1, -12.0f);
+    r.linkWithKey(0, 1);
+    ASSERT_TRUE(r.pressG());
+    ASSERT_TRUE(r.column(1).nudgeFader(-2.0f));
+    EXPECT_NEAR(r.db(1), -14.0f, 0.001f);
+    EXPECT_NEAR(r.db(0), -6.0f, 0.001f);
+}
+
+TEST(MixerChannelLinkPanel, MuteFollowsInOneUndoStepAndTheOtherStripsButtonLightsToo) {
+    LinkRig r;
+    r.linkWithKey(0, 1);
+    r.column(1).toggleMuted();
+    EXPECT_TRUE(r.muted(1));
+    EXPECT_TRUE(r.muted(0)) << "the linked strip is muted with it";
+    EXPECT_FALSE(r.muted(2));
+    EXPECT_TRUE(r.column(0).getMuteButtonForTest().getToggleState()) << "its M button shows it at once";
+    ASSERT_TRUE(r.undo().undo());
+    EXPECT_FALSE(r.muted(0));
+    EXPECT_FALSE(r.muted(1));
+    r.column(0).toggleMuted();
+    r.column(0).toggleMuted();
+    EXPECT_FALSE(r.muted(1)) << "unmuting follows too";
+}
+
+TEST(MixerChannelLinkPanel, AStripAlreadyMutedJoinsTheStateOfTheOneYouPress) {
+    LinkRig r;
+    dynamic_cast<ModuleBase*>(r.node(0)->getProcessor())->setMuted(true);
+    r.linkWithKey(0, 1);
+    r.column(1).toggleMuted(); // strip 1 was playing, so it mutes; strip 0 is already muted and stays so
+    EXPECT_TRUE(r.muted(0));
+    EXPECT_TRUE(r.muted(1));
+}
+
+TEST(MixerChannelLinkPanel, SoloFollowsThroughTheEngineAndUndoTakesBothBack) {
+    LinkRig r;
+    r.linkWithKey(0, 1);
+    r.column(0).toggleSoloed();
+    EXPECT_TRUE(r.soloed(0));
+    EXPECT_TRUE(r.soloed(1));
+    EXPECT_FALSE(r.soloed(2));
+    EXPECT_EQ(r.mc.getAudioEngine().getSoloedStripCount(), 2) << "the engine counted both through its own gate";
+    ASSERT_TRUE(r.undo().undo());
+    EXPECT_FALSE(r.soloed(0));
+    EXPECT_FALSE(r.soloed(1));
+}
+
+TEST(MixerChannelLinkPanel, ALinkedChannelThatIsHiddenStillFollows) {
+    LinkRig r;
+    r.setDb(0, -6.0f);
+    r.setDb(1, -12.0f);
+    r.linkWithKey(0, 1);
+    const auto hiddenId = r.stripId(0);
+    auto* hiddenGain = gainOf(*r.node(0));
+    r.panel->setChannelHidden(hiddenId, true);
+    ASSERT_EQ(r.panel->getColumnCount(), 4) << "strip 0 has no column now: 2 strips, Direct and Master";
+    ASSERT_TRUE(r.column(0).nudgeFader(-3.0f)); // the first shown column is the old strip 1
+    EXPECT_NEAR(hiddenGain->get(), -9.0f, 0.001f) << "the hidden strip moved with it";
+}
+
+TEST(MixerChannelLinkPanel, TheChannelMenuOffersLinkWhileTwoAreSelectedAndUnlinkOnALinkedStrip) {
+    LinkRig r;
+    // Reports the enabled state of the menu item named `text` (-1 when the menu has none) for strip `index`'s menu.
+    auto stateOf = [&](const juce::String& text, int index) {
+        int state = -1;
+        r.panel->setShowZoneMenuHookForTest([&](juce::PopupMenu& menu) {
+            juce::PopupMenu::MenuItemIterator it(menu);
+            while (it.next())
+                if (it.getItem().text == text)
+                    state = it.getItem().isEnabled ? 1 : 0;
+        });
+        r.panel->showChannelMenuForTest(r.stripId(index));
+        return state;
+    };
+    r.press(0);
+    EXPECT_EQ(stateOf("Link Selected Channels", 0), 0) << "one strip selected: shown, not yet usable";
+    r.press(1, juce::ModifierKeys::commandModifier);
+    EXPECT_EQ(stateOf("Link Selected Channels", 1), 1);
+    EXPECT_EQ(stateOf("Link Selected Channels", 2), 0) << "a strip outside the selection cannot join from its own menu";
+    r.hookMenuToPick("Link Selected Channels");
+    r.panel->showChannelMenuForTest(r.stripId(1));
+    EXPECT_TRUE(r.panel->getViewDoc().isLinked(r.stripId(0)));
+    EXPECT_EQ(stateOf("Unlink Channel", 0), 1);
+    r.hookMenuToPick("Unlink Channel");
+    r.panel->showChannelMenuForTest(r.stripId(0));
+    EXPECT_FALSE(r.panel->getViewDoc().isLinked(r.stripId(1)));
 }

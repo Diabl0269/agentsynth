@@ -2,6 +2,7 @@
 // paints a drag's preview from it while the document still holds the clip as it was; the commit then runs
 // the same function inside TimelineDoc::resizeClipEdge, so the two can never disagree.
 #include "ClipEdgeSizing.h"
+#include "Timeline/ControllerLanes.h"
 #include "TimelineDocInternal.h"
 
 #include <algorithm>
@@ -54,12 +55,21 @@ ClipEdgeResult clipEdgeResult(const Clip& clip, ClipEdge edge, ClipSizingMode mo
     switch (mode) {
     case ClipSizingMode::Trim:
         result.notes = edge == ClipEdge::Left ? trimmedFromLeft(clip.notes, newStartBeat - clip.startBeat) : clip.notes;
+        if (edge == ClipEdge::Left) {
+            const double delta = newStartBeat - clip.startBeat;
+            result.ccLanes = delta > 0.0 ? ccAfter(clip.ccLanes, delta) : ccShifted(clip.ccLanes, -delta);
+        } else {
+            result.ccLanes = clip.ccLanes;
+        }
         break;
     case ClipSizingMode::CarryContents:
         result.notes = clip.notes;
+        result.ccLanes = clip.ccLanes;
         break;
     case ClipSizingMode::Stretch:
         result.notes = clip.lengthBeats > 0.0 ? stretched(clip.notes, newLengthBeats / clip.lengthBeats) : clip.notes;
+        result.ccLanes =
+            clip.lengthBeats > 0.0 ? ccStretched(clip.ccLanes, newLengthBeats / clip.lengthBeats) : clip.ccLanes;
         break;
     }
     return result;

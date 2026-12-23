@@ -6,6 +6,7 @@
 #include "Telemetry/UsageStatsChoice.h"
 #include "UI/Chrome/UsageStatsPromptComponent.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextLinkButton.h"
 #include "UserSettings.h"
 
 // Also here: the visible plain-words line under the toggle and the usage statistics card pinned above the category
@@ -16,6 +17,14 @@
 
 namespace {
 using Category = PreferencesSettingsTab::Category;
+
+juce::Button* findLinkByText(PreferencesSettingsTab& tab, const juce::String& text) {
+    for (auto* child : descendantsOf(tab))
+        if (auto* b = dynamic_cast<synth::ui::TextLinkButton*>(child))
+            if (b->getButtonText() == text)
+                return b;
+    return nullptr;
+}
 
 juce::TextButton* findButtonByText(PreferencesSettingsTab& tab, const juce::String& text) {
     for (auto* child : descendantsOf(tab))
@@ -145,7 +154,7 @@ TEST_F(UsageStatsTabTest, WhatWeCollectOpensThePrivacyPage) {
     auto tab = makeTab();
     juce::String opened;
     tab->setUrlOpener([&opened](const juce::URL& url) { opened = url.toString(true); });
-    auto* link = findButtonByText(*tab, "What we collect");
+    auto* link = findLinkByText(*tab, "What we collect");
     ASSERT_NE(link, nullptr);
     click(*link);
     EXPECT_EQ(opened, "https://agentsynth.app/privacy#telemetry");
@@ -164,7 +173,7 @@ TEST_F(UsageStatsTabTest, EveryControlIsReachableNamedAndHasATooltip) {
     auto tab = makeTab();
     tab->setShareUsageStatsEnabled(true);
     auto* toggle = findToggleByText(*tab, "Share anonymous usage statistics");
-    auto* link = findButtonByText(*tab, "What we collect");
+    auto* link = findLinkByText(*tab, "What we collect");
     auto* copy = findButtonByText(*tab, "Copy ID");
     ASSERT_TRUE(toggle != nullptr && link != nullptr && copy != nullptr);
     EXPECT_EQ(toggle->getTooltip(),
@@ -252,7 +261,7 @@ TEST_F(UsageStatsTabTest, ThePlainLineWrapsAtNarrowWidthsWithoutCuttingOrOverlap
         auto tab = makeTab();
         tab->setSize(width, 900);
         auto& line = tab->getUsageStatsPlainLineForTest();
-        auto* learnMore = findButtonByText(*tab, "What we collect");
+        auto* learnMore = findLinkByText(*tab, "What we collect");
         ASSERT_NE(learnMore, nullptr);
         juce::AttributedString text;
         text.append(line.getText(), line.getFont());

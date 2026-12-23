@@ -7,7 +7,14 @@
 // Toolbar controls (value box, Humanize, chip, shortcut, persistence) are in
 // PianoRollVelocityToolbarTests.cpp.
 
+#include "../Layout/UndoGlideSurfaces.h"
 #include "PianoRollVelocityTestHelpers.h"
+
+#include "UI/Layout/FocusRing.h"
+#include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include <cmath>
 
 // ============================================================================
 // Layout band
@@ -310,3 +317,157 @@ TEST(PianoRollVelocityLaneGestureTest, NotesInTheGridRecolourLiveWhileTheirStick
     lane.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
     EXPECT_EQ(pixelAtNote(), before) << "a cancel clears the preview";
 }
+
+// ============================================================================
+// Focus ring: the strip's content stays inside the band the ring owns (FocusRing.h focusRingInset)
+// ============================================================================
+
+// Sticks at the lowest and highest velocity, the gutter, the guides and the separator: none of it reaches the band.
+TEST(PianoRollVelocityLaneRingTest, TheStripShowsNothingInTheBandTheFocusRingOwns) {
+    VelocityLaneFixture f;
+    f.makeBed({127, 1, 64});
+    auto& lane = f.lane();
+    synth::theme::AppLookAndFeel lf;
+    lane.setLookAndFeel(&lf);
+    juce::Image image(juce::Image::ARGB, lane.getWidth(), lane.getHeight(), true, juce::SoftwareImageType());
+    {
+        juce::Graphics g(image);
+        lane.paintEntireComponent(g, false);
+    }
+    const auto surface = synth::theme::themeOf(lane).colors.bg1;
+    const int band = (int)std::floor(synth::ui::focusRingInset(synth::theme::themeOf(lane)));
+    int inBand = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const bool edge = x < band || y < band || x >= image.getWidth() - band || y >= image.getHeight() - band;
+            if (edge && image.getPixelAt(x, y) != surface)
+                ++inBand;
+        }
+    lane.setLookAndFeel(nullptr);
+    EXPECT_EQ(inBand, 0);
+}
+
+// The mapping still holds at both ends of the scale, inside the plot, and a real press and drag there still edits.
+TEST(PianoRollVelocityLaneRingTest, TheLowestAndHighestHeadsSitInsideThePlotAndStillHit) {
+    VelocityLaneFixture f;
+    const auto bed = f.makeBed({127, 1});
+    auto& lane = f.lane();
+    synth::theme::AppLookAndFeel lf;
+    lane.setLookAndFeel(&lf);
+    const float inset = std::floor(synth::ui::focusRingInset(synth::theme::themeOf(lane)));
+    EXPECT_GE(lane.yForVelocity(127) - 3.0f, inset);
+    EXPECT_LE(lane.yForVelocity(1) + 3.0f, (float)lane.getHeight() - inset);
+    EXPECT_EQ(lane.velocityForY(lane.yForVelocity(127)), 127);
+    EXPECT_EQ(lane.velocityForY(lane.yForVelocity(1)), 1);
+
+    const auto press = f.at(1.0, 127);
+    lane.mouseDown(leftClick(lane, press));
+    lane.mouseDrag(leftDrag(lane, {press.x, (float)lane.getHeight() + 30.0f}, press)); // far below the plot
+    lane.mouseUp(leftDrag(lane, {press.x, (float)lane.getHeight() + 30.0f}, press));
+    lane.setLookAndFeel(nullptr);
+    EXPECT_EQ(f.velocityOf(bed.notes[0]), 1) << "a drag past the plot's bottom lands on the lowest velocity";
+}
+
+// ============================================================================
+// Undo and redo glide the sticks and the notes' colour
+// ============================================================================
+
+namespace {
+
+struct GlideRoll : VelocityLaneFixture {
+    Bed bed;
+    GlideRoll() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+        synth::ui::setReducedMotionForTest(false);
+        bed = makeBed({100, 90});
+        lane().forceVelocityGlideForTest(true);
+    }
+    ~GlideRoll() {
+        synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+        synth::ui::setReducedMotionForTest(std::nullopt);
+    }
+    int drawn(int index) {
+        return lane().drawnVelocity(bed.notes[(size_t)index], velocityOf(bed.notes[(size_t)index]));
+    }
+    void setVelocity(int index, int velocity) {
+        undo.recordTimelineChange(doc, [&] { doc.setNoteVelocity(bed.notes[(size_t)index], velocity); });
+        roll.refreshFromDoc();
+    }
+    // The velocity the grid colours the note by right now (the shown geometry every painted note reads).
+    int shownVelocity(int index) { return roll.getShownGeometryForTest(bed.notes[(size_t)index]).velocity; }
+};
+
+} // namespace
+
+TEST(PianoRollVelocityGlide, AnUndoEasesTheStickAndOnlyTheNoteThatChanged) {
+    GlideRoll f;
+    f.setVelocity(0, 40);
+    EXPECT_EQ(f.drawn(0), 40) << "an edit lands at once";
+    EXPECT_FALSE(f.lane().isVelocityGliding());
+    ASSERT_TRUE(f.undo.undo());
+    f.roll.refreshFromDoc();
+    EXPECT_NEAR(f.drawn(0), 40, 1) << "the first frame of the undo is the old height";
+    f.lane().stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.drawn(0), 40);
+    EXPECT_LT(f.drawn(0), 100);
+    EXPECT_EQ(f.drawn(1), 90) << "the other note stays put";
+    f.lane().stepVelocityGlideForTest(1000.0);
+    EXPECT_EQ(f.drawn(0), 100);
+    EXPECT_FALSE(f.lane().isVelocityGliding());
+}
+
+TEST(PianoRollVelocityGlide, TheNoteInTheGridIsColouredByTheDrawnVelocityNotTheStoredOne) {
+    GlideRoll f;
+    f.setVelocity(0, 40);
+    EXPECT_EQ(f.shownVelocity(0), 40);
+    ASSERT_TRUE(f.undo.undo());
+    f.roll.refreshFromDoc();
+    EXPECT_NEAR(f.shownVelocity(0), 40, 1) << "the first frame keeps the old colour";
+    f.lane().stepVelocityGlideForTest(40.0);
+    EXPECT_GT(f.shownVelocity(0), 40);
+    EXPECT_LT(f.shownVelocity(0), 100) << "mid-glide the note is between the two colours";
+    f.lane().stepVelocityGlideForTest(1000.0);
+    EXPECT_EQ(f.shownVelocity(0), 100);
+}
+
+// The registry's piano roll surface: a stick dragged to a new height and undone.
+namespace undo_glide_test {
+
+namespace {
+
+/** A stick of the piano roll's velocity strip (and the note it colours), dragged to a new height and undone. */
+class PianoRollStickSurface : public Surface {
+public:
+    PianoRollStickSurface() {
+        bed_ = f_.makeBed({100, 90});
+        f_.lane().forceVelocityGlideForTest(true);
+    }
+    void move() override {
+        f_.undo.recordTimelineChange(f_.doc, [this] { f_.doc.setNoteVelocity(bed_.notes[0], 40); });
+        f_.roll.refreshFromDoc();
+    }
+    bool undo() override { return restore(false); }
+    bool redo() override { return restore(true); }
+    // The stick's head as the strip draws it: a velocity, read from the same drawn value the stick and the note use.
+    double drawn() const override { return f_.lane().drawnVelocity(bed_.notes[0], velocity()); }
+    bool gliding() const override { return f_.lane().isVelocityGliding(); }
+    void stepTo(double elapsedMs) override { f_.lane().stepVelocityGlideForTest(elapsedMs); }
+    float alpha() const override { return f_.lane().velocityAlpha(bed_.notes[0]); }
+    juce::Component* paintedComponent() override { return &f_.lane(); }
+
+private:
+    int velocity() const { return f_.velocityOf(bed_.notes[0]); }
+    bool restore(bool forward) {
+        const bool did = forward ? f_.undo.redo() : f_.undo.undo();
+        f_.roll.refreshFromDoc(); // the owner of the roll refreshes it from the document change
+        return did;
+    }
+    mutable VelocityLaneFixture f_;
+    VelocityLaneFixture::Bed bed_;
+};
+
+} // namespace
+
+std::unique_ptr<Surface> makePianoRollStick() { return std::make_unique<PianoRollStickSurface>(); }
+
+} // namespace undo_glide_test

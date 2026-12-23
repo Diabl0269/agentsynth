@@ -217,12 +217,12 @@ its picker). Tab from the timeline then goes to the routing pane and the scale p
 A right-click opens the lane's own menu with its top-left at the pointer
 (`contextMenuOptionsAtPoint`, see [layout](../layout/layout.md)) on: the lane header (the value readout forwards its
 clicks to it), the lane's curve editor wherever it is not a handle or the curve itself (those keep Delete point and
-Hold/Linear), a [modulator row](#modulators) and a modulator's band (its curve editor included), where it opens the
+Hold/Jump/Linear), a [modulator row](#modulators) and a modulator's band (its curve editor included), where it opens the
 row's menu (Show on canvas, Change source..., Remove modulator). The editor asks its owner through `onLaneMenuRequested`, the band through
 `onMenuRequested`; neither builds a menu itself. Shift+F10 (`openContextMenu`) opens the same menu from a focused header,
 editor, modulator row or band (`KeyboardContextMenuProvider`); on an editor with a stretch selected (two or more
 points, or a Range tool range) it opens the selection's menu instead, as a right-click inside the stretch does: "Curve of
-the selection" (Hold / Linear), then the range's items. A direct-cable modulator band is decoration that takes no
+the selection" (Hold / Jump / Linear), then the range's items. A direct-cable modulator band is decoration that takes no
 clicks, so a right-click there still falls through to the clip lanes; its row in the header column has the menu.
 
 ## Change parameter and Duplicate
@@ -580,8 +580,8 @@ contrast ratio, keeping its hue. A point being dragged is accent, one the eraser
 every point has a 1 px outline in the lane background so it stays distinct where it sits on the line. Where
 points crowd (a neighbour on either side closer than two handle widths along the time axis, as in a shape stamped at a
 fine grid) their handles are not drawn, so a dense run reads as its curve; the handle under the pointer and
-the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested, and zooming in
-brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
+the one being dragged, scrubbed or erased are always drawn, every point is still hit-tested (overlaps:
+[touched last is on top](../layout/visualizers.md#curveeditorcomponent)), and zooming in brings the handles back (`AutomationLanes/AutomationHandleDensity.h`). Under
 the Draw tool the lane shows the pen cursor ([edit-tools](edit-tools.md#tool-cursors)).
 
 X is the SAME shared `TimelineViewState` the clip lanes use, so it lines up with the playhead
@@ -676,8 +676,8 @@ lane range are taken before the tool mapping is consulted ([Draw shapes](#draw-s
 | Line | Drag previews a straight line from press to release; mouse-up replaces the dragged span with exactly the two snapped endpoints, Linear |
 | Eraser | Drag removes every handle it touches — collected into a set as the pointer passes over them (dimmed in the preview), deleted on mouse-up |
 
-Right-click a SEGMENT (on the curve itself) shows a "Curve of this segment" header with Hold and Linear, ticking the
-current one (`AutomationLaneEditorCurvePath.cpp`; the headless hook is `applySegmentCurveChoice(beat, curve)`).
+Right-click a SEGMENT (on the curve itself) shows a "Curve of this segment" header with Hold, Jump and Linear, ticking
+the current one (Hold keeps the left value, Jump plays the right value from the segment's start) (`AutomationLaneEditorCurvePath.cpp`; the headless hook is `applySegmentCurveChoice(beat, curve)`).
 Inside a selected stretch (the Range tool's selection, else the selected points' span) the header reads "Curve of the
 selection" and the items set every segment of the stretch, so they act on what is selected like the Create custom LFO
 item below them; an item is ticked only when every segment it would change already has that shape. A pick melts the old
@@ -699,7 +699,7 @@ amount too and creates its lane like a first pen stroke. The Range tool works th
 **The pen and its shape flyout.** The Draw tool button (`DrawPenButton`) shows the icon of the current shape, so it
 always shows what the tool will draw, centred in the full button, which is as wide as the other tool buttons. It paints the shared menu notch (`SideMenuMark.h`: a small triangle in the lower-right corner, 8 px a leg, 3:1 against the fill lit and unlit in every theme; see [the notch](edit-tools.md#the-side-menu-notch)) and has no split chevron half. When the
 shape changes the icon crossfades from the old to the new (`AnimationDriver`, `motionMs(160, 80)`: instant under
-Animations: Off and when the panel is not on screen). A press in the corner notch (`kSideMenuCornerSize`, 10 px), a right-click on the button (it never picks the tool), pressing
+Animations: Off and when the panel is not on screen). A press in the corner notch (`kSideMenuCornerSize`, 12 px), a right-click on the button (it never picks the tool), pressing
 and holding the button for 400 ms (it opens on the hold, without waiting for the release, and that release does not
 also pick the tool) or the shape-menu key opens the flyout, all through the button's `SideMenuGesture`; a
 plain click just picks Draw. One tooltip names the Draw key, the three ways to open more shapes and the shape-menu key (Shift+8); the screen-reader description is "More shapes" with that key. The transport row has the same layout whatever the tool.
@@ -726,8 +726,20 @@ wrapping after Square.
 
 **The box stamp.** With a periodic shape, a drag on a lane draws a box: its x edges are the press and the
 pointer, both snapped; its y edges are the swing (low and high value). The shape previews inside a dashed box
-with a chip such as "8 cycles · 2 bars". One cycle is one snap step (`divisionBeats`), or one beat with snap
-off. Esc cancels. On release every point inside the span is replaced by the generated shape in one
+with a chip such as "8 cycles · 2 bars" beside the pointer ([animation.md](../layout/animation.md#tooltips)). With snap on, one cycle is one snap step (`divisionBeats`): the grid sets
+the cycles. With snap off the count is yours (`AutomationLaneShapeGesture::countApplies`): a cycle is one beat until
+you change it. **Option** held during the drag freezes the box and turns up and down into the count in the same
+width (up: more, down: fewer, 12 px a cycle, `CycleCountStepper`, the same stepper as the shape windows' pen, so the
+two Draw surfaces count alike; the preview wave eases into the new count, [animation.md](../layout/draw-count-glide.md)); **[** and **]** step it by key, in a drag or between boxes (between boxes, per bar; a
+note on the lane says how many). The count never passes what fits under the lane's point cap
+(`TimelineDoc::kMaxBreakpointsPerLane`, checked with the points the box leaves), so the count asked is the count
+drawn, and the chip adds "(most that fit)" at the limit. With snap on, Option and the keys say "A grid sets the
+cycles: turn Grid Off to change the count" and change nothing. The keys are plain brackets read by the lane (not a
+rebindable action, like the shape windows'), and never while a text field has the keyboard. The lane steps them
+with Draw followed and a periodic shape; they are also claimed at the timeline panel (`handleDrawShapeKey`), so with
+Draw as the tool they are taken from every focus owner of the timeline view (a header, the transport, the track
+column): they step the lane drawing a box, else the lane or modulator band holding focus, and are consumed even when
+nothing can step (a Free pen, no lane) so macOS never plays its error beep. The width is remembered for this lane editor's life, not saved. Esc cancels. On release every point inside the span is replaced by the generated shape in one
 `editBreakpoints` call, one undo step.
 
 **Generation** is a pure function, `generateShapePoints(shape, start, end, cycleBeats, lo, hi)`
@@ -861,14 +873,21 @@ sharing means no owner instead of "the earlier track":
 
 1. A track owns what its start node (Track In / Track Audio) reaches through cables, unless another
    track reaches it too (the master bus, a shared effect: unowned).
-2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an
-   instrument feeding the channel, an LFO cabled into a filter's CV jack).
+2. A node nothing reaches, whose owned cable neighbours all belong to one track, joins it (an instrument feeding the
+   channel, an LFO into a filter's CV jack), never through a sink (Master, Audio Output, bus strip: `sinkNodes`).
 3. A pure modulator (modulation consumers, no cable leaving, nothing modulating it) follows what it
    modulates: one owning track, or unowned when its consumers span two. A MIDI retrigger cable into
    it does not claim it.
 
 `MainComponent::resolveAutomationOwners` builds the input from the live graph (every cable is a
 flow edge, `getModulationRoutings()` the modulation edges) and the doc's tracks with a binding.
+
+**LFO and Attenuverter cables are modulation, not flow.** A cable into an LFO or Attenuverter (a
+Track In -> Macro MIDI In -> LFO retrigger) is ignored, and a cable out of one is a modulation edge to
+its consumer. The AI wires a retriggered LFO -> Attenuverter -> another track's module; counted as flow,
+the first track reached that module too, so neither owned it and its lanes landed under
+"Unassigned automation". An LFO/Attenuverter chain takes the one owner of what it finally modulates, and
+stays unowned when that spans two tracks.
 
 **Opening a project** (`loadBundleFromFile`, `loadAutosaveFromFile`) runs
 `MainComponent::moveLanesToOwningTracks`: each lane on an Automation track whose module has an owner
@@ -964,8 +983,11 @@ LFO reproducing linear, held, bent and skewed-range lanes, the 64-point budget, 
 the range as it was) and `AutomationLanesCustomLfoTests.cpp` (the menu item first, its disabled texts, the command
 against a real `MainComponent`: the new LFO's settings and wave, its row and amount lane, one undo and redo, a second
 row beside an existing LFO, the melt and the row's fade),
+`AutomationLanesAmountIntegrationTests.cpp` (`[` `]` from every focus owner, box live or not, flyout, new lane, band),
 `AutomationLanesShapeTests.cpp` (a sine box at 1/4 snap over a bar is four
-cycles in one undo step, snap off is a cycle per beat, the chip, Esc, the strip shown only with Draw, Shift+3,
+cycles in one undo step, snap off is a cycle per beat, the chip, Option-drag and `[` `]` setting the count with no
+dead step and a rebase at the cap, the count matching the shape windows' pen for the same span, the grid saying it
+sets the cycles, the keys leaving a focused text field alone, Esc, the strip shown only with Draw, Shift+3,
 Draw again stepping shapes, the lane range and a click elsewhere clearing it, a shape button and a shape key
 stamping over it, Line ramping on it, Delete, the point cap refusal, stamped points edited with Select,
 double-click and the eraser).

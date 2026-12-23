@@ -10,7 +10,7 @@ break in ways that look exactly like a healthy build, just slower — which is w
   platform. Max size is set per OS, measured from what a warm main build actually uses: **2 GB on
   Linux** (the Debug+coverage+AI-harness job — a seeded `Linux-ccache-main` entry measured 1.96 GB,
   already saturating a smaller cap), **1 GB on macOS** (one Release+tests build measured 238 MB with
-  the precompiled headers that job turns on) and **1 GB on Windows** (unity batches). An entry
+  the precompiled headers that job turns on) and **1500 MB on Windows** (unity batches, Release objects without debug info; see "Windows ccache size" below). An entry
   fills to its cap over time as merges add objects, so the cap is a few builds' worth rather than
   the measured size — every configured byte is a byte a save could write toward the 10 GB repo
   budget). Keyed `<os>-ccache-<ref>-<sha>`;
@@ -80,7 +80,7 @@ break in ways that look exactly like a healthy build, just slower — which is w
    `scripts/ci-cache-check.sh` failed it by design; only a rerun, which itself saved a PR-scoped
    cache, passed. Every `Save FetchContent Dependencies` / `Save ccache` step's `if:` now adds
    `github.ref == 'refs/heads/main'`; the label-gated ASAN job's *deps* cache is restore-only the
-   same way. **The ASAN job's ccache (and, FRO188, the TSAN job's, same shape and guards) is the one deliberate exception** (2026-09-26): that job never
+   same way. **The ASAN job's ccache (and, FRO188 and FRO2187, the TSAN and RTSAN jobs', same shape and guards) is the one deliberate exception** (2026-09-26): that job never
    runs on `push: main`, so nothing can seed a main-scoped cache for it, and without any cache every
    labelled run compiled the whole tree cold in RelWithDebInfo+ASAN — 48 minutes of a 54-minute
    run against 19 minutes for the same PR unlabelled. It now saves its ccache under the PR's own
@@ -256,3 +256,24 @@ earliest to most expensive/latest:
   generation not yet garbage-collected, an ASAN PR's cache, GitHub-side variance).
 - **The per-job saturation warning** in `scripts/ci-cache-check.sh` (see above) — catches a single
   job's own cap being too small, which the repo-wide totals above cannot.
+
+## Windows ccache size (AGE503, AGE531)
+
+The Windows objects carry **no debug info**. With `/Z7` a full build stored 1.6 GB, so the cache was
+full after two builds and every later build evicted entries the next one needed. Without it a full build
+stores 0.44 GB. Measured on 2026-12-22 by building three commits in a row from an empty cache, with a 2 GB cap:
+
+| Build | With `/Z7` | Without |
+|---|---|---|
+| Empty cache | 95 min | 83 min |
+| Next commit | 39 min, 78% hits | 31 min, 81% hits |
+| A large commit after that | 76 min, 40% hits, 299 cleanups | 59 min, 54% hits, no cleanups |
+| Cache after the third | 2.0 GB (full) | 0.76 GB |
+
+The cap is **1500M**, about three full builds. `compression_level=9` stays (6 to 7x).
+
+The cost is in the crash stacks of the test run: `Tests.pdb` still names functions with external linkage,
+but has no line numbers and no names for `static` or anonymous-namespace functions (those frames show the
+nearest named function with a large offset). `Tests/WindowsCrashReportTests.cpp` checks that names still
+resolve. To debug a crash that needs more, add
+`-DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` on that PR for one run.

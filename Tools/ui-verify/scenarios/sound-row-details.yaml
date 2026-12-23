@@ -1,0 +1,82 @@
+# A loop's row lists BPM, bars, length and key, and each can be switched off (Preferences or Cmd+K). A narrow column
+# drops the length first and keeps the key.
+#
+# What a user does: opens the Sounds view over the fixture folder, searches for a loop, switches "show key" off and on
+# in Cmd+K (the row cross-fades), drags the column to its narrowest, then finds the four switches in Preferences and
+# flips one with the keyboard.
+motion: true
+record: true
+save_project: sound-row-details
+settings:
+  librarySidebarView: sounds
+  soundBrowserFolders: "${FIXTURES}/sounds"
+  soundBrowserWidth: 400
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Search sounds", instant: "setup: the focus ring moves to the search box"}
+  - type: {text: test loop}
+  - wait: {}
+  - expect: {id: soundBrowser, contains: {firstStopText: "test loop"}, within_ms: 3000}
+  - key: {keys: return, instant: "setup: selecting the row fills the footer"}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {selectedShownDetail: "120 BPM · 2 bars · 4.0 s · Am"}}
+  - expect: {id: soundBrowser, contains: {footerLine: "4.0 s · Key Am"}}
+  - expect: {id: soundBrowser, contains: {selectedSpoken: "4.0 seconds, A minor"}}
+  - mark: {check: 1, name: row-with-key}
+  # Cmd+K: the switch for the key; the row and the footer cross-fade behind the palette bar.
+  - key: {keys: cmd+k}
+  - expect: {id: commandPalette, showing: true, within_ms: 2000}
+  - type: {text: show key}
+  - wait: {}
+  - expect: {id: "modMatrixPicker > Sound list: show key, Setting, on", exists: true}
+  - slow_motion: {factor: 6}
+  - glide: {name: key-off, frames: 14, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: soundBrowser, contains: {footerLine: "4.0 s  -  "}}
+  - mark: {check: 2, name: key-off}
+  - glide: {name: key-on, frames: 14, do: {key: {keys: return}}}
+  - wait: {}
+  - expect: {id: soundBrowser, contains: {selectedShownDetail: "4.0 s · Am"}}
+  - slow_motion: {factor: 1}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  # The narrowest column: the length goes first, the key stays.
+  - drag: {from: "Resize Sounds column", to: "Resize Sounds column", fromX: 3, fromY: 300, toX: -197, toY: 300, steps: 30}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {selectedShownDetail: "Am"}}
+  - mark: {check: 3, name: narrow-column}
+  - screenshot: {id: soundBrowser, name: narrow-column}
+  # Wide again, so the Preferences switch below is seen to change both the row and the footer.
+  - drag: {from: "Resize Sounds column", to: "Resize Sounds column", fromX: 3, fromY: 300, toX: 203, toY: 300, steps: 30}
+  - wait: {settleMs: 600}
+  # Preferences: the four switches, reached and flipped with the keys.
+  - key: {keys: "cmd+,", instant: "setup: opens the Settings window"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences", instant: "setup: switches the Settings tab"}
+  - wait: {}
+  - click: {id: "preferencesUsageStatsCard > No thanks", instant: "setup: dismisses the usage card"}
+  - wait: {settleMs: 600}
+  - click: {id: Filter preferences, instant: "setup: the focus ring moves to the filter"}
+  - type: {text: sound list}
+  - wait: {settleMs: 600}
+  - expect: {id: "Sound list: show key", toggleState: true, within_ms: 3000}
+  - screenshot: {id: screen, name: preferences-switches}
+  - key: {keys: tab, instant: "the focus ring moves to the next control"}
+  - wait: {}
+  - screenshot: {id: screen, name: preferences-tab-1}
+  - key: {keys: tab, instant: "the focus ring moves to the next control"}
+  - expect: {id: "Sound list: show BPM", hasFocus: true, within_ms: 2000}
+  - key: {keys: tab, instant: "the focus ring moves to the next control"}
+  - expect: {id: "Sound list: show bars", hasFocus: true, within_ms: 2000}
+  - key: {keys: tab, instant: "the focus ring moves to the next control"}
+  - expect: {id: "Sound list: show length", hasFocus: true, within_ms: 2000}
+  - key: {keys: left}
+  - expect: {id: "Sound list: show length", toggleState: false}
+  - wait: {settleMs: 600}
+  - expect: {id: soundBrowser, contains: {footerLine: "2 bars · Key Am"}, within_ms: 3000}
+  - expect: {id: soundBrowser, contains: {selectedShownDetail: "2 bars · Am"}}
+  - mark: {check: 4, name: preferences-length-off}
+  - key: {keys: tab, instant: "the focus ring moves to the next control"}
+  - expect: {id: "Sound list: show key", hasFocus: true, within_ms: 2000}

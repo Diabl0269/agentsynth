@@ -1,0 +1,58 @@
+# The Knowledge button is an open book (the pin means "Pin help"). One still per theme of the AI title bar with the
+# button's tooltip: Obsidian, Neon, Warm, Daylight (picked in Settings > Appearance).
+record: true
+save_project: ai knowledge book icon
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 600}
+  - hover: {id: aiKnowledgeButton}
+  - wait: {settleMs: 900}
+  - hover: {id: aiKnowledgeButton, x: 15, y: 15}
+  - expect: {id: tooltipWindow, contains: {tipText: "Knowledge"}, within_ms: 4000}
+  - mark: {check: 1, name: book-obsidian}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - hover: {id: aiKnowledgeButton}
+  - wait: {settleMs: 900}
+  - hover: {id: aiKnowledgeButton, x: 15, y: 15}
+  - expect: {id: tooltipWindow, contains: {tipText: "Knowledge"}, within_ms: 4000}
+  - mark: {check: 1, name: book-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - hover: {id: aiKnowledgeButton}
+  - wait: {settleMs: 900}
+  - hover: {id: aiKnowledgeButton, x: 15, y: 15}
+  - expect: {id: tooltipWindow, contains: {tipText: "Knowledge"}, within_ms: 4000}
+  - mark: {check: 1, name: book-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - hover: {id: aiKnowledgeButton}
+  - wait: {settleMs: 900}
+  - hover: {id: aiKnowledgeButton, x: 15, y: 15}
+  - expect: {id: tooltipWindow, contains: {tipText: "Knowledge"}, within_ms: 4000}
+  - mark: {check: 1, name: book-daylight}

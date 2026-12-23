@@ -2,7 +2,9 @@
 // speaks "Kick, step 5, hit, loudness 100, accent" or "Kick, step 5, empty".
 
 #include "DrumMachineComponent.h"
+#include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
+#include "UI/Layout/HearNotes.h"
 
 #include "TestMode/TestModeStateSource.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
@@ -74,8 +76,9 @@ void DrumMachineComponent::focusLost(FocusChangeType) {
 void DrumMachineComponent::setupTabWalk() {
     tabWalk_->setShortcuts([this] { return shortcuts_; });
     tabWalk_->setStops([this] {
-        return std::vector<juce::Component*>{&viewSwitch_, &playClipButton_, &showAllButton_, &stepsCombo_,
-                                             &swingField_, &humaniseField_,  &ideasButton_};
+        return std::vector<juce::Component*>{&backButton_,          &viewSwitch_,    &clipLoop_->button(),
+                                             &hearNotes_->button(), &showAllButton_, &stepsCombo_,
+                                             &swingField_,          &humaniseField_, &ideasButton_};
     });
 }
 
@@ -92,8 +95,9 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 }
 
 // Test mode: a hidden child (id `drumMachineState`) reports `hitCount` (cells holding a hit), `hits` (each row's steps
-// as `pitch:step,step;...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the
-// focused control inside the editor, empty when focus is elsewhere).
+// as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide runs),
+// `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the editor,
+// empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -116,13 +120,37 @@ public:
                 list.add(juce::String(step));
             rows.add(juce::String(pitch) + ":" + list.joinIntoString(","));
         }
+        into.setProperty("heard", owner_.hearNotes_->heardCount());
         into.setProperty("hitCount", static_cast<int>(owner_.cells_.size()));
         into.setProperty("stackedCells",
                          static_cast<int>(std::count_if(owner_.cells_.begin(), owner_.cells_.end(),
                                                         [](const auto& kv) { return kv.second.ids.size() > 1; })));
         into.setProperty("hits", rows.joinIntoString(";"));
+        // The velocity of each hit as `pitch:step=velocity,...`, and whether an undo's glide still runs on any of them.
+        std::map<drumgrid::CellKey, int> velocities;
+        for (const auto& [key, hits] : owner_.cells_)
+            velocities[key] = hits.velocity;
+        juce::StringArray velocityList;
+        for (const auto& [key, velocity] : velocities)
+            velocityList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +
+                             juce::String(static_cast<int>(key % 1000000)) + "=" + juce::String(velocity));
+        into.setProperty("velocities", velocityList.joinIntoString(","));
+        into.setProperty("velocityGliding", owner_.isVelocityGlideActive());
+        juce::StringArray rowColours;
+        for (const auto& slot : owner_.slots_)
+            rowColours.add(juce::String(slot.lane.pitch) + ":" +
+                           owner_.drawnRowColour(slot.lane.pitch).toDisplayString(false));
+        into.setProperty("rowColours", rowColours.joinIntoString(","));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
+        into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
+        into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());
+        into.setProperty("focusRow", owner_.focus_.row);
+        into.setProperty("kickRow", owner_.rowOfPitch(36));
+        into.setProperty("focusStep", owner_.focus_.step);
         into.setProperty("focused", focusedNameIn(owner_)); // the Tab walk's stop, read as a screen reader names it
+        into.setProperty("clipLoop", owner_.clipLoop_->isPlaying());            // the Play clip button is lit
+        into.setProperty("clipLoopRunning", owner_.clipLoop_->isLoopRunning()); // the track's module runs the loop
+        into.setProperty("clipLoopWaiting", owner_.clipLoop_->isWaitingForSongStop());
     }
 
 private:

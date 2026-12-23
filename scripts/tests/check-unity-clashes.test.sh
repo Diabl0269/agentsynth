@@ -5,13 +5,14 @@
 # ignored, legal repeats (identical aliases, overloads, named-namespace names) pass, and the baseline
 # ratchets (never adds, stale entries fail, --update drops them). Also: an anonymous-namespace name
 # that a header included by another source of the group declares in a named namespace (FRO1043 kGap), a
-# using-declaration there included.
+# using-declaration there included; and one declared in a named namespace of another source that a
+# using-directive opens (the Windows C2872 'kRight' miss).
 
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GUARD="$REPO_ROOT/scripts/check-unity-clashes.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-unity-clashes.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 failures=0
 check() { # check <name> <condition...>
@@ -44,12 +45,19 @@ add_library(Core STATIC
     Source/UI/Grid/GridPolyHint.cpp
     Source/UI/Grid/UseDeclUser.cpp
     Source/UI/Grid/UseDeclAnon.cpp
+    Source/UI/Dir/DirAnon.cpp
+    Source/UI/Dir/DirNamed.cpp
+    Source/UI/Plain/PlainAnon.cpp
+    Source/UI/Plain/PlainNamed.cpp
 )
 include(cmake/Extra.cmake)
 synth_enable_unity(Core)
 target_sources(Core PRIVATE Source/UI/Late.cpp)
 CMAKE
-printf 'target_sources(Core PRIVATE Source/UI/E.cpp Source/UI/F.cpp)\n' >"$ROOT/cmake/Extra.cmake"
+# A source list kept in its own variable, appended to another list and only then added to the target.
+printf 'target_sources(Core PRIVATE Source/UI/E.cpp Source/UI/F.cpp)\nset(VIEW_SOURCES Source/UI/G.cpp)\nset(MORE_SOURCES Source/UI/H.cpp)\nlist(APPEND MORE_SOURCES ${VIEW_SOURCES})\ntarget_sources(Core PRIVATE ${MORE_SOURCES})\n' >"$ROOT/cmake/Extra.cmake"
+printf 'namespace {\nconstexpr int kViaVariable = 1;\n}\n' >"$ROOT/Source/UI/G.cpp"
+printf 'namespace {\nconstexpr int kViaVariable = 2;\n}\n' >"$ROOT/Source/UI/H.cpp"
 printf 'namespace {\nconstexpr int kViaInclude = 1;\n}\n' >"$ROOT/Source/UI/E.cpp"
 printf 'namespace {\nconstexpr int kViaInclude = 2;\n}\n' >"$ROOT/Source/UI/F.cpp"
 printf 'set(AGENTSYNTH_UNITY_GROUP_SIZE 12 CACHE STRING "x")\n' >"$ROOT/cmake/Pch.cmake"
@@ -81,11 +89,21 @@ printf 'namespace synth::ui::detail {\nusing synth::other::kRowH;\n}\n' >"$ROOT/
 printf '#include "UI/Grid/UseDecl.h"\nnamespace synth::ui {\nusing namespace detail;\n}\n' >"$ROOT/Source/UI/Grid/UseDeclUser.cpp"
 printf 'namespace synth::ui {\nnamespace {\nconstexpr float kRowH = 16.0f;\n}\n}\n' >"$ROOT/Source/UI/Grid/UseDeclAnon.cpp"
 
+# A named-namespace name in a source plus a file-scope using-directive, against an anonymous name of another
+# source (the Windows C2872 'kRight' miss); without the using-directive (Plain/) there is no clash.
+mkdir -p "$ROOT/Source/UI/Dir" "$ROOT/Source/UI/Plain"
+printf 'namespace {\nconstexpr int kRight = 1;\n}\n' >"$ROOT/Source/UI/Dir/DirAnon.cpp"
+printf 'namespace dir_test {\nconstexpr int kRight = 2;\n}\nusing namespace dir_test;\nint f() { return kRight; }\n' >"$ROOT/Source/UI/Dir/DirNamed.cpp"
+printf 'namespace {\nconstexpr int kLeft = 1;\n}\n' >"$ROOT/Source/UI/Plain/PlainAnon.cpp"
+printf 'namespace plain_test {\nconstexpr int kLeft = 2;\n}\n' >"$ROOT/Source/UI/Plain/PlainNamed.cpp"
+
 out="$(guard 2>&1)"
 check "a clash fails" test $? -ne 0
 check "an anonymous name against a header name under a using-directive is found (FRO1043 kGap)" grep -q "'synth::ui::(anon)::kGap' in an anonymous namespace in Source/UI/Grid/GridPolyHint.cpp is also declared in the header Source/UI/Grid/GridModel.h" <<<"$out"
 check "the same namespace needs no using-directive" grep -q "synth::ui::grid::(anon)::kSame' in an anonymous namespace in Source/UI/Grid/GridSame.cpp is also declared in the header" <<<"$out"
 check "an anonymous name against a header's using-declaration under a using-directive is found" grep -q "synth::ui::(anon)::kRowH' in an anonymous namespace in Source/UI/Grid/UseDeclAnon.cpp is also declared in the header Source/UI/Grid/UseDecl.h" <<<"$out"
+check "an anonymous name against a source's named-namespace name under a using-directive is found" grep -q "'(anon)::kRight' is declared in both Source/UI/Dir/DirAnon.cpp and Source/UI/Dir/DirNamed.cpp" <<<"$out"
+check "the same names without a using-directive are not a clash" lacks 'kLeft' "$out"
 check "a header name in an unrelated namespace is not a clash" lacks kUnrelated "$out"
 check "an identical alias against the header alias is not a clash" lacks "::Id" "$out"
 check "the failure names the constant" grep -q "synth::ui::(anon)::kGlyphSize" <<<"$out"
@@ -96,16 +114,19 @@ check "a source added after synth_enable_unity is not named" lacks Late.cpp "$ou
 check "identical aliases, overloads and named-namespace names pass" lacks 'Ok.cpp\|AddedLater.cpp' "$out"
 check "a nested namespace a::b { namespace { k } } clash is found" grep -q "a::b::(anon)::k" <<<"$out"
 check "sources from an included cmake file resolve against --root, not the cwd" grep -q "(anon)::kViaInclude" <<<"$out"
-check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 7
+check "sources reached through list variables join their groups" grep -q "(anon)::kViaVariable" <<<"$out"
+check "--list prints the clashes" test "$(guard --list | wc -l | tr -d ' ')" = 9
 
 printf '%s\n' \
     'synth::ui::(anon)::kGlyphSize | Source/UI/A.cpp | Source/UI/B.cpp | old' \
     'synth::ui::(anon)::Cell | Source/UI/A.cpp | Source/UI/B.cpp | old' \
     '(anon)::kViaInclude | Source/UI/E.cpp | Source/UI/F.cpp | old' \
+    '(anon)::kViaVariable | Source/UI/G.cpp | Source/UI/H.cpp | old' \
     'a::b::(anon)::k | Source/UI/C.cpp | Source/UI/D.cpp | old' \
     'synth::ui::(anon)::kGap | Source/UI/Grid/GridPolyHint.cpp | Source/UI/Grid/GridModel.h | old' \
     'synth::ui::grid::(anon)::kSame | Source/UI/Grid/GridSame.cpp | Source/UI/Grid/GridModel.h | old' \
-    'synth::ui::(anon)::kRowH | Source/UI/Grid/UseDeclAnon.cpp | Source/UI/Grid/UseDecl.h | old' >"$TMP/baseline.txt"
+    'synth::ui::(anon)::kRowH | Source/UI/Grid/UseDeclAnon.cpp | Source/UI/Grid/UseDecl.h | old' \
+    '(anon)::kRight | Source/UI/Dir/DirAnon.cpp | Source/UI/Dir/DirNamed.cpp | old' >"$TMP/baseline.txt"
 guard >/dev/null 2>&1
 check "baselined clashes pass" test $? -eq 0
 

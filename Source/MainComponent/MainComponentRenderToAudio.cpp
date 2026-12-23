@@ -3,6 +3,7 @@
 // replace. See docs/timeline/render-to-audio.md.
 
 #include "MainComponentRenderToAudio.h"
+#include "MainComponentRenderToAudioPlan.h"
 
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
@@ -10,7 +11,9 @@
 #include "Mixer/ChannelMacroLookup.h"
 #include "Mixer/TrackChannelLink.h"
 #include "Timeline/PeaksFile.h"
+#include "Timeline/RenderEdgeDeclick.h"
 #include "Timeline/TakeCaptureWriter.h"
+#include "Transport/RenderPreRoll.h"
 #include "Transport/StemRunner.h"
 #include "UI/Chrome/RenderProgressDialog.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -31,28 +34,6 @@ constexpr int kRenderChunkBlocks = 64;
 constexpr int kRenderTickMs = 10;
 
 } // namespace
-
-// One track being rendered: where its sound comes from and what to put on the new audio track.
-struct MainComponentRenderToAudio::Item {
-    synth::TrackId source;
-    juce::String sourceName;
-    juce::uint32 colour = 0;
-    double startBeat = 0.0;
-    double endBeat = 0.0;
-    juce::AudioProcessorGraph::NodeID strip;
-    AudioTake file;             // where this item's strip render lands in the project (shared by items on one strip)
-    bool fileOwner = false;     // the first item on a strip moves the file; later ones reuse its asset
-    double offsetSeconds = 0.0; // the clip's start within the rendered file
-};
-
-// The whole job, shared by the runner's completion and the commit queued after it.
-struct MainComponentRenderToAudio::Plan {
-    std::vector<Item> items;
-    double startBeat = 0.0; // the union of the items' spans: the one range the session renders
-    double endBeat = 0.0;
-    double secondsPerBeat = 0.5;
-    juce::File scratch;
-};
 
 namespace {
 
@@ -83,6 +64,9 @@ std::vector<Item> MainComponentRenderToAudio::resolveItems(MainComponent& mc,
         item.startBeat = span.startBeat;
         item.endBeat = span.endBeat;
         item.strip = link.stripId;
+        item.dropTrack = span.dropTrack;
+        item.dropStartBeat = span.dropStartBeat;
+        item.hold = span.hold;
         items.push_back(std::move(item));
     }
     return items;
@@ -117,7 +101,8 @@ bool MainComponentRenderToAudio::placeRenderedFiles(MainComponent& mc, Plan& pla
             continue;
         }
         AudioTake take;
-        if (!mc.chooseTakeFiles(take, placed, "render") || !rendered.moveFileTo(take.wavFile)) {
+        if (!mc.chooseTakeFiles(take, placed, plan.freeze ? "freeze" : "render") ||
+            !rendered.moveFileTo(take.wavFile)) {
             deleteRenderedFiles(placed);
             return false;
         }
@@ -138,6 +123,9 @@ int MainComponentRenderToAudio::addRenderedTracks(MainComponent& mc, const Plan&
     auto& doc = mc.timelineDoc;
     int added = 0;
     for (const auto& item : plan.items) {
+        // A drop's track can go or freeze while the render runs; the source is then left as it was.
+        if (item.dropTrack && !canTakeDrop(doc, *item.dropTrack))
+            continue;
         // A channel several covered tracks share is rendered once, as the sum it is: the first of them gets the track.
         if (item.fileOwner && addRenderedTrack(mc, item))
             ++added;
@@ -149,10 +137,28 @@ int MainComponentRenderToAudio::addRenderedTracks(MainComponent& mc, const Plan&
     return added;
 }
 
+bool MainComponentRenderToAudio::canTakeDrop(const synth::TimelineDoc& doc, synth::TrackId track) {
+    const auto* target = doc.getTrack(track);
+    return target != nullptr && target->kind == synth::TrackKind::Audio && !target->freeze.active();
+}
+
+// The render as one clip on `track`, `item`'s span long.
+bool MainComponentRenderToAudio::addRenderedClip(synth::TimelineDoc& doc, const Item& item, synth::TrackId track,
+                                                 double startBeat) {
+    const auto clip = doc.addClip(track, startBeat, item.endBeat - item.startBeat, item.sourceName);
+    if (clip.isValid()) {
+        doc.setClipAsset(clip, item.file.assetRef, item.offsetSeconds);
+        doc.setClipFades(clip, item.fadeInBeats, item.fadeOutBeats);
+    }
+    return clip.isValid();
+}
+
 // One new Audio track with its channel, named and coloured after `item`'s source, placed right under it and holding the
 // render as one clip at the item's span.
 bool MainComponentRenderToAudio::addRenderedTrack(MainComponent& mc, const Item& item) {
     auto& doc = mc.timelineDoc;
+    if (item.dropTrack)
+        return addRenderedClip(doc, item, *item.dropTrack, item.dropStartBeat);
     juce::String ignoredName;
     const auto id = MainComponentAudioImport::buildAudioTrackChannel(mc, (int)doc.getTracks().size(), ignoredName);
     if (!id.isValid())
@@ -173,9 +179,7 @@ bool MainComponentRenderToAudio::addRenderedTrack(MainComponent& mc, const Item&
     if (source != tracks.end())
         doc.moveTrack(id, (int)(source - tracks.begin()) + 1);
 
-    const auto clip = doc.addClip(id, item.startBeat, item.endBeat - item.startBeat, item.sourceName);
-    if (clip.isValid())
-        doc.setClipAsset(clip, item.file.assetRef, item.offsetSeconds);
+    addRenderedClip(doc, item, id, item.startBeat);
     return true;
 }
 
@@ -200,11 +204,34 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
             if (item.fileOwner)
                 files.push_back(item.file);
         deleteRenderedFiles(files);
-        mc->statusBar.showMessage("Could not add the rendered tracks");
+        mc->statusBar.showMessage("Could not add the rendered audio");
         return;
     }
-    mc->statusBar.showMessage("Rendered " + juce::String(added) + (added == 1 ? " track" : " tracks") + " to audio");
+    // A drag renders one source onto one track, which the message can name.
+    const auto& drop = plan->items.front().dropTrack;
+    const auto* target = drop ? mc->timelineDoc.getTrack(*drop) : nullptr;
+    mc->statusBar.showMessage(target != nullptr ? "Rendered to " + target->name
+                                                : "Rendered " + juce::String(added) +
+                                                      (added == 1 ? " track" : " tracks") + " to audio");
 }
+
+namespace {
+
+// Where a rendered clip cuts a sounding signal it gets a short fade, so a loop wrap or a cut does not click.
+void measureEdgeFades(Plan& plan) {
+    if (!synth::renderEdgeFadesEnabledForTest())
+        return;
+    for (auto& item : plan.items) {
+        const double endSeconds =
+            item.offsetSeconds + plan.tempo.secondsFromBeat(item.endBeat) - plan.tempo.secondsFromBeat(item.startBeat);
+        const auto fades = synth::measureRenderEdgeFades(item.file.wavFile, plan.tempo, item.startBeat, item.endBeat,
+                                                         item.offsetSeconds, endSeconds);
+        item.fadeInBeats = fades.fadeInBeats;
+        item.fadeOutBeats = fades.fadeOutBeats;
+    }
+}
+
+} // namespace
 
 // The runner's completion: closes the progress window, then either cleans up (cancel, failure) or places the files and
 // queues the commit.
@@ -220,6 +247,8 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
     mc->stemRunner_.reset();
 
     const bool placed = result.ok && placeRenderedFiles(*mc, *plan, result);
+    if (placed)
+        measureEdgeFades(*plan);
     plan->scratch.deleteRecursively();
     if (!placed) {
         mc->isBounceInProgress_ = false;
@@ -227,22 +256,30 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
         mc->statusBar.showMessage(cancelled ? "Render cancelled" : "Render failed: " + result.message);
         return;
     }
-    juce::MessageManager::callAsync([safe, plan] { commitRender(safe, plan); });
+    juce::MessageManager::callAsync([safe, plan] {
+        if (plan->freeze)
+            commitFreeze(safe, plan);
+        else
+            commitRender(safe, plan);
+    });
 }
 
-MainComponentRenderToAudio::Window MainComponentRenderToAudio::openProgressWindow(MainComponent& mc) {
+MainComponentRenderToAudio::Window MainComponentRenderToAudio::openProgressWindow(MainComponent& mc,
+                                                                                  const juce::String& title) {
     if (!progressDialogEnabled)
         return {};
     Safe safe(&mc);
     auto* dialog = new synth::ui::RenderProgressDialog(
         [safe] { return safe != nullptr && safe->stemRunner_ != nullptr ? safe->stemRunner_->getProgress() : 1.0; });
+    if (title == "Freezing track")
+        dialog->setStatusText("Freezing track...");
     dialog->onCancel = [safe] {
         if (safe != nullptr && safe->stemRunner_ != nullptr)
             safe->stemRunner_->cancel();
     };
     juce::DialogWindow::LaunchOptions options;
     options.content.setOwned(dialog);
-    options.dialogTitle = "Rendering to audio";
+    options.dialogTitle = title;
     options.componentToCentreAround = &mc;
     options.useNativeTitleBar = true;
     options.resizable = false;
@@ -257,16 +294,18 @@ MainComponentRenderToAudio::Window MainComponentRenderToAudio::openProgressWindo
 
 namespace {
 
-void fillRange(Plan& plan, double secondsPerBeat) {
+void fillRange(Plan& plan, const synth::TempoMapData& tempo) {
     plan.startBeat = plan.items.front().startBeat;
     plan.endBeat = plan.items.front().endBeat;
     for (auto& item : plan.items) {
         plan.startBeat = std::min(plan.startBeat, item.startBeat);
         plan.endBeat = std::max(plan.endBeat, item.endBeat);
     }
-    plan.secondsPerBeat = secondsPerBeat;
+    // One rate for the whole render (its average across a tempo change); offsets follow the map exactly.
+    plan.secondsPerBeat = 60.0 / tempo.averageBpm(plan.startBeat, plan.endBeat);
+    plan.tempo = tempo;
     for (auto& item : plan.items)
-        item.offsetSeconds = (item.startBeat - plan.startBeat) * secondsPerBeat;
+        item.offsetSeconds = tempo.secondsFromBeat(item.startBeat) - tempo.secondsFromBeat(plan.startBeat);
     for (auto& item : plan.items)
         item.fileOwner = std::none_of(plan.items.begin(), plan.items.end(), [&item](const Item& other) {
             return &other < &item && other.strip == item.strip;
@@ -286,7 +325,20 @@ std::vector<synth::TrackId> MainComponentRenderToAudio::renderableTracks(MainCom
     return renderable;
 }
 
-bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans) {
+juce::File MainComponentRenderToAudio::makeScratchFolder() {
+    const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+    auto& random = juce::Random::getSystemRandom();
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        const auto name = "agentsynth-render-" + juce::String::toHexString(random.nextInt64());
+        const auto folder = temp.getChildFile(name);
+        if (!folder.exists() && folder.createDirectory().wasOk())
+            return folder;
+    }
+    return temp.getNonexistentChildFile("agentsynth-render", "", false);
+}
+
+bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<synth::ui::RenderSpan>& spans,
+                                         bool freeze) {
     if (mc.isRecordingActive()) {
         mc.statusBar.showMessage("Can't render to audio while recording");
         return false;
@@ -296,14 +348,14 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
         return false;
     }
     auto plan = std::make_shared<Plan>();
+    plan->freeze = freeze;
     plan->items = resolveItems(mc, spans);
     if (plan->items.empty()) {
         mc.statusBar.showMessage("Nothing to render: no track in the selection has a mixer channel");
         return false;
     }
 
-    const auto position = mc.audioEngine.getTransport().getPositionSnapshot();
-    fillRange(*plan, 60.0 / (position.bpm > 0.0 ? position.bpm : 120.0));
+    fillRange(*plan, mc.audioEngine.getTransport().getTempoMap());
 
     synth::BounceOptions options;
     options.startBeat = plan->startBeat;
@@ -318,13 +370,16 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
 
     synth::StemSessionOptions session;
     session.tapBeforeSolo = true;
+    session.tapStripInput = freeze; // a freeze keeps the fader, pan and sends live, so it renders what reaches them
     for (const auto& item : plan->items) {
         session.onlyStrips.push_back(item.strip);
-        session.unmuteStrips.push_back(item.strip);
+        if (!freeze)
+            session.unmuteStrips.push_back(item.strip);
     }
 
-    plan->scratch = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getNonexistentChildFile("agentsynth-render", "", false);
+    synth::applyRenderPreRoll(session, mc.audioEngine.getTransport().getDocumentState(), plan->tempo, options);
+
+    plan->scratch = makeScratchFolder();
 
     // Publishing right before the render, as export does, makes a stale timeline binding impossible.
     mc.publishTimelineAndRebindRecorder();
@@ -336,7 +391,7 @@ bool MainComponentRenderToAudio::request(MainComponent& mc, const std::vector<sy
         mc.audioEngine, plan->scratch, options,
         [safe, window, plan](synth::StemResult result) { finishRender(safe, *window, plan, result); },
         kRenderChunkBlocks, kRenderTickMs, nullptr, session);
-    *window = openProgressWindow(mc);
+    *window = openProgressWindow(mc, freeze ? "Freezing track" : "Rendering to audio");
     return true;
 }
 

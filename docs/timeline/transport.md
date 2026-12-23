@@ -10,7 +10,7 @@ left-aligned in the transport-bar strip. The snap combo stays docked right
 
 Buttons are **square** — `min(26 px, the strip height after padding)`, centred in their slot — with
 `kGap = 7 px` between them and `kGap * 2` between groups; the two editable labels and the readout
-follow, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (34) are sized
+follow, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (35) are sized
 together so the glyphs render at their intended size instead of being clamped back down by
 `min(kButtonSize, bounds.getHeight())`.
 
@@ -190,6 +190,36 @@ the preference changes nothing.
 the per-device copy below. See `Tests/Timeline/MidiRecorderTests.cpp` for the model-level coverage and
 `Tests/UI/Timeline/TimelineTransportBarTests.cpp` for the button-to-commit path.
 
+### Notes appear while a MIDI take records
+
+While a take records, its notes are drawn on the lane as you play and a held note grows with the playhead; the
+document is still written once, at Stop, in one undo step.
+
+- **One event list.** The message thread moves the audio thread's ring into the take's event list
+  (`MidiRecorder::drainLive`, `Timeline/MidiTakeLog.h`) on every 10 Hz poll, whether or not the timeline is shown, and
+  on every playhead display frame. `stopAndCommit` drains the rest into the same list and pairs it with the same
+  `pairNotes`/`takeClip` that `livePreview()` uses, so the notes drawn are the notes committed (pairing, clip bounds,
+  loop passes). Draining during the take also means the ring only has to hold the events between two drains, so a long
+  take no longer runs into `kRingCapacity`.
+- **A held note.** The audio thread adds a position mark to the ring after every block (where the take is and which
+  loop pass it is in; a full ring drops a mark without the overrun warning). A note still held ends at the newest mark
+  in the preview and, at Stop, in the clip, so a note held through Stop keeps the length it was drawn with. A note
+  whose release (or the take's position) is in a later loop pass than its start ends at the loop end it was struck in,
+  so a note held across the wrap is never cut short or negative, wherever in the next pass it is let go (a note let go after a locate back gets the floor); every loop
+  pass adds its notes to the one clip. A played note keeps its exact length; only a held or loop-closed one is floored
+  at `kMinNoteLengthBeats`.
+- **Drawing.** `LiveMidiTakeLayer` (a mouse-transparent child of the clip lane) draws each target's clip in the live
+  audio strip's look (accent, translucent), the body spanning the whole beats the clip will get, with the notes placed
+  as a committed MIDI clip places them (pitch down the row, or a Drum Kit's shown pads). It refreshes from the playhead's
+  display frames (`TimelinePlayheadOverlay::onDrawnBeat`) and repaints only what changed: a held note costs the sliver it
+  grew by. When the piano roll's open clip is on a track the take records into, the roll draws the same notes as boxes
+  on its grid. `commitMidiRecording` clears the layer in the tick the clip lands.
+- **Tests.** `Tests/Timeline/MidiRecorderLivePreviewTests.cpp` (preview equals commit, held note, loop wrap and passes,
+  one undo step, the ring cap, and an audio-thread / message-thread run meant for `-fsanitize=thread`) and
+  `Tests/UI/Timeline/TimelineClipLane/LiveMidiTakeLayerTests.cpp` (what it draws, the sliver repaint, clear, the piano roll drawing only its open clip's track). In test
+  mode, `Tools/ui-verify/scenarios/live-midi-take-notes.yaml` records `midiInject` notes and reads the
+  `timelineLiveMidi` state (`liveNotes`, `liveNoteCount`, `liveLongestHeld`, `liveRollNotes`, `liveRepaints`).
+
 ### Recording from one input
 
 Each MIDI track has an input ([the Input row](tracks.md#the-input-row)): a device (or all MIDI inputs)
@@ -299,7 +329,7 @@ state, searching `TimelineDoc::getMarkers()` for the nearest marker ahead of / b
 position — never wrapping past the first or last). `transportToggleLoop` and `transportToggleMetronome` reuse
 the loop and metronome buttons' own `triggerClick()` the same way `transportRecord` reuses
 Record's — see [`shortcuts.md`](../control/shortcuts.md#transport-family) for the full action-id table. All
-of them ship unbound by default; only `togglePlayback` keeps a default key (Space).
+of them ship unbound by default except `togglePlayback` (Space) and `transportToggleLoop` (L), which work from every focus region.
 
 ## Gliding the cursor
 
@@ -382,8 +412,8 @@ readout text in `paint()`).
 
 ## Metronome and count-in
 
-Two controls sit in the transport-bar strip, right after the loop button and before the BPM label:
-a metronome toggle and a 3-item count-in selector. Both are `TimelineTransportBar` members — not
+One button sits in the transport-bar strip, right after the loop button and before the BPM label: the metronome
+toggle, whose corner menu holds its options and the 3-item count-in. Both settings are `TimelineTransportBar` members — not
 routed through `TimelinePanelComponent`, which has no other reason to know either setting exists —
 and both persist themselves via the bar's own `setApplicationProperties(props)`, restoring
 `"timelineMetronomeEnabled"` (bool, default off) and `"timelineCountInBars"` (int 0–2, default 0)
@@ -400,12 +430,95 @@ intent/outcome split is needed. `setMetronome()` and `setApplicationProperties()
 order: whichever runs SECOND is what makes the persisted enabled value real, since each applies the
 last-known value to the metronome pointer if the other has already been supplied.
 
-**Count-in selector** — a `juce::ComboBox` ("Off" / "1 bar" / "2 bars", `getCountInBars()`
-returning 0/1/2), read by `MainComponent`'s record flow at the moment Record is clicked, never
-cached elsewhere. See
+**Corner menu** — the metronome button carries the shared side-menu notch in its lower-right corner, like the Draw,
+Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its framed chip under the
+border (`IconButton::paintUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
+left press in the corner, or one held 400 ms (`SideMenuGesture`), opens the options popover below and is never a
+click. A right-click is the one exception to the shared gesture: it opens only the transport buttons' context menu
+(Metronome Options..., MIDI Learn, Ask), whose Metronome Options... item opens the same popover. The metronome button is
+the popover's trigger, so a press on it while the popover is open closes it (no toggle), and the release that ends a
+hold does not close the popover it opened (`holdGestureDown`). Tests: `MetronomeCornerMenuTests.cpp`,
+`SideMenuNotchInkSweep` and `SideMenuNotchBorder` in `SideMenuMarkSweepTests.cpp`.
+
+**Count-in** — a segmented switch in the options popover ("Off" / "1 bar" / "2 bars", `getCountInBars()`
+returning 0/1/2, `setCountInBars()` to change it), read by `MainComponent`'s record flow at the moment Record is
+clicked, never cached elsewhere. There is no badge on the button: its tooltip names the current count-in on a second
+line, after the toggle's key, with how the options open and their key. See
 [`architecture/audio-engine.md`](../architecture/audio-engine.md#metronome--count-in) for the full
 count-in choreography — locate-back, forced-on click, the punch-in filter — this selector feeds.
 
-Layout: `metronomeButton_` (a square button, like its siblings) + `kGap` + `countInCombo_` (64 px)
-+ `kGap * 2`, inserted between the loop button and the BPM label. The bar's fixed-width strip grows
-by roughly 98 px, well inside the timeline panel's normal width.
+**Count-in only.** With the metronome off and a count-in of 1 or 2 bars, Record clicks through the pre-roll
+only (the count-in forces the click on), so "count-in only" needs no option of its own.
+
+Layout: `metronomeButton_` (a square button, like its siblings, its note glyph centred in it) stands alone between
+the loop button and the BPM label, a group gap (`kGap * 2`) either side. The strip is narrower than with the old options
+button and count-in box, so on a narrow timeline panel the time signature stays clear of the tool strip
+(`LayoutGapShell`).
+
+### Metronome options
+
+A popover (`MetronomeOptionsPanel`, a `CallOutBox` opened through `PopoverSlot`, so it follows
+[card-popovers](../layout/card-popovers.md)) grows out of the metronome button and shrinks back into it, and stays open
+while the options change. It has a click volume slider (0 to 150 %, 100 % is the original level; each click takes the
+volume when it starts, so a drag is heard on the next beat), the click sound (Beep, Wood, Tick, Soft), the count-in
+(Off, 1 bar, 2 bars) and three switches: **Accent
+first beat** (off: beat 1 sounds like the others), **Only while recording** (silent on plain Play; it clicks while a
+take records, and through the count-in, which forces the click on) and **Click every half beat** (a click at 60 % of a
+plain beat halfway between two beats, in a bar-walking meter map too). These are app settings, not graph parameters
+and not undoable: `TimelineTransportBar` keeps them as `MetronomeOptions` (`Transport/MetronomeOptions.h`), restores
+and persists them next to `timelineMetronomeEnabled` (`timelineMetronomeVolume`, `timelineMetronomeSound`,
+`timelineMetronomeAccent`, `timelineMetronomeOnlyWhileRecording`, `timelineMetronomeHalfBeat`) and hands them to
+`Metronome::setOptions`, whichever of `setMetronome` and `setApplicationProperties` runs second. The engine feeds
+`Metronome::setRecording` each block from `recordingEngaged_` and the input recorder; the post-graph sum and the bounce
+force-off guard are unchanged (the guard still forces `enabled` and `forcedOn` off, so no option can bring the click
+into a render).
+
+It opens from the metronome button's corner press or hold, "Metronome Options..." in its right-click menu, the
+command palette row and the rebindable `transportMetronomeOptions` action (Ctrl+Alt+Shift+M), which shows the Timeline
+first. In the Timeline top bar's key ring the metronome is one stop (Return/Space toggle it); the options open from the
+keyboard by that action. Inside, Tab walks the volume slider (arrows step it, Shift+drag is fine), the sound switch
+and the count-in switch (arrows pick), and the three switches (Space toggles); Esc closes it and gives the focus back. Checked by render, not by ear:
+`Tests/Engine/MetronomeOptionsTests.cpp`; the controls: `Tests/App/MainComponent/MainComponentMetronomeOptionsTests.cpp`;
+scenarios `metronome-options.yaml`, `metronome-corner-menu.yaml` and `metronome-corner-repress.yaml`.
+
+## Tempo and time signature changes
+
+A song can change tempo and time signature at any bar. Bar 1 holds the song's own tempo and signature (the transport
+bar's values in an old project); each later change says which of the two it replaces, and keeps the other. A tempo
+change either jumps at its bar line or ramps: it glides from the tempo before it, linearly in beats, arriving at its
+bar (Cubase's Jump and Ramp points). At most 64 changes per song. They save with the project under
+`transport.tempoChanges`, a ramp as `"ramp": true` on the change it arrives at (only a change with a bpm can ramp); a
+project without them, or one saved before ramps, saves byte-for-byte and plays exactly as before, and a list with
+anything out of range is dropped on load.
+
+**Where they live.** The pinned tempo lane under the ruler draws every tempo as a point and every ramp as a sloped line
+([`tempo-lane.md`](tempo-lane.md)). Every change also keeps its violet flag on the ruler; a ramp's flag starts with a
+small slope glyph (down when the song slows into it, up when it speeds up) that fades in and out with the ramp and
+widens the flag to make room, so a ramp reads apart from a jump without opening the lane.
+
+**Editing.** Right-click the ruler for "Tempo or time signature change at bar N...", or click a change's flag to edit
+it (right-click to delete). The keyboard path is the rebindable "Tempo / Time Signature Change at Playhead" action,
+also in the command palette. In the editor an empty field keeps the value in force before that bar (inside a ramp,
+the tempo it has reached there), the Ramp switch makes the change glide in instead of jumping, Return applies and
+Escape closes. Each edit is one undo step. The BPM and time-signature labels show the values at the playhead (mid-ramp,
+the tempo playing at that moment) and edit the stretch the playhead is in (`setBpmAt` / `setTimeSignatureAt`; inside a
+ramp that is the ramp's starting tempo).
+
+**What follows the changes.** Playback of notes, automation and tempo-synced modules, audio clips (an unstretched
+recording keeps its real length, a stretched one follows the new tempo), the metronome and count-in, recording, bounce,
+stems, Render to Audio, freeze, MIDI export, the ruler's and lanes' bar lines, snapping, and the bar readout.
+
+**Seam.** `TempoMapData` (`Source/Transport/TempoMap.h`) converts beats, seconds and bars through every change without
+allocating. Each segment has a start and an end tempo; inside a ramp the time is the closed-form integral of 60 / bpm
+(`log1p` / `expm1`, so a near-flat ramp keeps its precision), and `bpmAtBeat` is the tempo at any beat. Bar lines
+depend on the meter alone, so a ramp that crosses a time signature change keeps going through it. The audio thread owns
+its own copy, rebuilt from a list handed over through an SPSC ring; the message thread reads
+`TransportService::getTempoMap()`. A block that crosses a change or lies in a ramp uses the average tempo of its span,
+so consumers that step through it linearly (the metronome, notes, controller lanes, audio clips, the sequencer clock)
+start and end exactly where the transport does; inside a block the error is far below a sample. The MIDI export writes
+a ramp as a tempo step every sixteenth, each at the average of its sixteenth, so the file keeps the song's time.
+Approximations kept on purpose: the host sees the tempo at each block's start, the playhead is drawn by extrapolating
+the last block's tempo between ticks, and the UI's clip-length readers use one tempo per span.
+
+**Still one value per song.** AI chat edits set bar 1's tempo and read bar numbers in bar 1's signature; drum
+patterns, sections, swing and the export dialog's bar labels also count in bar 1's signature.

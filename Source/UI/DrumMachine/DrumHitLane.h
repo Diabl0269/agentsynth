@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DrumLaneSpec.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
@@ -43,9 +44,17 @@ public:
     const DrumLaneSpec& getSpec() const noexcept { return spec_; }
     DrumLaneKind getKind() const noexcept { return spec_.kind; }
     void setMapping(Mapping mapping) { mapping_ = std::move(mapping); }
-    /** The hits of the selected row, sorted by step. `rowName` and `colour` name and tint them. */
-    void setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour);
+    /** The hits of the selected row, sorted by step. `rowName` and `colour` name and tint them. With `glide` (the
+     *  refresh follows an undo or redo) a hit that kept its step and changed its value eases its bar to the new one
+     *  (160 ms; Reduce Motion lands it and fades it in; Animations Off lands it plain). */
+    void setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide = false);
     const std::vector<Hit>& getHits() const noexcept { return hits_; }
+    /** Retints the bars, leaving the hits and their glides alone. */
+    void setColour(juce::Colour colour) {
+        colour_ = colour;
+        repaint();
+    }
+    juce::Colour colour() const noexcept { return colour_; }
     /** The hit the keyboard is on (an index into getHits()), or -1 when there are none. */
     int getFocusedHit() const noexcept { return focusedHit_; }
     void setFocusedHit(int index);
@@ -53,6 +62,14 @@ public:
     int valueOf(int index) const;
     /** The bar of the hit at `index`, in this component's coordinates (empty when out of range). */
     juce::Rectangle<int> barBounds(int index) const;
+    /** The bar as drawn right now: where an undo's glide has it (barBounds() while nothing glides). */
+    juce::Rectangle<int> drawnBarBounds(int index) const;
+    /** How opaque the bar at `index` is drawn (below 1 only during Reduce Motion's fade). */
+    float barAlpha(int index) const;
+    bool isGliding() const noexcept { return valueTween_.isAnimating(); }
+    /** Tests: glide as if the lane were on screen, and step the glide's clock. */
+    void forceGlideForTest(bool force) noexcept { valueTween_.forceAnimateForTest(force); }
+    void stepGlideForTest(double ms) { valueTween_.stepForTest(ms); }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
     /** The columns moved `movedPx` under the still `pointer`: the hits that passed under it take its height. */
@@ -74,6 +91,7 @@ public:
 
 private:
     juce::Rectangle<int> barsArea() const;
+    juce::Rectangle<int> barFor(int index, double value) const;
     int valueAtY(int y) const;
     void applyPoint(int x, int y);
     void endGesture(bool commit);
@@ -91,6 +109,8 @@ private:
     bool dragging_ = false;
     int lastX_ = 0;
     int lastY_ = 0;
+    /** The drawn value of each hit (x), keyed by step: an undo or redo eases a bar instead of popping it. */
+    KeyedPointTween valueTween_{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumHitLane)
 };

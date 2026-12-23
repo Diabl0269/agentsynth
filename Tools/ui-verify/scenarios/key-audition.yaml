@@ -55,6 +55,8 @@ steps:
   - expect: {id: keyPicker, exists: false, within_ms: 2000}
   - click: {id: Show Canvas in the main area}
   - wait: {}
+  - key: {keys: cmd+j}                                           # close the bottom panel: it covers the card's Key
+  - wait: {}
   - expect: {id: sequencerKey, showing: true, within_ms: 2000}
   - click: {id: sequencerKey}
   - expect: {id: keyPicker, showing: true, within_ms: 2000}

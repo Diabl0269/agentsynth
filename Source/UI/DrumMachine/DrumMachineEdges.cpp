@@ -1,7 +1,7 @@
-// DrumMachineComponent: the end edge of a drum's pattern. A drum with its own length draws an orange edge after its
-// last step with the step count; the row's end (its own, else the clip's) carries a handle that shows on hover with a
-// resize cursor, and dragging it sets the length in steps: previewed live (the ghost repeats follow), committed once on
-// release with exactly the previewed length. docs/timeline/drum-machine.md#per-drum-length-and-swing.
+// DrumMachineComponent: the end edge of a drum's pattern. A drum with its own length draws a warning-colour edge after
+// its last step with the step count; the row's end (its own, else the clip's) carries a handle that shows on hover with
+// a resize cursor, and dragging it sets the length in steps: previewed live (the ghost repeats follow), committed once
+// on release with exactly the previewed length. docs/timeline/drum-machine.md#per-drum-length-and-swing.
 
 #include "DrumMachineComponent.h"
 

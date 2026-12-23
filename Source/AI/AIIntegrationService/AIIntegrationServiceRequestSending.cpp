@@ -32,6 +32,7 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
     }
 
     std::vector<AIProvider::Message> request = chatHistory;
+    lastRequestMergeOnly_ = false; // buildPatchAugmentedContent sets it when a local model is shown a non-empty patch
     if (useStructuredOutput && !request.empty())
         request.back().content = buildPatchAugmentedContent(text);
 
@@ -41,6 +42,8 @@ AIProvider::RequestId AIIntegrationService::sendMessage(const juce::String& text
                                                                : AIStateMapper::getPatchSchema())
                                       : juce::var();
 
+    // Set before every send, empty included: the provider uses it for this one request and forgets it.
+    provider->setTasteProfile(knowledgeLines());
     return provider->sendPrompt(request, wrapCompletionForHistory(std::move(callback)), schema);
 }
 
@@ -121,8 +124,10 @@ juce::String AIIntegrationService::buildPatchAugmentedContent(const juce::String
     juce::StringArray collapsedLines;
     juce::var graphJson = buildStrippedPatchJson(text, collapsedLines);
     juce::String patchSection;
-    if (auto* nodeArr = graphJson.getProperty("nodes", {}).getArray(); nodeArr != nullptr && !nodeArr->isEmpty())
+    if (auto* nodeArr = graphJson.getProperty("nodes", {}).getArray(); nodeArr != nullptr && !nodeArr->isEmpty()) {
+        lastRequestMergeOnly_ = provider != nullptr && !provider->isHosted(); // a local replace would wipe it
         patchSection = "Current patch state:\n```json\n" + juce::JSON::toString(graphJson) + "\n```";
+    }
     if (const auto collapsed = collapsedTracksSection(collapsedLines); collapsed.isNotEmpty())
         patchSection << "\n\n" << collapsed;
 
@@ -294,6 +299,10 @@ juce::var AIIntegrationService::buildArrangeRequestBody(const juce::String& text
     if (timelineDoc != nullptr) {
         int index = 0;
         for (const auto& track : timelineDoc->getTracks()) {
+            if (track.kind == TrackKind::Folder) { // not an authorable kind (the server's contract has no folder);
+                ++index;                           // its index stays taken, so every other track keeps its address
+                continue;
+            }
             juce::DynamicObject::Ptr trackObj = new juce::DynamicObject();
             trackObj->setProperty("name", track.name);
             trackObj->setProperty("kind", track.kind == TrackKind::Midi    ? "midi"
@@ -413,6 +422,19 @@ bool touchesHidden(const juce::var& entry, const char* a, const char* b, const s
     return hiddenIds.count((int)entry.getProperty(a, -1)) != 0 || hiddenIds.count((int)entry.getProperty(b, -1)) != 0;
 }
 
+// "16-91, 95": the ids as ranges, so a project with many hidden modules stays one short line.
+juce::String describeIdRanges(const std::set<int>& ids) {
+    juce::StringArray parts;
+    for (auto it = ids.begin(); it != ids.end();) {
+        const int first = *it;
+        int last = first;
+        for (++it; it != ids.end() && *it == last + 1; ++it)
+            last = *it;
+        parts.add(last == first ? juce::String(first) : juce::String(first) + "-" + juce::String(last));
+    }
+    return parts.joinIntoString(", ");
+}
+
 } // namespace
 
 // Channel macros only: a loose node and a plain group always stay as they are. A macro is expanded when the request
@@ -442,6 +464,10 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
     for (const auto& macro : macros.getAll())
         if (expanded.count(macro.id) == 0 && isChannelMacro(macro, audioGraph))
             collapsedIds.insert(macro.id);
+    // A lone track costs little to show, and "it" in a request can only mean that track.
+    if (collapsedIds.size() == 1 && std::count_if(macros.getAll().begin(), macros.getAll().end(),
+                                                  [&](const auto& m) { return isChannelMacro(m, audioGraph); }) == 1)
+        collapsedIds.clear();
 
     juce::StringArray lines;
     std::set<juce::String> hiddenUuids;
@@ -473,6 +499,11 @@ juce::StringArray AIIntegrationService::collapseTracksForRequest(juce::var& grap
         modulations->removeIf([&](const juce::var& m) { return touchesHidden(m, "source", "dest", hiddenIds); });
 
     lastContextCollapsed_ = !hiddenIds.empty();
+    // The hidden modules' ids are not in the patch the model reads, so it cannot tell they are taken: a new module
+    // given one of them is refused ("Node id 115 already exists in this patch as a ..."). Say which ids to avoid.
+    if (!hiddenIds.empty())
+        lines.add("Node ids used by the collapsed tracks (a new module must not reuse one): " +
+                  describeIdRanges(hiddenIds));
     return lines;
 }
 

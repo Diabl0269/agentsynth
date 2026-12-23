@@ -32,6 +32,7 @@
 
 namespace synth::ui {
 class ModDotController;    // UI/Graph/ModDot/ModDotController.h
+class ModRingPump;         // UI/Graph/GraphEditor/ModRingPump.h
 class PortPanelController; // UI/Graph/PortPanel/PortPanelController.h
 class PortConnector;       // UI/Graph/PortPanel/PortConnector.h (a friend: the drop rules, shared with the port panel)
 class PolyChainController; // UI/Graph/PolyChain/PolyChainController.h
@@ -146,7 +147,7 @@ public:
 
     // Preset Management
     void savePreset(juce::File file);
-    void loadPreset(juce::File file, bool append = false);
+    juce::String loadPreset(juce::File file, bool append = false); // empty on success, else why not
     bool loadFactoryPreset(int index);
     void newPatch();
 
@@ -167,7 +168,7 @@ public:
     void handleModuleResized(ModuleComponent* moduleComp);
     void dropRoutingsOnHiddenJacks(juce::AudioProcessorGraph::NodeID nodeId);
     void refreshIoModulesAfterDeviceChange();
-
+    void slidePatchRightForNewCard(int dx); // makes room left of the wall; one undo step with the caller's
     /** Output-card identity (docs/layout/module-card.md): MainComponent's description of where the signal goes,
      *  set once; GraphEditor/ModuleComponent just render the string. */
     void setOutputDeviceInfoProvider(std::function<juce::String()> provider);
@@ -275,15 +276,13 @@ public:
     using MacroAutoPortPreference = graph_editor_types::MacroAutoPortPreference;
     void setMacroAutoPortPreference(MacroAutoPortPreference pref) noexcept { macroAutoPortPreference_ = pref; }
     MacroAutoPortPreference getMacroAutoPortPreference() const noexcept { return macroAutoPortPreference_; }
-    /** Cmd+G / right-click "Create Macro" entry point; may show the auto-port modal. */
-    void requestGroupSelectionIntoMacro() override;
+    void requestGroupSelectionIntoMacro() override; // Cmd+G / right-click "Create Macro"; may show the auto-port modal
     /** Test seam: replaces the real modal when set. Null in production. */
     std::function<void(std::function<void(bool createPorts, bool remember)> respond)> macroAutoPortModalForTest;
     // The collaborators, for the app to install its hooks on; the const overloads serve const call sites.
-    /** The mod dot's controller: drag, tooltip and last-chosen source (UI/Graph/ModDot). */
-    synth::ui::ModDotController& getModDot() noexcept { return *modDot_; }
-    /** The jack panel's controller: jack clicks, the open panel, the cable highlight (UI/Graph/PortPanel). */
-    synth::ui::PortPanelController& getPortPanel() noexcept { return *portPanel_; }
+    synth::ui::ModDotController& getModDot() noexcept { return *modDot_; }      // drag, tooltip, last-chosen source
+    synth::ui::ModRingPump& getModRingPump() noexcept { return *modRingPump_; } // the rings' frames on the 30 Hz tick
+    synth::ui::PortPanelController& getPortPanel() noexcept { return *portPanel_; } // jack clicks, panel, highlight
     synth::ui::PolyChainController& getPolyChain() noexcept { return *polyChain_; } // a Poly click's voice graph
     MacroGroupController& getMacroController() noexcept { return macroController_; }
     const MacroGroupController& getMacroController() const noexcept { return macroController_; }
@@ -684,8 +683,8 @@ public:
     void advanceMacroCrossingAnimForTest(float t);
     /** Lands the tween at its final state, same as the real driver's onComplete. */
     void finishMacroCrossingAnimForTest();
-    /** Lands every macro border glide (MacroHullGlide.h), as the real driver's onComplete does. */
-    void finishHullGlideForTest();
+    void finishHullGlideForTest(); // lands every macro border glide (MacroHullGlide.h), as its driver's onComplete does
+    void advanceHullGlideForTest(double ms); // steps one `ms` after the edit
     bool isHullGlideLiveForTest() const noexcept { return hullGlide_.isLive(); }
     // ---- Cable-retract test seams (CableRetractAnimator.h) ----
     CableRetractAnimator& getCableRetractForTest() noexcept { return cableRetract_; }
@@ -695,7 +694,6 @@ public:
     juce::Rectangle<float> getCanvasFrameRect() const { return canvasFrame_.current(); }
     void refreshCanvasFrame(CanvasFrame::Mode mode);
     CanvasFrame& getCanvasFrameForTest() noexcept { return canvasFrame_; }
-
     AppUndoManager* getUndoManager() const noexcept { return undoManager; } // null for a bare editor
     CardGlideAnimator& getCardGlide() noexcept { return cardGlide_; } // AppUndoManager opens a Scope on it per undo
     LoadRevealAnimator& getLoadReveal(); // the project-open reveal and edit block (GraphEditorLoadReveal.cpp)
@@ -792,6 +790,7 @@ private:
     MacroGroupController macroController_{*this};
     GraphDragDropController dragDropController_{*this, macroController_.insertGap()};
     std::unique_ptr<synth::ui::ModDotController> modDot_;       // the mod dot's drag, tooltip and last-chosen source
+    std::unique_ptr<synth::ui::ModRingPump> modRingPump_;       // the rings' frames while a modulation moves
     std::unique_ptr<synth::ui::PortPanelController> portPanel_; // the jack panel and its cable highlight
     std::unique_ptr<synth::ui::PolyChainController> polyChain_; // the Poly pill's whole-voice-graph switch
     std::unique_ptr<synth::ui::CanvasEdgeScrollDriver> edgeScroll_;
@@ -894,8 +893,9 @@ private:
     // ---- Animation members ----
     // Drop-landing tween; both must be members so they outlive the VBlank frame callbacks.
     juce::VBlankAnimatorUpdater vblankUpdater{this};
-    CanvasFrame canvasFrame_{vblankUpdater}; // growing patch frame (CanvasFrame.h)
-    CanvasEdgeDrag edgeDrag_;                // a drag held at the canvas origin (CanvasEdgeDrag.h)
+    CanvasFrame canvasFrame_{vblankUpdater};            // growing patch frame (CanvasFrame.h)
+    std::unique_ptr<juce::Component> canvasFrameProbe_; // hidden test-mode state child, id "canvasFrameState"
+    CanvasEdgeDrag edgeDrag_;                           // a drag held at the canvas origin (CanvasEdgeDrag.h)
     synth::ui::AnimationDriver dropLandingAnim;
     // Smart-connection preview cables fade in (0..1) when they first appear instead of popping.
     float smartPreviewReveal_ = 1.0f;
@@ -994,7 +994,7 @@ private:
 public:
     const std::vector<ModulationDisplayInfo>& getCachedModDisplayInfo() const { return cachedModDisplayInfo; }
     const std::vector<ModulationRouting>& getCachedModRoutings() const { return cachedModRoutings; }
-    bool cablesOnTop = false, showCurvesOnCables = false; // docs/layout/cables.md#cable-layer, #right-click-menu
-    synth::ui::FadeAmount emptyCanvasHint{*this};         // the first-run hint's fade, steered by updateComponents()
+    bool cablesOnTop = false, showCurvesOnCables = false, showShapedOutputs = true; // docs/layout/cables.md#cable-layer
+    synth::ui::FadeAmount emptyCanvasHint{*this}; // the first-run hint's fade, steered by updateComponents()
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GraphEditor)
 };

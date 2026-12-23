@@ -10,7 +10,7 @@ save_project: fro2095 dense notes
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {settleMs: 600}
-  - click: {id: window, x: 1019, y: 411}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -141,5 +141,5 @@ steps:
   - mouseMoveHeld: {id: Shape curve, x: 670, y: 140}
   - mouseUp: {id: Shape curve, x: 670, y: 60}
   - wait: {settleMs: 600}
-  - expect: {id: shapeSpectrumState, curvePoints: 113}  # a zigzag of 110 moves, every corner kept: over the old 64 cap
+  - expect: {id: shapeSpectrumState, curvePoints: 112}  # a zigzag of 110 moves, every corner kept: over the old 64 cap. 112 since FRO2399 (the plot is now inset by the focus ring, so the same pixel stroke maps to one point fewer; the zigzag is still kept whole)
   - mark: {check: 1, name: dense-notes-draw}

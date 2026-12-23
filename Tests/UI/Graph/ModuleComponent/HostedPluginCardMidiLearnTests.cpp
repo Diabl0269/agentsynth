@@ -1,6 +1,6 @@
 // HostedPluginCardMidiLearnTests.cpp
 // (docs/control/plugin-card-layout.md#interaction-with-controllers-and-automation): a plugin-card knob/toggle/choice
-// behaves like every other module-card control -- registered in ModuleComponent::MidiLearnableRegistry, surviving a
+// behaves like every other module-card control -- registered in synth::ui::MidiLearnableRegistry, surviving a
 // layout-triggered rebuild without leaving a stale entry, and right-clickable through the exact same real mouseDown()
 // path ModuleComponentMidiLearnTests.cpp already proves for built-in controls (never a direct call to the menu builder
 // -- see that file's rightClickChild() comment for why).
@@ -240,9 +240,10 @@ TEST(HostedPluginCardMidiLearnTest, RightClickOnAHostedKnobShowsAutomateThenMidi
 
     const auto menu = rightClickChild(*card, *knob);
     const auto texts = menuItemTexts(menu);
-    ASSERT_GE(texts.size(), 2u);
-    EXPECT_EQ(texts[0], "Automate 'Cutoff'");
-    EXPECT_EQ(texts[1], "MIDI Learn 'Cutoff'...");
+    ASSERT_GE(texts.size(), 3u);
+    EXPECT_EQ(texts[0], "Modulate 'Cutoff'");
+    EXPECT_EQ(texts[1], "Automate 'Cutoff'");
+    EXPECT_EQ(texts[2], "MIDI Learn 'Cutoff'...");
 }
 
 TEST(HostedPluginCardMidiLearnTest, ClickingAutomateOnAHostedKnobFiresOnAutomateParameterRequested) {
@@ -261,6 +262,8 @@ TEST(HostedPluginCardMidiLearnTest, ClickingAutomateOnAHostedKnobFiresOnAutomate
     card->setShowContextMenuHookForTest(nullptr);
 
     juce::PopupMenu::MenuItemIterator it(captured);
+    ASSERT_TRUE(it.next());
+    EXPECT_EQ(it.getItem().text, "Modulate 'Cutoff'");
     ASSERT_TRUE(it.next());
     EXPECT_EQ(it.getItem().text, "Automate 'Cutoff'");
     ASSERT_TRUE(it.getItem().action != nullptr);
@@ -308,5 +311,5 @@ TEST(HostedPluginCardMidiLearnTest, NoMenuItemsWhenTheHostNeverWiredMidiLearn) {
     ASSERT_NE(knob, nullptr);
 
     const auto menu = rightClickChild(*card, *knob);
-    EXPECT_EQ(menuItemTexts(menu).size(), 1u) << "just the Automate item -- appendMidiLearnMenuItems no-ops";
+    EXPECT_EQ(menuItemTexts(menu).size(), 2u) << "just Modulate and Automate -- appendMidiLearnMenuItems no-ops";
 }

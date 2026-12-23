@@ -3,10 +3,12 @@
 // (dirty tracking, guardUnsavedChanges, autosave scheduling). MainComponent is declared in
 // MainComponent.h; the rest of its implementation lives in the sibling MainComponent*.cpp units
 // next to this one.
+#include "AI/KnowledgeStore.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentInternal.h"
+#include "Mixer/MixerSends/MixerBusHead.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
@@ -59,10 +61,11 @@ bool MainComponent::saveToFile(const juce::File& file) {
         // The bundle carries the graph, timeline AND macros; PatchDocument comes from the graph
         // editor so the unknown-top-level-key stash a plain preset load filled is re-merged here too.
         const synth::ViewDoc canvasView = graphEditor.getViewDoc();
+        const synth::KnowledgeProjectDoc knowledgeDoc = aiChatComponent.getKnowledgeStore().projectDoc();
         const auto result = synth::ProjectBundle::save(
             file, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
             midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
-            &audioEngine.getTransport().getDocumentState(), &canvasView);
+            &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
         if (!result.ok) {
             statusBar.showMessage("Save failed: " + result.message);
             return false;
@@ -125,18 +128,29 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
 
     ProgrammaticApplyScope guard(*this);
     synth::HostedPluginBackend::ScopedClearSkips endPluginSkips; // see loadBundleFromFile
-    graphEditor.loadPreset(file, append);
+    // Nothing loaded means nothing about the document changes: not its name, its bundle or its unsaved state.
+    if (const auto error = graphEditor.loadPreset(file, append); error.isNotEmpty()) {
+        statusBar.showMessage("Load failed: " + file.getFileName());
+        if (isShowing())
+            juce::AlertWindow::showMessageBoxAsync(juce::AlertWindow::WarningIcon, "Load Failed", error);
+        return false;
+    }
     countUsage(synth::telemetry::Feature::PresetLoaded); // a user opened a plain patch file
     reconcileTimelineAfterGraphChange();
+    // "Add on top" is an edit of the open document: its name, bundle and undo history stay, and the recorded
+    // undo step is what makes it dirty.
+    if (append) {
+        statusBar.showMessage("Added: " + file.getFileNameWithoutExtension());
+        hideWelcomeScreen();
+        return true;
+    }
     // A legacy patch is not a bundle, so the document that is now open has no bundle to resave to;
     // leaving the previous bundle's path installed would make the next Cmd+S overwrite a project
     // this patch was never part of, timeline included. (The .agsproj branch above already sets
     // currentBundleDir_ = file, so only this plain-preset tail needs the reset.)
     currentBundleDir_ = juce::File();
     refreshAssetRoots();
-    // Opening replaces the document; adding a patch on top (append) keeps the history so it stays undoable.
-    if (!append)
-        startFreshUndoHistory();
+    startFreshUndoHistory(); // opening replaces the document
     markDocumentClean();
     setCurrentPatchName(file.getFileNameWithoutExtension());
     statusBar.showMessage("Loaded: " + file.getFileNameWithoutExtension());
@@ -175,13 +189,14 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     synth::MixerPanLaw loadedPanLaw = synth::MixerPanLaw::Balance;
     synth::MixerViewDoc loadedMixerView;
     synth::TransportDoc loadedTransport;
+    synth::KnowledgeProjectDoc loadedKnowledge;
     // Seeded with the current view: a project that never saved one leaves it where it is.
     synth::ViewDoc loadedView = graphEditor.getViewDoc();
     const auto result = [&] {
         const synth::DeferredAssetLoads::Scope deferDecodes(deferredAssets);
-        return synth::ProjectBundle::load(bundleDir, audioEngine.getGraph(), timelineDoc,
-                                          graphEditor.getPatchDocument(), graphEditor.getMacros(), midiRemoteDoc,
-                                          &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView);
+        return synth::ProjectBundle::load(
+            bundleDir, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
+            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView, &loadedKnowledge);
     }();
     // Reconcile the view whatever happened: on failure the load left the graph exactly as it
     // was, and the components still have to come back after the detach above.
@@ -207,6 +222,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
     applyLoadedTransport(loadedTransport);
     applyLoadedCanvasView(loadedView); // a view change only: no undo step, never marks the document unsaved
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(loadedKnowledge);
 
     // A freshly loaded project starts every profile on page 1 -- this is a NEW project's
     // assignments, not the ordinary edits publishAssignments() below also handles, which must
@@ -221,6 +237,8 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir) {
     moveLanesToOwningTracks();
     // A project saved with LFO sections plays them as amount lanes from now on (once, here, not an undo step).
     migrateSectionsToAmountLanes();
+    // A bus saved with its sends on the strip gets them moved onto its chain head (once, here, not an undo step).
+    synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     // ProjectBundle::load already reconciled once; this republishes the freshly loaded document
     // (and rebinds the recorder) against the graph as it now stands.
     reconcileTimelineAfterGraphChange();
@@ -259,12 +277,13 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     synth::MixerPanLaw loadedPanLaw = synth::MixerPanLaw::Balance;
     synth::MixerViewDoc loadedMixerView;
     synth::TransportDoc loadedTransport;
+    synth::KnowledgeProjectDoc loadedKnowledge;
     synth::ViewDoc loadedView = graphEditor.getViewDoc(); // seeded: see loadBundleFromFile
     const auto result = [&] {
         const synth::DeferredAssetLoads::Scope deferDecodes(deferredAssets);
         return synth::ProjectBundle::loadAutosave(
             bundleDir, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
-            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView);
+            midiRemoteDoc, &loadedPanLaw, &loadedMixerView, &loadedTransport, &loadedView, &loadedKnowledge);
     }();
     if (result.ok)
         audioEngine.updateModuleNames(); // a loaded second Diva reads "Diva 2" right away, not on the next edit
@@ -281,6 +300,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
     applyLoadedTransport(loadedTransport);
     applyLoadedCanvasView(loadedView); // a view change only: no undo step, never marks the document unsaved
+    aiChatComponent.getKnowledgeStore().loadProjectDoc(loadedKnowledge);
 
     // Same "new project's assignments, reset to page 1" rule as loadBundleFromFile above.
     remoteEngine.resetActivePages();
@@ -288,6 +308,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     midiLearnController_.publishAssignments();
     moveLanesToOwningTracks();      // same load-time lane move as loadBundleFromFile
     migrateSectionsToAmountLanes(); // same load-time migration as loadBundleFromFile
+    synth::routeAllBusFeedsThroughChains(audioEngine.getGraph());
     reconcileTimelineAfterGraphChange();
     startFreshUndoHistory(); // after the load mutations; the dirty flag below is set directly, not from the serial
     // Deliberately NOT markDocumentClean(): the recovered state is not what's on disk (project.json
@@ -343,7 +364,7 @@ void MainComponent::promptAutosaveRecovery(std::function<void(AutosaveRecoveryCh
     }
 
     auto options = juce::MessageBoxOptions()
-                       .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                       .withIconType(juce::MessageBoxIconType::WarningIcon)
                        .withTitle("Recover Unsaved Changes")
                        .withMessage("An autosave from a previous session was found for this project. "
                                     "Restore it, or discard it and open the last saved version?")
@@ -403,6 +424,16 @@ void MainComponent::setCurrentPatchName(const juce::String& name) {
     currentPatchName_ = name;
     statusBar.repaint();
     notifyDocumentTitleChanged();
+}
+
+// "Default" (app start) and "Untitled" (File > New) are the two names a project has before the user names or saves it.
+// The AI's suggested title (a song plan's) is only ever a default for an unnamed project: a name the user
+// chose, or a saved project's file name, is never replaced.
+void MainComponent::nameProjectIfUnnamed(const juce::String& suggested) {
+    const bool unnamed =
+        currentPatchName_.trim().isEmpty() || currentPatchName_ == "Default" || currentPatchName_ == "Untitled";
+    if (unnamed && suggested.trim().isNotEmpty())
+        setCurrentPatchName(suggested.trim());
 }
 
 // Fires onDocumentTitleChanged with currentPatchName_ plus a " *" dirty marker. Called at the
@@ -490,10 +521,11 @@ void MainComponent::performAutosave() {
             ? kDefaultAutosaveBackupCount
             : juce::jlimit(0, 50, settings->getIntValue(kAutosaveBackupCountKey, kDefaultAutosaveBackupCount));
     const synth::ViewDoc canvasView = graphEditor.getViewDoc();
+    const synth::KnowledgeProjectDoc knowledgeDoc = aiChatComponent.getKnowledgeStore().projectDoc();
     const auto result = synth::ProjectBundle::saveAutosave(
         currentBundleDir_, audioEngine.getGraph(), timelineDoc, graphEditor.getPatchDocument(), graphEditor.getMacros(),
         backupCount, midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
-        &audioEngine.getTransport().getDocumentState(), &canvasView);
+        &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
     if (result.ok)
         lastAutosavedEditSerial_ = undoManager.getEditSerial();
     else
@@ -524,6 +556,7 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
     // `proceed` at all. See documentGeneration_'s own comment for what reads this.
     std::function<void()> proceedAndBumpGeneration = [this, proceed] {
         ++documentGeneration_;
+        aiChatComponent.documentReplacing(); // an agent's AI request in flight is not applied to the new document
         proceed();
     };
 
@@ -549,7 +582,7 @@ void MainComponent::promptUnsavedChanges(const juce::String& actionLabel,
     }
 
     auto options = juce::MessageBoxOptions()
-                       .withIconType(juce::MessageBoxIconType::QuestionIcon)
+                       .withIconType(juce::MessageBoxIconType::WarningIcon)
                        .withTitle("Unsaved Changes")
                        .withMessage(actionLabel + " will discard unsaved changes to \"" + currentPatchName_ + "\".")
                        .withButton("Save")

@@ -19,6 +19,7 @@ namespace synth::ui {
 struct MixerScrollCarry {
     int inserts = 0;
     int sends = 0;
+    bool eqBypassFocused = false; // the keyboard goes back to the replacement's EQ bypass button
 };
 
 /** How one row of an insert or send list looks: where its top is drawn, how dimmed (0 bright, 1 bypassed) and its name.
@@ -30,6 +31,14 @@ struct MixerRowLook {
     juce::String name;
 };
 
+/** The insert and send rows added to one column. The panel keeps it: the column and its lists are rebuilt on edits. */
+struct MixerRowArrivals {
+    ExitEnterListArrivals inserts, sends;
+
+    /** `restored` as ExitEnterListArrivals::observe. A not-connected module counts as the same row as its insert. */
+    void observe(const synth::MixerColumn& column, bool restored);
+};
+
 class MixerRowsMotion {
 public:
     enum class List { Inserts, Sends };
@@ -38,7 +47,7 @@ public:
     struct Part {
         std::vector<ExitEnterListRow> rows;
         juce::Rectangle<int> area; // the section frame in the host's coordinates; empty when nothing can move
-        juce::Image picture;       // of `area`; only taken when the next state drops rows and adds none
+        juce::Image picture;       // of `area`; only taken when the next state drops rows or adds some, not both
         float pictureScale = 1.0f;
     };
     struct Snapshot {
@@ -46,6 +55,11 @@ public:
         /** The rows as they were drawn, and the strip's name: what an undo or redo glides from (MixerRowLookGlide). */
         std::vector<MixerRowLook> insertLooks, sendLooks;
         juce::String name;
+        bool sourcesBadge = false; // the header badges the replaced column showed, which the new one fades from
+        int receivesCount = 0;
+        bool linked = false; // the replaced column showed the link chip
+        juce::String eqUuid; // the EQ the curve showed, empty when none
+        float eqDim = 0.0f;  // how dimmed it was drawn
     };
 
     explicit MixerRowsMotion(juce::Component& host);
@@ -59,7 +73,7 @@ public:
 
     /** `listRows` are in the list's coordinates. Empty (nothing moves) when the frame is hidden, empty or scrolled. */
     static Part rowsIn(const juce::Viewport& frame, std::vector<ExitEnterListRow> listRows);
-    /** rowsIn() plus a picture of the frame when `nextKeys` drops some of `listRows` and adds none. */
+    /** rowsIn() plus a picture of the frame when `nextKeys` drops some of `listRows` or adds some, not both. */
     static Part capture(juce::Component& host, const juce::Viewport& frame, std::vector<ExitEnterListRow> listRows,
                         const std::vector<juce::String>& nextKeys);
 
@@ -72,11 +86,16 @@ public:
     static void setLookGlideForcedForTest(bool forced) noexcept;
     static bool lookGlideForced() noexcept;
 
-    /** Plays the change from `before` to `after` in `list`; false when it has nothing to show or lands at once. */
-    bool play(List list, const Part& before, const Part& after, juce::Colour background);
+    /** Plays the change from `before` to `after` in `list`; false when it has nothing to show or lands at once. Rows in
+     *  `added` grow and shrink in step with their space (MixerRowArrivals). */
+    bool play(List list, const Part& before, const Part& after, juce::Colour background,
+              const std::set<juce::String>& added);
     void finishNow();
 
     ExitEnterListMotion& motionFor(List list) noexcept { return list == List::Inserts ? inserts_ : sends_; }
+    /** Where `list` draws the row `key` now, given where it rests (host coordinates). An empty key is what follows the
+     *  rows (the add row). Empty while the row has no height. */
+    juce::Rectangle<float> drawnRow(List list, const juce::String& key, juce::Rectangle<float> resting);
 
 private:
     juce::Component& host_;

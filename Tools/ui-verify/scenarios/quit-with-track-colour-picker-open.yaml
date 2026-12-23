@@ -1,0 +1,25 @@
+# FRO2793: quitting while a track's colour picker was open crashed. JUCE deletes the popover at shutdown, after the
+# main window and its track/channel link controller are gone, and the popup's destructor committed through it.
+#
+# What a user does: adds an instrument track (its channel macro wears the track's colour), opens the header's colour
+# picker, picks a colour and quits with the picker still open: the app exits without a crash.
+# The runner does not check the exit status, so a PASS alone proves only that the steps ran: look for a new crash report.
+# The test that fails on the bug is ChannelFlowTest.ColourPickerClosingAfterItsLinkControllerIsGoneDoesNothing.
+record: false
+pop_check: {off: "this scenario is about quitting; its setup steps are not what it checks"}
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: trackColourSwatch}
+  - wait: {settleMs: 500}
+  - key: {keys: alt+c}
+  - expect: {id: colourPickerPopup, showing: true, within_ms: 2000}
+  - click: {id: colourPickerPopup, x: 70, y: 288}               # a favourite: the preview is live and uncommitted
+  - wait: {settleMs: 500}
+  - quit: {}

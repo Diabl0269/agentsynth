@@ -152,13 +152,17 @@ void ShortcutHintOverlay::timerCallback() {
 }
 
 bool ShortcutHintOverlay::keyPressed(const juce::KeyPress& key, juce::Component*) {
+    useModifier(key.getModifiers());
+    return false;
+}
+
+void ShortcutHintOverlay::useModifier(const juce::ModifierKeys& mods) {
     if (state_ != State::Idle)
         cancelNow();
-    // A chord (Cmd+S, Ctrl+V) pressed before its modifier was ever sampled still latches the hints off for
+    // A chord (Cmd+S, Cmd+wheel) used before its modifier was ever sampled still latches the hints off for
     // this hold.
-    if (isAnyHintModifierDown(key.getModifiers()))
+    if (isAnyHintModifierDown(mods))
         armed_ = false;
-    return false;
 }
 
 void ShortcutHintOverlay::globalFocusChanged(juce::Component* focused) {

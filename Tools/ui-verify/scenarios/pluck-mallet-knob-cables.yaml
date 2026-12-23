@@ -36,7 +36,7 @@ steps:
   - wait: {}
   - drag: {from: "card:LFO", fromX: 100, fromY: 14, to: window, toX: 700, toY: 120}
   - wait: {}
-  - drag: {from: "card:LFO", fromX: 268, fromY: 56, to: "card:Pluck > Decay"}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Pluck > Decay"}
   - wait: {}
   - expect: {id: "card:Pluck", contains: {cabledTargets: Decay}, within_ms: 3000}
   - mark: {check: 1, name: pluck-decay-cable}
@@ -66,9 +66,7 @@ steps:
   - wait: {}
   - drag: {from: "card:LFO 2", fromX: 100, fromY: 14, to: window, toX: 700, toY: 420}
   - wait: {}
-  - click: {id: "card:Mallet > cardTabStrip", x: 128, y: 12}   # the Mallet tab, where Hardness sits
-  - wait: {}
-  - drag: {from: "card:LFO 2", fromX: 268, fromY: 56, to: "card:Mallet > Hardness"}
+  - drag: {from: "card:LFO 2 > jack:out:CV", to: "card:Mallet > Hardness"}
   - wait: {}
   - expect: {id: "card:Mallet", contains: {cabledTargets: Hardness}, within_ms: 3000}
   - mark: {check: 2, name: mallet-hardness-cable}

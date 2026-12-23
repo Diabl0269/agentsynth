@@ -3,8 +3,6 @@
 #include "UI/Layout/NavigationSearchField.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
-class ShortcutManager;
-
 namespace synth::ui {
 
 /** The one search box of the app (docs/layout/search-field.md): a 26 px pill with a magnifier on the left, a
@@ -28,9 +26,6 @@ public:
 
     /** The key cap shown at the right while the field is empty and wide enough ("" for none). */
     void setShortcutHint(const juce::String& keyLabel);
-    /** The hint from the shortcut settings: the live binding of `actionId`, none when it is unbound or `manager` is
-     *  null. Call again when the bindings change. */
-    void setShortcutFromAction(const ShortcutManager* manager, const juce::String& actionId);
     const juce::String& getShortcutHint() const noexcept { return hint_; }
 
     /** The tooltip, "<text> (<key>)" while a hint is set. */

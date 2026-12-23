@@ -5,7 +5,7 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT="$ROOT/cmake/ApplyJucePatch.cmake"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/juce-patch.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 pass=0
@@ -115,6 +115,38 @@ if [ -n "$juce_src" ]; then
 else
     echo "SKIP: no JUCE checkout on disk (set JUCE_SRC or build once); real patch not checked here"
 fi
+
+# FRO2953 (harness-mode-divergence): a hidden test-mode window must drop the real pointer's tracking-area enter/exit events,
+# or the real mouse crossing the window edge ends a synthetic press. The patched peer's sendMouseEnterExit must open with
+# the hideWindowsForAutomation guard; this also fails on a checkout that carries the patch without that hunk.
+guard_present() { # guard_present <file>: the first statement of sendMouseEnterExit is the guard
+    tr -d '\r' <"$1" | awk '/void sendMouseEnterExit \(NSEvent\* ev\)/{f=1} f&&/hideWindowsForAutomation/{ok=1} f&&/trackingArea/{exit} END{exit !ok}'
+}
+patch_text="$ROOT/cmake/patches/juce-testmode-window-order.patch"
+check "the window-order patch adds the enter/exit guard to sendMouseEnterExit" \
+    bash -c 'tr -d "\r" <"$1" | grep -A8 "^ *     void sendMouseEnterExit" | grep -q "^+ *if (hideWindowsForAutomation)"' _ "$patch_text"
+if [ -n "$juce_src" ]; then
+    mm="$juce_src/modules/juce_gui_basics/native/juce_NSViewComponentPeer_mac.mm"
+    if grep -q 'hideWindowsForAutomation' "$mm"; then
+        check "the patched JUCE checkout's sendMouseEnterExit drops enter/exit while windows are hidden" guard_present "$mm"
+    fi
+fi
+
+# FRO3042: scripts/refresh-juce-patches.sh repairs a long-lived checkout (FetchContent never re-patches one), and
+# ci-local.sh runs it before the script tests, so the nightly's build dir cannot keep an older revision of a patch.
+REFRESH="$ROOT/scripts/refresh-juce-patches.sh"
+check "ci-local.sh refreshes the build dir's JUCE patches before the script tests" \
+    awk '/refresh-juce-patches.sh/{r=NR} /^step "scripts\/tests/{t=NR} END{exit !(r && t && r<t)}' "$ROOT/scripts/ci-local.sh"
+mkdir -p "$WORK/rpatches" "$WORK/rsrc/modules/juce_gui_basics"
+cp "$WORK/p2.patch" "$WORK/rpatches/p.patch"
+(cd "$WORK/rsrc" && git init -q && echo "unpatched" >f.txt && git add . && git -c user.email=t@t -c user.name=t commit -qm pin &&
+    echo "patched" >f.txt) # checkout patched by an older revision, like the nightly's juce-src
+JUCE_PATCH_DIR="$WORK/rpatches" bash "$REFRESH" "$WORK/rsrc" >/dev/null 2>&1
+check "refresh brings a checkout patched by an older revision up to date" content_is "$WORK/rsrc/f.txt" "patched again"
+JUCE_PATCH_DIR="$WORK/rpatches" bash "$REFRESH" "$WORK/rsrc" >/dev/null 2>&1
+check "refresh is idempotent" [ $? -eq 0 ]
+bash "$REFRESH" "$WORK/no-such-dir" >/dev/null 2>&1
+check "refresh of an absent checkout is a no-op" [ $? -eq 0 ]
 
 # --- cmake/CheckJuceSourceDir.cmake: a source dir must already carry every patch -----------------
 source_dir_check() { cmake -DJUCE_SRC="$1" -DPATCH_DIR="$2" -P "$ROOT/cmake/CheckJuceSourceDir.cmake" 2>&1; }

@@ -7,6 +7,7 @@
 #include "Modules/LFOModule.h"
 #include "Modules/MasterModule.h"
 #include "Modules/OscillatorModule.h"
+#include "Timeline/TakeComp.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
@@ -259,6 +260,53 @@ TEST_F(DuplicateTrackTest, AnUnboundTrackIsCopiedWithItsClipsAlone) {
     EXPECT_EQ(graph().getNodes().size(), nodesBefore);
 }
 
+namespace {
+// An unbound audio track holding a recording of three takes with a two-segment comp.
+synth::TrackId addTakenTrack(synth::TimelineDoc& doc) {
+    const auto id = doc.addTrack(synth::TrackKind::Audio, "Vox");
+    std::vector<synth::Take> takes;
+    for (int i = 0; i < 3; ++i)
+        takes.push_back({"Audio/take-" + juce::String(i + 1) + ".wav", 0.0, 0.0, 8.0, {}});
+    const int set = synth::addTakeSet(doc, id, takes, 0.5);
+    synth::swipeTakeComp(doc, id, set, 4.0, 8.0, 0, 0.5);
+    return id;
+}
+
+void expectTakesTravelled(const synth::TimelineDoc& doc, synth::TrackId source, synth::TrackId copy) {
+    const auto* from = doc.getTrack(source);
+    const auto* to = doc.getTrack(copy);
+    ASSERT_NE(to, nullptr);
+    ASSERT_EQ(to->takeSets.size(), 1u);
+    EXPECT_EQ(to->takeSets, from->takeSets) << "same takes, same comp picks";
+    ASSERT_EQ(to->clips.size(), from->clips.size());
+    for (const auto& clip : to->clips)
+        EXPECT_TRUE(synth::isCompClipOf(to->takeSets[0], clip.assetRef, clip.startBeat)) << "still a comp clip";
+}
+} // namespace
+
+// Regression test for FRO2867: copying a track copied its comp clips but dropped the recorded takes behind them.
+TEST_F(DuplicateTrackTest, CmdDKeepsTheRecordedTakesAndCompPicksAndOneUndoRemovesThemWithTheCopy) {
+    const auto source = addTakenTrack(doc());
+    auto* header = mc->getTimelinePanel().getTrackHeaderAt(0);
+    ASSERT_NE(header, nullptr);
+    ASSERT_TRUE(header->keyPressed(kCmdD));
+    ASSERT_EQ(doc().getTracks().size(), 2u);
+    expectTakesTravelled(doc(), source, doc().getTracks()[1].id);
+
+    ASSERT_TRUE(mc->getUndoManager().undo());
+    ASSERT_EQ(doc().getTracks().size(), 1u) << "one Cmd+Z removes the copy";
+    EXPECT_EQ(doc().getTrack(source)->takeSets.size(), 1u) << "the original keeps its takes";
+}
+
+TEST_F(DuplicateTrackTest, PastingATrackKeepsItsRecordedTakesAndCompPicks) {
+    const auto source = addTakenTrack(doc());
+    auto& host = (synth::ui::TrackHeaderHost&)*mc; // a private base; the header's own call path
+    host.copyTracks({source});
+    host.pasteTracks(source);
+    ASSERT_EQ(doc().getTracks().size(), 2u);
+    expectTakesTravelled(doc(), source, doc().getTracks()[1].id);
+}
+
 // Undo lands exactly on the document before the duplicate (graph, timeline and macros as written out) and redo on the
 // one after it, in a small project and a grown one: the snapshots behind the step reuse every untouched node, and
 // that must never change what the step restores.
@@ -429,7 +477,8 @@ TEST_F(DuplicateTrackModulatorTest, DuplicatingTheCopyAgainWrapsTheSecondCopyToo
 
 // The lane-header path a person takes: "Add automation..." on a parameter, then "Add modulator... -> New LFO" on that
 // lane, then a drawn amount curve. The starter project also holds a free-standing patch with its own Oscillator that
-// the lone track adopts for the picker, so `ownInstrument` picks which "Pulse Width" the person automates.
+// that no track owns (the master never hands a track to what feeds it), so `ownInstrument` picks which "Pulse Width"
+// the person automates.
 class DuplicateTrackLaneHeaderTest : public DuplicateTrackModulatorTest {
 protected:
     struct Setup {
@@ -448,8 +497,20 @@ protected:
         synth::ui::TrackHeaderHost::AutomatableParameter pulseWidth;
         for (const auto& parameter : mc->getAutomatableParametersForTest(setup.track))
             if (parameter.parameterName == "Pulse Width" &&
-                (mc->getGraphEditor().getMacros().findByMember(parameter.nodeUuid) != nullptr) == ownInstrument)
+                mc->getGraphEditor().getMacros().findByMember(parameter.nodeUuid) != nullptr)
                 pulseWidth = parameter;
+        if (!ownInstrument) {
+            // The starter patch is no track's (the master never hands a track to what feeds it), so the track's
+            // picker no longer lists it: address its Oscillator directly, as the explicit-track path allows.
+            pulseWidth.nodeUid = 0;
+            pulseWidth.nodeUuid = {};
+            for (auto* node : graph().getNodes())
+                if (node->getProcessor()->getName() == "Oscillator") {
+                    const auto uuid = synth::AIStateMapper::ensureNodeUuid(node);
+                    if (mc->getGraphEditor().getMacros().findByMember(uuid) == nullptr)
+                        pulseWidth.nodeUuid = uuid;
+                }
+        }
         EXPECT_TRUE(pulseWidth.nodeUuid.isNotEmpty());
         setup.paramId = pulseWidth.paramId;
         const auto lane = mc->addAutomationLaneForTest(setup.track, pulseWidth);

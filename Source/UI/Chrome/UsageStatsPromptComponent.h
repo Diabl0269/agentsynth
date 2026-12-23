@@ -2,8 +2,11 @@
 
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace synth::ui {
+
+class TextLinkButton;
 
 // The Welcome screen's one-time question: "Share anonymous usage statistics?". An inset panel with a heading, a
 // plain-words body, Share and No thanks as two equal buttons, and a "What we collect" link. It has no close
@@ -17,6 +20,7 @@ public:
     static constexpr int kHeight = 142;
 
     UsageStatsPromptComponent();
+    ~UsageStatsPromptComponent() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -30,26 +34,16 @@ public:
 
     juce::Button& getShareButtonForTest() { return shareButton; }
     juce::Button& getNoThanksButtonForTest() { return noThanksButton; }
-    juce::Button& getLearnMoreButtonForTest() { return learnMoreButton; }
+    juce::Button& getLearnMoreButtonForTest();
     juce::Label& getConfirmationLabelForTest() { return confirmationLabel; }
 
 private:
-    /** A link-style button: underlined accent text, the shared focus ring, a click callback and no URL of its own
-     *  (the owner opens the page through the app's URL seam). */
-    class LinkButton : public juce::HyperlinkButton {
-    public:
-        using juce::HyperlinkButton::HyperlinkButton;
-        void paint(juce::Graphics&) override;
-        void lookAndFeelChanged() override;
-        void parentHierarchyChanged() override { lookAndFeelChanged(); }
-    };
-
     juce::Label headingLabel;
     juce::Label bodyLabel;
     juce::Label confirmationLabel;
     juce::TextButton shareButton{"Share"};
     juce::TextButton noThanksButton{"No thanks"};
-    LinkButton learnMoreButton{"What we collect", juce::URL()};
+    std::unique_ptr<TextLinkButton> learnMoreButton;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(UsageStatsPromptComponent)
 };

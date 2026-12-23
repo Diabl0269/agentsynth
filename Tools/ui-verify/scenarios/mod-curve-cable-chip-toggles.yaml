@@ -12,15 +12,15 @@ settings:
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {}
-  - click: {id: window, x: 755, y: 424}
+  - click: {id: window, x: 771, y: 528}
   - wait: {}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - mark: {check: 1, name: chip-click-opens-box}
-  - click: {id: window, x: 755, y: 424}
+  - click: {id: window, x: 771, y: 528}
   - wait: {}
   - expect: {id: modCurveBox, exists: false, within_ms: 2000}
   - mark: {check: 2, name: second-click-closes-box}
-  - click: {id: window, x: 755, y: 424}
+  - click: {id: window, x: 771, y: 528}
   - wait: {}
   - expect: {id: modCurveBox, showing: true, within_ms: 1500}
   - mark: {check: 3, name: third-click-opens-again}

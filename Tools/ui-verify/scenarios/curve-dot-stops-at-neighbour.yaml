@@ -4,7 +4,7 @@
 #   1. Double-clicks the line three times: dots at 0.19, 0.40 and 0.61 of the width (one more dot each, at other heights).
 #   2. Drags B right past C: B stops at C's x (0.61) and stays second in the order.
 #   3. Cmd+Z puts B back. Drags B right with Option held: B passes C and the order changes.
-#   4. Cmd+Z, clicks B, presses Alt+Right 12 times: B walks to C's x and stays there (stops at the neighbour).
+#   4. Cmd+Z, clicks B, presses Alt+Right 22 times (a press moves a hundredth, FRO2828): B walks to C's x and stays there (stops at the neighbour).
 #   5. Presses Alt+Shift+Right: B passes C (single dot selected); the last Cmd+Z of the scenario is not sent, so the
 #      project ends with B just past C.
 # Proof marks: 1 drag-stops (B on C's x, order kept), 2 option-drag-passes (B beyond C), 3 alt-right-stops, 4 alt-shift-right-passes.
@@ -27,23 +27,23 @@ steps:
   - wait: {}
   - click: {id: modCurveWindowEditor, x: 300, y: 200, clicks: 2}
   - wait: {}
-  - expect: {id: curveEditorState, points: 5, xs: "0.00 0.17 0.35 0.54 1.00", within_ms: 2000}
+  - expect: {id: curveEditorState, points: 5, xs: "0.00 0.16 0.35 0.54 1.00", within_ms: 2000}
   # 2. A plain drag stops at the neighbour.
   - drag: {from: modCurveWindowEditor, to: modCurveWindowEditor, fromX: 200, fromY: 150, toX: 380, toY: 150, steps: 12}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.54 0.54 1.00", cursor: 2, within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.54 0.54 1.00", cursor: 2, within_ms: 2000}
   - mark: {check: 1, name: drag-stops}
   - key: {keys: "cmd+z", target: modCurveWindow, instant: "undo puts the dot back at once"}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.35 0.54 1.00", within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.35 0.54 1.00", within_ms: 2000}
   # 3. Option passes.
   - drag: {from: modCurveWindowEditor, to: modCurveWindowEditor, fromX: 200, fromY: 150, toX: 380, toY: 150, steps: 12, mods: alt}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.54 0.69 1.00", cursor: 3, within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.54 0.69 1.00", cursor: 3, within_ms: 2000}
   - mark: {check: 2, name: option-drag-passes}
   - key: {keys: "cmd+z", target: modCurveWindow, instant: "undo puts the dot back at once"}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.35 0.54 1.00", within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.35 0.54 1.00", within_ms: 2000}
   # 4. Alt+Right stops at the neighbour.
   - click: {id: modCurveWindowEditor, x: 200, y: 150}
   - wait: {}
@@ -60,11 +60,21 @@ steps:
   - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
   - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
   - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
+  - key: {keys: "alt+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.54 0.54 1.00", cursor: 2, within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.54 0.54 1.00", cursor: 2, within_ms: 2000}
   - mark: {check: 3, name: alt-right-stops}
   # 5. Alt+Shift+Right passes.
   - key: {keys: "alt+shift+right", target: modCurveWindowEditor, instant: "a key step moves the dot by one step at once"}
   - wait: {}
-  - expect: {id: curveEditorState, xs: "0.00 0.17 0.54 0.56 1.00", cursor: 3, within_ms: 2000}
+  - expect: {id: curveEditorState, xs: "0.00 0.16 0.54 0.55 1.00", cursor: 3, within_ms: 2000}
   - mark: {check: 4, name: alt-shift-right-passes}

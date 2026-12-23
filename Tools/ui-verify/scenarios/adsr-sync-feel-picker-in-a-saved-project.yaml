@@ -1,0 +1,24 @@
+# The S | T | D picker on an ADSR that sits among macros in a saved project: Sync on shows the letters, and T then D
+# move the lit part (undo and redo of each step are checked for pops).
+record: true
+motion: true
+save_project: fro2588-sync-letters-with-macros
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: "cmd+-"}
+  - wait: {}
+  - wheel: {id: window, x: 800, y: 450, dx: 0, dy: 1.2}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: opened}
+  - click: {id: "card:ADSR 3 > Sync", instant: "setup: the envelope graph redraws to its beat axis at once"}
+  - wait: {settleMs: 900}
+  - screenshot: {id: screen, name: sync-on}
+  - glide: {name: macros-t, do: {click: {id: "card:ADSR 3 > feel:attackDiv", x: 20, y: 9}}}
+  - expect: {id: "card:ADSR 3 > feel:attackDiv > T", toggleState: true}
+  - glide: {name: macros-d, do: {click: {id: "card:ADSR 3 > feel:attackDiv", x: 33, y: 9}}}
+  - expect: {id: "card:ADSR 3 > feel:attackDiv > D", toggleState: true}
+  - hover: {id: window, x: 60, y: 700}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: letters-in-a-saved-project}
+  - screenshot: {id: screen, name: landed}

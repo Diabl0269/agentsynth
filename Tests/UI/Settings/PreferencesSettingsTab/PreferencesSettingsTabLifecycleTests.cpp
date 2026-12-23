@@ -31,7 +31,7 @@ TEST_F(PreferencesSettingsTabTest, EmptySearchFilterShowsEveryRowOfTheSelectedCa
     ASSERT_EQ(tab.getSelectedCategory(), PreferencesSettingsTab::Category::Graph);
 
     for (const juce::String& label :
-         {"Double-click port to disconnect", "Show Alignment Guides", "Split Left/Right jacks on new modules"}) {
+         {"Double-click port to disconnect", "Show alignment guides", "Split Left/Right jacks on new modules"}) {
         auto* toggle = findToggleByText(tab, label);
         ASSERT_NE(toggle, nullptr) << label;
         EXPECT_TRUE(toggle->isVisible()) << label << " should be visible with no filter applied";
@@ -44,7 +44,7 @@ TEST_F(PreferencesSettingsTabTest, SearchFilterHidesNonMatchingRowsByLabelText) 
     tab.setSize(500, 700);
 
     tab.setSearchFilterForTest("alignment");
-    EXPECT_TRUE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_TRUE(findToggleByText(tab, "Show alignment guides")->isVisible());
     EXPECT_FALSE(findToggleByText(tab, "Double-click port to disconnect")->isVisible());
     EXPECT_FALSE(findToggleByText(tab, "Label every key")->isVisible());
 }
@@ -55,7 +55,7 @@ TEST_F(PreferencesSettingsTabTest, SearchFilterMatchesByTooltipText) {
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(500, 700);
 
-    auto* alignmentToggle = findToggleByText(tab, "Show Alignment Guides");
+    auto* alignmentToggle = findToggleByText(tab, "Show alignment guides");
     ASSERT_NE(alignmentToggle, nullptr);
     ASSERT_TRUE(alignmentToggle->getTooltip().containsIgnoreCase("dragging"))
         << "test premise: 'dragging' only appears in this row's tooltip, not its label";
@@ -86,7 +86,7 @@ TEST_F(PreferencesSettingsTabTest, ClearingSearchFilterRestoresEveryRow) {
 
     tab.setSearchFilterForTest("");
     EXPECT_TRUE(findToggleByText(tab, "Double-click port to disconnect")->isVisible());
-    EXPECT_TRUE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_TRUE(findToggleByText(tab, "Show alignment guides")->isVisible());
     EXPECT_FALSE(findToggleByText(tab, "Label every key")->isVisible()) << "back to the selected category only";
 }
 
@@ -129,7 +129,7 @@ TEST_F(PreferencesSettingsTabTest, ExactlyOneDividerBetweenTwoSurvivingNonAdjace
     tab.setSearchFilterForTest("double-click");
     EXPECT_TRUE(findToggleByText(tab, "Double-click port to disconnect")->isVisible());
     EXPECT_TRUE(findToggleByText(tab, "double-click inside the locators")->isVisible());
-    EXPECT_FALSE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_FALSE(findToggleByText(tab, "Show alignment guides")->isVisible());
     EXPECT_FALSE(findToggleByText(tab, "Split Left/Right")->isVisible());
     EXPECT_EQ(tab.getDividerBoundsForTest().size(), 1u);
 }
@@ -188,5 +188,5 @@ TEST_F(PreferencesSettingsTabTest, ContentScrollsWhenItOutgrowsTheWindow) {
     // group are both still findable.
     ASSERT_FALSE(descendantsOf(tab).empty()) << "the group controls must survive a short window";
     EXPECT_NE(findToggleByText(tab, "Split"), nullptr) << "a top group is never dropped";
-    EXPECT_NE(findToggleByText(tab, "Show Alignment Guides"), nullptr) << "a middle group is never dropped";
+    EXPECT_NE(findToggleByText(tab, "Show alignment guides"), nullptr) << "a middle group is never dropped";
 }

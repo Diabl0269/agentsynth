@@ -71,6 +71,16 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
 // delete with its bars) and a repeat stamp move the clips they changed: glideChangedClips. Any other change lands at
 // once. A refresh between the steps of a section edit keeps the last sync, so the edit's last step is compared with
 // the state before its first and a moved clip glides instead of leaving and coming back.
+void TimelineClipLaneArea::setChannelLinkSurface(TrackChannelLinkSurface* link) noexcept { clipColours_->link = link; }
+
+// A clip's body colour as drawn now: its track's, dimmed by the drawn-muted rule, along its glide. The audio clip
+// editor paints through it too, so both show one colour and one fade.
+juce::Colour TimelineClipLaneArea::drawnClipColour(const synth::Track& track, int trackIndex,
+                                                   const synth::Clip& clip) const {
+    return clipColours_->glide.drawn(
+        clip.id.value, drawnTrackColour(track, trackIndex, clipColours_->muteStates.clipMuted(track.id, clip)));
+}
+
 void TimelineClipLaneArea::glideRestoredClips() {
     bool restored = false;
     if (undoManager_ != watchedUndo_) {
@@ -106,9 +116,29 @@ void TimelineClipLaneArea::glideRestoredClips() {
             clipGlide_->erase(id);
         }
     enterExit_->dropReturned([&](std::int64_t id) { return now.find(id) != now.end(); });
+    if (restored) {
+        // A selected clip that is still there stays selected: a redo of a split brings back the right half with a
+        // new id while the left half, which keeps the old one, is the selection. Only when nothing selected is left
+        // are the clips the restore put back selected, as the lane's dots are (an undo of a delete).
+        std::vector<synth::ClipId> alive;
+        for (const auto& [id, place] : now)
+            alive.push_back(synth::ClipId{id});
+        selection_.retainOnly(alive);
+        if (selection_.isEmpty()) {
+            std::vector<synth::ClipId> returned;
+            for (const auto& [id, place] : now)
+                if (clipPlaces_.find(id) == clipPlaces_.end())
+                    returned.push_back(synth::ClipId{id});
+            selectReturnedClips(returned);
+        }
+    }
 
     if (change.animates)
         glideChangedClips(change, now, noteStartsNow);
+    else if (doc_ != nullptr && !change.replaced)
+        enterExit_->coverSplitClips(*doc_, [&](const synth::Clip& clip, int row) {
+            return computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats);
+        });
     std::erase_if(noteGlide_, [&](const auto& kv) { return now.find(kv.first) == now.end(); });
     clipPlaces_ = std::move(now);
     clipNoteStarts_ = std::move(noteStartsNow);

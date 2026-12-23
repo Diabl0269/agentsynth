@@ -6,17 +6,40 @@
 #include <cmath>
 
 namespace synth::ui {
-SnippetRowRects snippetRowRects(int contentWidth, int rowY, int rowHeight, int countTextWidth) {
+SnippetRowRects snippetRowRects(int contentWidth, int rowY, int rowHeight, int countTextWidth, bool customModule) {
     constexpr int kLabelLeft = 20;
     constexpr int kGap = 6;
+    constexpr int kCardW = 14;
+    constexpr int kCardH = 11;
     const int badgeW = badgeWidth(BadgeKind::Yours);
     const int badgeLeft = contentWidth - kSnippetRowRightMargin - badgeW;
     const int countLeft = badgeLeft - kGap - countTextWidth;
     SnippetRowRects r;
     r.badge = {badgeLeft, rowY + (rowHeight - kBadgeHeight) / 2, badgeW, kBadgeHeight};
     r.count = {countLeft, rowY, countTextWidth, rowHeight};
-    r.label = {kLabelLeft, rowY, juce::jmax(0, countLeft - kGap - kLabelLeft), rowHeight};
+    int labelRight = countLeft;
+    if (customModule) {
+        const int cardLeft = countLeft - kGap - kCardW;
+        r.card = {cardLeft, rowY + (rowHeight - kCardH) / 2, kCardW, kCardH};
+        labelRight = cardLeft;
+    }
+    r.label = {kLabelLeft, rowY, juce::jmax(0, labelRight - kGap - kLabelLeft), rowHeight};
     return r;
+}
+
+juce::Rectangle<int> snippetImportRect(int contentWidth, int rowY) {
+    constexpr int kW = 58;
+    constexpr int kH = 18;
+    constexpr int kHeaderH = 20;
+    return {contentWidth - kSnippetRowRightMargin - kW, rowY + (kHeaderH - kH) / 2, kW, kH};
+}
+
+void paintCustomModuleGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour) {
+    const auto body = area.reduced(0.5f);
+    g.setColour(colour);
+    g.drawRoundedRectangle(body, 2.0f, 1.0f);
+    g.fillRect(body.withHeight(3.5f));
+    g.fillRect(body.getX() + 3.0f, body.getBottom() - 4.0f, body.getWidth() - 6.0f, 1.2f);
 }
 } // namespace synth::ui
 
@@ -33,17 +56,32 @@ struct RowSpan {
 
 // The name, the "(n)" count left of the Yours badge, and the badge at the row's right margin.
 void paintSnippetRow(juce::Graphics& g, const synth::theme::Theme& theme, const juce::String& name, int moduleCount,
-                     const juce::String& query, RowSpan span, const RowLook& look) {
+                     bool customModule, const juce::String& query, RowSpan span, const RowLook& look) {
     const auto countText = "(" + juce::String(moduleCount) + ")";
     const auto r = synth::ui::snippetRowRects(
         span.contentWidth, span.y, span.height,
-        (int)std::ceil(juce::GlyphArrangement::getStringWidth(snippetCountFont(), countText)));
+        (int)std::ceil(juce::GlyphArrangement::getStringWidth(snippetCountFont(), countText)), customModule);
     synth::ui::drawSearchHighlightedText(g, name, query, r.label, look.font, look.label, look.accent.withAlpha(0.28f),
                                          look.accent);
     synth::ui::paintBadge(g, theme, synth::ui::BadgeKind::Yours, r.badge.toFloat());
+    if (customModule)
+        synth::ui::paintCustomModuleGlyph(g, r.card.toFloat(), look.accent);
     g.setColour(look.muted);
     g.setFont(snippetCountFont());
     g.drawText(countText, r.count, juce::Justification::centredRight);
+}
+
+// The "Import..." text control at the right end of the Snippets header row.
+void paintImportControl(juce::Graphics& g, int contentWidth, int rowY, bool hovered, juce::Colour accent,
+                        juce::Colour muted) {
+    const auto area = synth::ui::snippetImportRect(contentWidth, rowY);
+    if (hovered) {
+        g.setColour(accent.withAlpha(0.16f));
+        g.fillRoundedRectangle(area.toFloat(), 4.0f);
+    }
+    g.setColour(hovered ? accent : muted);
+    g.setFont(juce::Font(juce::FontOptions(11.0f)));
+    g.drawText("Import...", area, juce::Justification::centred);
 }
 } // namespace
 
@@ -117,6 +155,8 @@ void ModuleLibraryComponent::paint(juce::Graphics& g) {
                                                          headerFont, headerColour, accentColour.withAlpha(0.28f),
                                                          accentColour);
                 }
+                if (entry.text == kSnippetsHeader)
+                    paintImportControl(g, contentWidth, row.y, importHovered, accentColour, mutedColour);
                 continue;
             }
 
@@ -180,8 +220,8 @@ void ModuleLibraryComponent::paint(juce::Graphics& g) {
             const juce::Colour labelColour = enabled ? itemColour : mutedColour.withAlpha(0.5f);
             const juce::Font itemFont(juce::FontOptions(16.0f));
             if (entry.kind == RowKind::Snippet) {
-                paintSnippetRow(g, synth::theme::themeOf(*this), entry.text, entry.moduleCount, query,
-                                {contentWidth, row.y, kItemHeight - 4},
+                paintSnippetRow(g, synth::theme::themeOf(*this), entry.text, entry.moduleCount, entry.customModule,
+                                query, {contentWidth, row.y, kItemHeight - 4},
                                 {itemFont, labelColour, mutedColour, accentColour});
             } else {
                 synth::ui::drawSearchHighlightedText(g, entry.text, query,

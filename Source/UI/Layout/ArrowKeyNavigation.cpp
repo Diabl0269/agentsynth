@@ -1,4 +1,5 @@
 #include "UI/Layout/ArrowKeyNavigation.h"
+#include "UI/Layout/FocusStepWithin.h"
 
 #include <algorithm>
 #include <typeinfo>
@@ -8,6 +9,14 @@
 namespace synth::ui {
 
 namespace {
+void collectLists(juce::Component& root, std::vector<juce::ListBox*>& out) {
+    for (auto* child : root.getChildren()) {
+        if (auto* list = dynamic_cast<juce::ListBox*>(child))
+            out.push_back(list);
+        collectLists(*child, out);
+    }
+}
+
 void collectPlainViewports(juce::Component& root, std::vector<juce::Viewport*>& out) {
     for (auto* child : root.getChildren()) {
         // Exact type: a ListBox's or TextEditor's own viewport is a subclass, and that control owns its arrows.
@@ -47,6 +56,14 @@ void ArrowKeyNavigation::watchViewportsInScope() {
     collectPlainViewports(*scope_, viewports);
     for (auto* viewport : viewports)
         watchViewport(*viewport);
+    // A stock list takes arrow keys with any modifier, so Option+arrows must be read before it.
+    std::vector<juce::ListBox*> lists;
+    collectLists(*scope_, lists);
+    for (auto* list : lists)
+        if (!isListeningOnForTest(list)) {
+            list->addKeyListener(this);
+            listeningOn_.emplace_back(list);
+        }
 }
 
 void ArrowKeyNavigation::setFocusHooksForTest(FocusHooks hooks) {
@@ -64,20 +81,23 @@ bool ArrowKeyNavigation::isListeningOnForTest(const juce::Component* component) 
 // The same list Tab walks (juce::KeyboardFocusTraverser), minus a control with no bounds: it is a
 // Tab stop nobody can see, and an arrow key must never land on it.
 std::vector<juce::Component*> ArrowKeyNavigation::focusStops() const {
-    std::vector<juce::Component*> stops;
-    if (scope_ == nullptr)
-        return stops;
-    juce::KeyboardFocusTraverser traverser;
-    for (auto* c : traverser.getAllComponents(scope_.getComponent()))
-        if (c->isVisible() && c->isEnabled() && !c->getLocalBounds().isEmpty())
-            stops.push_back(c);
-    return stops;
+    return scope_ != nullptr ? tabStopsOf(*scope_) : std::vector<juce::Component*>{};
 }
 
-bool ArrowKeyNavigation::keyPressed(const juce::KeyPress& key, juce::Component* /*originatingComponent*/) {
+bool ArrowKeyNavigation::keyPressed(const juce::KeyPress& key, juce::Component* originatingComponent) {
     // The key listener's second argument is the component the listener sits on, not the one with
     // focus, so the focused control comes from the hook.
-    if (scope_ == nullptr || key.getModifiers().isAnyModifierKeyDown())
+    if (scope_ == nullptr)
+        return false;
+    auto* focused = hooks_.focused ? hooks_.focused() : nullptr;
+    if (focused == nullptr || focused == scope_.getComponent() || !scope_->isParentOf(focused))
+        return false;
+    // At the scope's end Option+arrow is not used: a scope inside a window (the EQ's band chips) hands it to the
+    // window's own step, which finds the control beyond the scope.
+    if (const int step = optionStepDirection(key, focused); step != 0)
+        return moveFocus(*focused, step, false);
+    // A list is listened to only for the step above: its plain arrows are its own.
+    if (key.getModifiers().isAnyModifierKeyDown() || dynamic_cast<juce::ListBox*>(originatingComponent) != nullptr)
         return false;
     const int code = key.getKeyCode();
     const bool vertical = code == juce::KeyPress::upKey || code == juce::KeyPress::downKey;
@@ -85,16 +105,12 @@ bool ArrowKeyNavigation::keyPressed(const juce::KeyPress& key, juce::Component* 
     if (!vertical && !horizontal)
         return false;
 
-    auto* focused = hooks_.focused ? hooks_.focused() : nullptr;
-    if (focused == nullptr || focused == scope_.getComponent() || !scope_->isParentOf(focused))
-        return false;
-
     if (vertical)
-        return moveFocus(*focused, code == juce::KeyPress::downKey ? 1 : -1);
+        return moveFocus(*focused, code == juce::KeyPress::downKey ? 1 : -1, true);
     return handleHorizontal(*focused, code == juce::KeyPress::rightKey);
 }
 
-bool ArrowKeyNavigation::moveFocus(juce::Component& from, int direction) {
+bool ArrowKeyNavigation::moveFocus(juce::Component& from, int direction, bool keepAtEnds) {
     const auto stops = focusStops();
     // Focus can sit on a part of a stop (a sub-component); the stop is its nearest ancestor in the list.
     auto it = stops.end();
@@ -104,8 +120,10 @@ bool ArrowKeyNavigation::moveFocus(juce::Component& from, int direction) {
         return false;
 
     const auto index = static_cast<int>(it - stops.begin()) + direction;
-    // At either end the key is still consumed: it must not scroll the viewport or wrap round.
-    if (index >= 0 && index < static_cast<int>(stops.size()) && hooks_.moveFocusTo)
+    // At either end a plain arrow is still consumed: it must not scroll the viewport or wrap round.
+    if (index < 0 || index >= static_cast<int>(stops.size()))
+        return keepAtEnds;
+    if (hooks_.moveFocusTo)
         hooks_.moveFocusTo(*stops[static_cast<size_t>(index)]);
     return true;
 }

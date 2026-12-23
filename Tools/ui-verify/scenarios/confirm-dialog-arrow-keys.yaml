@@ -1,0 +1,37 @@
+# A warning question is answered with the arrows: Left and Right move the ring between its buttons and Return presses
+# the ringed one, and only that one.
+#
+# What a user does:
+#   1. Opens a project with three audio tracks, each playing a macro (fixture cross-track-lanes.agsproj), shows the
+#      timeline, selects the first row and presses Backspace: the question opens with Remove macro focused.
+#   2. Presses Right: the ring moves to Keep macro.
+#   3. Presses Return: the track row goes and all three macros stay.
+motion: true
+record: true
+save_project: confirm-dialog-arrow-keys
+steps:
+  - openProject: {path: "${FIXTURES}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - waitForIdle: {settleMs: 1000}
+  - expect: {count: {prefix: "macroCard", equals: 3}}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {count: {prefix: "trackNameLabel", equals: 3}, within_ms: 2000}
+  - click: {id: trackNameLabel}
+  - key: {keys: backspace, instant: "the question opens over the window and the focus outline leaves the timeline"}
+  - wait: {settleMs: 400}
+  - expect: {id: "Keep macro", showing: true, within_ms: 2000}
+  - mark: {check: 1, name: ring-on-remove-macro}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: ring-on-keep-macro}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - expect: {count: {prefix: "trackNameLabel", equals: 2}, within_ms: 2000}
+  - mark: {check: 3, name: row-gone}
+  - click: {id: Show Canvas in the main area}
+  - wait: {}
+  - expect: {count: {prefix: "macroCard", equals: 3}, within_ms: 2000}
+  - mark: {check: 3, name: all-macros-stay}

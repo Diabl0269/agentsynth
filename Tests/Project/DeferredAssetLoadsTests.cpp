@@ -6,8 +6,11 @@
 #include "Modules/SamplerModule.h"
 #include "Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "Project/DeferredAssetLoads.h"
+#include <atomic>
 #include <cmath>
+#include <future>
 #include <gtest/gtest.h>
+#include <thread>
 
 namespace {
 
@@ -129,4 +132,29 @@ TEST(DeferredAssetLoads, AWavetableDecodesLaterAndReportsItsFileMeanwhile) {
     loads.finishAllForTest();
     EXPECT_TRUE(wavetable.hasLoadedWavetable());
     EXPECT_EQ(wavetable.getWavetableFile(), wav.file);
+}
+
+// Regression test for AGE343: a decode still running when the owner is destroyed used to lock the destroyed mutex
+// and poke the destroyed AsyncUpdater when it finished.
+TEST(DeferredAssetLoads, ADecodeOutlivingItsOwnerFinishesHarmlessly) {
+    std::promise<void> release;
+    std::promise<void> started;
+    std::atomic<bool> installed{false};
+    std::thread releaser;
+    {
+        synth::DeferredAssetLoads loads(50);
+        loads.enqueue(synth::DeferredAssetLoads::Kind::Sample, &loads,
+                      [&, gate = release.get_future().share()]() -> synth::DeferredAssetLoads::Install {
+                          started.set_value();
+                          gate.wait();
+                          return [&installed] { installed = true; };
+                      });
+        started.get_future().wait(); // the decode is running and blocked
+        releaser = std::thread([&release] {
+            juce::Thread::sleep(100);
+            release.set_value();
+        });
+    } // returns after ~50 ms with the decode still blocked; the pool then waits for it
+    releaser.join();
+    EXPECT_FALSE(installed.load());
 }

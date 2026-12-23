@@ -57,6 +57,9 @@ public:
         bool enabled = true;
         // The row the list is about right now (the current source): a tick before the text.
         bool ticked = false;
+        // Drawn in the muted colour but still picked like any row (an undone step of the Undo History); a change of it
+        // while the list stays open fades.
+        bool dimmed = false;
         // A row that creates something ("New LFO"): a green plus before the text and a "New" tag at the right. It
         // stays in the list whatever the search says, so a query that finds nothing can still create.
         bool isNew = false;
@@ -98,6 +101,16 @@ public:
     std::function<void(int)> onRowAction;
     /** How a picker that is not inside a CallOutBox closes (Escape, a pick); a CallOutBox closes itself. */
     std::function<void()> onDismissRequested;
+    /** A row's own menu was asked for: a right-click on it (`anchor` empty: open at the pointer) or Shift+F10 on the
+     *  highlighted row (`anchor` is the row's area on screen). The list stays open; a right-click never picks. */
+    std::function<void(int id, const std::optional<juce::Rectangle<int>>& anchor)> onRowMenu;
+    /** F2 on the highlighted row; the list stays open. */
+    std::function<void(int id)> onRowRename;
+
+    /** Puts a text field over row `id`, holding `text` selected: Return hands the typed text to `onCommit` and removes
+     *  the field, Escape or leaving it removes it. False when no listed row has that id. */
+    bool beginRowEdit(int id, const juce::String& text, std::function<void(const juce::String&)> onCommit);
+    bool isRowEditOpen() const noexcept { return rowEditor_ != nullptr; }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -106,6 +119,8 @@ public:
     void parentHierarchyChanged() override;
     // Repaints the focus outline: a call-out is its own window, so nothing else will when focus moves.
     void focusOfChildComponentChanged(FocusChangeType) override { repaint(); }
+    /** Off for a picker inside a panel that draws the focus outline itself, so focus shows one ring, not two. */
+    void setPaintsFocusOutline(bool paints) noexcept { paintsFocusOutline_ = paints; }
 
     /** Re-words what a screen reader announces for the box and its search field, for a caller that reuses the
      *  picker for something other than modulation. The search field's placeholder follows `what`. */
@@ -125,8 +140,14 @@ public:
     /** `slideFromX` is where the new rows start, in px right (+) or left (-) of their place, and slide in from while
      * they fade in (a level entered slides in from the right, one left from the left); 0 is a fade only. */
     void reloadRows(const juce::String& query, int slideFromX = 0);
+    /** For a row-source picker whose rows changed under the user (a choice was picked): clears the search field and
+     *  rebuilds the list in place, with no list fade. The view stays where it was, the highlight goes to row
+     *  `highlightId`, and a tick that moved fades across. */
+    void refreshRows(int highlightId);
     /** What the search field holds now. */
     juce::String getSearchText() const;
+    /** Keyboard focus to the search field, where Up, Down and Return act (a picker hosted in a panel). */
+    void focusSearch();
 
     /** Replaces the rows (the list can fill after a download); the new rows fade in and the search text stays. */
     void setItems(std::vector<Item> items);
@@ -172,9 +193,18 @@ public:
     std::optional<bool> getVisibleItemSwitchForTest(int index) const;
     /** The row's switch as eased right now (0 off .. 1 on); empty for a row with no switch or none on screen. */
     std::optional<float> getVisibleItemSwitchAmountForTest(int index) const;
+    /** The row's tick as eased right now (0 none .. 1 shown); empty for a row with no component. */
+    std::optional<float> getVisibleItemTickAmountForTest(int index) const;
+    /** The row's dimming as eased right now (0 plain .. 1 muted); empty for a row with no component. */
+    std::optional<float> getVisibleItemDimAmountForTest(int index) const;
     /** The nth visible item's action button component, while its row has one in view (else null). */
     juce::Component* getVisibleItemActionButtonForTest(int index) const;
     int getHeightForTest() const noexcept { return getHeight(); }
+    /** The inline rename field while one is open (else null), and the commit or cancel its keys end with. */
+    juce::TextEditor* getRowEditorForTest() noexcept { return rowEditor_.get(); }
+    void finishRowEditForTest(bool commit) { finishRowEdit(commit); }
+    /** Asks for the nth visible item's menu as a right-click on it would. */
+    void rightClickVisibleItemForTest(int index);
     juce::TextEditor& getSearchEditorForTest() noexcept;
     /** The column the rows live in, and whether any row is still fading in or out of the filter. */
     juce::Component& getRowColumnForTest() noexcept { return rowColumn_; }
@@ -214,6 +244,7 @@ private:
 
     void rebuildRows();
     void applyFilter();
+    void keepLeavingRows(const std::vector<Item>& before);
     void steerRows();
     void layoutEntries();
     void syncRows();
@@ -229,6 +260,10 @@ private:
     void chooseEntry(int entryIndex);
     void chooseHighlighted();
     void pressAction(int entryIndex);
+    // ModMatrixPickerCreate.cpp: a row's menu and inline rename.
+    void requestRowMenu(int entryIndex, const std::optional<juce::Rectangle<int>>& anchor);
+    bool handleRowKey(const juce::KeyPress& key);
+    void finishRowEdit(bool commit);
     bool selectAction(bool on);
     void buildEntries();
     void applySourceRows();
@@ -248,6 +283,9 @@ private:
     juce::Component rowColumn_;
     FadeVisibility listFade_{&rowColumn_};
     int listSlideX_ = 0; // where the fading-in list started, px from its place (see reloadRows)
+    std::unique_ptr<juce::TextEditor> rowEditor_; // the inline rename field, over a row of rowColumn_
+    std::unique_ptr<FadeVisibility> rowEditFade_;
+    std::function<void(const juce::String&)> rowEditCommit_;
     std::unique_ptr<juce::Component> footer_;
     int footerHeight_ = 0;
     std::vector<std::unique_ptr<Row>> pool_; // bound and free row components; each owns its fade
@@ -263,6 +301,7 @@ private:
     int rowsSteered_ = 0;
     std::function<QueryRows(const juce::String&)> rowSource_;
     juce::String sourceHighlight_;
+    bool paintsFocusOutline_ = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ModMatrixPicker)
 };

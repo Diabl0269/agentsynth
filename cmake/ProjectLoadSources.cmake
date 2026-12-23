@@ -8,3 +8,30 @@ target_sources(Core PRIVATE
     Source/MacroPortRepair.h
     Source/MacroPortRepair.cpp
 )
+
+# A macro's designed face (docs/macros/custom-module-design.md): its data, validator and snippet remap.
+target_sources(Core PRIVATE
+    Source/MacroFace.h
+    Source/MacroFace.cpp
+    Source/MacroFaceSnippet.h
+    Source/MacroFaceSnippet.cpp
+)
+
+# Custom module snippets and a snippet file's Export and Import (docs/layout/snippets-clipboard.md).
+target_sources(Core PRIVATE
+    Source/SnippetManager/SnippetManagerCustomModule.cpp
+    Source/SnippetManager/SnippetManagerInternal.h
+    Source/SnippetManager/SnippetManagerShare.cpp
+    Source/SnippetManager/SnippetSounds.h
+    Source/SnippetManager/SnippetSoundsInternal.h
+    Source/SnippetManager/SnippetSoundsCapture.cpp
+    Source/SnippetManager/SnippetSoundsRestore.cpp
+    Source/SnippetManager/SnippetSoundsBundle.cpp
+)
+
+# The card width steps (1, 1.5, 2, 2.5 card columns) a card layout stores, and the pure rules over them
+# (docs/layout/card-width-steps.md); shared by a built-in card and a macro face.
+target_sources(Core PRIVATE
+    Source/Modules/CardWidthSteps.h
+    Source/Modules/CardWidthSteps.cpp
+)

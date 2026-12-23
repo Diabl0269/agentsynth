@@ -97,7 +97,12 @@ BounceSession::BounceSession(AudioEngine& engine, const juce::File& outFile, con
     // ---- How long this is expected to be, for the progress fraction ----
     const double bpm = before.bpm > 0.0 ? before.bpm : 120.0;
     nextBlockBpm_ = bpm;
-    const double rangeSamples = (options_.endBeat - options_.startBeat) * 60.0 * options_.sampleRate / bpm;
+    const auto& tempoMap = transport.getTempoMap();
+    const double rangeSamples =
+        tempoMap.hasTempoChanges()
+            ? (tempoMap.secondsFromBeat(options_.endBeat) - tempoMap.secondsFromBeat(options_.startBeat)) *
+                  options_.sampleRate
+            : (options_.endBeat - options_.startBeat) * 60.0 * options_.sampleRate / bpm;
     const juce::int64 expectedRangeBlocks = (juce::int64)std::ceil(rangeSamples / (double)options_.blockSize);
     const juce::int64 tailBlocksTotal =
         (juce::int64)std::ceil(options_.tailSeconds * options_.sampleRate / (double)options_.blockSize);
@@ -179,7 +184,8 @@ bool BounceSession::stepRange(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return false;
         if (!engine_.getAudioClipStreamer().waitUntilPrimed(nextBlockBeat_, nextBlockBpm_, options_.sampleRate,
-                                                            options_.blockSize, kPrimeTimeoutMs))
+                                                            options_.blockSize, kPrimeTimeoutMs,
+                                                            &engine_.getTransport().getTempoMap()))
             ++streamDropouts_;
         return true;
     };

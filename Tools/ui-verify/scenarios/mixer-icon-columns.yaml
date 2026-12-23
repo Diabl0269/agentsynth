@@ -1,0 +1,87 @@
+# Feature: a mixer column's right-hand icons stand in two straight lines. The header's link glyph, each insert row's
+# bypass and each send row's "x" share one; the header's "Edit on canvas" and each insert row's "Show on canvas" share
+# the other. A bus and Master have no link glyph, so their right column is empty and "Edit on canvas" stays put.
+#
+# What a user does:
+#   1. Starts a new project, adds an Oscillator track (a linked channel with module inserts) and opens the Mixer tab.
+#   2. Clicks the strip's "+ Send" row and picks "New bus...": the channel gets a send, and a bus column appears.
+#   3. Adds a Limiter on Master from its "+ Insert" row (proof 1: channel, bus and Master with their icons lined up).
+#   4. Removes the send with its "x" and undoes: the bus's sources badge fades out and back in, and Edit on canvas, the
+#      link glyph and BUS stay where they are (proofs 2 and 3).
+#   5. Presses the empty space of the linked strip's header: the selection ring stays clear of the link glyph (proof 4).
+#   6. Opens and closes the colour picker from the dot, then presses Tab twice onto Edit on canvas (proof 5).
+#   7. Switches to the Daylight theme (proof 6: the small BUS tag).
+# The two focus-region keys are unbound for this run: by default Tab on a strip's control leaves the mixer for the next
+# region, so only an unbound region cycle lets Tab walk the header's own controls and show Edit on canvas's focus ring.
+record: true
+save_project: mixer-icon-columns
+motion: true
+pop_check: {off: "setup step 7 (adding the track) lands in one frame; the two badge steps passed with only its undo replay off"}
+settings:
+  shortcut_focusNextRegion: "0:0"
+  shortcut_focusPrevRegion: "0:0"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 600}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 600}
+  - click: {id: mixerSendList, x: 20, y: 10}                  # the strip's "+ Send" row
+  - wait: {}
+  - key: {keys: down}                                         # the menu's first item, "New bus..."
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "Bus 1 colour", field: title, equals: 1}, within_ms: 2000}
+  - click: {id: mixerPanel, x: 1470, y: 59}                  # Master's "+ Insert" row
+  - wait: {}
+  - type: {text: limiter}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Master", contains: {focusedRow: "Insert 1, Limiter"}, within_ms: 2000}
+  - key: {keys: escape}                                      # leave the row, so no focus ring sits in the proof
+  - wait: {}
+  - hover: {id: statusBarStrip}                              # no tooltip over the columns
+  - wait: {}
+  - mark: {check: 1, name: icon-columns}
+  - screenshot: {name: icon-columns-window}
+
+  # 4. A header badge leaves and returns; the icon columns hold still.
+  - glide: {name: badge-leaves, frames: 14, crop: {x: 200, y: 530, w: 283, h: 160}, do: {click: {id: mixerSendList, x: 127, y: 10}}}
+  - wait: {}
+  - mark: {check: 2, name: badge-leaves}
+  - screenshot: {name: badge-gone}
+  - glide: {name: badge-returns, frames: 14, crop: {x: 200, y: 530, w: 283, h: 160}, do: {key: {keys: cmd+z}}}
+  - wait: {}
+  - mark: {check: 3, name: badge-returns}
+  - screenshot: {name: badge-back}
+  # 5. The linked strip selected.
+  - click: {id: mixerPanel, x: 295, y: 36}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerFocusedColumn, focusedColumn: "Oscillator 1", selectedStrips: "Oscillator 1"}
+  - mark: {check: 4, name: selected-linked-strip}
+  - screenshot: {name: selected-linked-strip, scale: 3}
+  # 6. Tab onto Edit on canvas.
+  - click: {id: Oscillator 1 colour}
+  - wait: {}
+  - key: {keys: escape}
+  - wait: {}
+  - expect: {id: Oscillator 1 colour, hasFocus: true, within_ms: 2000}
+  - key: {keys: tab}                                          # the name
+  - key: {keys: tab}                                          # Edit on canvas
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 600}
+  - expect: {id: mixerEditOnCanvas, hasFocus: true}
+  - mark: {check: 5, name: edit-on-canvas-focus}
+  - screenshot: {name: edit-on-canvas-focus, scale: 3}
+  # 7. Daylight.
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: daylight-bus-tag}
+  - screenshot: {name: daylight-bus-tag}
+  - screenshot: {name: daylight-bus-tag-2x, scale: 2}

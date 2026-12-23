@@ -1,0 +1,27 @@
+# A local model's song went quiet after the first bar of a 4-bar pattern. The app now repeats the written bar.
+# The answer below is the shape of real ones (gemma4:e4b-mlx).
+#
+# What a user does: opens the AI panel, gets that answer, presses Apply and presses Play.
+record: true
+motion: true
+pop_check: {off: "the card and the timeline are existing UI; the proof is the notes in every bar of the clip"}
+save_project: fro2626 repeated song bars
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiAnswer: {text: '{"nodes":[],"connections":[],"mode":"merge","timelineOps":[{"op":"addInstrumentTrack","name":"Drums","instrument":"Drum Kit","instrumentId":1,"inserts":[],"instrumentParams":{},"envelope":{}}],"song":{"bpm":80,"patterns":[{"id":"drums-a","track":"Drums","bars":4,"notes":"0:0.5:36:110 1:0.5:39:96 1.5:0.25:42:70 2:0.5:36:110 3:0.5:39:96 3.5:0.25:46:80"}],"sections":[{"name":"Loop","bars":4,"play":[{"pattern":"drums-a"}]}]}}', tookMs: 9000}
+  - wait: {}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1-plan-card}
+  - click: {id: "Apply edit plan"}
+  - wait: {settleMs: 800}
+  - key: {keys: cmd+t}
+  - wait: {settleMs: 500}
+  - expect: {id: timelineClipPitches, clipPitches: "Loop:36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46,36,39,42,36,39,46", clipLengths: "Loop:16.000"}
+  - screenshot: {name: 2-applied}
+  - click: {id: timelineTransportPlayStop}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: every-bar-plays}

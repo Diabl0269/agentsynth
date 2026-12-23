@@ -139,7 +139,7 @@ TEST(FrequencyResponseTest, PaintSmoke) {
 // ---------------------------------------------------------------------------
 
 TEST(FrequencyResponseTest, PlotDbCapsPeaksButLeavesDeepCuts) {
-    EXPECT_FLOAT_EQ(FrequencyResponseComponent::plotDb(60.0f), FrequencyResponseComponent::maxDb);
+    EXPECT_FLOAT_EQ(FrequencyResponseComponent::plotDb(80.0f), FrequencyResponseComponent::kPeakCapDb);
     EXPECT_LT(FrequencyResponseComponent::plotDb(-80.0f), FrequencyResponseComponent::minDb);
     EXPECT_FLOAT_EQ(FrequencyResponseComponent::plotDb(0.0f), 0.0f);
 }
@@ -192,4 +192,31 @@ TEST(FrequencyResponseTest, LowpassRollOffDoesNotStrokeBottomEdge) {
             ++brightBottom;
     }
     EXPECT_LT(brightBottom, 8) << "bottom-right must not carry an opaque accent floor stroke";
+}
+
+// Regression test for FRO2739: at maximum resonance the peak stroke, dot and frequency label ran off the top of the
+// scope and were clipped.
+TEST(FrequencyResponseTest, PeakIsInsideThePlotAtMaxResonanceInEveryFilterType) {
+    FilterModule filter;
+    FrequencyResponseComponent comp(filter);
+    constexpr int W = 400;
+    constexpr int H = 150;
+    comp.setBounds(0, 0, W, H);
+    for (int type = 0; type <= 6; ++type) {
+        auto* typeParam = findParameterByID(&filter, "filterType");
+        auto* resonanceParam = findParameterByID(&filter, "resonance");
+        ASSERT_NE(typeParam, nullptr);
+        ASSERT_NE(resonanceParam, nullptr);
+        typeParam->setValueNotifyingHost(typeParam->convertTo0to1((float)type));
+        resonanceParam->setValueNotifyingHost(1.0f);
+        comp.timerCallback();
+        float peakDb = -1000.0f;
+        for (int i = 0; i < 1024; ++i)
+            peakDb = std::max(peakDb, comp.getMagnitudeDbForTest(i));
+        // The stroke is 2 px wide and the dot is 4.5 px in radius, the label sits 14 px above the dot's centre.
+        const float peakY = FrequencyResponseComponent::dbToYStatic(peakDb, (float)H);
+        EXPECT_GE(peakY - 14.0f, 0.0f) << "type " << type << ": the peak label must start inside the plot";
+        EXPECT_GE(peakY - 4.5f, 0.0f) << "type " << type << ": the peak dot must be inside the plot";
+        EXPECT_GE(peakY - 1.0f, 0.0f) << "type " << type << ": the peak stroke must be inside the plot";
+    }
 }

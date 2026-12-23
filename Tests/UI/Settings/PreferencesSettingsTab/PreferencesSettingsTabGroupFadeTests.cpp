@@ -23,7 +23,7 @@ TEST_F(PreferencesSettingsTabTest, FoldingASectionFadesItsRowsWhileTheRowsBelowS
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(520, 1000);
     pickAll(tab);
-    auto* guides = findToggleByText(tab, "Show Alignment Guides");
+    auto* guides = findToggleByText(tab, "Show alignment guides");
     auto* midi = findToggleByText(tab, "MIDI badges");
     ASSERT_NE(guides, nullptr);
     ASSERT_NE(midi, nullptr);
@@ -93,7 +93,7 @@ TEST_F(PreferencesSettingsTabTest, CollapseAllFadesEverySectionAndTheContentShri
 TEST_F(PreferencesSettingsTabTest, ASearchFilterFadesTheNonMatchingRowsAndTheMatchSlidesUp) {
     PreferencesSettingsTab tab(appProperties); // opens on Graph
     tab.setSize(520, 700);
-    auto* guides = findToggleByText(tab, "Show Alignment Guides");
+    auto* guides = findToggleByText(tab, "Show alignment guides");
     auto* doubleClick = findToggleByText(tab, "Double-click port to disconnect");
     ASSERT_NE(guides, nullptr);
     ASSERT_NE(doubleClick, nullptr);
@@ -148,7 +148,7 @@ TEST_F(PreferencesSettingsTabTest, WithAnimationsOffAFoldLandsAtOnce) {
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(520, 1000);
     pickAll(tab);
-    auto* guides = findToggleByText(tab, "Show Alignment Guides");
+    auto* guides = findToggleByText(tab, "Show alignment guides");
     ASSERT_NE(guides, nullptr);
 
     FadeAnimateGuard guard(synth::ui::AnimationMode::off);

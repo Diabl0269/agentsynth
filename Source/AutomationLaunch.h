@@ -23,6 +23,9 @@ inline constexpr const char* kAutomationMotionFlag = "--automation-motion";
 inline constexpr const char* kAutomationVisibleFlag = "--automation-visible";
 // `--automation-info <file>` also writes {"port":N,"pid":P} to that file once the server listens.
 inline constexpr const char* kAutomationInfoFlag = "--automation-info";
+// `--automation-parent <pid>`: the process that launched this one; the app quits once it is gone. Only a script passes
+// it, so a launch by hand or through `open` never watches anything.
+inline constexpr const char* kAutomationParentFlag = "--automation-parent";
 // `--settings-dir <absolute dir>` keeps every setting and user-data folder of this process under that directory.
 inline constexpr const char* kSettingsDirFlag = "--settings-dir";
 
@@ -37,6 +40,10 @@ bool isHiddenAutomationLaunch(const juce::StringArray& commandLineArgs);
 
 // The port after kAutomationFlag (0..65535), or nullopt when the flag is absent or not followed by such a number.
 std::optional<int> automationPortFromArgs(const juce::StringArray& commandLineArgs);
+
+// The pid after kAutomationParentFlag (above 1), or nullopt without kAutomationFlag or when the value is not such a
+// pid.
+std::optional<int> automationParentPidFromArgs(const juce::StringArray& commandLineArgs);
 
 // The value after `flag`, or an empty string when the flag is absent or last.
 juce::String flagValueFromArgs(const juce::StringArray& commandLineArgs, const juce::String& flag);
@@ -57,6 +64,21 @@ inline constexpr const char* kMuteMetronomeEnvVar = "AGENTSYNTH_MUTE_METRONOME";
 // True if `commandLineArgs` has kMuteMetronomeFlag, or `envValue` (kMuteMetronomeEnvVar) is truthy.
 bool isMuteMetronomeRequested(const juce::StringArray& commandLineArgs, const juce::String& envValue);
 
+// `--play-after <seconds>` starts the transport that many seconds after launch, the way Play does, so a measuring
+// script (Tools/ui-verify/idle_cpu.py) can read a playing app on the real audio device without driving the keyboard.
+inline constexpr const char* kPlayAfterFlag = "--play-after";
+
+// The seconds after kPlayAfterFlag (0..3600, fractions allowed), or nullopt when the flag is absent or its value is not
+// such a number.
+std::optional<double> playAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
+
+// `--stop-after <seconds>` stops the transport that many seconds after launch, the way Stop does, so the same script
+// can read the app idle again after a play (the "idle after play" row).
+inline constexpr const char* kStopAfterFlag = "--stop-after";
+
+// The seconds after kStopAfterFlag, with the same rules as playAfterSecondsFromArgs.
+std::optional<double> stopAfterSecondsFromArgs(const juce::StringArray& commandLineArgs);
+
 // True if `commandLineArgs` requests automation-launch mode via kNoAudioDeviceFlag or kAutomationFlag, or if
 // `envValue` (as read from kNoAudioDeviceEnvVar) does.
 bool isNoAudioDeviceLaunch(const juce::StringArray& commandLineArgs, const juce::String& envValue);
@@ -74,6 +96,15 @@ bool isNoKeychainRequested(const juce::StringArray& commandLineArgs, const juce:
 // (isNoAudioDeviceLaunch).
 bool isKeychainFreeLaunch(const juce::StringArray& commandLineArgs, const juce::String& noKeychainEnv,
                           const juce::String& noAudioDeviceEnv);
+
+// The command-line flag (and env equivalent) that signs the fixed test account in for an automation launch
+// (docs/development/test-mode.md#test-account).
+inline constexpr const char* kTestAccountFlag = "--test-account";
+inline constexpr const char* kTestAccountEnvVar = "AGENTSYNTH_TEST_ACCOUNT";
+
+// True only for an automation launch (kAutomationFlag) that also has kTestAccountFlag or a truthy `envValue`
+// (kTestAccountEnvVar). The flag or variable alone, in a normal launch, is never enough.
+bool isTestAccountLaunch(const juce::StringArray& commandLineArgs, const juce::String& envValue);
 
 // Called once at startup, before any AccountService or KeychainTokenStore exists: when
 // isKeychainFreeLaunch() holds, switches KeychainTokenStore to its in-memory store for the

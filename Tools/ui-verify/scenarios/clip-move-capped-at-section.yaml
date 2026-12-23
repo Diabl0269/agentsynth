@@ -51,7 +51,7 @@ steps:
   - wait: {}
   - expect: {id: timelineClipPitches, clipLengths: "Clip 1:2.000;Clip 1:2.000", within_ms: 2000}
   # Check 3: drag the left edge of repeat 2's clip (x 147) far left (x 60, inside repeat 1): it stops at the start of
-  # repeat 2 (beat 4) and a toast says why, so the clip grows to 4 beats and never starts in repeat 1.
+  # repeat 2 (beat 4), with the hint beside the pointer during the drag, so the clip grows to 4 beats and never starts in repeat 1.
   - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 147, fromY: 28, toX: 60, toY: 28, steps: 20}
   - mark: {check: 3, name: left-edge-stops-at-section-start}
   - wait: {}

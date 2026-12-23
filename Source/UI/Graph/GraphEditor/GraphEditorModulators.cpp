@@ -81,6 +81,24 @@ int claimModulationChannel(juce::AudioProcessorGraph& graph, NodeID targetId, co
     auto* host = dynamic_cast<synth::ModSlotHost*>(module);
     return host != nullptr && host->canModulateParam(paramId) ? host->bindModSlot(paramId) : -1;
 }
+
+// The parameter a slot channel is bound to, empty for any other jack.
+juce::String slotParamFor(juce::AudioProcessorGraph& graph, NodeID targetId, int raw) {
+    auto* module = moduleOf(graph, targetId);
+    auto* host = dynamic_cast<synth::ModSlotHost*>(module);
+    if (host != nullptr)
+        for (const auto& target : module->getModulationTargets())
+            if (target.channelIndex == raw && host->modChannelForParam(target.paramId) == raw)
+                return target.paramId;
+    return {};
+}
+
+// Placing a new source runs updateComponents before its cable exists, which frees the claimed slot: claim it again.
+// `raw` unchanged for any other jack.
+int reclaimModSlot(juce::AudioProcessorGraph& graph, NodeID targetId, const juce::String& slotParam, int raw) {
+    auto* host = dynamic_cast<synth::ModSlotHost*>(moduleOf(graph, targetId));
+    return host != nullptr && slotParam.isNotEmpty() ? host->bindModSlot(slotParam) : raw;
+}
 } // namespace
 
 // The rule itself (paramId match, or the display-name fallback for a jack with no paramId) lives
@@ -108,7 +126,8 @@ NodeID GraphEditor::addLfoModulator(NodeID targetId, const juce::String& paramId
     const juce::String macroId = macro != nullptr ? macro->id : juce::String();
 
     NodeID lfoId;
-    auto mutation = [this, &graph, &lfoId, attenOut, targetId, raw, macroId, depth] {
+    const auto slotParam = slotParamFor(graph, targetId, raw);
+    auto mutation = [this, &graph, &lfoId, attenOut, targetId, claimed = raw, slotParam, macroId, depth] {
         // The hull the LFO is about to join is where it should land, not an obstacle (resolvePlacement).
         juce::ScopedValueSetter<juce::String> joinScope(macroDragJoinId_, macroId);
         auto node = graph.addNode(synth::AIStateMapper::createModule("LFO"));
@@ -117,6 +136,7 @@ NodeID GraphEditor::addLfoModulator(NodeID targetId, const juce::String& paramId
         lfoId = node->nodeID;
         const auto lfoUuid = synth::AIStateMapper::ensureNodeUuid(node.get());
         placeNewModulator(*node, targetId, "LFO");
+        const int raw = reclaimModSlot(graph, targetId, slotParam, claimed);
 
         auto* lfo = moduleOf(graph, lfoId);
         auto* dst = moduleOf(graph, targetId);
@@ -230,10 +250,11 @@ NodeID GraphEditor::addModulationSourceModule(const juce::String& typeName, int 
     const auto* macro = macros.findByMember(synth::AIStateMapper::ensureNodeUuid(target));
     const juce::String macroId = macro != nullptr ? macro->id : juce::String();
 
+    const auto slotParam = slotParamFor(graph, targetId, destChannel);
     NodeID attenuverter;
     auto proc = std::make_shared<std::unique_ptr<juce::AudioProcessor>>(std::move(processor));
-    auto mutation = [this, &graph, &attenuverter, proc, typeName, sourceChannel, targetId, destChannel, depth,
-                     macroId] {
+    auto mutation = [this, &graph, &attenuverter, proc, typeName, sourceChannel, targetId, destChannel, depth, macroId,
+                     slotParam] {
         juce::ScopedValueSetter<juce::String> joinScope(macroDragJoinId_, macroId);
         auto node = graph.addNode(std::move(*proc));
         if (node == nullptr)
@@ -241,7 +262,8 @@ NodeID GraphEditor::addModulationSourceModule(const juce::String& typeName, int 
         const auto sourceId = node->nodeID;
         const auto uuid = synth::AIStateMapper::ensureNodeUuid(node.get());
         placeNewModulator(*node, targetId, typeName);
-        attenuverter = connectModulationSource(sourceId, sourceChannel, targetId, destChannel, depth, false);
+        const int raw = reclaimModSlot(graph, targetId, slotParam, destChannel);
+        attenuverter = connectModulationSource(sourceId, sourceChannel, targetId, raw, depth, false);
         if (macroId.isNotEmpty())
             macroController_.addSelectionToMacro(macroId, {uuid}, /*recordUndo=*/false);
         else

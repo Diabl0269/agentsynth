@@ -7,6 +7,7 @@
 #include "DualIOJackGlide.h"
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/ModuleBase.h"
@@ -14,6 +15,7 @@
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/GraphEditor/CableEndGlide.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -38,6 +40,7 @@ void ModuleComponent::childBoundsChanged(juce::Component* child) {
 }
 
 void ModuleComponent::updateLayout() {
+    layoutHeld_ = false; // a real measure always wins over a drawn-size hold
     if (isMacroPortType(getType(module))) {
         layoutMacroPortWidget();
         return;
@@ -63,7 +66,9 @@ void ModuleComponent::updateLayout() {
 
     // Parametric EQ is double-width with a bespoke band grid, so it measures itself.
     if (getType(module) == ModuleType::ParametricEQ) {
-        setSize(synth::LayoutUtil::kDoubleWidth, parametricEQHeight());
+        setSize(synth::LayoutUtil::kDoubleWidth, getHeight()); // the strip wraps by the card's width, so set it first
+        const int eqHeight = parametricEQHeight();
+        setSize(synth::LayoutUtil::kDoubleWidth, heightGlide_ ? heightGlide_->heightFor(eqHeight) : eqHeight);
         resized();
         return;
     }
@@ -73,12 +78,14 @@ void ModuleComponent::updateLayout() {
     // (doubled knob columns, paired combos). At single width the same content would run past 1150px.
     const auto type = getType(module);
     // A lane grid that needs more than the single width widens its card (CardBodyMeasure asks the same function).
-    const int cardWidth = (type == ModuleType::Wavetable || type == ModuleType::Sequencer ||
-                           type == ModuleType::PolySequencer || type == ModuleType::MacroControl)
-                              ? synth::LayoutUtil::kDoubleWidth
-                              : (cardBody_ != nullptr ? std::max(synth::LayoutUtil::kSingleWidth,
-                                                                 synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()))
-                                                      : synth::LayoutUtil::kSingleWidth);
+    // The mode row's pills are the chrome toggles showing now (the morph pills have their own row, MorphShapesCard).
+    if (cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow())
+        cardBody_->setModeRowChromeToggles(footerChromeToggles(/*visibleOnly*/ true));
+    const int lanesWidth = cardBody_ != nullptr ? synth::cardBodyLaneWidthNeeded(cardBody_->getPlan()) : 0;
+    // The layout's own width step (docs/layout/card-width-steps.md) widens the card past what its content needs, never
+    // narrows it below that.
+    const int cardWidth = synth::cardwidth::widthFor(synth::cardContentWidth(type, lanesWidth),
+                                                     cardBody_ != nullptr ? cardBody_->widthStep() : std::nullopt);
 
     // Width must be final before measuring: the slider grid wraps on it.
     if (getWidth() != cardWidth)
@@ -102,7 +109,8 @@ synth::CardHeightGlide& ModuleComponent::heightGlideForTest() {
 // re-aimed higher), and again when it has landed; the routings left on the jacks that vanished go at once. Every other
 // card, and a bank off screen, lands at once like updateLayout().
 bool ModuleComponent::updateLayoutGliding() {
-    if (getType(module) != ModuleType::MacroControl && (dualIOGlide_ == nullptr || !dualIOGlide_->isCapturing())) {
+    if (getType(module) != ModuleType::MacroControl && getType(module) != ModuleType::ParametricEQ &&
+        (dualIOGlide_ == nullptr || !dualIOGlide_->isCapturing())) {
         updateLayout();
         return false;
     }
@@ -162,14 +170,18 @@ synth::cardbody::BodyGeometry ModuleComponent::bodyGeometry() const {
         getWidth(), getType(module) == ModuleType::MacroControl ? synth::cardbody::kMacroJackGutter : 0);
 }
 
+juce::Rectangle<int> ModuleComponent::freePlaceArea() {
+    return juce::Rectangle<int>::leftTopRightBottom(0, getContentTopY(), getWidth(), getHeight());
+}
+
 int ModuleComponent::getContentTopY() {
     int y = 38; // below the title bar (header hairline at 24 + 8px breathing room + jack radius)
     // The Macros card's body sits beside its jacks, in the card's right-edge gutter, so it starts under the header;
     // the card's height still clears the lowest jack (layoutDefaultContent).
     if (getType(module) == ModuleType::MacroControl)
         return y;
-    if (module->acceptsMidi())
-        y += 30; // the "Midi In"/"Midi Out" row
+    if (module->acceptsMidi() || module->producesMidi())
+        y += 30; // the "Midi In"/"Midi Out" row (one row, also when a card both takes and makes MIDI)
 
     int numOuts = module->getTotalNumOutputChannels();
     if (auto* mb = dynamic_cast<ModuleBase*>(module)) {
@@ -220,6 +232,29 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
 
     int y = getContentTopY();
 
+    y = layoutBlocksAboveBody(y, contentX, contentW, narrowX, narrowW, apply);
+
+    y = layoutBodyControls(y, width, apply);
+    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && getType(module) == ModuleType::MacroControl)
+        if (const int outs = mb->getVisibleOutputPortCount(); outs > 0) // beside the gutter, still clear of the jacks
+            y = std::max(y, getPortCenter(outs - 1, false).y + kPortLabelClearance);
+
+    y = layoutBlocksBelowBody(y, contentX, contentW, apply, apply);
+
+    // The folded More row sits at the very bottom, under the footer rows.
+    if (cardBody_ != nullptr)
+        y = cardBody_->layoutMoreRow(y, synth::cardbody::BodyGeometry::forCardWidth(width), apply);
+
+    return y + kBottomPadding;
+}
+
+// ---- The card's full-width blocks ----
+// Everything outside the card body that spans the card is placed by these two functions and nowhere else, so the
+// normal layout and Edit Layout's held one (layoutHeldBlocks) cannot disagree: a new block added here follows a
+// previewed width without further work.
+
+// Hosted plugin chrome, sampler and drum chrome, the wavetable view, the Filter picture, the drum pads.
+int ModuleComponent::layoutBlocksAboveBody(int y, int contentX, int contentW, int narrowX, int narrowW, bool apply) {
     // --- Hosted Plugin chrome: the Open Editor / Edit Layout... row (no-op on every other module) ---
     y = layoutHostedPluginChrome(y, narrowX, narrowW, apply);
 
@@ -231,42 +266,51 @@ int ModuleComponent::layoutDefaultContent(bool apply) {
     if (wavetableDisplay != nullptr && loadWavetableButton != nullptr)
         y = layoutWavetableChrome(y, contentX, contentW, apply);
 
-    y = layoutBodyControls(y, width, apply);
-    if (auto* mb = dynamic_cast<ModuleBase*>(module); mb != nullptr && getType(module) == ModuleType::MacroControl)
-        if (const int outs = mb->getVisibleOutputPortCount(); outs > 0) // beside the gutter, still clear of the jacks
-            y = std::max(y, getPortCenter(outs - 1, false).y + kPortLabelClearance);
+    // --- Filter picture: the response view on top, then the body under it ---
+    if (const int picture = layoutFilterPicture(y, contentX, contentW, apply); picture > y)
+        y = picture + synth::cardbody::kBlockGap;
 
-    // --- Drum Kit pads: the count, the pad grid and the picked pad's controls, under the master Level ---
+    // --- Drum Kit pads: the count, the pad grid and the picked pad's controls, above the body so its Out lane (the
+    // master Level) stays the last thing, bottom right, as on every other card ---
     if (instrumentChrome_ != nullptr)
-        y = instrumentChrome_->layoutBelowBody(y, contentX, contentW, apply);
+        y = instrumentChrome_->layoutAfterChrome(y, contentX, contentW, apply);
+    return y;
+}
 
+// The LFO curve editor, the morph card, the scope panel and (with `applyFooter`) the footer row.
+int ModuleComponent::layoutBlocksBelowBody(int y, int contentX, int contentW, bool apply, bool applyFooter) {
     // LFO custom-waveform section: the Grid/Shapes/Tools toolbar, then the curve editor
     // itself while shape == Custom -- see ModuleComponentLfoCard.cpp. A no-op for every other
     // module (and for an LFO not currently on the Custom shape).
     y = layoutLfoCustomWaveSection(y, contentX, contentW, apply);
 
-    y = layoutChromeRows(y, contentX, contentW, apply);
-
-    // The folded More row sits at the very bottom, under the footer rows.
-    if (cardBody_ != nullptr)
-        y = cardBody_->layoutMoreRow(y, synth::cardbody::BodyGeometry::forCardWidth(width), apply);
-
-    return y + kBottomPadding;
+    return layoutChromeRows(y, contentX, contentW, apply, applyFooter);
 }
 
-// The Show Response / Spectrum / Scope rows and the panels they open. On a card whose layout has a footer
-// row, the toggles are pills in that row instead, under the open panels.
-int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply) {
-    const bool footer = cardBody_ != nullptr && cardBody_->hasFooter();
+// The blocks at the width the card is DRAWN at, while its layout is held. The body and the footer are the on-card
+// editor's to glide. The blocks under the body are measured up from the card's bottom edge, so they also follow a
+// previewed height.
+void ModuleComponent::layoutHeldBlocks() {
+    const int contentX = kContentMargin;
+    const int contentW = std::max(60, getWidth() - kContentMargin * 2);
+    const int narrowW = std::min(contentW, kNarrowContentWidth);
+    layoutBlocksAboveBody(getContentTopY(), contentX, contentW, contentX + (contentW - narrowW) / 2, narrowW, true);
+
+    int below = layoutBlocksBelowBody(0, contentX, contentW, false, false);
+    if (cardBody_ != nullptr)
+        below = cardBody_->layoutMoreRow(below, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), false);
+    layoutBlocksBelowBody(getHeight() - below - kBottomPadding, contentX, contentW, true, false);
+}
+
+// The panel Show Scope opens (the toggle is a chip in the card header; the Filter's Show Response / Spectrum are icons
+// on its picture). On a card whose layout has a footer row, the toggles are pills in that row, under the open panels.
+int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool apply, bool applyFooter) {
+    // The toggles are pills in the footer row, or (a lane card) at the right end of the mode row.
+    const bool inModeRow = cardBody_ != nullptr && !cardBody_->hasFooter() && cardBody_->hasModeRow();
+    const bool footer = (cardBody_ != nullptr && cardBody_->hasFooter()) || inModeRow;
     if (envelopeGraphToggle && !footer) {
         if (apply)
             envelopeGraphToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
-
-    if (freqResponseToggle && !footer) {
-        if (apply)
-            freqResponseToggle->setBounds(contentX, y, contentW, kRowHeight);
         y += kRowHeight + 2;
     }
 
@@ -275,49 +319,33 @@ int ModuleComponent::layoutChromeRows(int y, int contentX, int contentW, bool ap
     // under another block already has the gap that block leaves.
     bool blockAbove = lfoCurveEditor != nullptr && lfoCurveEditor->isVisible();
     const auto gapAfterControls = [&] { return synth::cardbody::gapUnderBodyControls(!footer || blockAbove); };
-    if (freqResponseComponent && freqResponseComponent->isVisible()) {
-        y += blockHeight(responseFade_, gapAfterControls());
-        blockAbove = true;
-        if (apply)
-            freqResponseComponent->setBounds(contentX, y, contentW, blockHeight(responseFade_, 120));
-        y += blockHeight(responseFade_, 120 + synth::cardbody::kBlockGap);
-    }
-
-    if (spectrumToggle && spectrumToggle->isVisible() && !footer) {
-        if (apply)
-            spectrumToggle->setBounds(contentX, y, contentW, blockHeight(responseFade_, kRowHeight));
-        y += blockHeight(responseFade_, kRowHeight + 2);
-    }
-
     if (morphCard_ != nullptr)
         y = morphCard_->layout(y, contentX, contentW, apply, gapAfterControls());
 
-    if (scopeToggle && !footer) {
-        if (apply)
-            scopeToggle->setBounds(contentX, y, contentW, kRowHeight);
-        y += kRowHeight + 2;
-    }
-
     if (scopeComponent && scopeComponent->isVisible()) {
-        y += blockHeight(scopeFade_, gapAfterControls());
+        // The panel is the first thing under the controls unless a toggle row (the ADSR's graph row, the morph card's
+        // edit row) or another block already sits above it.
+        const bool rowAbove = blockAbove || (envelopeGraphToggle && !footer) ||
+                              (morphCard_ != nullptr && morphCard_->getEditButton().isVisible());
+        y += blockHeight(scopeFade_, synth::cardbody::gapUnderBodyControls(rowAbove));
         if (apply)
             scopeComponent->setBounds(contentX, y, contentW, blockHeight(scopeFade_, 100));
         y += blockHeight(scopeFade_, 100);
     }
 
-    if (footer)
-        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), apply,
+    if (footer && !inModeRow)
+        y = cardBody_->layoutFooter(y, synth::cardbody::BodyGeometry::forCardWidth(getWidth()), applyFooter,
                                     footerChromeToggles(/*visibleOnly*/ true));
     return y;
 }
 
+// The Show Morph Map and Show Curve pills are not here: they sit in their own row under Edit shapes (MorphShapesCard).
 std::vector<juce::ToggleButton*> ModuleComponent::footerChromeToggles(bool visibleOnly) const {
     std::vector<juce::ToggleButton*> toggles;
-    juce::ToggleButton* morphToggle = morphCard_ != nullptr ? &morphCard_->getToggle() : nullptr;
-    juce::ToggleButton* curveToggle =
-        morphCard_ != nullptr && morphCard_->hasCurveView() ? &morphCard_->getCurveToggle() : nullptr;
-    for (auto* toggle : {envelopeGraphToggle.get(), freqResponseToggle.get(), spectrumToggle.get(), morphToggle,
-                         curveToggle, scopeToggle.get()})
+    // The Filter's Show Response and Show Spectrum are icons on its picture, not pills.
+    const bool pictureIcons = freqResponseComponent != nullptr;
+    for (auto* toggle : {envelopeGraphToggle.get(), pictureIcons ? nullptr : freqResponseToggle.get(),
+                         pictureIcons ? nullptr : spectrumToggle.get()})
         if (toggle != nullptr && (!visibleOnly || toggle->isVisible()))
             toggles.push_back(toggle);
     return toggles;
@@ -332,8 +360,9 @@ bool ModuleComponent::unfoldMoreRowForCableDrag(juce::Point<int> localPoint) {
 // slots) stacks its widget arrays in the generic order -- combos, toggles, knobs -- with the same runs.
 int ModuleComponent::layoutBodyControls(int y, int width, bool apply) {
     using namespace synth::cardbody;
-    const auto g =
-        BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    auto g = BodyGeometry::forCardWidth(width, getType(module) == ModuleType::MacroControl ? kMacroJackGutter : 0);
+    if (apply)
+        g.freeArea = freePlaceArea();
     if (cardBody_ != nullptr)
         return cardBody_->layout(y, g, apply);
 

@@ -2,6 +2,7 @@
 // shared chip (paintChip); icons are paths, so they draw the same in a headless build.
 #include "StepGridTools.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/HearNotes.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -162,6 +163,8 @@ private:
 
 StepGridTools::StepGridTools() {
     setTitle("Pattern tools");
+    hearNotes_ = std::make_unique<HearNotes>("stepGridHearNotes");
+    addAndMakeVisible(hearNotes_->button());
     for (int i = 0; i < kToolCount; ++i) {
         const auto tool = (Tool)i;
         buttons_[(size_t)i] = std::make_unique<ToolButton>(tool);
@@ -182,21 +185,27 @@ const juce::Button& StepGridTools::getButton(Tool tool) const noexcept { return 
 
 juce::String StepGridTools::tooltipFor(Tool tool) { return infoOf(tool).tooltip; }
 
+void StepGridTools::setHearNotesSettings(juce::ApplicationProperties* settings) { hearNotes_->setSettings(settings); }
+
 void StepGridTools::setAvailability(bool canDouble, bool canFit) {
     getButton(Tool::Double).setEnabled(canDouble);
     getButton(Tool::FitToScale).setEnabled(canFit);
 }
 
-// Right-aligned, vertically centred in the row, 4 px apart.
+// One centred group, vertically centred in the row, 4 px apart: Hear notes first, then the tools in order. When the
+// group is wider than the row it starts at 0 (the right end clips) so buttons never overlap.
 void StepGridTools::resized() {
-    int x = getWidth();
+    int total = kButtonHeight;
+    for (const auto& button : buttons_)
+        total += kButtonGap + button->preferredWidth();
+    int x = juce::jmax(0, (getWidth() - total) / 2);
     const int y = (getHeight() - kButtonHeight) / 2;
-    for (int i = kToolCount - 1; i >= 0; --i) {
-        auto& button = *buttons_[(size_t)i];
-        const int width = button.preferredWidth();
-        x -= width;
-        button.setBounds(x, y, width, kButtonHeight);
-        x -= kButtonGap;
+    hearNotes_->button().setBounds(x, y, kButtonHeight, kButtonHeight);
+    x += kButtonHeight + kButtonGap;
+    for (auto& button : buttons_) {
+        const int width = button->preferredWidth();
+        button->setBounds(x, y, width, kButtonHeight);
+        x += width + kButtonGap;
     }
 }
 

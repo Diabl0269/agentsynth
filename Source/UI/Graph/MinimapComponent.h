@@ -50,6 +50,10 @@ struct MinimapModel {
     bool operator!=(const MinimapModel& o) const noexcept { return !(*this == o); }
 };
 
+/** A property of the map: true while it gives way to something it would cover (the on-card layout editor's tab).
+ *  Set it, then call GraphEditor::setMinimapVisible with the unchanged preference. */
+inline constexpr const char* kMinimapGivesWay = "givesWay";
+
 class MinimapComponent
     : public juce::Component
     , public juce::SettableTooltipClient {

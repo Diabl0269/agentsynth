@@ -179,15 +179,22 @@ void ToolbarComponent::paint(juce::Graphics& g) {
 // comment in the header for why this component uses the same convention as the other five region
 // roots despite owning no children of its own.
 void ToolbarComponent::paintOverChildren(juce::Graphics& g) {
-    synth::ui::paintFocusRegionOutline(*this, g);
-
-    // The ring goes in the margin around the button, not on top of it: the buttons are siblings that
-    // paint above this strip, so anything drawn inside their bounds would be covered.
+    // One ring at one weight: the region outline only stands in while no button is ringed.
     const int slot = getFocusedSlot();
-    if (slot < 0)
+    if (slot < 0) {
+        synth::ui::paintFocusRegionOutline(*this, g);
         return;
+    }
+    // The ring goes in the margin around the button, not on top of it: the buttons are siblings that
+    // paint above this strip, so anything drawn inside their bounds would be covered. A button spans the strip's full
+    // height, so above and below it the ring stays inside the strip: drawn past it, its top and bottom were clipped off
+    // and only the two sides showed.
     constexpr int kRingOutset = 2;
-    const auto area = buttons_[(size_t)slot]->getBounds().translated(-getX(), -getY()).expanded(kRingOutset);
+    const auto area = buttons_[(size_t)slot]
+                          ->getBounds()
+                          .translated(-getX(), -getY())
+                          .expanded(kRingOutset)
+                          .getIntersection(getLocalBounds());
     synth::ui::paintFocusRing(g, area.toFloat(), *this, 4.0f);
 }
 

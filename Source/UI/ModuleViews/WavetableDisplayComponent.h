@@ -10,6 +10,13 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <vector>
 
+namespace synth::ui {
+class MotionFramePump; // UI/Layout/MotionFramePump.h; not included, this header is wide
+bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
+// MissingSoundNotice::sync for a slot typed as a plain component; declared here for the same reason.
+bool syncMissingSoundNotice(std::unique_ptr<juce::Component>& slot, const ModuleBase& module, juce::Component& parent);
+} // namespace synth::ui
+
 /**
     Draws the wavetable frame the oscillator plays now, with a few frames from either side
     receding behind it so the stack reads as three-dimensional.
@@ -20,8 +27,9 @@
     position glides (kGlideMs under full Animations, a jump under Reduce Motion or Off).
 
     Repaints are gated: the timer only calls repaint() when the table, the frame count, the
-    drawn position or the warp actually changed (docs/layout/rendering.md). It ticks at 15 Hz
-    and at 30 Hz only while the drawn position is moving.
+    drawn position or the warp actually changed (docs/layout/rendering.md). It ticks at 15 Hz;
+    while the drawn position or the warp moves, a MotionFramePump follows it on display-rate
+    frames until it rests.
 */
 class WavetableDisplayComponent
     : public juce::Component
@@ -31,23 +39,28 @@ class WavetableDisplayComponent
 public:
     static constexpr int kNumPoints = 256;   // samples drawn per frame trace
     static constexpr int kGhostFrames = 3;   // traces drawn behind the active frame
-    static constexpr int kRestHz = 15;       // timer rate while the drawn position rests
-    static constexpr int kMovingHz = 30;     // timer rate while it moves
+    static constexpr int kRestHz = 15;       // timer rate (the frames follow a moving position)
     static constexpr double kGlideMs = 60.0; // time constant of the glide toward the live value
 
-    explicit WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay)
-        : module(moduleToDisplay) {
-        setInterceptsMouseClicks(false, false);
-        setComponentID("wavetableDisplay");
-        setTitle("Wavetable display");
-        setDescription("The wavetable frame the oscillator plays now");
-        setTooltip("Wavetable display: the frame the oscillator plays now, following any cable on Position or Warp");
-        shownPosition = lastTarget = module.getModulatedScanPosition();
-        refreshWaveform();
-        startTimerHz(kRestHz);
+    explicit WavetableDisplayComponent(WavetableOscillatorModule& moduleToDisplay);
+
+    void resized() override {
+        if (missingNotice != nullptr)
+            missingNotice->setBounds(getLocalBounds());
     }
 
-    ~WavetableDisplayComponent() override { stopTimer(); }
+    /** Null until the oscillator has had its table file missing. */
+    juce::Component* getMissingNotice() noexcept { return missingNotice.get(); }
+
+    ~WavetableDisplayComponent() override;
+
+    /** Starts the display-rate frames the picture follows a moving value on (or restarts their quiet count). */
+    void startFrames();
+    bool framesRunning() const;
+    /** Frames in the last second that moved the picture, for test mode. */
+    int movedFramesPerSecond() const;
+    /** Test seam: one display frame (a no-op while the frames are stopped). */
+    void frameForTest();
 
     /** Quantised scan position: the display only moves in visible steps, and quantising keeps the
         repaint gate from firing on inaudible jitter. */
@@ -64,14 +77,22 @@ public:
         return quantisePosition(next) == quantisePosition(target) ? target : next;
     }
 
-    void timerCallback() override { tick(juce::Time::getMillisecondCounterHiRes()); }
+    void timerCallback() override {
+        if (synth::ui::isScrolledOutOfView(*this))
+            return;
+        // The tick notices the motion and starts the frames, which follow it until it rests.
+        if (tick(juce::Time::getMillisecondCounterHiRes()) && !framesRunning())
+            startFrames();
+    }
 
     /** Moves the drawn position toward the live one for the time since the last tick, then repaints
-        only if what is drawn changed. */
-    void tick(double nowMs) {
+        only if what is drawn changed. True while the picture is moving (it changed, or still trails the live value). */
+    bool tick(double nowMs) {
         const float target = module.getModulatedScanPosition();
         const double elapsed = lastTickMs < 0.0 ? 0.0 : nowMs - lastTickMs;
         lastTickMs = nowMs;
+        if (synth::ui::syncMissingSoundNotice(missingNotice, module, *this))
+            resized();
         shownPosition = glideToward(shownPosition, target, elapsed, synth::ui::motionMs(kGlideMs, 0.0));
         shownWarpAmount = module.getModulatedWarpAmount();
 
@@ -79,9 +100,6 @@ public:
         const bool moving = quantisePosition(shownPosition) != quantisePosition(target) ||
                             quantisePosition(target) != quantisePosition(lastTarget);
         lastTarget = target;
-        const int hz = moving ? kMovingHz : kRestHz;
-        if (getTimerInterval() != 1000 / hz)
-            startTimerHz(hz);
 
         const int tablePos = quantisePosition(shownPosition);
         const juce::String name = module.getWavetableName();
@@ -90,7 +108,7 @@ public:
         const int warp = module.getWarpSignature(shownWarpAmount);
 
         if (tablePos == lastPosition && name == lastName && frames == lastFrames && warp == lastWarp)
-            return;
+            return moving;
 
         lastPosition = tablePos;
         lastName = name;
@@ -98,6 +116,7 @@ public:
         lastWarp = warp;
         refreshWaveform();
         repaint();
+        return true;
     }
 
     /** The position drawn now, 0..1 (the live value, glided). */
@@ -122,6 +141,7 @@ public:
         into.setProperty("shownFrame", getShownFrame());
         into.setProperty("caption", getCaption());
         into.setProperty("timerHz", getTimerInterval() > 0 ? 1000 / getTimerInterval() : 0);
+        into.setProperty("positionFramesPerSecond", movedFramesPerSecond());
     }
 
     void paint(juce::Graphics& g) override {
@@ -161,6 +181,7 @@ public:
     }
 
 private:
+    std::unique_ptr<juce::Component> missingNotice;
     /** Builds a polyline for one trace. `depth` pushes the trace up and inwards so the
         ghost frames sit "behind" the active one. */
     static juce::Path buildTrace(const std::vector<float>& samples, juce::Rectangle<float> bounds, float depth) {
@@ -211,6 +232,9 @@ private:
     int lastFrames = -1;
     int lastWarp = -1;
     juce::String lastName;
+    std::unique_ptr<synth::ui::MotionFramePump> framePump;
+    void createFramePump();
+    void startFromLivePosition() { shownPosition = lastTarget = module.getModulatedScanPosition(); }
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WavetableDisplayComponent)
 };

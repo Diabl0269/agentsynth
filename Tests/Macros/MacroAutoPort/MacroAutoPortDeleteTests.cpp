@@ -107,6 +107,42 @@ TEST(MacroAutoPortDelete, DisconnectingTheOuterLegClearsThePortAndItsInsideLeg) 
     EXPECT_FALSE(editor.getMacros().find(macroId)->memberIsPort(portUuid));
 }
 
+// A port the person made by hand (the card's '+') is not made by a cable and does not leave with one: a cut that prunes
+// another port of the same macro spares it, nothing wired or not.
+TEST(MacroAutoPortDelete, ACutThatPrunesOnePortSparesAHandMadeEmptyPortOfTheSameMacro) {
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    editor.setSize(1600, 1200);
+
+    auto a = addModuleAt(editor, engine, std::make_unique<TestMonoModule>(), "A", 400, 100);
+    auto b = addModuleAt(editor, engine, std::make_unique<TestMonoModule>(), "B", 400, 300);
+    editor.setSelectedNodes({a, b});
+    const auto macroId = editor.getMacroController().groupSelectionIntoMacro();
+    ASSERT_FALSE(macroId.isEmpty());
+
+    const auto inUuid = editor.getMacroController().addMacroPort(
+        macroId, /*isInput=*/true, synth::MacroPortKind::AudioCV, MacroPortShape::Mono, 1, "In");
+    const auto handMadeOut = editor.getMacroController().addMacroPort(
+        macroId, /*isInput=*/false, synth::MacroPortKind::AudioCV, MacroPortShape::Mono, 1, "Out");
+    const auto handMadeIn = editor.getMacroController().addMacroPort(
+        macroId, /*isInput=*/true, synth::MacroPortKind::AudioCV, MacroPortShape::Mono, 1, "In 2");
+    const auto inId = nodeIdForUuid(engine, inUuid);
+    auto ext = addModuleAt(editor, engine, std::make_unique<TestMonoModule>(), "Ext", 100, 100);
+    engine.getGraph().addConnection({{ext, 0}, {inId, 0}});
+    engine.getGraph().addConnection({{inId, 0}, {a, 0}});
+
+    auto* portComp = compForNode(editor, inId);
+    ASSERT_NE(portComp, nullptr);
+    editor.disconnectPort(portComp, 0, /*isInput=*/true, /*isMidi=*/false);
+
+    EXPECT_EQ(engine.getGraph().getNodeForId(inId), nullptr) << "the cable-made inlet left with its cable";
+    ASSERT_NE(editor.getMacros().find(macroId), nullptr);
+    EXPECT_TRUE(editor.getMacros().find(macroId)->memberIsPort(handMadeOut)) << "the empty outlet made by hand stays";
+    EXPECT_TRUE(editor.getMacros().find(macroId)->memberIsPort(handMadeIn)) << "so does the empty inlet";
+    EXPECT_NE(nodeIdForUuid(engine, handMadeOut).uid, 0u);
+    EXPECT_NE(nodeIdForUuid(engine, handMadeIn).uid, 0u);
+}
+
 TEST(MacroAutoPortDelete, DisconnectingTheInnerLegLeavesThePortAlone) {
     AudioEngine engine;
     GraphEditor editor(engine);

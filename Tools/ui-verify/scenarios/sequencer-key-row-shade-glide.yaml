@@ -35,11 +35,11 @@ steps:
   - expect: {id: keyPicker, showing: true, within_ms: 2000}
   - type: {text: d major, target: keyPickerSearch}
   - slow_motion: {factor: 3}
-  - glide: {name: key-d-glide, frames: 36, crop: {x: 940, y: 620, w: 520, h: 140}, do: {key: {keys: return, target: keyPickerSearch}}}
+  - glide: {name: key-d-glide, frames: 36, crop: {x: 632, y: 205, w: 540, h: 125}, do: {key: {keys: return, target: keyPickerSearch}}}
   - expect: {id: keyPicker, exists: false, within_ms: 2000}
   - wait: {settleMs: 800}
   - mark: {check: 2, name: key-d-major}
   - slow_motion: {factor: 3}
-  - glide: {name: key-undo-glide, frames: 36, crop: {x: 940, y: 620, w: 520, h: 140}, do: {key: {keys: cmd+z}}}
+  - glide: {name: key-undo-glide, frames: 36, crop: {x: 632, y: 205, w: 540, h: 125}, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 800}
   - mark: {check: 3, name: undo-back-to-c-major}

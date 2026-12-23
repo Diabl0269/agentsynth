@@ -109,7 +109,7 @@ public:
         smoothedDepth.setTargetValue(*depthParam);
         smoothedCentreDelay.setTargetValue(*centreDelayParam);
 
-        float rate = juce::jlimit(0.05f, 5.0f, smoothedRate.getCurrentValue() + cvRateVal * 2.5f);
+        float rate = modulateNormalised(*rateParam, smoothedRate.getCurrentValue(), cvRateVal);
         float depth = juce::jlimit(0.0f, 1.0f, smoothedDepth.getCurrentValue() + cvDepthVal);
 
         flanger.setRate(rate);

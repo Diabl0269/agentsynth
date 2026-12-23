@@ -27,6 +27,13 @@ The `release` job itself only *computes* the tag with `mathieudutour/github-tag-
 accessible by integration" on that first write call, and a single-shot node action can't retry
 itself.
 
+**Every build leg must succeed before anything is released.** GitHub sometimes finds no hosted runner (mostly
+macOS arm64), cancels the job before its first step and reports "The job was not acquired by Runner of type
+hosted". A `!contains(needs.build.result, 'failure')` gate let such a run publish a release with no macOS
+assets, because `cancelled` is not `failure`. `retry-release.yml` now re-runs those jobs
+(`scripts/retry-release-runners.sh`): up to three attempts in total, ten minutes apart, only when every
+unfinished job is missing a runner, and not once a newer release run has replaced an unreleased one.
+
 The tag-and-release step runs **only on `push` to `main`**: a manual `workflow_dispatch` run is a
 build-only dry run, useful for validating the matrix (including the Windows build) before merging.
 
@@ -77,7 +84,7 @@ failed with "Can't open output file." `OutFile` is now the bare filename
 
 Automated in `build-artifacts.yml`:
 
-- The macOS build job bakes in `CFBundleVersion = github.run_number` and, once the variable exists,
+- The macOS build job bakes in `CFBundleVersion = github.run_number + vars.BUILD_NUMBER_OFFSET` and, once the variable exists,
   the real `SUPublicEDKey`.
 - After the `release` job tags and publishes the GitHub Release, `publish-appcast` downloads that
   release's macOS zip, runs Sparkle's `generate_appcast` tool against it — signing with

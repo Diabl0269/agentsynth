@@ -1,0 +1,72 @@
+# Settings > Preferences > Knowledge (FRO2454): the category that holds the Knowledge switches and the two delete rows.
+#
+# What a user does: with three notes saved (one from them, two Learned), opens Settings (Cmd+,) and Preferences on the
+# Knowledge category (check 1: the two switches, the two rows with their counts, the footer), turns "Learn from my edits"
+# off (check 2), presses "Delete learned notes", is asked first (check 3), confirms: the two Learned notes go and the
+# count reads 0 while the note they wrote stays (check 4). Then "Delete all Knowledge", asked first, confirmed: a toast
+# with Undo shows (check 5) and Undo brings the note back (check 6). Last, for each theme in turn (Obsidian, Neon, Warm,
+# Daylight) the category is filmed (check 7, one still per theme: knowledge-preferences-obsidian, -neon, -warm, -daylight).
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}   # the status bar's CPU readout ticks on its own; undo off: the scenario does its own
+save_project: knowledge-prefs
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  preferencesCategory: Knowledge
+steps:
+  - copyFixture: {name: Knowledge}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - click: {id: "No thanks", instant: "the usage-stats card closes"}   # the card above the list takes the room the Knowledge rows need
+  - wait: {settleMs: 600}
+  - expect: {id: "Use my Knowledge", showing: true, within_ms: 3000}
+  - mark: {check: 1, name: knowledge-preferences-open}
+  - glide: {name: learn-switch-off, frames: 8, do: {click: {id: "Learn from my edits"}}}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: learn-switch-off}
+  - click: {id: "Delete learned notes"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: delete-learned-asks-first}
+  - key: {keys: return}   # the alert is its own window: Return presses its focused Delete button
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: learned-gone-yours-stays}
+  - wheel: {id: window, x: 800, y: 600, dx: 0, dy: -3}
+  - wait: {settleMs: 400}
+  - click: {id: "Delete all Knowledge"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}   # the alert is its own window: Return presses its focused Delete button
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: delete-all-with-undo-toast}
+  - glide: {name: undo-brings-it-back, frames: 12, do: {click: {id: "Undo"}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: delete-all-undone}
+  - wait: {settleMs: 1200}   # the Undo toast has gone: the category is filmed bare, in the starting theme (Obsidian, the settings above)
+  - mark: {check: 7, name: knowledge-preferences-obsidian}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: knowledge-preferences-neon}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: knowledge-preferences-warm}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - key: {keys: down}
+  - key: {keys: return, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - mark: {check: 7, name: knowledge-preferences-daylight}

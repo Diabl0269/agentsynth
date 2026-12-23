@@ -14,6 +14,8 @@ target_sources(Core PRIVATE
     Source/UI/Layout/PopupMotion.cpp
     Source/UI/Layout/AppTooltipWindow.h
     Source/UI/Layout/AppTooltipWindow.cpp
+    Source/UI/Layout/KeyboardTip.h
+    Source/UI/Layout/KeyboardTip.cpp
     Source/UI/Layout/HelperTooltip.h
     Source/UI/Layout/DialogMenuKeys.h
     Source/UI/Layout/DialogMenuKeys.cpp
@@ -28,6 +30,9 @@ target_sources(Core PRIVATE
     # object that only Core references is dropped and the Linux plugin link fails, FRO2057).
     Source/UI/Layout/AlertIconPainter.h
     Source/UI/Layout/AlertIconPainter.cpp
+    # Return and Left/Right in alerts: PopupMotion installs them, so they are in Core too.
+    Source/UI/Chrome/AlertKeys.h
+    Source/UI/Chrome/AlertKeys.cpp
 )
 if(APPLE)
     target_sources(Core PRIVATE Source/UI/Layout/PopupMotionMac.mm Source/UI/Layout/ReducedMotionMac.mm

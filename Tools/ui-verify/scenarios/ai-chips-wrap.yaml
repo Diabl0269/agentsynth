@@ -1,0 +1,102 @@
+# Chips above the request field wrap, each as wide as its words, over at most two rows: one chip, three chips, then six
+# (two counted as +n) at the panel's own width, then one removed.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+save_project: ai chips wrap
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "hello there"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 1, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "make the slow filter sweep wobble"}
+  # The adds and the removal are slowed: at real speed the recorder samples a chip fade too coarsely to judge.
+  - slow_motion: {factor: 2}
+  - glide: {name: first-chip, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: first-chip-landed}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 40, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "fewer strings please"}
+  - glide: {name: second-row, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: second-row-landed}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 80, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "start with a drum intro"}
+  - glide: {name: third-chip, frames: 40, do: {click: {id: aiWordReplyAdd}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: third-chip-landed}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 4, name: three-chips-narrow}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 120, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "keep the bass dry and short"}
+  - click: {id: aiWordReplyAdd}
+  - wait: {settleMs: 600}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 160, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "add a second chorus"}
+  - click: {id: aiWordReplyAdd}
+  - wait: {settleMs: 600}
+  - click: {id: "Assistant: Sure, make a song with strings and a slow filter sweep. Tell me which part you want to change. > chatMessageText", x: 200, y: 6, instant: "the panel focus outline appears on click, as before this change"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: shift+right, instant: "a text selection"}
+  - key: {keys: return}
+  - expect: {id: aiWordReplies, contains: {boxOpen: "true"}, within_ms: 3000}
+  - type: {text: "end on a long pad"}
+  - click: {id: aiWordReplyAdd, instant: "the +n count changes its digit"}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 5, name: six-chips-narrow}
+  # The first chip is removed with its x: it fades out, the others close up, the one counted into +n comes in.
+  - slow_motion: {factor: 1.4}
+  - glide: {name: remove-chip, frames: 40, do: {click: {id: aiWordReplyRemove}}}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 400}
+  - mark: {check: 6, name: chip-removed}
+  - slow_motion: {factor: 1}

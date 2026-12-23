@@ -5,6 +5,7 @@
 // PianoRollTestHelpers.h.
 
 #include "PianoRollTestHelpers.h"
+#include "UI/Timeline/SectionLimitHint.h"
 
 #include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/SectionCapMessages.h"
@@ -566,7 +567,7 @@ TEST(PianoRollExtendSectionCapTest, ExtendStopsTheClipAtItsSectionsEndAndTellsOn
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 4.0) << "one undo restores the length";
 }
 
-TEST(PianoRollExtendSectionCapTest, ClipAlreadyAtItsSectionsEndGetsTheToastNotThePrompt) {
+TEST(PianoRollExtendSectionCapTest, ADraggedNoteAtItsSectionsEndGetsTheHintAndNeitherToastNorPrompt) {
     SectionCapFixture f;
     f.makeSectionOfEightBeats();
     const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
@@ -578,9 +579,46 @@ TEST(PianoRollExtendSectionCapTest, ClipAlreadyAtItsSectionsEndGetsTheToastNotTh
 
     EXPECT_EQ(f.roll.extendPrompts, 0) << "Extend could not grow this clip, so nobody is asked";
     EXPECT_DOUBLE_EQ(f.roll.lastExtendPromptRequest, 0.0);
-    ASSERT_EQ(f.toasts.size(), 1u);
-    EXPECT_EQ(f.toasts[0], juce::String(synth::ui::kClipEdgeHeldBySectionToast));
+    EXPECT_TRUE(f.toasts.empty()) << "the hint said it during the drag";
+    EXPECT_TRUE(f.roll.getLimitHint().wasShown());
+    EXPECT_TRUE(f.roll.getLimitHint().getShownText().isEmpty());
     EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 8.0);
+}
+
+TEST(PianoRollExtendSectionCapTest, TheHintShowsOnlyWhileTheNoteIsHeldAndEscTakesItAway) {
+    SectionCapFixture f;
+    f.makeSectionOfEightBeats();
+    const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clipId = f.doc.addClip(trackId, 0.0, 8.0, "Clip");
+    f.open(clipId);
+    const auto id = f.doc.addNote(clipId, makeNote(7.0, 60, 1.0));
+    f.roll.getSelectionForTest().setSelection({id});
+    const auto rect = f.roll.getNoteRect(id);
+    const juce::Point<float> edge((float)rect.getRight() - 2.0f, (float)rect.getCentreY());
+    const auto past = edge.translated(80.0f, 0.0f);
+    const auto back = edge.translated(-20.0f, 0.0f);
+
+    f.roll.mouseDown(leftClick(f.roll, edge));
+    f.roll.mouseDrag(leftDrag(f.roll, past, edge));
+    EXPECT_EQ(f.roll.getLimitHint().getShownText(), "Make the section longer first");
+    f.roll.mouseDrag(leftDrag(f.roll, back, edge));
+    EXPECT_TRUE(f.roll.getLimitHint().getShownText().isEmpty()) << "dragged back";
+    f.roll.mouseDrag(leftDrag(f.roll, past, edge));
+    EXPECT_TRUE(f.roll.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_TRUE(f.roll.getLimitHint().getShownText().isEmpty());
+}
+
+TEST(PianoRollExtendSectionCapTest, AHeldExtendAfterTheHintAddsNoToast) {
+    SectionCapFixture f;
+    f.makeSectionOfEightBeats();
+    const auto trackId = f.doc.addTrack(TrackKind::Midi, "Track 1");
+    const auto clipId = f.doc.addClip(trackId, 0.0, 4.0, "Clip");
+    f.open(clipId);
+
+    f.roll.applyExtendPromptAnswer(clipId, 12.0, true, true);
+
+    EXPECT_DOUBLE_EQ(f.doc.getClip(clipId)->lengthBeats, 8.0);
+    EXPECT_TRUE(f.toasts.empty());
 }
 
 TEST(PianoRollExtendSectionCapTest, WithoutSectionsExtendStillGrowsFreelyAndStaysSilent) {

@@ -30,7 +30,6 @@
 namespace juce {
 class ApplicationProperties; // only a pointer crosses this header
 }
-
 class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelComponent's own copy
 
 // TimelineTrackHeaderComponent — one row in the timeline panel's track-header column.
@@ -40,8 +39,12 @@ class ShortcutManager; // non-owning, may-stay-null pointer, like TimelinePanelC
 // lands on the undo stack. It is rebuilt/refreshed only when the doc notifies — there is no timer
 // here and no per-frame repaint (see CLAUDE.md's repaint discipline).
 namespace synth::ui {
+
+class TrackFreezeButton; // UI/Timeline/TrackFreezeButton.h
+enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
-struct KitRows; // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
+class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
+struct KitRows;       // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a reference crosses this header
 
 /**
  * @brief What a track header needs from the app to resolve and re-bind its track's "Track In" node.
@@ -100,7 +103,7 @@ struct TrackHeaderHost {
     /** Chip click on a bound track: highlights that node in the graph editor; the canvas is not scrolled. */
     virtual void selectNodeInGraph(const juce::String& uuid) = 0;
 
-    /** Cmd+Backspace on a focused row: asks first (unless switched off), then deleteTrack. */
+    /** Backspace or Delete on a focused row: asks first (unless switched off), then deleteTrack. */
     virtual void deleteTrackAfterConfirm(synth::TrackId track) { deleteTrack(track); }
     /** Right-click -> "Delete Track": removes the track AND its bound Track In node as one compound undo step. */
     virtual void deleteTrack(synth::TrackId track) = 0;
@@ -678,11 +681,14 @@ public:
     EdgeResizeHandle& getHeightHandle() noexcept { return heightHandle_; }
     void setAutomationExpanded(bool expanded);
     bool isAutomationExpanded() const noexcept { return automationExpanded_; }
-    // How many of the track's lanes the panel draws as an LFO modulator's sections rather than as lane
-    // rows. They are not lanes to the user, so the fold arrow's count and the badge leave them out.
+    // Lanes the panel draws as an LFO modulator's sections, not as rows: the fold arrow's count and badge leave them
+    // out.
     void setHiddenLaneCount(int count);
     /** True for the Automation track, drawn as the "Unassigned automation" section header. */
     bool isSectionHeader() const;
+    bool isFolderHeader() const; // a Folder row: chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
+    std::function<void(synth::ui::FolderAction, synth::TrackId)> onFolderActionRequested; // the menu's folder items
+    std::function<void(synth::TrackId)> onFreezeRequested; // the chip, menu item or key: freeze or unfreeze
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
@@ -717,37 +723,33 @@ public:
     /** The chip menu's contents, in menu-id order (option i has menu id i + 1). Exposed so tests
      *  drive the choice without a juce::PopupMenu, which never runs headlessly. */
     std::vector<TrackHeaderHost::BindingOption> collectBindingOptions() const;
-
     /** Applies a chip-menu choice: 1..N binds to collectBindingOptions()[id - 1],
      *  kNewTrackInNodeMenuId creates a node and binds to it, kMidiDestinationsMenuId opens the
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
-
-    /** Whether showBindingMenu() would add the "MIDI destinations..." entry — a synchronous query
-     *  seam for the same rule the (async, non-headless) juce::PopupMenu build uses, so a test can
-     *  assert on it without opening a real menu. */
+    /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
+     * headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
-
-    /** Replaces what kMidiDestinationsMenuId's chip-menu choice does, in place of the real
-     *  openMidiDestinationsPicker() (which launches a juce::CallOutBox and so cannot run in a
-     *  headless test). Defaults to the real behaviour; a test installs its own hook to observe
-     *  the "open" event without a live callout. */
+    /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
+     * headless). */
     void setOpenMidiDestinationsPickerHookForTest(std::function<void()> hook) {
         openMidiDestinationsPickerHook_ = hook ? std::move(hook) : [this] { openMidiDestinationsPicker(); };
     }
 
-    /** The chip's click behaviour, split from the button so tests can exercise the selection
-     *  affordance without opening an async menu. `showMenu` false does the highlight only. */
+    /** The chip's click behaviour, split from the button so a test skips the async menu; `showMenu` false highlights
+     * only. */
     void handleChipClick(bool showMenu);
 
-    /** One meter tick for the channel chip, driven by TimelinePanelComponent's single 15 Hz
-     *  timer rather than a per-row one (see ChannelChipComponent's header). Returns true only when
-     *  the chip actually repainted -- the gate that keeps this off the "unconditional per-tick
-     *  repaint" list. A no-op (false) for a row with no channel chip showing. */
+    /** One tick of TimelinePanelComponent's single 15 Hz timer (no per-row timer): the channel chip's meter, and the
+     *  switched-off-plugin badge when a plugin's switched-off state changed. True only when the chip actually
+     *  repainted, the gate that keeps this off the "unconditional per-tick repaint" list. */
     bool tickChannelMeter();
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
+    void layoutFolderRow();                            // the folder variant of resized()
+    void hidePluginOffBadge();                         // (the badge type stays out of the folder file)
+    void refreshFolderRow(const synth::Track& folder); // the folder variant of refreshFromDoc()
 
     /** The header context menu (Make Channel, Delete Track) as showContextMenu() builds it —
      *  item ids are the k*MenuId constants above, fed back through applyContextMenuChoice(). */
@@ -772,21 +774,18 @@ public:
     TrackShowModuleButton& getShowModuleButton() noexcept { return showModuleButton_; }
     TrackDrumMachineButton& getDrumMachineButton() noexcept { return drumButton_; }
     TrackVoiceToggle& getVoiceToggle() noexcept { return voiceToggle_; }
+    TrackFreezeButton& getFreezeButton() noexcept;
     juce::Colour getResolvedColour() const noexcept { return resolvedColour_; }
     /** Drawn colour of the stripe and swatch; trails getResolvedColour() while an undo glides. colourGlide() takes the
      *  undo manager (setUndoManager) and, in tests, the clock. */
     juce::Colour getDrawnColour() const;
     synth::ui::RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
 
-    /** Builds a ColourPickerPopup wired with the EXACT same onPreview/onCommit callbacks the real
-     *  colour-swatch click uses (see the constructor), but never launches a juce::CallOutBox —
-     *  a test drives it directly via setCurrentColourForTest()/commitForTest() instead of going
-     *  through a popup menu that cannot run headlessly. */
+    /** A ColourPickerPopup wired like the real swatch click, never launched in a CallOutBox: a test drives it directly.
+     */
     std::unique_ptr<synth::ui::ColourPickerPopup> createColourPickerForTest();
 
-    /** Builds a MidiDestinationPicker wired with the EXACT same provider/apply callbacks the real
-     *  "MIDI destinations..." menu entry uses (see openMidiDestinationsPicker()), but never
-     *  launches a juce::CallOutBox — mirrors createColourPickerForTest()'s split. */
+    /** A MidiDestinationPicker wired like the real menu entry, never launched (mirrors createColourPickerForTest()). */
     std::unique_ptr<synth::ui::MidiDestinationPicker> createMidiDestinationPickerForTest();
 
 private:
@@ -960,6 +959,7 @@ private:
     TrackFoldArrow foldArrow_;
     TrackShowModuleButton showModuleButton_;
     TrackDrumMachineButton drumButton_;
+    std::unique_ptr<TrackFreezeButton> freezeButton_;
     synth::ui::FadeVisibility drumButtonFade_{&drumButton_};
     EdgeResizeHandle heightHandle_{EdgeResizeHandle::Axis::Vertical};
     void initHeightHandle();
@@ -974,6 +974,7 @@ private:
     synth::ui::FadeVisibility channelChipFade_{&channelChip_};
     TrackVoiceToggle voiceToggle_;
     synth::ui::FadeVisibility voiceToggleFade_{&voiceToggle_};
+    std::unique_ptr<PluginOffBadge> pluginOffBadge_; // "a plugin on this track was switched off after a crash"
 
     bool arriving_ = true; // until the message loop first turns: controls land at once, not by fade
     juce::Colour resolvedColour_{juce::Colours::grey};

@@ -34,6 +34,15 @@ public:
     }
     synth::ui::CurveEditorComponent& curve() override { return editor_.getCurveEditor(); }
     int editSteps() const override { return rig_.undo.getEditSerial(); }
+    bool undo() override { return restore(rig_.undo.undo()); }
+    bool redo() override { return restore(rig_.undo.redo()); }
+
+private:
+    // The window follows a restore on its next refresh.
+    bool restore(bool done) {
+        editor_.refresh();
+        return done;
+    }
 };
 
 // The morph map is a 2D map with no left-to-right order: its position is the dot's x, its value the height of the dot.
@@ -54,6 +63,8 @@ public:
     double value(int point) const override { return 1.0 - map().getDots()[(size_t)point].y; }
     juce::Point<float> dot(int point) override { return map().getDotCentre(point); }
     int editSteps() const override { return rig_.undo.getEditSerial(); }
+    bool undo() override { return restore(rig_.undo.undo()); }
+    bool redo() override { return restore(rig_.undo.redo()); }
     bool ordered() const override { return false; }
 
     // The keys go to the focused dot's stop; the arrows move the dot themselves (Alt is not part of its map).
@@ -93,13 +104,25 @@ public:
     }
     std::optional<juce::Rectangle<int>> rightClick(int point) override {
         std::optional<juce::Rectangle<int>> area;
-        map().showMenu = [&area](juce::PopupMenu&, juce::Rectangle<int> a) { area = a; };
+        entries_.clear();
+        map().showMenu = [&](juce::PopupMenu& menu, juce::Rectangle<int> a) {
+            area = a;
+            juce::PopupMenu::MenuItemIterator items(menu);
+            while (items.next())
+                entries_.push_back(items.getItem().text.toStdString());
+        };
         rightPress(dot(point));
         map().showMenu = nullptr;
         return area;
     }
+    std::optional<std::vector<std::string>> rightClickEntries() const override { return entries_; }
 
 private:
+    bool restore(bool done) {
+        editor_.refresh();
+        return done;
+    }
+    std::vector<std::string> entries_;
     synth::ui::MorphMap& map() { return editor_.getMap(); }
     const synth::ui::MorphMap& map() const { return const_cast<Morph*>(this)->map(); }
 };

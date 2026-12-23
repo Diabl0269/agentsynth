@@ -9,7 +9,7 @@ save_project: shape-picker
 steps:
   - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
   - wait: {}
-  - click: {id: window, x: 1019, y: 411}                       # the Filter Type combo
+  - click: {id: "card:Filter > Filter Type"}   # the Filter Type combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}
@@ -39,7 +39,7 @@ steps:
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
   - screenshot: {id: window, name: filter-card-after-undo}
-  - click: {id: window, x: 493, y: 391}                        # the LFO Shape combo
+  - click: {id: "card:LFO > Shape"}                           # the LFO Shape combo
   - wait: {settleMs: 600}
   - key: {keys: down}
   - key: {keys: down}

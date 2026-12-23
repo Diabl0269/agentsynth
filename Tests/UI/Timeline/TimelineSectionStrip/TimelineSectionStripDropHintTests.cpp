@@ -100,18 +100,19 @@ TEST(TimelineSectionStripDropHintTest, TheWordsAreTrueForEveryModeShiftCopyAndDi
                 for (const bool earlier : {false, true}) {
                     HintFixture f(cover);
                     const int flags = (shift ? kShift : 0) | (copy ? kAlt : 0);
+                    const bool covers = cover != shift;
+                    // A copy held nearer the Verse's end than its start lands in the free bars after it: nothing
+                    // moves, so it is placed, not inserted.
+                    const bool nothingMoves = copy && !earlier && !covers;
                     if (earlier) {
                         const juce::Point<float> down{f.x(10.0), 12.0f}; // grab the Verse
                         f.strip.mouseDown(f.event(down, down, false));
                         f.strip.mouseDrag(f.event({f.x(2.0), 12.0f}, down, true, flags));
                     } else {
                         f.press();
-                        f.dragTo(10.0, flags);
+                        f.dragTo(nothingMoves ? 14.0 : 10.0, flags);
                     }
                     EXPECT_EQ(f.strip.isBlockDragCopyForTest(), copy);
-                    const bool covers = cover != shift;
-                    // A copy dropped after the Verse lands in free bars: nothing moves, so it is placed, not inserted.
-                    const bool nothingMoves = copy && !earlier;
                     const auto expected = covers ? (copy ? kCoverCopy : kCover)
                                                  : (nothingMoves ? kPlaceCopy : (copy ? kPushCopy : kPush));
                     EXPECT_EQ(f.strip.getDropHintTextForTest(), expected)
@@ -178,6 +179,9 @@ TEST(SectionDropWordsTest, OneVocabularyForTheHintTheMenuAndThePreferences) {
     EXPECT_EQ(SectionDropWords::insertChoice(), "Insert (the music after moves later)");
     EXPECT_EQ(SectionDropWords::replaceChoice(), "Replace the sections under it");
     EXPECT_TRUE(SectionDropWords::shiftLine().contains("insert or replace"));
+    // The Preferences tip names both choices in the same terms as the hint and the choices, with no casual phrase.
+    EXPECT_TRUE(SectionDropWords::settingTooltip().contains("takes the place of the sections it lands on"));
+    EXPECT_FALSE(SectionDropWords::settingTooltip().containsIgnoreCase("what is there"));
 }
 
 TEST(SectionDropWordsTest, AnInsertMoveNamesTheSectionsBetweenThatComeAlong) {

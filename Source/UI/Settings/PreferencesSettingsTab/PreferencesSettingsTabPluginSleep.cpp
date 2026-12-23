@@ -1,6 +1,7 @@
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
 #include "PreferencesSettingsTab.h"
 #include "PreferencesSettingsTabInternal.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 // Concern: the Plugins group -- "Unload plugins while the Mac sleeps" (docs/architecture/plugin-layer.md, "When a
 // plugin takes the app down"). Nothing is pushed from here: the app's HostedPluginSleepGuard reads
@@ -58,7 +59,8 @@ void PreferencesSettingsTab::layoutPluginSleepGroup(int& y, int contentWidth, bo
         }
         unloadPluginsDuringSleepToggle.setBounds({0, y, contentWidth, 24});
         y += 24;
-        unloadPluginsDuringSleepHint.setBounds({24, y, contentWidth - 24, kHintHeight});
+        unloadPluginsDuringSleepHint.setBounds(
+            {synth::ui::kSwitchToggleTextX, y, contentWidth - synth::ui::kSwitchToggleTextX, kHintHeight});
         y += kHintHeight;
     }
     layoutUsageStatsGroup(y, contentWidth, visible || previousGroupWasVisible, groupMatches, setGroupVisible);

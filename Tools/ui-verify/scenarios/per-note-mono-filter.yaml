@@ -61,7 +61,7 @@ steps:
   - wait: {}
   - expect: {id: "card:Filter > Poly", toggleState: false}
   - screenshot: {id: window, name: per-note-mono-filter-pitch-cable}
-  - click: {id: window, x: 676, y: 413}                      # the Filter Type combo at this zoom (its label has the same title)
+  - click: {id: "card:Filter > Filter Type"}                  # the Filter Type combo
   - wait: {}
   - key: {keys: down}
   - key: {keys: down}

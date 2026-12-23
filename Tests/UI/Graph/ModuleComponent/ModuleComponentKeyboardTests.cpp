@@ -202,10 +202,10 @@ TEST(ModuleComponentKeyboard, JacksHaveAccessibleNames) {
     juce::StringArray names;
     for (auto* port : f.card->getPortAccessiblesForTest()) {
         names.add(port->getTitle());
-        EXPECT_FALSE(port->getWantsKeyboardFocus());
+        EXPECT_TRUE(port->getWantsKeyboardFocus()) << "a jack is a Tab stop";
         bool clicks = true, childClicks = true;
         port->getInterceptsMouseClicks(clicks, childClicks);
-        EXPECT_FALSE(clicks) << "a jack stand-in must never take a click";
+        EXPECT_FALSE(clicks) << "a jack stand-in must never take a click: a press on the jack still starts a cable";
     }
     ASSERT_FALSE(names.isEmpty());
     for (const auto& n : names)

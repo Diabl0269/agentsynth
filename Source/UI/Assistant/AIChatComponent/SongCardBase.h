@@ -18,6 +18,8 @@ public:
     /** Called when the card's height changed (a list opened, a notice appeared); the chat lays out again. */
     std::function<void()> onLayoutChanged;
 
+    /** Keeps `px` free to the right of the song's name (the chat's Reply button sits there). */
+    void setTitleReserve(int px) { titleReserve_ = px; }
     int getRequiredHeight(int width) { return layoutFor(width, false); }
     void resized() override { layoutFor(getWidth(), true); }
     void paint(juce::Graphics& g) override;
@@ -41,6 +43,7 @@ protected:
     }
 
     juce::VBlankAnimatorUpdater vblank{this};
+    int titleReserve_ = 0;
 
 private:
     bool fadePending;

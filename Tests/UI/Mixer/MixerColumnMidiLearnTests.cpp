@@ -15,6 +15,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Mixer/MixerModel/MixerModel.h"
+#include "Mixer/StereoPanMode.h"
 #include "Modules/ChannelStripModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -255,6 +256,101 @@ TEST(MixerColumnMidiLearnTests, BadgePaintsOnlyAfterRefreshMeterObservesAMapping
 
     fixture.column.refreshMeter(0.1f);
     EXPECT_TRUE(fixture.column.isMidiLearnBadgeMappedForTest(&slider));
+}
+
+// ============================================================================
+// Tooltip: a mapped control keeps its own text and adds a "MIDI: <label>" line; Forget MIDI takes it away; an
+// unmapped control keeps its own text. The wording is midilearn::tooltipWithMidiMapping (the transport bar's too).
+// ============================================================================
+
+namespace {
+juce::String tooltipOf(juce::Component& control) {
+    auto* client = dynamic_cast<juce::TooltipClient*>(&control);
+    return client != nullptr ? client->getTooltip() : juce::String();
+}
+} // namespace
+
+TEST(MixerColumnMidiLearnTests, EveryMappedColumnControlGetsTheMidiLineAndForgetRemovesIt) {
+    ColumnFixture fixture(/*withSend=*/true);
+    auto* sendKnob = fixture.column.getSendListForTest().getKnobForTest(0);
+    auto* sendPan = fixture.column.getSendListForTest().getPanKnobForTest(0);
+    ASSERT_NE(sendKnob, nullptr);
+    ASSERT_NE(sendPan, nullptr);
+    std::vector<juce::Component*> controls{&fixture.column.getFaderForTest().getSlider(),
+                                           &fixture.column.getPanSliderForTest(),
+                                           &fixture.column.getMuteButtonForTest(), sendKnob, sendPan};
+    std::vector<juce::String> plain;
+    for (auto* c : controls) {
+        plain.push_back(tooltipOf(*c));
+        ASSERT_TRUE(plain.back().isNotEmpty());
+    }
+    const juce::String soloPlain = tooltipOf(fixture.column.getSoloButtonForTest());
+    ASSERT_TRUE(soloPlain.isNotEmpty());
+
+    bool mapped = true;
+    fixture.editor.onQueryMidiMappingsForNode =
+        [&](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> {
+        if (!mapped)
+            return {};
+        return {{"gain", "Fader 1"},
+                {"pan", "Knob 2"},
+                {"muted", "Pad 3"},
+                {fixture.strip->getSendLevelParameter(0)->paramID, "Knob 4"},
+                {fixture.strip->getSendPanParameter(0)->paramID, "Knob 5"}};
+    };
+    fixture.column.onQuerySoloMidiMapping = [&] { return mapped ? juce::String("Pad 6") : juce::String(); };
+
+    fixture.column.refreshMeter(0.1f);
+    const char* labels[] = {"Fader 1", "Knob 2", "Pad 3", "Knob 4", "Knob 5"};
+    for (size_t i = 0; i < controls.size(); ++i)
+        EXPECT_EQ(tooltipOf(*controls[i]), plain[i] + "\nMIDI: " + labels[i]) << "control " << i;
+    EXPECT_EQ(tooltipOf(fixture.column.getSoloButtonForTest()), soloPlain + "\nMIDI: Pad 6");
+
+    mapped = false; // Forget MIDI
+    fixture.column.refreshMeter(0.1f);
+    for (size_t i = 0; i < controls.size(); ++i)
+        EXPECT_EQ(tooltipOf(*controls[i]), plain[i]) << "control " << i;
+    EXPECT_EQ(tooltipOf(fixture.column.getSoloButtonForTest()), soloPlain);
+}
+
+TEST(MixerColumnMidiLearnTests, AnUnmappedControlKeepsItsTooltipWhileASiblingIsMapped) {
+    ColumnFixture fixture;
+    const auto panBase = tooltipOf(fixture.column.getPanSliderForTest());
+    const auto muteBase = tooltipOf(fixture.column.getMuteButtonForTest());
+    fixture.editor.onQueryMidiMappingsForNode =
+        [](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> { return {{"gain", "Fader 1"}}; };
+    fixture.column.refreshMeter(0.1f);
+    EXPECT_TRUE(tooltipOf(fixture.column.getFaderForTest().getSlider()).endsWith("\nMIDI: Fader 1"));
+    EXPECT_EQ(tooltipOf(fixture.column.getPanSliderForTest()), panBase);
+    EXPECT_EQ(tooltipOf(fixture.column.getMuteButtonForTest()), muteBase);
+}
+
+// The pan tooltip, the fader's keys and the mute tooltip are rewritten by their owners (a pan mode change, new
+// shortcut keys, a folder muting the channel): the MIDI line must survive each rewrite and the rewrite must reach the
+// text under it.
+TEST(MixerColumnMidiLearnTests, RewritingATooltipKeepsTheMidiLine) {
+    ColumnFixture fixture;
+    fixture.editor.onQueryMidiMappingsForNode =
+        [](juce::AudioProcessorGraph::NodeID) -> std::map<juce::String, juce::String> {
+        return {{"gain", "Fader 1"}, {"pan", "Knob 2"}, {"muted", "Pad 3"}};
+    };
+    fixture.column.refreshMeter(0.1f);
+
+    fixture.column.setPanShortcutText("Alt+Left / Alt+Right");
+    const auto pan = tooltipOf(fixture.column.getPanSliderForTest());
+    EXPECT_TRUE(pan.contains("Alt+Left / Alt+Right"));
+    EXPECT_TRUE(pan.endsWith("\nMIDI: Knob 2"));
+
+    fixture.column.setFaderShortcutText("Ctrl+Up / Ctrl+Down");
+    const auto fader = tooltipOf(fixture.column.getFaderForTest().getSlider());
+    EXPECT_TRUE(fader.contains("Ctrl+Up / Ctrl+Down"));
+    EXPECT_TRUE(fader.endsWith("\nMIDI: Fader 1"));
+
+    fixture.column.setMutedByFolder("Drums");
+    fixture.column.refreshMuteSoloVisual();
+    const auto mute = tooltipOf(fixture.column.getMuteButtonForTest());
+    EXPECT_TRUE(mute.contains("Drums"));
+    EXPECT_TRUE(mute.endsWith("\nMIDI: Pad 3"));
 }
 
 // ============================================================================
@@ -521,4 +617,128 @@ TEST(MixerColumnMidiLearnTests, RightClickFaderOffersAutomateAlongsideMidiLearn)
     const auto menu = rightClickChild(fixture.column, fixture.column.getFaderForTest().getSlider());
     EXPECT_TRUE(menuContains(menu, "Automate 'Gain'"));
     EXPECT_TRUE(menuContains(menu, "MIDI Learn 'Gain'..."));
+}
+
+// ============================================================================
+// A Stereo strip's pan mode in the mixer (docs/mixer/mixer.md#stereo-pan-mode): a real right-click on the pan knob
+// offers "Move the whole sound" and "Balance", ticked on the current mode; choosing one is one undo step; the knob's
+// tooltip and screen-reader description name the mode. Same fixture idiom as MixerColumnMidiLearnTests.cpp.
+// ============================================================================
+
+namespace mixer_column_pan_mode_tests {
+
+juce::MouseEvent rightPress(juce::Component& child) {
+    const auto pos = child.getLocalBounds().getCentre().toFloat();
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), pos,
+                            juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            &child, &child, juce::Time::getCurrentTime(), pos, juce::Time::getCurrentTime(), 1, false);
+}
+
+/** The menu a real right-click on `child` builds (the child and the column both see the press, as the column's
+ *  addMouseListener dispatch delivers it). */
+juce::PopupMenu rightClickMenu(synth::ui::MixerColumnComponent& column, juce::Component& child) {
+    juce::PopupMenu captured;
+    column.setShowContextMenuHookForTest([&](juce::PopupMenu& menu) { captured = menu; });
+    const auto press = rightPress(child);
+    child.mouseDown(press);
+    column.mouseDown(press);
+    child.mouseUp(rightPress(child));
+    column.setShowContextMenuHookForTest(nullptr);
+    return captured;
+}
+
+juce::PopupMenu::Item itemNamed(const juce::PopupMenu& menu, const juce::String& text) {
+    juce::PopupMenu::MenuItemIterator it(menu);
+    while (it.next())
+        if (it.getItem().text == text)
+            return it.getItem();
+    return {};
+}
+
+struct PanModeRig {
+    AudioEngine engine;
+    AppUndoManager undoManager;
+    GraphEditor editor{engine, &undoManager};
+    synth::ui::MixerColumnComponent column;
+    ChannelStripModule* strip = nullptr;
+
+    PanModeRig() {
+        auto& graph = engine.getGraph();
+        graph.setPlayConfigDetails(0, 2, 44100.0, 512);
+        editor.setSize(900, 600);
+        const synth::DefaultChannelLayout layout{{-100, 0}, {0, 0}, {100, 0}, {200, 0}, {300, 0}};
+        const auto channel = synth::buildBusChannel(graph, layout);
+        strip = dynamic_cast<ChannelStripModule*>(channel.strip->getProcessor());
+        editor.onAutomateParameterRequested = [](juce::AudioProcessorGraph::NodeID, const juce::String&) {};
+        column.configure(graph, undoManager, editor.getMacros(), editor, engine);
+        column.setSize(140, 300);
+        synth::MixerColumn model;
+        model.nodeId = channel.strip->nodeID;
+        model.name = "Pads";
+        column.setColumn(model, "");
+    }
+};
+
+} // namespace mixer_column_pan_mode_tests
+
+using namespace mixer_column_pan_mode_tests;
+
+TEST(MixerColumnPanMode, RightClickOnThePanOffersBothModesWithBalanceTicked) {
+    PanModeRig rig;
+    ASSERT_NE(rig.strip, nullptr);
+    ASSERT_EQ(rig.strip->getShape(), ChannelStripModule::Shape::Stereo);
+    const auto menu = rightClickMenu(rig.column, rig.column.getPanSliderForTest());
+    const auto whole = itemNamed(menu, "Move the whole sound");
+    const auto balance = itemNamed(menu, "Balance (turn the other side down)");
+    ASSERT_TRUE(whole.action != nullptr);
+    ASSERT_TRUE(balance.action != nullptr);
+    EXPECT_FALSE(whole.isTicked);
+    EXPECT_TRUE(balance.isTicked);
+}
+
+TEST(MixerColumnPanMode, ChoosingWholeIsOneUndoStepAndTheTooltipFollows) {
+    PanModeRig rig;
+    ASSERT_NE(rig.strip, nullptr);
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (balance)"));
+    EXPECT_EQ(rig.column.getPanSliderForTest().getDescription(), "Balance: turns the other side down");
+
+    itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Move the whole sound").action();
+    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Whole);
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (moves the whole sound)"));
+    EXPECT_TRUE(
+        itemNamed(rightClickMenu(rig.column, rig.column.getPanSliderForTest()), "Move the whole sound").isTicked);
+
+    ASSERT_TRUE(rig.undoManager.undo());
+    EXPECT_EQ(rig.strip->getStereoPanMode(), synth::StereoPanMode::Balance) << "one Cmd+Z restores the mode";
+    rig.column.refreshMeter(0.1f); // the column's 10 Hz tick
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan (balance)"))
+        << "the tooltip follows an undo, which the column did not choose";
+}
+
+TEST(MixerColumnPanMode, ChoosingTheCurrentModeRecordsNothing) {
+    PanModeRig rig;
+    ASSERT_NE(rig.strip, nullptr);
+    EXPECT_FALSE(rig.column.setStereoPanMode(synth::StereoPanMode::Balance));
+    EXPECT_FALSE(rig.undoManager.canUndo());
+}
+
+TEST(MixerColumnPanMode, AMonoStripOffersNoMode) {
+    PanModeRig rig;
+    ASSERT_NE(rig.strip, nullptr);
+    juce::PopupMenu menu;
+    rig.column.appendStereoPanModeItems(menu);
+    EXPECT_GT(menu.getNumItems(), 0) << "the rig's bus strip is Stereo";
+    // A Mono strip in the same column: rebinding to it shows no mode items and the plain tooltip.
+    auto& graph = rig.engine.getGraph();
+    auto monoNode = graph.addNode(std::make_unique<ChannelStripModule>());
+    auto* monoStrip = dynamic_cast<ChannelStripModule*>(monoNode->getProcessor());
+    ASSERT_TRUE(monoStrip->setShape(ChannelStripModule::Shape::Mono));
+    synth::MixerColumn model;
+    model.nodeId = monoNode->nodeID;
+    model.name = "Vox";
+    rig.column.setColumn(model, "");
+    juce::PopupMenu monoMenu;
+    rig.column.appendStereoPanModeItems(monoMenu);
+    EXPECT_EQ(monoMenu.getNumItems(), 0);
+    EXPECT_TRUE(rig.column.getPanSliderForTest().getTooltip().startsWith("Pan: drag"));
 }

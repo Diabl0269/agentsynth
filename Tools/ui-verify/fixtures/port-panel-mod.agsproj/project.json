@@ -112,7 +112,7 @@
         "muted": false
       },
       "position": {
-        "x": 1000,
+        "x": 1120,
         "y": 424
       }
     },
@@ -139,7 +139,7 @@
         "pan": 0.0
       },
       "position": {
-        "x": 672,
+        "x": 760,
         "y": 424
       }
     },
@@ -216,14 +216,14 @@
       "src": 22,
       "srcPort": 0,
       "dst": 20,
-      "dstPort": 1,
+      "dstPort": 24,
       "isMidi": false
     },
     {
       "src": 23,
       "srcPort": 0,
       "dst": 20,
-      "dstPort": 1,
+      "dstPort": 24,
       "isMidi": false
     },
     {
@@ -239,7 +239,7 @@
       "source": 18,
       "sourcePort": 0,
       "dest": 20,
-      "destPort": 1,
+      "destPort": 24,
       "amount": 0.5,
       "bypass": false
     },
@@ -247,7 +247,7 @@
       "source": 19,
       "sourcePort": 0,
       "dest": 20,
-      "destPort": 1,
+      "destPort": 24,
       "amount": -0.25,
       "bypass": false
     },

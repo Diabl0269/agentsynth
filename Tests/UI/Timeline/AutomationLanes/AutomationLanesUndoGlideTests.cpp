@@ -455,4 +455,93 @@ TEST(UndoKeepsSelection, AnUndoThatEndsInViewDoesNotScroll) {
     EXPECT_EQ(editor->getPointSelection().getCursor(), std::optional<double>(4.0));
 }
 
+// Regression test for FRO2409: Cmd+Z of a Delete put the dot back but selected nothing, so the keys had no cursor on
+// it. Delete hands the selection to the next dot; undo stands on the returned dot; redo hands it on again. Under all
+// three motion settings, and with the returned dot off screen the view follows it.
+TEST(UndoKeepsSelection, UndoOfADeleteSelectsTheReturnedDotsAndRedoPicksTheNeighbour) {
+    for (const Motion motion : {Motion::full, Motion::reduced, Motion::off}) {
+        SCOPED_TRACE(nameOf(motion));
+        MotionScope scope(motion);
+        LanesPanel f;
+        const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+        const auto lane = f.addLane(bass, "cutoff");
+        f.panel.setTrackAutomationExpanded(bass, true);
+        auto* editor = f.panel.laneEditorForTest(lane);
+        editor->setTool(AutomationLaneEditor::Tool::Pointer);
+        editor->forceGlideAnimateForTest(motion == Motion::full);
+        for (const double beat : {1.0, 2.0, 3.0, 4.0})
+            f.doc.addBreakpoint(lane, beat, 50.0);
+        auto& selection = editor->getPointSelection();
+        selection.setSelection({2.0});
+        selection.setCursor(2.0);
+        f.undo.beginNewTransaction();
+        ASSERT_TRUE(editor->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+        ASSERT_EQ(f.doc.getLane(lane)->points.size(), 3u);
+        EXPECT_EQ(selection.getCursor(), std::optional<double>(3.0)) << "Delete selects the next dot";
+
+        ASSERT_TRUE(f.undo.undo());
+        ASSERT_EQ(f.doc.getLane(lane)->points.size(), 4u);
+        EXPECT_TRUE(selection.contains(2.0)) << "the returned dot is selected";
+        EXPECT_EQ(selection.size(), 1);
+        EXPECT_EQ(selection.getCursor(), std::optional<double>(2.0)) << "the keyboard cursor stands on it";
+
+        ASSERT_TRUE(f.undo.redo());
+        ASSERT_EQ(f.doc.getLane(lane)->points.size(), 3u);
+        EXPECT_EQ(selection.size(), 1);
+        EXPECT_EQ(selection.getCursor(), std::optional<double>(3.0)) << "redo hands the selection on as Delete did";
+        editor->forceGlideAnimateForTest(false);
+    }
+}
+
+// Several dots deleted at once come back all selected, the cursor on the first.
+TEST(UndoKeepsSelection, UndoOfAMultiPointDeleteSelectsEveryReturnedDot) {
+    MotionScope scope(Motion::off);
+    LanesPanel f;
+    const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+    const auto lane = f.addLane(bass, "cutoff");
+    f.panel.setTrackAutomationExpanded(bass, true);
+    auto* editor = f.panel.laneEditorForTest(lane);
+    editor->setTool(AutomationLaneEditor::Tool::Pointer);
+    for (const double beat : {1.0, 2.0, 3.0, 4.0})
+        f.doc.addBreakpoint(lane, beat, 50.0);
+    auto& selection = editor->getPointSelection();
+    selection.setSelection({2.0, 3.0});
+    selection.setCursor(3.0);
+    f.undo.beginNewTransaction();
+    ASSERT_TRUE(editor->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    ASSERT_EQ(f.doc.getLane(lane)->points.size(), 2u);
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_EQ(selection.size(), 2);
+    EXPECT_TRUE(selection.contains(2.0) && selection.contains(3.0));
+    EXPECT_EQ(selection.getCursor(), std::optional<double>(2.0));
+}
+
+// A returned dot that is out of sight brings the view to it, at once.
+TEST(UndoKeepsSelection, UndoOfADeleteScrollsTheViewToTheReturnedDot) {
+    MotionScope scope(Motion::off);
+    LanesPanel f;
+    const auto bass = f.doc.addTrack(synth::TrackKind::Midi, "Bass");
+    const auto lane = f.addLane(bass, "cutoff");
+    f.panel.setTrackAutomationExpanded(bass, true);
+    auto* editor = f.panel.laneEditorForTest(lane);
+    editor->setTool(AutomationLaneEditor::Tool::Pointer);
+    const double visible = (double)editor->getWidth() / f.panel.getViewState().pixelsPerBeat;
+    const double far = std::floor(visible) + 20.0;
+    for (const double beat : {1.0, far, far + 1.0})
+        f.doc.addBreakpoint(lane, beat, 50.0);
+    auto& selection = editor->getPointSelection();
+    selection.setSelection({far});
+    selection.setCursor(far);
+    f.undo.beginNewTransaction();
+    ASSERT_TRUE(editor->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    f.panel.getViewState().firstVisibleBeat = 0.0;
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_TRUE(selection.contains(far));
+    const auto& view = f.panel.getViewState();
+    EXPECT_GE(far, view.firstVisibleBeat);
+    EXPECT_LE(far, view.firstVisibleBeat + visible) << "the view shows the returned dot";
+}
+
 } // namespace undo_keeps_selection

@@ -7,7 +7,7 @@
 // sent `text` (a patch or edit-plan JSON), so its edit-plan card, previewed against the open project, can be driven.
 namespace synth::testmode {
 
-/** Adds aiAnswer. */
+/** Adds aiAnswer, songCard, accountUsage, aiThinking, look and aiServer (TestModeScriptedProvider.h). */
 void registerAiAnswerCommands(CommandTable& table);
 
 } // namespace synth::testmode

@@ -9,7 +9,8 @@
 namespace {
 using Category = PreferencesSettingsTab::Category;
 constexpr Category kSections[] = {Category::Graph,  Category::Timeline,   Category::Files,   Category::Mixer,
-                                  Category::Panels, Category::MidiRemote, Category::Plugins, Category::Privacy};
+                                  Category::Panels, Category::MidiRemote, Category::Plugins, Category::Privacy,
+                                  Category::AI,     Category::Knowledge};
 
 juce::Component* mixerRow(PreferencesSettingsTab& t) {
     for (auto* child : descendantsOf(t))
@@ -36,7 +37,7 @@ TEST_F(PreferencesSettingsTabTest, AllShowsEveryCategorysRowsUnderOrderedHeaders
     PreferencesSettingsTab tab(appProperties);
     tab.setSize(520, 900);
     pickAll(tab);
-    auto* guides = findToggleByText(tab, "Show Alignment Guides");
+    auto* guides = findToggleByText(tab, "Show alignment guides");
     auto* midi = findToggleByText(tab, "MIDI badges");
     ASSERT_NE(guides, nullptr);
     ASSERT_NE(midi, nullptr);
@@ -62,7 +63,7 @@ TEST_F(PreferencesSettingsTabTest, FoldingASectionHidesItsRowsAndShrinksTheConte
     tab.setSize(520, 300);
     pickAll(tab);
     auto& header = tab.getSectionHeaderForTest(Category::Graph);
-    auto* guides = findToggleByText(tab, "Show Alignment Guides");
+    auto* guides = findToggleByText(tab, "Show alignment guides");
     ASSERT_NE(guides, nullptr);
     const int midiBefore = tab.getSectionHeaderForTest(Category::MidiRemote).getY();
 
@@ -91,7 +92,7 @@ TEST_F(PreferencesSettingsTabTest, TheFoldAllButtonFoldsEverySectionThenUnfoldsT
     button.onClick();
     for (auto category : kSections)
         EXPECT_TRUE(tab.isSectionCollapsed(category));
-    EXPECT_FALSE(findToggleByText(tab, "Show Alignment Guides")->isVisible());
+    EXPECT_FALSE(findToggleByText(tab, "Show alignment guides")->isVisible());
     EXPECT_FALSE(findToggleByText(tab, "MIDI badges")->isVisible());
     EXPECT_FALSE(tab.contentOverflowsViewportForTest());
     EXPECT_EQ(button.getButtonText(), "Expand all");

@@ -23,7 +23,7 @@ the same picker from anywhere.
 - **List.** Grouped as Common, Modes, Pentatonic and blues, More, then **Your scales** (the user scales saved from
   the piano roll's Scale Assist). Chromatic is not a key. Up / Down move, Return picks, Escape closes unchanged.
 - **Hover to hear.** A key the pointer or keyboard rests on plays its scale; [Hearing a key](#hearing-a-key).
-- **Relative** switches between a major key and its relative minor (and the two pentatonics).
+- **Relative** switches between a major key and its relative minor (and the two pentatonics); an owner that matches only the exact key (the Sounds filter) turns it off with `Options::showRelative`.
 - **Detect from notes** suggests the major or natural minor key that best fits every unmuted note on the MIDI tracks
   (drum kits left out), by note length (`synth::songPitchClassWeights`, `synth::detectKey`, Krumhansl-Kessler
   profiles). It highlights the suggestion; Return picks it.

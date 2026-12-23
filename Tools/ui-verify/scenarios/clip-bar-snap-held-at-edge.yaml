@@ -1,0 +1,34 @@
+# With the grid at one bar, a clip dragged to the right edge of the clip lane was drawn (and dropped) up to half a bar
+# past the visible edge. Now the clip rides the scrolling view at the last bar line inside it.
+#
+# What a user does: with the grid at one bar, makes a clip by double-clicking the empty lane (closing the piano roll it
+# opens), presses its body, drags to the lane's right edge and holds while the view scrolls: the clip stays inside the lane,
+# stepping from bar line to bar line. Lets go: it stays where it was shown, inside the view.
+record: true
+motion: true
+settings:
+  timelineSnap: 1   # Snap::Bar
+pop_check: {undo: false}
+save_project: clip-bar-snap-held-at-edge
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 50, y: 28, clicks: 2}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipLengths: "Clip 1:4.000", within_ms: 2000}
+  - key: {keys: escape}
+  - wait: {}
+  - mouseDown: {id: timelineClipLaneArea, x: 40, y: 50}
+  - mouseMoveHeld: {id: timelineClipLaneArea, x: 300, y: 50}
+  - glide: {name: ride-the-scroll, frames: 20, crop: {x: 190, y: 730, w: 1410, h: 170}, do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 1398, y: 50}}}
+  - glide: {name: held-at-the-edge, frames: 12, crop: {x: 190, y: 730, w: 1410, h: 170}, do: {mouseMoveHeld: {id: timelineClipLaneArea, x: 1398, y: 50}}}
+  - mark: {check: 1, name: clip-held-at-edge}
+  - glide: {name: release-inside, frames: 12, crop: {x: 190, y: 730, w: 1410, h: 170}, do: {mouseUp: {id: timelineClipLaneArea, x: 1398, y: 50}}}
+  - wait: {}
+  - mark: {check: 2, name: clip-dropped-inside}
+  - screenshot: {name: after-drop}

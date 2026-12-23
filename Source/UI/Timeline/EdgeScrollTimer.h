@@ -29,6 +29,9 @@ public:
 
     /** One frame that has something to move (or is easing to a stop); not called once the follow has settled. */
     std::function<void()> onTick;
+    /** Set it to hear every display frame of a live drag, the pointer still or not, before onTick; for state that
+     *  changes with no event (a modifier held or let go). It also hears a frame after the drag ended without stop(). */
+    std::function<void()> onDragFrame;
 
     /** Remembers the pointer and the area whose left and right edges scroll (and top and bottom with `vertical`), and
      *  runs the frames while `following` and the pointer sits in one of those edge zones. A press inside a zone
@@ -42,6 +45,7 @@ public:
     /** Stops the scroll at once and ends the drag: the next track() starts a new one. Call it on release, Esc and
      *  cancel. */
     void stop();
+    /** True while the view is scrolling or easing to rest (not for drag frames alone). */
     bool isRunning() const noexcept;
     juce::Point<int> pointer() const noexcept { return pointer_; }
 
@@ -57,7 +61,7 @@ public:
     void haltVertical() noexcept;
 
     /** Test seam: one frame of the default test length, as the display would run it. */
-    void frameForTest();
+    void frameForTest(double dtSeconds = 1.0 / 30.0);
 
 private:
     void frame();
@@ -76,6 +80,7 @@ private:
     bool inDrag_ = false;
     bool armedX_ = true;
     bool armedY_ = true;
+    bool scrolling_ = false;
     double stepX_ = 0.0;
     double stepY_ = 0.0;
 };

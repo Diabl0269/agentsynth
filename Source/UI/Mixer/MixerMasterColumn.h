@@ -9,6 +9,7 @@
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 #include "UI/Layout/AutomatedMarker.h"
@@ -67,6 +68,8 @@ public:
     std::function<void(const juce::String&)> onFocusModule;
     /** Forwarded from the insert list after a mutation. */
     std::function<void()> onMutated;
+    /** An insert was just added (its node id), fired before onMutated rebuilds the mixer. */
+    std::function<void(MixerRowKind, int key)> onRowAdded;
     /** Fired at the end of toggleMuted()/setPanLaw() -- a real interactive change only,
      *  same contract as MixerColumnComponent::onLiveStateChanged (see that member's comment). */
     std::function<void()> onLiveStateChanged;
@@ -74,12 +77,15 @@ public:
     /** The row list the panel's keyboard row focus walks (MixerPanelRowKeyboard.cpp). */
     MixerInsertList& getInsertList() noexcept { return insertList_; }
     MixerInsertList& getInsertListForTest() noexcept { return insertList_; }
+    MixerRowsMotion& getRowsMotion() noexcept { return rowsMotion_; }
     MixerRowsMotion& getRowsMotionForTest() noexcept { return rowsMotion_; }
     /** Plays the insert-row motion in a headless run, where the column is never showing. */
     void forceRowMotionForTest(bool on) noexcept { rowMotionForced_ = on; }
     /** True for the setColumn() of a rebuild that an undo or redo caused: the rows it keeps glide (MixerRowLookGlide).
      */
     void setRestoreRebuild(bool restoring) noexcept { restoreRebuild_ = restoring; }
+    /** The insert rows added so far, for the next setColumn(): they grow and shrink with their space. */
+    void setAddedInsertRows(const std::set<juce::String>& keys) { addedInsertRows_ = keys; }
     MixerColumnHeader& getHeaderForTest() noexcept { return header_; }
     /** Sets the callback for a right-click on the header (the pin menu). */
     void setHeaderContextMenu(std::function<void(const juce::MouseEvent&)> callback);
@@ -113,7 +119,8 @@ public:
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
 
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Same contract as MixerColumnComponent::grabAccessibilityFocus() -- moves
      *  VoiceOver's cursor to Master's own fader when Master becomes the keyboard-walked focus. */
@@ -214,6 +221,7 @@ private:
     std::vector<synth::MixerInsertEntry> shownInserts_; // what insertList_ was last given
     bool rowMotionForced_ = false;
     bool restoreRebuild_ = false;
+    std::set<juce::String> addedInsertRows_;
     MixerSectionLayout ownSectionLayout_; // until setSectionLayout() hands over the panel's
     MixerSectionLayout* sectionLayout_ = &ownSectionLayout_;
     MixerSectionViewport insertViewport_;

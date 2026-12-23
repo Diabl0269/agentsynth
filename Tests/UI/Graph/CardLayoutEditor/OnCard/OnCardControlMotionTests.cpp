@@ -226,18 +226,19 @@ TEST(OnCardControlMotion, TheShrinkingPictureIsPaintedSmallerEachFrame) {
     ASSERT_NE(editor, nullptr);
     editor->setForceAnimateForTest(true);
     auto& card = *rig.card(id);
-    auto* canvas = card.getParentComponent();
-    ASSERT_NE(canvas, nullptr);
-    const auto area = onCanvas(card, editor->getCellRectForTest("drive"));
+    // The picture is the overlay's own child.
+    const auto cell = editor->getCellRectForTest("drive") + CardLayoutOnCardEditor::cardOffset();
+    const auto area = cell.expanded(cell.getWidth() / 5, cell.getHeight() / 5);
+    juce::ignoreUnused(card);
 
     hideThroughPanel(rig, *editor, "drive");
     editor->setShrinkGhostProgressForTest(1.0f);
-    const auto empty = paintArea(*canvas, area);
+    const auto empty = paintArea(*editor, area);
     std::vector<int> widths;
     // The picture carries the card's own background, so its edge only shows once it has started to shrink.
     for (float t : {0.5f, 0.7f, 0.85f, 0.95f}) {
         editor->setShrinkGhostProgressForTest(t);
-        widths.push_back(paintedWidth(paintArea(*canvas, area), empty));
+        widths.push_back(paintedWidth(paintArea(*editor, area), empty));
     }
     EXPECT_GT(widths.back(), 0) << "still there near the end";
     for (size_t i = 1; i < widths.size(); ++i)

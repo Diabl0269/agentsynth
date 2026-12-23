@@ -1,0 +1,42 @@
+# A physical trackpad click (button held for a moment) on the Sounds Key filter opens the picker and it stays open;
+# pressing the field again closes it once and it stays closed.
+#
+# What a user does: opens the Sounds filters, presses the trackpad down on Key, holds, lets go (the picker stays);
+# presses and lets go on Key again (the picker closes and does not come back).
+#
+# This proves the behaviour after the fix; it does not reproduce the old flash. A popover opening over the real mouse
+# cursor makes macOS send the hidden window a real enter event with no button, which ends the synthetic press early. The
+# guard for the held press itself is KeyFieldTest.EveryKeyFieldOpensItsPickerOnceForAHeldPress.
+motion: true
+pop_check: {ignore: [statusBarStrip]}
+record: true
+save_project: sound-key-filter-held-press
+settings:
+  librarySidebarView: sounds
+  soundBrowserFolders: "${FIXTURES}/sounds-keys"
+  soundBrowserWidth: 360
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - expect: {id: soundBrowser, showing: true, within_ms: 3000}
+  - click: {id: "Filters, 0 on, collapsed"}
+  - wait: {settleMs: 600}
+  - expect: {id: soundKeyFilter, showing: true, within_ms: 2000}
+  - hover: {id: soundKeyFilter}
+  - slow_motion: {factor: 6}
+  - glide: {name: held-open, frames: 14, do: {mouseDown: {id: soundKeyFilter}}}
+  - slow_motion: {factor: 1}
+  - expect: {id: keyPicker, showing: true, within_ms: 3000}
+  - wait: {settleMs: 600}
+  - mouseUp: {id: soundKeyFilter, instant: "the field's pressed look ends on release, as any button's does"}
+  - wait: {settleMs: 800}
+  - expect: {id: keyPicker, showing: true}
+  - mark: {check: 1, name: picker-stays-open-after-release}
+  - screenshot: {id: screen, name: picker-after-release}
+  - mouseDown: {id: soundKeyFilter}
+  - wait: {settleMs: 600}
+  - mouseUp: {id: soundKeyFilter, instant: "the focus ring moves back to the Key field as the picker closes"}
+  - wait: {settleMs: 800}
+  - expect: {id: keyPicker, exists: false, within_ms: 3000}
+  - mark: {check: 1, name: second-press-closes-it}
+  - screenshot: {id: screen, name: picker-closed}

@@ -1,4 +1,5 @@
-// OnCardEditorOwner.cpp -- the GraphEditor-owned slot a running on-card layout editor lives in.
+// OnCardEditorOwner.cpp -- the GraphEditor-owned slot the on-card layout editors live in: the running session, and
+// any ended one still playing its close.
 #include "OnCardEditorOwner.h"
 #include "CardLayoutOnCardEditor.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -14,28 +15,43 @@ struct Session final : juce::ReferenceCountedObject {
     JUCE_DECLARE_WEAK_REFERENCEABLE(Session)
 };
 
+// Oldest first; the last one is the running session.
+struct Sessions final : juce::ReferenceCountedObject {
+    juce::ReferenceCountedArray<Session> list;
+};
+
+Sessions* sessionsOf(GraphEditor& graph) {
+    return dynamic_cast<Sessions*>(graph.getProperties()[kSessionProperty].getObject());
+}
+
 } // namespace
 
 void closeOnCardLayoutEditor(GraphEditor& graph) {
-    if (auto* running = dynamic_cast<Session*>(graph.getProperties()[kSessionProperty].getObject()))
-        if (running->editor != nullptr)
+    if (auto* sessions = sessionsOf(graph))
+        if (auto running = sessions->list.getLast(); running != nullptr && running->editor != nullptr)
             running->editor->done();
 }
 
-// A closing editor cannot destroy itself from inside its own button's click, so it asks to be let go
-// once the call returns; a session opened in the meantime is not touched (the weak reference is gone).
+// A closing editor cannot destroy itself from inside its own button's click, so it asks to be let go once the call
+// returns; until its close has played it stays alive, whatever session is opened in the meantime.
 void adoptOnCardLayoutEditor(GraphEditor& graph, std::unique_ptr<CardLayoutOnCardEditor> editor) {
-    auto* session = new Session();
+    closeOnCardLayoutEditor(graph);
+    auto* sessions = sessionsOf(graph);
+    if (sessions == nullptr) {
+        sessions = new Sessions();
+        graph.getProperties().set(kSessionProperty, juce::var(sessions));
+    }
+    auto* session = sessions->list.add(new Session());
     session->editor = std::move(editor);
     juce::WeakReference<Session> weak(session);
     juce::Component::SafePointer<GraphEditor> safeGraph(&graph);
     session->editor->onClosed = [weak, safeGraph] {
         juce::MessageManager::callAsync([weak, safeGraph] {
             if (weak.get() != nullptr && safeGraph != nullptr)
-                safeGraph->getProperties().remove(kSessionProperty);
+                if (auto* held = sessionsOf(*safeGraph))
+                    held->list.removeObject(weak.get());
         });
     };
-    graph.getProperties().set(kSessionProperty, juce::var(session));
 }
 
 } // namespace synth::ui

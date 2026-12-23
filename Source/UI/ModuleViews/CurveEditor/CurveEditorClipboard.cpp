@@ -66,6 +66,7 @@ bool CurveEditorComponent::insertClip(const Clip& clip, double startX) {
     const double start = juce::jlimit(minX, std::max(minX, maxX - span * scale), startX);
 
     beginGesture();
+    auto drawnBefore = drawnBeforeEdit();
     std::vector<int> added;
     for (size_t k = 0; k < count; ++k) {
         const int index =
@@ -77,6 +78,8 @@ bool CurveEditorComponent::insertClip(const Clip& clip, double startX) {
         added.push_back(index);
     }
     if (!added.empty()) {
+        // One pasted dot grows in with the others steady, like an add; several morph the line like their undo does.
+        glideLineFrom(std::move(drawnBefore), added.size() == 1 ? EditMorph{true, added.front()} : EditMorph());
         const int first = added.front();
         const int last = added.back();
         setSelection(std::move(added), last, first);
@@ -141,9 +144,12 @@ bool CurveEditorComponent::insertAfterCursor() {
     const float toY = last ? from.y : model_.getNode(cursorIndex() + 1).y;
 
     beginGesture();
+    auto drawnBefore = drawnBeforeEdit();
     const int index = model_.addPoint(from.x + (toX - from.x) * 0.5, from.y + (toY - from.y) * 0.5f);
-    if (index >= 0)
+    if (index >= 0) {
+        glideLineFrom(std::move(drawnBefore), {true, index});
         setSelection({index}, index, index);
+    }
     if (onPointsChanged)
         onPointsChanged();
     endGesture();

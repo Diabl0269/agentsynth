@@ -1,6 +1,5 @@
 #include "UI/Layout/SearchPillField.h"
 
-#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Chrome/ShortcutHint/ShortcutHintText.h"
 #include "UI/Layout/DialogKeyboard.h"
 #include "UI/Layout/FadeAmount.h"
@@ -23,7 +22,6 @@ constexpr int kClearSize = 16;
 constexpr int kCapHeight = 18;
 constexpr int kTextOnlyRight = 10;
 constexpr float kFontSize = 12.0f;
-constexpr float kRingGap = 2.0f;
 constexpr double kRingFadeMs = 100.0;
 
 void paintMagnifier(juce::Graphics& g, juce::Rectangle<float> box, juce::Colour colour) {
@@ -121,11 +119,6 @@ void SearchPillField::setShortcutHint(const juce::String& keyLabel) {
     updateTooltip();
     refreshAccessories();
     repaint();
-}
-
-void SearchPillField::setShortcutFromAction(const ShortcutManager* manager, const juce::String& actionId) {
-    setShortcutHint(manager != nullptr ? synth::ui::hint::formatKeyCapTextForPlatform(manager->getBinding(actionId))
-                                       : juce::String());
 }
 
 void SearchPillField::setSearchTooltip(const juce::String& text) {
@@ -289,8 +282,8 @@ void SearchPillField::paint(juce::Graphics& g) {
         const float thickness = focusRingThickness(theme);
         g.beginTransparencyLayer(ring);
         g.setColour(c.bg0);
-        g.drawRoundedRectangle(pill.expanded(kRingGap * 0.5f), kRadius + kRingGap * 0.5f, kRingGap);
-        paintFocusRingAlways(g, pill.expanded(kRingGap + thickness), *this, kRadius + kRingGap + thickness);
+        g.drawRoundedRectangle(pill.expanded(kFocusFillGap * 0.5f), kRadius + kFocusFillGap * 0.5f, kFocusFillGap);
+        paintFocusRingAlways(g, pill.expanded(kFocusFillGap + thickness), *this, kRadius + kFocusFillGap + thickness);
         g.endTransparencyLayer();
     }
 

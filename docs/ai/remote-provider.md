@@ -79,18 +79,22 @@ is delivered verbatim as `AIError::message` rather than tacked onto a generic pr
 
 The app pins a system-prompt version per capability (`kProjectGeneratePromptVersion`, `kPatchGeneratePromptVersion`,
 `kTimelineGeneratePromptVersion`), and a build can reach users before the service deploy that serves it. The service
-then answers (HTTP 502, `error.message`) `Unknown <capability> system prompt version: N. Known versions: 1, 2, ... M`.
-`RemoteProvider::processRequest` handles it for every capability request and for `sendPrompt`: it retries **once** with
-`promptVersion` rewritten to M (`parseHighestKnownPromptVersion`, `withPromptVersion`; the "A to B" spelling parses
-too), only when M is below the pin. A retry that still hits the skew, or a message with no readable list, fails with
+then answers HTTP 400 `{"error":{"code":"UNSUPPORTED_PROMPT_VERSION","message":"Unsupported promptVersion.",
+"requestId":"...","latestPromptVersion":N}}` (a service that predates `latestPromptVersion` omits it). The older form,
+the message `Unknown <capability> system prompt version: N. Known versions: 1, 2, ... M`, is still read.
+`RemoteProvider::processRequest` handles both for every capability request and for `sendPrompt`: it retries **once**
+with `promptVersion` rewritten to the service's latest (`highestServedPromptVersion`, `withPromptVersion`), only when
+that is below the pin. A retry that is rejected the same way, or a rejection naming no version, fails with
 `promptVersionSkewUserMessage()` ("The AI service is being updated...") instead of the server text; any other retry
-failure maps as usual. Tests: `Tests/AI/RemoteProvider/RemoteProviderCapabilityTests.cpp`.
+failure maps as usual. Streamed requests (`onLine`) have no such retry. Tests:
+`Tests/AI/RemoteProvider/RemoteProviderCapabilityTests.cpp`.
 
 The release workflow also runs `scripts/check-prompt-pins.sh` before it creates a tag: it reads the three pins from
-source, probes each capability with version 9999 (the service has no version-list endpoint, so the error text is the
-list; the probe sends the anonymous `X-Device-Id: ci-prompt-pin-probe`) and fails when a pin is ahead of the live
-service. An unreachable or unreadable service only warns. Self-test: `scripts/tests/check-prompt-pins.test.sh` (Lint).
-A new pin must be added to the table at the top of the script.
+source, probes each capability with version 9999 (there is no version-list endpoint, so the rejection is the list; the
+probe sends the anonymous `X-Device-Id: ci-prompt-pin-probe`) and fails when a pin is ahead of the live service, or
+when the service answers but no version can be read. No answer at all, or HTTP 408/429/5xx without a version, only
+warns. Self-test: `scripts/tests/check-prompt-pins.test.sh` (Lint). A new pin must be added to the table at the top of
+the script.
 
 ## Cancellation
 

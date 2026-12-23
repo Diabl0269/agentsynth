@@ -25,6 +25,7 @@
 #include "../../Modules/FX/FlangerModule.h"
 #include "../../Modules/FX/GateModule.h"
 #include "../../Modules/FX/LimiterModule.h"
+#include "../../Modules/FX/MultibandCompressorModule.h"
 #include "../../Modules/FX/ParametricEQModule.h"
 #include "../../Modules/FX/PhaserModule.h"
 #include "../../Modules/FX/PitchShifterModule.h"
@@ -40,6 +41,7 @@
 #include "../../Modules/Mallet/MalletModule.h"
 #include "../../Modules/MasterModule.h"
 #include "../../Modules/MathModule.h"
+#include "../../Modules/MidiCcModule.h"
 #include "../../Modules/MidiKeyboardModule.h"
 #include "../../Modules/ModuleBase.h"
 #include "../../Modules/NoiseModule.h"
@@ -109,6 +111,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Flanger", []() { return std::make_unique<FlangerModule>(); }},
         {"Limiter", []() { return std::make_unique<LimiterModule>(); }},
         {"Gate", []() { return std::make_unique<GateModule>(); }},
+        {"Multiband Compressor", []() { return std::make_unique<MultibandCompressorModule>(); }},
         {"Parametric EQ", []() { return std::make_unique<ParametricEQModule>(); }},
         {"Voice Mixer", []() { return std::make_unique<VoiceMixerModule>(); }},
         {"Bitcrusher", []() { return std::make_unique<BitcrusherModule>(); }},
@@ -120,6 +123,7 @@ inline const std::unordered_map<juce::String, ModuleFactoryFunc>& moduleFactory(
         {"Macros", []() { return std::make_unique<MacroControlModule>(); }},
         {"Sample & Hold", []() { return std::make_unique<SampleHoldModule>(); }},
         {"Comparator", []() { return std::make_unique<ComparatorModule>(); }},
+        {"MIDI CC", []() { return std::make_unique<MidiCcModule>(); }},
         {"Sampler", []() { return std::make_unique<SamplerModule>(); }},
         {"Drum Kit", []() { return std::make_unique<DrumKitModule>(); }},
         {"Pluck", []() { return std::make_unique<PluckModule>(); }},

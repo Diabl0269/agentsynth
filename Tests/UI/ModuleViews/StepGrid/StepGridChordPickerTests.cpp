@@ -1,6 +1,8 @@
 // StepGridChordPickerTests.cpp -- the Poly Sequencer's chord picker: which chips it offers in and out of the key, the
 // step's label (chord and roman numeral), picking as one undo step, and the keys.
 #include "StepGridCardFixture.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/ModuleViews/StepGrid/StepGridChords.h"
 
 using stepgrid_test::SeqCard;
@@ -173,6 +175,18 @@ TEST(StepGridChordPicker, TheMonoSequencerHasNoPickerAndTheStepReadsItsChordAlou
     pattern.steps[0].chord = SequencerChord::Dom7;
     poly.module->setPattern(pattern);
     EXPECT_NE(poly.grid->describeFocus().indexOf(", chord "), -1);
+
+    // Regression test for FRO2419: the screen reader hears the full name and the numeral, never the shortened form.
+    poly.useOwnKey();
+    poly.setChoice("scale", "Major");
+    pattern.steps[0].pitch = 59; // B in C major: Bm7b5, the half-diminished vii
+    pattern.steps[0].chord = SequencerChord::ScaleSeventh;
+    poly.module->setPattern(pattern);
+    poly.grid->poll();
+    EXPECT_NE(
+        poly.grid->describeFocus().indexOf(", Bm7b5, chord vii" + juce::String::fromUTF8("\xC3\xB8") + "7 of C major"),
+        -1)
+        << poly.grid->describeFocus();
 }
 
 namespace {
@@ -281,4 +295,76 @@ TEST(StepGridChordPicker, OnlyTheChipThePointerRestsOnPlaysAndTheKeysAuditionToo
     EXPECT_EQ(next.ons, chordAt(c, picker.getFocusedChord(), 0));
     EXPECT_NE(picker.getFocusedChord(), SequencerChord::ScaleSus4);
     EXPECT_FALSE(next.offs.empty()) << "the new chord replaces the old";
+}
+
+// Regression test for FRO3004: the pointer jumping straight from one chord pill to another clears the old pill's
+// outline (and repaints it) while the new pill's outline eases in from nothing.
+TEST(StepGridChordPicker, JumpingToAnotherChordPillClearsTheOldOutline) {
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    SeqCard c("Poly Sequencer");
+    c.useOwnKey();
+    c.grid->poll();
+    const auto pillA = c.grid->chordLabelBounds(1).getCentre().toFloat();
+    const auto pillB = c.grid->chordLabelBounds(3).getCentre().toFloat();
+
+    c.grid->mouseMove(mouseAt(*c.grid, pillA, juce::ModifierKeys()));
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    ASSERT_EQ(c.grid->hoveredChordStepForTest(), 1);
+    ASSERT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 1.0f);
+
+    c.grid->mouseMove(mouseAt(*c.grid, pillB, juce::ModifierKeys())); // straight from A to B, no gap between
+    EXPECT_EQ(c.grid->hoveredChordStepForTest(), 3);
+    EXPECT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 0.0f) << "pill A's outline is gone, not carried onto pill B";
+    synth::ui::FadeAmount::stepAllForTest(0.5f);
+    EXPECT_GT(c.grid->chordHoverAmountForTest(), 0.0f) << "pill B's outline eases in";
+    EXPECT_LT(c.grid->chordHoverAmountForTest(), 1.0f);
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 1.0f);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+}
+
+// The chord label is a button: over it the cursor is a pointing hand, its outline eases in and the tip says how to
+// choose a chord; off it all of that goes. Every Poly step in the card has a label to hover; the Mono card has none.
+TEST(StepGridChordPicker, TheChordLabelShowsItIsClickableWhenHovered) {
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    SeqCard c("Poly Sequencer");
+    c.useOwnKey();
+    c.setChoice("scale", "Major");
+    auto seventh = c.module->getPattern();
+    seventh.steps[2].chord = SequencerChord::ScaleSeventh; // on G in C major: G7, V7
+    c.module->setPattern(seventh);
+    c.grid->poll();
+    const int steps = 8;
+    for (int step = 0; step < steps; ++step)
+        EXPECT_FALSE(c.grid->chordLabelBounds(step).isEmpty()) << "step " << step << " has a label rect";
+
+    EXPECT_EQ(c.grid->hoveredChordStepForTest(), -1);
+    EXPECT_NE(c.grid->getMouseCursor(), juce::MouseCursor(juce::MouseCursor::PointingHandCursor));
+    EXPECT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 0.0f);
+
+    const auto label = c.grid->chordLabelBounds(2).getCentre().toFloat();
+    c.grid->mouseMove(mouseAt(*c.grid, label, juce::ModifierKeys()));
+    EXPECT_EQ(c.grid->hoveredChordStepForTest(), 2);
+    EXPECT_EQ(c.grid->getMouseCursor(), juce::MouseCursor(juce::MouseCursor::PointingHandCursor));
+    // Regression test for FRO2419: the tip names the chord in full with its numeral, whatever the column shows.
+    EXPECT_EQ(c.grid->getTooltip(),
+              "G7, chord V7 of C major. Click to choose a chord (Enter on the keyboard). Chord symbols: Standard "
+              "(change in Preferences or Cmd+K)");
+    synth::ui::FadeAmount::stepAllForTest(0.5f);
+    const float halfway = c.grid->chordHoverAmountForTest();
+    EXPECT_GT(halfway, 0.0f) << "the outline eases in";
+    EXPECT_LT(halfway, 1.0f);
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 1.0f);
+
+    c.grid->mouseExit(mouseAt(*c.grid, {0.0f, 0.0f}, juce::ModifierKeys()));
+    EXPECT_EQ(c.grid->hoveredChordStepForTest(), -1);
+    EXPECT_NE(c.grid->getMouseCursor(), juce::MouseCursor(juce::MouseCursor::PointingHandCursor));
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    EXPECT_FLOAT_EQ(c.grid->chordHoverAmountForTest(), 0.0f);
+
+    SeqCard mono;
+    mono.grid->mouseMove(mouseAt(*mono.grid, {60.0f, 60.0f}, juce::ModifierKeys()));
+    EXPECT_EQ(mono.grid->hoveredChordStepForTest(), -1);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
 }

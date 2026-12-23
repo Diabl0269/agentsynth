@@ -11,7 +11,8 @@
 namespace synth {
 
 CustomFilterEngine::CustomFilterEngine()
-    : drive_(std::make_unique<CustomFilterDrive>()) {
+    : drive_(std::make_unique<CustomFilterDrive>())
+    , ladderDrive_(std::make_unique<CustomFilterDrive>()) {
     setShapes(CustomFilterShapes::defaultShapes());
 }
 
@@ -55,6 +56,7 @@ void CustomFilterEngine::prepare(double sampleRate) {
     designer_.prepare(sampleRate);
     convolver_.prepare(CustomFilterKernelDesigner::kKernelLength, kMaxChannels, 1 + kMaxVoices);
     drive_->prepare(kDriveMaxBlock);
+    ladderDrive_->prepare(kDriveMaxBlock);
     cursors_.prepare(sampleRate);
     voiceOnOwnGroup_.fill(false);
     perVoiceActive_ = false;
@@ -64,6 +66,13 @@ void CustomFilterEngine::prepare(double sampleRate) {
     tableChanged_ = true; // a new sample rate moves every bin: the next block redesigns
     voiceTableDirty_.fill(true);
 }
+
+void CustomFilterEngine::processLadderDrive(float* const* channels, int numChannels, int numSamples, float driveStart,
+                                            float driveEnd) noexcept {
+    ladderDrive_->process(channels, numChannels, numSamples, driveStart, driveEnd);
+}
+
+void CustomFilterEngine::resetLadderDrive() noexcept { ladderDrive_->reset(); }
 
 /** A mode or voice-count change also drops every voice back onto the shared kernel. */
 void CustomFilterEngine::resetState() noexcept {
@@ -82,7 +91,7 @@ bool CustomFilterEngine::toneMoved(const Controls& a, const Controls& b) noexcep
            std::abs(a.depth - b.depth) > kDepthEpsilon ||
            std::abs(customfilter::cutoffShiftSemitones(a.cutoffHz) - customfilter::cutoffShiftSemitones(b.cutoffHz)) >
                kShiftEpsilon ||
-           std::abs(a.resonance - b.resonance) > kResonanceEpsilon;
+           std::abs(a.resonance - b.resonance) > kResonanceEpsilon || a.resonanceMode != b.resonanceMode;
 }
 
 bool CustomFilterEngine::needsDesign(const Controls& c) const noexcept {
@@ -97,7 +106,8 @@ void CustomFilterEngine::designKernel(const Controls& c) noexcept {
     const ShapeTable& table = *tables_.current();
     blendWeights(table, c.morphX, c.morphY, weights_.data());
     customfilter::blendShapes(table, weights_.data(), blendedDb_.data());
-    designer_.design(blendedDb_.data(), c.shiftSemitones, c.depth, c.resonance, c.cutoffHz, kernel_.data());
+    designer_.design(blendedDb_.data(), c.shiftSemitones, c.depth, c.resonance, c.cutoffHz, c.resonanceMode,
+                     kernel_.data());
 }
 
 /** The shared kernel (convolver group 0). */

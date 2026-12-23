@@ -17,6 +17,7 @@
 #include "UI/Graph/MacroFoldAnimator/MacroFoldAnimator.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
+#include "UI/Layout/SearchPillField.h"
 #include "UI/Mixer/MixerColumnComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
@@ -63,6 +64,9 @@ MixerPanelComponent::MixerPanelComponent()
     sidePane_.setContent(&zonesPane_);
     sidePane_.onOccupiedWidthChanged = [this] { resized(); };
     zonesPane_.onSetZone = [this](const juce::String& id, synth::MixerZone zone) { pinChannel(id, zone); };
+    zonesPane_.onDropInZone = [this](const juce::String& id, synth::MixerZone zone, const juce::String& beforeId) {
+        dropChannelInZone(id, zone, beforeId);
+    };
     zonesPane_.onMoveWithinZone = [this](const juce::String& id, const juce::String& target) {
         moveChannelWithinZone(id, target);
     };
@@ -157,6 +161,9 @@ void MixerPanelComponent::configure(juce::AudioProcessorGraph& graph, synth::Tim
     };
     masterColumn_->onEditOnCanvas = [this](const juce::String& target) { revealOnCanvas(target); };
     masterColumn_->onFocusModule = [this](const juce::String& uuid) { revealModuleOnCanvas(uuid); };
+    masterColumn_->onRowAdded = [this](MixerRowKind kind, int key) {
+        noteRowAdded(ColumnEntry::Kind::Master, {}, kind, key);
+    };
     masterColumn_->onMutated = [this] {
         if (onGraphMutated)
             onGraphMutated();
@@ -304,8 +311,11 @@ void MixerPanelComponent::revealModuleOnCanvas(const juce::String& moduleUuid) {
 namespace {
 std::vector<juce::uint32> currentTrackColours(const synth::TimelineDoc& doc) {
     std::vector<juce::uint32> colours;
-    for (const auto& track : doc.getTracks())
+    for (const auto& track : doc.getTracks()) {
         colours.push_back(track.colourArgb);
+        if (track.kind == synth::TrackKind::Folder)
+            colours.push_back(track.muted ? 1u : 0u); // a folder's M rings and dims its tracks' strips too
+    }
     return colours;
 }
 } // namespace
@@ -330,8 +340,11 @@ void MixerPanelComponent::refreshTrackColours() {
             widgetOf.emplace(entry.nodeId.uid, static_cast<MixerColumnComponent*>(entry.component));
     const auto snapshot = synth::buildMixerSnapshot(*graph_, *doc_, *macros_);
     for (const auto& column : snapshot.columns)
-        if (const auto it = widgetOf.find(column.nodeId.uid); it != widgetOf.end())
+        if (const auto it = widgetOf.find(column.nodeId.uid); it != widgetOf.end()) {
             it->second->setHeaderColour(column.colour, restored);
+            it->second->setMutedByFolder(mutedByFolderFor(column)); // eases the ring and the dot (DrawnMuted.h)
+            it->second->refreshMuteSoloVisual();
+        }
 }
 
 // The snapshot is the one source both the columns and the side pane read, so ordering it here keeps them
@@ -388,6 +401,8 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     columnsUnbound_ = false;
     masterColumnUnbound_ = false;
     noteColumnSetComing(snapshot);
+    const auto standing =
+        !committingColumnDrag_ && canAnimateColumnMotion() ? stripPlaces() : std::vector<StripPlace>{};
     // A drag still held would be left waiting on a header that is about to be destroyed; a drop
     // settling in (or being committed by endColumnDrag) survives, its columns are re-found by uuid.
     if (!committingColumnDrag_ && (columnReorder_.isDragging() || columnReorder_.isPressed()))
@@ -404,6 +419,9 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     focusedColumnIndex_ = -1;
 
     snapshotShown_ = snapshot;
+    const bool restoreStep = undoManager_ != nullptr && undoManager_->isLatestStepRestore();
+    for (const auto& column : snapshot.columns)
+        rowArrivals_[column.uuid].observe(column, restoreStep);
     trackColoursSeen_ = currentTrackColours(*doc_);
 
     // A strip column whose column did not change is kept as it is (MixerPanelColumnReuse.cpp): re-creating every
@@ -465,6 +483,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
             for (const auto& column : snapshot.columns)
                 if (column.kind == synth::MixerColumn::Kind::Master) {
                     masterColumn_->setRestoreRebuild(restoredRebuild_);
+                    masterColumn_->setAddedInsertRows(rowArrivals_[column.uuid].inserts.newKeys());
                     masterColumn_->setColumn(column);
 
                     ColumnEntry entry;
@@ -489,6 +508,7 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
 
     resolveFocusAfterRebuild(hadFocus, previousKind, previousUuid);
     reconcileRowFocus();
+    applyPendingAddedRow();
     syncFocusVisuals();
     syncTrackSelectionVisuals();
 
@@ -501,13 +521,14 @@ void MixerPanelComponent::rebuildFrom(synth::MixerSnapshot snapshot) {
     syncRowVisuals(); // again, now the columns have a height to scroll the focused row into
     if (std::exchange(autoColumnFinish_, false))
         finishColumnChange();
+    glideReorderedStrips(standing);
 
     // An insert or send row that came or went in a rebuilt column opens or closes where it was.
     const auto rowMotions = std::exchange(pendingRowMotions_, {});
     for (const auto& [uuid, snapshot] : rowMotions)
         for (auto& column : stripColumns_)
             if (column != nullptr && column->getUuid() == uuid)
-                column->playRowMotion(snapshot, restoredRebuild_);
+                column->playRowMotion(snapshot, restoredRebuild_, rowArrivals_[uuid]);
 
     // A dropped send row glides into its slot on the new column of the same strip; the pending
     // settle is cleared whether or not that column exists.

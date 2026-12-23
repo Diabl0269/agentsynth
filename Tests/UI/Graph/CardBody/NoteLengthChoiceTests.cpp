@@ -6,6 +6,7 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/FX/DelayModule.h"
 #include "Modules/LFOModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"

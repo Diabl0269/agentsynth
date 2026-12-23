@@ -18,6 +18,7 @@
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/AIStateMapper/AIStateMapperInternal.h"
+#include "AI/PlanRevert/PlanRevert.h"
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MacroSet.h"
@@ -75,6 +76,7 @@ enum class Path {
     cut,
     undoOfAdd,
     redoOfDelete,
+    cardUndoOfAdd,
 };
 
 const std::vector<std::pair<Path, const char*>> kPaths = {
@@ -86,6 +88,7 @@ const std::vector<std::pair<Path, const char*>> kPaths = {
     {Path::cut, "Cut"},
     {Path::undoOfAdd, "UndoOfAdd"},
     {Path::redoOfDelete, "RedoOfDelete"},
+    {Path::cardUndoOfAdd, "CardUndoOfAdd"},
 };
 
 // The canvas's add refuses a second Audio Input / Audio Output (GraphEditor::isSingletonIOModule), and a new project
@@ -242,6 +245,8 @@ protected:
     void runPath(const juce::String& type, Path path) {
         const bool addRefused = kSingletonTypes.count(type) != 0;
 
+        // A card's Undo of a plan that added the module goes through restorePlanSnapshot, which frees the processor.
+        const auto beforeAdd = path == Path::cardUndoOfAdd ? mc().getAiService().capturePlanSnapshot() : std::nullopt;
         mc().getUndoManager().beginNewTransaction();
         const auto id = addModule(type);
         ASSERT_NE(id.uid, 0u) << type << " could not be added";
@@ -300,6 +305,15 @@ protected:
             expectRemoved(id, type);
             break;
         }
+        case Path::cardUndoOfAdd: {
+            if (addRefused)
+                GTEST_SKIP() << type << " is a singleton: the canvas add is a no-op, so no plan added it";
+            ASSERT_TRUE(beforeAdd.has_value());
+            const auto restored = mc().getAiService().restorePlanSnapshot(*beforeAdd);
+            ASSERT_TRUE(restored.ok) << restored.message;
+            expectRemoved(id, type);
+            break;
+        }
         case Path::redoOfDelete: {
             editor().setSelectedNodes({id});
             mc().getUndoManager().beginNewTransaction();
@@ -345,7 +359,7 @@ INSTANTIATE_TEST_SUITE_P(EveryTypeEveryPath, ModuleDeletePaths,
                                             ::testing::Values(Path::removeNodesNowNarrow, Path::removeNodesNowBroad,
                                                               Path::deleteSelection, Path::macroKeepTrack,
                                                               Path::macroRemoveTrack, Path::cut, Path::undoOfAdd,
-                                                              Path::redoOfDelete)),
+                                                              Path::redoOfDelete, Path::cardUndoOfAdd)),
                          paramName);
 
 // The sweep must really cover the factory: a count that drifts from the registry means the list above stopped
@@ -353,4 +367,45 @@ INSTANTIATE_TEST_SUITE_P(EveryTypeEveryPath, ModuleDeletePaths,
 TEST(ModuleDeletePathsCoverage, SweepsEveryRegisteredType) {
     EXPECT_EQ(factoryTypes().size(), synth::detail::moduleFactory().size());
     EXPECT_GE(factoryTypes().size(), 47u);
+}
+
+// Regression test for FRO1900: a module removed without the canvas reconciling, then a new one built where the freed
+// one stood (an undo does exactly that), kept the old card because liveness was the processor's address alone; at
+// teardown the card detached from the freed module's parameters (0xc0000005 on Windows). A card is kept only for the
+// instance it was built for.
+TEST(ModuleDeletePathsAddressReuse, ACardForAFreedModuleIsNotKeptForANewOneAtTheSameAddress) {
+    MainComponent mc(std::make_unique<QuietProvider>());
+    mc.setSize(1400, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& editor = mc.getGraphEditor();
+    auto& graph = mc.getAudioEngine().getGraph();
+    const auto addDelay = [&]() -> juce::AudioProcessorGraph::Node* {
+        const auto before = graph.getNodes().size();
+        editor.addModuleAtCanvasPosition("Delay", {3000, 3000}, nullptr);
+        auto* nodes = &graph.getNodes();
+        return nodes->size() > before ? nodes->getLast().get() : nullptr;
+    };
+    bool reused = false;
+    for (int attempt = 0; attempt < 64 && !reused; ++attempt) {
+        auto* first = addDelay();
+        ASSERT_NE(first, nullptr);
+        const auto* oldAddress = first->getProcessor();
+        graph.removeNode(first->nodeID); // the canvas is not told: its card still points at the freed module
+        auto* second = addDelay();       // reconciles; may build the new module at the old address
+        ASSERT_NE(second, nullptr);
+        reused = second->getProcessor() == oldAddress;
+        for (auto* card : editor.getModuleComponents())
+            EXPECT_TRUE(card->isBoundTo(card->getModule()) || graph.getNodes().isEmpty())
+                << "a card kept for a module it was not built for";
+        const auto hasCard = [&](const juce::AudioProcessor* p) {
+            for (auto* card : editor.getModuleComponents())
+                if (card->getModule() == p)
+                    return card->isBoundTo(p);
+            return false;
+        };
+        EXPECT_TRUE(hasCard(second->getProcessor()));
+    }
+    if (!reused)
+        GTEST_SKIP() << "the allocator never reused the address (an ASAN build quarantines it); the serial check is "
+                        "covered by every other attempt above";
 }

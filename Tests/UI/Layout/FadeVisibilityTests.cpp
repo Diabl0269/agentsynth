@@ -1,11 +1,10 @@
 // FadeVisibilityTests.cpp -- the shared fade for things that appear and disappear (docs/layout/animation.md,
 // "Fading things in and out"), and the places that use it that need no other fixture: the status bar's
-// message and the account row. Headless: the animated path is forced and stepped by hand.
+// message. Headless: the animated path is forced and stepped by hand.
 
 #include "Auth/InMemoryTokenStore.h"
 #include "FadeVisibilityTestGuard.h"
 #include "NativeWindowTestGuard.h"
-#include "UI/Assistant/AccountRow.h"
 #include "UI/Chrome/StatusBarComponent.h"
 #include <gtest/gtest.h>
 
@@ -208,55 +207,68 @@ TEST(StatusBarFadeTest, AnimationsOffLandsTheFinalStateAtOnce) {
     EXPECT_FLOAT_EQ(bar.getMessageAlphaForTest(), 0.0f);
 }
 
-// ---- Account row -----------------------------------------------------------------------------
-
-struct AccountRowRig {
-    synth::AccountService service{"http://mock-host:8787",
-                                  [](const juce::String&, const juce::String&, const juce::StringPairArray&,
-                                     const juce::String&, int,
-                                     const std::atomic<bool>&) -> synth::AuthClient::HttpResult {
-                                      synth::AuthClient::HttpResult r;
-                                      r.transportFailed = true;
-                                      return r;
-                                  },
-                                  std::make_unique<synth::InMemoryTokenStore>()};
-    juce::Component parent;
-    synth::AccountRow row;
-    AccountRowRig() {
-        parent.setSize(300, 100);
-        parent.addChildComponent(row);
-        row.setBounds(0, 0, 300, 28);
-    }
-    ~AccountRowRig() { row.setAccountService(nullptr); }
-};
-
-TEST(AccountRowFadeTest, RowFadesInAndOutAsAWhole) {
+// Regression test for FRO2210: a message replacing a visible one popped to the new text in one frame.
+TEST(StatusBarFadeTest, ReplacingAVisibleMessageCrossFadesOldOutNewIn) {
     FadeAnimateGuard guard;
-    AccountRowRig rig;
+    StatusBarComponent bar;
+    bar.setSize(600, 24);
+    bar.showMessage("Range tool (2)");
+    bar.stepMessageFadeForTest(1.0f);
+    ASSERT_FLOAT_EQ(bar.getMessageAlphaForTest(), 1.0f);
 
-    rig.row.setAccountService(&rig.service);
-    EXPECT_TRUE(rig.row.isVisible());
-    EXPECT_FLOAT_EQ(rig.row.getAlpha(), 0.0f);
-    FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FLOAT_EQ(rig.row.getAlpha(), 1.0f);
+    bar.showMessage("Split tool (3)");
+    EXPECT_EQ(bar.getDisplayedMessageForTest(), "Split tool (3)");
+    EXPECT_EQ(bar.getPrevMessageForTest(), "Range tool (2)") << "old text kept for the cross-fade";
+    EXPECT_FLOAT_EQ(bar.getMessageSwapForTest(), 0.0f) << "new text starts at alpha 0, never 1 on frame one";
+    bar.stepMessageFadeForTest(0.5f);
+    EXPECT_NEAR(bar.getMessageSwapForTest(), 0.5f, 1e-4f) << "both texts blended mid-swap";
+    EXPECT_EQ(bar.getPrevMessageForTest(), "Range tool (2)");
+    juce::Image image(juce::Image::ARGB, 600, 24, true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    bar.paint(g);
 
-    rig.row.setAccountService(nullptr);
-    EXPECT_TRUE(rig.row.isVisible()) << "stays until the fade has ended";
-    FadeVisibility::stepAllForTest(1.0f);
-    EXPECT_FALSE(rig.row.isVisible());
+    bar.stepMessageFadeForTest(1.0f);
+    EXPECT_TRUE(bar.getPrevMessageForTest().isEmpty());
+    EXPECT_FLOAT_EQ(bar.getMessageSwapForTest(), 1.0f);
+    EXPECT_FLOAT_EQ(bar.getMessageAlphaForTest(), 1.0f);
+    EXPECT_EQ(bar.getDisplayedMessageForTest(), "Split tool (3)");
 }
 
-TEST(AccountRowFadeTest, SignInButtonIsVisibleOnceTheRowIsAttachedOffScreen) {
-    AccountRowRig rig;
-    rig.row.setAccountService(&rig.service);
-    EXPECT_TRUE(rig.row.isVisible());
-    juce::TextButton* signIn = nullptr;
-    for (auto* c : rig.row.getChildren())
-        if (auto* b = dynamic_cast<juce::TextButton*>(c); b != nullptr && b->getButtonText() == "Sign in")
-            signIn = b;
-    ASSERT_NE(signIn, nullptr);
-    EXPECT_TRUE(signIn->isVisible());
-    EXPECT_FLOAT_EQ(signIn->getAlpha(), 1.0f);
+TEST(StatusBarFadeTest, ReplacingAMessageWithTheSameTextDoesNotSwap) {
+    FadeAnimateGuard guard;
+    StatusBarComponent bar;
+    bar.setSize(600, 24);
+    bar.showMessage("Same");
+    bar.stepMessageFadeForTest(1.0f);
+    bar.showMessage("Same");
+    EXPECT_TRUE(bar.getPrevMessageForTest().isEmpty());
+    EXPECT_FLOAT_EQ(bar.getMessageAlphaForTest(), 1.0f);
+}
+
+TEST(StatusBarFadeTest, AnimationsOffReplacesAMessageAtOnce) {
+    FadeAnimateGuard guard(AnimationMode::off);
+    StatusBarComponent bar;
+    bar.setSize(600, 24);
+    bar.showStickyMessage("Range tool (2)");
+    bar.showStickyMessage("Split tool (3)");
+    EXPECT_TRUE(bar.getPrevMessageForTest().isEmpty());
+    EXPECT_FLOAT_EQ(bar.getMessageSwapForTest(), 1.0f);
+    EXPECT_EQ(bar.getDisplayedMessageForTest(), "Split tool (3)");
+}
+
+TEST(StatusBarFadeTest, ClearingMidSwapFadesOutOnlyTheNewText) {
+    FadeAnimateGuard guard;
+    StatusBarComponent bar;
+    bar.setSize(600, 24);
+    bar.showStickyMessage("A");
+    bar.stepMessageFadeForTest(1.0f);
+    bar.showStickyMessage("B");
+    bar.stepMessageFadeForTest(0.5f);
+    bar.clearMessage();
+    EXPECT_TRUE(bar.getPrevMessageForTest().isEmpty());
+    EXPECT_EQ(bar.getDisplayedMessageForTest(), "B");
+    bar.stepMessageFadeForTest(1.0f);
+    EXPECT_FLOAT_EQ(bar.getMessageAlphaForTest(), 0.0f);
 }
 
 } // namespace

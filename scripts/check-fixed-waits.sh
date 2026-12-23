@@ -8,7 +8,8 @@
 # from Tests/TestWait.h.
 #
 # WHAT IS FLAGGED. In every git-tracked Tests/** C/C++/ObjC file, a call that pumps for a fixed
-# time -- `runDispatchLoopUntil(<integer literal | k-constant | constant expression>)`, or a call to
+# time -- `runDispatchLoopUntil(<integer literal | k-constant | constant expression>)`, a
+# `juce::Thread::sleep(<same>)` (it blocks the message thread for a fixed time just the same), or a call to
 # a file-local (or Tests/-header) one-line wrapper around it such as `pump()` / `settle()` -- whose
 # following few lines (up to 8 non-blank code lines, within the same block) contain an
 # EXPECT_*/ASSERT_* assertion. It is NOT flagged when the call sits inside a loop whose condition
@@ -370,7 +371,7 @@ function process_file(   i, L, n, j, c, id, k, k2, arg, w, tail, hasassert, nonb
                 hdr = hdr id
                 k = j
                 while (k <= n && substr(L, k, 1) == " ") k++
-                if (substr(L, k, 1) == "(" && (id == "runDispatchLoopUntil" || (is_wrapper(id) && !defline[i]))) {
+                if (substr(L, k, 1) == "(" && (id == "runDispatchLoopUntil" || (id == "sleep" && substr(L, j - 5 - 8, 8) == "Thread::") || (is_wrapper(id) && !defline[i]))) {
                     arg = grabparen(L, k + 1)
                     if (fixed_arg(arg)) {
                         poll = stateful_loop(trim(hdr))
@@ -420,7 +421,7 @@ scan_paths() {
         names="$(cd "$ROOT" && printf '%s\n' "$headers" | xargs awk -v mode=defs "$SCAN_AWK" | sed 's/^W //' | sort -u | tr '\n' ' ')"
     fi
     [ -n "$names" ] && gw=" $names"
-    list="$(mktemp)"
+    list="$(mktemp "${TMPDIR:-/tmp}/check-fixed-waits.XXXXXX")"
     printf '%s\n' "$paths" >"$list"
     SCAN_GW="$gw"
     gc_init fixed-waits "$gw" "${BASH_SOURCE[0]}"
@@ -450,7 +451,7 @@ run_list() {
 }
 
 run_check() {
-    workdir="$(mktemp -d)"
+    workdir="$(mktemp -d "${TMPDIR:-/tmp}/check-fixed-waits.XXXXXX")"
     trap 'rm -rf "$workdir"' EXIT
     flagged_sites >"$workdir/flagged.tsv"
     # baseline -> "path<TAB>code" per entry (reason dropped).
@@ -495,6 +496,11 @@ run_check() {
     total=0
     baselined=0
     [ -n "$summary" ] && read -r _ total baselined <<<"$summary"
+    scanned_files="$(list_scanned_paths | wc -l | tr -d '[:space:]')"
+    if [ "${scanned_files:-0}" -eq 0 ]; then
+        echo "::error::check-fixed-waits: 0 files scanned -- ROOT is almost certainly wrong; refusing to report a vacuous pass" >&2
+        status=1
+    fi
     echo "check-fixed-waits: $total fixed-wait site(s) flagged, $baselined baselined"
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         {
@@ -506,7 +512,7 @@ run_check() {
 }
 
 run_update() {
-    workdir="$(mktemp -d)"
+    workdir="$(mktemp -d "${TMPDIR:-/tmp}/check-fixed-waits.XXXXXX")"
     trap 'rm -rf "$workdir"' EXIT
     flagged_sites >"$workdir/flagged.tsv"
     [ -f "$BASELINE_FILE" ] || { echo "check-fixed-waits --update: no baseline file at $BASELINE_FILE"; return 0; }

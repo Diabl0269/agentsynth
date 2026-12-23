@@ -4,8 +4,10 @@
 
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerRowLookGlide.h"
 #include "UI/Mixer/MixerRowsMotion.h"
 #include "UI/Mixer/MixerSections/MixerSectionViewport.h"
@@ -117,10 +119,6 @@ void MixerInsertList::rebuildVisibleRows() {
     }
 }
 
-int MixerInsertList::danglingAfterSlot(int slot) const noexcept {
-    return (int)std::count(danglingSlot_.begin(), danglingSlot_.end(), slot);
-}
-
 bool MixerInsertList::danglingWithin(int first, int last) const noexcept {
     return std::any_of(danglingSlot_.begin(), danglingSlot_.end(), [&](int s) { return s >= first && s < last; });
 }
@@ -176,7 +174,7 @@ juce::String MixerInsertList::describeDangling(int index) const {
     return d.name + ", not connected" + (d.bypassed ? ", bypassed" : "");
 }
 
-// The listed rows, or the "(no inserts)" placeholder when there are none and nothing to add either.
+// The listed rows, or the "No inserts" placeholder when there are none and nothing to add either.
 int MixerInsertList::listedRowsHeight() const {
     if (visible_.empty() && dangling_.empty())
         return hasAddRow() ? 0 : kRowHeight;
@@ -501,6 +499,10 @@ juce::String MixerInsertList::getRowUuid(int rowIndex) const {
     return entry != nullptr && entry->kind == Kind::Module ? entry->uuid : juce::String();
 }
 
+juce::String MixerInsertList::getTooltip() {
+    return tooltipAt(pointer_.x >= 0 ? pointer_ : synth::ui::pointerIn(*this));
+}
+
 juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
     if (const auto gap = gapTargetAt(mouse))
         return !gap->isAcross()   ? "Add an effect here"
@@ -530,7 +532,8 @@ juce::String MixerInsertList::tooltipAt(juce::Point<int> mouse) const {
 int MixerInsertList::getPreferredHeight() const noexcept { return contentHeight(); }
 
 int MixerInsertList::rowButtonsWidth(const synth::MixerInsertEntry& entry) const noexcept {
-    return entry.kind == Kind::Module ? kBypassWidth + kShowWidth : kBypassWidth;
+    return entry.kind == Kind::Module ? mixer_columns::kToggleColumnWidth + mixer_columns::kShowColumnWidth
+                                      : mixer_columns::kToggleColumnWidth;
 }
 
 int MixerInsertList::rowIndexAt(juce::Point<int> position) const {
@@ -716,8 +719,12 @@ void MixerInsertList::paint(juce::Graphics& g) {
 
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
     if (visible_.empty() && dangling_.empty() && !hasAddRow()) {
-        g.setColour(readableOnStrip(*this, theme.colors.textMuted));
-        g.drawText("(no inserts)", getLocalBounds().removeFromTop(kRowHeight), juce::Justification::centredLeft, true);
+        // The note a section with nothing to show paints (MixerEmptySectionNote), so it reads like "No sends".
+        g.setColour(theme.colors.textDisabled);
+        g.setFont(juce::Font(juce::FontOptions(10.5f)));
+        g.drawText("No inserts", getLocalBounds().removeFromTop(kRowHeight).reduced(4, 0),
+                   juce::Justification::centredLeft, true);
+        g.setFont(juce::Font(juce::FontOptions(12.0f)));
     }
     // The lifted row is drawn last, so it sits over the rows gliding past it.
     const int lifted = liftedRow();
@@ -737,7 +744,7 @@ void MixerInsertList::paint(juce::Graphics& g) {
     if (hoverGap_ >= 0) {
         // The line between the two rows, with a "+" in the middle: an add lands right there.
         const int y = hoverGap_ < (int)visible_.size() ? rowTop(hoverGap_) : listedRowsHeight();
-        const auto line = juce::Rectangle<int>(4, y - 1, getWidth() - kBypassWidth - 8, 2);
+        const auto line = juce::Rectangle<int>(4, y - 1, getWidth() - mixer_columns::kToggleColumnWidth - 8, 2);
         g.setColour(accent);
         g.fillRect(line);
         const auto dot = juce::Rectangle<float>(14.0f, 14.0f).withCentre(line.getCentre().toFloat());
@@ -762,14 +769,17 @@ void MixerInsertList::placeRows() {
         if (bypassButtons_[(size_t)i] == nullptr)
             continue;
         const auto row = drawBounds(i);
-        bypassButtons_[(size_t)i]->setBounds(row.withHeight(kRowHeight).removeFromRight(kBypassWidth).reduced(1));
+        bypassButtons_[(size_t)i]->setBounds(
+            row.withHeight(kRowHeight).removeFromRight(mixer_columns::kToggleColumnWidth).reduced(1));
         bypassButtons_[(size_t)i]->setAlpha(lookGlide_->alphaFor(i));
         bypassButtons_[(size_t)i]->setVisible(row.getHeight() >= kRowHeight / 2);
         if (i == lifted)
             bypassButtons_[(size_t)i]->toFront(false);
         if (auto* show = showButtons_[(size_t)i].get()) {
-            show->setBounds(
-                row.withHeight(kRowHeight).withTrimmedRight(kBypassWidth).removeFromRight(kShowWidth).reduced(0, 1));
+            show->setBounds(row.withHeight(kRowHeight)
+                                .withTrimmedRight(mixer_columns::kToggleColumnWidth)
+                                .removeFromRight(mixer_columns::kShowColumnWidth)
+                                .reduced(0, 1));
             show->setVisible(row.getHeight() >= kRowHeight / 2);
             if (i == lifted)
                 show->toFront(false);

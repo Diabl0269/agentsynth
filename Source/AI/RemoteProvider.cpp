@@ -13,7 +13,7 @@
 
 namespace synth {
 
-// The service answers a pinned prompt version it has not deployed yet (HTTP 502) with
+// An older service answers a pinned prompt version it has not deployed yet (HTTP 502) with
 // "Unknown project.generate system prompt version: 12. Known versions: 1, 2, ..., 11"; older wording wrote the list as
 // "1 to 11". Every integer after the marker is a known version, so both spellings give their upper end.
 bool isUnknownPromptVersionMessage(const juce::String& message) {
@@ -293,6 +293,20 @@ juce::String withoutTrailingSlashes(juce::String host) {
 
 } // namespace
 
+// The service rejects a version it does not serve with code UNSUPPORTED_PROMPT_VERSION (HTTP 400) and, when it knows
+// it, "latestPromptVersion"; an older service says so in the message instead.
+bool isPromptVersionSkew(const juce::String& body) {
+    return extractErrorCode(body) == "UNSUPPORTED_PROMPT_VERSION" ||
+           isUnknownPromptVersionMessage(extractErrorDetail(body));
+}
+
+std::optional<int> highestServedPromptVersion(const juce::String& body) {
+    const int latest = juce::JSON::parse(body)["error"].getProperty("latestPromptVersion", 0);
+    if (latest > 0)
+        return latest;
+    return parseHighestKnownPromptVersion(extractErrorDetail(body));
+}
+
 RemoteProvider::RemoteProvider(const juce::String& host)
     : Thread("RemoteProviderThread")
     , remoteHost(withoutTrailingSlashes(host))
@@ -351,8 +365,6 @@ RemoteProvider::~RemoteProvider() {
     failAllPending(AIErrorKind::Cancelled, kShuttingDownMessage);
 }
 
-void RemoteProvider::setAuthToken(const juce::String& token) { authToken = token; }
-
 void RemoteProvider::setConversationId(const juce::String& id) { conversationId = id; }
 
 RemoteProvider::RequestId RemoteProvider::sendPrompt(const std::vector<Message>& conversation,
@@ -363,6 +375,8 @@ RemoteProvider::RequestId RemoteProvider::sendPrompt(const std::vector<Message>&
     juce::ignoreUnused(onDelta);
 
     Request request{RequestId{}, conversation, std::move(callback), responseSchema, nullptr};
+    request.tasteProfile = std::move(pendingTasteProfile);
+    pendingTasteProfile.clear(); // used once: the next request starts with none
 
     AIErrorKind validationKind = AIErrorKind::None;
     juce::String validationMessage;
@@ -724,6 +738,9 @@ RemoteProvider::Failure RemoteProvider::classifyFailure(const HttpResult& result
     const juce::String detail = extractErrorDetail(result.body);
     const juce::String at = "Error: Remote provider at " + remoteHost;
 
+    // A 401 on a request that carried the account token means the session is over (a refresh was already tried).
+    if (httpStatus == 401 && serverurl::isOfficialServer(remoteHost) && currentAuthToken().isNotEmpty())
+        return fail(AIErrorKind::Auth, "Error: Your session ended. Sign in again to keep using the AI.");
     if (httpStatus == 401 || httpStatus == 403)
         return fail(AIErrorKind::Auth, withErrorDetail(at + " rejected the request as unauthorized (HTTP " +
                                                            juce::String(httpStatus) + ")",
@@ -759,8 +776,9 @@ RemoteProvider::Failure RemoteProvider::classifyFailure(const HttpResult& result
 // A streamed request holds the worker for the whole build, which is fine: nothing else the user can start waits on
 // it. Lines are cut from the byte stream on this thread and posted to the message thread in order; a cancel() drops
 // the lines still queued (the posted lambda checks the flag) and closes the connection through the progress callback.
-void RemoteProvider::processStream(const Request& req, const juce::String& url, const juce::StringPairArray& headers,
+void RemoteProvider::processStream(const Request& req, const juce::String& url, const juce::StringPairArray& headersIn,
                                    const juce::String& jsonBody) {
+    juce::StringPairArray headers = headersIn;
     const bool synchronous = isTestMode;
     auto state = req.state;
     auto onLine = req.onLine;
@@ -782,7 +800,10 @@ void RemoteProvider::processStream(const Request& req, const juce::String& url, 
         streamed = true;
         splitter.push(data, size, post);
     };
-    const HttpResult result = performStream(url, headers, jsonBody, kStreamTimeoutMs, state->cancelled, onBody);
+    HttpResult result = performStream(url, headers, jsonBody, kStreamTimeoutMs, state->cancelled, onBody);
+    // Refused before a single byte streamed: refresh the token and send it once more.
+    if (result.httpStatus == 401 && !streamed && !state->cancelled.load() && refreshAuthorization(headers))
+        result = performStream(url, headers, jsonBody, kStreamTimeoutMs, state->cancelled, onBody);
 
     if (state->cancelled.load()) {
         deliverError(req, AIErrorKind::Cancelled, kCancelledMessage, 0, /*forceSynchronous=*/false);
@@ -864,6 +885,12 @@ void RemoteProvider::processRequest(const Request& req) {
         // node's "state". A build that sends no version keeps getting version 1, so a server deploy
         // never hands an older app a pattern shape it would drop.
         body->setProperty("promptVersion", kPatchGeneratePromptVersion);
+        if (!req.tasteProfile.isEmpty()) {
+            juce::Array<juce::var> lines;
+            for (const auto& line : req.tasteProfile)
+                lines.add(line);
+            body->setProperty("tasteProfile", juce::var(lines));
+        }
 
         jsonBody = juce::JSON::toString(juce::var(body.get()));
     }
@@ -873,8 +900,8 @@ void RemoteProvider::processRequest(const Request& req) {
     // The account token and the device id identify this user: only the official server ever sees them, so a
     // custom address (a self-hosted or hostile one) gets neither.
     const bool toOfficialServer = serverurl::isOfficialServer(remoteHost);
-    if (toOfficialServer && authToken.isNotEmpty())
-        requestHeaders.set("Authorization", "Bearer " + authToken);
+    if (const juce::String token = currentAuthToken(); toOfficialServer && token.isNotEmpty())
+        requestHeaders.set("Authorization", "Bearer " + token);
     // Sent whether or not authToken is set: an anonymous free-request-tier signal when there's no
     // bearer token, anti-abuse signal when there is one.
     if (toOfficialServer && deviceId.isNotEmpty())
@@ -900,7 +927,10 @@ void RemoteProvider::processRequest(const Request& req) {
     // req.state is only ever null for a default-constructed Request, which is never what the
     // worker pulls off pendingRequests (every enqueued Request gets a freshly made RequestState).
     jassert(req.state != nullptr);
-    const HttpResult result = performHttp(url, requestHeaders, jsonBody, requestTimeoutMs, req.state->cancelled);
+    HttpResult result = performHttp(url, requestHeaders, jsonBody, requestTimeoutMs, req.state->cancelled);
+    // An expired access token: get a new one from the account (single-flight there) and send the request once more.
+    if (result.httpStatus == 401 && !wasCancelled() && refreshAuthorization(requestHeaders))
+        result = performHttp(url, requestHeaders, jsonBody, requestTimeoutMs, req.state->cancelled);
 
     // Checked BEFORE inspecting the HTTP result — same as OllamaProvider checks wasCancelled()
     // right after the network call returns: an aborted transfer looks exactly like a network
@@ -912,11 +942,11 @@ void RemoteProvider::processRequest(const Request& req) {
     }
 
     // The service may not serve the prompt version this build pins yet (the app ships before the deploy).
-    // Retry ONCE with the highest version it names; a retry that still hits the skew, or a message with no
-    // readable version list, shows a plain error instead of the raw server text.
+    // Retry ONCE with the highest version it names; a retry that still hits the skew, or a rejection naming no
+    // version, shows a plain error instead of the raw server text.
     HttpResult finalResult = result;
-    if (isUnknownPromptVersionMessage(extractErrorDetail(finalResult.body))) {
-        const auto highest = parseHighestKnownPromptVersion(extractErrorDetail(finalResult.body));
+    if (isPromptVersionSkew(finalResult.body)) {
+        const auto highest = highestServedPromptVersion(finalResult.body);
         const int pinned = juce::JSON::parse(jsonBody).getProperty("promptVersion", 0);
         bool recovered = false;
         if (highest.has_value() && *highest > 0 && *highest < pinned) {
@@ -926,7 +956,7 @@ void RemoteProvider::processRequest(const Request& req) {
                 deliverErr(AIErrorKind::Cancelled, kCancelledMessage);
                 return;
             }
-            recovered = !isUnknownPromptVersionMessage(extractErrorDetail(finalResult.body));
+            recovered = !isPromptVersionSkew(finalResult.body);
         }
         if (!recovered) {
             deliverErr(AIErrorKind::Server, promptVersionSkewUserMessage());

@@ -1,10 +1,13 @@
 // Concern: MixerColumnComponent's layout, param binding (pan/mute/solo -- fader
 // binding lives in MixerFader itself) and the column-click-selects-macro gesture.
 #include "MixerColumnComponent.h"
+#include "MixerIconColumns.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
+#include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SurfacePress.h"
 #include "UI/Theme/CardDepth.h"
+#include "UI/Timeline/FolderMuteLook.h"
 
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
@@ -14,7 +17,10 @@
 #include "Modules/ChannelStripModule.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Modules/ModuleBase.h"
+#include "Plugin/Hosting/HostedPluginModule.h"
+#include "Plugin/Hosting/SwitchedOffPlugins.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -27,10 +33,6 @@ namespace {
 // (docs/mixer/mixer.md meters section) -- see MixerMeterScale.h's kBarsAreaWidth/kLabelMinWidth for the
 // exact pixel budget this must cover. Kept as narrow as that budget allows so the column itself
 // doesn't grow wider than necessary.
-constexpr int kMeterWidth = 32;
-
-static_assert(synth::ui::MixerFader::kClearBelowReadout == synth::ui::MixerSectionLayout::kFaderToButtonsGap,
-              "the fader leaves the gap the layout reckons with under its readout");
 
 // applyPanAccessibilityText moved to MixerPanAccessibilityText.h so MixerSendList's
 // own per-send pan knobs can share the exact same "Center"/"50% left"/"50% right" phrasing instead
@@ -66,6 +68,11 @@ MixerColumnComponent::MixerColumnComponent() {
             onColumnClicked();
     };
     header_.onNameEdited = [this](const juce::String& newName) { commitHeaderRename(newName); };
+    header_.onLinkChipClicked = [this] {
+        if (onLinkChipClicked)
+            onLinkChipClicked();
+    };
+    fader_.linkedPeers = [this] { return linkedPeerGains(); };
     header_.onColourClicked = [this](juce::Rectangle<int> dotScreenBounds) {
         if (onColourPickRequested)
             onColourPickRequested(dotScreenBounds);
@@ -73,9 +80,21 @@ MixerColumnComponent::MixerColumnComponent() {
 
     insertViewport_.setList(insertList_);
     addAndMakeVisible(insertViewport_);
+    header_.onPluginOffClicked = [this] {
+        if (onEditOnCanvas && pluginOffUuid_.isNotEmpty())
+            onEditOnCanvas(pluginOffUuid_);
+    };
     header_.onEditOnCanvasClicked = [this] {
         if (onEditOnCanvas)
             onEditOnCanvas(editOnCanvasTarget_);
+    };
+    insertList_.onModuleAdded = [this](juce::AudioProcessorGraph::NodeID node) {
+        if (onRowAdded)
+            onRowAdded(MixerRowKind::Insert, (int)node.uid);
+    };
+    sendList_.onSendAdded = [this](int slot) {
+        if (onRowAdded)
+            onRowAdded(MixerRowKind::Send, slot);
     };
     insertList_.onMutated = [this] {
         if (onMutated)
@@ -105,6 +124,9 @@ MixerColumnComponent::MixerColumnComponent() {
         if (onEditOnCanvas)
             onEditOnCanvas(eqNodeUuid_);
     };
+    setUpEqBypass();
+    addChildComponent(eqEmptyNote_);
+    eqThumbnail_.onFlatChanged = [this] { refreshEqEmptyNote(); };
 
     sendViewport_.setList(sendList_);
     addAndMakeVisible(sendViewport_);
@@ -135,6 +157,8 @@ MixerColumnComponent::MixerColumnComponent() {
     panSlider_->setWantsKeyboardFocus(false);
     applyPanAccessibilityText(*panSlider_);
     addAndMakeVisible(*panSlider_);
+    addAndMakeVisible(panValueText_);
+    panSlider_->onValueChange = [this] { panValueText_.setPan(panSlider_->getValue()); };
 
     addAndMakeVisible(fader_);
     addAndMakeVisible(meter_);
@@ -150,6 +174,7 @@ MixerColumnComponent::MixerColumnComponent() {
     addAndMakeVisible(soloButton_);
     soloButton_.setClickingTogglesState(false);
     soloButton_.setWantsKeyboardFocus(false);
+    setUpOutputButton();
 }
 
 void MixerColumnComponent::configure(juce::AudioProcessorGraph& graph, AppUndoManager& undoManager,
@@ -220,6 +245,7 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     }
     eqThumbnail_.setEqModule(firstEq, graph_, eqNodeId_);
     refreshCollapsedSummaries(synth::countInsertModules(column.inserts), (int)column.sends.size(), firstEq != nullptr);
+    refreshEqBypass();
 
     // Accessible names -- "<name> fader"/"pan", e.g. "Lead 1 fader, -3.0 dB" (JUCE speaks
     // the minus sign as "minus"). setTitle() on `this` is what createAccessibilityHandler()'s
@@ -231,15 +257,19 @@ void MixerColumnComponent::setColumn(const synth::MixerColumn& column, const juc
     meter_.setTitle(column.name + " meter");
     meter_.setTooltip("Output level meter");
     meterReadout_.setTitle(column.name + " peak");
-    meterReadout_.setTooltip("Peak level: click to reset it, Option-click to reset every channel");
-    eqThumbnail_.setTitle(column.name + " EQ curve");
-    // Its tooltip and description carry the live band count (MixerEqThumbnail::refreshBandCount).
+    meterReadout_.setFieldTestId(column.name + " peak field");
+    meterReadout_.setTestModeId(column.name + " meterReadout"); // the running peak, for a scenario to read
+    panValueText_.setFieldTestId(column.name + " pan field");
+    fader_.setLevelFieldId(column.name + " level field");
+    // The EQ curve's title is refreshEqBypass()'s. Its tooltip and description carry the live band count
+    // (MixerEqThumbnail::refreshBandCount).
 
     rebindControls();
     // Must run AFTER rebindControls() -- it clears midiLearnableEntries_ and would wipe out
     // send-row entries registered by sendList_.onSendKnobBuilt (fired from rebuildKnobs() inside
     // setEntries()) if this ran first.
     sendList_.setEntries(column.sends, column.nodeId);
+    refreshSwitchedOffPlugins(true, true);
     resized();
 }
 
@@ -316,13 +346,13 @@ bool MixerColumnComponent::nudgePan(float delta) {
 
 void MixerColumnComponent::setPanShortcutText(const juce::String& keys) {
     panShortcutText_ = keys;
-    panSlider_->setTooltip(formatShortcutHint("Pan: drag to change (Shift for fine)", keys));
+    refreshPanTooltip();
 }
 
 void MixerColumnComponent::rebindControls() {
     panAttachment_.reset();
     fader_.unbind();
-    midiLearnableEntries_.clear();
+    clearMidiLearnableEntries();
 
     if (graph_ == nullptr)
         return;
@@ -342,6 +372,7 @@ void MixerColumnComponent::rebindControls() {
             floatRange.symmetricSkew));
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
+        panValueText_.setPan(panSlider_->getValue());
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))
@@ -358,6 +389,7 @@ void MixerColumnComponent::rebindControls() {
         registerSoloMidiLearnable();
     refreshMuteSoloAccessibility(module, dynamic_cast<ChannelStripModule*>(processor));
     juce::ignoreUnused(module);
+    refreshOutputButton();
 }
 
 void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip) {
@@ -372,14 +404,18 @@ void MixerColumnComponent::refreshMuteSoloAccessibility(ModuleBase* module, Chan
     // would report a plain button regardless of setToggleState().
     const juce::String name = header_.getDisplayName();
     const bool muted = module != nullptr && module->isMuted();
-    muteButton_.setToggleState(muted, juce::dontSendNotification);
-    muteButton_.setTitle(name + " mute, " + (muted ? "on" : "off"));
-    muteButton_.setTooltip("Mute this channel");
+    const bool byFolder = showMuteState(muteButton_, muted, mutedByFolder_);
+    header_.setMuteDimmed(muted || mutedByFolder_.isNotEmpty());
+    muteButton_.setTitle(name + " mute, " +
+                         (muted      ? juce::String("on")
+                          : byFolder ? "on, muted by folder " + mutedByFolder_
+                                     : juce::String("off")));
+    setControlTooltip(muteButton_, byFolder ? mutedByFolderTooltip(mutedByFolder_) : juce::String("Mute this channel"));
     if (strip != nullptr) {
         const bool soloed = strip->isSoloed();
         soloButton_.setToggleState(soloed, juce::dontSendNotification);
         soloButton_.setTitle(name + " solo, " + (soloed ? "on" : "off"));
-        soloButton_.setTooltip("Solo this channel");
+        setControlTooltip(soloButton_, "Solo this channel");
     }
 }
 
@@ -391,7 +427,9 @@ void MixerColumnComponent::toggleMuted() {
     if (m == nullptr)
         return;
     undoManager_->captureBeforeState(*graph_);
-    m->setMuted(!m->isMuted());
+    const bool muted = !m->isMuted();
+    m->setMuted(muted);
+    setLinkedMuted(muted); // the strips linked with this one follow, inside the same undo step
     undoManager_->pushSnapshotFromCapture(*graph_);
     refreshMuteSoloAccessibility(m, dynamic_cast<ChannelStripModule*>(n->getProcessor()));
     repaint();
@@ -409,7 +447,9 @@ void MixerColumnComponent::toggleSoloed() {
     undoManager_->captureBeforeState(*graph_);
     // Never strip->setSoloed() directly -- the engine's soloed-strip count would go stale (root
     // CLAUDE.md / Source/CLAUDE.md).
-    audioEngine_->setChannelStripSoloed(nodeId_, !strip->isSoloed());
+    const bool soloed = !strip->isSoloed();
+    audioEngine_->setChannelStripSoloed(nodeId_, soloed);
+    setLinkedSoloed(soloed); // the strips linked with this one follow, inside the same undo step
     undoManager_->pushSnapshotFromCapture(*graph_);
     refreshMuteSoloAccessibility(dynamic_cast<ModuleBase*>(n->getProcessor()), strip);
     repaint();
@@ -439,7 +479,7 @@ void MixerColumnComponent::unbindFromGraph() {
     // Every entry's `param` is a raw pointer into a graph node's parameter -- same
     // use-after-free-on-undo hazard as panAttachment_/fader_/sendList_ above
     // (Source/UI/CLAUDE.md's mixer-unbind invariant). Rebuilt by the next rebindControls().
-    midiLearnableEntries_.clear();
+    clearMidiLearnableEntries();
     muteButton_.onClick = nullptr;
     soloButton_.onClick = nullptr;
     meter_.peakProvider = nullptr;
@@ -469,6 +509,9 @@ void MixerColumnComponent::refreshMeter(float elapsedSeconds) {
     // ModuleComponent's own gated-timer precedent for its badge refresh.
     refreshMidiLearnBadges();
     refreshAutomatedMarkers();
+    refreshSwitchedOffPlugins(false, false);
+    refreshPanTooltipIfModeChanged();
+    refreshOutputButton(); // a device change or an undo moves the output without this column
     // Same tick also keeps the armed breathing outline animating -- see that method's own
     // comment for why nothing did before this.
     repaintArmedMidiLearnOutline();
@@ -506,6 +549,8 @@ bool MixerColumnComponent::partHandlesPress(const juce::Component& part, juce::P
     return false;
 }
 
+bool MixerColumnComponent::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerColumnComponent::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -541,7 +586,7 @@ void MixerColumnComponent::paint(juce::Graphics& g) {
     }
     g.setColour(border);
     g.drawRect(getLocalBounds(), 1);
-    synth::theme::paintCardRichLight(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
+    synth::theme::paintCardInnerShade(g, getLocalBounds().toFloat(), 0.0f, synth::theme::themeOf(*this)); // Rich only
 }
 
 void MixerColumnComponent::setReorderHooks(MixerColumnHeader::ReorderHooks hooks) {
@@ -580,7 +625,7 @@ void MixerColumnComponent::paintOverChildren(juce::Graphics& g) {
     // The one key-focus mark: the shared ring, shown while the panel holds the keys on this column (the panel holds
     // the focus, not the column, so the flag comes from MixerPanelComponent::syncFocusVisuals, which reads real focus).
     // The selection is the wash in paint(); a strip shows each at most once.
-    if (keyboardFocused_)
+    if (isKeyboardFocusRingShown())
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 
@@ -596,23 +641,32 @@ void MixerColumnComponent::resized() {
     layoutSections(geometry, inner);
 
     auto row = [&inner](int y, int height) { return juce::Rectangle<int>(inner.getX(), y, inner.getWidth(), height); };
-    // A part gap above and below keeps the pan slider off the divider over it and the peak readout under it.
-    panSlider_->setBounds(row(geometry.panTop, geometry.panHeight)
-                              .reduced(8, 0)
-                              .withTrimmedTop(MixerSectionLayout::kPartGap)
-                              .withTrimmedBottom(MixerSectionLayout::kPartGap));
+    // The knob and its value field are one group centred in the pan row (mixerPanGroupBounds); a row too short for it
+    // hides both.
+    const auto pan = mixerPanGroupBounds(row(geometry.panTop, geometry.panHeight));
+    panSlider_->setBounds(pan.knob);
+    panSlider_->setVisible(!pan.isEmpty());
+    panValueText_.setBounds(pan.field);
+    panValueText_.setVisible(!pan.isEmpty());
 
+    // M, S and the Output chip share the bottom row in thirds, so M sits where Master's M does.
     auto msRow = row(geometry.msTop, MixerSectionLayout::kMsRowHeight);
-    muteButton_.setBounds(msRow.removeFromLeft(msRow.getWidth() / 2).reduced(MixerSectionLayout::kMsButtonInset));
-    soloButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
+    const int slot = outputButton_.isVisible() ? msRow.getWidth() / 3 : msRow.getWidth() / 2;
+    muteButton_.setBounds(msRow.removeFromLeft(slot).reduced(MixerSectionLayout::kMsButtonInset));
+    soloButton_.setBounds(
+        (outputButton_.isVisible() ? msRow.removeFromLeft(slot) : msRow).reduced(MixerSectionLayout::kMsButtonInset));
+    outputButton_.setBounds(msRow.reduced(MixerSectionLayout::kMsButtonInset));
 
-    // The clip readout sits directly above the meter+fader row it reports on (Cubase's own
+    // One readout line sits directly above the fader and meter: the fader's level field over the slider (inside
+    // fader_, whose bounds start at the line) and the peak field over the meter, exactly its width (Cubase's own
     // "Meter Peak Level" placement).
-    meterReadout_.setBounds(row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight)
-                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
-    auto faderRow = row(geometry.faderTop, geometry.faderHeight);
-    meter_.setBounds(faderRow.removeFromRight(kMeterWidth));
-    faderRow.removeFromRight(2);
+    auto faderRow = row(geometry.readoutTop, MixerSectionLayout::kMeterReadoutHeight + geometry.faderHeight);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterRingClearance);
+    auto meterColumn = faderRow.removeFromRight(MixerSectionLayout::kMeterWidth);
+    meterReadout_.setBounds(mixerReadoutFieldBounds(meterColumn.removeFromTop(MixerSectionLayout::kMeterReadoutHeight),
+                                                    MixerSectionLayout::kMeterWidth));
+    meter_.setBounds(meterColumn);
+    faderRow.removeFromRight(MixerSectionLayout::kMeterToFaderGap);
     fader_.setBounds(faderRow);
 }
 
@@ -632,12 +686,7 @@ void MixerColumnComponent::layoutSections(const MixerSectionLayout::Geometry& ge
         dividers_[i].setBounds(inner.getX(), geometry.dividerTop[i], inner.getWidth(),
                                MixerSectionLayout::kDividerHeight);
         if (section == MixerSection::Eq) {
-            const float open = sectionLayout_->getShownAmount(section);
-            eqThumbnail_.setAlpha(open);
-            // A part gap above and below keeps the curve off the two dividers around its section.
-            eqThumbnail_.setBounds(hidden && open <= 0.0f ? area.withHeight(0)
-                                                          : area.withTrimmedTop(MixerSectionLayout::kPartGap)
-                                                                .withTrimmedBottom(MixerSectionLayout::kPartGap));
+            layoutEqSection(area, hidden, sectionLayout_->getShownAmount(section));
             continue;
         }
         auto& viewport = section == MixerSection::Inserts ? insertViewport_ : sendViewport_;
@@ -645,6 +694,95 @@ void MixerColumnComponent::layoutSections(const MixerSectionLayout::Geometry& ge
     }
     insertViewport_.setContentHeight(insertList_.getPreferredHeight());
     sendViewport_.setContentHeight(sendList_.getPreferredHeight());
+}
+
+// The EQ bypass button beside the response curve: setup, state, layout, the toggle and the motion carried over a
+// column rebuild.
+void MixerColumnComponent::setUpEqBypass() {
+    eqBypassButton_.setComponentID("mixerEqBypass");
+    eqBypassButton_.setIcon(synth::theme::Icon::ModuleBypass);
+    eqBypassButton_.setClickingTogglesState(false);
+    eqBypassButton_.tooltipProvider = [this] {
+        return formatShortcutHint(eqBypassButton_.getToggleState() ? "Turn this EQ back on" : "Bypass this EQ",
+                                  eqBypassShortcutText ? eqBypassShortcutText() : juce::String("Shift+B"));
+    };
+    eqBypassButton_.onClick = [this] { toggleEqBypass(); };
+    addChildComponent(eqBypassButton_);
+    // The curve listens to the module's bypass parameter, so the button follows every route that changes it.
+    eqThumbnail_.onBypassedChanged = [this] { refreshEqBypass(); };
+}
+
+void MixerColumnComponent::refreshEqBypass() {
+    const bool bypassed = eqThumbnail_.isBypassed();
+    const auto name = header_.getDisplayName();
+    eqBypassButton_.setToggleState(bypassed, juce::dontSendNotification);
+    eqBypassButton_.setTitle(name + " EQ bypass, " + (bypassed ? "on" : "off"));
+    eqThumbnail_.setTitle(name + " EQ curve" + (bypassed ? ", bypassed" : ""));
+}
+
+void MixerColumnComponent::layoutEqSection(juce::Rectangle<int> area, bool hidden, float open) {
+    const bool collapsed = hidden && open <= 0.0f;
+    // A part gap above and below keeps the curve off the two dividers around its section.
+    auto row = collapsed
+                   ? area.withHeight(0)
+                   : area.withTrimmedTop(MixerSectionLayout::kPartGap).withTrimmedBottom(MixerSectionLayout::kPartGap);
+    const auto toggleColumn = row.removeFromRight(mixer_columns::kToggleColumnWidth);
+    eqThumbnail_.setAlpha(open);
+    eqThumbnail_.setBounds(row);
+    eqBypassButton_.setAlpha(open);
+    eqBypassButton_.setBounds(toggleColumn
+                                  .withSizeKeepingCentre(mixer_columns::kToggleColumnWidth,
+                                                         juce::jmin(mixer_columns::kToggleColumnWidth, row.getHeight()))
+                                  .reduced(1));
+    eqBypassButton_.setVisible(eqNodeUuid_.isNotEmpty() && !collapsed);
+    // No EQ on this track: the row says so, in the collapsed strip's muted style, rather than staying blank.
+    eqEmptyNote_.setAlpha(open);
+    eqEmptyNote_.setBounds(row);
+    refreshEqEmptyNote();
+}
+
+// The note stands in for the curve while there is no EQ on this track or its curve is flat (a flat curve
+// draws nothing); layoutEqSection() gives it the row's bounds, empty while the section is shut.
+void MixerColumnComponent::refreshEqEmptyNote() {
+    const bool noActiveEq = eqNodeUuid_.isEmpty() || eqThumbnail_.isCurveFlat();
+    eqEmptyNote_.setVisible(noActiveEq && !eqEmptyNote_.getBounds().isEmpty());
+}
+
+// The same toggle the EQ's insert row makes, one undo step. The rebuild it triggers may destroy this column, so
+// nothing may touch it afterwards.
+void MixerColumnComponent::toggleEqBypass() {
+    if (graph_ == nullptr || undoManager_ == nullptr || eqNodeUuid_.isEmpty())
+        return;
+    if (const int row = insertList_.rowOfNode(eqNodeId_); row >= 0) {
+        insertList_.toggleBypassForRow(row);
+        return;
+    }
+    // The EQ sits in a folded split, so it has no insert row to ask: the same bracket around the same call.
+    auto* node = graph_->getNodeForId(eqNodeId_);
+    auto* module = node != nullptr ? dynamic_cast<ModuleBase*>(node->getProcessor()) : nullptr;
+    if (module == nullptr)
+        return;
+    undoManager_->captureBeforeState(*graph_);
+    module->setBypassed(!module->isBypassed());
+    undoManager_->pushSnapshotFromCapture(*graph_);
+    if (onMutated)
+        onMutated();
+}
+
+// A rebuild replaces the button and the curve, which would draw the new state at once: both start from what the old
+// column showed and ease from there.
+void MixerColumnComponent::playEqBypassMotion(const juce::String& previousUuid, float previousDim) {
+    if (previousUuid.isEmpty() || previousUuid != eqNodeUuid_)
+        return;
+    const bool was = previousDim > 0.5f;
+    const bool now = eqThumbnail_.isBypassed();
+    if (was == now)
+        return;
+    eqThumbnail_.glideDimFrom(previousDim);
+    eqBypassButton_.setToggleState(was, juce::dontSendNotification);
+    ButtonStateEase::update(eqBypassButton_, false, false); // seeds the ease on the old state
+    eqBypassButton_.setToggleState(now, juce::dontSendNotification);
+    eqBypassButton_.repaint();
 }
 
 // The old column's rows (and, for a removal, the picture of the section they were drawn in) for the column that
@@ -663,21 +801,29 @@ MixerRowsMotion::Snapshot MixerColumnComponent::captureRowSnapshot(const synth::
     snapshot.insertLooks = insertList_.drawnRowLooks();
     snapshot.sendLooks = sendList_.drawnRowLooks();
     snapshot.name = header_.getDisplayName();
+    snapshot.sourcesBadge = header_.getSources().isNotEmpty();
+    snapshot.receivesCount = header_.getReceivesCount();
+    snapshot.linked = header_.isLinkChipShown();
+    snapshot.eqUuid = eqNodeUuid_;
+    snapshot.eqDim = eqThumbnail_.getDimAmount();
     return snapshot;
 }
 
-void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored) {
+void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored,
+                                         const MixerRowArrivals& arrivals) {
+    playEqBypassMotion(before.eqUuid, before.eqDim);
     const auto background = synth::theme::themeOf(*this).colors.surface;
     const auto insertsAfter = MixerRowsMotion::rowsIn(insertViewport_, insertList_.motionRows());
-    const bool played = rowsMotion_.play(MixerRowsMotion::List::Inserts, before.inserts, insertsAfter, background);
+    const bool played = rowsMotion_.play(MixerRowsMotion::List::Inserts, before.inserts, insertsAfter, background,
+                                         arrivals.inserts.newKeys());
     // A module that only joined or left the chain keeps its row: it slides and dims (or brightens) in place.
     const auto flips = played || insertsAfter.rows.empty() ? std::vector<ExitEnterListRow>{}
                                                            : MixerRowsMotion::kindFlips(before.inserts, insertsAfter);
     if (!played && !insertsAfter.rows.empty())
         insertList_.startKindFlip(flips);
-    const bool sendsPlayed =
-        rowsMotion_.play(MixerRowsMotion::List::Sends, before.sends,
-                         MixerRowsMotion::rowsIn(sendViewport_, sendList_.motionRows()), background);
+    const bool sendsPlayed = rowsMotion_.play(MixerRowsMotion::List::Sends, before.sends,
+                                              MixerRowsMotion::rowsIn(sendViewport_, sendList_.motionRows()),
+                                              background, arrivals.sends.newKeys());
     // A row a forward edit dimmed or brightened (a bypass) eases its dim too, unless the flip above already does.
     // An undo or redo glides everything the forward edit animated: rows that moved, dimmed or brightened, or got
     // another name ease from how they were drawn, and a renamed strip cross-fades its name.
@@ -685,6 +831,7 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
         insertList_.startLookGlide(before.insertLooks, !restored);
     if (!sendsPlayed)
         sendList_.startLookGlide(before.sendLooks, !restored);
+    header_.fadeBadgesFrom(before.sourcesBadge, before.receivesCount, before.linked);
     if (!restored)
         return;
     header_.forceNameGlideForTest(MixerRowsMotion::lookGlideForced());
@@ -692,7 +839,9 @@ void MixerColumnComponent::playRowMotion(const MixerRowsMotion::Snapshot& before
 }
 
 MixerScrollCarry MixerColumnComponent::captureScroll() const {
-    return {insertViewport_.getViewPositionY(), sendViewport_.getViewPositionY()};
+    // The keyboard follows a bypass pressed with it; after a mouse click the button lets go, as the rows' own do.
+    return {insertViewport_.getViewPositionY(), sendViewport_.getViewPositionY(),
+            eqBypassButton_.hasKeyboardFocus(false) && !eqBypassButton_.isOver()};
 }
 
 // A rebuilt column starts both lists at the top; an edit must not move what the user scrolled to. A list that got
@@ -700,6 +849,8 @@ MixerScrollCarry MixerColumnComponent::captureScroll() const {
 void MixerColumnComponent::restoreScroll(const MixerScrollCarry& carry) {
     insertViewport_.scrollToY(carry.inserts);
     sendViewport_.scrollToY(carry.sends);
+    if (carry.eqBypassFocused && eqBypassButton_.isShowing())
+        eqBypassButton_.grabKeyboardFocus();
 }
 
 void MixerColumnComponent::setSectionLayout(MixerSectionLayout& layout) {
@@ -723,13 +874,71 @@ MixerSectionViewport& MixerColumnComponent::getSectionViewportForTest(MixerSecti
 void MixerColumnComponent::refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq) {
     collapsed_[(size_t)MixerSection::Inserts].setSummary(mixerSectionCountSummary(insertCount, "insert", "inserts"));
     collapsed_[(size_t)MixerSection::Sends].setSummary(mixerSectionCountSummary(sendCount, "send", "sends"));
-    collapsed_[(size_t)MixerSection::Eq].setSummary(hasEq ? "EQ" : "no EQ");
+    collapsed_[(size_t)MixerSection::Eq].setSummary(hasEq ? "EQ" : "No EQ");
 }
 
 void MixerColumnComponent::mouseUp(const juce::MouseEvent&) {
     // See MixerColumnHeader::mouseUp's comment on why this isn't gated on mouseWasClicked().
     if (onColumnClicked)
         onColumnClicked();
+}
+
+// The "a plugin on this channel was switched off after a crash" badge in the header, the twin of the track
+// header's: the column asks the graph only when HostedPluginModule::switchedOffRevision() moved (one atomic read per
+// column on the existing 10 Hz tick). Runtime only, never saved.
+void MixerColumnComponent::refreshSwitchedOffPlugins(bool force, bool snap) {
+    auto& badge = header_.getPluginOffBadge();
+    if (graph_ == nullptr) // unbound ahead of a graph-replacing change: the rebuild asks again
+        return;
+    const auto revision = synth::HostedPluginModule::switchedOffRevision();
+    if (!force && badge.seenRevision == revision)
+        return;
+    badge.seenRevision = revision;
+    const auto plugins = synth::switchedOffPluginsFeeding(*graph_, nodeId_);
+    pluginOffUuid_ = plugins.empty() ? juce::String() : plugins.front().nodeUuid;
+    header_.setPluginsOff(synth::titlesOf(plugins), snap);
+}
+
+// ---- Channel link (docs/mixer/channel-link.md): finding the strips linked with this one, and making Mute and Solo
+// follow. The faders follow inside MixerFader (a gesture's peers). ----
+
+std::vector<juce::AudioProcessorGraph::Node*> MixerColumnComponent::linkedPeerNodes() {
+    std::vector<juce::AudioProcessorGraph::Node*> out;
+    if (!linkGroupProvider || graph_ == nullptr)
+        return out;
+    for (const auto& uuid : linkGroupProvider()) {
+        if (uuid == uuid_)
+            continue;
+        auto* node = uuidLookup_.find(*graph_, uuid);
+        if (node != nullptr && dynamic_cast<ChannelStripModule*>(node->getProcessor()) != nullptr)
+            out.push_back(node);
+    }
+    return out;
+}
+
+std::vector<juce::AudioParameterFloat*> MixerColumnComponent::linkedPeerGains() {
+    std::vector<juce::AudioParameterFloat*> out;
+    for (auto* node : linkedPeerNodes())
+        for (auto* param : node->getProcessor()->getParameters())
+            if (auto* gain = dynamic_cast<juce::AudioParameterFloat*>(param);
+                gain != nullptr && gain->paramID == "gain")
+                out.push_back(gain);
+    return out;
+}
+
+// Mute and Solo set the linked strips to the state this one just took (never flip each: strips that were already
+// apart end up together). The caller holds the undo bracket, so the whole press is one step.
+void MixerColumnComponent::setLinkedMuted(bool muted) {
+    for (auto* node : linkedPeerNodes())
+        if (auto* module = dynamic_cast<ModuleBase*>(node->getProcessor()))
+            module->setMuted(muted);
+}
+
+void MixerColumnComponent::setLinkedSoloed(bool soloed) {
+    if (audioEngine_ == nullptr)
+        return;
+    for (auto* node : linkedPeerNodes())
+        audioEngine_->setChannelStripSoloed(node->nodeID, soloed);
 }
 
 } // namespace synth::ui

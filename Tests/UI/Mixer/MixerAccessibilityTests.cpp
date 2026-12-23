@@ -142,8 +142,9 @@ TEST(MixerAccessibilityTest, HeaderDescribesLinkedAndReceivesBadgesInWords) {
 
     receiving->setSize(140, 400);
     ASSERT_GT(header.getWidth(), 40);
-    // The badges sit left of the Edit on canvas button, which takes the header's right end.
-    const juce::Point<int> onBadge(header.getWidth() - 4 - 16 - 6, header.getHeight() / 2);
+    // The receives badge stands left of the Edit on canvas button, which takes the show icon column.
+    const auto& edit = header.getEditOnCanvasButtonForTest();
+    const juce::Point<int> onBadge(edit.getX() - 6, header.getHeight() / 2);
     EXPECT_EQ(header.getComponentAt(onBadge), &header)
         << "the badge area belongs to the header, whose tooltip names the badges";
 }

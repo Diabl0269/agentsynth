@@ -37,6 +37,9 @@ fi
 cpp_files=$(printf '%s\n' "$staged_files" | grep -E '^(Source|Tests)/.*\.(h|cpp)$' || true)
 
 if [ -n "$cpp_files" ]; then
+    # shellcheck source=scripts/lib/find-clang-format.sh
+    source "$repo_root/scripts/lib/find-clang-format.sh"
+    ensure_pinned_clang_format "$(cat "$repo_root/.clang-format-version" 2>/dev/null || true)"
     if ! command -v clang-format >/dev/null 2>&1; then
         echo "pre-commit: clang-format not found on PATH." >&2
         echo "            Install the pinned version:  pip install \"clang-format==\$(cat .clang-format-version)\"" >&2
@@ -118,6 +121,15 @@ if ! bash "$repo_root/scripts/check-fixed-waits.sh"; then
     exit 1
 fi
 
+# --- Block-loop guard: whole tree. Any Tests/ edit can add a block loop that overruns a shorter signal.
+if ! bash "$repo_root/scripts/check-block-loops.sh"; then
+    echo "" >&2
+    echo "pre-commit: block-loop guard failed (see above)." >&2
+    echo "  Clamp the last block with min(kBlock, size - start) (docs/development/testing.md, \"Block loops\")." >&2
+    echo "  Bypass:   git commit --no-verify" >&2
+    exit 1
+fi
+
 # --- Docs guard: whole tree, same deal as the file-size guard above (FRO169). Only the docs/
 # filename convention is baselined -- a broken link, a stale docs/... mention, a stale §-section
 # reference or a docs/README.md map gap are all zero-tolerance and fail here unconditionally.
@@ -128,5 +140,15 @@ if ! bash "$repo_root/scripts/check-docs.sh"; then
     echo "  Bypass:   git commit --no-verify" >&2
     exit 1
 fi
+
+# --- Named-path, tests-in-CMake and timer-gate guards: whole tree, fast.
+for guard in check-doc-paths check-tests-in-cmake check-timer-gates; do
+    if ! bash "$repo_root/scripts/$guard.sh"; then
+        echo "" >&2
+        echo "pre-commit: $guard failed (see above)." >&2
+        echo "  Bypass:   git commit --no-verify" >&2
+        exit 1
+    fi
+done
 
 exit 0

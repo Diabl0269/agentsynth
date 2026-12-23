@@ -99,7 +99,16 @@ void AudioInputLayoutStore::setName(const juce::String& deviceType, const juce::
     changed();
 }
 
+void AudioInputLayoutStore::setPickedInput(const juce::String& deviceName) {
+    if (pickedInput_ == deviceName)
+        return;
+    pickedInput_ = deviceName;
+    changed();
+}
+
 bool AudioInputLayoutStore::forget(const juce::String& deviceType, const juce::String& deviceName) {
+    if (deviceName == pickedInput_)
+        pickedInput_.clear(); // forgetting the picked microphone withdraws the pick
     if (entries_.erase({deviceType, deviceName}) == 0)
         return false;
     changed();
@@ -164,16 +173,20 @@ juce::String AudioInputLayoutStore::toJson() const {
     auto* root = new juce::DynamicObject();
     root->setProperty("version", kFormatVersion);
     root->setProperty("interfaces", interfaces);
+    if (pickedInput_.isNotEmpty())
+        root->setProperty("pickedInput", pickedInput_);
     return juce::JSON::toString(juce::var(root), true);
 }
 
 void AudioInputLayoutStore::loadJson(const juce::String& json) {
     entries_.clear();
+    pickedInput_.clear();
     if (json.isEmpty())
         return;
     juce::var root;
     if (!juce::JSON::parse(json, root).wasOk())
         return;
+    pickedInput_ = root.getProperty("pickedInput", {}).toString();
     const auto* interfaces = root.getProperty("interfaces", {}).getArray();
     if (interfaces == nullptr)
         return;

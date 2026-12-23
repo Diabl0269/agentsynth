@@ -240,6 +240,8 @@ bool readClipDrumFields(const juce::DynamicObject& obj, Clip& clip) {
     if (!readOptionalDouble(obj.getProperty("humanise"), clip.humanise) || !std::isfinite(clip.humanise) ||
         !Clip::isValidHumanise(clip.humanise) || !readDrumRows(obj.getProperty("drumRows"), clip.drumRows))
         return false;
+    if (!readOptionalInt(obj.getProperty("drumStyle"), clip.drumStyle) || !Clip::isValidDrumStyle(clip.drumStyle))
+        return false;
     return readPitchList(obj.getProperty("mutedPitches"), clip.mutedPitches) &&
            readPitchList(obj.getProperty("soloPitches"), clip.soloPitches);
 }
@@ -261,6 +263,8 @@ void writeClipDrumFields(juce::DynamicObject& obj, const Clip& clip) {
         obj.setProperty("swing", clip.swing);
     if (clip.humanise > 0.0)
         obj.setProperty("humanise", clip.humanise);
+    if (clip.drumStyle != Clip::kNoDrumStyle)
+        obj.setProperty("drumStyle", clip.drumStyle);
     writeDrumRows(obj, clip.drumRows);
     writePitchList(obj, "mutedPitches", clip.mutedPitches);
     writePitchList(obj, "soloPitches", clip.soloPitches);
@@ -433,6 +437,19 @@ bool readTrackMonitorMode(const juce::DynamicObject& tObj, Track& track) {
     return true;
 }
 
+// A track's folder keys: absent = top level, expanded (every file written before folders existed). The reference is
+// repaired after the whole list is read (settleFolderMembership), so a dangling or out-of-place one loads as top level.
+bool readTrackFolderFields(const juce::DynamicObject& tObj, Track& track) {
+    std::int64_t folder = 0;
+    if (!readOptionalCounter(tObj.getProperty("folder"), folder) ||
+        !readOptionalBool(tObj.getProperty("collapsed"), track.collapsed))
+        return false;
+    track.folder = TrackId{folder};
+    if (track.kind != TrackKind::Folder)
+        track.collapsed = false;
+    return true;
+}
+
 // A track's plain fields (everything but its id, kind, clips and lanes). A colour outside 32 bits or a
 // non-finite height is refused; a height outside its range is clamped, it is display data.
 bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
@@ -449,7 +466,9 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
         return false;
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
-    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track);
+    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
+           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
+           detail::readTakeSets(tObj.getProperty("takeSets"), track.takeSets);
 }
 
 // Markers. Absent (every file written before they existed) means none; a present list must be well-typed and in
@@ -523,6 +542,7 @@ juce::var writeClipVar(const Clip& clip) {
     writeClipDrumFields(*c, clip);
     writeClipScaleFields(*c, clip);
     writeClipStretchOrigin(*c, clip);
+    writeClipControllerFields(*c, clip);
 
     juce::Array<juce::var> noteVars;
     for (const auto& note : clip.notes) {
@@ -575,7 +595,8 @@ bool readClipVar(const juce::var& clipVar, Clip& clip, std::set<std::int64_t>& s
         !readOptionalDouble(cObj->getProperty("sourceStartSeconds"), clip.sourceStartSeconds) ||
         !readOptionalDouble(cObj->getProperty("sourceBpm"), clip.sourceBpm))
         return false;
-    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip))
+    if (!clipAudioFieldsValid(clip) || !readClipDrumFields(*cObj, clip) || !readClipScaleFields(*cObj, clip) ||
+        !readClipControllerFields(*cObj, clip))
         return false;
 
     const juce::Array<juce::var>* noteList = nullptr;
@@ -668,6 +689,11 @@ juce::var TimelineDoc::toVar() const {
         t->setProperty("muted", track.muted);
         t->setProperty("soloed", track.soloed);
         t->setProperty("armed", track.armed);
+        if (track.folder.isValid()) // folder keys are left out at their defaults, so older files stay byte-identical
+            t->setProperty("folder", static_cast<juce::int64>(track.folder.value));
+        if (track.collapsed)
+            t->setProperty("collapsed", true);
+        writeTrackFreeze(*t, track);
         if (track.heightScale != 1.0) // left out at the default, so older files and fixtures stay byte-identical
             t->setProperty("heightScale", track.heightScale);
         t->setProperty("bindingUuid", track.bindingUuid);
@@ -686,6 +712,8 @@ juce::var TimelineDoc::toVar() const {
             clipVars.add(writeClipVar(clip));
         }
         t->setProperty("clips", clipVars);
+        if (!track.takeSets.empty()) // left out when empty, so older files stay byte-identical
+            t->setProperty("takeSets", detail::writeTakeSets(track.takeSets));
 
         juce::Array<juce::var> laneVars;
         for (const auto& lane : track.lanes) {
@@ -793,9 +821,9 @@ bool TimelineDoc::fromVar(const juce::var& state) {
             int kindValue = static_cast<int>(TrackKind::Midi);
             if (!readOptionalInt(tObj->getProperty("kind"), kindValue))
                 return false;
-            // Kinds 3..15 are reserved: refuse a file this build can't represent rather than
+            // Kinds 4..15 are reserved: refuse a file this build can't represent rather than
             // coercing it into a kind we do understand.
-            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Automation))
+            if (kindValue < static_cast<int>(TrackKind::Midi) || kindValue > static_cast<int>(TrackKind::Folder))
                 return false;
             track.kind = static_cast<TrackKind>(kindValue);
 
@@ -936,7 +964,7 @@ bool TimelineDoc::fromVar(const juce::var& state) {
         parsedNextMarkerId = std::max(parsedNextMarkerId, marker.id.value + 1);
 
     return applyMutation([&] {
-        tracks = automationTracksLast(std::move(parsed)); // an older file may list it anywhere
+        adoptLoadedTracks(std::move(parsed));
         markers = std::move(parsedMarkers);
         sections = std::move(parsedSections);
         placements = std::move(parsedPlacements);

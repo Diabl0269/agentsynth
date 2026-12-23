@@ -2,7 +2,7 @@
 #
 # Unit tests for what scripts/ci-local.sh skips because nothing changed: the per-test dependency keys
 # (scripts/lib/test-deps.py), the script self-tests that rerun only when something they read changed,
-# the whole-gate stamp, and --fast leaving the guards and script tests to the full gate.
+# the whole-gate stamp, and --fast running the guards and the tree-scanning script tests but leaving the trial merge and fixture-based script tests to the full gate.
 #
 # A stale pass is worse than a slow gate, so most cases are a change that must NOT be skipped: an
 # edited test, an edited script it runs, a file that script sources, a failing test (never stamped),
@@ -15,11 +15,13 @@
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+# A forced gate exports CI_LOCAL_FORCE=1 to this test; the stamp cases need it off.
+unset CI_LOCAL_FORCE
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPTS="$SCRIPT_DIR/scripts"
 
-TMPROOT="$(mktemp -d)"
+TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/ci-local-skip.XXXXXX")"
 trap 'rm -rf "${TMPROOT:?}"' EXIT
 G="$TMPROOT/g"
 RAN_LOG="$TMPROOT/ran.log"
@@ -91,11 +93,11 @@ real="$(python3 "$SCRIPTS/lib/test-deps.py" --root "$SCRIPT_DIR" "$SCRIPTS"/test
 expected="$(for t in "$SCRIPTS"/tests/*.test.sh; do basename "$t" .test.sh; done | sort | tr '\n' ' ')"
 [ "$real" = "$expected" ]
 record $? "keys: the real repo's tests all map"
-for name in check-nonascii-literals check-ui-caps no-pipe-into-grep-q no-bare-array-expansion; do
+for name in check-nonascii-literals check-ui-caps check-wording no-pipe-into-grep-q no-bare-array-expansion mktemp-safe; do
     [ -f "$SCRIPTS/tests/$name.test.sh" ]
     record $? "keys: the tree-scanning test $name still exists, so the list in ci-local.sh is not stale"
 done
-grep -q '^tree_scanning="check-nonascii-literals check-ui-caps no-pipe-into-grep-q no-bare-array-expansion"$' "$SCRIPTS/ci-local.sh"
+grep -q '^tree_scanning="check-nonascii-literals check-ui-caps check-wording no-pipe-into-grep-q no-bare-array-expansion mktemp-safe"$' "$SCRIPTS/ci-local.sh"
 record $? "keys: ci-local.sh still lists the tree-scanning tests"
 
 # --- the gate, run for real over stubs ---------------------------------------------------------
@@ -191,10 +193,10 @@ gate
 [ "$GATE_RC" -ne 0 ] || full_run
 record $? "gate: other flags are another key, never the --skip-tests stamp"
 
-# --fast leaves the guards and the script tests to the full gate and says so.
+# --fast runs the guards and the tree-scanning script tests, leaves the fixture-based ones to the full gate and says so.
 gate --fast --skip-tests
-[ "$GATE_RC" -eq 0 ] && grep -q "fast skips the guards" <<<"$OUT" && grep -q "fast skips the script self-tests" <<<"$OUT" && [ -z "$RAN" ]
-record $? "fast: no guard and no script test runs, and it prints that it skipped them (ran: $RAN)"
+[ "$GATE_RC" -eq 0 ] && grep -q "fast runs the quick guards" <<<"$OUT" && grep -q "fast runs the tree-scanning script tests" <<<"$OUT" && ran guard && ran tree && ! ran alpha && ! ran beta && ! ran gamma
+record $? "fast: the guards and the tree-scanning test run, no fixture-based test runs, and it says so (ran: $RAN)"
 gate --fast --skip-tests
 grep -q "already passed this gate" <<<"$OUT"
 record $? "fast: a repeat on the same tree returns at once"

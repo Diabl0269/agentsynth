@@ -2,6 +2,7 @@
 
 #include "Modules/CardLayout.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <optional>
@@ -10,6 +11,8 @@
 namespace synth {
 
 /** One thing a card body shows: a parameter's widget or a view. */
+struct CardBodyPlan;
+
 struct CardBodyItem {
     /** The widget drawn; each kind lays out as its own run (CardBodyLayout.cpp). */
     enum class Kind {
@@ -31,8 +34,16 @@ struct CardBodyItem {
 
     Kind kind = Kind::Knob;
     juce::RangedAudioParameter* param = nullptr; ///< Null for a view.
-    CardView view = CardView::Scope;             ///< Meaningful for a view only.
-    CardWidget widgetAsked = CardWidget::Auto;   ///< The widget the layout item names (Auto when none).
+    /** The processor that owns `param`, which the item's conditions, dim rules and per-widget extras read. A body's own
+     *  module for every item of a single module's card; the member's for an item of a face. Null for a view. */
+    juce::AudioProcessor* module = nullptr;
+    /** The graph node of `module`; invalid = the body's own (the card's node). */
+    juce::AudioProcessorGraph::NodeID node;
+    /** A face item only: the layout's `node` string it was resolved from. With `param`'s id it is the item's key, so
+     * two members that share a parameter id stay two items. Empty for a single module's item. */
+    juce::String faceNode;
+    CardView view = CardView::Scope;           ///< Meaningful for a view only.
+    CardWidget widgetAsked = CardWidget::Auto; ///< The widget the layout item names (Auto when none).
     /** An XY pad only: the parameter its vertical axis drives (`param` drives the horizontal one). */
     juce::RangedAudioParameter* partner = nullptr;
     /** A Button only: held (on while pressed) instead of toggling. */
@@ -44,6 +55,7 @@ struct CardBodyItem {
     std::optional<juce::String> caption;      ///< The layout's label override; nullopt = the parameter's name.
     std::optional<CardCondition> when;        ///< The layout item's condition; nullopt = none.
     std::optional<juce::Point<int>> at;       ///< The layout item's free position; nullopt = flows.
+    std::optional<juce::Point<int>> nudge;    ///< The layout item's lane nudge; nullopt = none.
     std::optional<juce::Range<double>> range; ///< The layout item's narrowed range; nullopt = the full one.
     int section = -1;                         ///< Index into CardBodyPlan::sections; -1 = More or unplaced.
     int swapGroup = -1;                       ///< Index into CardBodyPlan::swapGroups; -1 = none.
@@ -53,6 +65,7 @@ struct CardBodyItem {
     struct Placement {
         int section = -1;
         std::optional<juce::Point<int>> at;
+        std::optional<juce::Point<int>> nudge;
     };
     std::vector<Placement> alsoIn;
     bool shown = true; ///< A `show` condition's current result.
@@ -60,7 +73,13 @@ struct CardBodyItem {
         false; ///< A code rule that hides it also takes its cell away (the Macros above the Controllers count).
     bool dimmed = false; ///< A `dim` condition or a code dim rule greys it out now.
     bool pill = false;   ///< A footer, row, lane or mode-row toggle, drawn as the small pill.
-    bool small = false;  ///< A knob in the lane grid's Out lane: the small dial (caption above, value box below).
+    bool small =
+        false; ///< A knob in the Out lane or a small-knob lane: the small dial (caption above, value box below).
+    bool underColumns = false; ///< A lane cell placed under its lane's columns (CardParamItem::underColumns).
+    /** A Sync button (CardWidget::Sync) in a lane: no cell of its own; it sits at the end of the caption of the control
+     *  after it (`syncHosts`: that control's item index in each section that lists the button). */
+    bool sync = false;
+    std::vector<int> syncHosts;
     /** Where the last applied layout put this control in a lane grid (the keyboard reads it): the lane, its column and
      *  the cell's place in that column, plus the grid's own top-left; lane < 0 = not in a lane grid. */
     struct LaneSpot {
@@ -77,9 +96,23 @@ struct CardBodyItem {
      *  body each time it lays out; negative = follow `open`, as in a plan that is only measured. */
     mutable float reveal = -1.0f;
 
+    /** The item's editor key (CardItemKey.h); empty for a view. */
+    juce::String key() const;
     /** The text the card shows for this parameter: the override, else the parameter's name. */
     juce::String captionText() const;
+    /** True when this item stands in a lane as the Sync button of another control's caption (no cell of its own). */
+    bool isLaneSync(const CardBodyPlan& plan) const;
 };
+
+/** What a face parameter resolves to: the processor that owns it, the parameter, and the processor's graph node. A null
+ *  processor or parameter means the item is dropped. */
+struct FaceParam {
+    juce::AudioProcessor* module = nullptr;
+    juce::RangedAudioParameter* param = nullptr;
+    juce::AudioProcessorGraph::NodeID node;
+};
+/** Maps a face item's node string (a uuid in a project) and parameter id to what it names. */
+using FaceParamResolver = std::function<FaceParam(const juce::String& nodeUuid, const juce::String& paramId)>;
 
 /**
  * What a card body shows and where, built from a module and its resolved layout without creating
@@ -95,15 +128,15 @@ struct CardBodyPlan {
         juce::Component* header = nullptr;  ///< The header row; null until built, and without a title.
         juce::Component* divider = nullptr; ///< A row section's 1 px rule on its left; empty at the start of a line.
         std::optional<CardCondition> visibleWhen;
-        bool visible = true; ///< visibleWhen's current result (false while codeHidden).
-        bool codeHidden =
-            false;            ///< The card hides this section whatever its condition says (CardBody::setSectionHidden).
+        bool visible = true;  ///< visibleWhen's current result.
         bool holding = false; ///< Not visible any more but still laid out while its controls fade out.
         bool footer = false;  ///< The footer row (CardSection::kFooterId), always laid out last.
         bool row = false;     ///< A `row` presentation section: laid out beside the row sections around it.
         bool lane = false;    ///< A `lane` presentation section: one lane of the lane grid its neighbours form.
         bool outLane = false; ///< The lane grid's Out lane (CardSection::kOutLaneId): small knobs, bottom aligned.
-        bool mode = false;    ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
+        bool smallKnobs =
+            false;         ///< A lane whose knobs are small and stack in the whole band (CardSection::smallKnobs).
+        bool mode = false; ///< The mode row (CardSection::kModeRowId) of a card with a lane grid.
         juce::Component* titleRule = nullptr; ///< A titled lane's hairline under its title; null until built.
         bool freeform = false; ///< An item has a free position: the section is placed by position, not in runs.
         int tabGroup = -1;     ///< Index into CardBodyPlan::tabGroups; -1 = a grid section.
@@ -115,11 +148,11 @@ struct CardBodyPlan {
         mutable int cellTop = 0;
         mutable int cellBottom = 0;
 
-        /** True when the section draws a header row: a non-empty title over at least one item. A tab's
-         *  title is its tab, never a header row. */
-        bool hasHeader() const {
-            return tabGroup < 0 && title.has_value() && title->trim().isNotEmpty() && !items.empty();
-        }
+        /** True when the section draws a header row: a non-empty title, over its items or, once the last control
+         *  has left, over an empty slot (a group keeps its title). A tab's title is its tab, never a header row. */
+        bool hasHeader() const { return tabGroup < 0 && title.has_value() && title->trim().isNotEmpty(); }
+        /** A titled grid group with nothing in it: it keeps its title and one row of room to drop a control on. */
+        bool isEmptyTitled() const { return hasHeader() && items.empty() && !lane && !row && !footer; }
     };
 
     /** Consecutive `presentation: tab` sections: one tab strip, one section's items shown at a time. */
@@ -166,22 +199,50 @@ struct CardBodyPlan {
     std::vector<TabGroup> tabGroups;
     std::vector<AltGroup> altGroups;
     std::vector<DimRule> dimRules;
+    /** Built by forFace: items name their own member nodes, so a parameter id alone is not an item's key. */
+    bool face = false;
+
+    /** A card chrome toggle (Show Envelope Graph) that takes a pill at the right end of the mode row, after the
+     * layout's own controls: `widget` is the card's button (null when only measuring) and `text` its label. Set by the
+     * card (CardBody::setModeRowChromeToggles) or by the size estimate; used only by a plan that has a mode row. */
+    struct ModeRowPill {
+        juce::Component* widget = nullptr;
+        juce::String text;
+    };
+    mutable std::vector<ModeRowPill> modeRowPills;
+    /** The mode row's y range in card pixels after the last layout (-1 before the first); the keyboard order reads a
+     *  chrome pill and a combo of the row as one line. */
+    mutable int modeRowTop = -1;
+    mutable int modeRowBottom = -1;
 
     /** `layout` nullopt = the automatic layout; `dimRules` apply only with a layout. Conditions are
      *  evaluated against the module's current values. The module must outlive the plan. */
     static CardBodyPlan forModule(juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
                                   const std::vector<CardDimRule>& dimRules = {});
 
-    /** Re-reads every condition and dim rule against `module`'s current values. Message thread. */
-    ConditionChange evaluateConditions(juce::AudioProcessor& module);
+    /** The plan of a macro's face: `layout`'s param items, each naming a member node that `resolve` maps to the
+     *  processor and parameter to bind. An item that cannot be resolved (or names a parameter twice) is dropped; views,
+     *  hidden parameters, section conditions and the More row do not apply. The processors must outlive the plan. */
+    static CardBodyPlan forFace(const CardLayout& layout, const FaceParamResolver& resolve);
+
+    /** Re-reads every condition and dim rule now. An item reads its own `module`; `module` (null for a face) stands in
+     *  for a section's condition and for any item without one. Message thread. */
+    ConditionChange evaluateConditions(juce::AudioProcessor* module = nullptr);
+    ConditionChange evaluateConditions(juce::AudioProcessor& module) { return evaluateConditions(&module); }
     /** Every parameter a condition or dim rule reads, once each. */
-    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor& module) const;
+    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor* module = nullptr) const;
+    std::vector<juce::RangedAudioParameter*> watchedParameters(juce::AudioProcessor& module) const {
+        return watchedParameters(&module);
+    }
 
     /** The tooltip of the rule that disables `item` right now, or empty when no rule does. */
-    juce::String disabledHint(int item, juce::AudioProcessor& module) const;
+    juce::String disabledHint(int item, juce::AudioProcessor* module = nullptr) const;
+    juce::String disabledHint(int item, juce::AudioProcessor& module) const { return disabledHint(item, &module); }
 
-    /** The parameter item for `paramId`, or -1. */
+    /** The parameter item for `paramId` (or a face item key), or -1. */
     int findParam(const juce::String& paramId) const;
+    /** The item of a face for `paramId` on the member `faceNode` (the layout's node string), or -1. */
+    int findParam(const juce::String& paramId, const juce::String& faceNode) const;
     /** True when the item sits in a section shown now (a swapped-out member keeps its cell); a tab
      *  section is shown only while its tab is selected. */
     bool isOnCard(int item) const;
@@ -192,11 +253,15 @@ struct CardBodyPlan {
     bool isInAltGroup(int item) const;
     /** The item's free position in `section` (its own, or one it was named again in); nullopt = flows. */
     std::optional<juce::Point<int>> atIn(int item, int section) const;
+    /** The item's lane nudge in `section` (its own, or one it was named again in); nullopt = none. */
+    std::optional<juce::Point<int>> nudgeIn(int item, int section) const;
     /** The text on a tab section's tab: its title, else its id. */
     juce::String tabTitle(int section) const;
     bool hasFooter() const;
     /** True when some section is a lane of the lane grid. */
     bool hasLanes() const;
+    /** True when some section is the mode row of a lane grid (it holds the card's chrome toggles as pills). */
+    bool hasModeRow() const;
     /** True for the mode row's selector: its first control, when the layout asked for a switch or a choice (any other
      *  control of the row, an Oversampling choice or a pill, sits at the right end). */
     bool isModeSelector(int item) const;
@@ -226,9 +291,14 @@ bool steppedFaderAllowed(const juce::RangedAudioParameter& param, bool sectionIs
 
 /** The Macros knob a parameter id names ("macro3" is 2), or -1 for any other id. */
 int macroIndexOf(const juce::String& paramId);
+/** An XY pad item's height under its caption: a pad on a Macros knob has an axis strip above and below its plot, for
+ *  the Uni / Bi chips. */
+int xyPadHeight(const CardBodyItem& item);
 /** Captions every Macros knob in `plan` with its module's own name for it, and an XY pad with both its axes' names
  *  (nothing on any other module). */
 void applyMacroNames(juce::AudioProcessor& module, CardBodyPlan& plan);
+/** The same for a plan whose items each name their own processor (a face). */
+void applyMacroNames(CardBodyPlan& plan);
 
 /** True when the card builds its parameter widgets through a CardBody (every built-in module). */
 bool cardBodyBuildsWidgetsFor(juce::AudioProcessor& module);

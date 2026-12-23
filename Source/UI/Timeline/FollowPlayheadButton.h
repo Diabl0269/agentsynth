@@ -15,7 +15,15 @@ class FollowPlayheadButton
     : public juce::DrawableButton
     , public KeyboardContextMenuProvider {
 public:
-    using juce::DrawableButton::DrawableButton;
+    // Painted by the look-and-feel as the Snap chip's rows with its own single outline, visible at rest in every theme
+    // and with no icon asset; the panel adds nothing behind it. ImageFitted: the look-and-feel's chip painter draws
+    // it, never the pill JUCE puts under an ImageOnButtonBackground button.
+    explicit FollowPlayheadButton(const juce::String& name)
+        : juce::DrawableButton(name, juce::DrawableButton::ImageFitted) {
+        setEdgeIndent(kGlyphIndent);
+    }
+
+    static constexpr int kGlyphIndent = 8; // a 41 x 35 box leaves a 19 px glyph, the Snap chip's
 
     FollowMode mode = FollowMode::Page;
     std::function<void(FollowMode)> onModeChosen;

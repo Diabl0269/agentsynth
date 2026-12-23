@@ -1,0 +1,28 @@
+# FRO2498: the top bar's keyboard ring is one unbroken rounded outline on all four sides of the button it is on
+# (Warm). It used to lose its top and bottom edges: the ring was drawn past the top bar's own height.
+#
+# What a user does: Tabs into the top bar and moves along it with the arrow keys: the ring on Library, Feedback and
+# the theme button shows all four sides.
+record: true
+save_project: top-toolbar-ring-whole-warm
+settings:
+  themeId: warm
+  themeMode: Dark
+pop_check: {off: "the proof is the ring's outline, not a motion"}
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - key: {keys: home, target: Toolbar}
+  - wait: {settleMs: 300}
+  - expect: {id: Toolbar, hasFocus: true}
+  - mark: {check: 2, name: warm-toolbar-ring-library}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: warm-toolbar-ring-feedback}
+  - key: {keys: end}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: warm-toolbar-ring-theme}

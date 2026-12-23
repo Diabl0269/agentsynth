@@ -1,0 +1,40 @@
+# A Macros fader's value is plain text on the card, with no box behind it, and a Bi fader's chip sits under the value on
+# the card too. The macro fixture is opened first, to see that a real saved project loads; then the Faders card's Pan is
+# flipped with its chip and undone, and looked at in every theme.
+motion: true
+pop_check: {ignore: ["card:LFO", statusBarStrip]}   # the LFO card's activity light and the status bar's CPU reading follow the audio on their own
+record: true
+save_project: fro2772 fader value
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {settleMs: 800}
+  - screenshot: {name: macros-project-loads}
+  - openProject: {path: "${FIXTURES}/macros-polarity.agsproj"}
+  - wait: {}
+  - hover: {id: window, x: 1000, y: 40}
+  - slow_motion: {factor: 3}
+  - glide: {name: faders-chip-on-strip, frames: 32, do: {click: {id: "card:Macros Faders > M2 > polarityChip1", instant: "the keyboard focus frame around the canvas shows at once on the first press"}}}
+  - expect: {id: "card:Macros Faders > M2", title: "Pan, bipolar", bipolarMark: 1.0, text: "-30 %", within_ms: 3000}
+  - mark: {check: 1, name: faders-chip-on}
+  - glide: {name: faders-chip-undo-strip, frames: 32, do: {key: {keys: cmd+z}}}
+  - expect: {id: "card:Macros Faders > M2", bipolarMark: 0.0, within_ms: 3000}
+  - glide: {name: faders-chip-redo-strip, frames: 32, do: {key: {keys: cmd+shift+z}}}
+  - expect: {id: "card:Macros Faders > M2", bipolarMark: 1.0, within_ms: 3000}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 1000, y: 40}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros Faders", name: faders-obsidian}
+  - mark: {check: 2, name: value-obsidian}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros Faders", name: faders-neon}
+  - mark: {check: 2, name: value-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros Faders", name: faders-warm}
+  - mark: {check: 2, name: value-warm}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Macros Faders", name: faders-daylight}
+  - mark: {check: 2, name: value-daylight}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}

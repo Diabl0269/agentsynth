@@ -4,6 +4,7 @@
 
 #include "DrumMachineComponent.h"
 
+#include "UI/Layout/PointerState.h"
 #include <algorithm>
 #include <cmath>
 
@@ -109,7 +110,7 @@ void DrumMachineComponent::endGesture(bool commit) {
         if (commit && gesture.previewLength != gesture.startLength)
             setRowLength(gesture.pitch, gesture.previewLength);
         setRowPreview(gesture.pitch, std::nullopt);
-        updateEdgeHover(getMouseXYRelative());
+        updateEdgeHover(synth::ui::pointerIn(*this));
         repaint();
         return;
     }
@@ -133,7 +134,7 @@ void DrumMachineComponent::endGesture(bool commit) {
     }
     if (gesture.previewVelocity != gesture.startVelocity) {
         setCellVelocity(gesture.pitch, gesture.cell.step, gesture.previewVelocity);
-        audition(gesture.pitch, gesture.previewVelocity);
+        hearEdit(gesture.pitch, gesture.previewVelocity);
     } else {
         repaint();
     }

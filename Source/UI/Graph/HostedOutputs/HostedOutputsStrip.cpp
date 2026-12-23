@@ -4,10 +4,14 @@
 // asks the card for it follows.
 #include "HostedOutputsStrip.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
+#include "UI/Graph/JackInset.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
@@ -20,8 +24,6 @@ constexpr int kLineWidth = 140; // the fold line's box, ending 20 px in from the
 constexpr int kLineHeight = 18;
 constexpr int kGutterRight = 20; // a jack label ends here
 constexpr float kLineFontHeight = 12.0f;
-
-float lerp(float a, float b, float t) { return a + (b - a) * t; }
 } // namespace
 
 // ---- OutputFoldLine --------------------------------------------------------------------------------------------
@@ -78,7 +80,8 @@ void OutputFoldLine::paintButton(juce::Graphics& g, bool highlighted, bool down)
     constexpr float glyph = 8.0f;
     constexpr float gap = 6.0f;
 
-    const auto ink = (highlighted || down || hasKeyboardFocus(false)) ? colours.textPrimary : colours.textMuted;
+    const auto ink = (highlighted || down || (hasKeyboardFocus(false) && focusMarksShown())) ? colours.textPrimary
+                                                                                             : colours.textMuted;
     g.setColour(ink);
     g.setFont(font);
     const float textLeft = area.getRight() - 2.0f - textWidth;
@@ -96,6 +99,10 @@ void OutputFoldLine::paintButton(juce::Graphics& g, bool highlighted, bool down)
     synth::ui::paintFocusRing(g, area.reduced(0.0f, 1.0f), *this, 3.0f);
 }
 
+namespace {
+constexpr int kOutputsChipSlot = 3; // the header slot left of delete, bypass and mute
+}
+
 // ---- HostedOutputsStrip ----------------------------------------------------------------------------------------
 
 HostedOutputsStrip::HostedOutputsStrip(juce::Component& card, HostedPluginModule& module, Callbacks callbacks)
@@ -109,7 +116,7 @@ HostedOutputsStrip::HostedOutputsStrip(juce::Component& card, HostedPluginModule
     foldLine_.addMouseListener(&card_, false); // a right click on it reaches the card's menu, like the header buttons
     card_.addChildComponent(foldLine_);
 
-    button_ = std::make_unique<juce::DrawableButton>("Outputs", juce::DrawableButton::ImageFitted);
+    button_ = std::make_unique<CardChipButton<juce::DrawableButton>>("Outputs", juce::DrawableButton::ImageFitted);
     button_->setComponentID("outputsButton");
     button_->setTitle("Outputs");
     button_->setTooltip("Outputs - choose which of this plugin's outputs show on the card");
@@ -310,7 +317,7 @@ std::optional<juce::Point<int>> HostedOutputsStrip::jackCentre(int jack) const {
     if (jack < main || entries_.empty())
         return std::nullopt;
     const int total = module_.getVisibleOutputPortCount();
-    const int x = card_.getWidth() - 10;
+    const int x = synth::ui::jackCentreX(card_.getWidth(), false);
     if (jack < total) {
         for (const auto& e : entries_)
             if (e.jack == jack)
@@ -367,7 +374,7 @@ void HostedOutputsStrip::paintFoldDot(juce::Graphics& g, juce::Colour colour) co
     const float alpha = lineAlphaNow() * (1.0f - openNow());
     if (alpha <= 0.0f)
         return;
-    const float x = (float)card_.getWidth() - 10.0f;
+    const float x = (float)synth::ui::jackCentreX(card_.getWidth(), false);
     const float y = (float)rowY((float)module_.getMainOutputJackCount());
     g.setColour(colour.withMultipliedAlpha(alpha));
     g.fillEllipse(x - 5.0f, y - 5.0f, 10.0f, 10.0f);
@@ -384,14 +391,16 @@ void HostedOutputsStrip::layout() {
         foldLine_.setAlpha(lineAlphaNow());
         foldLine_.setInterceptsMouseClicks(lineAlpha1_ > 0.0f, false);
     }
-    button_->setBounds(card_.getWidth() - 98, 2, 22, 20);
+    button_->setBounds(cardHeaderChipBounds(card_.getWidth(), kOutputsChipSlot));
 }
 
 void HostedOutputsStrip::syncButton() { button_->setVisible(module_.hasMultipleOutputBuses()); }
 
 void HostedOutputsStrip::setIcon(const juce::Drawable* icon) {
-    if (icon != nullptr)
-        button_->setImages(icon);
+    if (icon == nullptr)
+        return;
+    const auto& theme = synth::theme::themeOf(card_);
+    setCardChipImages(*button_, *icon, theme.colors.textMuted, theme, false);
 }
 
 } // namespace synth::ui

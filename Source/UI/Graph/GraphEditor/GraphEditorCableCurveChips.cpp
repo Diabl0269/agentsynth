@@ -1,15 +1,50 @@
 #include "GraphEditorCableCurveChips.h"
 
+#include <algorithm>
+
 #include "GraphEditor.h"
+#include "ShortcutManager/ShortcutManager.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModCurve/ModCurveChip.h"
+#include "UI/ModuleViews/ModCurve/ModCurveGlyphMorph.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePopover.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui::cable_curve_chips {
 
 namespace {
-constexpr float kGapFromKnob = 16.0f; // the knob's grab radius is 15
+constexpr float kKnobGrab = 15.0f; // GraphEditor::getAttenuverterNodeAt: a press within this of a midpoint is the knob
+constexpr float kGapFromKnob = 16.0f; // one px clear of the grab radius
+constexpr float kChipGap = 2.0f;      // between two chips
+
+bool touchesKnob(const juce::Rectangle<float>& r, juce::Point<float> knob) {
+    const float dx = juce::jmax(r.getX() - knob.x, 0.0f, knob.x - r.getRight());
+    const float dy = juce::jmax(r.getY() - knob.y, 0.0f, knob.y - r.getBottom());
+    return dx * dx + dy * dy < kKnobGrab * kKnobGrab;
+}
+
+// The spots a chip may take around its knob, nearest first: its starting spot to the right, then left, above, below,
+// then those stepped further away. Always the same order for the same knob, so a chip keeps its place until a
+// neighbour comes near.
+std::vector<juce::Rectangle<float>> candidatesAround(juce::Point<float> mid) {
+    const float w = (float)ModCurveChip::kWidth, h = (float)ModCurveChip::kHeight;
+    const juce::Rectangle<float> right(mid.x + kGapFromKnob, mid.y - h * 0.5f, w, h);
+    const auto left = right.withX(mid.x - kGapFromKnob - w);
+    std::vector<juce::Rectangle<float>> out{right,
+                                            left,
+                                            {mid.x - w * 0.5f, mid.y - kGapFromKnob - h, w, h},
+                                            {mid.x - w * 0.5f, mid.y + kGapFromKnob, w, h}};
+    for (int k = 1; k <= 8; ++k)
+        for (const float sign : {1.0f, -1.0f}) {
+            const float down = sign * (float)k * (h + kChipGap), across = sign * (float)k * (w + kChipGap);
+            out.push_back(right.translated(0.0f, down));
+            out.push_back(left.translated(0.0f, down));
+            out.push_back(right.translated(across, 0.0f));
+            out.push_back(left.translated(across, 0.0f));
+        }
+    return out;
+}
 } // namespace
 
 juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable) {
@@ -18,28 +53,105 @@ juce::Rectangle<float> chipRect(const graph_editor_types::VisibleCable& cable) {
             (float)ModCurveChip::kHeight};
 }
 
-void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::VisibleCable& cable) {
+ChipLayout layout(const std::vector<graph_editor_types::VisibleCable>& cables,
+                  const std::vector<juce::Rectangle<int>>& cards) {
+    using Kind = graph_editor_types::VisibleCable::Kind;
+    std::vector<const graph_editor_types::VisibleCable*> chains;
+    for (const auto& cable : cables)
+        if (cable.kind == Kind::AttenuverterChain)
+            chains.push_back(&cable);
+    // Left to right, then top to bottom: the same order whichever order the cables came in.
+    std::sort(chains.begin(), chains.end(), [](const auto* a, const auto* b) {
+        const auto ma = (a->p1 + a->p2) / 2.0f, mb = (b->p1 + b->p2) / 2.0f;
+        if (ma.x != mb.x)
+            return ma.x < mb.x;
+        if (ma.y != mb.y)
+            return ma.y < mb.y;
+        return a->id.attenUid < b->id.attenUid;
+    });
+    ChipLayout placed;
+    placed.reserve(chains.size());
+    for (const auto* cable : chains) {
+        const auto mid = (cable->p1 + cable->p2) / 2.0f;
+        auto free = [&](const juce::Rectangle<float>& r) {
+            for (const auto* other : chains)
+                if (other != cable && touchesKnob(r, (other->p1 + other->p2) / 2.0f))
+                    return false;
+            for (const auto& [uid, rect] : placed)
+                if (r.expanded(kChipGap * 0.5f).intersects(rect.expanded(kChipGap * 0.5f)))
+                    return false;
+            for (const auto& card : cards)
+                if (r.intersects(card.toFloat()))
+                    return false;
+            return !touchesKnob(r, mid);
+        };
+        const auto spots = candidatesAround(mid);
+        auto chosen = spots.front();
+        for (const auto& spot : spots)
+            if (free(spot)) {
+                chosen = spot;
+                break;
+            }
+        placed.emplace_back(cable->id.attenUid, chosen);
+    }
+    return placed;
+}
+
+ChipLayout layoutFor(GraphEditor& editor) {
+    std::vector<juce::Rectangle<int>> cards;
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->isVisible())
+            cards.push_back(comp->getBounds());
+    return layout(editor.buildVisibleCables(), cards);
+}
+
+juce::Rectangle<float> rectOf(const ChipLayout& chips, uint32_t attenUid) {
+    for (const auto& [uid, rect] : chips)
+        if (uid == attenUid)
+            return rect;
+    return {};
+}
+
+void paint(juce::Graphics& g, GraphEditor& editor, const graph_editor_types::VisibleCable& cable,
+           const ChipLayout& chips) {
     if (!editor.showCurvesOnCables || cable.kind != graph_editor_types::VisibleCable::Kind::AttenuverterChain)
         return;
     ModCurveEditTarget target(editor, juce::AudioProcessorGraph::NodeID{cable.id.attenUid});
     const auto curve = target.read().value_or(synth::ModCurve::linear());
+    glyph_morph::observe(target.identity(), curve); // idempotent: the paint is where the chip first sees a change
     const auto& colors = synth::theme::themeOf(editor).colors;
-    const auto rect = chipRect(cable);
+    const auto rect = rectOf(chips, cable.id.attenUid);
+    if (rect.isEmpty())
+        return;
     const bool bent = !curve.isLinear();
     g.setColour(colors.surface);
     g.fillRoundedRectangle(rect, 4.0f);
     g.setColour(bent ? colors.accent : colors.border);
     g.drawRoundedRectangle(rect.reduced(0.5f), 4.0f, bent ? 1.5f : 1.0f);
-    paintModCurveGlyph(g, rect.reduced(5.0f, 4.0f), curve, bent ? colors.accent : colors.textMuted);
+    paintGlyphLevels(g, rect.reduced(5.0f, 4.0f), glyph_morph::drawn(target.identity()),
+                     bent ? colors.accent : colors.textMuted);
+}
+
+// The chip is painted with the cables (inside the static layer's picture), so the editor's tick repaints just the
+// chip's rectangle while its morph runs: a repaint of its own area that changes no cable, so the memo stays.
+void repaintMorphing(GraphEditor& editor, juce::Component& canvas) {
+    if (!editor.showCurvesOnCables || !glyph_morph::anyNeedsFrame())
+        return;
+    const auto& cables = editor.buildVisibleCables();
+    const auto chips = layoutFor(editor);
+    for (const auto& cable : cables)
+        if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
+            glyph_morph::needsFrame(
+                ModCurveEditTarget::identityOf(juce::AudioProcessorGraph::NodeID{cable.id.attenUid})))
+            canvas.repaint(rectOf(chips, cable.id.attenUid).expanded(2.0f).getSmallestIntegerContainer());
 }
 
 juce::AudioProcessorGraph::NodeID chipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
     if (!editor.showCurvesOnCables)
         return {};
-    for (const auto& cable : editor.buildVisibleCables())
-        if (cable.kind == graph_editor_types::VisibleCable::Kind::AttenuverterChain &&
-            chipRect(cable).contains(canvasPos))
-            return juce::AudioProcessorGraph::NodeID{cable.id.attenUid};
+    for (const auto& [uid, rect] : layoutFor(editor))
+        if (rect.contains(canvasPos))
+            return juce::AudioProcessorGraph::NodeID{uid};
     return {};
 }
 
@@ -47,13 +159,39 @@ bool press(GraphEditor& editor, juce::Component& canvas, juce::Point<float> canv
     const auto atten = chipAt(editor, canvasPos);
     if (atten.uid == 0)
         return false;
-    for (const auto& cable : editor.buildVisibleCables())
-        if (cable.id.attenUid == atten.uid) {
-            const auto screen = canvas.localAreaToGlobal(chipRect(cable).toNearestInt());
-            toggleModCurvePopover(editor, atten, editor, screen, true);
-            break;
-        }
+    const auto rect = rectOf(layoutFor(editor), atten.uid);
+    toggleModCurvePopover(editor, atten, editor, canvas.localAreaToGlobal(rect.toNearestInt()), true);
     return true;
+}
+
+PolyBadgeLabel polyBadgeFor(const graph_editor_types::VisibleCable& cable) {
+    PolyBadgeLabel label;
+    label.text = "x" + juce::String(cable.voiceCount);
+    label.width =
+        (float)(int)juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(11.0f)), label.text) + 8.0f;
+    return label;
+}
+
+juce::String canvasHintTooltip() {
+    return formatShortcutHint(
+        "Patch canvas - drag modules here to build your patch",
+        "Swipe or scroll to pan | Pinch or " + platformCommandKeyName() +
+            "+scroll to zoom | Drag to pan | Shift+drag to select | Double-click mod knob to remove");
+}
+
+juce::String tooltipAt(GraphEditor& editor, juce::Point<float> canvasPos) {
+    if (chipAt(editor, canvasPos).uid != 0)
+        return "Modulation curve: bends how much of the source reaches the target. Click to edit the curve.";
+    std::vector<juce::Rectangle<int>> cards;
+    for (auto* comp : editor.getModuleComponents())
+        if (comp != nullptr && comp->isVisible())
+            cards.push_back(comp->getBounds());
+    for (const auto& cable : editor.buildVisibleCables())
+        if (cable.isPolyBus && cable.voiceCount > 1 &&
+            polyBadgeRect(cable, polyBadgeFor(cable).width, cards).contains(canvasPos))
+            return "Poly bus: " + juce::String(cable.voiceCount) +
+                   " voices travel on this one cable, one per note that can sound at once";
+    return canvasHintTooltip();
 }
 
 std::optional<juce::Rectangle<float>> polyBadgeRectIfClear(const graph_editor_types::VisibleCable& cable, float width,

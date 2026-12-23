@@ -7,10 +7,18 @@
 #include "../../Layout/PopoverRegistry.h"
 #include "ThemeSweepSupport.h"
 #include "ThemeSweepSurfaces.h"
+#include "Transport/TransportService.h"
+#include "UI/Assistant/AIChatComponent/UsageCard.h"
+#include "UI/Assistant/AIChatComponent/WordReplyBox.h"
+#include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
+#include "UI/DrumMachine/DrumIdeasPanel.h"
+#include "UI/ModuleViews/EQKeyList.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
+#include "UI/Timeline/MetronomeOptionsPanel.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TempoChangeEditor.h"
 #include <functional>
 #include <gtest/gtest.h>
 #include <map>
@@ -23,10 +31,18 @@ using synth::ui::DrawShapeFlyout;
 
 namespace {
 
+struct KnowledgeSweepStore {
+    synth::KnowledgeStore store;
+};
+
 struct PopoverSurface {
     std::string content;                                    // the class name PopoverRegistry.h gives
     std::function<std::unique_ptr<juce::Component>()> make; // empty for an exempt content
     std::string exemptReason;
+};
+
+struct TempoSweepTransport {
+    synth::TransportService transport;
 };
 
 const std::vector<PopoverSurface>& popoverSurfaces() {
@@ -40,14 +56,69 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                                 [](DrawShape) {});
                         },
                         {}});
+        list.push_back({"DrumIdeasPanel",
+                        [] {
+                            synth::ui::DrumIdeasContext ctx;
+                            ctx.drumStyle = static_cast<int>(synth::ui::drumideas::Style::House);
+                            return std::make_unique<synth::ui::DrumIdeasPanel>([ctx] { return ctx; });
+                        },
+                        {}});
+        list.push_back({"UsageCard",
+                        [] {
+                            auto summary = synth::UsageSummary::of(true, 7, 30);
+                            summary.periodStartIso = "2026-12-01";
+                            return std::make_unique<synth::UsageCard>(summary, [] {});
+                        },
+                        {}});
+        list.push_back({"WordReplyBox",
+                        [] { return std::make_unique<synth::WordReplyBox>("slow filter sweep", "make it wobble"); },
+                        {}});
+        list.push_back({"KnowledgeCard",
+                        [] {
+                            struct Owned
+                                : private KnowledgeSweepStore
+                                , public synth::ui::KnowledgeCard {
+                                Owned()
+                                    : synth::ui::KnowledgeCard(store) {}
+                            };
+                            auto card = std::make_unique<Owned>();
+                            card->setSize(synth::ui::KnowledgeCard::kWidth, 320);
+                            return card;
+                        },
+                        {}});
+        list.push_back({"TempoChangeEditor",
+                        [] {
+                            struct Owned
+                                : private TempoSweepTransport
+                                , public synth::ui::TempoChangeEditor {
+                                Owned()
+                                    : synth::ui::TempoChangeEditor(transport, 4) {}
+                            };
+                            return std::make_unique<Owned>();
+                        },
+                        {}});
+        list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
+        list.push_back({"MetronomeOptionsPanel",
+                        [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
+                        {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
-        for (const char* name : {"ColourPickerPopup", "DrumIdeasPanel", "CardLayoutControlPanel", "ControlStylePanel",
-                                 "HostedOutputsPanel", "ModMatrixPicker", "CardLayoutOnCardEditor", "KeyPicker",
-                                 "ActionPickerComponent", "AddControllerPopover", "EQBandTypeMenu", "ShapeStackPanel",
-                                 "StepGridChordPicker", "StepGridRandomizePanel", "juce::ColourSelector",
-                                 "DualIOPerModulePopupContent", "AccountFlowPanel", "MidiDestinationPicker"})
+        for (const char* name :
+             {"ColourPickerPopup", "CardLayoutControlPanel", "ControlStylePanel", "HostedOutputsPanel",
+              "ModMatrixPicker", "CardLayoutOnCardEditor", "KeyPicker", "ActionPickerComponent", "AddControllerPopover",
+              "EQBandTypeMenu", "ShapeStackPanel", "StepGridChordPicker", "StepGridRandomizePanel",
+              "juce::ColourSelector", "DualIOPerModulePopupContent", "AccountFlowPanel", "MidiDestinationPicker"})
             list.push_back({name, {}, "needs a fixture the sweep does not build yet"});
+        // The shape window's variant: a Select row above the shapes, lit.
+        list.push_back({"DrawShapeFlyout",
+                        [] {
+                            auto flyout = std::make_unique<DrawShapeFlyout>(
+                                DrawShape::Sine, [](DrawShape shape) { return juce::String((int)shape + 2); },
+                                [](DrawShape) {});
+                            flyout->setSelectRow({"1", true, [] {}, {}});
+                            return flyout;
+                        },
+                        {}});
         return list;
     }();
     return surfaces;
@@ -127,4 +198,58 @@ TEST(ThemeSweepPopovers, TheShapeFlyoutIsAnOpaqueThemedPanelWithReadableRowsInEv
     for (const auto& [id, pixels] : probesByTheme)
         if (id != "daylight" && id.find('@') == std::string::npos) // a Depth variant of Daylight is Daylight
             EXPECT_NE(pixels.front(), probesByTheme["daylight"].front()) << id << ": the panel never reached the theme";
+}
+
+// Regression test for FRO1560: the lit genre chip is an accent wash with an accent border in every theme: its fill
+// differs from the plain chips', its name reads on that fill (4.5:1) and its border is closer to the accent than the
+// plain chips' border.
+TEST(ThemeSweepPopovers, TheLitGenreChipReadsAndShowsItsAccentBorderInEveryTheme) {
+    juce::MessageManager::getInstance();
+    const auto distance = [](juce::Colour a, juce::Colour b) {
+        return std::abs(a.getFloatRed() - b.getFloatRed()) + std::abs(a.getFloatGreen() - b.getFloatGreen()) +
+               std::abs(a.getFloatBlue() - b.getFloatBlue());
+    };
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        auto content = popoverSurfaces().at(1).make();
+        ASSERT_EQ(popoverSurfaces().at(1).content, "DrumIdeasPanel");
+        env.anchor().addAndMakeVisible(*content);
+        auto& panel = static_cast<synth::ui::DrumIdeasPanel&>(*content);
+        using synth::ui::drumideas::Style;
+        ASSERT_EQ(panel.getSelectedStyle(), static_cast<int>(Style::House)) << "the stored genre opens lit";
+        const auto image = renderToImage(panel);
+        writeSweepPng("popover-drum-ideas", theme.id, image);
+        const auto& lit = panel.getStarterChip(Style::House);
+        const auto& plain = panel.getStarterChip(Style::Techno);
+        const auto fillOf = [&](const juce::Component& chip) {
+            return image.getPixelAt(chip.getX() + 8, chip.getBounds().getCentreY());
+        };
+        const auto borderOf = [&](const juce::Component& chip) {
+            return image.getPixelAt(chip.getX(), chip.getBounds().getCentreY());
+        };
+        EXPECT_GT(distance(fillOf(lit), fillOf(plain)), 0.02f) << theme.id << ": the wash shows";
+        EXPECT_GE(contrastRatio(theme.colors.textPrimary, fillOf(lit)), kMinTextContrast) << theme.id;
+        EXPECT_LT(distance(borderOf(lit), theme.colors.accent), distance(borderOf(plain), theme.colors.accent))
+            << theme.id << ": the border is the accent";
+        content->setLookAndFeel(nullptr);
+    }
+}
+
+// The EQ window's key list is opaque and follows the theme, and its words, the window's hint line (muted, on the same
+// window colour) and the "All keys" link all read there.
+TEST(ThemeSweepPopovers, TheEqKeyListAndHintLineReadInEveryTheme) {
+    juce::MessageManager::getInstance();
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        synth::ui::EQKeyList list(nullptr);
+        env.anchor().addAndMakeVisible(list);
+        const auto image = renderToImage(list);
+        writeSweepPng("popover-eq-keys", theme.id, image);
+        const auto background = synth::theme::windowBackgroundFor(theme);
+        EXPECT_EQ(image.getPixelAt(list.getWidth() / 2, list.getHeight() - 5), background) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.textMuted, background), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.textPrimary, theme.colors.surfaceHi), kMinTextContrast) << theme.id;
+        EXPECT_GE(contrastRatio(theme.colors.accent, background), 3.0) << theme.id << ": the bold link";
+        list.setLookAndFeel(nullptr);
+    }
 }

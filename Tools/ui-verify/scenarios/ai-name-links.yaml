@@ -1,0 +1,63 @@
+# Names of parts in Synthy's replies are links (FRO2799). Synthy's answer names the Reverb and the Delay card of the
+# project. Hovering a name lights that card with a soft accent wash that fades in and out; a click selects the card (the
+# view stays when it is on screen); a double click selects it, centres it and zooms to it; Cmd-click adds a card to the
+# selection; with the keys on the message, Right steps to the next name, Return selects it, Cmd+Return adds it.
+# Check 1: hover lights the Reverb card. Check 2: a click selects it. Check 3: a double click centres and zooms.
+# Check 4: the keys: Right, Return, Right, Cmd+Return leave both cards selected.
+#
+# `aiServer` stands in for the hosted service (no network). The click points are measured from the start of the text.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the wash fading in on the part and the link's own underline"}
+save_project: fro2799 name links
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/fro2354-effects.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1500}
+  - wait: {settleMs: 600}
+  - aiServer: {mode: ok, text: 'Reverb sets the space and Delay sets the echoes.'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "tell me about my effects"}
+  - key: {keys: return}
+  - expect: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", showing: true, within_ms: 8000}
+  - wait: {settleMs: 800}
+  - expect: {id: aiNameLinks, links: "Reverb | Delay"}
+  - expect: {id: aiNameLinks, litPart: ""}
+  - expect: {id: aiNameLinks, viewZoom: "0.800"}
+  - hover: {id: window, x: 700, y: 900}
+  - glide:
+      name: hover-lights
+      frames: 10
+      do: {hover: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 20, y: 6}}
+  - expect: {id: aiNameLinks, litPart: "Reverb", within_ms: 2000}
+  - mark: {check: 1, name: hover-lights}
+  - hover: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 120, y: 6}
+  - expect: {id: aiNameLinks, litPart: "", within_ms: 2000}
+  - click: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 20, y: 6}
+  - expect: {id: aiNameLinks, selectedCards: "Reverb", within_ms: 2000}
+  - expect: {id: aiNameLinks, viewZoom: "0.800"}
+  - mark: {check: 2, name: click-selects}
+  - click: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 180, y: 6, clicks: 2}
+  - expect: {id: aiNameLinks, selectedCards: "Delay", within_ms: 2000}
+  - expect: {id: aiNameLinks, viewZoom: "1.000", within_ms: 2000}
+  - wait: {settleMs: 800}
+  - mark: {check: 3, name: double-click-centres}
+  - click: {id: "Assistant: Reverb sets the space and Delay sets the echoes. > chatMessageText", x: 120, y: 6}
+  - key: {keys: right}
+  - expect: {id: aiNameLinks, focusedLink: "Reverb"}
+  - key: {keys: return}
+  - expect: {id: aiNameLinks, selectedCards: "Reverb", within_ms: 2000}
+  - key: {keys: right}
+  - expect: {id: aiNameLinks, focusedLink: "Delay"}
+  - key: {keys: cmd+return}
+  # selectedCards lists the cards in the canvas's selection order (Delay was added to the project first).
+  - expect: {id: aiNameLinks, selectedCards: "Delay, Reverb", within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: keys-add}

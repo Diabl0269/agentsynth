@@ -1,13 +1,17 @@
 #pragma once
 
+#include "AudioEngine/NodeUuidCache.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "MixerColumnHeader.h"
 #include "MixerEqThumbnail.h"
 #include "MixerFader.h"
+#include "MixerHeader/MixerIconButton.h"
 #include "MixerInsertList/MixerInsertList.h"
 #include "MixerMeter.h"
 #include "MixerMeterReadout.h"
+#include "MixerPanValueText.h"
+#include "MixerRowFocus.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "MixerStripText.h"
@@ -30,6 +34,10 @@ class GraphEditor;
 class AudioEngine;
 class ModuleBase;
 class ChannelStripModule;
+namespace synth {
+enum class StereoPanMode; // Mixer/StereoPanMode.h
+struct OutputPair;        // Mixer/OutputPair.h
+} // namespace synth
 
 // MixerColumnComponent.h (docs/mixer/panel.md#what-the-mixer-shows): one ChannelStrip's column --
 // header (colour dot, name, sources badge), insert list, pan, fader + meter, dB readout (inside MixerFader), M/S, and
@@ -110,6 +118,10 @@ public:
     void toggleMuted();
     /** The Rename key: opens the header's inline name editor; false for a column with nothing to rename. */
     bool beginHeaderRename() { return header_.beginNameEdit(); }
+    /** The name the strip's header shows. */
+    juce::String stripName() const { return header_.getDisplayName(); }
+    /** "<control> on <strip>" for the learnable control that is or holds `control`; empty when it is none. */
+    juce::String askLabelFor(const juce::Component* control) const;
     void toggleSoloed();
 
     /** The fader nudged one undo step, or false when nothing is bound (Direct-column-style
@@ -120,6 +132,36 @@ public:
     /** The pan keys' text for the pan knob's tooltip, e.g. "Option+Shift+Left / Option+Shift+Right"; empty names none.
      */
     void setPanShortcutText(const juce::String& keys);
+    /** Adds the Stereo pan mode items (ticked on the current mode) when this column is a Stereo strip; else nothing. */
+    void appendStereoPanModeItems(juce::PopupMenu& menu);
+    /** Sets the strip's synth::StereoPanMode as one undo step; false when unchanged, Mono, or unbound. */
+    bool setStereoPanMode(synth::StereoPanMode mode);
+    /** The Output chip in the bottom row (docs/mixer/output-pairs.md): shown on a strip in the app, never in the
+     *  plugin. The panel's row walk reaches it as the strip's last row. */
+    juce::TextButton& getOutputButton() noexcept { return outputButton_; }
+    bool hasOutputButton() const noexcept { return outputButton_.isVisible(); }
+    /** Opens the Output menu beside the chip (its click, or Return on its row). */
+    void showOutputMenu();
+    /** The Output menu's pair items, for the channel menu's Output submenu; adds nothing in the plugin. */
+    void appendOutputItems(juce::PopupMenu& menu);
+    /** Sets the strip's output pair as one named undo step; false when unchanged or unbound. */
+    bool setOutputPair(const synth::OutputPair& pair);
+    /** What the chip's row reads out: "Bass output, 3/4", plus the fallback when 3/4 is not playing. */
+    juce::String describeOutput() const;
+    /** juce::PopupMenu never runs in a test process: a hook receives the built menu instead. Null restores it. */
+    void setShowOutputMenuHookForTest(std::function<void(juce::PopupMenu&)> hook) {
+        showOutputMenuHook_ = std::move(hook);
+    }
+    /** Channel link (docs/mixer/channel-link.md). The uuids of every strip in this one's link group, this one included
+     *  (empty: not linked), read live from the project's mixer view document when a fader gesture, Mute or Solo starts.
+     */
+    std::function<std::vector<juce::String>()> linkGroupProvider;
+    /** The names of the other strips this one is linked with (empty: not linked): the header's link chip. */
+    void setLinkedWith(const juce::StringArray& otherNames) { header_.setLinkedWith(otherNames); }
+    void setLinkShortcutText(const juce::String& keys) { header_.setLinkShortcutText(keys); }
+    /** The header's chip, pressed to unlink this strip. */
+    std::function<void()> onLinkChipClicked;
+
     /** The fader nudge keys' text for the fader's tooltip. */
     void setFaderShortcutText(const juce::String& keys) { fader_.setNudgeShortcutText(keys); }
     /** The EQ curve, a keyboard row of the panel's row walk while it shows an EQ. */
@@ -127,6 +169,7 @@ public:
 
     MixerFader& getFaderForTest() noexcept { return fader_; }
     juce::Slider& getPanSliderForTest() noexcept { return *panSlider_; }
+    MixerPanValueText& getPanValueTextForTest() noexcept { return panValueText_; }
     juce::Button& getMuteButtonForTest() noexcept { return muteButton_; }
     juce::Button& getSoloButtonForTest() noexcept { return soloButton_; }
 
@@ -136,11 +179,17 @@ public:
     /** The node of the first Parametric EQ among the inserts (the one the thumbnail shows); invalid when none. */
     juce::AudioProcessorGraph::NodeID getEqNodeId() const noexcept { return eqNodeId_; }
     juce::String getEqNodeUuid() const { return eqNodeUuid_; }
+    /** Toggles the shown EQ's bypass as one undo step; the rebuild it causes may destroy this column. */
+    void toggleEqBypass();
+    MixerIconButton& getEqBypassButton() noexcept { return eqBypassButton_; }
+    const juce::Component& getEqEmptyNoteForTest() const noexcept { return eqEmptyNote_; }
+    std::function<juce::String()> eqBypassShortcutText;
 
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
      *  this column, read from real focus (the panel, not the column, holds the focus). */
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Whether this strip's track is in the timeline's track selection (one shared model): the faint accent wash,
      *  apart from the key-focus ring. */
@@ -186,6 +235,8 @@ public:
     std::function<void(const juce::String&)> onFocusModule;
     /** Forwarded from the insert list and the send list after a topology-changing mutation. */
     std::function<void()> onMutated;
+    /** A row was just added (insert: its node id; send: its slot), fired before onMutated rebuilds the mixer. */
+    std::function<void(MixerRowKind, int key)> onRowAdded;
     /** Fired at the end of toggleMuted()/toggleSoloed() -- a real interactive toggle only,
      *  never a rebuild-driven setColumn() application. MixerPanelComponent::rebuild() wires this to
      *  its own onLiveMixerStateChanged, the cheap per-strip refresh signal a sibling live view
@@ -211,11 +262,12 @@ public:
      *  rows go and none come). Call before this column is destroyed; see MixerRowsMotion. */
     MixerRowsMotion::Snapshot captureRowSnapshot(const synth::MixerColumn& next);
     /** Plays the rows that came or went since `before`, on this freshly laid-out column. */
-    void playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored = false);
+    void playRowMotion(const MixerRowsMotion::Snapshot& before, bool restored, const MixerRowArrivals& arrivals);
     /** The scroll of the lists of this column, for the column that replaces it (see restoreScroll). */
     MixerScrollCarry captureScroll() const;
     /** Scrolls this freshly laid-out column's lists to `carry`, clamped when a list got shorter. */
     void restoreScroll(const MixerScrollCarry& carry);
+    MixerRowsMotion& getRowsMotion() noexcept { return rowsMotion_; }
     MixerRowsMotion& getRowsMotionForTest() noexcept { return rowsMotion_; }
     /** Starts the dropped send row's settle on this (rebuilt) column -- see MixerSendList::startSettleFrom. */
     void startSendSettle(int finalRow, float fromY) { sendList_.startSettleFrom(finalRow, fromY); }
@@ -305,6 +357,8 @@ public:
      *  click changes solo (a MIDI Remote node-command press, or a sibling-live-view refresh).
      *  A no-op post-unbind (graph_ null), same guard toggleSoloed() above already uses. */
     void refreshMuteSoloVisual();
+    /** The folder that mutes this channel (empty = none): its M shows lit but dimmer, naming the folder. */
+    void setMutedByFolder(const juce::String& folderName) { mutedByFolder_ = folderName; }
 
     /** Re-tints the header swatch (and top stripe) in place -- the cheap path for a track colour edit, which must
      *  not rebuild the column (MixerPanelComponent::refreshTrackColours()). */
@@ -334,9 +388,26 @@ public:
     void setLift(float lift);
 
 private:
+    /** The strips linked with this one (not itself), found in the graph by uuid, so a hidden strip follows too. */
+    std::vector<juce::AudioProcessorGraph::Node*> linkedPeerNodes();
+    std::vector<juce::AudioParameterFloat*> linkedPeerGains();
+    void setLinkedMuted(bool muted);
+    void setLinkedSoloed(bool soloed);
+    synth::NodeUuidCache uuidLookup_;
+    ChannelStripModule* stereoStrip() const;
+    ChannelStripModule* outputStrip() const;
+    void setUpOutputButton();
+    void refreshOutputButton();
+    void refreshPanTooltip();
+    void refreshPanTooltipIfModeChanged();
     void rebindControls();
     void refreshCollapsedSummaries(int insertCount, int sendCount, bool hasEq);
     void layoutSections(const MixerSectionLayout::Geometry& geometry, juce::Rectangle<int> inner);
+    void setUpEqBypass();
+    void refreshEqBypass();
+    void layoutEqSection(juce::Rectangle<int> area, bool hidden, float open);
+    void refreshEqEmptyNote();
+    void playEqBypassMotion(const juce::String& previousUuid, float previousDim);
     void refreshMuteSoloAccessibility(ModuleBase* module, ChannelStripModule* strip);
 
     /** header_.onNameEdited's handler -- see MixerColumnHeader.h's own class comment for the rename
@@ -345,7 +416,7 @@ private:
     void commitHeaderRename(const juce::String& newName);
 
     /** Registers `control` as a MIDI-learnable target for `param` (a no-op if `param` is null,
-     *  mirroring ModuleComponent::MidiLearnableRegistry::add) and, the FIRST time `control` is
+     *  mirroring synth::ui::MidiLearnableRegistry::add) and, the FIRST time `control` is
      *  seen, attaches this column as its MouseListener so a right-click on it reaches mouseDown()
      *  below -- see MixerColumnMidiLearn.cpp. */
     void registerMidiLearnable(juce::Component& control, juce::RangedAudioParameter* param);
@@ -363,6 +434,10 @@ private:
     /** The automation-lane marker beside every automated control (MixerColumnAutomationMarker.cpp): one query per
      *  column on the 10 Hz tick, repainting only while a marker fades or changes. */
     void refreshAutomatedMarkers();
+    /** Asks the graph which plugins feeding this strip are switched off after a crash and shows the header's badge to
+     *  match, only when HostedPluginModule::switchedOffRevision() moved since the last look (or `force`). */
+    void refreshSwitchedOffPlugins(bool force, bool snap);
+    juce::String pluginOffUuid_; // the first switched-off plugin's node, where the badge's press goes
     void paintAutomatedMarkers(juce::Graphics& g);
     std::unique_ptr<synth::ui::AutomatedMarkerTicker> automatedTicker_;
 
@@ -378,9 +453,19 @@ private:
         bool isSolo = false;
         juce::String targetName;
         bool mapped = false;
+        juce::String label;       // the assignment ("Knob 1 on ..."), empty when unmapped
+        juce::String baseTooltip; // the control's own tooltip, without the MIDI line
         synth::ui::AutomatedControlState automated;
     };
     std::vector<MidiLearnableEntry> midiLearnableEntries_;
+    /** The ONE place a mapped control's tooltip is built: `base` (the control's own text), then its "MIDI: <label>"
+     *  line when it is mapped. Every owner of such a control's tooltip text (pan mode, mute by folder, solo, send
+     *  rows) sets it through here so the line is never dropped; a control with no entry just gets `base`. The
+     *  fader's text is MixerFader's own, which takes the label. */
+    void setControlTooltip(juce::Component& control, const juce::String& base);
+    void applyEntryTooltip(const MidiLearnableEntry& entry);
+    /** Puts every control's own tooltip back and empties the registry (the graph under it is going away). */
+    void clearMidiLearnableEntries();
     /** Controls this column has already addMouseListener'd itself onto -- registerMidiLearnable()
      *  consults this so a control shared across two rebindControls() calls (the fader, pan, mute)
      *  is never double-registered as a listener. Send-row knobs are recreated by
@@ -413,6 +498,7 @@ private:
     bool showsSources_ = false;
     synth::MixerColumn shownColumn_; // what the last setColumn() was given, for showsColumn()
     juce::String shownSources_;
+    juce::String mutedByFolder_;
     /** The uuid of the first (signal-order) Parametric EQ among this column's inserts -- see
      *  rebindControls(). Empty when the column has no EQ insert. */
     juce::String eqNodeUuid_;
@@ -426,6 +512,8 @@ private:
     MixerColumnHeader header_;
     MixerInsertList insertList_;
     MixerEqThumbnail eqThumbnail_;
+    MixerIconButton eqBypassButton_{"mixerEqBypass"};
+    MixerEmptySectionNote eqEmptyNote_{"No EQ"}; // shown in the EQ row when the column has no EQ insert
     MixerSendList sendList_;
     MixerRowsMotion rowsMotion_{*this};
     // Used only until setSectionLayout() hands over the panel's shared one (a standalone column).
@@ -438,8 +526,10 @@ private:
     // After the viewports and strips they fade (destroyed first).
     std::array<std::unique_ptr<MixerSectionSwap>, MixerSectionLayout::kSectionCount> sectionSwaps_;
     std::unique_ptr<juce::Slider> panSlider_; // a FineDragSlider, made in the constructor
+    MixerPanValueText panValueText_;          // "L 100" / "Center" / "R 100" beside the knob
     std::unique_ptr<juce::SliderParameterAttachment> panAttachment_;
     juce::String panShortcutText_;
+    int shownStereoPanMode_ = -1; // the mode the pan tooltip names; -1 = none (a Mono strip, or not built yet)
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;
@@ -449,6 +539,9 @@ private:
     // is engine state, Source/Modules/ChannelStripModule.h) -- see MixerColumnMidiLearn.cpp.
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> muteButton_{"M"};
     synth::ui::midilearn::RightClickSafeButton<juce::TextButton> soloButton_{"S"};
+    juce::TextButton outputButton_;
+    juce::String shownOutputKey_; // what the chip last showed, so the 10 Hz tick relabels it only on a change
+    std::function<void(juce::PopupMenu&)> showOutputMenuHook_;
     bool keyboardFocused_ = false;
     bool trackSelected_ = false;
     FadeAmount trackWash_{*this}; // the wash fades in and out with the selection

@@ -31,8 +31,7 @@ const std::vector<Exit> kAllowed = {
     {"Source/UI/Assistant/SignInDialog.cpp", 2, "web page: sign-in is confirmed on the website"},
     {"Source/UI/Assistant/AIChatComponent/AIChatComponent.h", 1, "web page: links in the chat"},
     {"Source/UI/Settings/AppearanceSettingsTab.cpp", 1, "Finder: the button is named Open Themes Folder"},
-    {"Source/UI/Library/SoundBrowser/SoundBrowserShapeActions.cpp", 1, "Finder: the menu item is Show in Finder"},
-    {"Source/UI/Library/SoundBrowser/SoundBrowserFolders.cpp", 1, "Finder: the menu item is Show in Finder"},
+    {"Source/UI/Library/SoundBrowser/SoundBrowserSoundActions.cpp", 1, "Finder: the menu item is Show in Finder"},
 };
 
 } // namespace

@@ -75,7 +75,8 @@ TEST_F(AIChatComponentTest, EachMessageIsAListItemThatReadsItsText) {
     int bubbles = 0;
     bool sawUserMessage = false;
     for (auto* child : list->getChildren()) {
-        if (child->getTitle().isEmpty())
+        // The follow-up suggestions row is a named group of its own, not a message.
+        if (child->getTitle().isEmpty() || child->getComponentID() == "followUpRow")
             continue;
         ++bubbles;
         const auto handler = child->createAccessibilityHandler();

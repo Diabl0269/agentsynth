@@ -18,6 +18,7 @@
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Layout/LayoutUtil.h"
+#include <cmath>
 #include <gtest/gtest.h>
 
 using synth::test::flushMessageQueue;
@@ -324,6 +325,42 @@ TEST(MacroCountGlide, UndoAndRedoFadeTheJacksToo) {
     EXPECT_LT(jacks->jackAlpha(kFrom - 1), 1.0f);
     jacks->stepForTest(1000.0);
     EXPECT_FLOAT_EQ(jacks->jackAlpha(kFrom - 1), 1.0f);
+}
+
+// A jack's alpha moves a little per frame: sampled every 16 ms across the 160 ms glide it never jumps (easeOutCubic is
+// at its steepest at the start, 3x the average, so a frame covers at most about 0.3), grow and shrink alike.
+TEST(MacroCountGlide, AJacksAlphaNeverJumpsBetweenFramesAtFullMotionAndSnapsAtAnimationsOff) {
+    constexpr float kMaxStep = 0.35f;
+    for (const bool grow : {true, false}) {
+        FadeAnimateGuard animate;
+        Canvas c;
+        const auto id = c.bank(400, 300, grow ? kTo : kFrom);
+        c.arrowTo(id, grow ? kFrom : kTo);
+        auto* jacks = c.card(id)->heightGlideForTest().jacks();
+        ASSERT_NE(jacks, nullptr);
+        const int moving = kFrom - 1;
+        float previous = jacks->jackAlpha(moving);
+        EXPECT_FLOAT_EQ(previous, grow ? 0.0f : 1.0f) << "the first frame is the old alpha";
+        int frames = 0;
+        for (double ms = 16.0; ms <= 176.0; ms += 16.0, ++frames) {
+            jacks->stepForTest(ms);
+            const float now = jacks->jackAlpha(moving);
+            EXPECT_LE(std::abs(now - previous), kMaxStep) << (grow ? "grow" : "shrink") << " frame at " << ms << " ms";
+            previous = now;
+        }
+        EXPECT_GE(frames, 10) << "many frames, not one jump";
+        EXPECT_FLOAT_EQ(previous, grow ? 1.0f : 0.0f) << "and it lands on the final alpha";
+    }
+
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    Canvas c;
+    const auto id = c.bank(400, 300, kTo);
+    c.arrowTo(id, kFrom);
+    auto* jacks = c.card(id)->heightGlideForTest().jacks();
+    ASSERT_NE(jacks, nullptr);
+    EXPECT_FALSE(jacks->isFading());
+    for (int i = 0; i < kFrom; ++i)
+        EXPECT_FLOAT_EQ(jacks->jackAlpha(i), 1.0f) << "Animations Off: jack " << i << " is full at the first frame";
 }
 
 TEST(MacroCountGlide, JacksLandAtOnceUnderAnimationsOff) {

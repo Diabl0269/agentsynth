@@ -128,7 +128,7 @@ void StepGridChordPicker::paint(juce::Graphics& g) {
     }
 
     g.setFont(theme::AppLookAndFeel::uiFont(kFont));
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     for (const auto& p : placed_) {
         const auto& chip = content_.rows[(size_t)p.row].chips[(size_t)p.chip];
         const bool isCurrent = chip.chord == current_;
@@ -215,6 +215,8 @@ void StepGridChordPicker::pickChip(int row, int chip) {
 }
 
 bool StepGridChordPicker::keyPressed(const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int code = key.getKeyCode();
     const int rows = (int)content_.rows.size();
     if (code == juce::KeyPress::returnKey || code == juce::KeyPress::spaceKey) {

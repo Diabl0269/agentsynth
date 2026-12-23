@@ -2,6 +2,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "ModuleComponentTestFixture.h"
+#include "UI/Graph/JackInset.h"
 
 #include "Modules/MacroControlModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -50,7 +51,7 @@ TEST_F(ModuleComponentTest, MacroBankJacksStayInTheRightGutterAndAreHittable) {
     int previousY = -1;
     for (int i = 0; i < 12; ++i) {
         auto centre = comp.getPortCenter(i, /*isInput=*/false);
-        EXPECT_EQ(centre.x, comp.getWidth() - 10) << "jack " << i;
+        EXPECT_EQ(centre.x, comp.getWidth() - synth::ui::kJackInset) << "jack " << i;
         EXPECT_GT(centre.y, previousY) << "jacks run top to bottom, jack " << i;
         previousY = centre.y;
         EXPECT_LT(centre.y, comp.getHeight()) << "jack " << i << " must be inside the module";

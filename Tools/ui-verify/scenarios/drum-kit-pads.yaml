@@ -23,9 +23,9 @@ steps:
   - wait: {}
   - expect: {count: {prefix: "card:Drum Kit", equals: 1}, within_ms: 1500}
   - expect: {id: "card:Drum Kit > drumPads", padCount: 8, pickedPad: 1}
-  - click: {id: "card:Drum Kit > Pads up"}
+  - click: {id: "card:Drum Kit > drumPadCount", x: 92, y: 12}   # the stepper's right arrow
   - wait: {}
-  - click: {id: "card:Drum Kit > Pads up"}
+  - click: {id: "card:Drum Kit > drumPadCount", x: 92, y: 12}
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", padCount: 16, within_ms: 1500}
   - click: {id: "card:Drum Kit > drumPads", x: 30, y: 70}          # pad 5: second row, first column

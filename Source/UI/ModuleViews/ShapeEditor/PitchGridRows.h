@@ -24,8 +24,15 @@ namespace synth::ui {
 class PitchGridRows : public juce::Component {
 public:
     static constexpr int kRowHeight = 26;
-    static constexpr int kRowGap = 6;
-    static constexpr int kHeight = 2 * kRowHeight + kRowGap;
+    /** The first row is as tall as its Snap chip needs: the 24 px chip plus its focus ring room (kChipRingPad). The
+     *  other controls of the row stay kRowHeight tall, centred in it. */
+    static constexpr int kFirstRowHeight = 24 + synth::ui::kChipRingPad;
+    /** Between the first row's centred controls and the second row: 2 px, plus the (kFirstRowHeight - kRowHeight) / 2
+     *  the first row's controls stand in, is the 6 px gap there was. */
+    static constexpr int kRowGap = 2;
+    /** Where the second row starts. */
+    static constexpr int kSecondRowTop = kFirstRowHeight + kRowGap;
+    static constexpr int kHeight = kSecondRowTop + kRowHeight;
     /** How much of the second row the rows use, from the left. */
     static constexpr int kSecondRowWidth = 330;
 

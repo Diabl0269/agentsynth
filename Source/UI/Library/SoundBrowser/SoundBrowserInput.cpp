@@ -37,7 +37,8 @@ juce::String SoundBrowserComponent::tooltipForRow(int index) const {
         return row.entry->path +
                "\nDrag it onto a Sampler or an audio track, or press Return to load it into the "
                "selected one. " +
-               previewKeyText() + " plays or stops it.";
+               previewKeyText() + " plays or stops it. Right-click, or press Shift+F10, for Show in " +
+               fileManagerName() + ", Copy path, favourites and preview.";
     if (row.kind == RowKind::Hint)
         return kDefaultTooltip;
     if (row.kind == RowKind::GetPack)
@@ -115,6 +116,8 @@ void SoundBrowserComponent::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu()) { // a right-click selects; it never opens, downloads or starts a drag
         if (rows_[(size_t)row].userFolder)
             showFolderMenu(row, std::nullopt);
+        else if (kind == RowKind::Sound)
+            showSoundMenu(row, std::nullopt);
         else if (kind == RowKind::Shape)
             showShapeMenu(row, std::nullopt);
     } else if (kind == RowKind::Sound || kind == RowKind::Shape) {
@@ -132,6 +135,8 @@ void SoundBrowserComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void SoundBrowserComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (e.mods.isPopupMenu())
+        return; // two right-clicks are two menus, never an activation
     const int row = getRowIndexAt(e.getPosition());
     if (row >= 0 && rows_[(size_t)row].kind == RowKind::Sound && onSoundActivated) {
         lists_.noteUsed(rows_[(size_t)row].entry->path);

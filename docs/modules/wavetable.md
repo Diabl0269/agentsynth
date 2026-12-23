@@ -14,6 +14,7 @@ The module outgrew one file and is split by concern:
 - `WavetableOscillatorModuleNotes.cpp` — MIDI note-ons, Gate edges and the restart hand-over.
 - `WavetableOscillatorModuleLiveDisplay.cpp` — the Position and Warp the display draws ([The display](#the-display)).
 - `WavetableOscillatorModuleVoicing.cpp` — the per-block unison ratios and gain mix.
+- `WavetableOscillatorModuleFm.cpp` — the FM knob's curve, its anti-alias bounds and its cable ([FM](#fm)).
 - `WavetableTableBuilder.h`/`.cpp` — table geometry (mip constants, `Wavetable`) and `TableBuilder`,
   the FFT-based mip-pyramid synthesiser (see [Table synthesis](#table-synthesis)), in a `wavetable`
   namespace. `WavetableOscillatorModule` aliases these names back onto itself
@@ -33,7 +34,7 @@ The module outgrew one file and is split by concern:
   cents), Level (0–1), Poly (bool), Unison (1–8), Detune (0–100 cents), Warp (choice), Warp Amt
   (0–1), Phase (0–360°), Rand Phase (0–1), Spread (0–1), Width (0–1), Blend (0–1), Stack (choice),
   Sub (0–1), Sub Oct (−1/−2), Sub Wave (Sine/Square), Pan (±1), Sync In (choice), Import (choice),
-  Interp (choice).
+  Interp (choice), FM (0–1), FM Ratio (1–8, shown "N:1").
 - **CV inputs (mono mode)**: ch0 = Pitch (inert — see below), then ch1…ch15 = Position, Octave,
   Coarse, Fine, Level, Warp, Phase, Rand, Detune, Spread, Width, Blend, Sub, Pan, Sync, and ch16 =
   Gate, shown as **Restart** (see [Phase control](#phase-control)). **17 visible jacks.**
@@ -122,6 +123,29 @@ Every mode is swept at full warp on MIDI 108 by
 held to bounded output by `WavetableWarpBoundsTest`. **A warp mode that aliases is a regression, not a
 feature** — a new mode needs one of the two defences (a `warpRateFactor` entry or the `warpNeedsOversampling` flag) **and** an entry in both suites; they iterate `Warp::Count`, so an unhandled mode fails the test run instead of shipping.
 
+## FM
+
+**FM** phase-modulates the table read with a sine, for the buzz and growl a plain table cannot make. **FM Ratio** (an
+integer 1..8, shown "N:1") sets the modulator's pitch as a multiple of the note.
+
+- **The knob sets the peak swing, not the index.** The curve is `1.5 * a^2`: at full FM the read swings by up to 1.5
+  times the note's frequency, whatever the Ratio. The index is that swing divided by the Ratio, so a higher Ratio moves
+  the sidebands apart without widening the spread and the whole range stays musical. The squared curve gives the low end
+  most of the knob's travel.
+- **Per unison voice.** Each voice has its own modulator, running at Ratio times that voice's pitch, so detuned voices
+  keep their ratio. A restart (note-on, Gate, hard Sync reset) restarts the modulators with the voices.
+- **Phase modulation only offsets the read.** The carrier's own phase, so Sync's reset point and Formant's window,
+  keeps running clean; Warp then bends the FM-offset read like any other.
+- **Anti-aliasing.** The mip is picked for `1 + swing`, with the share of Nyquist the Ratio's sidebands spill into
+  held back, and the Warp clamp sees the faster read. When the modulator itself (Ratio times the pitch) nears Nyquist
+  the swing fades to nothing, fully gone from 0.4 of the sample rate's cycle, so a high note at Ratio 8 goes plain
+  instead of folding. `WavetableFmAliasTest` (a low saw, a high note at Ratio 8, Bend + with FM) measures the energy
+  between the harmonics and `WavetableFmBoundsTest` sweeps every Ratio at two amounts on three notes.
+- **Cable.** FM takes a cable on raw channel 32 (knob-only, no jack, the same in mono and poly), added to the knob
+  and read live; `kNumInputs` and `kNumOutputs` are 33.
+- **FM 0 is bit-identical.** With the knob and the cable at zero the FM branch is skipped, so a patch saved before FM
+  existed sounds the same, and a stored node without FM loads at 0 with Ratio 1. FM Ratio dims on the card while FM is 0.
+
 ## Phase control
 
 Every sub-oscillator restarts on note-on: a MIDI note-on in mono (and on poly voice 0), a rising edge on the
@@ -146,7 +170,7 @@ from and starts at once. Guarded by `SourceClickGuard` (the Wavetable is measure
 
 - **Phase** (0–360°) — where in the cycle the wave restarts.
 - **Rand Phase** (0–1, default 1 on a new module; a stored module with no key keeps 0) — per-note jitter added on top.
-- **Spread** (0–1) — walks the unison voices' start phases around the cycle.
+- **Spread** (0–1) — walks the unison voices' start phases around the cycle. The voices take their places in the fan by leg (`synth::unisonSpreadSlot`): each leg's voices keep every other slot, so a leg alone still cancels at Detune 0 whichever voices Width puts on it (Width's left/right layout is the one the Oscillator uses, `synth::unisonPanSide` in `UnisonVoicing.h`, [oscillator-voice.md](oscillator-voice.md)).
 
 At Rand Phase 0 with no `Spread`, a unison stack and a poly chord attack perfectly phase-correlated
 and comb-filter themselves. All three are sampled **at the note-on instant** — they shape the attack,

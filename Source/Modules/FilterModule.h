@@ -102,6 +102,10 @@ public:
         addParameter(depthParam =
                          new juce::AudioParameterFloat("depth", "Depth", juce::NormalisableRange<float>(0.0f, 2.0f),
                                                        1.0f, synth::multiplierPercentAttributes()));
+        // Custom type only, after Depth (Level, Mute, Mix and Pan stay last): how Resonance acts. A new filter starts
+        // in Whole Shape; a stored node or state blob without the key predates it and keeps Peak.
+        addParameter(resonanceModeParam = new juce::AudioParameterChoice("resonanceMode", "Resonance Mode",
+                                                                         juce::StringArray{"Peak", "Whole Shape"}, 1));
         // Dual I/O comes from the ctor's StereoAudio::Declared above (defaults to split: this module
         // filters in stereo). Collapsed, its jack layout is the plain mono one — Audio,
         // Cutoff, Resonance, Drive.
@@ -110,6 +114,25 @@ public:
         addMixParameter(kMixCVChannel); // shared output stage: added after Mute so no existing index moves
         addPanParameter(kPanCVChannel);
         enableVisualBuffer(true);
+    }
+
+    /** A stored node saved before Resonance Mode existed has no key for it and keeps Peak, the only behaviour it
+        had. A model-authored node (`trusted` false) keeps the Whole Shape default. */
+    void applyStoredParamDefaults(const juce::NamedValueSet& storedParams, bool trusted) override {
+        if (trusted && !storedParams.contains("resonanceMode"))
+            *resonanceModeParam = 0;
+    }
+    /** The same for a binary state blob without the key. */
+    void setStateInformation(const void* data, int sizeInBytes) override {
+        ModuleBase::setStateInformation(data, sizeInBytes);
+        if (auto xml = getXmlFromBinary(data, sizeInBytes);
+            xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("resonanceMode"))
+            *resonanceModeParam = 0;
+    }
+
+    /** How Resonance acts while the type is Custom. */
+    synth::customfilter::ResonanceMode getResonanceMode() const {
+        return (synth::customfilter::ResonanceMode)resonanceModeParam->getIndex();
     }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override {
@@ -121,7 +144,10 @@ public:
         for (int leg = 0; leg < kLegCount; ++leg) {
             for (int v = 0; v < MAX_VOICES; ++v) {
                 ladders[leg][v].prepare(monoSpec);
+                ladders[leg][v].setDrive(
+                    1.0f); // the ladder's own Drive stays neutral: Drive acts in the engine's ladder stage
                 ladderSetters[leg][v] = {};
+                ladderIdle[leg][v] = true;
                 ladders[leg][v].setEnabled(true);
                 svfsForNotch[leg][v].prepare(monoSpec);
             }
@@ -129,7 +155,7 @@ public:
         applyFilterType(filterTypeParam->getIndex());
         smoothedCutoff.reset(sampleRate, 0.005);
         smoothedCutoff.setCurrentAndTargetValue(*cutoffParam);
-        // Resonance and Drive both scale the ladder's feedback/saturation, so an automated step
+        // Resonance feeds back inside the ladder and Drive is a gain ahead of it, so an automated step
         // lands straight on the output level. 5 ms matches Cutoff — fast enough to feel immediate
         // on a knob, long enough that a per-block automation write cannot click.
         smoothedResonance.reset(sampleRate, 0.005);
@@ -141,6 +167,7 @@ public:
         prepareOutputLevel(sampleRate);
         customEngine.prepare(sampleRate);
         customWasActive = false;
+        ladderDriveWasActive = false;
     }
 
     void processModuleBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& /*midiMessages*/) override {
@@ -180,6 +207,7 @@ public:
             processCustomMode(buffer, numSamples);
         } else {
             customWasActive = false;
+            applyLadderDrive(buffer, numSamples, polyParam->get());
             if (!polyParam->get())
                 processMonoMode(buffer, numSamples, numChannels);
             else
@@ -203,6 +231,9 @@ public:
         for (int ch = kPitchBase; ch < kNumChannels && ch < buffer.getNumChannels(); ++ch)
             buffer.clear(ch, 0, numSamples);
     }
+
+    /** Sleeps a block of exact silence at a ladder fixpoint (FilterModuleSleep.cpp); false runs processModuleBlock. */
+    bool renderSilentBlock(juce::AudioBuffer<float>& buffer) noexcept override;
 
     /** The Custom type's four targets are knob-only: no gutter row, a cable lands on the knob's ring. */
     std::vector<ModulationTarget> getModulationTargets() const override {
@@ -362,7 +393,7 @@ public:
     float getCurrentShift() const { return shiftParam->get(); }
     float getCurrentDepth() const { return depthParam->get(); }
     /** Message thread: each knob plus what the last processed block's CV added to it (Shift: and Key Track), so a
-        knob turn shows at once and modulation shows while audio runs. Custom follows Drive too. */
+        knob turn shows at once and modulation shows while audio runs. Every type but Notch follows Drive. */
     float getModulatedResonance() const {
         return juce::jlimit(0.0f, 1.0f, resonanceParam->get() + resonanceCV.load(std::memory_order_relaxed));
     }
@@ -439,10 +470,40 @@ public:
 private:
     static constexpr int MAX_VOICES = 8;
 
+    /** The ladder types' Drive: a gain and soft-clip stage (the Custom type's, CustomFilterDrive) run in place ahead
+        of the ladders on every audible channel of both legs, with the knob and its CV read once per block and
+        ramped across it. The ladders' own drive stays at 1 so the knob acts once. Notch has no Drive; this still
+        advances the smoother and publishes the CV so the card's readout follows. History is cleared on entering a
+        ladder type or changing the voice count. */
+    void applyLadderDrive(juce::AudioBuffer<float>& buffer, int numSamples, bool poly) {
+        const float cv = juce::jlimit(-1.0f, 1.0f, blockCV(buffer, cvChannelFor(2, poly)));
+        const float from = smoothedDrive.getCurrentValue();
+        smoothedDrive.skip(numSamples);
+        driveCV.store(cv, std::memory_order_relaxed);
+        if (isNotchMode) {
+            ladderDriveWasActive = false;
+            return;
+        }
+        if (!ladderDriveWasActive || poly != ladderDriveWasPoly)
+            customEngine.resetLadderDrive();
+        ladderDriveWasActive = true;
+        ladderDriveWasPoly = poly;
+
+        std::array<float*, synth::CustomFilterEngine::kMaxChannels> channels{};
+        const int voices = poly ? MAX_VOICES : 1;
+        for (int leg = 0; leg < kLegCount; ++leg)
+            for (int v = 0; v < voices; ++v)
+                if (const int ch = legBaseChannel(leg) + v;
+                    ch < buffer.getNumChannels() && buffer.getRMSLevel(ch, 0, numSamples) >= 1e-6f)
+                    channels[(size_t)(leg * kNumVoices + v)] = buffer.getWritePointer(ch);
+        customEngine.processLadderDrive(channels.data(), (int)channels.size(), numSamples,
+                                        juce::jlimit(1.0f, 10.0f, from + 9.0f * cv),
+                                        juce::jlimit(1.0f, 10.0f, smoothedDrive.getCurrentValue() + 9.0f * cv));
+    }
+
     void processMonoMode(juce::AudioBuffer<float>& buffer, int numSamples, int numChannels) {
         const float* cvCutoffCh = (numChannels > 1) ? buffer.getReadPointer(1) : nullptr;
         const float* cvResCh = (numChannels > 2) ? buffer.getReadPointer(2) : nullptr;
-        const float* cvDriveCh = (numChannels > 3) ? buffer.getReadPointer(3) : nullptr;
         const float* pitchCh = (numChannels > kPitchBase) ? buffer.getReadPointer(kPitchBase) : nullptr;
 
         juce::dsp::AudioBlock<float> block(buffer);
@@ -456,12 +517,11 @@ private:
                 rms += cvCutoffCh[i] * cvCutoffCh[i];
             cutoffCVActive = (rms / numSamples) > 1e-6f;
         }
-        float lastResMod = 0.0f, lastDriveMod = 0.0f;
+        float lastResMod = 0.0f;
 
         for (int i = 0; i < numSamples; ++i) {
             float baseCutoff = smoothedCutoff.getNextValue();
             const float baseRes = smoothedResonance.getNextValue();
-            const float baseDrive = smoothedDrive.getNextValue();
             float totalCutoffMod = cvCutoffCh ? cvCutoffCh[i] : 0.0f;
             totalCutoffMod = juce::jlimit(-1.0f, 1.0f, totalCutoffMod);
 
@@ -484,12 +544,7 @@ private:
             float res = juce::jlimit(0.0f, 1.0f, baseRes + totalResMod);
             lastResMod = totalResMod;
             ladderSetters[0][0].setResonance(ladders[0][0], res);
-
-            float totalDriveMod = cvDriveCh ? cvDriveCh[i] : 0.0f;
-            totalDriveMod = juce::jlimit(-1.0f, 1.0f, totalDriveMod);
-            float drive = juce::jlimit(1.0f, 10.0f, baseDrive + (totalDriveMod * 9.0f));
-            lastDriveMod = totalDriveMod;
-            ladderSetters[0][0].setDrive(ladders[0][0], drive);
+            settleIfIdle(0, 0);
 
             // Stash the coefficients this sample resolved to so the right leg gets the identical
             // treatment without re-advancing smoothedCutoff — a second getNextValue() walk would
@@ -497,7 +552,6 @@ private:
             if (i < kMaxBlock) {
                 cutoffCoeffCache[(size_t)i] = f;
                 resCoeffCache[(size_t)i] = res;
-                driveCoeffCache[(size_t)i] = drive;
             }
 
             if (isNotchMode) {
@@ -516,7 +570,6 @@ private:
 
         // Once per block, after the loop, so the response view never reads a half-written state.
         resonanceCV.store(lastResMod, std::memory_order_relaxed);
-        driveCV.store(lastDriveMod, std::memory_order_relaxed);
 
         // Right leg: same coefficients, its own filter state. Skipped entirely when nothing is
         // patched into Audio R, so a mono insert pays for one leg only.
@@ -528,8 +581,10 @@ private:
     void processRightLegMono(juce::AudioBuffer<float>& buffer, int numSamples, int numChannels) {
         if (numChannels <= kRightBase)
             return;
-        if (buffer.getRMSLevel(kRightBase, 0, numSamples) < 1e-6f)
+        if (buffer.getRMSLevel(kRightBase, 0, numSamples) < 1e-6f) {
+            ladderIdle[1][0] = true;
             return;
+        }
 
         const int cached = std::min(numSamples, kMaxBlock);
         juce::dsp::AudioBlock<float> block(buffer);
@@ -543,7 +598,7 @@ private:
 
             ladderSetters[1][0].setCutoff(ladders[1][0], f);
             ladderSetters[1][0].setResonance(ladders[1][0], res);
-            ladderSetters[1][0].setDrive(ladders[1][0], driveCoeffCache[idx]);
+            settleIfIdle(1, 0);
 
             if (isNotchMode) {
                 svfsForNotch[1][0].setCutoffFrequency(f);
@@ -561,29 +616,24 @@ private:
     }
 
     void processPolyMode(juce::AudioBuffer<float>& buffer, int numSamples, int numChannels) {
-        // Poly mode already resolves cutoff/resonance/drive once per block (one ladder per voice,
+        // Poly mode already resolves cutoff/resonance once per block (one ladder per voice,
         // coefficients set per block), so the smoothers advance a whole block at a time here
         // instead of per sample. They still turn an automation step into a ramp across blocks.
         const float baseCutoffPoly = smoothedCutoff.getCurrentValue();
         const float baseRes = smoothedResonance.getCurrentValue();
-        const float baseDrive = smoothedDrive.getCurrentValue();
         const float keyTrack = smoothedKeyTrack.getCurrentValue();
         smoothedKeyTrack.skip(numSamples);
         smoothedCutoff.skip(numSamples);
         smoothedResonance.skip(numSamples);
-        smoothedDrive.skip(numSamples);
 
         // Read shared CV from channels 8-10 into pre-allocated cache
         int ns = std::min(numSamples, 4096);
         std::fill_n(cutoffCVCache.data(), ns, 0.0f);
         std::fill_n(resCVCache.data(), ns, 0.0f);
-        std::fill_n(driveCVCache.data(), ns, 0.0f);
         if (numChannels > 8)
             std::copy_n(buffer.getReadPointer(8), ns, cutoffCVCache.data());
         if (numChannels > 9)
             std::copy_n(buffer.getReadPointer(9), ns, resCVCache.data());
-        if (numChannels > 10)
-            std::copy_n(buffer.getReadPointer(10), ns, driveCVCache.data());
 
         int voiceCount = std::min(MAX_VOICES, numChannels);
 
@@ -591,7 +641,6 @@ private:
         int midSample = ns / 2;
         float cvCut = juce::jlimit(-1.0f, 1.0f, cutoffCVCache[midSample]);
         float cvRes = juce::jlimit(-1.0f, 1.0f, resCVCache[midSample]);
-        float cvDrv = juce::jlimit(-1.0f, 1.0f, driveCVCache[midSample]);
 
         float baseCutoff = baseCutoffPoly;
         float f = baseCutoff;
@@ -601,11 +650,9 @@ private:
             f = baseCutoff * std::pow(20.0f / baseCutoff, -cvCut);
         f = juce::jlimit(20.0f, 20000.0f, f);
         float res = juce::jlimit(0.0f, 1.0f, baseRes + cvRes);
-        float drive = juce::jlimit(1.0f, 10.0f, baseDrive + (cvDrv * 9.0f));
 
         modulatedCutoff.store(keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, 0)), std::memory_order_relaxed);
         resonanceCV.store(cvRes, std::memory_order_relaxed);
-        driveCV.store(cvDrv, std::memory_order_relaxed);
 
         // Process only active voices (skip silent channels to save CPU). Both legs fan eight wide:
         // the right leg is its own poly head at kRightBase, not voice 1 relabelled.
@@ -618,15 +665,17 @@ private:
                     break;
 
                 // Skip silent voices
-                if (buffer.getRMSLevel(ch, 0, numSamples) < 1e-6f)
+                if (buffer.getRMSLevel(ch, 0, numSamples) < 1e-6f) {
+                    ladderIdle[leg][v] = true;
                     continue;
+                }
 
                 // Key Track moves each voice's cutoff by its own pitch (the value its Pitch channel
                 // ends the block on); both legs of a voice share it.
                 const float voiceF = keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, v));
                 ladderSetters[leg][v].setCutoff(ladders[leg][v], voiceF);
                 ladderSetters[leg][v].setResonance(ladders[leg][v], res);
-                ladderSetters[leg][v].setDrive(ladders[leg][v], drive);
+                settleIfIdle(leg, v);
 
                 if (isNotchMode) {
                     svfsForNotch[leg][v].setCutoffFrequency(voiceF);
@@ -671,6 +720,7 @@ private:
         const float resCV = blockCV(buffer, cvChannelFor(1, poly));
         c.cutoffHz = sweepCutoff(smoothedCutoff.getCurrentValue(), cutoffCV);
         c.resonance = juce::jlimit(0.0f, 1.0f, smoothedResonance.getCurrentValue() + resCV);
+        c.resonanceMode = getResonanceMode();
         smoothedCutoff.skip(numSamples);
         smoothedResonance.skip(numSamples);
         const float driveCV = juce::jlimit(-1.0f, 1.0f, blockCV(buffer, cvChannelFor(2, poly)));
@@ -766,14 +816,24 @@ private:
         }
     }
 
+    /** The spectrum tap: voice 0 of the left leg, or the mid of both legs while Dual I/O is split. */
+    void pushSpectrum(const juce::AudioBuffer<float>& buffer, int numSamples) {
+        const int right = rightAudioLegChannel();
+        if (isDualIO() && right > 0 && right < buffer.getNumChannels())
+            spectrumBuffer.pushStereoBlock(buffer.getReadPointer(0), buffer.getReadPointer(right), numSamples);
+        else
+            spectrumBuffer.pushBlock(buffer.getReadPointer(0), numSamples);
+    }
+
     /** Feeds voice 0 / Left to the scope and the spectrum; every path out of the block (active, bypassed, muted) calls
        it so a silent filter shows silence rather than its last audible block. */
     void pushVisuals(const juce::AudioBuffer<float>& buffer, int numSamples) {
         if (buffer.getNumChannels() == 0 || numSamples == 0 || outputFadeRunning())
             return; // a crossfade runs: afterOutputFade() pushes the faded block instead
         if (auto* vb = getVisualBuffer())
-            vb->pushBlock(buffer.getReadPointer(0), numSamples);
-        spectrumBuffer.pushBlock(buffer.getReadPointer(0), numSamples);
+            vb->pushLegs(buffer.getArrayOfReadPointers(), buffer.getNumChannels(),
+                         isDualIO() ? rightAudioLegChannel() : 0, numSamples);
+        pushSpectrum(buffer, numSamples);
     }
 
     /** The mute fade's blocks reach the views after the ramp, so the spectrum and scope fall (and rise) with what is
@@ -782,8 +842,9 @@ private:
         if (faded.getNumChannels() == 0 || numSamples == 0)
             return;
         if (auto* vb = getVisualBuffer())
-            vb->pushBlock(faded.getReadPointer(0), numSamples);
-        spectrumBuffer.pushBlock(faded.getReadPointer(0), numSamples);
+            vb->pushLegs(faded.getArrayOfReadPointers(), faded.getNumChannels(),
+                         isDualIO() ? rightAudioLegChannel() : 0, numSamples);
+        pushSpectrum(faded, numSamples);
     }
 
     void applyFilterType(int typeIndex) {
@@ -805,17 +866,25 @@ private:
     static constexpr int kMaxBlock = 4096;
     std::array<float, kMaxBlock> cutoffCVCache{};
     std::array<float, kMaxBlock> resCVCache{};
-    std::array<float, kMaxBlock> driveCVCache{};
 
     // Per-sample coefficients the left leg resolved to this block, replayed on the right leg.
     std::array<float, kMaxBlock> cutoffCoeffCache{};
     std::array<float, kMaxBlock> resCoeffCache{};
-    std::array<float, kMaxBlock> driveCoeffCache{};
 
     // One independent ladder (and notch SVF) per audio leg per voice: a stereo filter has to keep
     // L and R separate all the way through, or the image collapses at the VCF.
     synth::ResonantLadder ladders[kLegCount][MAX_VOICES];
     synth::LadderCoefficientSetter ladderSetters[kLegCount][MAX_VOICES];
+    // A ladder's smoothers only advance while it processes, so one that sat idle (a voice with no note, a silent
+    // right leg, a block never run) still holds an old cutoff. Its first sound settles them so a note starts at the
+    // cutoff it was set to, not 50 ms of glide from wherever the ladder last was.
+    bool ladderIdle[kLegCount][MAX_VOICES] = {};
+    void settleIfIdle(int leg, int voice) noexcept {
+        if (!ladderIdle[leg][voice])
+            return;
+        ladders[leg][voice].settleSmoothers();
+        ladderIdle[leg][voice] = false;
+    }
     juce::dsp::StateVariableTPTFilter<float> svfsForNotch[kLegCount][MAX_VOICES];
     bool isNotchMode = false;
     double lastSampleRate = 44100.0;
@@ -829,11 +898,14 @@ private:
     juce::AudioParameterChoice* filterTypeParam = nullptr;
     juce::AudioParameterBool* polyParam = nullptr;
     juce::AudioParameterFloat* keyTrackParam = nullptr;
+    juce::AudioParameterChoice* resonanceModeParam = nullptr;
     juce::AudioParameterFloat* morphXParam = nullptr;
     juce::AudioParameterFloat* morphYParam = nullptr;
     juce::AudioParameterFloat* shiftParam = nullptr;
     juce::AudioParameterFloat* depthParam = nullptr;
     synth::CustomFilterEngine customEngine;
+    bool ladderDriveWasActive = false;                                           // audio thread
+    bool ladderDriveWasPoly = false;                                             // audio thread
     std::array<synth::CustomFilterEngine::VoiceInput, kNumVoices> voiceInputs{}; // audio thread
     static constexpr float kVoiceAudibleLevel = 1.0e-4f;
     bool customWasActive = false; // audio thread

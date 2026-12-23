@@ -4,6 +4,7 @@
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "Modules/SamplerModule.h"
+#include "Modules/Shapes/ShapeLibrary.h"
 #include "SoundBrowser/LoopStretchFile.h"
 #include "ToastHost.h"
 #include "UI/Graph/GraphDragDropController/GraphDragDropController.h"

@@ -40,6 +40,18 @@ inline juce::String describeClipForAccessibility(const synth::Clip& clip, const 
     text += wholeBars ? "bars " + start + " to " + end : "from bar " + start + " to bar " + end;
     if (clip.muted)
         text += ", muted";
+    if (!clip.assetRef.isEmpty()) { // an audio clip's level and fades, when set
+        const auto beats = [](double b) {
+            return juce::String(b, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".") +
+                   (b == 1.0 ? " beat" : " beats");
+        };
+        if (clip.gainDb != 0.0)
+            text += ", gain " + juce::String(clip.gainDb, 1) + " dB";
+        if (clip.fadeInBeats > 0.0)
+            text += ", fade in " + beats(clip.fadeInBeats);
+        if (clip.fadeOutBeats > 0.0)
+            text += ", fade out " + beats(clip.fadeOutBeats);
+    }
     if (linkedOthers > 0)
         text += ", linked with " + juce::String(linkedOthers) + (linkedOthers == 1 ? " other clip" : " other clips");
     if (belongsToVariation.isNotEmpty())

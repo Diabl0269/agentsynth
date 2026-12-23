@@ -1,0 +1,164 @@
+# In Edit Layout the edit bar (Preset, Apply to, Cancel, Done) is a chip floating 4px above the card, with its own
+# accent outline and glow: it grows out of the card's top edge (scale from 40% with an overshoot, 230 ms), shrinks back
+# into it on every close path (Done, Cancel, Esc, Enter; 170 ms) and never covers the card's title (FRO2853).
+#
+# The open and close glides are cropped to the bar's own strip: below it the Filter's curve follows its LFO and never
+# stops moving, and the canvas tooltip comes up under the resting pointer once the bar is gone.
+#
+# What a user does: opens Edit Layout on the Filter (fixture fro2396-lfo-filter.agsproj) and closes it with Done, Cancel,
+# Esc and Enter (two Shift+Tab presses take the keyboard from the first control, past the width handle, to Done), looks
+# at the bar in every theme, then pans the card to the top of the view and opens Edit Layout there.
+record: true
+motion: true
+save_project: FRO2768 floating edit bar
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro2396-lfo-filter.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro2396-lfo-filter.agsproj"}
+  - wait: {}
+  - slow_motion: {factor: 3}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - glide: {name: bar-grows-out-of-the-card-strip, frames: 40, crop: {x: 760, y: 100, w: 420, h: 48}, do: {key: {keys: return}}}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the clip
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: bar-landed, before_s: 5}
+  - glide: {name: bar-shrinks-into-the-card-done-strip, frames: 40, crop: {x: 760, y: 100, w: 420, h: 48}, do: {click: {id: "Done"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Done", exists: false}
+  - mark: {check: 2, name: closed-by-done, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - glide: {name: bar-shrinks-into-the-card-cancel-strip, frames: 40, crop: {x: 760, y: 100, w: 420, h: 48}, do: {click: {id: "Cancel"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Done", exists: false}
+  - mark: {check: 2, name: closed-by-cancel, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - glide: {name: bar-shrinks-into-the-card-esc-strip, frames: 40, crop: {x: 760, y: 100, w: 420, h: 48}, do: {key: {keys: escape}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Done", exists: false}
+  - mark: {check: 2, name: closed-by-esc, before_s: 4}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  # Back from the first control: the card's width handle, then Done.
+  - key: {keys: shift+tab}
+  - key: {keys: shift+tab}
+  - wait: {settleMs: 600}
+  - screenshot: {name: done-focused}
+  - glide: {name: bar-shrinks-into-the-card-enter-strip, frames: 40, crop: {x: 760, y: 100, w: 420, h: 48}, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "Done", exists: false}
+  - mark: {check: 2, name: closed-by-enter, before_s: 4}
+  - slow_motion: {factor: 1}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the bar
+  - wait: {settleMs: 800}
+  - screenshot: {name: bar-obsidian}
+  - mark: {check: 3, name: bar-obsidian, before_s: 3}
+  - click: {id: "Done"}
+  - wait: {settleMs: 600}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the bar
+  - wait: {settleMs: 800}
+  - screenshot: {name: bar-neon}
+  - mark: {check: 3, name: bar-neon, before_s: 3}
+  - click: {id: "Done"}
+  - wait: {settleMs: 600}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the bar
+  - wait: {settleMs: 800}
+  - screenshot: {name: bar-warm}
+  - mark: {check: 3, name: bar-warm, before_s: 3}
+  - click: {id: "Done"}
+  - wait: {settleMs: 600}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - hover: {id: window, x: 1300, y: 600}   # off the card, so no tooltip covers the bar
+  - wait: {settleMs: 800}
+  - screenshot: {name: bar-daylight}
+  - mark: {check: 3, name: bar-daylight, before_s: 3}
+  - click: {id: "Done"}
+  - wait: {settleMs: 600}
+  # Near the top of the view: the canvas is panned until the card's title is at the very top, and Edit Layout pans
+  # back down just far enough to show the bar.
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wheel: {id: window, x: 800, y: 450, dx: 0, dy: -0.35}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: near-top-before, before_s: 2}
+  - click: {id: "card:Filter", x: 120, y: 60, button: right}   # below the header, which is above the view
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - slow_motion: {factor: 3}
+  - glide: {name: near-top-pan-strip, frames: 32, do: {key: {keys: return}}}
+  - slow_motion: {factor: 1}
+  - hover: {id: window, x: 1300, y: 600}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: near-top-bar, before_s: 4}

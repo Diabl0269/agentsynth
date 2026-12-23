@@ -6,11 +6,14 @@
 // (a plan never built) it measures statically. The footer row is CardBodyFooter.cpp.
 #include "CardBody.h"
 #include "CardBodyCells.h"
+#include "CardBodyLanes.h"
 #include "CardBodyLayoutWalk.h"
 #include "CardBodyViews.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -18,7 +21,8 @@
 namespace synth {
 
 static_assert(cardbody::kXYPadWidth == synth::ui::CardXYPad::kSize &&
-                  cardbody::kXYPadHeight == synth::ui::CardXYPad::kHeight,
+                  cardbody::kXYPadHeight == synth::ui::CardXYPad::kHeight &&
+                  cardbody::kXYPadStripsHeight == synth::ui::CardXYPad::kStripsHeight,
               "the pad cell is the pad");
 
 namespace cardcells {
@@ -27,6 +31,10 @@ std::vector<Cell> cellsOf(const CardBodyPlan& plan, const std::vector<int>& indi
     std::vector<Cell> cells;
     for (size_t i = 0; i < indices.size();) {
         const auto& item = plan.items[(size_t)indices[i]];
+        if (item.isLaneSync(plan)) { // a lane's Sync button sits in its host's caption, not in a cell of its own
+            ++i;
+            continue;
+        }
         if (item.collapses && !item.shown) { // a rule took its cell away: the controls after it close up
             ++i;
             continue;
@@ -72,8 +80,8 @@ size_t runEnd(const std::vector<Cell>& cells, size_t from) {
 }
 
 // A widget's own height under its caption, which a swap cell of a taller kind never stretches.
-int naturalHeight(Kind kind) {
-    switch (kind) {
+int naturalHeight(const CardBodyItem& item) {
+    switch (item.kind) {
     case Kind::Knob:
         return cardbody::kKnobHeight;
     case Kind::KnobLarge:
@@ -85,7 +93,7 @@ int naturalHeight(Kind kind) {
     case Kind::FaderH:
         return cardbody::kFaderHHeight;
     case Kind::XYPad:
-        return cardbody::kXYPadHeight;
+        return xyPadHeight(item);
     case Kind::Button:
         return cardbody::kButtonHeight;
     case Kind::Choice:
@@ -112,17 +120,18 @@ void fitSwapCell(const CardBodyPlan& plan, const Cell& cell) {
         const auto& item = plan.items[(size_t)member];
         if (item.widget == nullptr)
             continue;
-        auto bounds = area.withHeight(std::min(area.getHeight(), naturalHeight(item.kind)));
+        auto bounds = area.withHeight(std::min(area.getHeight(), naturalHeight(item)));
         if (CardBodyItem::isVerticalFader(item.kind))
             bounds = bounds
                          .withSizeKeepingCentre(std::min(bounds.getWidth(), synth::ui::CardFader::kVerticalWidth),
                                                 bounds.getHeight())
                          .withY(bounds.getY());
-        // A one-row member sits in the middle of a taller cell; its caption stays on the cell's top edge like the
-        // taller member's.
+        // A one-row member sits in the middle of a taller cell (a fader's or a hero dial's: the LFO's Sync Rate
+        // choice); its caption stays on the cell's top edge like the taller member's.
         const int captionY = bounds.getY();
-        if (CardBodyItem::isVerticalFader(plan.swapGroups[(size_t)cell.group].cellKind) &&
-            !CardBodyItem::isVerticalFader(item.kind) && area.getHeight() > bounds.getHeight())
+        const auto cellKind = plan.swapGroups[(size_t)cell.group].cellKind;
+        if ((CardBodyItem::isVerticalFader(cellKind) || cellKind == Kind::KnobLarge) &&
+            !CardBodyItem::isVerticalFader(item.kind) && item.kind != cellKind && area.getHeight() > bounds.getHeight())
             bounds.setY(area.getY() + (area.getHeight() - bounds.getHeight()) / 2);
         item.widget->setBounds(bounds);
         if (item.label != nullptr)
@@ -133,10 +142,10 @@ void fitSwapCell(const CardBodyPlan& plan, const Cell& cell) {
 
 // A view's height now: a live view that folds parts of itself in and out (the step grid) says so; a plan that is only
 // measured, and every other view, uses the factory's final height.
-int viewHeightOf(const CardBodyItem& view, const CardViewFactory& factory, juce::AudioProcessor& module) {
+int viewHeightOf(const CardBodyItem& view, const CardViewFactory& factory, juce::AudioProcessor* module) {
     if (const auto* animated = dynamic_cast<const CardAnimatedHeightView*>(view.widget))
         return animated->currentLayoutHeight();
-    return factory.preferredHeight(module);
+    return module != nullptr ? factory.preferredHeight(*module) : 0;
 }
 
 // A grid kind's cell height under its caption, and the width its widget draws (0 = the whole cell).
@@ -171,7 +180,7 @@ int layoutRunKind(Kind kind, const std::vector<cardbody::CaptionedWidget>& capti
     case Kind::FaderVLong:
         break; // laid out by layoutMixedGridRun, which sees each cell's own kind
     case Kind::XYPad:
-        return cardbody::layoutGridRun(captioned, columns, cardbody::kXYPadHeight, cardbody::kXYPadWidth, y, g, apply);
+        break; // laid out in layoutRun, where each pad says its own height
     case Kind::Button:
         return cardbody::layoutGridRun(captioned, columns, cardbody::kButtonHeight, cardbody::kButtonWidth, y, g,
                                        apply);
@@ -193,7 +202,7 @@ int layoutRunKind(Kind kind, const std::vector<cardbody::CaptionedWidget>& capti
     return y;
 }
 
-int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor& module, const std::vector<Cell>& run, int columns, int y,
+int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor* module, const std::vector<Cell>& run, int columns, int y,
               const cardbody::BodyGeometry& g, bool apply) {
     const auto kind = run.front().runKind;
     if (kind == Kind::View) {
@@ -218,6 +227,13 @@ int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor& module, const std:
         for (size_t i = 0; i < run.size(); ++i)
             grid.push_back({captioned[i], gridCellHeight(run[i].runKind), gridWidgetWidth(run[i].runKind)});
         y = cardbody::layoutMixedGridRun(grid, columns, y, g, apply);
+    } else if (kind == Kind::XYPad) {
+        std::vector<cardbody::GridCell> pads;
+        for (size_t i = 0; i < run.size(); ++i)
+            pads.push_back({captioned[i],
+                            run[i].item >= 0 ? xyPadHeight(plan.items[(size_t)run[i].item]) : cardbody::kXYPadHeight,
+                            cardbody::kXYPadWidth});
+        y = cardbody::layoutMixedGridRun(pads, columns, y, g, apply);
     } else
         y = layoutRunKind(kind, captioned, plain, columns, y, g, apply);
     if (apply)
@@ -227,7 +243,7 @@ int layoutRun(const CardBodyPlan& plan, juce::AudioProcessor& module, const std:
     return y;
 }
 
-int layoutCells(const CardBodyPlan& plan, juce::AudioProcessor& module, const std::vector<Cell>& cells, int columns,
+int layoutCells(const CardBodyPlan& plan, juce::AudioProcessor* module, const std::vector<Cell>& cells, int columns,
                 int y, const cardbody::BodyGeometry& g, bool apply) {
     for (size_t i = 0; i < cells.size();) {
         const size_t end = runEnd(cells, i);
@@ -250,11 +266,18 @@ struct FreeCell {
     std::optional<juce::Point<int>> at;
 };
 
+// A cell's size by its kind, and by its item where the item decides the height (an XY pad).
+juce::Point<int> cellSizeOf(const CardBodyPlan& plan, const Cell& cell, int columns, const cardbody::BodyGeometry& g) {
+    if (cell.runKind == Kind::XYPad && cell.item >= 0)
+        return cardBodyCellSize(plan.items[(size_t)cell.item], columns, g);
+    return cardBodyCellSize(cell.runKind, columns, g);
+}
+
 // The cell's natural size: a view's by its factory, any other kind's by cardBodyCellSize.
-juce::Rectangle<int> naturalCellSize(const CardBodyPlan& plan, juce::AudioProcessor& module, const Cell& cell,
+juce::Rectangle<int> naturalCellSize(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell,
                                      int columns, const cardbody::BodyGeometry& g) {
     if (cell.runKind != Kind::View) {
-        const auto size = cardBodyCellSize(cell.runKind, columns, g);
+        const auto size = cellSizeOf(plan, cell, columns, g);
         return {size.x, size.y};
     }
     const auto& view = plan.items[(size_t)cell.item];
@@ -275,7 +298,7 @@ std::optional<juce::Point<int>> positionOf(const CardBodyPlan& plan, const Cell&
 // One cell placed exactly as its run layout would place a run of one, in a geometry that is the cell's
 // own box (not a double-width card, so a combo stays one column; one column, so a knob fills the box
 // instead of a third of it).
-void placeFreeCell(const CardBodyPlan& plan, juce::AudioProcessor& module, const FreeCell& free,
+void placeFreeCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const FreeCell& free,
                    juce::Point<int> topLeft, const cardbody::BodyGeometry& g) {
     auto cellGeometry = g;
     cellGeometry.width = 0;
@@ -287,7 +310,7 @@ void placeFreeCell(const CardBodyPlan& plan, juce::AudioProcessor& module, const
 // A freeform section: cells with a position sit at it (relative to the content origin and the section's
 // top, kept inside the content width); the rest flow after them, left to right in rows below the lowest
 // positioned cell. Measuring and placing share the walk, so the height cannot drift.
-int layoutFreeSection(const CardBodyPlan& plan, juce::AudioProcessor& module, const CardBodyPlan::Section& section,
+int layoutFreeSection(const CardBodyPlan& plan, juce::AudioProcessor* module, const CardBodyPlan::Section& section,
                       int top, const cardbody::BodyGeometry& g, bool apply) {
     std::vector<FreeCell> positioned;
     std::vector<FreeCell> flowing;
@@ -324,7 +347,7 @@ int layoutFreeSection(const CardBodyPlan& plan, juce::AudioProcessor& module, co
     return bottom;
 }
 
-int layoutSectionCells(const CardBodyPlan& plan, juce::AudioProcessor& module, const CardBodyPlan::Section& section,
+int layoutSectionCells(const CardBodyPlan& plan, juce::AudioProcessor* module, const CardBodyPlan::Section& section,
                        int y, const cardbody::BodyGeometry& g, bool apply) {
     if (section.freeform)
         return layoutFreeSection(plan, module, section, y, g, apply);
@@ -335,7 +358,7 @@ int layoutSectionCells(const CardBodyPlan& plan, juce::AudioProcessor& module, c
 // section. The group takes
 // its tallest tab's height whichever is selected, so a tab switch never resizes the card; the other
 // tabs are only measured (their widgets are hidden and keep their bounds).
-int layoutTabGroup(const CardBodyPlan& plan, juce::AudioProcessor& module, const CardBodyPlan::TabGroup& group, int y,
+int layoutTabGroup(const CardBodyPlan& plan, juce::AudioProcessor* module, const CardBodyPlan::TabGroup& group, int y,
                    const cardbody::BodyGeometry& g, bool apply) {
     y += cardbody::kTabStripGap;
     if (apply && group.strip != nullptr)
@@ -353,7 +376,7 @@ int layoutTabGroup(const CardBodyPlan& plan, juce::AudioProcessor& module, const
 }
 
 // One section: its header row (a titled one), then its cells; `cellTop` and `cellBottom` are written when placing.
-int layoutOneSection(const CardBodyPlan& plan, juce::AudioProcessor& module, const CardBodyPlan::Section& section,
+int layoutOneSection(const CardBodyPlan& plan, juce::AudioProcessor* module, const CardBodyPlan::Section& section,
                      int y, const cardbody::BodyGeometry& g, bool apply) {
     if (section.hasHeader()) {
         if (apply && section.header != nullptr)
@@ -363,6 +386,12 @@ int layoutOneSection(const CardBodyPlan& plan, juce::AudioProcessor& module, con
     if (apply)
         section.cellTop = y;
     y = layoutSectionCells(plan, module, section, y, g, apply);
+    if (section.isEmptyTitled())
+        y += cardbody::kRowHeight; // the empty slot under a title that kept its group
+    // The gap before the next title belongs to the group above it, so groups stay flush against each other (the group
+    // move trades flush neighbours) and every title has the same room over it.
+    if (section.hasHeader() && !section.footer && section.visible)
+        y += cardbody::kSectionTrailGap;
     if (apply)
         section.cellBottom = y;
     return y;
@@ -371,7 +400,7 @@ int layoutOneSection(const CardBodyPlan& plan, juce::AudioProcessor& module, con
 // An alternative group (the ADSR's Time and Tempo looks): every member is measured from the same y and the
 // group takes the tallest, so the card keeps one size whichever look is shown; only the first member that
 // holds is placed. A member that is not shown keeps the bounds it had.
-int layoutAltGroup(const CardBodyPlan& plan, juce::AudioProcessor& module, const CardBodyPlan::AltGroup& group, int y,
+int layoutAltGroup(const CardBodyPlan& plan, juce::AudioProcessor* module, const CardBodyPlan::AltGroup& group, int y,
                    const cardbody::BodyGeometry& g, bool apply) {
     int tallest = 0;
     bool placed = false;
@@ -421,12 +450,9 @@ int rowCellWidth(Kind kind) {
     return 0;
 }
 
-// A sequencer's Key field reads "Song key · E Natural Minor", which a 96 px choice cell would cut short.
-constexpr int kKeyFieldRowWidth = 184;
-
 int rowCellWidth(const CardBodyPlan& plan, const Cell& cell) {
     if (cell.item >= 0 && plan.items[(size_t)cell.item].keyField)
-        return kKeyFieldRowWidth;
+        return cardbody::kKeyFieldWidth;
     return rowCellWidth(cell.runKind);
 }
 
@@ -446,7 +472,7 @@ RowBlock rowBlockOf(const CardBodyPlan& plan, int sectionIndex, const cardbody::
             continue;
         block.cells.push_back(cell);
         block.width += (block.cells.size() > 1 ? kRowCellGap : 0) + rowCellWidth(plan, cell);
-        block.cellHeight = std::max(block.cellHeight, cardBodyCellSize(cell.runKind, 1, g).y);
+        block.cellHeight = std::max(block.cellHeight, cellSizeOf(plan, cell, 1, g).y);
     }
     return block;
 }
@@ -462,7 +488,7 @@ std::vector<RowBlock> rowBlocksFrom(const CardBodyPlan& plan, int first, const c
     return blocks;
 }
 
-void placeRowBlock(const CardBodyPlan& plan, juce::AudioProcessor& module, const RowBlock& block, int x, int y,
+void placeRowBlock(const CardBodyPlan& plan, juce::AudioProcessor* module, const RowBlock& block, int x, int y,
                    int headerH, int cellBand, bool lineStart, const cardbody::BodyGeometry& g) {
     const auto& section = plan.sections[(size_t)block.section];
     // A 1 px rule centred in the gap before the block, as tall as its controls; none at the start of a line.
@@ -476,7 +502,7 @@ void placeRowBlock(const CardBodyPlan& plan, juce::AudioProcessor& module, const
     int cellX = x;
     for (const auto& cell : block.cells) {
         const int w = rowCellWidth(plan, cell);
-        const int h = cardBodyCellSize(cell.runKind, 1, g).y;
+        const int h = cellSizeOf(plan, cell, 1, g).y;
         // A cell shorter than the line (a pill beside knobs) sits at the line's vertical middle.
         const int cellY = y + headerH + (cellBand - h) / 2;
         if (cell.item >= 0 || cell.group >= 0) {
@@ -489,7 +515,7 @@ void placeRowBlock(const CardBodyPlan& plan, juce::AudioProcessor& module, const
 }
 
 // The group of row sections starting at `first`: lines of blocks. Measuring and placing share the walk.
-int layoutRowGroup(const CardBodyPlan& plan, juce::AudioProcessor& module, int first, int y,
+int layoutRowGroup(const CardBodyPlan& plan, juce::AudioProcessor* module, int first, int y,
                    const cardbody::BodyGeometry& g, bool apply) {
     const auto blocks = rowBlocksFrom(plan, first, g);
     size_t i = 0;
@@ -524,6 +550,13 @@ int layoutRowGroup(const CardBodyPlan& plan, juce::AudioProcessor& module, int f
 
 } // namespace
 
+juce::Point<int> cardBodyCellSize(const CardBodyItem& item, int columns, const cardbody::BodyGeometry& g) {
+    auto size = cardBodyCellSize(item.kind, columns, g);
+    if (item.kind == CardBodyItem::Kind::XYPad)
+        size.y = cardbody::kLabelHeight + xyPadHeight(item);
+    return size;
+}
+
 // The widths and heights the run layouts give a cell of its kind.
 juce::Point<int> cardBodyCellSize(CardBodyItem::Kind kind, int columns, const cardbody::BodyGeometry& g) {
     using namespace cardbody;
@@ -556,7 +589,7 @@ juce::Point<int> cardBodyCellSize(CardBodyItem::Kind kind, int columns, const ca
     return {};
 }
 
-int layoutCardBodyItems(const CardBodyPlan& plan, juce::AudioProcessor& module, const std::vector<int>& indices,
+int layoutCardBodyItems(const CardBodyPlan& plan, juce::AudioProcessor* module, const std::vector<int>& indices,
                         int columns, int y, const cardbody::BodyGeometry& g, bool apply) {
     return layoutCells(plan, module, cellsOf(plan, indices, false), columns, y, g, apply);
 }
@@ -565,7 +598,7 @@ int layoutCardBodyItems(const CardBodyPlan& plan, juce::AudioProcessor& module, 
 // automatic layout) has none, so those cards keep their exact geometry. A section whose visibleWhen
 // does not hold takes no space; the footer is laid out on its own, under the card's chrome. A run of
 // tab sections is laid out once, as its tab group, where its first section stands.
-int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor& module, int y,
+int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor* module, int y,
                            const cardbody::BodyGeometry& g, bool apply) {
     bool placedAbove = false;
     for (int s = 0; s < (int)plan.sections.size(); ++s) {
@@ -612,7 +645,8 @@ int layoutCardBodySections(const CardBodyPlan& plan, juce::AudioProcessor& modul
             continue;
         // An untitled section under another one keeps the block gap from it: its first captions would otherwise
         // sit against the value boxes above, and Edit Layout's outlines (which keep clear room round every caption)
-        // would run into the cells above.
+        // would run into the cells above. A titled group stands flush under the one above: the group move trades
+        // flush neighbours.
         const int before = y;
         const int top = placedAbove && !section.hasHeader() && section.visible ? y + cardbody::kBlockGap : y;
         const int bottom = layoutOneSection(plan, module, section, top, g, apply);
@@ -632,9 +666,9 @@ void fitCaptionInsets(const CardBodyPlan& plan) {
         if (label == nullptr || item.section < 0 || plan.sections[(size_t)item.section].footer ||
             plan.sections[(size_t)item.section].row || plan.sections[(size_t)item.section].mode)
             continue;
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText(label->getLookAndFeel().getLabelFont(*label), label->getText(), 0.0f, 0.0f);
-        const float words = glyphs.getBoundingBox(0, -1, false).getWidth();
+        // The words in the UI face the label is drawn in (the embedded one on every platform), not the system font.
+        const float words =
+            (float)synth::theme::AppLookAndFeel::uiTextWidth(label->getText(), label->getFont().getHeight());
         // The words may squeeze to the label's least scale before they elide, so that is the width they need.
         const float scale = label->getMinimumHorizontalScale() > 0.0f
                                 ? label->getMinimumHorizontalScale()
@@ -649,7 +683,7 @@ void fitCaptionInsets(const CardBodyPlan& plan) {
 
 namespace cardcells {
 
-void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor& module, const Cell& cell, juce::Rectangle<int> box,
+void placeCellIn(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell, juce::Rectangle<int> box,
                  const cardbody::BodyGeometry& g) {
     FreeCell free{cell, juce::Rectangle<int>(0, 0, box.getWidth(), box.getHeight()), std::nullopt};
     placeFreeCell(plan, module, free, box.getPosition(), g);

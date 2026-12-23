@@ -1,0 +1,26 @@
+# The AI chat's History button opens its list at once, from the chats already on this machine, and never waits for the
+# network. Check 1.
+#
+# What a user does: signed in (the test account, Free plan, so the app also asks the cloud for a pending deletion date
+# in the background; the fake token is refused or the host is slow, either way the list does not wait for it), with 150
+# saved chats (the ChatHistory fixture), shows the AI panel and presses History. The list is on screen and its first
+# rows are built within 400 ms of the click, and "Clear my history" is under it. Before FRO2515 the list opened only
+# after the cloud answered. The unit tests hold the never-answering case (AIChatComponentHistoryOpensAtOnceTests).
+test_account: true
+record: true
+motion: true
+pop_check: {off: "the list's own rise and fade are filmed by ai-chat-history-list-many-chats check 1; this one proves how soon it opens"}
+save_project: fro2515 history
+steps:
+  - copyFixture: {name: ChatHistory, to: History}
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - expect: {id: accountStatus, contains: {text: "test-account@example.invalid"}, within_ms: 3000}
+  - click: {id: aiHistoryButton}
+  - expect: {id: aiHistoryList, showing: true, within_ms: 400}
+  - expect: {id: "aiHistoryList > Chat 001: plucky bass, 19 Nov 2026", exists: true, within_ms: 400}
+  - expect: {id: aiHistoryClear, showing: true, within_ms: 400}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: history-list-open-at-once}

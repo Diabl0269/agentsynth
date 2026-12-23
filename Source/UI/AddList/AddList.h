@@ -29,6 +29,7 @@ struct AddListLibraryRow {
     juce::String disabledReason;
     juce::String format;
     int pluginUid = 0;
+    bool customModule = false; ///< a Snippet that is a custom module
 };
 
 /** The picker rows. `trackRows` are the Timeline's flattened add menu (ids and headers kept, kind tags added); library

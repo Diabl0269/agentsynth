@@ -29,6 +29,8 @@ inline const std::vector<Exemption>& exemptions() {
         for (const auto* sequencer : {"Sequencer", "Poly Sequencer"})
             add(sequencer, {"steps"}, "a whole step count that changes the pattern's length, not a plain amount",
                 false);
+        add("Wavetable", {"fmRatio"},
+            "a whole multiple of the note that picks the modulator, not a plain amount; the FM knob takes the cable");
         add("Macros", {"macroCount"}, "how many macro controllers the card shows, not a sound setting", false);
         return out;
     }();

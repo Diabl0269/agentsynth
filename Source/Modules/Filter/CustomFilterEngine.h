@@ -28,7 +28,8 @@ public:
         float shiftSemitones = 0.0f;
         float depth = 1.0f;      // multiplier on every shape's dB
         float cutoffHz = 440.0f; // moves the response by 12 * log2(cutoffHz / 440) semitones, on top of shift
-        float resonance = 0.0f;  // [0, 1]: a bell at cutoffHz, added after depth
+        float resonance = 0.0f;  // [0, 1]: what it does is resonanceMode's
+        customfilter::ResonanceMode resonanceMode = customfilter::ResonanceMode::Peak;
         /** The Drive knob (1..10, CV included) at the first and the last sample of the block; the stage ramps between
          *  them. 1 and 1 leave the input untouched, sample for sample. */
         float driveStart = 1.0f;
@@ -82,6 +83,14 @@ public:
      *  it is not Off: each voice then gets its own cursor and kernel; null keeps the one shared kernel. */
     void process(float* const* channels, int numChannels, int numSamples, const Controls& controls,
                  const VoiceInput* voices = nullptr, int numVoices = 0) noexcept;
+    /** The ladder types' Drive stage (a second CustomFilterDrive, separate from the Custom type's own) lives here so
+     *  FilterModule.h stays narrow. Audio thread: saturates each non-null `channels[c]` (c < kMaxChannels) in place,
+     *  ramping the Drive value from `driveStart` to `driveEnd` across the block; Drive at its minimum at both ends
+     *  leaves the samples bit for bit alone. No allocation, locks or system calls. */
+    void processLadderDrive(float* const* channels, int numChannels, int numSamples, float driveStart,
+                            float driveEnd) noexcept;
+    /** Audio thread. Clears the ladder Drive stage's history (entering a ladder type, or a voice-count change). */
+    void resetLadderDrive() noexcept;
     /** Most voice kernels designed in one block of `numSamples` (the shared kernel counts against it). */
     static int voiceDesignBudget(int numSamples) noexcept;
     /** Audio thread / tests: voice `v`'s cursor (the shared one while it has had no note). */
@@ -105,7 +114,7 @@ private:
     static constexpr float kResonanceEpsilon = 1.0e-4f;
     static constexpr int kDriveMaxBlock = 4096; // the Drive stage splits a longer block
 
-    /** True when shift, depth, cutoff or resonance differ by more than their epsilons (morph is separate). */
+    /** True when shift, depth, cutoff, resonance or its mode differ by more than their epsilons (morph is separate). */
     static bool toneMoved(const Controls& a, const Controls& b) noexcept;
     bool needsDesign(const Controls& c) const noexcept;
     void design(const Controls& c, int fadeSamples) noexcept;
@@ -121,7 +130,8 @@ private:
 
     CustomFilterShapes shapes_; // message thread only
 
-    std::unique_ptr<CustomFilterDrive> drive_; // ahead of the convolver, every channel
+    std::unique_ptr<CustomFilterDrive> drive_;       // ahead of the convolver, every channel
+    std::unique_ptr<CustomFilterDrive> ladderDrive_; // ahead of the ladder types, every channel
 
     LockFreeHandoff<ShapeTable> tables_; // message thread publishes, audio thread adopts
 

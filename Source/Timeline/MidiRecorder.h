@@ -8,11 +8,15 @@
 #include <atomic>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <vector>
 
 class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
 namespace synth {
+
+class MidiTakeLog; // Source/Timeline/MidiTakeLog.h
+struct TakeClip;   // Source/Timeline/MidiTakeLog.h
 
 /**
  * @brief Records external MIDI into a new timeline clip, as one undo step.
@@ -40,18 +44,16 @@ namespace synth {
  * device's notes from the engine's MidiInputSources lanes, optionally on one channel only.
  * stopAndCommit() pairs NoteOn/NoteOff events by (target, pitch, channel) into notes, then creates
  * one new clip per target that captured notes, named "Take", all in one undo step. A note still held down when
- * recording stops is closed at the last event beat seen, with a floor of 1/32 beat so it is never
+ * recording stops is closed at the take's latest position (MidiTakeLog), with a floor of 1/32 beat so it is never
  * emitted with zero or negative length. A stray NoteOff with no matching NoteOn is ignored. An
  * empty take commits nothing and returns false.
  */
 class MidiRecorder {
 public:
-    MidiRecorder() = default;
-    ~MidiRecorder() = default;
+    MidiRecorder();
+    ~MidiRecorder();
 
-    // Capacity of the lock-free audio-thread -> message-thread event ring. Sized well above one
-    // real take's worth of events; overflowing it drops the excess (see hadOverrun()) rather than
-    // blocking the audio thread.
+    // Capacity of the audio-to-message event ring between two drainLive() calls; overflow drops (see hadOverrun()).
     static constexpr int kRingCapacity = 4096;
 
     // Floor applied to a dangling note's length (an on with no matching off by stop time) so a
@@ -123,10 +125,16 @@ public:
     // (startRecording/stopAndCommit); the audio thread never writes `recording` from here.
     bool isRecording() const noexcept { return recording.load(std::memory_order_relaxed); }
 
+    void drainLive(); // message thread, while recording: moves what was captured so far into the take
+
+    std::vector<TakeClip> livePreview() const; // message thread: the clips stopAndCommit would make now
+
 private:
     struct Event {
         int target = 0;
         double beat = 0.0;
+        double loopEndBeat = 0.0;
+        int pass = 0; // loop passes since the take began
         int pitch = 0;
         int velocity = 0;
         int channel = 1;
@@ -150,6 +158,9 @@ private:
     std::array<std::atomic<int>, kMaxTargets> targetSources_{};
     std::array<std::atomic<int>, kMaxTargets> targetChannels_{};
     std::atomic<int> targetCount_{0};
+    std::unique_ptr<MidiTakeLog> take_; // message thread only: the take's events so far
+    std::atomic<int> pass_{0};          // audio thread: loop wraps seen since startRecording
+    void pushPosition(const BlockTimeInfo& info) noexcept;
 
     // Written by startRecording() (message thread), read by BOTH stopAndCommit() (message
     // thread, informational) and captureBlock() (audio thread, the actual pre-roll filter) — a

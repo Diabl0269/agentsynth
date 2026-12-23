@@ -11,6 +11,10 @@ enum class SequencerLane : std::uint8_t { Pitch, Gate, Velocity, Chance, Repeat,
 
 constexpr int kSequencerLaneCount = 9;
 
+/** The shown name of the lane saved as `filter` (saved ids stay "filter" and "repeat"): the lane chip, its header and
+ *  the mono Sequencer's CV jack all read this one string. */
+inline constexpr const char* kSequencerModLaneName = "Mod";
+
 constexpr std::uint16_t sequencerLaneBit(SequencerLane lane) noexcept { return (std::uint16_t)(1u << (unsigned)lane); }
 
 /** What a new card shows: Pitch and Velocity. */

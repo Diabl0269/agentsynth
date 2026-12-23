@@ -122,11 +122,11 @@ TEST(SamplerInstrumentMode, TheModeIsAppendedAndTheNewParametersComeLast) {
     for (auto* p : module.getParameters())
         if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*>(p))
             ids.add(withId->paramID);
-    ASSERT_GE(ids.size(), 8);
-    juce::StringArray lastEight;
-    for (int i = ids.size() - 8; i < ids.size(); ++i)
-        lastEight.add(ids[i]);
-    EXPECT_EQ(lastEight.joinIntoString(","), "attack,release,tone,feel,voices,releaseSound,glide,mono");
+    ASSERT_GE(ids.size(), 13);
+    juce::StringArray instrumentIds; // the Instrument parameters, then the Granular motion ones appended after them
+    for (int i = ids.size() - 13; i < ids.size() - 5; ++i)
+        instrumentIds.add(ids[i]);
+    EXPECT_EQ(instrumentIds.joinIntoString(","), "attack,release,tone,feel,voices,releaseSound,glide,mono");
     EXPECT_LT(ids.indexOf("reverse"), ids.indexOf("muted"));
     EXPECT_NEAR(actual(module, "attack"), 0.002f, 1.0e-5f);
     EXPECT_NEAR(actual(module, "release"), 0.6f, 1.0e-4f);
@@ -326,7 +326,8 @@ TEST(SamplerInstrumentMode, PitchKnobAndPitchCvTransposeEveryNote) {
     const int base = crossings(0.0f, -1, 0.0f);
     EXPECT_NEAR(base, 8192 / 100, 3);
     EXPECT_NEAR(crossings(12.0f, -1, 0.0f), 2 * base, 4);
-    EXPECT_NEAR(crossings(0.0f, SamplerModule::kPitchCVCh, 0.5f), 2 * base, 4) << "CV of 0.5 is an octave";
+    EXPECT_NEAR(crossings(0.0f, SamplerModule::kPitchCVCh, 0.25f), 2 * base, 4)
+        << "CV of 0.25 is an octave: the knob spans 48 semitones and CV moves it in that range";
     EXPECT_NEAR(crossings(0.0f, SamplerModule::kFineCVCh, 12.0f), 2 * base, 4)
         << "fine CV is in semitones as in Sample mode";
 }
@@ -633,7 +634,8 @@ TEST(SamplerInstrumentMode, ApplyingAGranularPatchStillSelectsGranular) {
 
 TEST(SamplerInstrumentMode, TheInstrumentCvInputsAreAppendedAfterFineAndReachTheirKnobs) {
     SamplerModule module;
-    EXPECT_EQ(SamplerModule::kNumChannels, 16);
+    EXPECT_EQ(SamplerModule::kNumChannels, 19); // the Granular motion CVs (16-18) come after Glide
+    EXPECT_EQ(SamplerModule::kPitchSpreadCVCh, SamplerModule::kGlideCVCh + 1);
     const std::vector<std::pair<juce::String, int>> expected = {
         {"attack", SamplerModule::kAttackCVCh}, {"release", SamplerModule::kReleaseCVCh},
         {"tone", SamplerModule::kToneCVCh},     {"feel", SamplerModule::kFeelCVCh},

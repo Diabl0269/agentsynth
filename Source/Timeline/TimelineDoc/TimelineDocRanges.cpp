@@ -8,6 +8,7 @@
 // clip being cut out of it. That is the one thing splitClip deliberately does not do, and the
 // reason these edits are not simply compositions of it.
 #include "ClipEdgeSizing.h"
+#include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -62,6 +63,7 @@ bool TimelineDoc::trimClipStart(ClipId id, double newStartBeat, double secondsPe
         const auto index = clip - owner->clips.data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(kept);
+        moved.ccLanes = ccAfter(moved.ccLanes, trimmed);
         moved.startBeat = newStartBeat;
         moved.lengthBeats = end - newStartBeat;
         moved.fadeInBeats = 0.0;
@@ -106,6 +108,7 @@ bool TimelineDoc::resizeClipEdge(ClipId id, ClipEdge edge, ClipSizingMode mode, 
         const auto index = clip - owner->clips.data();
         Clip moved = std::move(*clip);
         moved.notes = std::move(result.notes);
+        moved.ccLanes = std::move(result.ccLanes);
         moved.startBeat = result.startBeat;
         moved.lengthBeats = result.lengthBeats;
         if (edge == ClipEdge::Left && mode == ClipSizingMode::Trim)
@@ -137,6 +140,7 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
         std::vector<MidiNote> dropped;
         partitionNotesAt(clip->notes, length, keepOriginalId, kept, dropped);
         clip->notes = std::move(kept);
+        clip->ccLanes = ccBefore(clip->ccLanes, length);
         clip->lengthBeats = length; // length doesn't participate in the clip ordering
         clip->fadeOutBeats = 0.0;
         clip->linkGroup = 0; // a cut is new content, like a split: the clip leaves its link group
@@ -263,6 +267,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         std::vector<MidiNote> kept;
         partitionNotesAt(fragment.notes, cut, keepOriginalId, dropped, kept);
         fragment.notes = std::move(kept);
+        fragment.ccLanes = ccAfter(fragment.ccLanes, cut);
         fragment.fadeInBeats = 0.0;
         if (fragment.assetRef.isNotEmpty())
             fragment.sourceStartSeconds += cut * clipSecondsPerBeat(fragment, secondsPerBeat);
@@ -272,6 +277,7 @@ std::optional<Clip> TimelineDoc::clipToRange(const Clip& clip, double startBeat,
         std::vector<MidiNote> dropped;
         partitionNotesAt(fragment.notes, newEnd - newStart, keepOriginalId, kept, dropped);
         fragment.notes = std::move(kept);
+        fragment.ccLanes = ccBefore(fragment.ccLanes, newEnd - newStart);
         fragment.fadeOutBeats = 0.0;
     }
     fragment.startBeat = newStart;

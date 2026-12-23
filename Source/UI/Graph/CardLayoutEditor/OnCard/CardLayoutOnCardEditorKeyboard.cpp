@@ -1,15 +1,15 @@
 // CardLayoutOnCardEditorKeyboard.cpp -- the on-card editor's keys: the rebindable arrow keys nudge the
 // focused control (1 px, Shift 8 px) and write once the keys settle, Esc cancels a drag or the session,
-// each move is announced. docs/layout/module-card-layout.md#accessibility.
+// each move is announced. Alt+arrows, Shift+Alt+arrows and Shift+Alt+0 on a lane control are in ...LaneKeyboard.cpp.
+// docs/layout/module-card-layout.md#accessibility.
 #include "CardLayoutOnCardEditor.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "UI/Layout/FocusRegion.h"
 #include <utility>
 
 namespace synth::ui {
 
 namespace {
-
-constexpr int kNudgeSettleMs = 250;
 
 struct NudgeKey {
     const char* actionId;
@@ -56,6 +56,8 @@ bool CardLayoutOnCardEditor::handleKey(const juce::String& key, const juce::KeyP
         removeControl(key);
         return true;
     }
+    if (handleLaneKey(key, press))
+        return true;
     for (const auto& nudgeKey : kNudgeKeys) {
         const auto mods = nudgeKey.big ? juce::ModifierKeys::shiftModifier : juce::ModifierKeys::noModifiers;
         if (!matchesAction(press, nudgeKey.actionId, juce::KeyPress(nudgeKey.keyCode, mods, 0)))
@@ -103,10 +105,16 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
         flushNudge();
         return false;
     }
+    // Tab and Shift+Tab are the app's region cycle (FocusRegion.h); in a session they walk its own controls instead,
+    // or the keyboard could never get from a control to the bar.
+    if (const auto forward = focusCycleDirection(key, shortcuts_)) {
+        walkFocus(*forward);
+        return true;
+    }
     if (key != juce::KeyPress::escapeKey)
         return false;
     if (panel_ != nullptr || addPanel_ != nullptr)
-        closePanel();
+        dismissPanel();
     else if (drag_.pressed)
         cancelDrag();
     else
@@ -114,12 +122,28 @@ bool CardLayoutOnCardEditor::keyPressed(const juce::KeyPress& key) {
     return true;
 }
 
+// The next or the previous stop of the session, round both ends; from none of them, the first or the last.
+void CardLayoutOnCardEditor::walkFocus(bool forward) {
+    const auto traverser = createKeyboardFocusTraverser();
+    std::vector<juce::Component*> stops;
+    for (auto* stop : traverser->getAllComponents(this))
+        if (stop->getWantsKeyboardFocus() && stop->isShowing() && stop->isEnabled())
+            stops.push_back(stop);
+    if (stops.empty())
+        return;
+    const auto count = (int)stops.size();
+    const auto at = std::find(stops.begin(), stops.end(), juce::Component::getCurrentlyFocusedComponent());
+    const int index =
+        at == stops.end() ? (forward ? 0 : count - 1) : ((int)(at - stops.begin()) + (forward ? 1 : count - 1)) % count;
+    stops[(size_t)index]->grabKeyboardFocus();
+}
+
 // The control moves at once, under the key; the write waits until the keys stop for a moment, so a
 // held arrow is one write and one glide for whatever it pushed.
 void CardLayoutOnCardEditor::nudge(const juce::String& key, int dx, int dy) {
     int cell = indexOfCell(key);
-    if (cell < 0 || cells_[(size_t)cell].panelOnly)
-        return;
+    if (cell < 0 || cells_[(size_t)cell].panelOnly || cells_[(size_t)cell].lane)
+        return; // a lane control moves by slot and nudges by Shift+Alt (CardLayoutOnCardEditorLaneKeyboard.cpp)
     if (nudgeKey_ != key) {
         flushNudge();
         cell = indexOfCell(key);
@@ -143,6 +167,7 @@ void CardLayoutOnCardEditor::timerCallback() { flushNudge(); }
 void CardLayoutOnCardEditor::flushNudge() {
     stopTimer();
     flushPendingHide();
+    flushLaneNudge();
     if (nudgeKey_.isEmpty())
         return;
     const auto key = std::exchange(nudgeKey_, juce::String());

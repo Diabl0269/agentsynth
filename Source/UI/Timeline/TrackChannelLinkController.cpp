@@ -6,6 +6,7 @@
 #include "MacroSet.h"
 #include "Mixer/PeakMeterLatch.h"
 #include "Modules/ChannelStripModule.h"
+#include "Plugin/Hosting/SwitchedOffPlugins.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Timeline/TrackColour.h"
@@ -116,8 +117,10 @@ synth::TrackId TrackChannelLinkController::owningTrackForMacro(const juce::Strin
 TrackChannelLinkSurface::ChannelInfo TrackChannelLinkController::getChannelInfo(synth::TrackId track) const {
     ChannelInfo out;
     const auto info = resolve(track);
-    if (!info.hasChannel)
+    if (!info.hasChannel) {
+        meterStripIds_.erase(track.value); // a track with no channel has nothing to meter or badge
         return out;
+    }
 
     out.hasChannel = true;
     out.linked = info.linked;
@@ -159,6 +162,12 @@ float TrackChannelLinkController::getChannelMeterPeak(synth::TrackId track) cons
     // comment above on why that method must never also read it).
     return std::max(strip->takeMeterPeak(synth::MeterReader::TrackHeader, 0),
                     strip->takeMeterPeak(synth::MeterReader::TrackHeader, 1));
+}
+
+juce::StringArray TrackChannelLinkController::switchedOffPlugins(synth::TrackId track) const {
+    const auto it = meterStripIds_.find(track.value); // the strip the last getChannelInfo() resolved, see its contract
+    return it == meterStripIds_.end() ? juce::StringArray()
+                                      : synth::titlesOf(synth::switchedOffPluginsFeeding(graph(), it->second));
 }
 
 // ---- (a) Names sync both ways -------------------------------------------------------------
@@ -217,7 +226,10 @@ TrackChannelLinkController::buildOwnedMacroColourPicker(synth::TrackId track, ju
 
     // Writes BOTH targets with no undo step at all -- the same contract the header's single-target
     // preview already has, just fanned out (docs/layout/colour-overrides.md).
-    auto applyBoth = [this, track, macroId](juce::Colour c) {
+    juce::WeakReference<TrackChannelLinkController> self(this);
+    auto applyBoth = [this, self, track, macroId](juce::Colour c) {
+        if (self == nullptr)
+            return;
         doc_.setTrackColour(track, c.getARGB());
         if (auto* m = macros().find(macroId))
             m->colour = c;
@@ -226,7 +238,9 @@ TrackChannelLinkController::buildOwnedMacroColourPicker(synth::TrackId track, ju
 
     return std::make_unique<ColourPickerPopup>(
         juce::Colour(originalTrackColour), favourites, applyBoth,
-        [this, track, macroId, originalTrackColour, originalMacroColour, applyBoth](juce::Colour finalColour) {
+        [this, self, track, macroId, originalTrackColour, originalMacroColour, applyBoth](juce::Colour finalColour) {
+            if (self == nullptr)
+                return;
             if (finalColour.getARGB() == originalTrackColour) {
                 // No net change: put both back exactly as they were (a preview may have nudged
                 // them) and record nothing -- every other no-op close in this app does the same.
@@ -339,6 +353,8 @@ bool TrackChannelLinkController::toggleLinkedChannelMuted(synth::TrackId track) 
     undo_.captureBeforeState(graph());
     strip->setMuted(!strip->isMuted());
     undo_.pushSnapshotFromCapture(graph());
+    if (linkedStateHook_)
+        linkedStateHook_(); // every surface that draws the track muted, not only the clicked header
     return true;
 }
 
@@ -355,6 +371,8 @@ bool TrackChannelLinkController::toggleLinkedChannelSoloed(synth::TrackId track)
     undo_.captureBeforeState(graph());
     engine_.setChannelStripSoloed(info.stripId, !strip->isSoloed());
     undo_.pushSnapshotFromCapture(graph());
+    if (linkedStateHook_)
+        linkedStateHook_(); // a solo dims every other track
     return true;
 }
 

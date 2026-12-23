@@ -9,13 +9,16 @@
 #include "CardBodyMeasure.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "CardBodyLayoutWalk.h"
+#include "Modules/CardWidthSteps.h"
 #include "Modules/DrumKit/DrumKitModule.h"
 #include "Modules/FilterModule.h"
 #include "Modules/LFOModule.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/SamplerModule.h"
+#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/MissingSoundNotice.h"
 #include "UI/Layout/LayoutUtil.h"
 #include <map>
 
@@ -59,21 +62,16 @@ bool jackIsKnobBound(const CardBodyPlan& plan, ModuleBase& module, int jack) {
     return false;
 }
 
-// The card's width (ModuleComponent::updateLayout): the Wavetable and the two sequencers are double width, the rest
-// single, wider when a lane grid needs more (ModuleComponent::updateLayout asks the same function).
+// The card's width as the plan's own content has it (a lane grid wider than the type's base widens it).
 int cardWidthFor(ModuleBase& module, const CardBodyPlan& plan) {
-    const auto type = module.getModuleType();
-    return type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer ||
-                   type == ModuleType::MacroControl
-               ? synth::LayoutUtil::kDoubleWidth
-               : std::max(synth::LayoutUtil::kSingleWidth, cardBodyLaneWidthNeeded(plan));
+    return cardContentWidth(module.getModuleType(), cardBodyLaneWidthNeeded(plan));
 }
 
 // ModuleComponent::getContentTopY: the lowest drawn jack, column-major in two columns on a double-width
 // card with more than ten drawn inputs (getInputPortColumns, getPortCenter).
 int contentTopY(const CardBodyPlan& plan, ModuleBase& module, int width) {
     const int header = ModuleComponent::kPortGutterHeaderHeight;
-    int y = header + (module.acceptsMidi() ? 30 : 0);
+    int y = header + (module.acceptsMidi() || module.producesMidi() ? 30 : 0);
     const int portOffset = module.producesMidi() ? 20 : 0;
     int drawn = 0;
     for (int i = 0; i < module.getVisibleInputPortCount(); ++i)
@@ -98,40 +96,33 @@ bool hasEnvelopeToggle(const CardBodyPlan& plan, ModuleBase& module) {
     return false;
 }
 
-bool hasScopeToggle(ModuleBase& module) {
-    const auto type = module.getModuleType();
-    return module.getVisualBuffer() != nullptr && type != ModuleType::ExternalMidi && type != ModuleType::ParametricEQ;
-}
-
-// The chrome toggles a fresh card shows, in footerChromeToggles' order (Show Spectrum stays hidden until
-// the response view opens, which a fresh card never has).
+// The chrome toggles a fresh card shows, in footerChromeToggles' order (the Filter's Show Response and Show Spectrum
+// are icons on its picture, not pills).
 std::vector<CardFooterExtra> freshChromeToggles(const CardBodyPlan& plan, ModuleBase& module) {
     std::vector<CardFooterExtra> toggles;
     if (hasEnvelopeToggle(plan, module))
         toggles.push_back({nullptr, kShowEnvelopeText});
-    if (dynamic_cast<FilterModule*>(&module) != nullptr)
-        toggles.push_back({nullptr, kShowResponseText});
-    if (hasScopeToggle(module))
-        toggles.push_back({nullptr, kShowScopeText});
     return toggles;
 }
 
-// The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row, the Filter's
-// Show Response row and Show Scope (or, on a card with a footer, the footer row holding them), then the
-// folded More row.
+// The chrome toggles join the mode row of a lane card without a footer, as the live card gives them.
+void addFreshChromeToggles(CardBodyPlan& plan, ModuleBase& module) {
+    if (!plan.hasFooter() && plan.hasModeRow())
+        for (const auto& toggle : freshChromeToggles(plan, module))
+            plan.modeRowPills.push_back({nullptr, toggle.text});
+}
+
+// The rows layoutDefaultContent adds below the body: the ADSR's Show Envelope Graph row (or, on a card
+// with a footer, the footer row holding it), then the folded More row.
 int measureRowsBelowBody(const CardBodyPlan& plan, ModuleBase& module, int y, const BodyGeometry& g) {
     if (plan.hasFooter()) {
         y = layoutCardBodyFooter(plan, freshChromeToggles(plan, module), y, g, /*apply*/ false);
     } else {
-        if (hasEnvelopeToggle(plan, module))
-            y += kRowHeight + 2;
-        if (dynamic_cast<FilterModule*>(&module) != nullptr)
-            y += kRowHeight + 2;
-        if (hasScopeToggle(module))
+        if (hasEnvelopeToggle(plan, module) && !plan.hasModeRow()) // on a lane card it is a pill in the mode row
             y += kRowHeight + 2;
     }
     if (!plan.more.empty())
-        y += kRowHeight + 2;
+        y += kMoreRowGap + kRowHeight + 2;
     return y;
 }
 
@@ -140,7 +131,7 @@ int measureRowsBelowBody(const CardBodyPlan& plan, ModuleBase& module, int y, co
 // Custom LFO).
 std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCardLayouts& defaults) {
     const auto view = module.getCardViewState();
-    if (view.showScope || view.showResponse)
+    if (view.showScope)
         return std::nullopt;
     if (dynamic_cast<LFOModule*>(&module) != nullptr)
         if (auto* shape = dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&module, "shape"));
@@ -148,31 +139,51 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
             return std::nullopt;
 
     const auto* entry = defaults.find(AIStateMapper::getFactoryTypeName(&module));
-    const auto plan = entry != nullptr ? CardBodyPlan::forModule(module, entry->layout, entry->dimRules)
-                                       : CardBodyPlan::forModule(module, std::nullopt);
-    const int width = cardWidthFor(module, plan);
+    auto plan = entry != nullptr ? CardBodyPlan::forModule(module, entry->layout, entry->dimRules)
+                                 : CardBodyPlan::forModule(module, std::nullopt);
+    addFreshChromeToggles(plan, module);
+    const int width =
+        cardwidth::widthFor(cardWidthFor(module, plan), entry != nullptr ? entry->layout.widthStep : std::nullopt);
     const bool macros = module.getModuleType() == ModuleType::MacroControl;
     const auto g = BodyGeometry::forCardWidth(width, macros ? kMacroJackGutter : 0);
     int y = contentTopY(plan, module, width);
     const int jackClear = y;
     if (macros)
-        y = ModuleComponent::kPortGutterHeaderHeight; // the body sits beside its jacks, under the header
+        y = ModuleComponent::kPortGutterHeaderHeight;    // the body sits beside its jacks, under the header
+    if (dynamic_cast<FilterModule*>(&module) != nullptr) // the response picture (or its strip), then the block gap
+        y += (view.responseShown() ? kFilterPictureHeight : kFilterPictureStripHeight) + kBlockGap;
     if (dynamic_cast<SamplerModule*>(&module) != nullptr)
         y += kWaveformHeight + 8 + kRowHeight + 8;
-    if (dynamic_cast<DrumKitModule*>(&module) != nullptr)
-        y += ui::DrumKitChrome::height();
+    if (auto* kit = dynamic_cast<DrumKitModule*>(&module)) // the picker row, then the pads above the body
+        y += ui::DrumKitChrome::height() + ui::MissingSoundNotice::heightFor(*kit) +
+             ui::DrumKitPadsSection::height(*kit);
     if (module.getModuleType() == ModuleType::Wavetable) // beside the jack gutter on its double-width card
         y = std::max(y, ModuleComponent::wavetableChromeBottomY());
-    y = layoutCardBodySections(plan, module, y, g, /*apply*/ false);
+    y = layoutCardBodySections(plan, &module, y, g, /*apply*/ false);
     if (macros)
         y = std::max(y, jackClear);
-    if (auto* kit = dynamic_cast<DrumKitModule*>(&module))
-        y += ui::DrumKitPadsSection::height(*kit);
     y = measureRowsBelowBody(plan, module, y, g);
     return juce::Point<int>(width, std::max(100, y + kBottomPadding));
 }
 
 } // namespace
+
+int cardContentWidth(ModuleType type, int lanesWidth) {
+    return type == ModuleType::MacroControl ? synth::LayoutUtil::kDoubleWidth
+           : type == ModuleType::Wavetable || type == ModuleType::Sequencer || type == ModuleType::PolySequencer
+               ? std::max(synth::LayoutUtil::kDoubleWidth, lanesWidth)
+               : std::max(synth::LayoutUtil::kSingleWidth, lanesWidth);
+}
+
+int measureCardContentWidth(juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
+                            const std::vector<CardDimRule>& dimRules) {
+    auto* base = dynamic_cast<ModuleBase*>(&module);
+    if (base == nullptr)
+        return synth::LayoutUtil::kSingleWidth;
+    auto plan = CardBodyPlan::forModule(module, layout, dimRules);
+    addFreshChromeToggles(plan, *base);
+    return cardWidthFor(*base, plan);
+}
 
 std::optional<juce::Point<int>> measureDataDrivenCardSize(const juce::String& typeName) {
     static std::map<juce::String, std::optional<juce::Point<int>>> cache;

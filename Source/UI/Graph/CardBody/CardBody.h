@@ -1,7 +1,6 @@
 #pragma once
 
 #include "UI/Graph/CardBody/CardBlockFade.h"
-#include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include <memory>
 #include <optional>
@@ -12,8 +11,15 @@ class ThresholdControlComponent;
 
 namespace synth {
 
+class CardBodyHost;
+namespace cardbody {
+struct BodyGeometry;
+}
+
+class CardBodyHost;
 class CardMoreButton;
 class ModuleCardLayoutStore;
+class PolarityMarks;
 class SwapMotion;
 
 /**
@@ -31,6 +37,12 @@ public:
      *  type's code dim rules (applied only with a layout). */
     CardBody(ModuleComponent& card, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
              const std::vector<CardDimRule>& dimRules = {});
+    /** The same on another host, which the body owns. */
+    CardBody(std::unique_ptr<CardBodyHost> host, juce::AudioProcessor& module, const std::optional<CardLayout>& layout,
+             const std::vector<CardDimRule>& dimRules = {});
+    /** A macro's face: `face`'s param items each name a member node `resolve` maps to the processor and parameter that
+     *  item binds. No views, More row or section conditions; each item's conditions read its own processor. */
+    CardBody(std::unique_ptr<CardBodyHost> host, const CardLayout& face, const FaceParamResolver& resolve);
     /** The body for `module`'s card, its layout resolved for node `nodeId` against `store` (may be
      *  null); null when the card builds its own widgets (cardBodyBuildsWidgetsFor). Message thread only. */
     static std::unique_ptr<CardBody> createFor(ModuleComponent& card, juce::AudioProcessor& module,
@@ -56,22 +68,31 @@ public:
     int layoutFooter(int y, const cardbody::BodyGeometry& g, bool apply,
                      const std::vector<juce::ToggleButton*>& chromeToggles) const;
 
+    /** True when the layout has a mode row (a lane grid's top row); the card's chrome toggles then join it. */
+    bool hasModeRow() const { return plan_.hasModeRow(); }
+    /** Gives the mode row the card's chrome toggles (Show Envelope Graph), as pills at its right end after the layout's
+     * own controls; null entries are skipped. A body without a mode row keeps them for the card to place. */
+    void setModeRowChromeToggles(const std::vector<juce::ToggleButton*>& toggles);
+
     // ---- Conditions ------------------------------------------------------------------------------
     /** True for a swap-group member out of view only because a sibling is shown in its cell. */
     bool isSwappedOut(const juce::Component& widget) const;
     /** True for a More-row control that is still fading out after the row was folded: it no longer takes a cable. */
     bool isFoldingAway(const juce::Component& widget) const;
-    /** Hides (or restores) the section with this id regardless of its condition; unknown ids are ignored. */
-    void setSectionHidden(const juce::String& sectionId, bool hidden);
     /** Re-reads every condition now; on a change, re-lays out the card (and makes room if it grew). */
     void refreshConditions();
     /** The Macros card: puts each knob's own name on its caption and screen-reader title (a rename, an undo, a load).
      */
     void refreshMacroNames();
-    /** The Macros card: each knob's curve glyph takes its module's curve (a bend, an undo, a load). */
-    void refreshMacroCurves();
-    /** The Macros card, each poll: refreshes names and glyphs when the module's revisions moved. True if it did. */
+    /** The Macros card, each poll: refreshes names when the module's revisions moved. True if it did. */
     bool pollMacros();
+    /** The bipolar marks of the outputs whose polarity is a switch (Macros, LFO); null for any other card. */
+    const PolarityMarks* polarityMarks() const noexcept { return marksOf(module_); }
+    PolarityMarks* polarityMarksForTest() noexcept { return marksOf(module_); }
+    /** Test seam: advances every running mark fade (no VBlank is guaranteed in a test), a face's members included. */
+    void stepPolarityMarksForTest(double ms);
+    /** Stops the marks listening to their modules before a face drops; a module `alive` rejects is not touched. */
+    void releasePolarityMarks(const std::function<bool(const juce::AudioProcessor*)>& alive);
     /** Adds the dimmed hint to dimmed controls' tooltip and description; call once the card has named
      *  its controls (their tooltips are set after the body is built). */
     void applyDimHints();
@@ -92,6 +113,8 @@ public:
     /** Test seams: run the motion as if the card were showing, step it to `elapsedMs` into it, and read where
      *  the shrinking pictures are now (card pixels). */
     void setForceAnimateForTest(bool force) noexcept { forceAnimateForTest_ = force; }
+    /** Every card's swap runs as if it were showing, also one an undo or redo rebuilds (a test steps it by hand). */
+    static void setAnimateSwapOffScreenForTest(bool animate) noexcept;
     void stepSwapMotionForTest(double elapsedMs);
     std::vector<juce::Rectangle<float>> swapGhostRectsForTest() const;
 
@@ -108,6 +131,8 @@ public:
     // ---- Lookup ----------------------------------------------------------------------------------
     /** The widget bound to `paramId`, or null. */
     juce::Component* findWidget(const juce::String& paramId) const;
+    /** A face's widget bound to `paramId` of the member `faceNode` (the layout's node string), or null. */
+    juce::Component* findWidget(const juce::String& paramId, const juce::String& faceNode) const;
     /** The two parameters an XY pad `widget` of this body drives (horizontal, vertical); nothing for any other widget.
      */
     std::optional<std::pair<juce::RangedAudioParameter*, juce::RangedAudioParameter*>>
@@ -123,6 +148,8 @@ public:
     /** The layout this body draws as explicit items: the resolved layout, or the automatic one
      *  written out (the same card when built from it). */
     CardLayout explicitLayout() const;
+    /** The width step the resolved layout stores (docs/layout/card-width-steps.md), or none = the content's width. */
+    std::optional<double> widthStep() const { return layout_.has_value() ? layout_->widthStep : std::nullopt; }
     /** The layout the app ships for this module's type, or none: where a control the card's own layout never
      *  placed belongs. */
     std::optional<CardLayout> codeDefaultLayout() const;
@@ -153,6 +180,9 @@ public:
     juce::Component* tabStripOf(const juce::Component& widget) const;
     /** The tab button that shows `widget`'s tab, or null for a widget in no tab. */
     juce::Component* tabButtonOf(const juce::Component& widget) const;
+    /** Tells each tab strip which of its tabs a parked cable's dot stands on (`dots`: the dots' centres in the card's
+     *  own coordinates; none clears them all). A title rests centred and moves aside only for a dot on its tab. */
+    void setParkedTabDots(const std::vector<juce::Point<float>>& dots);
 
     // ---- The More row ----------------------------------------------------------------------------
     bool hasMoreRow() const { return !plan_.more.empty(); }
@@ -196,15 +226,27 @@ private:
     void createKeyField(CardBodyItem& item, juce::AudioParameterChoice& param);
     void createKnob(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createToggle(CardBodyItem& item, juce::AudioParameterBool& param);
-    void installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param);
+    void installPolyPill(juce::ToggleButton& toggle, juce::AudioParameterBool& param,
+                         juce::AudioProcessorGraph::NodeID node);
     void createFader(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createSegmented(CardBodyItem& item, juce::RangedAudioParameter& param);
     void createStepper(CardBodyItem& item, juce::AudioParameterInt& param);
     void createXYPad(CardBodyItem& item, juce::RangedAudioParameter& xParam, juce::RangedAudioParameter& yParam);
     void refreshXYPad(CardBodyItem& item);
     void createButton(CardBodyItem& item, juce::RangedAudioParameter& param);
+    void startPolarityMarks();
+    /** The Macros card: puts the Uni / Bi chip of controller `macroIndex` on `control` (the pad's second axis with
+     *  `secondAxis`). */
+    void addPolarityChip(juce::Component& control, int macroIndex, juce::AudioProcessorGraph::NodeID node,
+                         bool secondAxis = false);
+    void refreshPolarityChips();
+    void applyPolarityMarks();
+    void refreshPolarityText();
+    void showBipolarValues(juce::Slider& slider, const CardBodyItem& item, int macroIndex);
+    juce::String macroWidgetTitle(const CardBodyItem& item) const;
     juce::Label* addCaption(CardBodyItem& item, juce::RangedAudioParameter& param, juce::Justification justification);
     void createSectionHeaders();
+    void mergeRepeatedCaption(const CardBodyPlan::Section& section);
     void createTabStrips();
     void createMoreButton();
     void applyVisibility();
@@ -214,13 +256,16 @@ private:
         struct Part {
             int item;
             juce::Rectangle<int> rect;
-            juce::Image image;
+            // The widget and its caption are pictured apart: the box around both can hold a neighbour (Sync).
+            juce::Image image, captionImage;
+            juce::Rectangle<int> widgetRect, captionRect;
         };
         std::vector<Part> shown;
     };
     SwapSnapshot snapshotForSwap() const;
     void pictureLeavingControls(SwapSnapshot& snapshot) const;
-    void startSwapMotion(SwapSnapshot& snapshot);
+    /** `containerMs` > 0: the card glides with this change for that long, and the controls ride it. */
+    void startSwapMotion(SwapSnapshot& snapshot, double containerMs = 0.0);
     void styleFooterItems();
     void startWatchingConditions();
     void stopWatchingConditions(bool processorAlive);
@@ -243,11 +288,14 @@ private:
      *  none could fade, which leaves them to applyVisibility. */
     bool beginSectionFades(const std::vector<bool>& wasVisible);
 
-    ModuleComponent& card_;
-    juce::AudioProcessor& module_;
+    class ModuleCardBodyHost;
+    /** The item's own node, else the host's. */
+    juce::AudioProcessorGraph::NodeID nodeOf(const CardBodyItem& item) const;
+
+    std::unique_ptr<CardBodyHost> host_;     ///< First, so it outlives everything built on it.
+    juce::AudioProcessor* module_ = nullptr; ///< The module a single-module body shows; null for a face.
     CardBodyPlan plan_;
-    int macroNamesSeen_ = 0;  ///< The Macros card: the names revision its captions were set from.
-    int macroCurvesSeen_ = 0; ///< The curves revision its glyphs were set from.
+    int macroNamesSeen_ = 0; ///< The Macros card: the names revision its captions were set from.
     std::optional<CardLayout> layout_;
     juce::String builtFromOverride_;
     juce::WeakReference<ModuleCardLayoutStore> store_;
@@ -290,6 +338,12 @@ private:
     juce::OwnedArray<juce::ButtonParameterAttachment> buttonAttachments_;
     juce::OwnedArray<juce::ParameterAttachment> paramAttachments_;      ///< Segmented switches and steppers.
     std::shared_ptr<bool> widgetsAlive_ = std::make_shared<bool>(true); ///< False once the widgets go.
+    PolarityMarks* marksOf(const juce::AudioProcessor* module) const noexcept;
+    struct ModuleMarks {
+        const juce::AudioProcessor* module = nullptr;
+        std::unique_ptr<PolarityMarks> marks;
+    };
+    std::vector<ModuleMarks> polarity_; ///< Last, so it goes first: its fade pushes to the widgets above.
 
     JUCE_DECLARE_NON_COPYABLE(CardBody)
 };

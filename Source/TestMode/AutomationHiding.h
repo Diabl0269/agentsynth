@@ -13,6 +13,11 @@ void hideAutomationWindows();
 /** True once hideAutomationWindows() has run (macOS: windows are invisible; elsewhere nothing is hidden). */
 bool automationWindowsAreHidden();
 
+/** A test-mode launch (hidden or --automation-visible): actions that reach the user's own desktop (the file manager,
+ *  the clipboard) are recorded, not performed. */
+void setAutomationRun(bool active);
+bool isAutomationRun();
+
 /** juce::Process::isForegroundProcess(), except that a hidden automation process counts as foreground: it is never
  *  the active app, yet its pop-ups must stay open. */
 bool appIsInFront();

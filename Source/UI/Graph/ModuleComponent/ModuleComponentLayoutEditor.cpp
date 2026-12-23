@@ -4,11 +4,13 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
+#include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditor.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardEditorOwner.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/MidiRemote/MidiLearnableRegistry.h"
 
 namespace {
 std::function<void(std::unique_ptr<juce::Component>)>& launcherForTest() {
@@ -62,7 +64,7 @@ void ModuleComponent::launchCardLayoutEditorCallOutBox(std::unique_ptr<juce::Com
 // drives two macros, so each gets its own submenu with Automate and the MIDI Learn block. False for any other control.
 bool ModuleComponent::showMacroWidgetMenu(juce::Component& pad) {
     if (dynamic_cast<synth::ui::CardButton*>(&pad) != nullptr) {
-        if (const auto* entry = midiLearnableRegistry_.find(&pad); entry != nullptr)
+        if (const auto* entry = midiLearnableRegistry_->find(&pad); entry != nullptr)
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(entry->param))
                 showAutomateMenuForSlider(ranged);
         return true;
@@ -90,6 +92,8 @@ bool ModuleComponent::showMacroWidgetMenu(juce::Component& pad) {
                 safeThis->owner.onAutomateParameterRequested(nodeIdCopy, paramId);
         });
         appendMidiLearnMenuItems(sub, param);
+        sub.addSeparator();
+        synth::appendPolarityMenuItem(sub, owner, undoManager, nodeId, paramId);
         menu.addSubMenu(param->getName(100), sub);
     }
     if (xParam != nullptr)

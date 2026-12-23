@@ -10,10 +10,10 @@ class ShortcutManager;
 
 namespace synth::ui {
 
-/** True when `key` is bound to an app command that makes sense from a tool window. A key bound to no command (the
- *  arrows, Delete and Backspace are not commands) is not, and neither is any command that edits or navigates the
- *  canvas selection (copy, paste, cut, duplicate, select all, repeat, group, ungroup, fold, auto-arrange, save snippet,
- *  rename and replace, next/previous module or track, zoom) or moves focus between the main window's regions. */
+/** True when `key` is bound to a global surface action (ShortcutScope.h) or an app command that makes sense from a
+ *  tool window: not one that edits or navigates the canvas selection (copy, paste, cut, duplicate, select all, repeat,
+ *  group, ungroup, fold, auto-arrange, save snippet, rename, replace, next/previous module or track, zoom) or moves
+ *  focus between the main window's regions. The arrows, Delete and Backspace are neither. */
 bool isWindowForwardableShortcut(const ShortcutManager& shortcuts, const juce::KeyPress& key);
 
 /** The `onAppShortcut` of a window opened from `anchor` (the canvas or a card on it, or any panel of the main

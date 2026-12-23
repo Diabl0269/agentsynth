@@ -9,7 +9,10 @@
 
 #include "ModuleComponent.h"
 #include "UI/Graph/CardBody/CardBodyQueries.h"
+#include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/FocusStepWithin.h"
+#include "UI/ModuleViews/EQBandChip.h"
 #include <algorithm>
 #include <tuple>
 
@@ -20,12 +23,20 @@ bool isKeyboardStop(const juce::Component& c) {
            dynamic_cast<const juce::Button*>(&c) != nullptr || c.getWantsKeyboardFocus();
 }
 
-// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not.
+// A stock control is one stop: its own parts (a slider's value box, a combo's label) are not. The note-division
+// fader's S | T | D picker is a control of its own inside it, so it is a stop too, and so are the open EQ band chip's
+// power and headphones buttons.
 void collectStops(juce::Component& parent, std::vector<juce::Component*>& out) {
     for (auto* child : parent.getChildren()) {
         if (!child->isVisible() || !child->isEnabled() || child->getBounds().isEmpty())
             continue;
-        if (isKeyboardStop(*child))
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(child)) {
+            out.push_back(lengths);
+            out.push_back(&lengths->getPicker());
+        } else if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(child)) {
+            out.push_back(chip);
+            collectStops(*chip, out);
+        } else if (isKeyboardStop(*child))
             out.push_back(child);
         else
             collectStops(*child, out);
@@ -49,6 +60,16 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
             c = dot->getKnob();
             afterOwner = 1;
         }
+        // A note-division picker sorts as its fader, just after it.
+        if (auto* lengths = dynamic_cast<synth::ui::NoteLengthFader*>(c->getParentComponent())) {
+            c = lengths;
+            afterOwner = 1;
+        }
+        // The open chip's power and headphones buttons sort as their chip, power then headphones.
+        if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(c->getParentComponent())) {
+            afterOwner = c->getX() < chip->getWidth() / 2 ? 1 : 2;
+            c = chip;
+        }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own
         // top-left place (so the grid as a whole sits at its place in reading order) and then rank by that order.
@@ -60,8 +81,24 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
                 y = spot->gridY;
                 x = spot->gridX;
                 laneRank = 1 + (spot->lane * 100 + spot->column) * 100 + spot->row;
+                if (spot->sync)
+                    afterOwner = 2; // the Sync button shares its control's place: it follows the control and its dot
             }
-        return std::make_tuple(area.getY() < kHeaderHeight ? 1 : 0, y, x, laneRank, afterOwner);
+        // The Parametric EQ's two lanes read like a lane grid: Main column first, then Out.
+        if (const auto spot = eqLaneStop(c)) {
+            x = spot->first.x;
+            y = spot->first.y;
+            laneRank = 1 + spot->second;
+        }
+        // The mode row is one line: its pills sit a little lower than its combos, so read them all at its top.
+        if (cardBody_ != nullptr)
+            if (const auto band = synth::cardBodyModeRowBand(*cardBody_); band && band->contains(area.getCentreY()))
+                y = band->getStart();
+        // The header is one line too: the scope chip is shorter than the buttons beside it, so its top edge is lower.
+        const bool inHeader = area.getY() < kHeaderHeight;
+        // The jacks come after every body control and before the header's buttons, which close the cycle.
+        const bool isJack = portAccessibles_.contains(c);
+        return std::make_tuple(isJack ? 1 : inHeader ? 2 : 0, inHeader && !isJack ? 0 : y, x, laneRank, afterOwner);
     };
     std::stable_sort(stops.begin(), stops.end(),
                      [&key](juce::Component* a, juce::Component* b) { return key(a) < key(b); });
@@ -114,9 +151,15 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     }
 
+    if (openModMenuFromKey(key, *focused))
+        return true;
+
+    // Option+arrows step to the neighbouring control, from a knob or grid that keeps the plain arrows too. A card with
+    // the keys itself never gets here, so the canvas still moves it.
+    const int step = synth::ui::optionStepDirection(key, focused);
     const bool tab = key.getKeyCode() == juce::KeyPress::tabKey;
     const auto mods = key.getModifiers();
-    if (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
+    if (step == 0 && (!tab || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()))
         return false;
 
     const auto stops = getKeyboardControls();
@@ -127,6 +170,11 @@ bool ModuleComponent::keyPressed(const juce::KeyPress& key) {
         if (stops[(size_t)i] == focused || stops[(size_t)i]->isParentOf(focused))
             index = i;
     const int count = (int)stops.size();
+    if (step != 0) {
+        if (index >= 0)
+            focusForKeyboard(stops[(size_t)juce::jlimit(0, count - 1, index + step)]);
+        return true;
+    }
     const bool backward = mods.isShiftDown();
     // Stepping off either end leaves the card exactly as Escape does; a stop the card cannot place
     // (index < 0) enters at the first one.

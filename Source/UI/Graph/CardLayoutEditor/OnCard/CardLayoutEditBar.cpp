@@ -1,4 +1,4 @@
-// CardLayoutEditBar.cpp -- Preset, Apply to, Cancel and Done over the card's own header controls.
+// CardLayoutEditBar.cpp -- Preset, Apply to, Cancel and Done, as a chip floating above the card.
 #include "CardLayoutEditBar.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -37,21 +37,48 @@ CardLayoutEditBar::CardLayoutEditBar() {
     addAndMakeVisible(done_);
 }
 
-// Done is the primary action: the accent fill, under theme text.
+void CardLayoutEditBar::setScopeButtonsShown(bool shown) {
+    preset_.setVisible(shown);
+    applyTo_.setVisible(shown);
+}
+
+int CardLayoutEditBar::preferredWidth() const { return preset_.isVisible() ? kMinWidth : kButtonWidth * 2 + kGap + 16; }
+
+// Done is the primary action: the accent fill, with the text every accent-filled button has.
+void CardLayoutEditBar::parentHierarchyChanged() { lookAndFeelChanged(); }
+
 void CardLayoutEditBar::lookAndFeelChanged() {
     const auto& colours = synth::theme::themeOf(*this).colors;
     done_.setColour(juce::TextButton::buttonColourId, colours.accent);
-    done_.setColour(juce::TextButton::textColourOffId, colours.surface);
+    done_.setColour(juce::TextButton::textColourOffId, done_.findColour(juce::TextButton::textColourOnId));
 }
 
-// Opaque in the card's own colour, so the header's mute and bypass buttons under it do not show through.
+namespace {
+
+// The colour drawModulePanelBody paints a card's header band: surfaceHi, except on a glass card, whose band is a white
+// wash over the body and its top highlight.
+juce::Colour headerBandColour(const synth::theme::Theme& theme) {
+    const auto& tr = theme.treatment;
+    if (tr.style != synth::theme::ThemeStyle::Glass || tr.depth == synth::theme::DepthLevel::Flat)
+        return theme.colors.surfaceHi;
+    return theme.colors.surface.overlaidWith(juce::Colours::white.withAlpha(0.05f * tr.blur + 0.05f))
+        .overlaidWith(juce::Colours::white.withAlpha(0.05f));
+}
+
+} // namespace
+
+// Opaque in the card header's colour, rounded at all four corners, with its own closed accent outline.
 void CardLayoutEditBar::paint(juce::Graphics& g) {
-    g.setColour(synth::theme::themeOf(*this).colors.surface);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto area = getLocalBounds().toFloat();
+    g.setColour(headerBandColour(theme));
+    g.fillRoundedRectangle(area, kCornerRadius);
+    g.setColour(theme.colors.accent);
+    g.drawRoundedRectangle(area.reduced(kStroke * 0.5f), kCornerRadius - kStroke * 0.5f, kStroke);
 }
 
 void CardLayoutEditBar::resized() {
-    auto area = getLocalBounds().reduced(6, 0);
+    auto area = getLocalBounds().reduced(8, 0).withY((kHeight - kButtonHeight) / 2).withHeight(kButtonHeight);
     done_.setBounds(area.removeFromRight(kButtonWidth));
     area.removeFromRight(kGap);
     cancel_.setBounds(area.removeFromRight(kButtonWidth));
@@ -59,6 +86,69 @@ void CardLayoutEditBar::resized() {
     applyTo_.setBounds(area.removeFromRight(kApplyToWidth));
     area.removeFromRight(kGap);
     preset_.setBounds(area.removeFromRight(kPresetWidth));
+}
+
+CardLayoutEditTab::CardLayoutEditTab(CardLayoutEditBar& bar)
+    : bar_(bar) {
+    setInterceptsMouseClicks(false, true);
+    addAndMakeVisible(bar_);
+}
+
+juce::Rectangle<int> CardLayoutEditTab::restingBarBounds() const {
+    const int width = std::min(getWidth() - 16, bar_.preferredWidth());
+    return {(getWidth() - width) / 2, kGlow, width, CardLayoutEditBar::kHeight};
+}
+
+void CardLayoutEditTab::setGrow(float scale) {
+    grow_ = juce::jmax(0.0f, scale);
+    resized();
+}
+
+void CardLayoutEditTab::resized() {
+    bar_.setBounds(restingBarBounds());
+    // About the bar's bottom centre where it meets the card's top edge (this component's foot), in the parent's pixels.
+    const auto pivot = juce::Point<float>((float)getX() + (float)getWidth() * 0.5f, (float)(getY() + kRoom));
+    setTransform(grow_ == 1.0f ? juce::AffineTransform()
+                               : juce::AffineTransform::scale(grow_, grow_, pivot.x, pivot.y));
+    repaint();
+}
+
+// The glow is drawn pixel by pixel rather than as a DropShadow: its reach is kGlow above the bar, but to each side and
+// below it only as far as there is room (the holder's edge, the card's top edge), so it fades to nothing there instead
+// of ending in a straight cut or washing over the card's title.
+void CardLayoutEditTab::paint(juce::Graphics& g) {
+    if (grow_ <= 0.0f || getWidth() <= 0)
+        return;
+    const auto bar = bar_.getBounds().toFloat();
+    const float radius = CardLayoutEditBar::kCornerRadius;
+    const auto core = bar.reduced(radius);
+    const float above = juce::jmin((float)kGlow, bar.getY());
+    const float below = juce::jmax(0.0f, (float)kRoom - bar.getBottom());
+    const float left = juce::jmin((float)kGlow, bar.getX());
+    const float right = juce::jmin((float)kGlow, (float)getWidth() - bar.getRight());
+    const auto accent = synth::theme::themeOf(*this).colors.accent;
+    juce::Image glow(juce::Image::ARGB, getWidth(), kRoom, true);
+    {
+        juce::Image::BitmapData data(glow, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < glow.getHeight(); ++y)
+            for (int x = 0; x < glow.getWidth(); ++x) {
+                const juce::Point<float> at((float)x + 0.5f, (float)y + 0.5f);
+                const auto off = at - core.getConstrainedPoint(at);
+                const float length = off.getDistanceFromOrigin();
+                if (length <= radius)
+                    continue; // under the bar
+                const float acrossReach = off.x < 0.0f ? left : right;
+                const float downReach = off.y < 0.0f ? above : below;
+                if ((off.x != 0.0f && acrossReach <= 0.0f) || (off.y != 0.0f && downReach <= 0.0f))
+                    continue;
+                const float across = off.x != 0.0f ? off.x / length / acrossReach : 0.0f;
+                const float down = off.y != 0.0f ? off.y / length / downReach : 0.0f;
+                const float t = (length - radius) * std::hypot(across, down);
+                if (t < 1.0f)
+                    data.setPixelColour(x, y, accent.withAlpha(kGlowAlpha * (1.0f - t) * (1.0f - t)));
+            }
+    }
+    g.drawImageAt(glow, 0, 0);
 }
 
 } // namespace synth::ui

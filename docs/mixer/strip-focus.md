@@ -6,18 +6,19 @@ the keys act on ([panel](panel.md#keyboard-navigation-and-accessibility)). Left 
 ## A click focuses the column
 
 A press anywhere in a column (a control, the header or the empty space beside the name) focuses that column, without
-scrolling. A right-click does too, so the ring shows which strip the header menu acts on.
+scrolling. A right-click does too. A press shows no ring (see below); the next key acts on that column and rings it.
 The panel hears every press through a nested mouse listener (`MixerPanelComponent::focusColumnFromClick`,
 `MixerPanelKeyboard.cpp`) and takes the keyboard itself: left alone, JUCE would hand it to the column's first focusable
 child, the colour dot, which is why the column's keys used to miss. A pressed control that takes the keyboard (the
-rename editor, the colour dot, a bypass or sources button) keeps it and draws its own ring or caret, and the strip then
-draws none; a press on a fader, knob, mute or solo hands the keys to the panel and the strip rings.
+rename editor, the colour dot, a bypass or sources button) keeps it, and the strip is then not the one with the keys; a
+press on a fader, knob, mute or solo hands the keys to the panel.
 
 ## One mark per state
 
 A strip shows at most two marks, one for each state: its **selection** is the accent wash (14 percent, over the plain
 surface), and **key focus** is the shared focus ring (`synth::ui::paintFocusRingAlways`, the same ring every control
-draws; Direct and Master draw it too). There is no third "revealed" border: the channel chip's reveal
+draws; Direct and Master draw it too), shown while the keyboard is in use and hidden from a mouse press until the next
+key ([accessibility](../development/accessibility.md#the-ring-is-for-the-keyboard)). There is no third "revealed" border: the channel chip's reveal
 (`MixerPanelComponent::revealColumn(id, takeKeys = true)`) makes the strip the focused one and hands the mixer the keys,
 so the ring is its "found it"; a control surface's select only scrolls. The strip's grey text (peak readout, meter
 ticks, list captions) is painted through `readableOnStrip` (`MixerStripText.h`): moved toward white or black until it
@@ -29,7 +30,7 @@ A press in a strip's empty send area still opens the Add Send menu as before; th
 
 When another control takes the keyboard (a click on the canvas, or a strip's own control) the ring goes; the column
 keeps its place, and the ring comes back with the keyboard. A strip's control that holds the keys makes its strip the
-focused one (`focusOfChildComponentChanged`), and a strip key it lets bubble (M, Cmd+Backspace, Option+arrows) acts on
+focused one (`focusOfChildComponentChanged`), and a strip key it lets bubble (M, Backspace, Option+arrows) acts on
 that strip and hands the keys back to the panel (`MixerPanelComponent::keyPressed`), so the ring shows where it acted. A pop-up window (a menu) holding the keyboard, or the app going to the background,
 keeps it (`MixerPanelComponent::noteKeyboardMoved`, `MixerPanelRowKeyboard.cpp`).
 
@@ -38,9 +39,9 @@ panel is hidden (a swapped dock tab: JUCE drops its focus while nothing is focus
 background, and the focus then lands on a sibling that never tells the panel) or when the side pane's list holds
 them (it shows its own cursor). `noteKeyboardMoved()` runs on every focus change, from `visibilityChanged()` (so a tab
 that comes back shows no ring until the keys are on it) and from `paintOverChildren()`, so no event can leave a stale
-ring. A track row's focus outline already reads `hasKeyboardFocus(true)` at paint time and needs no such cache.
+ring. Whether it is drawn also asks `focusMarksShown()` (`isKeyboardFocusRingShown()` on each column). A track row's focus outline already reads `hasKeyboardFocus(true)` at paint time and needs no such cache.
 Tests: `ReachSweepShell.ARingedMixerStripLosesItsRingWhenAnotherTabTakesTheKeysAndTheMixerComesBack`
-(`Tests/UI/Layout/ReachSweepTests.cpp`) and `StripPressReach.APressMovesTheStripRingToWhereTheKeysActAndAStripKeyBringsItBack`
+(`Tests/UI/Layout/ReachSweepTests.cpp`) and `StripPressReach.APressMovesTheKeysWithoutARingAndTheNextKeyRingsTheStripItActsOn`
 (real presses through the window's peer, as test mode sends them; `Tests/UI/Layout/KeyboardReachTests.cpp`).
 
 ## Duplicate
@@ -75,9 +76,11 @@ still the one shared set; the timeline's pick just is not "selected in the mixer
 acts on that strip's track alone (`claimTrackSelection`). Buses, Direct, Master and a strip several tracks feed are not
 selectable.
 
-**Cmd+Backspace** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
+**Backspace** or **Delete** (`timelineDeleteFocusedTrack`) and the header menu's **Delete Track** / **Delete N Tracks** delete the
 selected set, or just the focused strip's track when it is not in the set. They go through `deleteTrackAfterConfirm`:
 the same question (Remove or Keep macro when one would go) and the same "ask before deleting" preference, one undo step.
+The key never takes a track while the keys are on something smaller (`mayDeleteTrackFrom`): a focused row (Delete
+removes the row), the top bar ring, the side pane's list, a text field, or a control of an insert, send or EQ row.
 
 **Option+Left / Option+Right** moves the set one place (fixed chords, not rebindable). The order change is the
 timeline's own (`TimelineDoc::moveTrack` inside one `performTrackEdit`, one undo step), and the strips glide with the
@@ -101,6 +104,12 @@ one undo step, as a click on the knob is. Master's pan is its pan law and Direct
 right-hand neighbour, or the left one at the end (`MixerPanelComponent::hideFocusedChannel`, through `focusFallback_`).
 In the side pane's list the same key shows or hides the cursor row, as Space does. The pan knob's and the eyes' tooltips
 name the keys and follow a rebind.
+
+## Link
+
+**G** (`mixerToggleChannelLink`) links the selected strips, or unlinks the focused one when it is already linked; the
+fader nudge keys, M and S then move the whole link ([`channel-link.md`](channel-link.md)). The strip's link chip is a Tab
+stop that unlinks on Return or Space.
 
 ## Test mode
 

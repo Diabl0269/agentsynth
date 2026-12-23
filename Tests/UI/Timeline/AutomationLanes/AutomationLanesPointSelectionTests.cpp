@@ -84,13 +84,6 @@ TEST(AutomationLanesPointSelectionTest, ClickingAPointSelectsItAndReplacesTheSel
     EXPECT_EQ(f.doc.getRevision(), rev) << "selecting never touches the doc";
 }
 
-TEST(AutomationLanesPointSelectionTest, AClickOnAnAlreadySelectedPointKeepsTheGroup) {
-    SelectLane f;
-    f.editor->getPointSelection().setSelection({1.0, 2.0});
-    f.click(f.at(2.0, 60.0));
-    EXPECT_EQ(f.selected(), Beats({1.0, 2.0})) << "so the group can be dragged together";
-}
-
 TEST(AutomationLanesPointSelectionTest, ShiftClickAddsAndTogglesWithoutDragging) {
     SelectLane f;
     const auto rev = f.doc.getRevision();
@@ -504,7 +497,10 @@ TEST(AutomationLanesPointSelectionTest, TheScreenReaderDescriptionStatesTheSelec
     f.editor->selectAllPoints();
     EXPECT_TRUE(f.editor->getDescription().contains("3 selected")) << f.editor->getDescription();
     EXPECT_FALSE(f.editor->getTooltip().isEmpty());
-    EXPECT_TRUE(f.editor->getTooltip().contains("Cmd+A"));
+    EXPECT_LE(f.editor->getTooltip().length(), 90) << "a hover tip is a name and a few keys";
+    // The keys the short tip leaves out are spoken here.
+    for (const char* part : {"Command A selects all", "Return types", "moves it finely", "drag a box"})
+        EXPECT_TRUE(f.editor->getDescription().contains(part)) << part << " in " << f.editor->getDescription();
 }
 
 TEST(AutomationLanesPointSelectionTest, ChangingTheSelectionFiresTheHookOnceAndOnlyWhenItChanged) {

@@ -2,7 +2,7 @@
 # was closed (the menu is its own window and declined every key but Esc).
 #
 # What a user does:
-#   1. Opens a project where LFO 1 modulates the VCA's Gain, and clicks LFO 1's CV output jack: the connections panel opens.
+#   1. Opens a project where LFO 1 modulates the VCA's Level, and clicks LFO 1's CV output jack: the connections panel opens.
 #   2. Presses Cmd+J with the panel's own window holding the keyboard: the bottom panel opens and the panel stays open.
 #   3. Presses Cmd+J again: the bottom panel closes again, the panel still open.
 # motion: true
@@ -12,7 +12,7 @@ steps:
   - openProject: {path: "${FIXTURES}/port-panel-mod.agsproj"}
   - wait: {}
   - expect: {id: dockResizeHandle, showing: false}   # the bottom panel starts closed in this project
-  - click: {id: "card:LFO 1", x: 268, y: 57}
+  - click: {id: "card:LFO 1 > jack:out:CV"}
   - wait: {}
   - expect: {id: portConnectionsPanel, within_ms: 3000}
   - key: {keys: cmd+j, target: portConnectionsPanel}

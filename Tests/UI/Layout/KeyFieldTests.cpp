@@ -4,8 +4,10 @@
 #include "../ModuleViews/StepGrid/StepGridCardFixture.h"
 #include "../SourceScan.h"
 #include "Music/SongKey.h"
+#include "PressProbe.h"
 #include "UI/Layout/FollowKeyField.h"
 #include "UI/Layout/KeyField.h"
+#include "UI/Library/SoundBrowser/SoundFilterPanel.h"
 #include "UI/ModuleViews/SequencerKey/SequencerKeyField.h"
 #include "UI/PianoRoll/ScaleAssistPanel.h"
 #include "UI/Timeline/SongKeyField.h"
@@ -84,50 +86,61 @@ void clickAndSettle(juce::Component& comp) {
     juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
 }
 
-/** Clicks `field` twice, closing whatever it opened in between, and returns how many times it opened. `opens` counts
- *  the opens the owner reaches; `closeOpened` closes the picker the first click opened. */
-int opensAfterTwoClicks(juce::Component& field, const int& opens, const std::function<void()>& closeOpened) {
-    clickAndSettle(field);
-    closeOpened();
-    clickAndSettle(field);
-    return opens;
+/** A physical press: mouseDown, the message loop runs while the button is still down (so ComboBox's asynchronous open
+ *  lands mid-press), then mouseUp. `opens` is the owner's open count. */
+void heldPressAndSettle(juce::Component& comp, const int& opens) {
+    const auto pos = comp.getLocalBounds().getCentre();
+    const int before = opens;
+    ASSERT_NO_FATAL_FAILURE(synth::test::putOnScreen(comp));
+    comp.mouseDown(clickEvent(comp, pos));
+    synth::test::waitUntil([&] { return opens > before; });
+    // A held trackpad press creeps a few pixels, which ComboBox answers with another open request.
+    const auto crept = pos.translated(3, 2);
+    comp.mouseDrag(juce::MouseEvent(
+        juce::Desktop::getInstance().getMainMouseSource(), crept.toFloat(), juce::ModifierKeys(), 0.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, &comp, &comp, juce::Time::getCurrentTime(), pos.toFloat(), juce::Time::getCurrentTime(), 1, true));
+    synth::test::flushMessageQueue();
+    comp.mouseUp(clickEvent(comp, crept));
+    synth::test::flushMessageQueue();
 }
 
-} // namespace
+/** Runs `check` once for every owner of a KeyField, with its field, the number of opens its owner has reached and a
+ *  function that closes whatever it opened. */
+using KeyFieldCheck =
+    std::function<void(juce::Component& field, const int& opens, const std::function<void()>& close, const char* name)>;
 
-// Every owner of a KeyField: a second click, after the first picker closed, opens the picker again.
-TEST(KeyFieldTest, EveryKeyFieldOpensItsPickerOnASecondClick) {
+void forEachKeyFieldOwner(const KeyFieldCheck& check) {
     int opens = 0;
     std::unique_ptr<juce::Component> held;
     const auto launcher = [&](std::unique_ptr<juce::Component> picker, juce::Rectangle<int>) {
         ++opens;
         held = std::move(picker);
     };
-    const auto close = [&] { held.reset(); };
+    const std::function<void()> close = [&] { held.reset(); };
+    const auto run = [&](juce::Component& field, const char* name) {
+        opens = 0;
+        check(field, opens, close, name);
+        held.reset();
+    };
 
     {
         KeyField field;
         field.setBounds(0, 0, 120, 24);
         field.onOpen = [&] { ++opens; };
-        EXPECT_EQ(opensAfterTwoClicks(field, opens, [] {}), 2) << "KeyField";
+        run(field, "KeyField");
     }
-    opens = 0;
     {
         synth::ui::SongKeyField field;
         field.setBounds(0, 0, 120, 24);
         field.pickerLauncher = launcher;
-        EXPECT_EQ(opensAfterTwoClicks(field, opens, close), 2) << "SongKeyField";
-        held.reset();
+        run(field, "SongKeyField");
     }
-    opens = 0;
     {
         synth::ui::FollowKeyField field;
         field.setBounds(0, 0, 120, 24);
         field.pickerLauncher = launcher;
-        EXPECT_EQ(opensAfterTwoClicks(field, opens, close), 2) << "FollowKeyField";
-        held.reset();
+        run(field, "FollowKeyField");
     }
-    opens = 0;
     {
         stepgrid_test::SeqCard card;
         auto* field =
@@ -137,18 +150,72 @@ TEST(KeyFieldTest, EveryKeyFieldOpensItsPickerOnASecondClick) {
         ASSERT_NE(field, nullptr);
         field->setSize(120, 24);
         field->pickerLauncher = launcher;
-        EXPECT_EQ(opensAfterTwoClicks(*field, opens, close), 2) << "SequencerKeyField";
-        held.reset();
+        run(*field, "SequencerKeyField");
     }
-    opens = 0;
     {
         synth::ui::ScaleAssistPanel panel;
         panel.pickerLauncher = launcher;
         auto& field = panel.getKeyField();
         field.setSize(120, 24);
-        EXPECT_EQ(opensAfterTwoClicks(field, opens, close), 2) << "ScaleAssistPanel key field";
-        held.reset();
+        run(field, "ScaleAssistPanel key field");
     }
+    {
+        synth::ui::SoundFilterModel model;
+        synth::ui::SoundFilterPanel panel(model);
+        panel.keyPickerLauncher = launcher;
+        auto& field = panel.keyField();
+        field.setSize(120, 24);
+        run(field, "Sounds Key filter");
+    }
+}
+
+} // namespace
+
+// Every owner of a KeyField: a second click, after the first picker closed, opens the picker again.
+TEST(KeyFieldTest, EveryKeyFieldOpensItsPickerOnASecondClick) {
+    forEachKeyFieldOwner(
+        [](juce::Component& field, const int& opens, const std::function<void()>& close, const char* name) {
+            clickAndSettle(field);
+            close();
+            clickAndSettle(field);
+            EXPECT_EQ(opens, 2) << name;
+        });
+}
+
+// Regression test for FRO2848: a held press opened the picker on mouseDown and again on mouseUp, which toggled it shut.
+TEST(KeyFieldTest, EveryKeyFieldOpensItsPickerOnceForAHeldPress) {
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder; // a test window is never the topmost one
+    forEachKeyFieldOwner(
+        [](juce::Component& field, const int& opens, const std::function<void()>& close, const char* name) {
+            heldPressAndSettle(field, opens);
+            EXPECT_EQ(opens, 1) << name;
+            close();
+            heldPressAndSettle(field, opens);
+            EXPECT_EQ(opens, 2) << name << ": the next press opens again";
+            close();
+            clickAndSettle(field);
+            EXPECT_EQ(opens, 3) << name << ": a tap after held presses still opens";
+        });
+}
+
+// A held press can be let go off the field; the field must still open for the next one.
+TEST(KeyFieldTest, AHeldPressReleasedOffTheFieldStillLetsTheNextClickOpen) {
+    const synth::test::IgnoreWindowOrder ignoreWindowOrder; // a test window is never the topmost one
+    KeyField field;
+    field.setBounds(0, 0, 120, 24);
+    int opens = 0;
+    field.onOpen = [&] { ++opens; };
+    ASSERT_NO_FATAL_FAILURE(synth::test::putOnScreen(field));
+
+    field.mouseDown(clickEvent(field, field.getLocalBounds().getCentre()));
+    synth::test::waitUntil([&] { return opens == 1; });
+    field.mouseUp(clickEvent(field, {-50, -50}));
+    synth::test::flushMessageQueue();
+    EXPECT_EQ(opens, 1);
+
+    clickAndSettle(field);
+    synth::test::waitUntil([&] { return opens == 2; });
+    EXPECT_EQ(opens, 2);
 }
 
 TEST(KeyFieldTest, ASecondClickWhileAPickerIsOpenStillShowsOnePicker) {

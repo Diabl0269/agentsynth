@@ -26,6 +26,8 @@ enum CommandIDs {
     toggleModMatrix,
     toggleMinimap,
     toggleAiPanel,
+    // Switches the AI Knowledge notes on or off for the open song (the AI panel's "Use Knowledge" switch).
+    toggleKnowledge,
     autoArrange,
     // Group (smart: groups, or toggles already-grouped macros) / dissolve the selection's macro.
     groupSelection,
@@ -88,10 +90,10 @@ enum CommandIDs {
     recolourFocusedItem,
     // Selects Master (or Audio Output) and pans it into view.
     locateMaster,
-    // Transport verbs as command targets; unbound by default.
+    // Transport verbs as command targets; unbound by default except Loop (bare L).
     transportPlay,
     transportStop,
-    // Toggles loop; the "timelineToggleLoop" surface key is unchanged.
+    // Toggles loop from any focus region (bare L by default).
     transportToggleLoop,
     // Same as the transport bar's record button, including the armed-track gate.
     transportRecord,
@@ -167,9 +169,25 @@ enum CommandIDs {
     focusTransportBar,
     // Opens the command palette, the one search bar over actions, views, modules, tracks and settings.
     openCommandPalette,
-    // Opens the view in the main area (Timeline, Mixer or Controllers) in its own window; active only while one is
-    // there.
-    detachMainView
+    // Opens the view in the main area (the canvas too) in its own window; active only while another view could fill it.
+    detachMainView,
+    // Paste in the focused editor; on the timeline clips a paste that runs past its section's end makes the section
+    // longer to hold it (Option+Cmd+V), where plain Paste trims the clip.
+    pasteGrowSection,
+    // Opens the editor window of the card that holds focus, else the selected one (EQ, instrument map, shapes, plugin).
+    openCardEditor,
+    // Flips the Macros controller that holds focus between Unipolar and Bipolar (one undo step).
+    toggleMacroPolarity,
+    // Opens the tempo / time signature change editor for the playhead's bar; unbound by default.
+    editTempoAtPlayhead,
+    // Opens the metronome's options popover (click volume, sound, accent, only while recording, half beats).
+    transportMetronomeOptions,
+    // The same flip for the Y axis of the focused Macros XY pad.
+    toggleMacroPolarityY,
+    // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
+    toggleUndoHistory,
+    // Opens or folds the timeline's tempo lane; unbound by default.
+    toggleTempoLane
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

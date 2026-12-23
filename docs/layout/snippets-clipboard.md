@@ -27,6 +27,15 @@ top-level. A parent with no direct members of its own (only children) is capture
 and a macro is kept when it has any direct member, or (a container) a surviving child — the same rule
 `MacroSet::fromVar` applies, so a macro shrunk to one member still pastes.
 
+A macro's **face** ([custom-module-design.md](../macros/custom-module-design.md)) travels in its
+entry's `"face"` key, each control's `node` written as that member's snippet node id (the same
+`idForUuid` map `members` and `ports` use), renumbered through the same `idMap` on insert, and
+resolved to the copy's fresh uuid across every pasted macro (a parent's face may name a nested
+child's module). A control whose node did not come through is dropped, as a port's is. Because a
+snippet is a file, the face is then checked with `validateMacroFace` against the pasted modules
+(known members, known parameters, bounded counts and text); a face that fails is dropped alone and
+the modules and macro still paste. `Source/MacroFaceSnippet.cpp`.
+
 Graph I/O nodes (Audio In/Out, MIDI In) are never captured — they are singletons that already exist
 in the target patch.
 
@@ -35,6 +44,61 @@ Extraction **is built from `graphToJSON`'s own pieces** (`AIStateMapper::nodeToJ
 params encoding, the MIDI port sentinel and the attenuverter-to-`modulations` folding keep exactly
 one owner. Only the selected nodes, and the cables between them, are written: copying one track of a
 large project costs the track, not the project.
+
+## Custom modules, Export and Import
+
+A snippet that holds exactly one top-level macro with a face and nothing else (every module is a member of that macro or
+of one nested in it, `SnippetManager::isCustomModuleSnippet`) is a **custom module**
+([custom-module-design.md](../macros/custom-module-design.md#library-saving-and-sharing)). The library marks its row with
+a card glyph; dragging it shows one card-sized outline, and `GraphEditor::insertSnippetAt` lands the macro folded, its
+card at the snapped drop point. The drop outline and the landed card read one size helper, so they cannot drift.
+
+Every snippet row's right-click or menu-key menu has **Export...** (copies the file byte for byte to a chosen path, or writes one file with its
+[recordings](#sounds-in-a-snippet)) and
+the Snippets header has **Import...** (a button, its right-click menu, and the menu key on the focused header).
+`SnippetManager::importSnippet` reads the file only if it is non-empty and at most `kMaxImportBytes` (2 MB; a file with
+recordings has the limits [below](#sounds-in-a-snippet)), parses it,
+and dry-runs `insertSnippet` (untrusted, no extra state) into a scratch graph; a refusal adds nothing. The stored file keeps
+the sanitised name; an existing name is never overwritten (`uniqueName`: "Name 2"). The file pickers go through
+`MainComponent::snippetShareSeams`, which tests and test mode (`snippetFilePick`) answer without a native dialog.
+
+## Sounds in a snippet
+
+A Sampler, a Drum Kit or a Wavetable keeps its audio as file paths, which mean nothing on another computer, and no
+snippet file ever holds a path. Save as Snippet writes each such module's sounds as a `"sounds"` key on its node
+(`SnippetSounds`, `Source/SnippetManager/SnippetSounds*.cpp`): the module's file state with every path replaced by a
+reference. A module with no sound loaded gets no key, so a snippet without sounds is byte-identical to one saved
+before the key existed, and older snippets load unchanged.
+
+| Sound | Stored as | On the drop |
+|---|---|---|
+| A sample file inside a sound pack | pack id + path inside the pack | Found under whichever folder that pack is in now |
+| A pack instrument | `"instrumentPack": "packId/instrumentId"` | Resolved by `SoundPackLibrary`; a pack installed later brings it back |
+| The user's recording, included | file name + SHA-256; the copy sits in `Snippets/Audio/<sha256>/` | Loaded from that copy |
+| The user's recording, left out | file name | Named on the card |
+
+The Save window shows **Include recordings (3 files, 12 MB)**, a switch that starts on, only when the selection holds
+recordings. Over 200 MB or 256 files it is disabled and says so. An SFZ outside the packs is stored as the recordings
+it plays, with their key ranges. A drum pad that plays another module goes out as its built-in drum.
+
+**A sound that did not come along** is remembered on the module (`CardViewState::savedWith`: names and pad numbers
+only). While its place is still empty the card shows **Saved with loop.wav** and **Find in sound browser**, which opens
+the Sounds view searching for that name; the status bar says the same on the drop, for a folded custom module. Putting
+anything else in its place (a file, an instrument or kit, a built-in wavetable picked in Table) removes the notice;
+while the notice shows, saving the module again keeps the name, and copy, paste and duplicate carry it.
+
+**Recordings are copied by content and never removed with the snippet**: a project that dropped it plays from that
+copy.
+
+**Export and Import.** A snippet that refers to recordings is exported as a zip holding `snippet.json` and
+`audio/<sha256>/<name>`; any other is copied byte for byte. Import checks everything before adding anything: the
+`"sounds"` shape, that the entries are exactly the ones the snippet refers to (no other name, so none can climb out of
+a folder), 2 MB for the description and 200 MB for the audio counted while unpacking, and that each recording matches
+its hash. It unpacks into a staging folder that is removed whatever happens. A plain file that refers to recordings the
+library does not have is refused.
+
+A drop reads a `"sounds"` key only through `SnippetSounds::restore`, which builds every path itself from a pack's own
+folder or the library's audio folder. The `"state"` key stays dropped, as [below](#non-parameter-state).
 
 ## Id renumbering is mandatory
 
@@ -122,7 +186,7 @@ re-point timeline lanes at the copies ([add-track](../timeline/add-track.md#dupl
 `extractSnippet` / `prepareForInsert` / `insertSnippet` take an `includeExtraState` flag, **off by
 default**. A `.agsnip` is a hand-editable file that inserts on the *trusted* apply path, and
 `applyExtraStateToProcessor` reads `state` as a filename for `SamplerModule` — so a snippet file
-must not be able to carry one. The clipboard has no such exposure: its payload comes straight from
+must not be able to carry one (audio travels as [references](#sounds-in-a-snippet) instead). The clipboard has no such exposure: its payload comes straight from
 the live graph and never leaves the process, so it opts in and a duplicated Sampler keeps its
 sample. (`SnippetExtraState.*`,
 `ClipboardCopy.CarriesNonParameterModuleStateSoADuplicatedSamplerKeepsItsSample`.)

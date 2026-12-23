@@ -85,6 +85,7 @@ void MorphMap::moveGlideTarget(juce::Point<float> to) {
         moveCursor(to);
     else
         moveDot(index, to);
+    showReadout(readoutForStop(index), index);
 }
 
 /** Each frame the arrows that are down give the direction (a slider takes either pair along its axis) and Shift the
@@ -126,6 +127,7 @@ void MorphMap::endGlide() {
         glidePump_->stop();
     glide_.release();
     glideEnding_ = false;
+    holdReadoutBriefly();
     if (glideGestureOpen_) {
         glideGestureOpen_ = false;
         if (onGestureEnd)

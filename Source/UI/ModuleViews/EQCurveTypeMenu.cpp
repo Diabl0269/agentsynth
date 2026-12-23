@@ -31,6 +31,10 @@ void EQCurveComponent::showTypeMenu(juce::Rectangle<int> screenArea) {
         if (self != nullptr)
             self->setBandTypeAndSlope(band, type, slope);
     };
+    menu->onDelete = [self, band] {
+        if (self != nullptr)
+            self->removeBand(band);
+    };
     synth::ui::launchPopover(std::move(menu), screenArea, this);
 }
 
@@ -39,6 +43,8 @@ void EQCurveComponent::showTypeMenuAtDot(int band) {
         return;
     setSelectedBand(band);
     const auto centre = getDrawnBandPosition(band).roundToInt();
-    const auto dot = juce::Rectangle<int>(2 * (int)kHandleRadius, 2 * (int)kHandleRadius).withCentre(centre);
+    const auto dot = juce::Rectangle<int>(juce::roundToInt(2.0f * kHandleRadius * dotScale()),
+                                          juce::roundToInt(2.0f * kHandleRadius * dotScale()))
+                         .withCentre(centre);
     showTypeMenu(localAreaToGlobal(dot));
 }

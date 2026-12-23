@@ -1,0 +1,107 @@
+# Feature: on a timeline automation lane, moving the line and undoing or redoing it make the line travel to its new
+# shape and settle with an ease-out, never hop: the release of a dot drag, Cmd+Z / Cmd+Shift+Z of that drag, an
+# Alt+arrow nudge and its undo, a segment bend and its undo, a bend and a move undone together, and two quick undos of
+# a delete and an add.
+#
+# What a user does (fixture lane-four-points.agsproj, a Cutoff lane with four points at beats 0, 1.5, 3 and 4.5, the
+# second one low between two high ones): opens the bottom panel, drags the second dot up and lets go (it stays where
+# it was let go), presses Cmd+Z and Cmd+Shift+Z (the dot and the line through it glide down and back up) and Cmd+Z once more, nudges the
+# dot a beat later with Alt+Right and undoes it, bends the last segment by dragging its middle down and undoes the bend (the curve
+# straightens by gliding), bends it again, drags the second dot down, then presses Cmd+Z twice at once (the dot and
+# the bend glide back together), and finally deletes the dot, double-clicks to add one and presses Cmd+Z twice at once.
+# Proof marks: 1 drag-release-lands, 2 undo-redo-drag-glides, 3 nudge-undo-glides, 4 bend-undo-glides,
+# 5 bend-and-move-undo-glides, 6 add-delete-quick-undos-glide (each after a glide strip of the motion; a mark's clip starts at the first glide before it, cropped to the lane and enlarged).
+record: true
+motion: true
+pop_check: {undo: false}   # undo off: the scenario's own undos are what it checks, each filmed as a glide strip
+save_project: fro2411-lane-glide
+steps:
+  - openProject: {path: "${FIXTURES}/lane-four-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}   # a taller dock shows the lane whole
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
+  - screenshot: {name: setup}
+  # 1. drag the second dot up and let go: the release keeps the dot and the line where they were drawn
+  - mouseDown: {id: automationLaneEditor, x: 36, y: 65}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 36, y: 55, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 36, y: 45, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 36, y: 35, captured: true}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: drag-release, frames: 8, instant: "the drag stroke settles to the committed stroke: the line itself does not move", do: {mouseUp: {id: automationLaneEditor, x: 36, y: 35}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, dragging: false, within_ms: 2000}
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in in the clip
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
+  - mark: {check: 1, name: drag-release-lands}
+  - slow_motion: {factor: 3}   # the glides below are filmed three times slower
+  # 2. undo and redo the drag: the dot and the line glide between the two shapes
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-drag-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: redo-drag-glides, frames: 30, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 2.0000 3.0000 4.5000", within_ms: 2000}
+  - mark: {check: 2, name: undo-redo-drag-glides}
+  - key: {keys: "cmd+z"}   # back to the fixture's shape for the nudge
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", selectedPoints: 1, within_ms: 2000}
+  # 3. Alt+Right nudges the selected dot a beat later, Cmd+Z puts it back: both glide
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: nudge-glides, frames: 30, do: {key: {keys: "alt+right", target: automationLaneState}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 2.5000 3.0000 4.5000", within_ms: 2000}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-nudge-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
+  - mark: {check: 3, name: nudge-undo-glides}
+  # 4. bend the last segment down by its middle, let go, undo: the curve straightens by gliding
+  - mouseDown: {id: automationLaneEditor, x: 90, y: 30}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 40, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 50, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 58, captured: true}
+  - mouseUp: {id: automationLaneEditor, x: 90, y: 58, instant: "the drag stroke settles to the committed stroke: the curve itself does not move"}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-bend-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: redo-bend-glides, frames: 30, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 400}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-bend-again-glides, frames: 30, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: bend-undo-glides}
+  # 5. bend it again, drag the dot at beat 3 down, then two Cmd+Z at once: the move and the bend glide back together
+  - mouseDown: {id: automationLaneEditor, x: 90, y: 30}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 40, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 50, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 90, y: 58, captured: true}
+  - mouseUp: {id: automationLaneEditor, x: 90, y: 58, instant: "the drag stroke settles to the committed stroke: the curve itself does not move"}
+  - wait: {settleMs: 400}
+  - mouseDown: {id: automationLaneEditor, x: 72, y: 8}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 72, y: 20, captured: true}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 72, y: 32, captured: true}
+  - mouseUp: {id: automationLaneEditor, x: 72, y: 32, instant: "the drag stroke settles to the committed stroke: the line itself does not move"}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-move-and-bend-glides, frames: 36, do: {key: {keys: "cmd+z"}}, then: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
+  - mark: {check: 5, name: bend-and-move-undo-glides}
+  # 6. delete the second dot, double-click to add one, then two Cmd+Z at once: the line glides back through both
+  - click: {id: automationLaneState, x: 36, y: 65}
+  - wait: {}
+  - expect: {id: automationLaneState, selectedPoints: 1, cursorBeat: "1.5000"}
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: delete-glides, frames: 30, do: {key: {keys: delete, target: automationLaneState}}}
+  - wait: {settleMs: 400}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: add-glides, frames: 30, do: {click: {id: automationLaneState, x: 48, y: 60, clicks: 2}}}
+  - wait: {settleMs: 400}
+  - hover: {id: window, x: 900, y: 780}   # on the empty timeline below the lanes: no tooltip covers the line or pops in
+  - wait: {settleMs: 1500}   # the lane's tooltip from the last press fades out before the clip starts
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 2.0000 3.0000 4.5000", within_ms: 2000}
+  - glide: {crop: {x: 230, y: 410, w: 170, h: 100}, name: undo-add-delete-quickly-glides, frames: 36, do: {key: {keys: "cmd+z"}}, then: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: automationLaneState, points: 4, beats: "0.0000 1.5000 3.0000 4.5000", within_ms: 2000}
+  - mark: {check: 6, name: add-delete-quick-undos-glide}

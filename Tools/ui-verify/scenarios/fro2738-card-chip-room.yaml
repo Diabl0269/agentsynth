@@ -1,0 +1,37 @@
+# Card header chips, the Delete chip and the jacks stand clear of the card's outline, and a selected card draws one
+# border only (no second, lighter ring just inside it).
+#
+# What a user does: in Warm at Depth Rich adds an Oscillator, turns Dual I/O, Show Scope and Mute on and selects the card.
+# The three lit chips and Bypass and Delete have visible space from the border (Delete clear of the rounded corner), the
+# jacks have space on both sides, and one border shows. Then the same card in Light. Proof marks: check 1, the card header
+# in Warm (warm-rich-card); check 2, the same in Light (light-rich-card).
+record: true
+save_project: fro2738 card chip room
+pop_check: {off: "the proof is the card's outline and its chips at rest; adding and selecting a card is not under test"}
+settings:
+  themeId: warm
+  themeMode: Dark
+steps:
+  - look: {theme: warm, depth: rich}
+  - click: {id: New empty project}
+  - wait: {}
+  - look: {theme: warm, depth: rich}
+  - wait: {settleMs: 400}
+  - click: {id: "canvasToolbar:add"}
+  - expect: {id: modMatrixPicker, showing: true, within_ms: 2000}
+  - click: {id: "modMatrixPicker > Oscillator, Module"}
+  - wait: {}
+  - expect: {id: "card:Oscillator", exists: true, within_ms: 2000}
+  - click: {id: "card:Oscillator > Dual I/O"}
+  - click: {id: "card:Oscillator > Show Scope"}
+  - click: {id: "card:Oscillator > Mute"}
+  - expect: {id: "card:Oscillator > Dual I/O", toggleState: 1}
+  - expect: {id: "card:Oscillator > Show Scope", toggleState: 1}
+  - expect: {id: "card:Oscillator > Mute", toggleState: 1}
+  - click: {id: "card:Oscillator", x: 20, y: 10}
+  - hover: {id: "card:Oscillator", x: 120, y: 200}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: warm-rich-card}
+  - look: {theme: daylight, depth: rich}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: light-rich-card}

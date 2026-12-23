@@ -26,6 +26,15 @@ inline constexpr float kAnalogNumbersMinSize = 55.0f;
 void paintKnob(juce::Graphics& g, const Theme& theme, KnobStyle style, juce::Rectangle<float> knobBounds, float pos01,
                juce::Colour valueColour, float origin01 = 0.0f);
 
+// paintKnob for a control that may carry the bipolar mark (BipolarMark.h): `mark` 0 is plain paintKnob at
+// `rangeOrigin01`, 1 a centred arc plus the centre tick, in between the fade. A symmetric range keeps its own origin.
+void paintKnobWithBipolarMark(juce::Graphics& g, const Theme& theme, KnobStyle style, juce::Rectangle<float> knobBounds,
+                              float pos01, juce::Colour valueColour, float rangeOrigin01, float mark);
+// The centre tick of a bipolar knob drawn in `knobBounds`: across the top of its track, at 12 o'clock.
+juce::Line<float> bipolarCentreTick(const Theme& theme, juce::Rectangle<float> knobBounds);
+// Paints that tick in the text colour at `mark` opacity (nothing at 0).
+void paintBipolarCentreTick(juce::Graphics& g, const Theme& theme, juce::Rectangle<float> knobBounds, float mark);
+
 // Where a rotary slider's value arc starts: 12 o'clock (its proportion of zero) when its range is
 // symmetric round zero (pan, pitch, octave, fine tune), else 0.
 float knobOriginFor(const juce::Slider& slider);

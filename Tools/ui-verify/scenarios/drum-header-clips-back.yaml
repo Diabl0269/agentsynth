@@ -1,0 +1,31 @@
+# Both views of a drum clip start the same way: a "Clips" back button, then the clip name. The drum machine had the name
+# and no button, the piano roll the button and no name.
+#
+# What a user does: opens a Drum Kit clip's drum machine, switches to the piano roll and back, then clicks "Clips".
+# Proof marks: check 1, the two headers; check 2, the click on Clips closing the editor.
+motion: true
+record: true
+save_project: drum clip header
+skip_reopen_check: "the saved project holds no state of the header; the open editor is view state only"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - screenshot: {name: 1-drum-header}
+  - mark: {check: 1, name: drum-header}
+  - click: {id: drumViewSwitch, x: 140, y: 9}
+  - wait: {}
+  - expect: {id: pianoRollViewSwitch, showing: true, within_ms: 2000}
+  - screenshot: {name: 2-roll-header}
+  - mark: {check: 1, name: roll-header}
+  - click: {id: pianoRollViewSwitch, x: 40, y: 9}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 2000}
+  - glide: {name: click-clips, frames: 12, do: {click: {id: drumBackChip}}}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: false, within_ms: 2000}
+  - mark: {check: 2, name: back-to-clips}

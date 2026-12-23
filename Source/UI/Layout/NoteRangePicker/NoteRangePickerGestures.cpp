@@ -2,6 +2,7 @@
 // middle moves the range note by note (Shift: octaves), a click on empty keys moves it there, the overview bar and the
 // ends of the strip scroll, a click on a note name types one. The maths of each is NoteRangeGeometry.h.
 // docs/layout/note-range-picker.md.
+#include "Music/NoteNames.h"
 #include "NoteRangeGeometry.h"
 #include "NoteRangePicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -19,7 +20,7 @@ constexpr int kDragRepeatMs = 25;
 constexpr float kWheelKeysPerUnit = 16.0f;
 constexpr double kLongestDragStep = 0.1; // seconds: a stalled app does not throw the strip across the keyboard
 constexpr float kEditorWidth = 40.0f;
-constexpr float kEditorHeight = 14.0f;
+constexpr float kEditorHeight = 16.0f;
 
 } // namespace
 
@@ -195,6 +196,8 @@ void NoteRangePicker::finishUserChange(int lo, int hi, Part part) {
 // octave). Page Up and Page Down show the octave above or below. Enter on an edge types a note. Esc during a drag
 // cancels it. Returns whether the key was one of those.
 bool NoteRangePicker::keyPressedOn(Part part, const juce::KeyPress& key) {
+    if (key.getModifiers().isAltDown())
+        return false; // Option+arrows step to the neighbouring control
     const int code = key.getKeyCode();
     if (code == juce::KeyPress::escapeKey && drag_.kind != DragKind::None) {
         cancelDrag(); // the press gave this stop the focus, so Esc mid-drag lands here
@@ -251,7 +254,7 @@ void NoteRangePicker::beginNoteEdit(Part edge) {
     noteEditor_->setColour(juce::TextEditor::highlightedTextColourId, c.textPrimary);
     noteEditor_->setColour(juce::TextEditor::outlineColourId, c.accent);
     noteEditor_->setColour(juce::TextEditor::focusedOutlineColourId, c.accent);
-    noteEditor_->setFont(theme::AppLookAndFeel::uiFont(9.0f));
+    noteEditor_->setFont(theme::AppLookAndFeel::uiFont(11.0f));
     const juce::String title = edge == Part::LowEdge ? "Type the lowest note" : "Type the highest note";
     noteEditor_->setTitle(title);
     noteEditor_->setTooltip("Type a note such as C#3 and press Enter");
@@ -259,7 +262,7 @@ void NoteRangePicker::beginNoteEdit(Part edge) {
     const float w = (float)getWidth();
     float x = edge == Part::LowEdge ? area.getX() - 2.0f : area.getRight() + 2.0f - kEditorWidth;
     x = std::clamp(x, 0.0f, std::max(0.0f, w - kEditorWidth));
-    noteEditor_->setBounds(juce::Rectangle<float>(x, area.getY() - 2.0f, kEditorWidth, kEditorHeight).toNearestInt());
+    noteEditor_->setBounds(juce::Rectangle<float>(x, area.getY() - 1.0f, kEditorWidth, kEditorHeight).toNearestInt());
     noteEditor_->setText(nameOf(edge == Part::LowEdge ? low_ : high_), false);
     noteEditor_->setVisible(true);
     noteEditor_->grabKeyboardFocus();
@@ -273,7 +276,7 @@ void NoteRangePicker::finishNoteEdit(bool accept) {
         return;
     const Part edge = editing_;
     if (accept) {
-        const auto pitch = parseNoteName(noteEditor_->getText().toStdString(), middleCOctave_);
+        const auto pitch = synth::parseNoteName(noteEditor_->getText().toStdString());
         if (!pitch.has_value()) {
             noteEditor_->applyColourToAllText(theme::themeOf(*this).colors.error);
             return;

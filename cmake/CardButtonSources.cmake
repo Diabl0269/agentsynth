@@ -4,3 +4,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/CardWidgets/CardButton.h
     Source/UI/Graph/CardWidgets/CardButton.cpp
 )
+
+# Writing a macro's designed face as one undo step (docs/macros/custom-module-design.md).
+list(APPEND APPUI_SOURCES
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerFace.cpp
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerCustomModule.cpp
+)

@@ -160,6 +160,7 @@ juce::DialogWindow* openShapeEditorWindow(std::shared_ptr<ShapeListAdapter> adap
     content->onStripMenu = std::move(onStripMenu);
     content->onAppShortcut = makeAppShortcutRelay(anchor);
     content->snapKey().setAnchor(anchor);
+    content->setToolKeysAnchor(anchor);
     content->refreshSnapTooltips();
     if (auto& hook = test_hooks::shapeEditorWindowHookForTest()) {
         hook(std::move(content));
@@ -176,9 +177,13 @@ juce::DialogWindow* openShapeEditorWindow(std::shared_ptr<ShapeListAdapter> adap
         *new ShapeEditorDialog(options), anchor,
         [anchor](juce::DialogWindow& window) { return motionStyle(anchor, &window); });
     // A window that has only just been launched may not be showing yet, and focus can only land on a showing
-    // component, so the focus is given one turn later (the window may also be gone by then).
+    // component, so the focus is given one turn later (the window may also be gone by then). A control of the window
+    // that already holds focus by then (the first Tab landed before this turn) keeps it.
     juce::MessageManager::callAsync([window = juce::Component::SafePointer<juce::DialogWindow>(dialog)] {
-        if (window != nullptr)
+        if (window == nullptr)
+            return;
+        const auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        if (focused == nullptr || focused == window.getComponent() || !window->isParentOf(focused))
             focusShapeEditorWindow(*window);
     });
     return dialog;

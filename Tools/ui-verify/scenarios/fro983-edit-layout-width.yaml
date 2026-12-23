@@ -1,0 +1,51 @@
+# In Edit Layout the card takes the next width step when a row needs room, and its right edge drags to a step.
+# Checks: 1 the card widens with motion after controls are added to a row, 2 dragging the edge back snaps to a step
+# and the knobs reflow.
+#
+# What a user does: right-clicks the Filter card, picks Edit Layout..., drags three knobs into one row (the card
+# widens), drags the card's right edge back (it snaps to a width step and the knobs reflow), then Cancel puts the
+# opening width back.
+record: true
+motion: true
+save_project: FRO983 width steps
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "FRO1761 Filter card.agsproj"}
+  - openProject: {path: "${SCRATCH}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: "card:Filter", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: down, instant: "status-bar readout text"}
+  - key: {keys: return, instant: "status-bar readout text"}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: editor-open, instant: "the card at its opening width"}
+  - mouseDown: {id: "layoutOutline:mix"}
+  - glide: {name: drag-mix, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:keyTrack"}}, instant: "the drop animates on wall-clock time; the mark after it is the proof"}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "the control lands in the Motion lane"}
+  - wait: {settleMs: 900}
+  - mouseDown: {id: "layoutOutline:pan"}
+  - glide: {name: drag-pan, frames: 10, do: {mouseMoveHeld: {id: "layoutOutline:keyTrack"}}, instant: "the drop animates on wall-clock time; the mark after it is the proof"}
+  - mouseUp: {id: "layoutOutline:keyTrack", instant: "the control lands in the Motion lane"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: widened, instant: "the card after the row needed room"}
+  - mark: {check: 1, name: card-widens-with-motion, before_s: 4}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: edge-out, frames: 12, do: {mouseMoveHeld: {id: "Card width", x: 140, y: 0}}, instant: "the handle drag runs on wall-clock time; the mark after it is the proof"}
+  - mouseUp: {id: "Card width", x: 140, y: 0, instant: "the edge lands on a width step"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: edge-snapped, instant: "the card snapped to a width step"}
+  - mark: {check: 2, name: edge-drag-snaps-and-reflows, before_s: 4}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: edge-back, frames: 12, do: {mouseMoveHeld: {id: "Card width", x: -150, y: 0}}, instant: "the handle drag runs on wall-clock time; the screenshot after it is the proof"}
+  - mouseUp: {id: "Card width", x: -150, y: 0, instant: "the edge settles on the narrowest step the knobs allow"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: edge-back, instant: "the card back at the narrowest step that fits"}
+  - click: {id: "Cancel", instant: "Cancel puts the opening width back"}
+  - wait: {settleMs: 900}
+  - screenshot: {name: cancelled, instant: "the card at its opening width again"}

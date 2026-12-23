@@ -1,0 +1,44 @@
+# A key that clashes with nothing in the focused area works from anywhere: with a module on the canvas selected, 2
+# picks the timeline's Range tool (its toolbar button lights), and J toggles Snap; in a text field the same 2 is typed
+# and the tool stays.
+#
+# What a user does: opens a project, clicks the Filter card on the canvas, presses 2 (the Range tool lights in the
+# timeline's toolbar), presses J (Snap flips), then clicks the library's search field and presses 2 (a "2" is typed;
+# the tool is still Range).
+# Proof marks: check 1, 2 from the canvas picks Range (canvas-digit-tool); check 2, 2 in a text field is typed
+# (text-field-digit); check 3, J from the canvas flips Snap (canvas-snap-key).
+record: true
+motion: true
+save_project: age312-global-keys
+skip_reopen_check: "the checks are where a key went (the search field's text, the active tool), not project state"
+steps:
+  - openProject: {path: "${FIXTURES}/mod-dot.agsproj"}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+j}                    # open the bottom panel (closed in a fresh launch)
+  - wait: {settleMs: 400}
+  - click: {id: "dockTab:Timeline"}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineToolSelect, showing: true, within_ms: 3000}
+  - click: {id: timelineToolSelect}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineToolSelect, toggleState: true}
+  - click: {id: "card:Filter"}
+  - wait: {settleMs: 400}
+  - expect: {id: timelineToolRange, toggleState: false}
+  - glide: {name: digit-lights-range, frames: 20, do: {key: {keys: "2"}}}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineToolRange, toggleState: true}
+  - expect: {id: timelineToolSelect, toggleState: false}
+  - mark: {check: 1, name: canvas-digit-tool}
+  - remember: {id: timelineSnapToggle, field: toggleState, as: snapBefore}
+  - glide: {name: j-flips-snap, frames: 20, do: {key: {keys: "j"}}}
+  - wait: {settleMs: 300}
+  - expect: {id: timelineSnapToggle, toggleState: {differsFrom: snapBefore}}
+  - mark: {check: 3, name: canvas-snap-key}
+  - click: {id: "Search library"}
+  - wait: {settleMs: 300}
+  - key: {keys: "2"}
+  - wait: {settleMs: 300}
+  - expect: {id: "Search library", text: "2"}
+  - expect: {id: timelineToolRange, toggleState: true}
+  - mark: {check: 2, name: text-field-digit}

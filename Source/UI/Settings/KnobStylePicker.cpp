@@ -1,4 +1,5 @@
 #include "KnobStylePicker.h"
+#include "UI/Theme/AppLookAndFeel/TickToggleMetrics.h"
 
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/SpaceClaimingButton.h"
@@ -177,6 +178,7 @@ KnobStylePicker::KnobStylePicker(Mode mode)
     }
 
     addChildComponent(familyToggle_);
+    familyToggle_.getProperties().set(synth::ui::kSwitchToggleProperty, true);
     familyToggle_.setVisible(mode_ == Mode::Settings);
     familyToggle_.setToggleState(appearance_.colourByFamily, juce::dontSendNotification);
     familyToggle_.setTitle("Colour controls by module family");

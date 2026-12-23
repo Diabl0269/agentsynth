@@ -43,6 +43,13 @@ class TimelineAutomationLanes {
 public:
     // The Automation track's section-header row, px (not zoom-scaled).
     static constexpr int kSectionRowHeight = 26;
+    // A Folder row's height, px (not zoom-scaled): one short row of chevron, name, M and S.
+    static constexpr int kFolderRowHeight = 32;
+    /** True once a track's rows are folded away inside a collapsed folder (the panel answers; unset = never). */
+    std::function<bool(synth::TrackId)> isFoldedAway;
+    /** Height of the take lanes between a track's clip row and its lanes (the panel answers; unset = none). */
+    std::function<int(synth::TrackId)> takeBlockHeight;
+    int takeBlockOf(synth::TrackId track) const { return takeBlockHeight ? takeBlockHeight(track) : 0; }
 
     /** `headerParent` holds the lane headers and must outlive this object. */
     TimelineAutomationLanes(TimelineViewState& viewState, juce::Component& headerParent);
@@ -98,8 +105,6 @@ public:
     void placeBodies(const TimelineRowLayout& layout);
     /** The lane's row in content coordinates (before scroll); empty when it is not visible. */
     juce::Rectangle<int> laneRowContentBounds(synth::LaneId lane, const TimelineRowLayout& layout) const;
-    /** The track's "+ Add automation..." row in content coordinates; empty when it has none (or is the compact "+"). */
-    juce::Rectangle<int> addRowContentBounds(synth::TrackId track, const TimelineRowLayout& layout) const;
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
@@ -234,6 +239,7 @@ public:
     bool isBlockMotionAnimating() const noexcept { return blockDriverRunning_; }
     /** Steps the grow and shrink tweens in flight by hand (t is the eased progress 0..1; 1 lands them). */
     void stepBlockMotionForTest(float t);
+    void landRowHeightEasesForTest() { heightTweens_.clear(); } // the height ease only, not the other tweens
     /** Lane blocks still shrinking away after their lane left an open track. */
     int leavingLaneCountForTest() const noexcept { return (int)leavingLanes_.size(); }
     /** Pins the lane glide's clock (ms) so a test can step it; empty restores the real clock. */
@@ -254,8 +260,6 @@ public:
     EdgeResizeHandle* heightHandleFor(synth::LaneId lane, int modulatorIndex) const;
     /** Taller (+1), shorter (-1) or default (0) as one undo step; false when nothing changed or the lane is gone. */
     bool stepLaneHeight(synth::LaneId lane, int direction);
-    /** The same for the lane's modulator row stored under `orderKey`. */
-    bool stepModulatorHeight(synth::LaneId lane, const juce::String& orderKey, int direction);
     /** True while a lane's height handle is being dragged. */
     bool isLaneHeightDragActive() const noexcept { return heightDragLane_.isValid(); }
 
@@ -271,6 +275,9 @@ public:
     bool stampShapeOnLaneRange(DrawShape shape);
     /** Removes the points inside the lane range (one undo step); false when nothing changed. */
     bool deleteLaneRangePoints();
+    /** Hands the Draw tool's `[` / `]` to the editor with a gesture in flight, else to the one whose lane or band
+     *  holds keyboard focus; does nothing when neither exists. */
+    void stepDrawCount(const juce::KeyPress& key);
     /** Fired after the lane range changes in any way. */
     std::function<void()> onLaneRangeChanged;
 
@@ -420,7 +427,8 @@ private:
     bool restoredWhileHeld_ = false;  // the held refresh comes from an undo or redo step
     bool glideRestoredOrder_ = false; // set while that refresh runs: a lane whose rows only changed order glides them
     bool blockDriverRunning_ = false;
-    std::int64_t replaceCountSeen_ = -1; // the doc's getReplaceCount() at the last pool sync
+    std::int64_t replaceCountSeen_ = -1;       // the doc's getReplaceCount() at the last pool sync
+    std::int64_t heightReplaceCountSeen_ = -1; // the same, at the last row-height pass
     int modulatorGlideOffset(const juce::String& key) const;
     void frameModulatorGlide(float t);
     void landModulatorGlide();
@@ -504,6 +512,7 @@ private:
     void beginRowHeightDrag(const RowKey& row);
     void dragRowHeight(const RowKey& row, int deltaPx);
     void endRowHeightDrag(const RowKey& row);
+    void noteRowHeightChanges();
     juce::String heightKeysText() const;
     bool isVisibleLane(const synth::Track& track) const;
     int trayExtentOf(synth::LaneId lane) const;
@@ -558,7 +567,9 @@ private:
     std::set<synth::TrackId> collapsedUnassigned_; // Automation tracks the user closed
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneEditor>> editors_;
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneHeaderComponent>> headers_;
-    std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_;   // bottom edge of each lane and modulator row
+    std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_; // bottom edge of each lane and modulator row
+    std::map<RowKey, FoldTween> heightTweens_;   // rows easing to a new height scale (a key, a reset, an undo)
+    std::map<RowKey, double> shownHeightScales_; // each row's scale as last laid out, the start of its next ease
     std::map<synth::TrackId, std::unique_ptr<AddAutomationRow>> addRows_; // one per track with open lanes
     std::map<synth::LaneId, LaneModulators> modulators_;                  // one per visible lane
     std::set<juce::String> collapsedMods_;                                // routing keys of the folded modulator rows

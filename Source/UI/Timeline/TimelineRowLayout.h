@@ -26,7 +26,8 @@ public:
     /** @param trackCount number of tracks
      *  @param clipRowHeight the (already zoom-scaled) default height of a track's clip row
      *  @param extraBelow per-track extra height under the clip row; missing/negative entries are 0
-     *  @param rowHeightOverride per-track clip-row height, px; missing/non-positive = clipRowHeight */
+     *  @param rowHeightOverride per-track clip-row height, px; missing/zero = clipRowHeight, negative = hidden (height
+     * 0) */
     TimelineRowLayout(int trackCount, int clipRowHeight, const std::vector<int>& extraBelow = {},
                       const std::vector<int>& rowHeightOverride = {});
 

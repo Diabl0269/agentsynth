@@ -33,6 +33,9 @@ namespace synth::ui {
 //   All are constexpr-friendly (no external state).
 // ============================================================================
 
+/** Linear interpolation from a to b. */
+inline float lerp(float a, float b, float t) noexcept { return a + (b - a) * t; }
+
 /** Cubic ease-out: starts fast, decelerates to rest. */
 inline float easeOutCubic(float t) noexcept {
     const float u = 1.0f - t;
@@ -237,11 +240,9 @@ public:
      *          });
      */
     static juce::Rectangle<int> lerpBounds(juce::Rectangle<int> from, juce::Rectangle<int> to, float t) noexcept {
-        auto lerp = [t](int a, int b) -> int {
-            return a + static_cast<int>(std::round(static_cast<float>(b - a) * t));
-        };
-        return {lerp(from.getX(), to.getX()), lerp(from.getY(), to.getY()), lerp(from.getWidth(), to.getWidth()),
-                lerp(from.getHeight(), to.getHeight())};
+        auto mix = [t](int a, int b) -> int { return a + static_cast<int>(std::round(static_cast<float>(b - a) * t)); };
+        return {mix(from.getX(), to.getX()), mix(from.getY(), to.getY()), mix(from.getWidth(), to.getWidth()),
+                mix(from.getHeight(), to.getHeight())};
     }
 
 private:

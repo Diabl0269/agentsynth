@@ -52,6 +52,8 @@ struct VoiceLog {
     std::array<int, 128> onsets{};
     int maxStack = 0;
     int resets = 0;
+    int prepares = 0;
+    int releases = 0;
 
     int total() const {
         int n = 0;
@@ -69,9 +71,10 @@ public:
         , log_(std::move(log)) {}
 
     void prepareToPlay(double sampleRate, int) override {
+        ++log_->prepares;
         step_ = juce::MathConstants<double>::twoPi * 220.0 / sampleRate;
     }
-    void releaseResources() override {}
+    void releaseResources() override { ++log_->releases; }
 
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override {
         for (const auto metadata : midi) {
@@ -133,6 +136,7 @@ bool writeClip(const juce::File& file) {
 struct Format {
     double rate;
     int block;
+    bool operator==(const Format& other) const { return rate == other.rate && block == other.block; }
 };
 
 // The whole project, driven through the same entry points the device or the host uses.
@@ -201,6 +205,11 @@ public:
             engine.audioDeviceIOCallbackWithContext(nullptr, 0, outputs, 2, current.block, {});
             allocationsInLastCallback = allocations.count();
         }
+        for (int i = 0; i < current.block; ++i) {
+            const float sample = buffer.getSample(0, i);
+            largestStep = std::max(largestStep, std::abs(sample - lastSample));
+            lastSample = sample;
+        }
         const float peak = buffer.getMagnitude(0, current.block);
         highestPeak = std::max(highestPeak, peak);
         return peak;
@@ -230,6 +239,8 @@ public:
     synth::TimelineDoc doc;
     PolyMidiModule* poly = nullptr;
     float highestPeak = 0.0f;
+    float largestStep = 0.0f; // largest sample-to-sample jump on output 0 since it was last cleared
+    float lastSample = 0.0f;
     int passesPlayed = 0;
     int allocationsInLastCallback = 0;
 
@@ -385,6 +396,7 @@ TEST_P(LiveReconfigure, RestartMidSongResumesOnceAtTheRightPlace) {
 
     const Format formats[]{c.format, startFormat};
     int nextFormat = 0;
+    Format previousFormat = startFormat;
     for (const double beat : kRestartBeats) {
         song->playUntilBeat(beat);
 
@@ -398,9 +410,18 @@ TEST_P(LiveReconfigure, RestartMidSongResumesOnceAtTheRightPlace) {
         EXPECT_EQ(polyVoicesBefore, 2) << "at beat " << beat;
 
         song->stopStream();
-        song->startStream(formats[nextFormat++ % 2]);
+        const Format restartFormat = formats[nextFormat++ % 2];
+        // A device restart at the same format keeps the engine prepared, so nothing is reset or re-sent.
+        const bool keepsPrepared = c.mode == AudioEngine::HostMode::Standalone && restartFormat == previousFormat;
+        previousFormat = restartFormat;
+        song->startStream(restartFormat);
 
-        EXPECT_DOUBLE_EQ(transport.getPositionSnapshot().ppq, beatBefore) << "the song must resume where it paused";
+        // A kept engine does not re-publish the position, so the snapshot still shows the last block's start; the block
+        // below proves the song resumes at beatBefore either way.
+        if (keepsPrepared)
+            EXPECT_LE(transport.getPositionSnapshot().ppq, beatBefore) << "the song must not jump ahead";
+        else
+            EXPECT_DOUBLE_EQ(transport.getPositionSnapshot().ppq, beatBefore) << "the song must resume where it paused";
         EXPECT_TRUE(transport.getPositionSnapshot().playing);
 
         song->block();
@@ -409,8 +430,10 @@ TEST_P(LiveReconfigure, RestartMidSongResumesOnceAtTheRightPlace) {
         EXPECT_EQ(song->log->total(), pluginVoicesBefore)
             << "at beat " << beat << ": the plugin must play what it played before the restart, once";
         EXPECT_EQ(song->polyVoices(), polyVoicesBefore) << "at beat " << beat;
-        EXPECT_EQ(song->log->onsets[kPadPitch], padOnsets + 1) << "a held note resumes with exactly one note-on";
-        EXPECT_EQ(song->log->onsets[kPulsePitch], pulseOnsets + 1);
+        const int expectedNoteOns = keepsPrepared ? 0 : 1;
+        EXPECT_EQ(song->log->onsets[kPadPitch], padOnsets + expectedNoteOns)
+            << "a held note resumes with exactly one note-on, or none when the engine stayed prepared";
+        EXPECT_EQ(song->log->onsets[kPulsePitch], pulseOnsets + expectedNoteOns);
     }
 
     song->playUntilBeat(3.0 * kLoopBeats);
@@ -449,6 +472,128 @@ TEST(LiveReconfigureHost, RepreparingWithoutReleaseDoesNotDoubleTheTrack) {
     ASSERT_TRUE(transport.stop());
     song->block();
     EXPECT_EQ(song->log->total(), 0);
+}
+
+// Guard for the system-audio-event-click kind: the system reports an audio event (a volume key, a Bluetooth route, a
+// default-device ping) as a change broadcast from the device manager that names the same device at the same rate,
+// block size and channels. That must be a no-op for the audio graph: re-preparing it mid-song resets every module and
+// clicks. Counts prepares and note resets at the plugin, and checks the song carries on without a step.
+TEST(LiveReconfigureGuard, ASameFormatDeviceNotificationDoesNotReprepareTheEngine) {
+    auto song = std::make_unique<Song>(AudioEngine::HostMode::Standalone);
+    ASSERT_TRUE(song->build());
+    song->startStream({48000.0, 512});
+    auto& transport = song->engine.getTransport();
+    ASSERT_TRUE(transport.setLoop(0.0, kLoopBeats, true));
+    ASSERT_TRUE(transport.play());
+    song->playUntilBeat(2.1);
+
+    const int prepares = song->log->prepares;
+    const int resets = song->log->resets;
+    const int voices = song->log->total();
+    const int onsets = song->log->onsets[kPadPitch];
+    ASSERT_EQ(voices, 2) << "the pad and a pulse are held when the notification arrives";
+    const double rate = song->engine.getGraph().getSampleRate();
+    const int blockSize = song->engine.getGraph().getBlockSize();
+    const float before = song->block();
+
+    for (int i = 0; i < 3; ++i)
+        song->engine.changeListenerCallback(&song->engine.getDeviceManager());
+    const float after = song->block();
+
+    EXPECT_EQ(song->log->prepares, prepares) << "a same-format notification must not re-prepare any module";
+    EXPECT_EQ(song->log->resets, resets) << "and must not silence held notes";
+    EXPECT_EQ(song->log->total(), voices);
+    EXPECT_EQ(song->log->onsets[kPadPitch], onsets) << "the held pad is not restarted";
+    EXPECT_DOUBLE_EQ(song->engine.getGraph().getSampleRate(), rate);
+    EXPECT_EQ(song->engine.getGraph().getBlockSize(), blockSize);
+    EXPECT_NEAR(after, before, 0.25f * std::max(before, 0.01f)) << "the signal carries on across the notification";
+    EXPECT_EQ(song->allocationsInLastCallback, 0);
+}
+
+// Regression test for FRO2474: CoreAudio restarts a device at the same format as stop then start, which re-prepared
+// every module, reset held notes and clicked.
+TEST(LiveReconfigureGuard, AnEqualFormatDeviceRestartKeepsTheEnginePrepared) {
+    auto song = std::make_unique<Song>(AudioEngine::HostMode::Standalone);
+    ASSERT_TRUE(song->build());
+    song->startStream({48000.0, 512});
+    auto& transport = song->engine.getTransport();
+    ASSERT_TRUE(transport.setLoop(0.0, kLoopBeats, true));
+    ASSERT_TRUE(transport.play());
+    song->playUntilBeat(2.1);
+
+    const int prepares = song->log->prepares;
+    const int resets = song->log->resets;
+    const int voices = song->log->total();
+    const int padOnsets = song->log->onsets[kPadPitch];
+    const int pulseOnsets = song->log->onsets[kPulsePitch];
+    const int polyVoices = song->polyVoices();
+    ASSERT_EQ(voices, 2) << "the pad and a pulse are held when the device restarts";
+    const double rate = song->engine.getGraph().getSampleRate();
+    const int blockSize = song->engine.getGraph().getBlockSize();
+    song->largestStep = 0.0f;
+    float before = 0.0f;
+    for (int i = 0; i < 4; ++i)
+        before = song->block();
+    const float stepBefore = song->largestStep;
+
+    song->stopStream();
+    song->startStream({48000.0, 512});
+    song->largestStep = 0.0f;
+    float after = 0.0f;
+    for (int i = 0; i < 4; ++i)
+        after = song->block();
+
+    EXPECT_EQ(song->log->prepares, prepares) << "an equal-format restart must not re-prepare any module";
+    EXPECT_EQ(song->log->resets, resets) << "and must not silence held notes";
+    EXPECT_EQ(song->log->total(), voices);
+    EXPECT_EQ(song->polyVoices(), polyVoices);
+    EXPECT_EQ(song->log->onsets[kPadPitch], padOnsets) << "the held pad is not restarted";
+    EXPECT_EQ(song->log->onsets[kPulsePitch], pulseOnsets);
+    EXPECT_DOUBLE_EQ(song->engine.getGraph().getSampleRate(), rate);
+    EXPECT_EQ(song->engine.getGraph().getBlockSize(), blockSize);
+    EXPECT_NEAR(after, before, 0.25f * std::max(before, 0.01f)) << "the signal carries on across the restart";
+    EXPECT_LE(song->largestStep, 2.0f * stepBefore + 0.01f) << "no step in the output across the restart";
+    EXPECT_EQ(song->allocationsInLastCallback, 0);
+}
+
+// An unequal restart still takes the full path: the pending release runs, then everything is prepared again.
+TEST(LiveReconfigureGuard, ADeviceRestartAtAnotherFormatStillReprepares) {
+    auto song = std::make_unique<Song>(AudioEngine::HostMode::Standalone);
+    ASSERT_TRUE(song->build());
+    song->startStream({48000.0, 512});
+    auto& transport = song->engine.getTransport();
+    ASSERT_TRUE(transport.setLoop(0.0, kLoopBeats, true));
+    ASSERT_TRUE(transport.play());
+    song->playUntilBeat(2.1);
+
+    const int prepares = song->log->prepares;
+    const int padOnsets = song->log->onsets[kPadPitch];
+    song->stopStream();
+    song->startStream({48000.0, 256});
+    song->block();
+
+    EXPECT_GT(song->log->prepares, prepares);
+    EXPECT_EQ(song->engine.getGraph().getBlockSize(), 256);
+    EXPECT_EQ(song->log->total(), 2) << "the held notes resume once";
+    EXPECT_EQ(song->log->onsets[kPadPitch], padOnsets + 1);
+}
+
+// A stop that no start follows releases the graph from the 10 Hz timer, not immediately and not never.
+TEST(LiveReconfigureGuard, ADeviceStopWithNoRestartReleasesTheGraphWithinASecond) {
+    auto song = std::make_unique<Song>(AudioEngine::HostMode::Standalone);
+    ASSERT_TRUE(song->build());
+    song->startStream({48000.0, 512});
+    ASSERT_TRUE(song->engine.getTransport().play());
+    song->block();
+
+    const int releases = song->log->releases;
+    song->stopStream();
+    EXPECT_EQ(song->log->releases, releases) << "the release is deferred, not done by the stop";
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (song->log->releases == releases && std::chrono::steady_clock::now() < deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+    EXPECT_GT(song->log->releases, releases) << "the timer flushes a release that no start claimed";
 }
 
 namespace {

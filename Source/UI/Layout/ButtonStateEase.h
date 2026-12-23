@@ -32,20 +32,29 @@ public:
         float hover = 0.0f;
         float press = 0.0f;
         float on = 0.0f;
+        float mixed = 0.0f; ///< A switch over several things that disagree (the button's kMixedProperty).
+        float ring = 0.0f;  ///< A state held for the button by something else (the button's kRingProperty).
     };
+
+    /** Set true on a button to draw it in its mixed state; it eases like the other states. Repaint after changing. */
+    static inline const juce::Identifier kMixedProperty{"mixedState"};
+    /** Set true on a text button to draw it ringed: a lit edge and label with an empty middle, for a state the button
+     *  itself does not hold (a track muted by its folder). It eases like the other states. Repaint after changing. */
+    static inline const juce::Identifier kRingProperty{"ringState"};
 
     /** Points the button's ease at the given state (hot = hovered or pressed, only while enabled) and returns the
      *  amounts to draw with right now. The toggle state is read from the button. */
     static Amounts update(const juce::Button& button, bool hot, bool down) {
         auto& b = const_cast<juce::Button&>(button); // paint-time cache; the button's own state is untouched
-        return ease(b).retarget({hot || down ? 1.0f : 0.0f, down ? 1.0f : 0.0f, button.getToggleState() ? 1.0f : 0.0f});
+        return ease(b).retarget({hot || down ? 1.0f : 0.0f, down ? 1.0f : 0.0f, button.getToggleState() ? 1.0f : 0.0f,
+                                 mixedOf(button), ringOf(button)});
     }
 
     /** The amounts without moving them: the button's toggle state at rest when it has never been drawn. */
     static Amounts current(const juce::Button& button) {
         if (auto* e = find(button))
             return e->now_;
-        return {0.0f, 0.0f, button.getToggleState() ? 1.0f : 0.0f};
+        return {0.0f, 0.0f, button.getToggleState() ? 1.0f : 0.0f, mixedOf(button), ringOf(button)};
     }
 
     /** A colour at `t` between `a` and `b`; a fully transparent end takes the other end's colour so a wash fades in
@@ -109,6 +118,13 @@ private:
         button.addComponentListener(this);
     }
 
+    static float mixedOf(const juce::Button& button) {
+        return (bool)button.getProperties()[kMixedProperty] ? 1.0f : 0.0f;
+    }
+    static float ringOf(const juce::Button& button) {
+        return (bool)button.getProperties()[kRingProperty] ? 1.0f : 0.0f;
+    }
+
     static const juce::Identifier& propertyId() {
         static const juce::Identifier id("buttonStateEase");
         return id;
@@ -137,7 +153,8 @@ private:
             now_ = to_ = target;
             return now_;
         }
-        if (target.hover == to_.hover && target.press == to_.press && target.on == to_.on)
+        if (target.hover == to_.hover && target.press == to_.press && target.on == to_.on &&
+            target.mixed == to_.mixed && target.ring == to_.ring)
             return now_;
         to_ = target;
         if (button_ == nullptr || !FadeVisibility::canAnimateIn(button_)) {
@@ -145,7 +162,8 @@ private:
             return now_;
         }
         from_ = now_;
-        const bool leaving = to_.hover < from_.hover && to_.on <= from_.on;
+        const bool leaving =
+            to_.hover < from_.hover && to_.on <= from_.on && to_.mixed <= from_.mixed && to_.ring <= from_.ring;
         if (updater_ == nullptr)
             updater_ = std::make_unique<juce::VBlankAnimatorUpdater>(button_);
         driver_.start(
@@ -157,7 +175,8 @@ private:
 
     void frame(float t) {
         const auto lerp = [t](float a, float b) { return a + (b - a) * t; };
-        now_ = {lerp(from_.hover, to_.hover), lerp(from_.press, to_.press), lerp(from_.on, to_.on)};
+        now_ = {lerp(from_.hover, to_.hover), lerp(from_.press, to_.press), lerp(from_.on, to_.on),
+                lerp(from_.mixed, to_.mixed), lerp(from_.ring, to_.ring)};
         if (button_ != nullptr)
             button_->repaint();
     }

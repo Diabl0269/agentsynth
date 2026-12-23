@@ -46,8 +46,6 @@ void AudioClipStreamer::setAssetRoots(const juce::File& bundleRoot, const juce::
 
 juce::File AudioClipStreamer::getBundleRoot() const { return bundleRoot_; }
 
-juce::File AudioClipStreamer::getRecordingsRoot() const { return recordingsRoot_; }
-
 juce::File AudioClipStreamer::resolveAssetRef(const juce::String& ref) const {
     if (ref.isEmpty())
         return {};
@@ -244,7 +242,7 @@ int AudioClipStreamer::pumpForTest() {
 //==============================================================================
 
 AudioClipStreamer::PrimeTargets AudioClipStreamer::primeTargetsForBeat(double beat, double bpm, double sampleRate,
-                                                                       int framesAhead) const {
+                                                                       int framesAhead, const TempoMapData* map) const {
     PrimeTargets targets{};
 
     const juce::ScopedLock lock(assignmentLock_);
@@ -260,7 +258,7 @@ AudioClipStreamer::PrimeTargets AudioClipStreamer::primeTargetsForBeat(double be
 
         targets[(std::size_t)slot] = {assignment.clipId,
                                       sourceFrameForClipBeat(assignment.startBeat, assignment.sourceStartSeconds,
-                                                             assignment.sourceBpm, clipBeat, bpm, sampleRate),
+                                                             assignment.sourceBpm, clipBeat, bpm, sampleRate, map),
                                       warpedFramesAhead(assignment.sourceBpm, bpm, sampleRate, framesAhead)};
     }
 
@@ -308,12 +306,13 @@ bool AudioClipStreamer::isPrimed(const PrimeTargets& targets) const {
     return true;
 }
 
-bool AudioClipStreamer::waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs) {
+bool AudioClipStreamer::waitUntilPrimed(double beat, double bpm, double sampleRate, int framesAhead, int timeoutMs,
+                                        const TempoMapData* map) {
     if (!(sampleRate > 0.0))
         return true;
 
     const int ahead = juce::jmax(0, framesAhead);
-    const auto targets = primeTargetsForBeat(beat, bpm, sampleRate, ahead);
+    const auto targets = primeTargetsForBeat(beat, bpm, sampleRate, ahead, map);
 
     // Steer BEFORE checking: the prefetch thread cannot reposition a ring it has not been told
     // about, and the very first block of an offline render is exactly the case where it has not.
@@ -467,11 +466,6 @@ int AudioClipStreamer::getActiveStreamCount() const noexcept {
 bool AudioClipStreamer::isClipReady(std::int64_t clipId) const noexcept {
     const int index = indexOfClip(clipId);
     return index >= 0 && streams_[(std::size_t)index].handle.ready.load(std::memory_order_acquire);
-}
-
-double AudioClipStreamer::getStreamFileSampleRate(std::int64_t clipId) const noexcept {
-    const int index = indexOfClip(clipId);
-    return index >= 0 ? streams_[(std::size_t)index].handle.fileSampleRate.load(std::memory_order_acquire) : 0.0;
 }
 
 int AudioClipStreamer::getResidentFramesForClip(std::int64_t clipId) const noexcept {

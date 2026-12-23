@@ -1,0 +1,15 @@
+# A local plan with an unknown parameter name: the card offers Apply and says what was left out.
+record: true
+motion: true
+pop_check: {off: "the card is built whole by the chat redraw; the proof is its text"}
+save_project: fro2276 left out parameter
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiAnswer: {text: '{"mode":"merge","nodes":[{"id":900,"type":"ADSR","params":{"attackDiv_placeholder":"1/4","wobbleness":3,"decay":0.3}}],"connections":[]}', tookMs: 21100}
+  - wait: {}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 3000}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: card-offers-apply}

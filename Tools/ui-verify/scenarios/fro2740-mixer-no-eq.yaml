@@ -1,0 +1,24 @@
+# FRO2740: a track with no sends, no inserts and no EQ. The EQ row shows a muted "No EQ" note instead of an empty
+# block, and the collapsed strips read "No sends", "No inserts" and "No EQ" (capitalised alike).
+# What a user does: adds an Oscillator track (its EQ starts bypassed and flat) and opens the Mixer (the EQ row says "No EQ"), then hides the Inserts,
+# Sends and EQ sections from the toolbar (each strip reads "No ...").
+record: true
+save_project: fro2740 mixer no eq
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - click: {id: timelineAddTrackButton}
+  - wait: {}
+  - click: {id: "modMatrixPicker > Oscillator, Track"}
+  - wait: {}
+  - click: {id: Mixer}
+  - wait: {settleMs: 1000}
+  - expect: {id: "No EQ", showing: true, within_ms: 3000}
+  - mark: {check: 1, name: bare-track-in-the-mixer}
+  - mark: {check: 3, name: no-eq-state}
+  - click: {id: "mixerSection:Inserts"}
+  - click: {id: "mixerSection:Sends"}
+  - click: {id: "mixerSection:EQ"}
+  - wait: {settleMs: 800}
+  - mark: {check: 2, name: summaries-capitalised}

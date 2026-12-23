@@ -34,8 +34,10 @@ StepGridComponent::StepGridComponent(SequencerModuleBase& module)
     , lastSeen_(module.getPattern()) {
     setComponentID("stepGrid");
     setTitle("Step grid");
-    setTooltip("Step grid: click a pad to turn a step on or off, drag in a lane to draw values. Arrow keys move, "
-               "Up and Down change the value, Space turns the step on or off");
+    setTooltip("Step grid: click a pad to toggle a step, drag in a lane to draw values. Arrows move");
+    setDescription("Up and Down change the value, Space turns the step on or off");
+    if (module.isPoly())
+        setHelpText("Click a chord label or press Enter on the pitch lane to choose a chord for the step");
     setWantsKeyboardFocus(true);
     reveal_ = revealsOf(lanes_);
     seenGeneration_ = module.patternGeneration();
@@ -122,8 +124,10 @@ double StepGridComponent::columnWidth() const {
     return std::max(1.0, (double)(getWidth() - kGutterWidth - kRightMargin) / (double)kColumns);
 }
 
-double StepGridComponent::columnLeft(int step) const {
-    return (double)kGutterWidth + ((double)step - (double)slidePos_ * kColumns) * columnWidth();
+double StepGridComponent::columnLeft(int step) const { return columnLeftAt((double)step); }
+
+double StepGridComponent::columnLeftAt(double step) const {
+    return (double)kGutterWidth + (step - (double)slidePos_ * kColumns) * columnWidth();
 }
 
 int StepGridComponent::stepAtX(int x) const {
@@ -256,6 +260,13 @@ void StepGridComponent::syncPattern() {
 }
 
 void StepGridComponent::poll() {
+    // Preferences > Chord symbols is process-wide: every step grid cross-fades its names within a tick of a change.
+    if (const auto style = stepgrid::chordSymbolStyle(); style != seenChordStyle_) {
+        const auto from = seenChordStyle_;
+        seenChordStyle_ = style;
+        startStyleFade(from);
+        repaint();
+    }
     const int startsBefore = glideStarts_;
     syncPattern();
     glideThisPoll_ = glideStarts_ != startsBefore;
@@ -323,8 +334,10 @@ juce::String StepGridComponent::describeFocus() const {
     const int step = focusStep_;
     const auto& entry = module_.getPattern().steps[(size_t)step];
     auto text = "Step " + juce::String(step + 1) + " of " + juce::String(steps) + ", " + noteName(playedPitchOf(step));
-    if (module_.isPoly() && entry.chord != SequencerChord::Unison)
-        text << ", chord " << labelOf(entry.chord, playedPitchOf(step), step).name;
+    if (module_.isPoly() && entry.chord != SequencerChord::Unison) {
+        const auto label = labelOf(entry.chord, playedPitchOf(step), step);
+        text << (label.numeral.isEmpty() ? ", chord " : ", ") << label.spoken();
+    }
     text << (entry.on ? ", on" : ", off");
     if (focusLane_ != SequencerLane::Pitch)
         text << ", " << laneValueText(focusLane_, entry);
@@ -347,6 +360,30 @@ void StepGridComponent::addTestModeState(juce::DynamicObject& into) const {
     }
     into.setProperty("playedNotes", played.joinIntoString(","));
     into.setProperty("outlinedSteps", outlined.joinIntoString(","));
+    if (module_.isPoly()) {
+        const auto label = chordLabelBounds(0);
+        into.setProperty("chordLabel1", juce::String(label.getX()) + " " + juce::String(label.getY()) + " " +
+                                            juce::String(label.getWidth()) + " " + juce::String(label.getHeight()));
+        // The name each viewed step's label shows now (its rung of the ladder), "|" between steps, and the column
+        // width.
+        juce::StringArray shown;
+        for (int i = 0; i < kColumns; ++i) {
+            const int step = page_ * kColumns + i;
+            shown.add(
+                chordPillBounds(step).isEmpty()
+                    ? juce::String()
+                    : shortChordName(labelOf(module_.getPattern().steps[(size_t)step].chord, playedPitchOf(step), step),
+                                     chordTextRoom(step)));
+        }
+        into.setProperty("chordNamesShown", shown.joinIntoString("|"));
+        into.setProperty("chordSymbolStyle", stepgrid::chordSymbolStyleToString(stepgrid::chordSymbolStyle()));
+        // The style the labels are fading from, empty when no style fade runs.
+        into.setProperty("chordStyleFadeFrom",
+                         styleFadeFrom_ ? stepgrid::chordSymbolStyleToString(*styleFadeFrom_) : juce::String());
+        into.setProperty("columnWidth", columnWidth());
+        into.setProperty("hoveredChordStep", hoverChordStep_ + 1);
+        into.setProperty("chordHover", chordHover_.value());
+    }
 }
 
 void StepGridComponent::focusGained(FocusChangeType) { repaint(); }

@@ -96,6 +96,33 @@ TEST_F(AIScopeContext, ANamedTrackStaysExpandedAndTheOtherCollapsesToALine) {
     EXPECT_TRUE(prompt.contains("\"mode\": \"merge\""));
 }
 
+// A new module given the id of a hidden module is refused ("Node id 115 already exists in this patch") after the
+// request was paid for, so the model is told which ids the collapsed tracks use.
+TEST_F(AIScopeContext, TheRequestListsTheNodeIdsOfTheCollapsedTracksSoANewModuleAvoidsThem) {
+    installScope();
+    const auto prompt = service.buildProjectRequestBody("make the lead brighter")["userPrompt"].toString();
+    const auto marker = juce::String("Node ids used by the collapsed tracks (a new module must not reuse one): ");
+    ASSERT_TRUE(prompt.contains(marker)) << prompt;
+    const auto listed = prompt.fromFirstOccurrenceOf(marker, false, false).upToFirstOccurrenceOf("\n", false, false);
+
+    juce::Array<int> bassIds;
+    for (auto* node : patch.engine.getGraph().getNodes())
+        if (node->properties["uuid"].toString() == bassUuid)
+            bassIds.add((int)node->nodeID.uid);
+    ASSERT_FALSE(bassIds.isEmpty());
+    for (const int id : bassIds) {
+        bool covered = false;
+        for (const auto& part : juce::StringArray::fromTokens(listed, ", ", "")) {
+            const auto lo = part.upToFirstOccurrenceOf("-", false, false).getIntValue();
+            const auto hi = part.contains("-") ? part.fromFirstOccurrenceOf("-", false, false).getIntValue() : lo;
+            covered = covered || (id >= lo && id <= hi);
+        }
+        EXPECT_TRUE(covered) << "hidden id " << id << " missing from: " << listed;
+    }
+    const auto nothingHidden = service.buildProjectRequestBody("tune the lead and the bass")["userPrompt"].toString();
+    EXPECT_FALSE(nothingHidden.contains(marker));
+}
+
 TEST_F(AIScopeContext, ASelectedModuleExpandsItsTrack) {
     installScope();
     selected = {leadFilter};
@@ -151,6 +178,30 @@ TEST_F(AIScopeContext, AReplaceUnderACollapsedContextAppliesAsAMergeAndKeepsTheH
     EXPECT_TRUE(hasNode(after, bassUuid));
     EXPECT_TRUE(hasNode(after, leadUuid));
     EXPECT_EQ(patch.engine.getGraph().getNodes().size(), nodesBefore + 1);
+}
+
+// A live send hands applyPatch a plan with no "mode" after a collapsed context; the automation test mode never sets
+// the collapsed flag, so only this test covers that path.
+TEST_F(AIScopeContext, AModeLessPlanThatModulatesTheNamedTracksFilterAppliesAsAMergeUnderACollapsedContext) {
+    installScope();
+    currentPatch("make the lead brighter");
+    ASSERT_TRUE(service.lastContextWasCollapsed());
+    const auto nodesBefore = patch.engine.getGraph().getNodes().size();
+
+    const auto plan = juce::String(R"({"nodes":[{"id":9001,"type":"LFO"}],"modulations":[{"source":9001,"dest":)") +
+                      juce::String((int)leadFilter.uid) + R"(,"destParam":"cutoff"}]})";
+    ASSERT_TRUE(service.applyPatch(plan)) << service.getLastPatchError();
+    EXPECT_TRUE(service.didLastPatchRepairMode());
+    const auto after = synth::AIStateMapper::graphToJSON(patch.engine.getGraph());
+    EXPECT_TRUE(hasNode(after, bassUuid));
+    // The LFO plus the attenuverter a modulation cable gets for its depth; nothing hidden is dropped.
+    EXPECT_EQ(patch.engine.getGraph().getNodes().size(), nodesBefore + 2);
+
+    bool modulatesLeadFilter = false;
+    if (auto* mods = after.getProperty("modulations", {}).getArray())
+        for (const auto& m : *mods)
+            modulatesLeadFilter = modulatesLeadFilter || (int)m.getProperty("dest", {}) == (int)leadFilter.uid;
+    EXPECT_TRUE(modulatesLeadFilter);
 }
 
 TEST_F(AIScopeContext, ThePreviewOfThatReplaceShowsTheMerge) {

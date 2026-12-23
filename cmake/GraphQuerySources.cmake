@@ -5,6 +5,10 @@
 target_sources(Core PRIVATE
     Source/AudioEngine/ConnectionIndex.h
     Source/AudioEngine/ConnectionIndex.cpp
+    Source/AudioEngine/HeardVoiceSources.h
+    Source/AudioEngine/HeardVoiceSources.cpp
+    Source/AudioEngine/TrackCut.h
+    Source/AudioEngine/TrackCut.cpp
     Source/AudioEngine/GraphSnapshotCache.h
     Source/AudioEngine/GraphSnapshotCache.cpp
     Source/AudioEngine/NodeUuidCache.h
@@ -16,9 +20,33 @@ target_sources(Core PRIVATE
     Source/Mixer/ChannelFlows/UpstreamPitchSource.h
     Source/Mixer/ChannelFlows/UpstreamPitchSource.cpp
     Source/Mixer/MixerModel/MixerModel.h
+    Source/Mixer/StereoPanMode.h
+    Source/Modules/ChannelStripModulePan.cpp
+    Source/Modules/FrozenPlayback.cpp
+    Source/AudioEngine/AudioEngineFrozenTracks.cpp
+    Source/Mixer/FreezeChain.cpp
+    Source/Mixer/FreezeChain.h
+    Source/Modules/FrozenPlayback.h
     Source/Mixer/MixerModel/MixerModelInternal.h
     Source/Mixer/MixerModel/MixerModelColumns.cpp
     Source/Mixer/MixerModel/MixerModelGraphView.cpp
     Source/Mixer/MixerModel/MixerModelInserts.cpp
     Source/Mixer/MixerModel/MixerModelSends.cpp
+    Source/Mixer/MixerSends/MixerBusHead.h
+    Source/Mixer/MixerSends/MixerBusHead.cpp
+)
+
+# The multi-core render: the track cut above rendered as jobs on a real-time worker pool
+# (docs/architecture/audio-engine.md#multi-core-render-track-workers).
+target_sources(Core PRIVATE
+    Source/AudioEngine/AudioEngineTrackWorkers.cpp
+    Source/AudioEngine/TrackJobRunner.h
+    Source/AudioEngine/TrackJobRunner.cpp
+    Source/AudioEngine/TrackRenderPlan.h
+    Source/AudioEngine/TrackRenderPlanSteps.h
+    Source/AudioEngine/TrackRenderPlan.cpp
+    Source/AudioEngine/TrackRenderPlanBuild.cpp
+    Source/AudioEngine/RenderCores.h
+    Source/AudioEngine/TrackWorkerRender.h
+    Source/AudioEngine/TrackWorkerRender.cpp
 )

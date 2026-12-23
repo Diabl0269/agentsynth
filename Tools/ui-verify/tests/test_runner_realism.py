@@ -143,11 +143,13 @@ class StallTests(unittest.TestCase):
             self.assertIn("limit is 600 ms", runner_realism.stall_message(mock.Mock(slowest=(2000, 2000, "key")), 200))
 
     def test_the_load_factor_is_one_on_an_idle_machine_and_the_load_per_core_when_busy(self):
-        with mock.patch.object(runner_realism.os, "getloadavg", lambda: (0.5, 0, 0)):
-            self.assertEqual(REAL_LOAD_FACTOR(), 1.0)
-        with mock.patch.object(runner_realism.os, "getloadavg", lambda: (32.0, 0, 0)), \
-                mock.patch.object(runner_realism.os, "cpu_count", lambda: 16):
-            self.assertEqual(REAL_LOAD_FACTOR(), 2.0)
+        import runner_load
+        with mock.patch.object(runner_load, "contention", lambda: 1.0):
+            with mock.patch.object(runner_load.os, "getloadavg", lambda: (0.5, 0, 0)):
+                self.assertEqual(REAL_LOAD_FACTOR(), 1.0)
+            with mock.patch.object(runner_load.os, "getloadavg", lambda: (32.0, 0, 0)), \
+                    mock.patch.object(runner_load.os, "cpu_count", lambda: 16):
+                self.assertEqual(REAL_LOAD_FACTOR(), 2.0)
 
     def test_a_longer_limit_lets_a_slow_step_pass(self):
         text = self.CLICK % "max_step_ms: {ms: 500, reason: loads a big plugin}\n"
@@ -173,6 +175,25 @@ class StallTests(unittest.TestCase):
         text = self.CLICK % "max_step_ms: {ms: 20, reason: tight}\n"
         (ok, _), _ = run_text(text, SlowApp(0.08, states=STATES), known_realism={("demo", "stall"): ("FRO1", "slow")})
         self.assertTrue(ok)
+
+
+class RestoreRatioTests(unittest.TestCase):
+    """An undo and its redo should answer alike; a redo far slower than its undo fails."""
+
+    def test_a_redo_about_as_fast_as_its_undo_passes(self):
+        self.assertEqual(runner_realism.restore_ratio_message(10, 12), "")
+        self.assertEqual(runner_realism.restore_ratio_message(2, 9), "")  # tiny numbers are noise
+        self.assertEqual(runner_realism.restore_ratio_message(0, 0), "")
+
+    def test_a_redo_much_slower_than_its_undo_fails_naming_both(self):
+        message = runner_realism.restore_ratio_message(20, 400)
+        self.assertIn("the redo answered after 400 ms", message)
+        self.assertIn("undo of the same edit after 20 ms", message)
+
+    def test_a_busy_machine_widens_the_allowance(self):
+        with mock.patch.object(runner_realism, "load_factor", lambda: 4.0):
+            self.assertEqual(runner_realism.restore_ratio_message(20, 400), "")
+            self.assertNotEqual(runner_realism.restore_ratio_message(20, 900), "")
 
 
 class FeedVisualTests(unittest.TestCase):

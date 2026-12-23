@@ -1,0 +1,24 @@
+# Ctrl+S shows and hides the Mixer's Sends from any focus, like Ctrl+I does for Inserts; with the bottom panel closed a
+# toast says what changed.
+#
+# What a user does: with a new empty project and the bottom panel closed, clicks the empty canvas and presses Ctrl+S (a
+# toast says "Sends hidden" with a Show mixer button), then Ctrl+S again ("Sends shown"). The piano roll keeping Ctrl+S
+# for its Scale panel is asserted by the gtest
+# GlobalKeySweep.CtrlSWithThePianoRollFocusedStillTogglesTheScalePanelAndElsewhereTheSends.
+# Proof marks: check 1, Ctrl+S toasts the hidden Sends (sends-key-hidden-toast) and again the shown ones
+# (sends-key-shown-toast).
+motion: true
+record: true
+save_project: closed-sends-key
+skip_reopen_check: "the check is a toast, not project state"
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - expect: {id: timelineTransportLoop, showing: false}
+  - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
+  - key: {keys: ctrl+s}
+  - expect: {id: "Sends hidden", showing: true, within_ms: 1500}
+  - mark: {check: 1, name: sends-key-hidden-toast}
+  - key: {keys: ctrl+s}
+  - expect: {id: "Sends shown", showing: true, within_ms: 1500}
+  - mark: {check: 1, name: sends-key-shown-toast}

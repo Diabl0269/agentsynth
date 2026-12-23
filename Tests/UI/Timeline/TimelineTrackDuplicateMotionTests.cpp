@@ -250,3 +250,81 @@ TEST(TimelineTrackDuplicateMotion, DeletingTheCopyByHandStillShrinksItAndItsUndo
     EXPECT_TRUE(f.motion().timeline().hasEnter);
     EXPECT_TRUE(f.motion().timeline().outline);
 }
+
+// A paste or a plain add has no original: the row grows as its space opens, and so do its undo and redo.
+TEST(TimelineTrackPasteMotion, ThePastedRowsGrowAsTheSpaceOpensAndUndoAndRedoMatch) {
+    ReducedMotionGuard guard(false);
+    Fixture f;
+    const int rowH = f.rowHeight();
+    const int top = f.headerY(0);
+
+    std::vector<TrackId> pasted;
+    f.panel.armTrackInsertMotion();
+    ASSERT_TRUE(f.undo.recordTimelineChange(f.doc, [&] {
+        for (const auto source : {f.a, f.b})
+            pasted.push_back(f.doc.duplicateTrack(source, "copy", 0xff336699u, {}));
+    }));
+    f.panel.finishTrackListChange();
+
+    const auto expectOneMovement = [&] {
+        ASSERT_TRUE(f.motion().isRunning());
+        ASSERT_TRUE(f.motion().timeline().together);
+        EXPECT_FALSE(f.motion().timeline().outline);
+        EXPECT_TRUE(f.motion().hasOtherPicture()) << "rows pushed out of view need the other state's picture";
+        for (const double fraction : {0.25, 0.5, 0.75}) {
+            f.motion().applyAtMs(ExitEnterTimeline::kWithSpaceMs * fraction);
+            float opened = 0.0f;
+            for (const auto id : pasted) {
+                const auto row = f.motion().drawnRectFor(keyOf(id));
+                ASSERT_TRUE(row.has_value()) << fraction;
+                opened += row->getHeight();
+            }
+            EXPECT_GT(opened, 0.0f);
+            EXPECT_LT(opened, static_cast<float>(2 * rowH));
+        }
+    };
+    {
+        SCOPED_TRACE("paste");
+        expectOneMovement();
+    }
+    f.motion().applyAtMs(ExitEnterTimeline::kWithSpaceMs);
+    EXPECT_FLOAT_EQ(f.motion().drawnRectFor(keyOf(pasted.back()))->getBottom(), static_cast<float>(top + 4 * rowH));
+    f.motion().finishNow();
+
+    ASSERT_TRUE(f.undo.undo());
+    {
+        SCOPED_TRACE("undo");
+        expectOneMovement();
+        EXPECT_TRUE(f.motion().timeline().reverse);
+    }
+    f.motion().finishNow();
+
+    ASSERT_TRUE(f.undo.redo());
+    {
+        SCOPED_TRACE("redo");
+        expectOneMovement();
+        EXPECT_FALSE(f.motion().timeline().reverse);
+    }
+}
+
+TEST(TimelineTrackPasteMotion, DeletingAPastedRowByHandKeepsTheShrinkThenClose) {
+    ReducedMotionGuard guard(false);
+    Fixture f;
+    TrackId added;
+    f.panel.armTrackInsertMotion();
+    ASSERT_TRUE(
+        f.undo.recordTimelineChange(f.doc, [&] { added = f.doc.duplicateTrack(f.a, "copy", 0xff336699u, {}); }));
+    f.panel.finishTrackListChange();
+    f.motion().finishNow();
+
+    f.panel.noteTracksLeaving();
+    ASSERT_TRUE(f.undo.recordTimelineChange(f.doc, [&] { f.doc.removeTrack(added); }));
+    f.panel.finishTrackListChange();
+    ASSERT_TRUE(f.motion().isRunning());
+    EXPECT_FALSE(f.motion().timeline().together);
+    f.motion().finishNow();
+
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_FALSE(f.motion().timeline().together);
+    EXPECT_TRUE(f.motion().timeline().outline);
+}

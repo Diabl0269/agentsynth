@@ -5,6 +5,7 @@
 #include "TestMode/TestModeComponents.h"
 #include "TestModeRig.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Layout/ReducedMotion.h"
 
 using namespace synth::testmode;
@@ -19,6 +20,7 @@ TEST(TestModeCommands, TheRegistryHasEveryProtocolCommand) {
                              "click",
                              "wheel",
                              "hover",
+                             "resizeWindow",
                              "mouseDown",
                              "mouseMoveHeld",
                              "mouseUp",
@@ -35,6 +37,7 @@ TEST(TestModeCommands, TheRegistryHasEveryProtocolCommand) {
                              "requestQuit",
                              "keyDown",
                              "keyUp",
+                             "holdModifiers",
                              "audioPump",
                              "slowMotion"})
         EXPECT_TRUE(names.contains(name)) << name;
@@ -90,6 +93,50 @@ TEST(TestModeCommands, ClickDefaultsToTheCentreAndReportsThePoint) {
     EXPECT_EQ(static_cast<int>(r.value["point"]["x"]), 50);
     EXPECT_EQ(rig.left.downs, 1);
     EXPECT_EQ(rig.left.ups, 1);
+}
+
+namespace {
+// Destroys itself inside its own press or release, as a chip's x does, and leaves another component in the freed block.
+struct Doomed : juce::Component {
+    std::unique_ptr<Doomed>& holder;
+    const bool onPress;
+    Doomed(std::unique_ptr<Doomed>& h, bool press, const juce::String& id)
+        : holder(h)
+        , onPress(press) {
+        setComponentID(id);
+    }
+    void die() {
+        auto& slot = holder;
+        const bool press = onPress;
+        slot.reset(); // nothing of this is touched past here
+        slot = std::make_unique<Doomed>(slot, press, "successor");
+    }
+    void mouseDown(const juce::MouseEvent&) override {
+        if (onPress)
+            die();
+    }
+    void mouseUp(const juce::MouseEvent&) override {
+        if (!onPress)
+            die();
+    }
+};
+} // namespace
+
+// Regression test for FRO2812: a click on a control that its own click destroys read the freed component afterwards,
+// and the app died with a segfault mid-scenario.
+TEST(TestModeCommands, AClickThatDestroysItsTargetStillReportsItsId) {
+    for (const bool onPress : {false, true}) {
+        Rig rig;
+        std::unique_ptr<Doomed> doomed;
+        doomed = std::make_unique<Doomed>(doomed, onPress, "doomed");
+        rig.addAndMakeVisible(*doomed);
+        doomed->setBounds(260, 10, 40, 40);
+        if (!rig.show())
+            GTEST_SKIP() << "no native window in this environment";
+        const auto r = run("click", args({{"id", "doomed"}}));
+        ASSERT_EQ(r.state, StepResult::State::done) << (onPress ? "on press: " : "on release: ") << r.error;
+        EXPECT_EQ(r.value["id"].toString(), "doomed") << (onPress ? "on press" : "on release");
+    }
 }
 
 TEST(TestModeCommands, WheelReachesTheComponentUnderThePointerWithItsDelta) {
@@ -215,6 +262,28 @@ TEST(TestModeCommands, KeyDownHoldsAnArrowForEveryKeyHoldUntilKeyUp) {
     EXPECT_EQ(run("keyDown", args({{"keys", "space"}})).state, StepResult::State::failed) << "arrows only";
     EXPECT_FALSE(synth::ui::heldKeys().has_value());
     EXPECT_EQ(run("keyUp", args({})).state, StepResult::State::done);
+}
+
+TEST(TestModeCommands, HoldModifiersChangesOnlyTheHeldKeysAndKeepsThePointerAndButton) {
+    Rig rig;
+    if (!rig.show())
+        GTEST_SKIP() << "no native window in this environment";
+    ASSERT_EQ(run("mouseDown", args({{"id", "left"}, {"x", 5}, {"y", 5}})).state, StepResult::State::done);
+    const auto before = synth::ui::pointerPosition();
+    const int keysBefore = rig.keys + rig.left.keys + rig.right.keys;
+    const auto held = run("holdModifiers", args({{"mods", "alt"}}));
+    ASSERT_EQ(held.state, StepResult::State::done) << held.error;
+    const auto mods = synth::ui::currentModifiers();
+    EXPECT_TRUE(mods.isAltDown());
+    EXPECT_TRUE(mods.isLeftButtonDown()) << "the held mouse button stays";
+    EXPECT_EQ(synth::ui::pointerPosition(), before) << "and so does the pointer";
+    EXPECT_EQ(rig.keys + rig.left.keys + rig.right.keys, keysBefore) << "no key event is sent";
+
+    ASSERT_EQ(run("holdModifiers", args({{"mods", juce::Array<juce::var>()}})).state, StepResult::State::done);
+    EXPECT_FALSE(synth::ui::currentModifiers().isAltDown()) << "an empty list lets go";
+    EXPECT_TRUE(synth::ui::currentModifiers().isLeftButtonDown());
+    EXPECT_EQ(run("holdModifiers", args({{"mods", "hyper"}})).state, StepResult::State::failed);
+    EXPECT_EQ(run("mouseUp", args({{"id", "left"}, {"x", 5}, {"y", 5}})).state, StepResult::State::done);
 }
 
 TEST(TestModeCommands, GetStateReadsAControl) {

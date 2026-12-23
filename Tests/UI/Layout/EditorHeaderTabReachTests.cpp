@@ -85,7 +85,7 @@ const std::vector<Editor>& editors() {
              f.panel.openPianoRoll(f.clip);
              return f.panel.getPianoRoll();
          },
-         [](PanelWithClip& f) -> synth::ui::EditorTabWalk& { return f.panel.getPianoRoll().getTabWalkForTest(); },
+         [](PanelWithClip& f) -> synth::ui::EditorTabWalk& { return f.panel.getPianoRoll().getTabWalk(); },
          synth::ui::PianoRollComponent::kToolbarHeight},
     };
     return rows;

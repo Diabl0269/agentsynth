@@ -10,7 +10,6 @@
 #include "Modules/ModCurve.h"
 #include "OnCardTestHelpers.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
-#include "UI/Graph/CardBody/MacroCurveGlyph.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardLayoutEditor/CardLayoutEditorModel.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
@@ -18,6 +17,9 @@
 #include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardStepper.h"
+#include "UI/Graph/GraphEditor/GraphEditorShapedOutputs.h"
+#include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/ShapedOutputRing.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/ModCurve/ModCurveBox.h"
 
@@ -207,12 +209,19 @@ TEST(OnCardControlPanel, LabelRenamesTheCaptionAndClearingItRestoresTheName) {
     panel->getLabelEditorForTest().setText("", false);
     panel->commitLabelForTest();
     EXPECT_EQ(cardlayouteditor_test::captionOf(*rig.card(id), "resonance"), "Resonance");
-    EXPECT_FALSE(storedItem(*rig.storedLayout(id), "resonance")->label.has_value());
+    {
+        const auto stored = rig.storedLayout(id); // none once the edit leaves the layout as it began
+        EXPECT_TRUE(!stored.has_value() || !storedItem(*stored, "resonance")->label.has_value());
+    }
     EXPECT_EQ(panel->getLabelEditorForTest().getText(), "Resonance");
 
     panel->getLabelEditorForTest().setText("Resonance", false);
     panel->commitLabelForTest();
-    EXPECT_FALSE(storedItem(*rig.storedLayout(id), "resonance")->label.has_value()) << "its own name is no override";
+    {
+        const auto stored = rig.storedLayout(id);
+        EXPECT_TRUE(!stored.has_value() || !storedItem(*stored, "resonance")->label.has_value())
+            << "its own name is no override";
+    }
 }
 
 TEST(OnCardControlPanel, RangeNarrowsTheKnobAndBlankingBothClearsIt) {
@@ -236,7 +245,8 @@ TEST(OnCardControlPanel, RangeNarrowsTheKnobAndBlankingBothClearsIt) {
     knob = dynamic_cast<juce::Slider*>(widgetOf(*rig.card(id), "cutoff"));
     EXPECT_DOUBLE_EQ(knob->getMinimum(), 20.0);
     EXPECT_DOUBLE_EQ(knob->getMaximum(), 20000.0);
-    EXPECT_FALSE(storedItem(*rig.storedLayout(id), "cutoff")->range.has_value());
+    const auto stored = rig.storedLayout(id); // none once the edit leaves the layout as it began
+    EXPECT_TRUE(!stored.has_value() || !storedItem(*stored, "cutoff")->range.has_value());
 }
 
 TEST(OnCardControlPanel, AnInvalidRangeIsRefusedTheFieldsRevertAndAHintSaysWhy) {
@@ -521,7 +531,7 @@ TEST(OnCardMacros, TheDefaultIsAGridOfTwoRowsOfFourAndTheJacksStayInTheRightGutt
     EXPECT_GT(m.pos("macro5").y, m.pos("macro1").y);
     EXPECT_EQ(m.pos("macro5").x, m.pos("macro1").x);
     for (int i = 0; i < 8; ++i)
-        EXPECT_EQ(m.card().getPortCenter(i, false).x, m.card().getWidth() - 10);
+        EXPECT_EQ(m.card().getPortCenter(i, false).x, m.card().getWidth() - synth::ui::kJackInset);
 }
 
 TEST(OnCardMacros, TabReachesTheCountThenEveryMacroKnobInOrderAndEveryStopIsNamed) {
@@ -733,30 +743,65 @@ TEST(OnCardMacros, FlippingAKnobToBiThroughThePanelSwitchIsPerKnobAndOneUndoStep
     EXPECT_FALSE(m.macros->isBipolar(1));
 }
 
-// ---- A Macros knob's response curve: the small box in the panel and the glyph on the card ----
+TEST(OnCardMacros, CancelAndEscPutKnobNamesPolarityAndCurvesBackAsOneStep) {
+    for (const bool viaEsc : {false, true}) {
+        SCOPED_TRACE(viaEsc ? "Esc" : "Cancel");
+        MacrosRig m;
+        auto* panel = openControlPanel(m.rig, *m.editor, "macro3");
+        ASSERT_NE(panel, nullptr);
+        panel->getNameEditorForTest().setText("Cutoff", false);
+        panel->commitNameForTest();
+        clickSegment(panel->getPolarityForTest(), 1);
+        panel->getCurveBoxForTest()->presetChip(1).onClick();
+        ASSERT_EQ(m.macros->getMacroName(2), "Cutoff");
+        ASSERT_TRUE(m.macros->isBipolar(2));
+        ASSERT_FALSE(m.macros->getMacroCurve(2).isLinear());
 
-TEST(OnCardMacros, TheCurveBoxBendsTheKnobsCurveShowsTheGlyphAndIsOneUndoStep) {
+        panel->onRequestClose(); // the panel takes the first Esc; the session ends after it
+        if (viaEsc)
+            m.editor->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
+        else
+            m.editor->getEditBarForTest().getCancelButton().onClick();
+
+        EXPECT_EQ(m.macros->getMacroName(2), "M3");
+        EXPECT_EQ(widgetOf(m.card(), "macro3")->getTitle(), "M3");
+        EXPECT_FALSE(m.macros->isBipolar(2));
+        EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear());
+
+        ASSERT_TRUE(m.rig.canvas.undo.undo()) << "Cmd+Z after Cancel brings the edits back in one step";
+        auto* node = m.rig.canvas.engine.getGraph().getNodeForId(m.id);
+        ASSERT_NE(node, nullptr);
+        auto* bank = dynamic_cast<MacroControlModule*>(node->getProcessor());
+        ASSERT_NE(bank, nullptr);
+        EXPECT_EQ(bank->getMacroName(2), "Cutoff");
+        EXPECT_TRUE(bank->isBipolar(2));
+        EXPECT_FALSE(bank->getMacroCurve(2).isLinear());
+    }
+}
+
+// ---- A Macros knob's response curve: the small box in the panel and the ring round its output ----
+
+TEST(OnCardMacros, TheCurveBoxBendsTheKnobsCurveRingsItsOutputAndIsOneUndoStep) {
     MacrosRig m;
     auto* panel = openControlPanel(m.rig, *m.editor, "macro3");
     ASSERT_NE(panel, nullptr);
     auto* box = panel->getCurveBoxForTest();
     ASSERT_NE(box, nullptr);
-    auto* glyph = synth::MacroCurveGlyph::of(*widgetOf(m.card(), "macro3"));
-    ASSERT_NE(glyph, nullptr);
-    EXPECT_FALSE(glyph->isBent());
     EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear());
+    EXPECT_EQ(widgetOf(m.card(), "macro3")->findChildWithID("macroCurveGlyph"), nullptr)
+        << "no curve glyph on the knob";
 
     box->presetChip(1).onClick(); // Exp
     EXPECT_EQ(m.macros->getMacroCurve(2), synth::ModCurve::preset(synth::ModCurve::Preset::Exp));
     EXPECT_TRUE(m.macros->getMacroCurve(0).isLinear()) << "only this knob bends";
-    synth::test::waitUntil([&] { return glyph->isBent(); });
-    EXPECT_TRUE(glyph->isBent());
-    EXPECT_FALSE(synth::MacroCurveGlyph::of(*widgetOf(m.card(), "macro1"))->isBent());
+    synth::ui::shaped_outputs::tick(m.rig.canvas.editor);
+    EXPECT_TRUE(m.card().getShapedRing().stateFor(2).knobBent);
+    EXPECT_FALSE(m.card().getShapedRing().stateFor(0).knobBent);
 
     ASSERT_TRUE(m.undo());
     EXPECT_TRUE(m.macros->getMacroCurve(2).isLinear()) << "one step takes the curve back";
-    synth::test::waitUntil([&] { return !glyph->isBent(); });
-    EXPECT_FALSE(glyph->isBent());
+    synth::ui::shaped_outputs::tick(m.rig.canvas.editor);
+    EXPECT_FALSE(m.card().getShapedRing().stateFor(2).knobBent);
 }
 
 TEST(OnCardMacros, TheCurveBoxIsReachedByTabBeforeHideIsNamedAndTipped) {
@@ -805,6 +850,25 @@ struct RealCallOutRig : OnCardRig {
     std::unique_ptr<juce::CallOutBox> box;
 };
 
+// Whether a call-out of `size` fits on `side` of `target` inside `display` with room for its arrow. A call-out
+// is clamped to the display, so where it cannot fit it may only overlap the control: there is no side to keep.
+bool fitsOnSide(synth::ui::oncard::PanelSide side, juce::Rectangle<int> size, juce::Rectangle<int> target,
+                juce::Rectangle<int> display) {
+    using synth::ui::oncard::PanelSide;
+    constexpr int kArrow = 40;
+    switch (side) {
+    case PanelSide::Below:
+        return target.getBottom() + size.getHeight() + kArrow <= display.getBottom();
+    case PanelSide::Above:
+        return target.getY() - size.getHeight() - kArrow >= display.getY();
+    case PanelSide::Right:
+        return target.getRight() + size.getWidth() + kArrow <= display.getRight();
+    case PanelSide::Left:
+        return target.getX() - size.getWidth() - kArrow >= display.getX();
+    }
+    return false;
+}
+
 } // namespace
 
 TEST(OnCardControlPanel, FlippingAControlsShowAsKeepsThePanelOnTheSideItOpenedOn) {
@@ -828,9 +892,15 @@ TEST(OnCardControlPanel, FlippingAControlsShowAsKeepsThePanelOnTheSideItOpenedOn
             for (int k = (int)kinds.size(); --k >= 0;) {
                 panel->getShowAsForTest()->setSelectedIndex(k, juce::sendNotificationSync);
                 ASSERT_EQ(editor->getControlPanelForTest(), panel) << cell.key << ": the panel stays open";
+                ++flipped;
+                // The lane cards sit low on the card: on a short display (CI's) the taller panel of a fader has no
+                // room below a bottom-row control, and the display clamps it over the control instead.
+                const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(outlineArea());
+                if (display != nullptr &&
+                    !fitsOnSide(opened, rig.box->getBounds().withZeroOrigin(), outlineArea(), display->userArea))
+                    continue;
                 EXPECT_EQ(synth::ui::oncard::panelSideOf(rig.box->getBounds(), outlineArea()), opened)
                     << cell.key << ": flipping to kind " << k << " carried the panel to another side";
-                ++flipped;
             }
     }
     EXPECT_GT(flipped, 0) << "no control with a Show as choice was flipped";

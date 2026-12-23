@@ -1,0 +1,182 @@
+# In Edit Layout a knob dropped right under the Waveform row keeps a clear gap: its outline never overlaps the row's.
+# Check 1 is the drop in each theme, check 2 the undo, which puts every outline back exactly where it stood, check 3 redo.
+#
+# What a user does: right-clicks the Oscillator card's title, picks Edit Layout... (fixture fro1919-gap-opens.agsproj),
+# drags Fine up to just under the Waveform row, lets go, then presses Cmd+Z and Shift+Cmd+Z. Repeats it in Neon, Warm and Daylight.
+record: true
+motion: true
+save_project: knob under waveform
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card's bottom in the stills"}
+  - wait: {}
+  - click: {id: "card:Oscillator", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: return, instant: "Edit Layout opens"}
+  - expect: {id: "layoutOutline:detune", contains: {tooltip: "Drag to move"}, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  # A first drop and undo: the canvas pans up once to keep the grown card on screen and stays there, so the outline
+  # bounds remembered below stay comparable.
+  - mouseDown: {id: "layoutOutline:fine"}
+  - mouseMoveHeld: {id: "layoutOutline:waveform", x: 190, y: 78}
+  - mouseUp: {id: "layoutOutline:fine"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 1200}
+  - remember: {id: "layoutOutline:waveform", field: bounds, as: waveform}
+  - remember: {id: "layoutOutline:octave", field: bounds, as: octave}
+  - remember: {id: "layoutOutline:coarse", field: bounds, as: coarse}
+  - remember: {id: "layoutOutline:fine", field: bounds, as: fine}
+  - remember: {id: "layoutOutline:glide", field: bounds, as: glide}
+  - remember: {id: "layoutOutline:unison", field: bounds, as: unison}
+  - remember: {id: "layoutOutline:detune", field: bounds, as: detune}
+  - remember: {id: "layoutOutline:blend", field: bounds, as: blend}
+  - remember: {id: "layoutOutline:width", field: bounds, as: width}
+  - remember: {id: "layoutOutline:level", field: bounds, as: level}
+  - remember: {id: "layoutOutline:pan", field: bounds, as: pan}
+  - remember: {id: "layoutOutline:poly", field: bounds, as: poly}
+  - mouseDown: {id: "layoutOutline:fine"}
+  - glide: {name: under-waveform-obsidian, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:waveform", x: 190, y: 78}}}
+  - mouseUp: {id: "layoutOutline:fine"}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: dropped-obsidian}
+  - glide: {name: undo-obsidian, frames: 14, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:waveform", bounds: {remembered: waveform}, within_ms: 3000}
+  - expect: {id: "layoutOutline:octave", bounds: {remembered: octave}, within_ms: 3000}
+  - expect: {id: "layoutOutline:coarse", bounds: {remembered: coarse}, within_ms: 3000}
+  - expect: {id: "layoutOutline:fine", bounds: {remembered: fine}, within_ms: 3000}
+  - expect: {id: "layoutOutline:glide", bounds: {remembered: glide}, within_ms: 3000}
+  - expect: {id: "layoutOutline:unison", bounds: {remembered: unison}, within_ms: 3000}
+  - expect: {id: "layoutOutline:detune", bounds: {remembered: detune}, within_ms: 3000}
+  - expect: {id: "layoutOutline:blend", bounds: {remembered: blend}, within_ms: 3000}
+  - expect: {id: "layoutOutline:width", bounds: {remembered: width}, within_ms: 3000}
+  - expect: {id: "layoutOutline:level", bounds: {remembered: level}, within_ms: 3000}
+  - expect: {id: "layoutOutline:pan", bounds: {remembered: pan}, within_ms: 3000}
+  - expect: {id: "layoutOutline:poly", bounds: {remembered: poly}, within_ms: 3000}
+  - mark: {check: 2, name: undone-obsidian}
+  - glide: {name: redo-obsidian, frames: 14, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - mark: {check: 3, name: redone-obsidian}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+,", instant: "the settings window opens"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:fine"}
+  - glide: {name: under-waveform-neon, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:waveform", x: 190, y: 78}}}
+  - mouseUp: {id: "layoutOutline:fine"}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: dropped-neon}
+  - glide: {name: undo-neon, frames: 14, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:waveform", bounds: {remembered: waveform}, within_ms: 3000}
+  - expect: {id: "layoutOutline:octave", bounds: {remembered: octave}, within_ms: 3000}
+  - expect: {id: "layoutOutline:coarse", bounds: {remembered: coarse}, within_ms: 3000}
+  - expect: {id: "layoutOutline:fine", bounds: {remembered: fine}, within_ms: 3000}
+  - expect: {id: "layoutOutline:glide", bounds: {remembered: glide}, within_ms: 3000}
+  - expect: {id: "layoutOutline:unison", bounds: {remembered: unison}, within_ms: 3000}
+  - expect: {id: "layoutOutline:detune", bounds: {remembered: detune}, within_ms: 3000}
+  - expect: {id: "layoutOutline:blend", bounds: {remembered: blend}, within_ms: 3000}
+  - expect: {id: "layoutOutline:width", bounds: {remembered: width}, within_ms: 3000}
+  - expect: {id: "layoutOutline:level", bounds: {remembered: level}, within_ms: 3000}
+  - expect: {id: "layoutOutline:pan", bounds: {remembered: pan}, within_ms: 3000}
+  - expect: {id: "layoutOutline:poly", bounds: {remembered: poly}, within_ms: 3000}
+  - mark: {check: 2, name: undone-neon}
+  - glide: {name: redo-neon, frames: 14, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - mark: {check: 3, name: redone-neon}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+,", instant: "the settings window opens"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:fine"}
+  - glide: {name: under-waveform-warm, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:waveform", x: 190, y: 78}}}
+  - mouseUp: {id: "layoutOutline:fine"}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: dropped-warm}
+  - glide: {name: undo-warm, frames: 14, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:waveform", bounds: {remembered: waveform}, within_ms: 3000}
+  - expect: {id: "layoutOutline:octave", bounds: {remembered: octave}, within_ms: 3000}
+  - expect: {id: "layoutOutline:coarse", bounds: {remembered: coarse}, within_ms: 3000}
+  - expect: {id: "layoutOutline:fine", bounds: {remembered: fine}, within_ms: 3000}
+  - expect: {id: "layoutOutline:glide", bounds: {remembered: glide}, within_ms: 3000}
+  - expect: {id: "layoutOutline:unison", bounds: {remembered: unison}, within_ms: 3000}
+  - expect: {id: "layoutOutline:detune", bounds: {remembered: detune}, within_ms: 3000}
+  - expect: {id: "layoutOutline:blend", bounds: {remembered: blend}, within_ms: 3000}
+  - expect: {id: "layoutOutline:width", bounds: {remembered: width}, within_ms: 3000}
+  - expect: {id: "layoutOutline:level", bounds: {remembered: level}, within_ms: 3000}
+  - expect: {id: "layoutOutline:pan", bounds: {remembered: pan}, within_ms: 3000}
+  - expect: {id: "layoutOutline:poly", bounds: {remembered: poly}, within_ms: 3000}
+  - mark: {check: 2, name: undone-warm}
+  - glide: {name: redo-warm, frames: 14, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - mark: {check: 3, name: redone-warm}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 900}
+  - key: {keys: "cmd+,", instant: "the settings window opens"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance", instant: "the settings tab switches"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window"}
+  - key: {keys: down, instant: "the gallery selection moves"}
+  - key: {keys: return, instant: "a theme switch repaints the whole window"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape, instant: "the settings window closes"}
+  - wait: {settleMs: 800}
+  - mouseDown: {id: "layoutOutline:fine"}
+  - glide: {name: under-waveform-daylight, frames: 14, do: {mouseMoveHeld: {id: "layoutOutline:waveform", x: 190, y: 78}}}
+  - mouseUp: {id: "layoutOutline:fine"}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: dropped-daylight}
+  - glide: {name: undo-daylight, frames: 14, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:waveform", bounds: {remembered: waveform}, within_ms: 3000}
+  - expect: {id: "layoutOutline:octave", bounds: {remembered: octave}, within_ms: 3000}
+  - expect: {id: "layoutOutline:coarse", bounds: {remembered: coarse}, within_ms: 3000}
+  - expect: {id: "layoutOutline:fine", bounds: {remembered: fine}, within_ms: 3000}
+  - expect: {id: "layoutOutline:glide", bounds: {remembered: glide}, within_ms: 3000}
+  - expect: {id: "layoutOutline:unison", bounds: {remembered: unison}, within_ms: 3000}
+  - expect: {id: "layoutOutline:detune", bounds: {remembered: detune}, within_ms: 3000}
+  - expect: {id: "layoutOutline:blend", bounds: {remembered: blend}, within_ms: 3000}
+  - expect: {id: "layoutOutline:width", bounds: {remembered: width}, within_ms: 3000}
+  - expect: {id: "layoutOutline:level", bounds: {remembered: level}, within_ms: 3000}
+  - expect: {id: "layoutOutline:pan", bounds: {remembered: pan}, within_ms: 3000}
+  - expect: {id: "layoutOutline:poly", bounds: {remembered: poly}, within_ms: 3000}
+  - mark: {check: 2, name: undone-daylight}
+  - glide: {name: redo-daylight, frames: 14, do: {key: {keys: "cmd+shift+z"}}}
+  - wait: {settleMs: 900}
+  - expect: {id: "layoutOutline:fine", bounds: {differsFrom: fine}, within_ms: 3000}
+  - mark: {check: 3, name: redone-daylight}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 900}

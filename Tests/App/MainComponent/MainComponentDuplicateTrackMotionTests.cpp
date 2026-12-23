@@ -203,7 +203,8 @@ TEST_F(DuplicateTrackMotionTest, UndoSendsTheCopyBackIntoTheOriginalAndRedoGlide
     ASSERT_GT(glide().exitGhostCount(), 0);
     glide().applyTimelineAtMs(0.0);
     EXPECT_EQ(glide().ghostRectFor(copyKey).toNearestInt(), copyRect) << "starts where the copy stood";
-    glide().applyTimelineAtMs(glide().timeline().totalMs() * 0.5);
+    // Its cables pull in first (docs/layout/undo-glide.md, cables after their card), then it slides back.
+    glide().applyTimelineAtMs(glide().timeline().leadMs + glide().timeline().exitMs() * 0.5);
     const auto middle = glide().ghostRectFor(copyKey);
     EXPECT_GT(middle.getY(), static_cast<float>(originalRect.getY()));
     EXPECT_LT(middle.getY(), static_cast<float>(copyRect.getY()));

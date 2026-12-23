@@ -2,7 +2,9 @@
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
+#include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
 #include "MidiRemote/Surface/SurfaceController.h" // controlSurfaces_ is destroyed here
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -11,9 +13,12 @@
 #include "Telemetry/TelemetryService.h"
 #include "Timeline/AssetManager.h"
 #include "ToastHost.h"
+#include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
+#include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/DialogTooltip.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -66,7 +71,7 @@
 //    capture suspended only until the next apply.
 //  - currentPatchName_ precedes statusBar so it is constructed when statusBar's ctor runs.
 //  - isDirty_ is recomputed by changeListenerCallback's AppUndoManager branch and cleared through
-//    markDocumentClean() (saveToFile/openFromFile/newPatch) - NOT by loadFactoryPresetAtIndex, which
+//    markDocumentClean() (save/open/newPatch, never "Add on top") - NOT by loadFactoryPresetAtIndex, which
 //    keeps the live timeline and so cannot claim the document matches anything on disk, and never by
 //    exportPatchOnly. savedEditSerial_ is the baseline it derives from: the undo manager's change
 //    broadcast is async, so a notification can arrive after the document was reset and must be able
@@ -216,6 +221,7 @@ void MainComponent::setControllerProfileTestDirectory(const juce::File& dir) {
 // Shared initialisation body called from both constructors after appProperties is set up.
 void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider, synth::AIProviderRegistry registry) {
     setOpaque(true); // paint() fills every pixel with the theme's page colour; nothing behind it may show through
+    synth::ui::installFocusVisible();    // focus rings show for the keyboard, not after a mouse press
     synth::ui::TextFieldKeys::install(); // Cmd+Backspace clears to line start in every text field
     synth::ui::dialog_tooltip::setAppProperties(&appProperties); // every dialog's tooltip window reads the preference
     // Overlay the meter-colours override (if any) onto the AppLookAndFeel's already- theme-derived
@@ -242,8 +248,10 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
     addFileButtons();
     addUndoButtons();
     wireTimelinePanel();
+    wireCanvasWindow(); // ORDER: after wireTimelinePanel() set the dock's main-view and detach hooks, which it wraps
     addToolbarToggleButtons();
-    assembleToolbar();        // ORDER: setButtons() before setSize()
+    MainComponentUndoHistory::install(*this); // ORDER: before assembleToolbar (its close button gets a key-cap bubble)
+    assembleToolbar();                        // ORDER: setButtons() before setSize()
     fitMixerHostToSections(); // ORDER: after the first layout, so an open Mixer at launch fits its sections
     wireStatusBar();
     // ORDER: after the canvas, the dock and the status bar exist; its overlays sit above both.
@@ -252,6 +260,8 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
         [this](const juce::String& message) { statusBar.showMessage(message); },
         [this](bool blocked, const std::function<void()>& onRefused) {
             bottomDock.setDetachedEditsBlocked(blocked, onRefused);
+            if (canvasWindow_ != nullptr) // null once the destructor let it go, before the pipeline unblocks
+                canvasWindow_->setEditsBlocked(blocked, onRefused);
         });
     projectLoad_->onBusyChanged = [this](bool busy) {
         aiChatComponent.setProjectLoading(busy);
@@ -280,6 +290,10 @@ void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider
 }
 
 MainComponent::~MainComponent() {
+    synth::ui::asksynthy::setHandler(nullptr);   // the menu items hold the AI panel, which goes with this
+    nameLinks_.reset();                          // its hooks hold the canvas and the timeline
+    aiChatComponent.setShortcutManager(nullptr); // shortcutManager is declared after the panel and goes first
+    canvasWindow_.reset(); // the window borrows graphEditor and canvasToolbar_: it goes before anything touches them
     systemSleepWatcher_.reset(); // before anything the guard reaches (modules, editor windows) goes away
     pluginSleepGuard_.reset();
     if (synth::ui::dialog_tooltip::appProperties() == &appProperties)
@@ -357,8 +371,10 @@ MainComponent::~MainComponent() {
     // dynamic tooltip refresh) while the manager is still alive, or ~TimelinePanelComponent()
     // dereferences a dangling pointer on quit.
     timelinePanel.setShortcutManager(nullptr);
-    if (librarySidebar_ != nullptr)
+    if (librarySidebar_ != nullptr) {
         librarySidebar_->getSounds().setShortcutManager(nullptr); // same: it listens to the manager
+        librarySidebar_->stopWatchingSettings();                  // appProperties goes before the column does
+    }
     // Same reason: the settings file outlives this component on the plugin path (it is a shared
     // location — see synth::userSettingsOptions()), so a write from any other holder after this
     // point would call back into freed memory.
@@ -375,6 +391,12 @@ MainComponent::~MainComponent() {
     aiChatComponent.onMessageSent = nullptr;
     aiChatComponent.presetFolder = nullptr;
     aiChatComponent.onPresetSaved = nullptr;
+    aiChatComponent.onSongBuilt = nullptr;
+    aiChatComponent.onLeaveFeedback = nullptr;
+    aiChatComponent.currentProjectFile = nullptr;
+    aiChatComponent.currentProjectName = nullptr;
+    aiChatComponent.onPlaySong = nullptr;
+    aiChatComponent.onShowMelodyClip = nullptr;
     telemetry_.reset();
     aiService.removeListener(this);
     // Order matters: stop listening to the doc first (nothing may republish while we tear down),

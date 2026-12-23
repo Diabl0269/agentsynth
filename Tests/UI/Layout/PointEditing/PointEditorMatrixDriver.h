@@ -10,6 +10,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace point_matrix {
@@ -46,6 +47,14 @@ struct SegmentProbe {
     double chord = 0.0;
 };
 
+/** An editor that draws a line through its points: the line as drawn now (left to right, in the surface's own
+ *  coordinates) and the clock of its glide, stepped like AnimationDriver::stepForTest. Getting the hooks makes the
+ *  editor animate off screen. */
+struct LineHooks {
+    std::function<std::vector<juce::Point<float>>()> drawn;
+    std::function<void(double)> stepTo;
+};
+
 class PointDriver {
 public:
     virtual ~PointDriver() = default;
@@ -64,6 +73,9 @@ public:
     virtual juce::Point<float> dot(int point) = 0;
     /** How many undo steps the edits so far made. */
     virtual int editSteps() const = 0;
+    /** Cmd+Z and Cmd+Shift+Z through the editor's real undo manager; false when the host has none. */
+    virtual bool undo() { return false; }
+    virtual bool redo() { return false; }
 
     /** A key delivered to whatever takes it (the editor, or the focused dot's stop). */
     virtual bool key(int code, int mods) = 0;
@@ -71,20 +83,40 @@ public:
     virtual bool duplicate() { return key('D', kCmd); }
     /** The key that moves the selection along `code`'s arrow (Alt+arrow; the morph map's own plain arrow). */
     virtual bool moveKey(int code) { return key(code, kAlt); }
+    /** The most one tap of the move key may move the point, in position() and value() units: the first step of a
+     *  keyboard move stays fine (the "tap-is-fine" column). */
+    struct TapLimit {
+        double position = 0.012; // about a hundredth of the axis (the curve editors and the morph map step by that)
+        double value = 0.012;
+    };
+    virtual TapLimit tapLimit() const { return {}; }
     /** The point the move probes use: one whose position and value can both change. */
     virtual int movePoint() const { return 1; }
     /** Whether the points run in order along one axis (the morph map's do not). */
     virtual bool ordered() const { return true; }
     /** Where the move probes read the point while a key is held (a lane previews before it commits). */
+    // Re-lays the points so slot order no longer follows axis order (an editor whose points are numbered slots);
+    // false when the editor has no such numbering.
+    virtual bool renumberPoints() { return false; }
+    // A floating value readout over a dot, for the editors that draw one: whether it shows now, and the pointer
+    // moving onto a dot and off it.
+    virtual bool floatingReadoutShowing() { return false; }
+    virtual void hoverPoint(int /*point*/) {}
+    virtual void leavePoint() {}
     virtual double heldPosition(int point) const { return position(point); }
     virtual double heldValue(int point) const { return value(point); }
     virtual std::optional<HoldHooks> hold() { return std::nullopt; }
     /** A rising or falling segment that can be bent by dragging its middle; nullopt when the editor has none. */
     virtual std::optional<SegmentProbe> segment(bool /*rising*/) { return std::nullopt; }
+    /** The drawn line, for an editor that draws one through its points; nullopt when it draws none. */
+    virtual std::optional<LineHooks> line() { return std::nullopt; }
     /** A point of the editor that is empty space for a double-click. */
     virtual juce::Point<float> emptySpot() { return {(dot(0).x + dot(1).x) * 0.5f, 2.0f}; }
     /** Right-clicks a point and returns the screen area the menu it opened would sit at; nullopt when none opened. */
     virtual std::optional<juce::Rectangle<int>> rightClick(int point) = 0;
+    /** The rows of the menu the last rightClick opened, when the driver can read them (a menu the editor's host owns,
+     *  like the curve editor's, is not readable here: nullopt). */
+    virtual std::optional<std::vector<std::string>> rightClickEntries() const { return std::nullopt; }
     /** Drags the point to the edge of the view: "" when the view scrolled with it, else what happened. */
     virtual std::string dragToEdge() { return "the view cannot scroll"; }
 
@@ -111,6 +143,24 @@ public:
     }
     /** Picks one point the way a click does. */
     virtual void selectPoint(int point) { click(dot(point)); }
+    /** A press at `from` and a box drawn the way a hand draws it: the pointer goes to `via` (a thin box holding
+     * nothing) and then walks to `to` in small steps, so the dots enter the box one at a time. */
+    void boxWalk(juce::Point<float> from, juce::Point<float> via, juce::Point<float> to) {
+        press(from);
+        for (const auto& [a, b] : {std::pair{from, via}, std::pair{via, to}})
+            for (int i = 1; i <= 24; ++i)
+                dragTo(a + (b - a) * ((float)i / 24.0f));
+        release(to);
+    }
+    /** A click whose pointer wobbles two pixels before the release: JUCE reports no drag for under four pixels, so the
+     *  drag events carry the "not dragged" flag and the release is still a click. */
+    void wobblyClick(juce::Point<float> p) {
+        const int left = juce::ModifierKeys::leftButtonModifier;
+        const auto to = p + juce::Point<float>(2.0f, 1.0f);
+        surface().mouseDown(event(p, left, false, p));
+        surface().mouseDrag(event(to, left, false, p));
+        surface().mouseUp(event(to, left, false, p));
+    }
     /** A box from the top edge left of point `first` to the bottom edge right of point `last`. */
     void box(int first, int last, int mods = 0) {
         const juce::Point<float> from(dot(first).x - 10.0f, 2.0f);

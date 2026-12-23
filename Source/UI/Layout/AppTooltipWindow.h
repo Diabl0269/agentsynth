@@ -53,6 +53,16 @@ public:
      *  getMouseXYRelative reads the OS cursor, which test-mode input never moves. */
     static juce::Point<float> pointerIn(const juce::Component& c);
 
+    /** The keyboard's tip (UI/Layout/KeyboardTip.h): `text` for `mark`, placed beside `row`, with the hover tip's look
+     *  and fades. It is drawn apart from juce's own tip, which juce hides as soon as the mouse is over no component.
+     *  False, showing nothing, when the preference hides info tips. A hover tip appearing replaces it, and none appears
+     *  until the mouse has moved. */
+    bool showFocusTip(juce::Component& row, juce::Component& mark, const juce::String& text);
+    /** False when no tip of `row` was showing. */
+    bool hideFocusTip(const juce::Component& row);
+    /** The keyboard's tip now, empty when none. */
+    juce::String focusTipText() const;
+
     /** Test mode: `tipText` (empty when no tip shows) and `tipAtPointer` (true when no tip shows, else whether the tip
      *  sits within a short reach of the synthetic pointer, as a tip beside the control under it does). */
     void addTestModeState(juce::DynamicObject& into) const;
@@ -73,9 +83,16 @@ public:
     /** Stands in for the window the tip lives in being on screen, while the tip itself is hidden: the state a tip is
      *  in when juce has just hidden it and the fade-out has to start. */
     void setHostShowingForTest(bool showing) noexcept { hostShowingForTest_ = showing; }
+    /** Stands in for the app being in front: juce hands out no tip otherwise, and a headless Linux test process never
+     *  is. */
+    void setAppInFrontForTest(bool inFront) noexcept { appInFrontForTest_ = inFront; }
     void applyFadeInFrameForTest(float eased);
     bool hasLeavingGhostForTest() const noexcept;
-    /** Stands in for the tip getTipFor last returned, which is the text the leaving ghost paints. */
+    /** The text the leaving ghost paints, empty with none. */
+    juce::String leavingTipTextForTest() const;
+    /** Where the leaving ghost stands, empty with none. */
+    juce::Rectangle<int> leavingTipBoundsForTest() const;
+    /** Stands in for the tip getTipFor last returned (the leaving ghost paints it when no frame was painted). */
     void setLastTipForTest(const juce::String& tip) { lastTip_ = tip; }
     /** Stands in for the component under the pointer that getTipFor last asked about (the one whose anchor places the
      *  tip). */
@@ -85,6 +102,7 @@ private:
     class Ghost;
     class StateChild;
 
+    void paintOverChildren(juce::Graphics& g) override; // juce's paint() is private: this runs right after it
     void visibilityChanged() override;
     void moved() override;
     void placeAtSyntheticPointer();
@@ -95,9 +113,12 @@ private:
 
     juce::ApplicationProperties* appProperties_ = nullptr;
     juce::Component::SafePointer<juce::Component> tipComponent_; // the component the last getTipFor asked about
-    juce::String lastTip_; // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String lastTip_;  // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String shownTip_; // the text of the last painted frame: juce asks for the next tip before it hides this one
+    juce::Rectangle<int> shownBounds_; // and where that frame was: juce has moved the window for the next tip by then
     bool animateOffScreen_ = false;
     bool hostShowingForTest_ = false;
+    bool appInFrontForTest_ = false;
     bool fadingIn_ = false;
     bool destroying_ = false;
     bool replacing_ = false;
@@ -106,6 +127,9 @@ private:
     std::unique_ptr<Ghost> ghost_;
     std::unique_ptr<StateChild>
         stateChild_; // the id test mode reads (a sibling, so this header stays free of test mode)
+    std::unique_ptr<Ghost> focusTip_;
+    const juce::Component* focusRow_ = nullptr; // the row focusTip_ belongs to, null once it is leaving
+    juce::Point<int> focusPointer_;             // where the mouse rested when it went up
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AppTooltipWindow)
 };

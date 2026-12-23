@@ -12,7 +12,8 @@
 
 TEST(VCAStereo, AudioRIsItsOwnBlockAndCVKeepsItsRawChannels) {
     EXPECT_EQ(VCAModule::kRightBase, 16);
-    EXPECT_EQ(VCAModule::kNumChannels, 24);
+    EXPECT_EQ(VCAModule::kLevelCVChannel, 24);
+    EXPECT_EQ(VCAModule::kNumChannels, 25);
 
     VCAModule vca;
     EXPECT_EQ(vca.getTotalNumInputChannels(), VCAModule::kNumChannels);

@@ -38,7 +38,7 @@ juce::Rectangle<int> CardLayoutOnCardEditor::screenAreaOf(const CardLayoutOutlin
 
 // Every callback holds the editor through a SafePointer: the call-out outlives a session that ends first.
 void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
-    auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     auto* outline = getOutlineForTest(paramId);
     if (closed_ || source_ == nullptr || body == nullptr || outline == nullptr)
         return;
@@ -47,7 +47,7 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
     if (panel_ != nullptr && panelParamId_ == paramId)
         return;
     closePanel();
-    const auto& layout = body->explicitLayout();
+    const auto& layout = source_->currentLayout();
     auto options =
         readControlOptions(*body, source_->parameters(), layout, paramId, visibleLayoutSection(*body, layout, paramId));
     if (!options.has_value())
@@ -101,19 +101,19 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
     };
     panel->onRequestClose = [self] {
         if (auto* e = self.getComponent())
-            e->closePanel();
+            e->dismissPanel();
     };
     panel->setOptions(*options);
     // A Macros knob's response curve: the small box inside the panel; Enlarge closes the panel and opens the window.
     if (options->macroKnob.has_value())
         if (auto* graph = graphEditor_.getComponent()) {
-            panel->setCurveTarget(ModCurveEditTarget::forMacroKnob(*graph, nodeId_, options->macroKnob->index));
-            panel->onEnlargeCurve = [self, index = options->macroKnob->index] {
+            const auto knobNode = source_->macroKnob(paramId)->node;
+            panel->setCurveTarget(ModCurveEditTarget::forMacroKnob(*graph, knobNode, options->macroKnob->index));
+            panel->onEnlargeCurve = [self, bank = knobNode, index = options->macroKnob->index] {
                 auto* e = self.getComponent();
                 auto* g = e != nullptr ? e->graphEditor_.getComponent() : nullptr;
                 if (g == nullptr)
                     return;
-                const auto bank = e->nodeId_;
                 e->closePanel();
                 openModCurveWindow(ModCurveEditTarget::forMacroKnob(*g, bank, index), g);
             };
@@ -124,11 +124,13 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
 }
 
 void CardLayoutOnCardEditor::addMacroKnobOptions(ControlOptions& options) const {
-    const auto* macros = card_ != nullptr ? dynamic_cast<const MacroControlModule*>(card_->getModule()) : nullptr;
-    const int index = macros != nullptr ? macroIndexOf(options.paramId) : -1;
-    if (index >= 0)
-        options.macroKnob = ControlOptions::MacroKnob{index, macros->getMacroName(index), macros->isBipolar(index)};
-    if (index < 0 || options.widget != CardWidget::XYPad)
+    const auto knob = source_->macroKnob(options.paramId);
+    if (!knob.has_value())
+        return;
+    const auto* macros = knob->module;
+    const int index = knob->index;
+    options.macroKnob = ControlOptions::MacroKnob{index, macros->getMacroName(index), macros->isBipolar(index)};
+    if (options.widget != CardWidget::XYPad)
         return;
     // The Y axis can be any other macro the bank shows; the one the layout names is selected.
     ControlOptions::XYPartner partner;
@@ -148,12 +150,11 @@ void CardLayoutOnCardEditor::addMacroKnobOptions(ControlOptions& options) const 
 // undo step; the card's caption and the outline's follow, and the panel takes the knob's new state.
 void CardLayoutOnCardEditor::changeMacroKnob(const juce::String& paramId, std::optional<juce::String> name,
                                              std::optional<bool> bipolar) {
-    const int index = macroIndexOf(paramId);
-    if (closed_ || source_ == nullptr || index < 0)
+    if (closed_ || source_ == nullptr || !source_->macroKnob(paramId).has_value())
         return;
     flushNudge();
     writing_ = true;
-    const bool ok = source_->setMacroKnob(index, name, bipolar);
+    const bool ok = source_->setMacroKnob(paramId, name, bipolar);
     writing_ = false;
     if (!ok)
         return;
@@ -200,17 +201,29 @@ void CardLayoutOnCardEditor::closePanel() {
             panel->setVisible(false);
 }
 
+// A call-out takes the keyboard with it when it goes, which would leave Tab and every editor key with no owner.
+void CardLayoutOnCardEditor::dismissPanel() {
+    juce::Component* opener = nullptr;
+    if (addPanel_ != nullptr)
+        opener = &addControl_;
+    else if (panel_ != nullptr)
+        opener = getOutlineForTest(panelParamId_);
+    closePanel();
+    if (opener != nullptr && opener->isShowing())
+        opener->grabKeyboardFocus();
+}
+
 // After a rebuild: the panel takes the control's new state and its call-out points at the control's new
 // outline; a control that is gone (hidden, or off the card) closes it.
 void CardLayoutOnCardEditor::refreshPanel() {
     auto* panel = panel_.getComponent();
     if (panel == nullptr)
         return;
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     auto* outline = getOutlineForTest(panelParamId_);
     if (body == nullptr || outline == nullptr || source_ == nullptr)
         return closePanel();
-    const auto& layout = body->explicitLayout();
+    const auto& layout = source_->currentLayout();
     auto options = readControlOptions(*body, source_->parameters(), layout, panelParamId_,
                                       visibleLayoutSection(*body, layout, panelParamId_));
     if (!options.has_value())
@@ -225,12 +238,12 @@ void CardLayoutOnCardEditor::refreshPanel() {
 // look the card shows now (resolved on every call: the panel stays open while the Sync switch flips the look).
 void CardLayoutOnCardEditor::editControl(const juce::String& paramId,
                                          const std::function<CardLayout(CardLayout, std::optional<int>)>& edit) {
-    const auto* body = card_ != nullptr ? card_->getCardBody() : nullptr;
+    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
     if (closed_ || source_ == nullptr || body == nullptr)
         return;
     flushNudge();
-    const auto section = visibleLayoutSection(*body, body->explicitLayout(), paramId);
-    const auto before = withPlacedItem(body->explicitLayout(), paramId, *body, section);
+    const auto section = visibleLayoutSection(*body, source_->currentLayout(), paramId);
+    const auto before = withPlacedItem(source_->currentLayout(), paramId, *body, section);
     auto after = edit(before, section);
     if (after != before)
         writeLayout(after);
@@ -304,15 +317,14 @@ bool CardLayoutOnCardEditor::startShrinkGhost(const juce::String& paramId) {
     if (cell < 0 || card_ == nullptr || !canAnimate() || animationsOff())
         return false;
     const auto& c = cells_[(size_t)cell];
-    auto image = card_->createComponentSnapshot(c.rect, true, 2.0f);
+    auto image = card_->createComponentSnapshot(c.drawnRect(), true, 2.0f);
     if (image.isNull())
         return false;
-    for (auto* part : {c.widget.getComponent(), c.label.getComponent()})
-        if (part != nullptr) {
-            part->setAlpha(0.0f);
-            pendingHideParts_.emplace_back(part);
-        }
-    startShrinkGhostOf(std::move(image), c.rect);
+    for (auto* part : c.parts()) {
+        part->setAlpha(0.0f);
+        pendingHideParts_.emplace_back(part);
+    }
+    startShrinkGhostOf(std::move(image), c.drawnRect());
     return true;
 }
 

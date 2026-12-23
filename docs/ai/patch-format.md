@@ -25,7 +25,8 @@ model, and presets, snippets and undo snapshots all persist it.
   - `type`: the module's factory type name (`"Oscillator"`, `"Filter"`, `"ADSR"`).
   - `params`: optional key/value pairs for the module's parameters.
     A param left out takes the module's current default (an Oscillator or Wavetable with only `unison` set gets the default Detune, Blend, Width and Rand).
-- **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 would be lost (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
+- **`connections`** — the signal flow: `src`/`srcPort` to `dst`/`dstPort`, ports by index. A MIDI connection (a Sequencer or other MIDI source to an instrument) uses `srcPort` -1 and `dstPort` -1; a port index past a module's audio ports builds no cable (silently), so a sequencer cable written as port 0 to port 0 to an instrument would be lost (the Sequencer's `srcPort` 0 is its Mod CV jack, meant for a modulation target such as a Filter's cutoff) (edit plans repair that one case, see [timeline-ops](timeline-ops.md#one-edit-plan)).
+  A merge cannot cut a cable, so an edit plan's app code does it: when the plan's new cables run from a live module `A` through new modules only to a live module `B`, and `A` already feeds `B` on that channel, that cable is cut after the patch applies and the effect sits in the chain (unless the request asks for parallel, send, alongside or blend). See [timeline-ops](timeline-ops.md#one-bad-detail-does-not-sink-the-plan).
 - **`modulations`** — optional control routings, each created as an attenuverter between source and
   destination: `source`, optional `sourcePort` (default 0), `dest`, optional `amount` (-1 to 1,
   default 1) and `bypass`, and the destination channel named by **`destPort` or `destParam`** (see
@@ -151,7 +152,7 @@ untrusted door. Tests: `Tests/AI/FilterCustomShapesTrustTests.cpp`.
 
 Per step (all optional; a field left out is its default, a step left out keeps the factory pattern): `pitch` 0..127,
 `on`, `gate` 0.05..1, `velocity` 1..127, `chance` 0..100, `repeat` 1..8, `slide` (Sequencer only), `nudge`
--0.5..0.5, `condition` (`"hit/of"`, both 1..8, hit at most of), `filter` 0..1 (Sequencer only, sent as CC 74) and
+-0.5..0.5, `condition` (`"hit/of"`, both 1..8, hit at most of), `filter` 0..1 (Sequencer only, sent as CC 74 and as the Sequencer's Mod CV jack (the card calls this lane Mod, and `repeat` its Ratchet lane), `srcPort` 0) and
 `chord` (Poly Sequencer only: `Unison`, `Major`, `Minor`, `Maj7`, `Min7`, `5ths`, `Octs`, `Random`, `Scale Triad`,
 `Scale Seventh`, `Scale Sus2`, `Scale Sus4`, `Scale Add9`, `Scale Sixth`, `Dom7`, `Dim`, `Aug`, `Sus2`, `Sus4`,
 `Sixth`, `Min6`, `Add9`, `Dim7`, `HalfDim7`, `MinMaj7`). `seed` (optional, 32 bits) fixes the chance rolls and the
@@ -171,10 +172,14 @@ Those ids are no longer parameters, but `ModuleBase::adoptLegacyParams` reads th
 `isLegacyParamId` lets `validatePatch` accept them instead of rejecting an unknown key. `state` is applied after
 `params`, so a node carrying both ends with the state.
 
-Nothing in `getPatchSchema()` advertises `state` (not even the LFO curve: the schema's node
-properties are a union across module types, so it cannot say "only on an LFO"), so a constrained
-decoder is never invited to emit one; a caller that knows the curve format, such as the hosted song
-builder, sends it explicitly.
+`getPatchSchema()` (the vendored envelope, `Source/AI/generated/PatchEnvelopeSchema.g.h`) offers `state` as an optional node
+property: a sequencer's pattern (`steps`) or an LFO's Custom curve (`points`). The schema's node properties are a union across
+module types, so it cannot say "only on an LFO"; the hosted server checks that pairing (a curve only on an LFO node, steps only on
+a Sequencer or Poly Sequencer) and repairs a stray one before the answer is sent, and the app ignores any other module's `state`
+from a model anyway. `validatePatch` does not read `state`; the module clamps it. A project edit plan (the chat's Apply) takes
+the same route: its nodes are applied untrusted, so an LFO's curve previews and applies, and a Sampler's `state` is still
+dropped (`Tests/AI/LfoCurveTrustTests.cpp`, `AIChatComponentEditPlanTests.cpp`). The hosted `project.generate` prompt teaches the
+curve from prompt version 14; the app pins that version in `kProjectGeneratePromptVersion` once the server serving it is live.
 
 A `Hosted Plugin` node's `state` also carries the optional key `"cardLayout"` (the per-instance
 knob layout, see [`../control/plugin-card-layout.md`](../control/plugin-card-layout.md)): trusted-only
@@ -254,7 +259,7 @@ A node may carry a `"controlStyle"` object, `{"knob":"neon","fader":"ring"}` wit
 module's own knob and fader style (ids as in Settings > Appearance > Controls). It follows the `cardLayout`
 rules exactly: emitted only when set, applied on the trusted path only (the restore form also removes it),
 stripped from the model-bound patch context, dropped from a `.agsnip` file and kept by the in-app
-clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Theme/ControlStyleNodeTests.cpp`.
+clipboard. An id this build does not know reads as unset. Pinned by `Tests/UI/Graph/ControlStyle/ControlStyleNodeTests.cpp`.
 
 ## Reserved keys and forward compatibility
 
@@ -289,6 +294,54 @@ Unknown top-level keys — anything besides `nodes`, `connections`, `modulations
 validated, never fed into any apply path, and present only on the user preset save/load path. Undo,
 redo, snippets and AI apply all replay in-session graph state and must not resurrect file-level keys
 into that flow.
+
+## The module request
+
+An [edit plan](timeline-ops.md#one-edit-plan) root may carry a `"module"` key: a request that the app group modules the
+same patch creates into one folded custom module with a face ([custom module design](../macros/custom-module-design.md#ai-authoring)).
+The model never writes `"macros"` (still refused above); it asks, and the app builds the macro.
+
+```json
+"module": {
+    "name": "Wobble Bass",
+    "members": [1, 2, 3],
+    "face": {
+        "width": 1,
+        "rows": [
+            {"title": "Tone", "items": [{"node": 2, "param": "cutoff", "label": "Cutoff"}]},
+            {"title": "Wobble", "items": [{"node": 3, "param": "level", "label": "Wobble"},
+                                          {"node": 3, "param": "rateSync", "label": "Speed", "widget": "choice"}]}
+        ]
+    }
+}
+```
+
+- `name` (1 to 40 characters); `members`, 2 to 32 distinct ids of this patch's own `nodes`; `face.width` (optional,
+  1, 1.5, 2 or 2.5 card columns, default 1); `face.rows`, 1 to 16 rows of `{title?, items}` with at most 96 controls
+  in all. A control is `{node, param, widget?, label?}`: `node` one of the members, `widget` one of `auto`, `knob`,
+  `knobLarge`, `faderV`, `faderH`, `toggle`, `choice`, `label` and `title` at most 40 characters. Every object is
+  closed: an unknown field refuses the request. No positions, ranges, conditions or views: the app turns each row
+  into a grid section and lays it out.
+- **Its own gate** (`Source/AI/ModuleRequest.*`), in two steps. `readModuleRequest` checks the shape when the plan is
+  read; after the patch phase `resolveModuleRequest` checks each member is a node the patch *created* (an id that is a
+  live node's uid is an edit in a merge, and is refused), never an output module, and runs the built face through
+  `validateMacroFace` with `macroFaceParamsInGraph`, the same gate a face from a file passes. Any refusal refuses the
+  whole plan, preview and apply alike; the card shows the reason (a refused hosted plan is retried once with the
+  reason, [chat-component](chat-component.md)).
+- **Applying.** Inside the plan's one undo batch, after the new modules are placed, the app host
+  (`TimelineOpsHost::buildCustomModule`, `MacroGroupController::addCustomModule`) groups the members into one collapsed
+  macro at their top-left, splices every crossing cable through an auto port and sets the face. One Cmd+Z removes
+  the modules, the macro and its face; a host that cannot group them puts everything back. A host without custom
+  modules (`canBuildCustomModules()`, the plugin's and a patch-only apply) refuses a plan that carries one.
+- **The plan card** says it: "Adds a custom module "Wobble Bass" with 3 modules and 3 controls on its face."
+- **Who asks for it.** The hosted prompt (version 14, pinned by `kProjectGeneratePromptVersion`) teaches the key and
+  its schema offers it; the model sends it only when the person asks for one module or a custom module. The app
+  accepts it from either provider.
+
+Tests: `Tests/AI/ModuleRequestTests.cpp` (every refusal, a valid request, the card sentence),
+`Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan rules through the service, then
+the real host: one undo step, redo, save and reopen).
+Proof: `Tools/ui-verify/scenarios/ai-custom-module-apply.yaml`.
 
 ## Type strings round-trip
 

@@ -3,6 +3,8 @@
 
 #include "AudioEngine/DeviceInputEnable.h"
 
+synth::audio::Transports AudioSettingsSource::transports() { return {}; }
+
 AudioInterfaceInfo DeviceManagerSettingsSource::currentInterface() {
     AudioInterfaceInfo info;
     info.deviceType = deviceManager_.getCurrentAudioDeviceType();
@@ -25,6 +27,14 @@ void DeviceManagerSettingsSource::noteOpenInterface() {
     const auto info = currentInterface();
     if (info.deviceName.isNotEmpty() && !store_.has(info.deviceType, info.deviceName))
         store_.touch(info.deviceType, info.deviceName);
+}
+
+// The manager rescans on a plug or unplug and broadcasts, which is what refreshes the tab.
+bool DeviceManagerSettingsSource::isInterfacePresent(const juce::String& deviceType, const juce::String& deviceName) {
+    for (auto* type : deviceManager_.getAvailableDeviceTypes())
+        if (type->getTypeName() == deviceType)
+            return type->getDeviceNames(true).contains(deviceName) || type->getDeviceNames(false).contains(deviceName);
+    return false;
 }
 
 void DeviceManagerSettingsSource::setInputsUsed(int firstJack, int numJacks, bool used) {
