@@ -42,12 +42,11 @@ public:
         else if (onMenu)
             onMenu(false);
     }
-    void mouseDrag(const juce::MouseEvent& e) override {
-        if (!menuPress_)
-            CardEditorKeyButton<juce::TextButton>::mouseDrag(e);
-    }
     void mouseUp(const juce::MouseEvent& e) override {
-        if (!menuPress_)
+        // A drag during a menu press leaves the button drawn down with no click to follow.
+        if (menuPress_)
+            setState(juce::Button::buttonNormal);
+        else
             CardEditorKeyButton<juce::TextButton>::mouseUp(e);
     }
     bool showContextMenuForKeyboardFocus() override {
