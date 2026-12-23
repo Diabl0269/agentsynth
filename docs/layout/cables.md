@@ -425,6 +425,22 @@ Code: `Source/UI/Graph/PortPanel/` (`PortPanelController`, `PortConnectionsPanel
 `PortConnectionList`, `PortTargetList`, `PortTargetSearchPage`, `PortConnector`); the card hands a jack release and a jack double-click to the controller from
 `ModuleComponentInteraction.cpp`. Motion: [animation](animation.md#motion-rules) (Port connections panel row).
 
+## Dropping a cable on empty canvas
+
+A new cable released over nothing opens a short menu at the pointer: up to six likely modules, each row written
+`<module>: <jack>` (an Envelope's output offers `VCA: CV`, `Filter: Cutoff`, `Oscillator: Level`, `Filter: Resonance`).
+An output offers destinations, an input offers sources, a MIDI jack offers MIDI modules. Picking a row adds the module at
+the drop point (its near edge there) and cables that named jack, as one undo step; a drop inside an expanded macro's
+border puts it in that macro. The card grows in, then its cable.
+
+The menu does not open when the cable landed on a card or knob, was refused, was cancelled with Esc, was released outside
+the canvas or over a toolbar or the minimap, when the drag picked up a cable already in an input, or while a project
+loads. Esc or a press outside closes it and nothing changes.
+
+Code: `GraphEditorCableDropMenu.cpp` (the rows, `cableDropSuggestions`, and when the menu opens) and
+`PortConnector::addModuleAndConnect` (the pick, shared with the port panel's "New <module>" rows). A new row is one
+entry in the table; `EveryCableDropRowNamesARealJackOfItsModule` fails on a module or jack name that does not exist.
+
 ## Custom filter pitch cable
 
 A cable drop can also cable a Filter's Pitch input. `PortConnector::connectJacks` notes which Custom Filters are in By hand
