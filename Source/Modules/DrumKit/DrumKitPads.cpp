@@ -126,6 +126,8 @@ void writePadState(const PadTable& table, juce::DynamicObject& state) {
         p->setProperty("shown", pad.shown);
         if (pad.revealed) // only when set, so a kit saved before Show all remembered anything reads back the same
             p->setProperty("revealed", true);
+        if (pad.colour != 0) // only a picked colour
+            p->setProperty("colour", juce::String::toHexString((juce::int64)pad.colour));
         if (pad.instrumentUuid.isNotEmpty()) {
             p->setProperty("instrument", pad.instrumentUuid);
             p->setProperty("pitch", pad.instrumentPitch);
@@ -168,6 +170,8 @@ bool readPadState(const juce::DynamicObject& state, PadTable& table) {
             pad.name = obj->getProperty("name").toString().substring(0, 64);
         pad.shown = obj->hasProperty("shown") ? (bool)obj->getProperty("shown") : true;
         pad.revealed = pad.shown && (bool)obj->getProperty("revealed"); // a hidden pad is never one to hide again
+        const auto colour = obj->getProperty("colour").toString();
+        pad.colour = colour.isEmpty() ? 0u : ((std::uint32_t)colour.getHexValue64() | 0xff000000u);
         pad.instrumentUuid = obj->getProperty("instrument").toString().substring(0, 64);
         pad.instrumentPitch = clampNote(obj->getProperty("pitch"), 60);
         if (files != nullptr && i < files->size())
