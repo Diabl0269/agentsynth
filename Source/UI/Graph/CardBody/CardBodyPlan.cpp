@@ -14,6 +14,7 @@
 #include "Modules/ModuleBase.h"
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include <set>
 
 namespace synth {

@@ -14,6 +14,7 @@
 #include "PolarityMarks.h"
 #include "PolarityMenuItem.h"
 #include "UI/Graph/CardBody/CardBodyHost.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardXYPad.h"

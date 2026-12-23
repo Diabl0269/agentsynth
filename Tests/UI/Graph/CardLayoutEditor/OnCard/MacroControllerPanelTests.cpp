@@ -15,6 +15,7 @@
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
 #include "UI/Graph/CardBody/CardItemKey.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardBody/PolarityChip.h"
 #include "UI/Graph/CardBody/PolarityMenuItem.h"
 #include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
