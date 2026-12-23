@@ -374,9 +374,51 @@ void MixerPanelComponent::applyPendingAddedRow() {
     setRowFocus(MixerRowRef{added->kind, index});
 }
 
+// A press on an insert or send row puts the keys on the panel and its ring on the row, before the list opens any
+// menu or picker: that pop-up then hands the keys back here, never to the column's first child, the colour dot.
+// Row -1 and "+ Insert" leave row mode.
+void MixerPanelComponent::pressRow(juce::Component& list, MixerRowKind kind, int row) {
+    const int column = columnIndexOf(&list);
+    if (column < 0)
+        return;
+    if (column != focusedColumnIndex_) {
+        exitRows();
+        focusedColumnIndex_ = column;
+        grabAccessibilityFocusForFocusedColumn();
+    }
+    if (isShowing())
+        grabKeyboardFocus();
+    const auto* inserts = dynamic_cast<const MixerInsertList*>(&list);
+    if (row < 0 || (inserts != nullptr && row == inserts->getAddRowIndex()))
+        exitRows();
+    else
+        setRowFocus(MixerRowRef{kind, row});
+    noteKeyboardMoved();
+    syncFocusVisuals();
+}
+
+// A press on a row's own button or knob is a press on that row too; the control is not a list itself.
+void MixerPanelComponent::pressRowOfControl(juce::Component& control) {
+    auto* parent = control.getParentComponent();
+    const auto centre = control.getBounds().getCentre();
+    if (auto* inserts = dynamic_cast<MixerInsertList*>(parent))
+        pressRow(*inserts, MixerRowKind::Insert, inserts->rowIndexAt(centre));
+    else if (auto* sends = dynamic_cast<MixerSendList*>(parent))
+        pressRow(*sends, MixerRowKind::Send, sends->rowIndexAt(centre));
+}
+
+// A menu or call-out of the app's own holds the keys: they come back to the row afterwards.
+bool MixerPanelComponent::popupHoldsKeys() const {
+    const auto* now = juce::Component::getCurrentlyFocusedComponent();
+    const auto* peer = now != nullptr ? now->getPeer() : nullptr;
+    return peer != nullptr && peer != getPeer() &&
+           (peer->getStyleFlags() & juce::ComponentPeer::windowIsTemporary) != 0;
+}
+
 void MixerPanelComponent::focusLost(FocusChangeType) {
     topBarRing_.leave();
-    exitRows();
+    if (!popupHoldsKeys())
+        exitRows();
     followFocusedStripPart();
     noteKeyboardMoved();
 }
@@ -414,10 +456,7 @@ bool MixerPanelComponent::isKeyboardAwayNow() const {
     if (zonesPane_.hasKeyboardFocus(true))
         return true; // the side pane's list holds the keys and shows its own cursor
     const auto* now = juce::Component::getCurrentlyFocusedComponent();
-    const auto* peer = now != nullptr ? now->getPeer() : nullptr;
-    const bool popup =
-        peer != nullptr && peer != getPeer() && (peer->getStyleFlags() & juce::ComponentPeer::windowIsTemporary) != 0;
-    if (now == nullptr || now == this || popup)
+    if (now == nullptr || now == this || popupHoldsKeys())
         return false;
     return !isParentOf(now) || columnIndexOf(now) >= 0;
 }
@@ -427,6 +466,8 @@ void MixerPanelComponent::noteKeyboardMoved() {
     if (away == keyboardAway_)
         return;
     keyboardAway_ = away;
+    if (away)
+        exitRows(); // the keys left for good (a pop-up over the panel never counts as away)
     syncFocusVisuals();
 }
 

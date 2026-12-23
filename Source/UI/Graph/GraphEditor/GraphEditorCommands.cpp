@@ -12,6 +12,7 @@
 #include "GraphEditorPaintMemo.h"
 #include "GraphEditorShapedOutputs.h"
 #include "ModRingPump.h"
+#include "UI/Graph/CardRemovalAnimation.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -488,17 +489,13 @@ void GraphEditor::requestDeleteModule(juce::AudioProcessorGraph::NodeID nodeId, 
         macroController_.applyDeleteReflow(reflow);
     };
 
-    const auto cablesBefore = snapshotCablesForRetract();
-    {
-        CardGlideAnimator::Scope glideScope(cardGlide_); // shrinks away (noteCardExits)
-        noteCardExits({nodeId});
+    removeWithCardExit(*this, {nodeId}, [&] {
         // recordUndo=false: a bigger gesture (removing a timeline modulator) already holds the undo record.
         if (undoManager && recordUndo)
             undoManager->recordGraphAndMacroChange(graph, macros, doDelete);
         else
             doDelete();
-    }
-    morphCablesSince(cablesBefore); // the healed neighbours run together into one cable, then the card shrinks away
+    });
     repaint();
 }
 

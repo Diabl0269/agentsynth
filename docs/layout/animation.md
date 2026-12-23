@@ -251,7 +251,7 @@ every surface that animates a delete:
   1 px accent outline around it fades (400 ms). Redo of a delete exits again.
 - The phases never overlap, so no frame shows two cards on top of each other, except an undo or redo that removes a card clear of every landing (a take-out's macro port card): it runs exit and gap together (`ExitEnterTimeline::exitWithGap`, `CardGlideAnimator::exitsBlockMoves`) so the module slides on the first frame; the grow waits for both. A delete and a macro border exit keep the exit first.
 - **Reduce Motion** (`prefersReducedMotion()`): a plain fade in place instead of the shrink or grow.
-- **Opt-in snapshot:** the delete paths (`GraphEditor::deleteSelection`, `requestDeleteModule`) open a
+- **Opt-in snapshot:** the delete paths (`GraphEditor::deleteSelection`; `requestDeleteModule`, a mixer row's Remove and the card layout editor's cancel through `removeWithCardExit`, `UI/Graph/CardRemovalAnimation.h`) open a
   `CardGlideAnimator::Scope` and call `noteExit()` for each card before the removal. An undo/redo scope
   (`Scope(animator, restore=true)`) pictures nothing up front: a restore that frees nodes tears down only those nodes'
   cards in `GraphEditor::detachModuleComponentsFor()`, which pictures each with `noteExit()` first (the

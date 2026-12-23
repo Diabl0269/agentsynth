@@ -328,7 +328,15 @@ void MixerPanelComponent::focusColumnFromClick(const juce::MouseEvent& e) {
     const bool onSurface = strip != nullptr
                                ? strip->isSelectionSurface(e.eventComponent, e.getPosition())
                                : pressSelectsSurface(*pressed.component, e.eventComponent, e.getPosition());
-    if (onSurface || e.eventComponent == nullptr || !e.eventComponent->getWantsKeyboardFocus())
+    // An insert or send list has already taken the keys for its row (pressRow), and may have opened a picker since:
+    // taking them again would steal them from it. A press on a row's own button or knob does the same here.
+    auto* pressedOn = e.eventComponent;
+    const auto isRowList = [](juce::Component* c) {
+        return dynamic_cast<MixerInsertList*>(c) != nullptr || dynamic_cast<MixerSendList*>(c) != nullptr;
+    };
+    if (pressedOn != nullptr && isRowList(pressedOn->getParentComponent()))
+        pressRowOfControl(*pressedOn);
+    else if (!isRowList(pressedOn) && (onSurface || pressedOn == nullptr || !pressedOn->getWantsKeyboardFocus()))
         grabKeyboardFocus();
     keyboardAway_ = isKeyboardAwayNow();
     syncFocusVisuals();
