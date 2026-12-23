@@ -34,7 +34,7 @@ struct Motion {
 constexpr double kOpen = 8000.0;
 constexpr double kClosed = 300.0;
 
-// The saved project with one Filter on the canvas, and a plan that closes it and adds a Reverb.
+// The saved project with one Filter on the canvas, and a plan that closes it and runs it into a new module.
 struct Rig {
     Rig() {
         mc = project.open();
@@ -88,11 +88,12 @@ struct Rig {
         editor().finishCardGlideForTest();
         glide().stepForTest(1000.0);
     }
-    synth::ProjectEditResult apply() {
+    synth::ProjectEditResult apply(const char* added = "Reverb") {
         return mc->getAiService().applyProjectEdit(
             juce::JSON::parse(R"({"mode":"merge","nodes":[{"id":)" + juce::String((int)filter.uid) +
                               R"(,"type":"Filter","params":{"cutoff":)" + juce::String(kClosed) +
-                              R"(}},{"id":900001,"type":"Reverb"}],"connections":[]})"));
+                              R"(}},{"id":900001,"type":")" + added + R"("}],"connections":[{"src":)" +
+                              juce::String((int)filter.uid) + R"(,"srcPort":0,"dst":900001,"dstPort":0}]})"));
     }
 
     synth::test::SavedProjectFixture project;
@@ -158,6 +159,49 @@ TEST(AIEditGlide, EveryStepThroughAnAiEditGrowsShrinksAndTurnsWhatItChanges) {
         SCOPED_TRACE(step.name);
         ASSERT_TRUE(step.run(r, edit));
         expectTravel(step.from, step.to);
+    }
+}
+
+// Regression test for FRO3096: the arrow from one version to the other drew the new card's cable to nowhere while the
+// old card was still shrinking.
+TEST(AIEditGlide, AStepThatSwapsCardsRunsOldCablesOldCardNewCardNewCables) {
+    for (const auto mode : {AnimationMode::full, AnimationMode::reduced}) {
+        SCOPED_TRACE(mode == AnimationMode::full ? "full" : "reduced");
+        Motion motion(mode);
+        Rig r;
+        ASSERT_NE(r.mc, nullptr);
+        synth::ui::setAnimationMode(mode);
+        const auto first = r.apply("Reverb");
+        ASSERT_TRUE(first.ok) << first.message;
+        r.settle();
+        ASSERT_TRUE(r.mc->getAiService().restorePlanSnapshot(*first.liveBefore).ok);
+        r.settle();
+        const auto second = r.apply("Delay");
+        ASSERT_TRUE(second.ok) << second.message;
+        r.settle();
+        r.editor().finishCableRetractForTest();
+
+        const int serial = r.mc->getUndoManager().getRestoreSerial();
+        ASSERT_TRUE(r.mc->getAiService().restorePlanSnapshot(*first.liveAfter).ok);
+        EXPECT_EQ(r.mc->getUndoManager().getRestoreSerial(), serial + 1) << "the timeline and mixer glide on this";
+        auto& cards = r.editor().getCardGlideForTest();
+        auto& cables = r.editor().getCableRetractForTest();
+        ASSERT_EQ(cards.exitGhostCount(), 1);
+        ASSERT_EQ(cards.enterGhostCount(), 1);
+        ASSERT_TRUE(cables.hasDepartures());
+        ASSERT_GT(cables.numGrowing(), 0u);
+        const auto& timeline = cards.timeline();
+        EXPECT_DOUBLE_EQ(timeline.leadMs, cables.durationMs()) << "the old card waits for its cables";
+        EXPECT_NEAR(cables.arrivalHoldMs(), timeline.grownAtMs(), 0.5) << "the new cables wait for their card";
+        cables.applyAtMs(timeline.leadMs);
+        EXPECT_FLOAT_EQ(cables.opacity(), 0.0f) << "the old cables are in before the old card shrinks";
+        EXPECT_FLOAT_EQ(cables.growOpacity(), 0.0f);
+        cables.applyAtMs(timeline.grownAtMs() - 1.0);
+        EXPECT_FLOAT_EQ(cables.growOpacity(), 0.0f) << "no cable while its card still grows";
+        cables.applyAtMs(cables.totalMs());
+        EXPECT_FLOAT_EQ(cables.growOpacity(), 1.0f);
+        r.settle();
+        r.editor().finishCableRetractForTest();
     }
 }
 

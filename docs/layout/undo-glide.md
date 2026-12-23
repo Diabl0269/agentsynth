@@ -59,8 +59,10 @@ closing with its exit (or opening with its grow), so border and card share start
 Poly off, Delete, the mixer's add and a drop on a cable. A border change with no such card keeps its own 220 ms glide.
 Reduce Motion keeps the order with plain fades. Neighbours that
 make room slide during the hold, before the card grows; the cable being split stays whole until then. Only the
-shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), and a step that both
-adds and removes cards keeps one movement for both. The cables are diffed after the card glide's Scope has
+shrink waits: a module taken out of a macro still slides from the first frame (its undo and redo), with its port
+cards and cables in that one movement. A step that swaps cards (the AI chat's version arrows, a Cmd+Z of a replace)
+runs all four in a row: the old cables pull back, the old card shrinks, the new card grows, its cables draw out
+(`CableRetractAnimator::setArrivalHoldMs`). The cables are diffed after the card glide's Scope has
 closed on every path (`GraphEditorCableRetract.cpp`). Guard: `Tests/UI/Graph/CablesAfterTheirCardTests.cpp`, one
 sweep over every edit that adds a card plus cables and its undo, in full motion and Reduce Motion; a new such edit
 adds a case there, and asserts the macro border holds until the card moves and lands with it.
