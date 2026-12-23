@@ -1,6 +1,6 @@
-// ModuleComponentFilterPicture.cpp -- the Filter card's picture: the response view on top of the card, with its Show
-// Spectrum and Show Response icon toggles on its top-right corner. Hiding the picture folds it to a thin strip that
-// keeps the icons (so it can be shown again), fading with the card's block fade and height. The picture is card
+// ModuleComponentFilterPicture.cpp -- the Filter card's picture: a row of the Show Spectrum and Show Response icon
+// toggles on top of the card, then the response view under it. Hiding the picture folds it away and leaves the row
+// (so it can be shown again), fading with the card's block fade and height. The picture is card
 // chrome, not a layout item: its choice is the module's CardViewState (ModuleComponentCardView.cpp).
 // docs/layout/filter-picture.md.
 #include "ModuleComponent.h"
@@ -16,7 +16,6 @@
 namespace {
 constexpr int kPictureHeight = synth::cardbody::kFilterPictureHeight;
 constexpr int kStripHeight = synth::cardbody::kFilterPictureStripHeight;
-constexpr int kIconInset = 3; // the chips' distance from the picture's top and right edges
 constexpr int kIconGap = 4;
 } // namespace
 
@@ -59,16 +58,17 @@ void ModuleComponent::createFilterPicture() {
 int ModuleComponent::layoutFilterPicture(int y, int contentX, int contentW, bool apply) {
     if (freqResponseComponent == nullptr)
         return y;
-    const int height = kStripHeight + blockHeight(responseFade_, kPictureHeight - kStripHeight);
+    const int height = blockHeight(responseFade_, kPictureHeight);
     if (apply) {
-        freqResponseComponent->setBounds(contentX, y, contentW, height);
-        // Response sits in the corner whether the picture is shown or folded; Spectrum beside it, only while shown.
+        freqResponseComponent->setBounds(contentX, y + kStripHeight, contentW, height);
+        // The icons stand in a row above the picture, flush with its right edge, so they cover nothing of it. Response
+        // is at the end whether the picture is shown or folded; Spectrum beside it, only while shown.
         constexpr int kSize = synth::ui::CardIconToggle::kSize;
-        const int right = contentX + contentW - kIconInset;
+        const int right = contentX + contentW;
+        const int top = y + (kStripHeight - kSize) / 2;
         const auto room = synth::ui::kCardChipRoom;
-        freqResponseToggle->setBounds(juce::Rectangle<int>(right - kSize, y + kIconInset, kSize, kSize).expanded(room));
-        spectrumToggle->setBounds(
-            juce::Rectangle<int>(right - 2 * kSize - kIconGap, y + kIconInset, kSize, kSize).expanded(room));
+        freqResponseToggle->setBounds(juce::Rectangle<int>(right - kSize, top, kSize, kSize).expanded(room));
+        spectrumToggle->setBounds(juce::Rectangle<int>(right - 2 * kSize - kIconGap, top, kSize, kSize).expanded(room));
     }
-    return y + height;
+    return y + kStripHeight + height;
 }
