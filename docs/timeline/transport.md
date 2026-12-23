@@ -9,8 +9,8 @@ left-aligned in the transport-bar strip. The snap combo stays docked right
 ## Layout and glyphs
 
 Buttons are **square** — `min(26 px, the strip height after padding)`, centred in their slot — with
-`kGap = 7 px` between them and `kGap * 2` between groups; the two editable labels and the readout
-follow, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (35) are sized
+`kGap = 7 px` between them and `kGap * 2` between groups; the [Follow](playhead.md#follow-playhead) button follows the
+metronome, then the two editable labels and the readout, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (35) are sized
 together so the glyphs render at their intended size instead of being clamped back down by
 `min(kButtonSize, bounds.getHeight())`.
 

@@ -129,7 +129,7 @@ below for the Mixer region's own keyboard behaviour.
   `Source/UI/Layout/FocusStepWithin.h` (`PaneKeys`). The AI panel and the MIDI Remote panel follow the same rule (the
   AI panel's message box keeps its Up/Down and Escape leaves it; the controller surface shows the shared focus ring). The
   Mod Matrix keeps its own grid keys (`ModMatrixKeyboard.h`) and is a region only while it is on screen.
-- **The Timeline's top bar** (side-pane toggle, tool strip, Sizing, Snap, Follow, the transport buttons, count-in,
+- **The Timeline's top bar** (side-pane toggle, the transport buttons, Follow, tool strip, Sizing, Snap,
   tempo, time signature, song Key) — focus stays on the Timeline root. Up on the root raises a ring on the first
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
   (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or

@@ -63,9 +63,6 @@ constexpr int kSnapComboWidth = 90;
 // A marker's stem where it crosses the CLIPS, well under the ruler flag's own alpha: it has to
 // locate the marker against the arrangement without competing with the clips for attention.
 constexpr float kMarkerLaneStemAlpha = 0.40f;
-// The Follow button is the Snap chip's size: the 30 px chip plus its ring room, and the 4 px the bar leaves between
-// chips (reduced(2, 0) each side), so its rows and gap to the panel's top edge are Snap's.
-constexpr int kFollowPlayheadButtonWidth = 30 + synth::ui::kChipRingPad + 4;
 } // namespace
 
 // Restores/persists the snap-selector choice under the "timelineSnap" key, same pattern as
@@ -583,8 +580,6 @@ void TimelinePanelComponent::layoutTransportRow() {
     snapCombo_.setBounds(transportBar.removeFromRight(kSnapComboWidth).reduced(2));
     // The chips (Snap, Sizing) fill the bar's height: their 24 px chip plus the ring room is the bar.
     snapToggleButton_.setBounds(transportBar.removeFromRight(snapToggleButton_.getPreferredWidth() + 4).reduced(2, 0));
-    // Follow-playhead sits immediately left of the snap toggle — see its member comment.
-    followPlayheadButton_.setBounds(transportBar.removeFromRight(kFollowPlayheadButtonWidth).reduced(2, 0));
     // The Sizing field, then the tool strip, sit immediately left of the snap controls: all are "how the next edit
     // behaves" chrome, so they read as one group, and none pushes the transport controls off their left-aligned
     // home. The tools are laid out left-to-right in EditTool order (1, 2, 3, 4, 5, 7, 8).

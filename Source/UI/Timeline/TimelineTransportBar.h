@@ -145,6 +145,10 @@ public:
     // Fired after the Play / Stop button (or Space, which clicks it) starts the transport; not on stop.
     std::function<void()> onPlayStarted;
 
+    /** The Follow playhead button, borrowed from the panel (which owns its state and wiring) and shown right after the
+     *  metronome, with the playback buttons. It is a child of the bar from here on. */
+    void setFollowButton(juce::Component& button);
+
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }
     juce::Button& getMetronomeButton() noexcept { return metronomeButton_; }
@@ -324,6 +328,7 @@ private:
     GlyphButton recordButton_{"timelineTransportRecord", GlyphButton::Glyph::Record};
     GlyphButton loopButton_{"timelineTransportLoop", GlyphButton::Glyph::Loop};
     MetronomeButton metronomeButton_;
+    juce::Component::SafePointer<juce::Component> followButton_; // see setFollowButton
     BpmDragLabel bpmLabel_{*this};
     synth::ui::NonModalLabel timeSigLabel_;
     SongKeyField songKeyField_;

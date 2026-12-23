@@ -243,9 +243,9 @@ TimelinePanelComponent::TimelinePanelComponent()
     snapToggleButton_.setToggleState(viewState_.snapEnabled, juce::dontSendNotification);
     snapToggleButton_.onClick = [this] { setSnapEnabled(!viewState_.snapEnabled); };
 
-    // Follow-playhead sits next to the snap toggle and only mirrors follow_.enabled; its tooltip is
-    // set by refreshShortcutTooltips() below.
-    addAndMakeVisible(followPlayheadButton_);
+    // Follow-playhead sits with the playback buttons, right after the metronome, and only mirrors follow_.enabled;
+    // its tooltip is set by refreshShortcutTooltips() below.
+    transportBar_.setFollowButton(followPlayheadButton_);
     followPlayheadButton_.setComponentID("timelineFollowPlayheadToggle");
     followPlayheadButton_.setClickingTogglesState(false);
     followPlayheadButton_.setToggleState(follow_.enabled, juce::dontSendNotification);
@@ -366,11 +366,10 @@ TimelinePanelComponent::TimelinePanelComponent()
     // Tab reads the panel top to bottom, left to right. JUCE sorts siblings by top edge, and the Add Track button is
     // inset from its strip, so with an editor open it would be visited after the editor beside it; every focusable
     // sibling is named here (one that is missing sorts after all of these).
-    synth::ui::setReadingFocusOrder({&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &followPlayheadButton_,
-                                     &snapToggleButton_, &snapCombo_, &sidePane_, sectionStrip_.get(),
-                                     &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(),
-                                     &trackHeaderWidthHandle_, &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_,
-                                     &drum_->grid, &audioEditor_->editor});
+    synth::ui::setReadingFocusOrder(
+        {&sidePaneButton_, &transportBar_, clipSizingButton_.get(), &snapToggleButton_, &snapCombo_, &sidePane_,
+         sectionStrip_.get(), &tempoLane_->toggleButton(), &addTrackButton_, tempoLane_.get(), &trackHeaderWidthHandle_,
+         &trackHeaderViewport_, &clipLaneArea_, &pianoRoll_, &drum_->grid, &audioEditor_->editor});
 }
 
 // LIFETIME CONTRACT: the installed ShortcutManager is expected to outlive this component --

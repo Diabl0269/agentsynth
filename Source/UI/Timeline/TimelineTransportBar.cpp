@@ -1,6 +1,7 @@
 #include "TimelineTransportBar.h"
 #include "Transport/Metronome.h"
 #include "Transport/MetronomeOptions.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
@@ -24,6 +25,8 @@ constexpr int kGap = 7;
 // the square buttons get as much of the 34 px strip as possible.
 constexpr int kEdgePaddingX = 4;
 constexpr int kEdgePaddingY = 2;
+// The Follow button is the Snap chip's size: the 30 px chip and its ring room.
+constexpr int kFollowButtonWidth = 30 + kChipRingPad;
 constexpr int kBpmLabelWidth = 52;
 constexpr int kTimeSigLabelWidth = 40;
 constexpr int kSongKeyFieldWidth = 132;
@@ -228,6 +231,14 @@ TimelineTransportBar::TimelineTransportBar()
     refreshMetronomeTooltip();
 }
 
+void TimelineTransportBar::setFollowButton(juce::Component& button) {
+    followButton_ = &button;
+    addAndMakeVisible(button);
+    synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                     &metronomeButton_, &button, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+    resized();
+}
+
 //==============================================================================
 double TimelineTransportBar::currentBpmForDrag() const noexcept {
     return transport_ != nullptr ? transport_->getPositionSnapshot().bpm : bpmLabel_.getText().getDoubleValue();
@@ -402,8 +413,11 @@ void TimelineTransportBar::resized() {
     placeButton(loopButton_);
     bounds.removeFromLeft(kGap * 2);
 
-    // The metronome stands alone (its options and the count-in are under its corner menu), a group gap either side.
+    // The metronome (its options and the count-in are under its corner menu) and Follow: what the song does while it
+    // plays, a group gap either side.
     placeButton(metronomeButton_);
+    if (followButton_ != nullptr)
+        followButton_->setBounds(bounds.removeFromLeft(kFollowButtonWidth).withY(0).withHeight(getHeight()));
     bounds.removeFromLeft(kGap * 2);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
