@@ -81,7 +81,9 @@ window put on the desktop with `showOnDesktop()` must go through `launchInFrame`
 ## After an undo
 
 A popover that lists or shows project state built when it opened can go stale under an undo. Its content implements
-`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The pickers
+`AppUndoAware` (`Layout/PopupHost.h`), which the relay calls before the app runs undo or redo and after. The main window queues the
+command, so the "after" call goes out one message later still: content that stays open and re-reads the project (the
+Macros controller's settings, the drum ideas, a hosted plugin's outputs) sees the undone state, not the step before it. The pickers
 that list modules, tracks or destinations (`ModMatrixPicker`, `KeyPicker`, `MidiDestinationPicker`, which the launch asks to close with `closeOnUndo`) close without picking.
 `ColourPickerPopup` puts its live preview back first (as Escape does, so the undo works on the project as it was), then
 closes without applying or restoring anything. Content that shows nothing from the project (the MIDI Remote popovers,

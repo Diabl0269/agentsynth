@@ -41,16 +41,21 @@ steps:
   - wait: {settleMs: 800}
   - expect: {id: macroControllerPanel, showing: true}
   - expect: {id: "card:Macros Grid > M3", title: "Growl, bipolar"}
+  - expect: {id: "macroControllerPanel > Knob", toggleState: true}
   - mark: {check: 3, name: undo-look}
   - glide: {name: undo-curve, frames: 32, do: {key: {keys: cmd+z}}}
   - wait: {settleMs: 800}
   - expect: {id: "card:Macros Grid > M3", title: "Growl, bipolar"}
+  - expect: {id: "macroControllerPanel > Linear curve", toggleState: true}
   - mark: {check: 3, name: undo-curve}
   - glide: {name: undo-polarity, frames: 32, do: {key: {keys: cmd+z}}}
   - expect: {id: "card:Macros Grid > M3", title: "Growl", bipolarMark: 0.0, within_ms: 3000}
+  - expect: {id: "macroControllerPanel > Uni", toggleState: true, within_ms: 3000}
   - mark: {check: 3, name: undo-polarity}
   - key: {keys: cmd+z, instant: "a caption's text changes at once"}
   - expect: {id: "card:Macros Grid > M3", title: "Drive", within_ms: 3000}
+  - expect: {id: macroControllerPanel, title: "Drive settings", within_ms: 3000}
+  - expect: {id: "macroControllerPanel > Name", text: "Drive"}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: undo-name}
   - glide: {name: panel-closes, frames: 32, do: {key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}}}
