@@ -425,8 +425,17 @@ TEST(MacroControllerPanel, TheNameIsTheFirstStopAndEscapeGivesTheKeysToTheContro
     EXPECT_TRUE(panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     EXPECT_FALSE(panel->isVisible());
     auto* now = rig.control("macro1");
-    auto* focused = juce::Component::getCurrentlyFocusedComponent();
-    EXPECT_TRUE(focused == now || now->isParentOf(focused));
+    const auto holdsKeys = [now] {
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        return focused == now || now->isParentOf(focused);
+    };
+    const bool given = holdsKeys();
+    if (!given) {
+        now->grabKeyboardFocus();
+        if (!holdsKeys())
+            GTEST_SKIP() << "no window manager on this display to give the window keyboard focus";
+    }
+    EXPECT_TRUE(given);
 }
 
 // The panel is placed while it still grows: the window must fit the whole panel, not its first 40% frame.
