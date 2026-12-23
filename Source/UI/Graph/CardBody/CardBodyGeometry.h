@@ -39,8 +39,8 @@ inline constexpr int kXYPadHeight = 120;       // the pad and the readout under 
 inline constexpr int kXYPadStripsHeight = 156; // a Macros pad: an axis strip either side (CardXYPad::kStripsHeight)
 inline constexpr int kFaderHHeight = 28;       // a horizontal fader, cap, modulation bar and text box
 inline constexpr int kWaveformHeight = 72;
-inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown
-inline constexpr int kFilterPictureStripHeight = 24; // what is left of it while hidden: room for its icon toggles
+inline constexpr int kFilterPictureHeight = 120;     // the Filter's response picture, shown (without the strip)
+inline constexpr int kFilterPictureStripHeight = 28; // the row of icon toggles above the picture, always there
 inline constexpr int kPanelGap = 6;                  // between the controls and a response or scope panel under them
 // The one gap between a button row and the map or curve under it, between neighbouring map/curve blocks, and between
 // a control row and the captioned row under it: wide enough that Edit Layout's outlines, which keep clear room round
