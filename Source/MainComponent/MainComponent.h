@@ -425,8 +425,9 @@ private:
     bool isWelcomeScreenHidden() const;
 
     void pluginScanCompleted(const synth::PluginScanService::Result& result) override;
-
     void aiPatchAboutToApply() override;
+    void aiRestoreAboutToStart() override;
+    void aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) override;
     void aiPatchApplied() override;
 
     // ---- Timeline app wiring ----
@@ -974,8 +975,7 @@ private:
     synth::ui::PanelSlide aiPanelSlide_;
     synth::ui::PanelSlide timelineSlide_;
 
-    static constexpr double kPanelSlideMs = 190.0; // shared by all three slides
-
+    static constexpr double kPanelSlideMs = 190.0;            // shared by all three slides
     synth::ui::MainViewSwapMotion mainViewSwapMotion_{*this}; // layers over the main area and the panel body
 
     const synth::ui::PanelSlide& panelSlide(SlidingPanel p) const noexcept;

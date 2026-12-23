@@ -5,6 +5,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/AIScopeContextTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AI/ServerUrlPolicyTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/AIApplyBudgetTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/App/AIEditGlideTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/SettingsWindowServerAddressTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Settings/SettingsWindowLabelTests.cpp
 )

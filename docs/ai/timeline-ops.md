@@ -319,8 +319,9 @@ returns, where the user moved a setting the plan also changed the question is as
 timeline entries are matched by `uuid` / `id` (a node the plan added goes, one it removed returns with its cables; a
 cable naming a gone node is dropped), unkeyed arrays are sets. The result goes back through
 `AIIntegrationService::restorePlanSnapshot`: inside ONE `recordBatch` (graph by `applySnapshotPreservingNodes`, timeline,
-macros, tempo and key through the host), with `aiPatchAboutToApply` / `aiPatchApplied` around it like an apply, so the
-editor lets go of a module before its processor is freed. It is a new step: the card never pops the shared stack, Cmd+Z
+macros, tempo and key through the host), with `aiRestoreAboutToStart` / `aiPatchApplied` around it and
+`aiNodesAboutToGo` before a processor is freed, so the editor lets go of those modules only and the rest
+[glide](../layout/undo-glide.md#a-new-edit-that-moves-like-an-undo). It is a new step: the card never pops the shared stack, Cmd+Z
 brings the plan back and Shift+Cmd+Z undoes it again. Apply again is the same call with before and after swapped and no
 keep-mine. `planrevert::stateOf` reads where the plan's values are (applied / undone / changed) so a card follows Cmd+Z.
 `PlanTrackRename` renames a plan's new tracks whose names are taken (every op field that names a track: `addTrack` and

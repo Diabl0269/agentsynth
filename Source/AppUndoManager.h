@@ -17,6 +17,9 @@ class MidiRemoteProjectDoc; // Forward declaration (Source/MidiRemote/RemoteMode
 class MixerViewDoc;         // Forward declaration (Source/Mixer/MixerViewDoc.h)
 struct TransportDoc;        // Forward declaration (Source/Transport/TransportDoc.h)
 } // namespace synth
+namespace synth::ui {
+class SliderGlideBracket; // Source/UI/Layout/KeyGlide/SliderValueGlide.h
+}
 namespace undo_label {
 struct StepLabel; // AppUndoManagerStepLabels.h
 }
@@ -290,6 +293,15 @@ public:
     bool undo();
     bool redo();
 
+    /** What a node an edit adds is: one that was here before, or a new module. */
+    enum class NewNodes { comeBack, areNew };
+    /** Runs `edit`, a new edit that records its own undo step, with the motion of an undo: cards, cables, borders and
+     *  control values travel to where it leaves them. isRestoring() is true inside; `edit` refreshes the canvas itself.
+     */
+    void runAsRestore(NewNodes newNodes, const std::function<void()>& edit);
+    /** Inside a restore or runAsRestore(): names the nodes that appeared and brings the cards in step, now. */
+    void refreshCanvasInRestore();
+
     /** One step as the Undo History lists it: `id` stays the same for as long as the step is in the history. */
     struct HistoryStep {
         int id = 0;
@@ -349,7 +361,8 @@ public:
     void fireAfterRestore();
 
     void setTrackListHooks(std::function<void()> tracksLeaving, std::function<void()> trackListSettled);
-    void fireTracksLeaving(); // called by the timeline snapshot action only
+    /** Before a restore that changes the track set (timelineRestoreChangesTracks); once per bracket. */
+    void fireTracksLeaving();
     /** Runs `hook` after every undo()/redo() step, once all of it is restored (isRestoring() is false again), for as
      *  long as the returned handle lives. */
     [[nodiscard]] std::shared_ptr<void> addRestoreSettledHook(std::function<void()> hook);
@@ -382,10 +395,14 @@ private:
     }
     bool restoring_ = false;
     std::set<juce::AudioProcessorGraph::NodeID> idsBeforeRestore_;
+    NewNodes newNodes_ = NewNodes::comeBack;                       // of the running bracket
     bool stepHooksOpen_ = false, stepAfterRestorePending_ = false; // see fireBeforeRestore()
     std::shared_ptr<void> glideScope_;                             // a CardGlideAnimator::Scope, see beginRestore()
     void beginRestore();
     void endRestore(bool did);
+    void settleRestore();
+    struct RestoreMotion;
+    std::shared_ptr<synth::ui::SliderGlideBracket> sliderGlides_; // live between beginRestore() and endRestore()
 
     // See setRestoreHooks(). Safe for an action to hold `this` and call through these: every action
     // lives inside `undoManager`, which is a member destroyed with this object.

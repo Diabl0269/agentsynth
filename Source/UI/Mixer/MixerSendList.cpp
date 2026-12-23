@@ -12,6 +12,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Controls/FineDrag/FineDragSlider.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
@@ -124,6 +125,7 @@ void MixerSendList::rebuildKnobs() {
             // row.attachment or the ctor's own copy gets silently undone (see
             // MixerColumnComponent.cpp's applyPanAccessibilityText comment for the same fix).
             applyDbAccessibilityText(*row.knob);
+            glideOnRestore(*row.knob, restoreGlideKey(*strip, *param));
             // Lets the owning MixerColumnComponent register this row's knob in its OWN
             // MIDI-learn registry -- this list stays free of a second registry/menu of its own
             // (see MixerColumnMidiLearn.cpp's file comment).
@@ -152,6 +154,7 @@ void MixerSendList::rebuildKnobs() {
             // Same reapply-after-construction fix as the level knob's applyDbAccessibilityText call
             // above -- the attachment's own ctor overwrites textFromValueFunction unconditionally.
             applyPanAccessibilityText(*row.panKnob);
+            glideOnRestore(*row.panKnob, restoreGlideKey(*strip, *panParam));
             if (onSendKnobBuilt)
                 onSendKnobBuilt(*row.panKnob, panParam);
         }

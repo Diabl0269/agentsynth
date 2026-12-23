@@ -1,0 +1,73 @@
+# Every way the assistant puts the project somewhere else glides like Cmd+Z does. Check 1: the version arrows shrink the
+# cards the other version did not have, grow the ones it did and turn the Filter's Cutoff knob. Check 2: a card's Undo
+# and Apply again do the same. Check 3: "Go back and redo" does too. Each frame moves the motion on by
+# 16 ms and plays for a tenth of a second, so 60 cover a shrink, a grow and the cables after it.
+#
+# `aiServer` stands in for the hosted service (no network).
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the glides, filmed frame by frame; the chat's own swap is ai-edit-versions.yaml's"}
+save_project: fro3096 ai glide steps
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/FRO1761 Filter card.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - accountUsage: {state: free, used: 7}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1100}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > Cutoff", value: 440.0, within_ms: 3000}
+  # Version 1: brighter, with a Delay.
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":9000}},{"id":101,"type":"Delay"}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "Make it brighter with an echo"}
+  - key: {keys: return}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - glide: {name: apply, frames: 60, do: {click: {id: "Apply edit plan"}}}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - expect: {id: "card:Delay", exists: true}
+  - wait: {settleMs: 1500}
+  - glide: {name: card-undo, frames: 60, do: {click: {id: planUndo}}}
+  - expect: {id: planApplyAgain, showing: true, within_ms: 3000}
+  - expect: {id: "card:Filter > Cutoff", value: 440.0, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: card-undone}
+  - glide: {name: apply-again, frames: 60, do: {click: {id: planApplyAgain}}}
+  - expect: {id: planUndo, showing: true, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: card-applied-again}
+  # Version 2: the message is sent again with other words, from where the project was before it.
+  - hover: {id: aiEditPencil}
+  - wait: {settleMs: 600}
+  - click: {id: aiEditPencil}
+  - expect: {id: aiEditField, showing: true, within_ms: 3000}
+  - key: {keys: cmd+a, target: aiEditField}
+  - type: {text: "Make it darker with a room", target: aiEditField}
+  - key: {keys: return, target: aiEditField}
+  - expect: {id: aiEditQuestion, showing: true, within_ms: 3000}
+  - wait: {settleMs: 700}
+  - aiServer: {mode: ok, text: '{"mode":"merge","nodes":[{"id":17,"type":"Filter","params":{"cutoff":60}},{"id":101,"type":"Reverb"}],"connections":[]}'}
+  - glide: {name: go-back, frames: 60, do: {click: {id: aiEditGoBack}}}
+  - expect: {id: aiVersionLabel, contains: {text: "2 / 2"}, within_ms: 5000}
+  - expect: {id: "card:Filter > Cutoff", value: 440.0, within_ms: 3000}
+  - wait: {settleMs: 1500}
+  - mark: {check: 3, name: went-back}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 8000}
+  - click: {id: "Apply edit plan"}
+  - expect: {id: "card:Reverb", exists: true, within_ms: 3000}
+  - wait: {settleMs: 2500}
+  - glide: {name: version-one, frames: 60, do: {click: {id: aiVersionPrev}}}
+  - expect: {id: aiVersionLabel, contains: {text: "1 / 2"}, within_ms: 5000}
+  - expect: {id: "card:Delay", exists: true}
+  - expect: {id: "card:Reverb", exists: false}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: version-one}
+  - glide: {name: version-two, frames: 60, do: {click: {id: aiVersionNext}}}
+  - expect: {id: aiVersionLabel, contains: {text: "2 / 2"}, within_ms: 5000}
+  - expect: {id: "card:Reverb", exists: true}
+  - wait: {settleMs: 1500}
+  - mark: {check: 1, name: version-two}

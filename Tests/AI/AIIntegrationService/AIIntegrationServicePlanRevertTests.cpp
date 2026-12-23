@@ -124,6 +124,34 @@ TEST_F(AIIntegrationServicePlanRevertTest, CmdZBringsThePlanBackAndRedoUndoesItA
     EXPECT_NEAR(param(graph->getNodeForId(filter->nodeID)->getProcessor(), "cutoff"), 2000.0, 1.0);
 }
 
+// The chat follows Cmd+Z through this hook. During its own step it is still moving its cards, so it must not hear it.
+TEST_F(AIIntegrationServicePlanRevertTest, TheChatsSettledHookRunsAfterCmdZButNotAfterItsOwnSteps) {
+    int calls = 0;
+    const auto handle = service->addUndoSettledHook([&calls] { ++calls; });
+    const auto applied = applyPlan();
+    ASSERT_TRUE(applied.liveBefore != nullptr);
+    ASSERT_TRUE(service->restorePlanSnapshot(*applied.liveBefore).ok);
+    EXPECT_EQ(calls, 0);
+    ASSERT_TRUE(host->undo.undo());
+    EXPECT_EQ(calls, 1);
+}
+
+// A step that only turns knobs frees no module, so the editor may keep every card.
+TEST_F(AIIntegrationServicePlanRevertTest, ARestoreThatOnlyWritesValuesAsksNobodyToLetGo) {
+    struct Spy : AIIntegrationService::Listener {
+        void aiPatchAboutToApply() override { order += "A"; }
+        void aiRestoreAboutToStart() override { order += "S"; }
+        void aiPatchApplied() override { order += "B"; }
+        juce::String order;
+    } spy;
+    const auto applied = applyPlan();
+    ASSERT_TRUE(applied.liveBefore != nullptr);
+    service->addListener(&spy);
+    ASSERT_TRUE(service->restorePlanSnapshot(*applied.liveBefore).ok);
+    EXPECT_EQ(spy.order, "SB");
+    service->removeListener(&spy);
+}
+
 TEST_F(AIIntegrationServicePlanRevertTest, ApplyAgainOverridesAHandEditOfTheSameSetting) {
     const auto applied = applyPlan();
     ASSERT_TRUE(applied.liveBefore != nullptr);

@@ -5,6 +5,7 @@
 
 #include "AppUndoManager.h"
 #include "MixerDbAccessibilityText.h"
+#include "MixerFaderSlider.h"
 #include "MixerFaderTaper.h"
 #include "MixerValueField.h"
 #include "UI/Layout/UIAnimation.h"
@@ -23,21 +24,24 @@ namespace synth::ui {
 int MixerFader::liveUnbindCallCountForTest_ = 0;
 int MixerFader::followDepth_ = 0;
 
-MixerFader::MixerFader() {
-    slider_.setSliderStyle(juce::Slider::LinearVertical);
-    slider_.setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
+MixerFader::MixerFader()
+    : slider_(std::make_unique<MixerFaderSlider>()) {
+    slider_->setSliderStyle(juce::Slider::LinearVertical);
+    slider_->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
     // The panel is the single focusable leaf (MixerPanelComponent::keyPressed) -- a
     // focused Slider would otherwise eat Up/Down before the panel ever saw them (the keyboard-focus trap
     // docs/control/shortcuts.md documents).
-    slider_.setWantsKeyboardFocus(false);
-    applyDbAccessibilityText(slider_);
-    addAndMakeVisible(slider_);
+    slider_->setWantsKeyboardFocus(false);
+    applyDbAccessibilityText(*slider_);
+    addAndMakeVisible(*slider_);
 
     levelField_ = std::make_unique<MixerValueField>();
     addAndMakeVisible(*levelField_);
 }
 
 MixerFader::~MixerFader() { unbind(); }
+
+juce::Slider& MixerFader::getSlider() const noexcept { return *slider_; }
 
 MixerValueField& MixerFader::getLevelFieldForTest() noexcept { return *levelField_; }
 
@@ -57,7 +61,7 @@ void MixerFader::bind(juce::AudioProcessorGraph& graph, AppUndoManager& undoMana
     // (juce::Slider::Pimpl::setNormalisableRange is exactly `normRange = newRange`), so swapping
     // the range here is safe even though attachment_'s constructor already pushed the param's
     // initial value into the slider under its own (temporary) range.
-    attachment_ = std::make_unique<juce::SliderParameterAttachment>(param, slider_);
+    attachment_ = std::make_unique<juce::SliderParameterAttachment>(param, *slider_);
 
     // The slider's VALUE stays the param's own dB range (start/end/interval copied field-for-field) -- only
     // convertTo0to1/convertFrom0to1 change, to faderDbToFraction/faderFractionToDb (MixerFaderTaper.h), so the
@@ -69,7 +73,7 @@ void MixerFader::bind(juce::AudioProcessorGraph& graph, AppUndoManager& undoMana
     const double rangeStartDb = (double)floatRange.start;
     const double rangeEndDb = (double)floatRange.end;
     const double intervalDb = (double)floatRange.interval;
-    slider_.setNormalisableRange(juce::NormalisableRange<double>(
+    slider_->setNormalisableRange(juce::NormalisableRange<double>(
         rangeStartDb, rangeEndDb,
         [](double, double, double proportion) { return (double)faderFractionToDb((float)proportion); },
         [](double, double, double valueDb) { return (double)faderDbToFraction((float)valueDb); },
@@ -79,21 +83,22 @@ void MixerFader::bind(juce::AudioProcessorGraph& graph, AppUndoManager& undoMana
                 snapped = start + std::round((valueDb - start) / intervalDb) * intervalDb;
             return juce::jlimit(start, end, snapped);
         }));
-    applyDbAccessibilityText(slider_);
+    applyDbAccessibilityText(*slider_);
 
     // Every gesture MixerFaderSlider starts (drag, Cmd-click/double-click reset, a wheel
     // step) calls these directly -- see MixerFaderSlider.h's class comment for why it can't rely on
     // juce::SliderParameterAttachment's own Slider::Listener gesture notifications the way a stock
     // Slider drag would.
-    slider_.onDragStart = [this] {
+    slider_->onDragStart = [this] {
         if (param_ != nullptr)
             param_->beginChangeGesture();
     };
-    slider_.onDragEnd = [this] {
+    slider_->onDragEnd = [this] {
         if (param_ != nullptr)
             param_->endChangeGesture();
     };
     param_->addListener(this);
+    glideOnRestore(*slider_, restoreGlideKey_, [this](double db) { showLevel((float)db); });
     showLevel(param_->get());
 }
 
@@ -123,7 +128,8 @@ void MixerFader::parameterValueChanged(int, float) {
     // rebuild from undo/redo, or MixerPanelComponent::rebuild()) before the queued message runs.
     juce::Component::SafePointer<MixerFader> safeThis(this);
     juce::MessageManager::callAsync([safeThis, db = param_->get()] {
-        if (safeThis != nullptr)
+        // While the fader travels to a restored level the readout counts along with it.
+        if (safeThis != nullptr && !isValueGliding(*safeThis->slider_))
             safeThis->showLevel(db);
     });
 }
@@ -146,7 +152,7 @@ bool MixerFader::nudge(float deltaDb) {
 }
 
 void MixerFader::setChannelName(const juce::String& name) {
-    slider_.setTitle(name.isEmpty() ? juce::String("Fader") : name + " fader");
+    slider_->setTitle(name.isEmpty() ? juce::String("Fader") : name + " fader");
     setNudgeShortcutText(nudgeShortcutText_);
     levelField_->setTitle(name.isEmpty() ? juce::String("Fader level") : name + " fader level");
 }
@@ -179,14 +185,14 @@ void MixerFader::setMidiMappingLabel(const juce::String& label) {
 }
 
 void MixerFader::refreshTooltip() {
-    slider_.setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(
+    slider_->setTooltip(synth::ui::midilearn::tooltipWithMidiMapping(
         formatShortcutHint("Channel level: drag to change (Shift for fine; Alt with the keys for 0.1 dB)",
                            nudgeShortcutText_),
         midiMappingLabel_));
 }
 
 void MixerFader::grabAccessibilityFocus() {
-    if (auto* handler = slider_.getAccessibilityHandler())
+    if (auto* handler = slider_->getAccessibilityHandler())
         handler->grabFocus();
 }
 
@@ -240,7 +246,7 @@ void MixerFader::followPeers(float deltaDb) {
 
 void MixerFader::resized() {
     levelField_->setBounds(mixerLevelFieldBounds(getLocalBounds()));
-    slider_.setBounds(sliderBoundsFor(getLocalBounds()));
+    slider_->setBounds(sliderBoundsFor(getLocalBounds()));
 }
 
 } // namespace synth::ui
