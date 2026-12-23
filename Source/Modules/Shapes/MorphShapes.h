@@ -32,11 +32,21 @@ constexpr int kMaxNameLength = 64;
 constexpr int kMaxUntrustedShapes = 16;     // model-authored patches
 constexpr int kMaxUntrustedNameLength = 24; // [A-Za-z0-9 space -] only
 constexpr int kMaxUntrustedMapValues = 3;
+constexpr float kDefaultDepth = 0.5f; // the third map value of a shape that has none
+
+/** The shape's place on the morph map's third axis: its third position value, or kDefaultDepth. */
+inline float depthOf(const std::vector<float>& position) noexcept {
+    return position.size() > 2 ? position[2] : kDefaultDepth;
+}
 
 /** w_i = 1 / max(d_i, 0.02)^2.5, normalised, d_i the distance from (x, y) to shape i at (xs[i], ys[i]). The distance
  *  floor keeps a cursor sitting on a shape finite while still letting that shape dominate (~1e4 : 1 against a shape a
  *  whole map-width away). Writes `count` weights summing to 1. Allocation-free. */
 void blendWeights(const float* xs, const float* ys, int count, float x, float y, float* out) noexcept;
+
+/** blendWeights with a third direction: d_i also counts the distance from `z` to zs[i]. Allocation-free. */
+void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z,
+                    float* out) noexcept;
 
 /** The index of the shape whose position is closest to (x, y): the one that dominates the blend there. `Shapes` is any
  *  list of records with a `position` (morph::Shape, the editor's ShapeItem). 0 for an empty list; a missing coordinate

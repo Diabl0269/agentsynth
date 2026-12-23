@@ -15,6 +15,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/CustomFilterWholeShapeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/CustomFilterVowelTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/CustomFilterPeakMorphTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Morph3DTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/FilterCustomModuleTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Filter/FilterPerNoteTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/FrequencyResponseModulationTests.cpp
