@@ -791,10 +791,6 @@ void PianoRollComponent::resized() {
     auto bounds = getLocalBounds();
     auto header = bounds.removeFromTop(kToolbarHeight);
     bounds.removeFromTop(rulerBandHeight_);
-    backButtonBounds_ = clipsBackChipBounds(kToolbarHeight);
-    header.removeFromLeft(kClipsBackSlotWidth + 4);
-    // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
-    // Clips, before any control is clipped.
     constexpr int kQuantiseAndScaleWidth = 24 + 2 + 24 + 2 + 24 + 2 + 50 + 2 + 72 + 4 + 50 + 2 + 24; // the carve below
     constexpr int kHearNotesWidth = 24;
     constexpr int kPlayClipWidth = 72; // the drum toolbar's Play clip slot
@@ -802,6 +798,15 @@ void PianoRollComponent::resized() {
         kPlayClipWidth + 4 + kHearNotesWidth + 4 + 4 + kQuantiseAndScaleWidth + 4 + velocityGroupWidth(*this);
     // A narrow header keeps every control: Play clip shrinks to its icon and "Set" gives up its caption.
     const int switchWidth = drumKitTrack_ && !viewSwitchSlot_.isEmpty() ? viewSwitchSlot_.getWidth() + 4 : 0;
+    // The Clips chip keeps its word only while the header holds every control beside it in full; otherwise it
+    // shrinks to its triangle, on the same rule as the drum view's header, so both views' chips and names match.
+    const bool compactBack = header.getWidth() - kClipsBackSlotWidth - 4 - switchWidth < fullRest;
+    const int backSlot = compactBack ? kClipsBackCompactSlotWidth : kClipsBackSlotWidth;
+    backButtonBounds_ = clipsBackChipBounds(kToolbarHeight, backSlot);
+    header.removeFromLeft(backSlot + 4);
+    // The view switch sits where the drum view has it. A header too narrow for what follows moves it left, towards
+    // Clips, before any control is clipped.
+    // A narrow header keeps every control: Play clip shrinks to its icon and "Set" gives up its caption.
     const bool compact = header.getWidth() - switchWidth < fullRest;
     const int playWidth = compact ? kHearNotesWidth : kPlayClipWidth;
     const int rest = fullRest - (kPlayClipWidth - playWidth) - (compact ? velocityCaptionSlot(*this) : 0);
