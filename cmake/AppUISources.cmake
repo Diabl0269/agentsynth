@@ -13,6 +13,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentTimelineOpsHost.cpp
     Source/MainComponent/MainComponentTimelineOpsHostSounds.cpp
     Source/MainComponent/MainComponentSetup.cpp
+    Source/MainComponent/HandOnLaneWiring.h
+    Source/MainComponent/HandOnLaneWiring.cpp
     Source/MainComponent/MainComponentAddList.cpp
     Source/MainComponent/MainComponentSetupToolbar.cpp
     Source/MainComponent/MainComponentSetupTimeline.cpp

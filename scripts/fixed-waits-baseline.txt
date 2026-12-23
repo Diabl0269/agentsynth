@@ -18,7 +18,6 @@ Tests/Account/KeychainTokenStoreTests.cpp | juce::Thread::sleep(1100); | keychai
 Tests/Engine/RtMidiCollectorTests.cpp | juce::Thread::sleep(600); | the collector scales wall-clock timestamps into the block, so the test needs real time to pass; there is no clock to inject
 Tests/Modules/PolyMidiModuleTests.cpp | juce::Thread::sleep(3); | moves the wall clock past a millisecond boundary between two renders to prove stealing does not read it
 Tests/SoundBrowser/LoopStretchFileTests.cpp | juce::Thread::sleep(20); | a re-rendered file would get a later modification time, which only differs once real time has passed
-Tests/Timeline/AutomationHandWinsTests.cpp | juce::Thread::sleep(90); | the hand-wins linger is wall-clock time that the recorder reads; the glide starts only once it has really elapsed
 Tests/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp | juce::Thread::sleep(20); | gives the two saved chats distinct save times (the list is newest first); file times need real time to pass
 Tests/UI/Assistant/AIChatComponent/AIChatComponentHistoryNamesTests.cpp | juce::Thread::sleep(20); | gives the two saved chats distinct save times (the list is newest first); file times need real time to pass
 Tests/UI/Assistant/AIChatComponent/AIChatComponentHistoryTests.cpp | juce::Thread::sleep(200); | a Free account's thumbs-up must send no feedback POST; a wrongly fired request runs on a background thread, so the test sleeps then pumps and asserts the call count stayed 0
