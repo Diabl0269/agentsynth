@@ -119,3 +119,15 @@ TEST(ModifierPressSelection, APressWithNoReleaseLeavesNothingBehind) {
     EXPECT_TRUE(rig.editor.isSelectionDragActive());
     rig.release(rig.b, {0, 60}, kPlainClick);
 }
+
+// Nor may a plain press on a group whose release never came collapse what a later Cmd press puts back.
+TEST(ModifierPressSelection, APlainPressWithNoReleaseDoesNotCollapseALaterToggle) {
+    PressRig rig;
+    rig.editor.setSelectedNodes({rig.a, rig.b, rig.c});
+    rig.press(rig.b, kPlainClick);
+    rig.press(rig.b, kCmdClick);
+    rig.drag(rig.b, {0, 60}, kCmdClick);
+    rig.drag(rig.b, {0, -60}, kCmdClick);
+    rig.release(rig.b, {}, kCmdClick);
+    EXPECT_TRUE(rig.selected({rig.a, rig.c}));
+}

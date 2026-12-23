@@ -625,7 +625,9 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
             // drag then is comes from the live modifiers (computeReparentArmed, isInsertModifierDown), never from here.
             dragStartPosition = getPosition();
             bodyDragStarted = false;
-            togglePressSelection.reset(); // a press whose release never came leaves nothing behind
+            // A press whose release never came leaves nothing behind.
+            togglePressSelection.reset();
+            plainClickCollapsePending = false;
             if (e.mods.isCtrlDown() || e.mods.isCommandDown()) {
                 togglePressSelection = owner.getSelectedNodes();
                 bodyDragActive = true;
