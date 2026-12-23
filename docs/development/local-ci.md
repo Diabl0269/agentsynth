@@ -236,6 +236,9 @@ cmake, no compiler and no real worktree needed:
   checkout's copy (`git apply --check --reverse`): a reused source dir skips FetchContent's patch step, so an
   unpatched copy would build without the patch ([`juce-patches.md`](juce-patches.md)). The other sources are
   still reused and the one-line message says JUCE was skipped.
+- A cached `CMAKE_OSX_SYSROOT` whose folder is gone (an Xcode update removes the versioned SDK) drops the
+  configure state of that build folder, keeping fetched sources (`scripts/lib/stale-sdk.sh`, tested by
+  `scripts/tests/stale-sdk.test.sh`).
 - `CI_LOCAL_NO_DEPS_REUSE=1` opts out unconditionally, forcing a normal from-scratch fetch.
 - Prints exactly one line saying what was reused, or why not (not a worktree, pins differ, nothing
   fetched yet in the main checkout, or the opt-out env is set).
