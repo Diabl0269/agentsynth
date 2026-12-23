@@ -188,7 +188,8 @@ public:
     /** The strip's key-focus ring (the shared FocusRing): MixerPanelComponent sets it while the panel holds the keys on
      *  this column, read from real focus (the panel, not the column, holds the focus). */
     void setKeyboardFocused(bool focused);
-    bool isKeyboardFocusedForTest() const noexcept { return keyboardFocused_; }
+    /** Whether the ring is drawn: the keys act here and the last input was a key, not a press. */
+    bool isKeyboardFocusRingShown() const;
 
     /** Whether this strip's track is in the timeline's track selection (one shared model): the faint accent wash,
      *  apart from the key-focus ring. */

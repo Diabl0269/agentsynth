@@ -384,7 +384,7 @@ TEST(MixerZonesKeyboardTests, LeftFromTheFirstStripEntersTheSidePaneListAndRight
     EXPECT_FALSE(pane.getCursorIdForTest().isEmpty());
     EXPECT_FALSE(r.panel->isFocusedColumnOutlineShownForTest())
         << "the strip's ring is off while the list has the keys";
-    EXPECT_EQ(r.panel->getStripColumnForTest(0)->isKeyboardFocusedForTest(), false);
+    EXPECT_EQ(r.panel->getStripColumnForTest(0)->isKeyboardFocusRingShown(), false);
 
     const auto first = pane.getCursorIdForTest();
     EXPECT_TRUE(pressThroughPeer(host, plain(juce::KeyPress::downKey)));

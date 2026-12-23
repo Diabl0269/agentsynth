@@ -1,0 +1,24 @@
+#pragma once
+
+namespace juce {
+class Component;
+}
+
+namespace synth::ui {
+
+// Whether focus marks show now, app-wide: the last thing the user did was press a key, not the mouse. A press moves
+// keyboard focus as always, but no focus ring shows until the next key (as :focus-visible does on the web). The keys
+// act on the focused control all the while. Every ring painter asks this or showsFocusRing (FocusRing.h).
+bool focusMarksShown();
+
+// focusMarksShown for a mark drawn because `holder` has keyboard focus. A text field or a combo box always shows its
+// own: typing goes there, whatever put the focus on it. `holder` may be null.
+bool focusMarksShownOn(const juce::Component* holder);
+
+// Starts the one app-wide watcher of presses and keys (idempotent). Before it runs, focus marks always show.
+void installFocusVisible();
+
+// Tests: back to the state at launch, focus marks showing.
+void resetFocusVisibleForTest();
+
+} // namespace synth::ui
