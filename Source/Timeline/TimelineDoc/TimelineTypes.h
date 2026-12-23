@@ -208,6 +208,7 @@ struct TakeSet {
     int id = 0;
     std::vector<Take> takes;
     std::vector<CompSegment> comp;
+    int soloTake = -1; // -1: the composite plays; else the one take (index) that plays alone in its place
     double startBeat() const noexcept {
         double v = takes.empty() ? 0.0 : takes.front().startBeat;
         for (const auto& t : takes)

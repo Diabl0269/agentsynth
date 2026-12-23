@@ -89,6 +89,7 @@ const std::vector<Row>& rows() {
              "timelineToggleTakeLanes",
              "timelineTakeLaneUp",
              "timelineTakeLaneDown",
+             "timelineSoloTake",
              "timelineCompBar",
              "timelineKeepComposite",
              "timelineClipDuplicateLinked",
