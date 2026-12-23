@@ -51,8 +51,10 @@ public:
     static constexpr int kPad = 10; // round the tiles, and the gap between them
     static constexpr int kTileWidth = 188;
     static constexpr int kStatusHeight = 18;
+    static constexpr int kSentenceHeight = 18;
 
-    MakeASoundPanel();
+    /** `sentence` says what Create makes; it heads the panel. */
+    explicit MakeASoundPanel(juce::String sentence);
     ~MakeASoundPanel() override;
 
     bool growsFromOpener() const override { return true; }
@@ -68,6 +70,7 @@ public:
     void setReady(bool ready, const juce::String& message = {});
     bool isReady() const noexcept { return ready_; }
     juce::String statusText() const { return status_; }
+    juce::String sentenceText() const { return sentence_; }
     MakeASoundTile* tile(synth::makeasound::Kind kind);
     /** Puts the keyboard on the first tile, where Tab starts. */
     void focusFirstTile();
@@ -81,7 +84,7 @@ private:
     void moveFrom(MakeASoundTile& from, int direction);
 
     std::vector<std::unique_ptr<MakeASoundTile>> tiles_;
-    juce::String status_;
+    juce::String sentence_, status_;
     bool ready_ = false;
     int lastMovedTo_ = -1;
 };

@@ -64,7 +64,9 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                             return std::make_unique<synth::ui::DrumIdeasPanel>([ctx] { return ctx; });
                         },
                         {}});
-        list.push_back({"MakeASoundPanel", [] { return std::make_unique<synth::ui::MakeASoundPanel>(); }, {}});
+        list.push_back({"MakeASoundPanel",
+                        [] { return std::make_unique<synth::ui::MakeASoundPanel>("Create adds a new track."); },
+                        {}});
         list.push_back({"UsageCard",
                         [] {
                             auto summary = synth::UsageSummary::of(true, 7, 30);

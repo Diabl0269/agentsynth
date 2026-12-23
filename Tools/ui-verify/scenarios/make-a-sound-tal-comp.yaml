@@ -3,7 +3,7 @@
 #
 # What a user does:
 #   1. Opens a copy of their comp project and opens the Vocal take lanes.
-#   2. Presses the star chip: the panel opens (no "has no mixer channel" refusal).
+#   2. Focuses the track header and presses Cmd+Alt+M: the panel opens (no "has no mixer channel" refusal).
 #   3. Creates Play as grains, then opens the panel again and creates Looped instrument.
 # The project is copied first (copyFixture from): the original is never opened, written or autosaved beside.
 record: true
@@ -22,16 +22,17 @@ steps:
   - click: {id: "Show takes of Vocal, 4 takes"}
   - wait: {}
   - wait: {}
-  - expect: {id: "Make a sound from Vocal", visible: true, within_ms: 3000}
-  - screenshot: {name: chip-on-first-lane}
-  - glide: {name: open-panel, do: {click: {id: "Make a sound from Vocal"}}}
+  - click: {id: window, x: 212, y: 184}
+  - wait: {}
+  - screenshot: {name: lanes}
+  - glide: {name: open-panel, do: {key: {keys: cmd+alt+m}}}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Play as grains", enabled: true, within_ms: 30000}
   - screenshot: {name: panel-open}
   - glide: {name: create-grains, do: {click: {id: "Create Play as grains"}}}
   - wait: {settleMs: 1500}
   - screenshot: {name: grains-created}
-  - glide: {name: open-panel-again, do: {click: {id: "Make a sound from Vocal"}}}
+  - glide: {name: open-panel-again, do: {key: {keys: cmd+alt+m}}}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Looped instrument", enabled: true, within_ms: 30000}
   - glide: {name: create-looped, do: {click: {id: "Create Looped instrument"}}}

@@ -106,9 +106,11 @@ bool MakeASoundTile::keyPressed(const juce::KeyPress& key) {
     return false;
 }
 
-MakeASoundPanel::MakeASoundPanel() {
+MakeASoundPanel::MakeASoundPanel(juce::String sentence)
+    : sentence_(std::move(sentence)) {
     setComponentID("makeASoundPanel");
     setTitle("Make a sound");
+    setDescription(sentence_);
     setFocusContainerType(juce::Component::FocusContainerType::keyboardFocusContainer);
     for (const auto kind : {synth::makeasound::Kind::Grains, synth::makeasound::Kind::Looped}) {
         auto tile = std::make_unique<MakeASoundTile>(kind, blurbFor(kind));
@@ -126,7 +128,7 @@ MakeASoundPanel::MakeASoundPanel() {
         tiles_.push_back(std::move(tile));
     }
     status_ = "Preparing the sound...";
-    setSize(kPad * 3 + kTileWidth * 2, kPad * 3 + MakeASoundTile::kHeight + kStatusHeight);
+    setSize(kPad * 3 + kTileWidth * 2, kPad * 4 + kSentenceHeight + MakeASoundTile::kHeight + kStatusHeight);
 }
 
 MakeASoundPanel::~MakeASoundPanel() {
@@ -171,7 +173,8 @@ void MakeASoundPanel::moveFrom(MakeASoundTile& from, int direction) {
 
 void MakeASoundPanel::resized() {
     auto area = getLocalBounds().reduced(kPad);
-    area.removeFromBottom(kStatusHeight + kPad); // the status line, painted by paint()
+    area.removeFromTop(kSentenceHeight + kPad); // the sentence and the status line, painted by paint()
+    area.removeFromBottom(kStatusHeight + kPad);
     for (auto& tile : tiles_) {
         tile->setBounds(area.removeFromLeft(kTileWidth));
         area.removeFromLeft(kPad);
@@ -180,9 +183,12 @@ void MakeASoundPanel::resized() {
 
 void MakeASoundPanel::paint(juce::Graphics& g) {
     const auto& colours = synth::theme::themeOf(*this).colors;
-    auto status = getLocalBounds().reduced(kPad).removeFromBottom(kStatusHeight);
-    g.setColour(colours.textMuted);
+    const auto area = getLocalBounds().reduced(kPad);
+    const auto status = area.withTop(area.getBottom() - kStatusHeight);
     g.setFont(juce::Font(juce::FontOptions(12.0f)));
+    g.setColour(colours.textPrimary);
+    g.drawFittedText(sentence_, area.withHeight(kSentenceHeight), juce::Justification::centredLeft, 1);
+    g.setColour(colours.textMuted);
     g.drawText(status_, status, juce::Justification::centredLeft, true);
 }
 

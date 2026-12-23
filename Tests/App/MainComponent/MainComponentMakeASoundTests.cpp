@@ -17,9 +17,10 @@
 #include "UI/Chrome/StatusBarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Timeline/MakeASoundPanel.h"
-#include "UI/Timeline/TakeLanes/TakeLaneParts.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include <cmath>
 #include <cstdlib>
 
@@ -65,6 +66,35 @@ struct KeptPanel {
     juce::Rectangle<int> area;
     std::unique_ptr<juce::Component> content;
 };
+
+synth::ui::TimelineTrackHeaderComponent* findHeader(juce::Component& root, synth::TrackId track) {
+    if (auto* header = dynamic_cast<synth::ui::TimelineTrackHeaderComponent*>(&root))
+        if (header->getTrackId() == track)
+            return header;
+    for (auto* child : root.getChildren())
+        if (auto* found = findHeader(*child, track))
+            return found;
+    return nullptr;
+}
+
+std::optional<juce::PopupMenu::Item> findItem(const juce::PopupMenu& menu, const juce::String& text) {
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == text)
+            return it.getItem();
+    return std::nullopt;
+}
+
+// An audio track with one plain clip (no takes) holding a sine.
+synth::ClipId addPlainClip(synth::TimelineDoc& doc, synth::TrackId track, const juce::File& bundle, double startBeat,
+                           double lengthBeats) {
+    EXPECT_TRUE(sampler_test::writeWav(
+        bundle.getChildFile("Audio/plain.wav"), (int)(4.0 * kRate), 2, kRate, [](int, int frame) {
+            return 0.4f * (float)std::sin(2.0 * juce::MathConstants<double>::pi * 220.0 * frame / kRate);
+        }));
+    const auto clip = doc.addClip(track, startBeat, lengthBeats, "plain");
+    doc.setClipAsset(clip, "Audio/plain.wav", 0.0);
+    return clip;
+}
 
 bool dispatchKey(juce::Component& focused, const juce::KeyPress& key) {
     for (auto* c = &focused; c != nullptr; c = c->getParentComponent())
@@ -400,71 +430,96 @@ TEST_F(MakeASoundTest, ClosingThePanelWithoutCreatingDeletesTheFlattenedFile) {
     EXPECT_FALSE(flat.existsAsFile());
 }
 
-TEST_F(MakeASoundTest, TheShortcutIsRebindableDefaultsToCmdAltMAndTheChipTooltipNamesIt) {
+TEST_F(MakeASoundTest, TheShortcutIsRebindableAndDefaultsToCmdAltM) {
     ShortcutManager manager;
     manager.resetToDefaults();
-    const auto defaultKey = manager.getBinding("timelineMakeSound");
-    EXPECT_EQ(defaultKey,
+    EXPECT_EQ(manager.getBinding("timelineMakeSound"),
               juce::KeyPress('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0));
     EXPECT_EQ(ShortcutManager::getActionDescription("timelineMakeSound"), "Make a Sound");
-
-    const auto track = addTrackWithTakes();
-    auto& lanes = mc->getTimelinePanel().takeLanes();
-    lanes.setExpanded(track, true);
-    lanes.landFoldForTest();
-    const auto setId = mc->getTimelineDoc().getTrack(track)->takeSets.front().id;
-    auto* first = lanes.headerFor(track, setId, 0);
-    auto* second = lanes.headerFor(track, setId, 1);
-    ASSERT_NE(first, nullptr);
-    ASSERT_NE(second, nullptr);
-    EXPECT_TRUE(first->sparkButton().isVisible()) << "the chip sits on the first lane";
-    EXPECT_FALSE(second->sparkButton().isVisible()) << "and only there";
-    EXPECT_TRUE(first->sparkButton().getTooltip().startsWith("Make a sound"));
-    EXPECT_TRUE(first->sparkButton().getTitle().startsWith("Make a sound from"));
-    EXPECT_EQ(first->sparkButton().getHeight(), first->soloButton().getHeight());
-    EXPECT_LT(first->sparkButton().getRight(), first->soloButton().getX()) << "left of the S, in the name column";
 }
 
-TEST_F(MakeASoundTest, TheKeyOnATakeTrackAndTheChipBothOpenThePanelOutOfTheirButton) {
+TEST_F(MakeASoundTest, TheHeaderMenuTheClipMenuAndTheKeyOpenTheSamePanelOnAPlainTrack) {
     KeptPanel kept;
-    const auto track = addTrackWithTakes();
+    ASSERT_TRUE(mc->saveProjectForTest(bundle));
+    mc->simulateAddAudioTrackClick();
+    auto& doc = mc->getTimelineDoc();
+    const auto track = doc.getTracks().back().id;
+    const auto clip = addPlainClip(doc, track, bundle, 0.0, 4.0);
     auto& panel = mc->getTimelinePanel();
-    auto& lanes = panel.takeLanes();
-    lanes.setExpanded(track, true);
-    lanes.landFoldForTest();
-    const auto setId = mc->getTimelineDoc().getTrack(track)->takeSets.front().id;
-    auto& chip = lanes.headerFor(track, setId, 0)->sparkButton();
-    chip.onClick();
-    EXPECT_EQ(kept.opened, 1);
-    EXPECT_EQ(kept.area, chip.getScreenBounds());
-    auto* first = dynamic_cast<synth::ui::MakeASoundPanel*>(kept.content.get());
-    ASSERT_NE(first, nullptr);
-    const auto deadline = juce::Time::getMillisecondCounter() + 60000;
-    while (!first->isReady() && juce::Time::getMillisecondCounter() < deadline)
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(10); // one flatten at a time
-    kept.content.reset();
-    MainComponentMakeASound::close(*mc);
+    auto* header = findHeader(panel, track);
+    ASSERT_NE(header, nullptr);
+
+    const auto openedFrom = [&](const juce::String& how, const juce::String& madeFrom) {
+        auto* opened = dynamic_cast<synth::ui::MakeASoundPanel*>(kept.content.get());
+        ASSERT_NE(opened, nullptr) << how;
+        EXPECT_TRUE(opened->sentenceText().contains(madeFrom)) << how << ": " << opened->sentenceText();
+        const auto deadline = juce::Time::getMillisecondCounter() + 60000;
+        while (!opened->isReady() && juce::Time::getMillisecondCounter() < deadline)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(10); // one flatten at a time
+        EXPECT_TRUE(opened->isReady()) << how;
+        kept.content.reset();
+        MainComponentMakeASound::close(*mc);
+    };
+
+    const auto headerItem = findItem(header->buildContextMenu(), "Make a sound");
+    ASSERT_TRUE(headerItem.has_value());
+    EXPECT_TRUE(headerItem->isEnabled);
+    headerItem->action();
+    EXPECT_EQ(kept.area, header->getScreenBounds()) << "it grows out of the header";
+    openedFrom("header menu", "the track's audio");
+
+    const auto clipItem = findItem(panel.getClipLaneArea().buildClipContextMenu(clip, {4, 4}), "Make a sound");
+    ASSERT_TRUE(clipItem.has_value());
+    clipItem->action();
+    openedFrom("clip menu", "this clip");
 
     panel.focusTrackRow(track);
     EXPECT_TRUE(panel.keyPressed(
         juce::KeyPress('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0)));
-    EXPECT_EQ(kept.opened, 2) << "the key opens the same panel";
-    kept.content.reset();
-    MainComponentMakeASound::close(*mc);
+    EXPECT_EQ(kept.area, header->getScreenBounds());
+    openedFrom("key", "the track's audio");
+    EXPECT_EQ(kept.opened, 3);
 }
 
-TEST_F(MakeASoundTest, TheSpanOfATrackIsWhatPlaysAndAClipIsItsOwnStretch) {
+TEST_F(MakeASoundTest, TheHeaderItemIsGreyedWithoutAudioAndMidiTracksHaveNone) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundle));
+    mc->simulateAddAudioTrackClick();
+    auto& doc = mc->getTimelineDoc();
+    const auto audio = doc.getTracks().back().id;
+    auto* empty = findHeader(mc->getTimelinePanel(), audio);
+    ASSERT_NE(empty, nullptr);
+    const auto item = findItem(empty->buildContextMenu(), "Make a sound");
+    ASSERT_TRUE(item.has_value());
+    EXPECT_FALSE(item->isEnabled);
+
+    const auto midi = doc.addTrack(synth::TrackKind::Midi, "m");
+    auto* other = findHeader(mc->getTimelinePanel(), midi);
+    ASSERT_NE(other, nullptr);
+    EXPECT_FALSE(findItem(other->buildContextMenu(), "Make a sound").has_value());
+}
+
+TEST_F(MakeASoundTest, ACompedTrackAndItsCompClipsMeanTheWholeComp) {
     const auto track = addTrackWithTakes();
+    auto& doc = mc->getTimelineDoc();
     const auto span = MainComponentMakeASound::spanOfTrack(*mc, track);
     ASSERT_TRUE(span.has_value());
     EXPECT_DOUBLE_EQ(span->startBeat, 0.0);
     EXPECT_DOUBLE_EQ(span->endBeat, 8.0);
-    const auto& clip = mc->getTimelineDoc().getTrack(track)->clips.front();
-    const auto clipSpan = MainComponentMakeASound::spanOfClip(*mc, clip.id);
-    ASSERT_TRUE(clipSpan.has_value());
-    EXPECT_DOUBLE_EQ(clipSpan->startBeat, clip.startBeat);
-    EXPECT_DOUBLE_EQ(clipSpan->endBeat, clip.startBeat + clip.lengthBeats);
-    EXPECT_FALSE(MainComponentMakeASound::spanOfTrack(*mc, mc->getTimelineDoc().addTrack(synth::TrackKind::Midi, "m")));
+    EXPECT_EQ(span->source, MainComponentMakeASound::Span::Source::Comp);
+    ASSERT_GT(doc.getTrack(track)->clips.size(), 1u);
+    const auto fromClip = MainComponentMakeASound::spanOfClip(*mc, doc.getTrack(track)->clips[1].id);
+    ASSERT_TRUE(fromClip.has_value());
+    EXPECT_DOUBLE_EQ(fromClip->startBeat, 0.0);
+    EXPECT_DOUBLE_EQ(fromClip->endBeat, 8.0);
+
+    // A clip that is not part of the comp is only itself, and the header still means the comp.
+    const auto extra = addPlainClip(doc, track, bundle, 12.0, 2.0);
+    const auto own = MainComponentMakeASound::spanOfClip(*mc, extra);
+    ASSERT_TRUE(own.has_value());
+    EXPECT_DOUBLE_EQ(own->startBeat, 12.0);
+    EXPECT_EQ(own->source, MainComponentMakeASound::Span::Source::Clip);
+    EXPECT_DOUBLE_EQ(MainComponentMakeASound::spanOfTrack(*mc, track)->endBeat, 8.0);
+    EXPECT_FALSE(MainComponentMakeASound::spanOfTrack(*mc, doc.addTrack(synth::TrackKind::Midi, "m")));
 }
 
 // Writes the two renders and the project of Tal's own comp; a developer sets AGENTSYNTH_MAKE_SOUND_PROJECT (a COPY of

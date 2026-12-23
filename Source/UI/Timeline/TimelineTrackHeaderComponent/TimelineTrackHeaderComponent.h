@@ -687,7 +687,7 @@ public:
     bool isSectionHeader() const;
     bool isFolderHeader() const; // a Folder row: chevron, name, M and S (TimelineTrackHeaderComponentFolder.cpp)
     std::function<void(synth::ui::FolderAction, synth::TrackId)> onFolderActionRequested; // the menu's folder items
-    std::function<void(synth::TrackId)> onFreezeRequested; // the chip, menu item or key: freeze or unfreeze
+    std::function<void(synth::TrackId)> onFreezeRequested, onMakeSoundRequested;          // chip, menu item, key
 
     // ---- whole-row drag-to-reorder -----------------------------------------
     //
@@ -750,9 +750,9 @@ public:
     void hidePluginOffBadge();                         // (the badge type stays out of the folder file)
     void refreshFolderRow(const synth::Track& folder); // the folder variant of refreshFromDoc()
 
-    /** The header context menu (Make Channel, Delete Track) as showContextMenu() builds it —
-     *  item ids are the k*MenuId constants above, fed back through applyContextMenuChoice(). */
+    /** The context menu as shown; its ids are the k*MenuId constants, fed back through applyContextMenuChoice(). */
     juce::PopupMenu buildContextMenu() const;
+    std::function<void()> makeSoundChoice() const; // what the menu's "Make a sound" runs
 
     /** Test seam, same shape as ModuleComponent::setShowContextMenuHookForTest: a real right-click
      *  mouseDown() builds the menu and hands it here instead of showing it. Null = the real menu. */

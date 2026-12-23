@@ -53,7 +53,6 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
         return shortcutHintFor(shortcuts_, "timelineToggleTakeLanes", takeToggleDefault());
     };
     lanes.soloShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineSoloTake", kSoloKey); };
-    lanes.makeSoundShortcutText = [this] { return shortcutHintFor(shortcuts_, "timelineMakeSound", kMakeSoundKey); };
     lanes.onFocusLeaveUp = [this](synth::TrackId id) {
         if (auto* button = takeLanes().takesButtonFor ? takeLanes().takesButtonFor(id, false) : nullptr)
             button->grabKeyboardFocus();
@@ -119,6 +118,18 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
     if (!track.isValid() && !isShowing() &&
         juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
         track = trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId();
+    // "Make a sound" needs audio, not takes: it goes to the host with the track's header to grow out of.
+    if (make) {
+        for (auto* header : trackHeaderList_.headers) {
+            const auto* t = doc_->getTrack(header->getTrackId());
+            if (header->getTrackId() != track || t == nullptr || t->kind != synth::TrackKind::Audio)
+                continue;
+            if (onMakeSoundRequested)
+                onMakeSoundRequested(track, *header);
+            return true;
+        }
+        return false;
+    }
     if (!track.isValid() || !lanes.hasTakes(track))
         return false;
     if (toggle)
@@ -129,8 +140,6 @@ bool TimelinePanelComponent::handleTakeKey(const juce::KeyPress& key) {
         return lanes.compBarFromActiveLane();
     if (solo)
         return lanes.soloActiveTake();
-    if (make)
-        return lanes.makeSound(track);
     return lanes.keepComposite(track);
 }
 

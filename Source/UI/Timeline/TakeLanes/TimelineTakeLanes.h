@@ -43,10 +43,6 @@ public:
     std::function<juce::String()> toggleShortcutText;
     /** The display text of the solo action's current binding, for the S's tooltip. */
     std::function<juce::String()> soloShortcutText;
-    /** The sparkle chip of `track` was pressed (or Make a sound's key): the panel grows out of `chip`. */
-    std::function<void(synth::TrackId, juce::Component& chip)> onMakeSound;
-    /** The display text of Make a sound's binding, for the chip's tooltip. */
-    std::function<juce::String()> makeSoundShortcutText;
     /** Up from the first lane: the keyboard goes back up to the track's header (its Takes button). */
     std::function<void(synth::TrackId)> onFocusLeaveUp;
 
@@ -89,9 +85,6 @@ public:
     bool toggleSolo(synth::TrackId track, int setId, int take);
     /** The active lane's S: the same as pressing it. False when no lane has been active. */
     bool soloActiveTake();
-    /** Opens Make a sound for `track` out of its first lane's chip, or out of its Takes button while the lanes are
-     * folded. False without takes. */
-    bool makeSound(synth::TrackId track);
     /** Keeps the composite of the track's newest set: its takes are forgotten, its clips stay. One undo step. */
     bool keepComposite(synth::TrackId track);
 

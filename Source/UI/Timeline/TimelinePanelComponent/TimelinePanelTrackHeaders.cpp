@@ -541,6 +541,10 @@ void TimelinePanelComponent::wireTrackHeader(TimelineTrackHeaderComponent& row) 
             freezeUi().toggle(*doc_, id);
     };
     header->getFreezeButton().setLit(freezeUi().amount(trackId));
+    header->onMakeSoundRequested = [this, header](synth::TrackId id) {
+        if (onMakeSoundRequested)
+            onMakeSoundRequested(id, *header);
+    };
     // The header menu's "Add automation...": the picker opens anchored on the header row.
     header->onAddAutomationRequested = [this, header](synth::TrackId track) {
         openAddAutomationPicker(track, *header);

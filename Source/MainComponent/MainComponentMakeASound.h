@@ -21,19 +21,24 @@ class MakeASoundPanel;
 struct MainComponentMakeASound {
     /** What gets flattened: the beats of `track` that play. */
     struct Span {
+        enum class Source { Clip, Comp, Track }; // what the panel says the sound is made from
+
         synth::TrackId track;
         double startBeat = 0.0;
         double endBeat = 0.0;
+        Source source = Source::Track;
     };
 
-    /** Everything `track` plays (its clips that are not muted), or none when it has nothing. */
+    /** `track`'s comp when it has one, else every clip on it that is not muted; none when it has nothing. */
     static std::optional<Span> spanOfTrack(MainComponent& mc, synth::TrackId track);
-    /** Just `clip`'s stretch of its track. */
+    /** `clip`'s stretch of its track; the whole comp when it is one of a comp's clips. */
     static std::optional<Span> spanOfClip(MainComponent& mc, synth::ClipId clip);
 
-    /** Starts the flatten and opens the panel growing out of `screenArea` (the chip, the clip, the header), with the
-     *  keyboard going back to `trigger` when it closes. False, with a status-bar message, when it cannot start. */
-    static bool open(MainComponent& mc, const Span& span, juce::Rectangle<int> screenArea, juce::Component* trigger);
+    /** Starts the flatten and opens the panel growing out of `screenArea` (the clip, the header), or closes the one
+     *  already up. A press on `trigger` closes it; Escape puts the keyboard on `returnFocus`, else on `trigger`. False,
+     *  with a status-bar message, when it cannot start. */
+    static bool open(MainComponent& mc, const Span& span, juce::Rectangle<int> screenArea, juce::Component* trigger,
+                     juce::Component* returnFocus = nullptr);
     static void close(MainComponent& mc);
 
     /** Hears `kind` for three notes through the Sounds preview. */

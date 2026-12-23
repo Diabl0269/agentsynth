@@ -10,7 +10,8 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
-#include <juce_core/juce_core.h>
+#include <functional>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth::ui {
 class PluginOffBadge;
@@ -32,6 +33,11 @@ void layoutTakesButton(TrackTakesButton* button, juce::Rectangle<int>& row, int 
 // `menu` with "Ask Synthy about this" at its end: picking it selects the header's track unless it is selected already.
 // Defined in TimelineTrackHeaderComponentBulk.cpp.
 juce::PopupMenu withAskSynthyItem(TimelineTrackHeaderComponent& header, juce::PopupMenu menu);
+
+// Appends "Make a sound" for an audio track (greyed while nothing on it plays); picking it runs `chosen`. Defined in
+// TimelineTrackHeaderComponentMenu.cpp.
+void addMakeSoundItem(juce::PopupMenu& menu, const synth::Track* track, const juce::String& shortcut,
+                      std::function<void()> chosen);
 
 // Fixed per-TrackKind label. Never edited, never doc-driven beyond the kind itself. Kept as the
 // fallback badge content for a headless build (no AppLookAndFeel) or one with no asset library —

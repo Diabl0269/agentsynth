@@ -108,10 +108,6 @@ void TimelineTakeLanes::makeLane(const Key& key) {
     lane.header->onSolo = [this, key] {
         toggleSolo(synth::TrackId{std::get<0>(key)}, std::get<1>(key), std::get<2>(key));
     };
-    lane.header->onMakeSound = [this, track](juce::Component& chip) {
-        if (onMakeSound)
-            onMakeSound(track, chip);
-    };
     lane.header->soloButton().onFocused = [this, key] {
         active_ = key;
         hasActive_ = true;
@@ -171,9 +167,6 @@ void TimelineTakeLanes::refreshLane(const Key& key, const synth::Track& track, i
     if (shortcut.length() == 1)
         shortcut = juce::String::charToString(
             juce::CharacterFunctions::toUpperCase(shortcut[0])); // not-ui-text: one key cap letter, "T"
-    auto make = makeSoundShortcutText ? makeSoundShortcutText() : juce::String();
-    lane.header->setMakeSound(rowsOf(synth::TrackId{trackValue}).front() == key, "Make a sound from " + track.name,
-                              "Make a sound" + (make.isNotEmpty() ? " (" + make + ")" : juce::String()));
     lane.header->setSolo(set.soloTake == takeIndex, "Solo " + name + " of " + track.name,
                          "Solo this take" + (shortcut.isNotEmpty() ? " (" + shortcut + ")" : juce::String()));
 }
@@ -363,23 +356,6 @@ bool TimelineTakeLanes::soloActiveTake() {
     if (!hasActive_)
         return false;
     return toggleSolo(synth::TrackId{std::get<0>(active_)}, std::get<1>(active_), std::get<2>(active_));
-}
-
-// The panel grows out of the first lane's chip; with the lanes folded away the chip is not there, so it grows out of
-// the track's Takes button, which is what opens them.
-bool TimelineTakeLanes::makeSound(synth::TrackId track) {
-    if (!hasTakes(track) || onMakeSound == nullptr)
-        return false;
-    const auto it = lanes_.find(rowsOf(track).front());
-    juce::Component* anchor = nullptr;
-    if (isExpanded(track) && it != lanes_.end())
-        anchor = &it->second.header->sparkButton();
-    else if (takesButtonFor)
-        anchor = takesButtonFor(track, false);
-    if (anchor == nullptr)
-        return false;
-    onMakeSound(track, *anchor);
-    return true;
 }
 
 bool TimelineTakeLanes::keepComposite(synth::TrackId track) {

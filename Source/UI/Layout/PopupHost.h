@@ -22,6 +22,8 @@ struct PopoverOptions {
     bool closeOnUndo = false;
     /** The button that opened the popover: a press on it closes the popover and is consumed (no re-open). */
     juce::Component* trigger = nullptr;
+    /** Where Escape puts the keyboard when the opener is not a button (a press on this one is not consumed). */
+    juce::Component* focusOnEscape = nullptr;
     /** While this says true (a press that opened the popover, a long press, is still down) a press outside is not a
      *  dismissal: the release that ends the opening press must not close it. */
     std::function<bool()> holdGestureDown;

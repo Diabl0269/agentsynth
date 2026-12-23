@@ -378,17 +378,20 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onRenderToAudioRequested = [this](std::vector<synth::ui::RenderSpan> spans) {
         MainComponentRenderToAudio::request(*this, spans);
     };
-    // Make a sound (docs/timeline/take-comping.md#make-a-sound): the sparkle chip of a take lane, a clip's menu item
-    // and the key all end here, which flattens what plays and opens the panel out of where it was asked from.
-    timelinePanel.takeLanes().onMakeSound = [this](synth::TrackId track, juce::Component& chip) {
+    // Make a sound (docs/timeline/take-comping.md#make-a-sound): a track header's menu, a clip's menu and the key all
+    // end here, which flattens what plays and opens the panel out of where it was asked from.
+    timelinePanel.onMakeSoundRequested = [this](synth::TrackId track, juce::Component& header) {
         if (const auto span = MainComponentMakeASound::spanOfTrack(*this, track))
-            MainComponentMakeASound::open(*this, *span, chip.getScreenBounds(), &chip);
+            MainComponentMakeASound::open(*this, *span, header.getScreenBounds(), &header);
         else
             statusBar.showMessage("Nothing to make a sound from: this track has no clips that play");
     };
     timelinePanel.getClipLaneArea().onMakeSoundRequested = [this](synth::ClipId clip, juce::Rectangle<int> area) {
+        auto& lanes = timelinePanel.getClipLaneArea();
+        // A long or scrolled clip's middle can be far off the lanes, so the panel points at the part on screen.
+        const auto shown = area.getIntersection(lanes.getScreenBounds());
         if (const auto span = MainComponentMakeASound::spanOfClip(*this, clip))
-            MainComponentMakeASound::open(*this, *span, area, nullptr);
+            MainComponentMakeASound::open(*this, *span, shown.isEmpty() ? area : shown, nullptr, &lanes);
     };
     // Freeze and unfreeze (docs/timeline/freeze.md): the panel decides which (the chip, the menu item, the key, the
     // clip menu); the render and the one undo step are the host's.

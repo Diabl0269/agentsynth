@@ -1,6 +1,6 @@
 // Concern: audio takes -- which armed Audio tracks record and from where, starting their captures (the track's own
 // input through the engine's input recorder, or the whole mix through the master Rec Tap), the live strips, and
-// the one commit that turns every take into a clip, and Make a sound (what a comp becomes once flattened).
+// the one commit that turns every take into a clip, and Make a sound.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
@@ -383,8 +383,9 @@ void MainComponent::updateLiveRecordingStrips(double currentBeat) {
     timelinePanel.getClipLaneArea().updateLiveRecordings(strips);
 }
 
-// ---- Make a sound: the flatten, the panel's life and the one undo step that builds the Sampler track. The Sampler
-// setup is MakeASoundSampler's; the panel is UI/Timeline/MakeASoundPanel. ----
+// ---- Make a sound (docs/timeline/take-comping.md#make-a-sound): which beats get flattened, the panel's life and the
+// one undo step behind each Create. The Sampler setup is MakeASoundSampler's; the panel is UI/Timeline/MakeASoundPanel.
+// ----
 
 namespace {
 
@@ -427,24 +428,45 @@ State& stateOf(MainComponent& mc, std::shared_ptr<void>& holder) {
 
 } // namespace
 
+namespace {
+
+// A clip that makes a sound on its own: not muted, and audio.
+bool isPlayable(const synth::Clip& clip) { return !clip.muted && clip.assetRef.isNotEmpty(); }
+
+bool isCompClip(const synth::TakeSet& set, const synth::Clip& clip) {
+    return synth::isCompClipOf(set, clip.assetRef, clip.startBeat);
+}
+
+// The stretch of `track`'s playable clips that `wanted` accepts, or none.
+template <typename Wanted>
+std::optional<Span> spanOfClips(const synth::Track& track, Span::Source source, Wanted&& wanted) {
+    std::optional<Span> span;
+    for (const auto& clip : track.clips) {
+        if (!isPlayable(clip) || !wanted(clip))
+            continue;
+        const double end = clip.startBeat + clip.lengthBeats;
+        if (!span)
+            span = Span{track.id, clip.startBeat, end, source};
+        span->startBeat = std::min(span->startBeat, clip.startBeat);
+        span->endBeat = std::max(span->endBeat, end);
+    }
+    return span;
+}
+
+} // namespace
+
 std::optional<Span> MainComponentMakeASound::spanOfTrack(MainComponent& mc, synth::TrackId trackId) {
     const auto* track = mc.timelineDoc.getTrack(trackId);
     if (track == nullptr || track->kind != synth::TrackKind::Audio)
         return std::nullopt;
-    Span span;
-    span.track = trackId;
-    bool any = false;
-    for (const auto& clip : track->clips) {
-        if (clip.muted || clip.assetRef.isEmpty())
-            continue;
-        const double end = clip.startBeat + clip.lengthBeats;
-        span.startBeat = any ? std::min(span.startBeat, clip.startBeat) : clip.startBeat;
-        span.endBeat = any ? std::max(span.endBeat, end) : end;
-        any = true;
-    }
-    if (!any)
-        return std::nullopt;
-    return span;
+    // A comped track means its comp; other clips beside it are left out.
+    const auto comp = spanOfClips(*track, Span::Source::Comp, [track](const synth::Clip& clip) {
+        return std::any_of(track->takeSets.begin(), track->takeSets.end(),
+                           [&clip](const synth::TakeSet& set) { return isCompClip(set, clip); });
+    });
+    if (comp)
+        return comp;
+    return spanOfClips(*track, Span::Source::Track, [](const synth::Clip&) { return true; });
 }
 
 std::optional<Span> MainComponentMakeASound::spanOfClip(MainComponent& mc, synth::ClipId clipId) {
@@ -452,14 +474,33 @@ std::optional<Span> MainComponentMakeASound::spanOfClip(MainComponent& mc, synth
     const auto* track = clip != nullptr ? mc.timelineDoc.getTrackForClip(clipId) : nullptr;
     if (track == nullptr || track->kind != synth::TrackKind::Audio || clip->assetRef.isEmpty())
         return std::nullopt;
-    return Span{track->id, clip->startBeat, clip->startBeat + clip->lengthBeats};
+    for (const auto& set : track->takeSets)
+        if (isCompClip(set, *clip))
+            return spanOfClips(*track, Span::Source::Comp,
+                               [&set](const synth::Clip& each) { return isCompClip(set, each); });
+    return Span{track->id, clip->startBeat, clip->startBeat + clip->lengthBeats, Span::Source::Clip};
 }
 
+namespace {
+
+// The panel's one line on what Create makes.
+juce::String whatCreateMakes(const Span& span, const juce::String& trackName) {
+    const juce::String from = span.source == Span::Source::Comp   ? "the whole comp"
+                              : span.source == Span::Source::Clip ? "this clip"
+                                                                  : "the track's audio";
+    return "Create adds a new track below " + trackName + ", made from " + from + ".";
+}
+
+} // namespace
+
 bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Rectangle<int> screenArea,
-                                   juce::Component* trigger) {
+                                   juce::Component* trigger, juce::Component* returnFocus) {
     auto& state = stateOf(mc, mc.makeASound_);
-    if (state.slot.isOpen())
+    // Asked again while it is up (the key, with the panel focused): that closes it, like every popover's trigger.
+    if (state.slot.isOpen()) {
         close(mc);
+        return true;
+    }
     const auto* track = mc.timelineDoc.getTrack(span.track);
     if (track == nullptr)
         return false;
@@ -488,10 +529,12 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
 
     synth::ui::PopoverOptions options;
     options.trigger = trigger;
+    options.focusOnEscape = returnFocus;
     options.closeOnUndo = true;
+    const auto sentence = whatCreateMakes(span, session->sourceName);
     state.slot.open(
-        [safe, session] {
-            auto panel = std::make_unique<synth::ui::MakeASoundPanel>();
+        [safe, session, sentence] {
+            auto panel = std::make_unique<synth::ui::MakeASoundPanel>(sentence);
             panel->onListen = [safe](Kind kind) {
                 if (auto* host = safe.getComponent())
                     listen(*host, kind);

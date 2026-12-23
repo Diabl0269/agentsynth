@@ -23,12 +23,6 @@ public:
     void focusGained(FocusChangeType type) override;
 };
 
-/** The sparkle chip of "Make a sound" on a track's first take lane: the same Tab stop and press as the S. */
-class TakeSparkButton : public TakeSoloButton {
-public:
-    TakeSparkButton();
-};
-
 /** A header-column cell: one take lane's name, with a bar in the track's colour that is lit while the composite plays
  *  something from that take, and its S at the right (lit while this take plays alone). Pressing the cell hands the
  *  keyboard to the lane's row. */
@@ -45,10 +39,6 @@ public:
     void setSolo(bool soloed, const juce::String& title, const juce::String& tooltip);
     std::function<void()> onPress; // click
     std::function<void()> onSolo;  // the S was pressed (click, Space or Enter)
-    /** The sparkle chip (shown on the track's first lane only): hands the chip over so the panel grows out of it. */
-    std::function<void(juce::Component&)> onMakeSound;
-    void setMakeSound(bool shown, const juce::String& title, const juce::String& tooltip);
-    TakeSparkButton& sparkButton() noexcept { return spark_; }
     TakeSoloButton& soloButton() noexcept { return solo_; }
     bool soloButtonHasFocus() const { return solo_.hasKeyboardFocus(false); }
 
@@ -61,7 +51,6 @@ public:
 
 private:
     TakeSoloButton solo_;
-    TakeSparkButton spark_;
     juce::String label_;
     juce::Colour colour_;
     bool playing_ = false;

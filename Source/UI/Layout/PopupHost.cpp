@@ -80,7 +80,7 @@ public:
         , lastContentBounds_(content.getBounds())
         , area_(area)
         , options_(std::move(options))
-        , triggerToFocus_(options_.trigger) {
+        , triggerToFocus_(options_.focusOnEscape != nullptr ? options_.focusOnEscape : options_.trigger) {
         // The look and feel has already attached the call-out with the shared style from its constructor.
         auto style = options_.style;
         if (growsFromOpener()) {
