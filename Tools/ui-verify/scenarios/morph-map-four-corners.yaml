@@ -48,3 +48,23 @@ steps:
   - expect: {id: morphDot3, showing: true}
   - expect: {id: morphCursor, hasFocus: true, within_ms: 2000}
   - mark: {check: 3, name: keyboard}
+  # Down to one shape (no map), then the Edit shapes button's own menu.
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - click: {id: morphDot2}
+  - key: {keys: delete}
+  - wait: {settleMs: 600}
+  - click: {id: morphDot1}
+  - key: {keys: delete}
+  - wait: {settleMs: 800}
+  - expect: {id: morphMap, visible: false, within_ms: 3000}
+  - click: {id: "card:LFO 1 > Edit shapes", button: right}
+  - wait: {settleMs: 500}
+  - screenshot: {id: menu, name: edit-shapes-menu}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 800}
+  - expect: {id: morphMap, visible: true, within_ms: 3000}
+  - expect: {id: morphDot3, showing: true}
+  - hover: {id: Patch canvas, x: 40, y: 40}
+  - mark: {check: 4, name: edit-shapes}
