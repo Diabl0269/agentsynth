@@ -4,6 +4,7 @@
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PanelEdge.h"
 #include "UserSettings.h"
 
 namespace synth::ui {
@@ -292,7 +293,12 @@ void LibrarySidebarViews::focusSwitch() { switch_.grabKeyboardFocus(); }
 void LibrarySidebarViews::focusGained(FocusChangeType) { repaint(); }
 void LibrarySidebarViews::focusLost(FocusChangeType) { repaint(); }
 
-void LibrarySidebarViews::paintOverChildren(juce::Graphics& g) { paintFocusRegionOutline(*this, g); }
+// The right edge is shared with the canvas and drawn over the views, which cover the column to its last pixel.
+void LibrarySidebarViews::paintOverChildren(juce::Graphics& g) {
+    g.setColour(synth::theme::panelEdgeColour(synth::theme::themeOf(*this).colors));
+    g.fillRect(getWidth() - 1, 0, 1, getHeight());
+    paintFocusRegionOutline(*this, g);
+}
 
 bool LibrarySidebarViews::keyPressed(const juce::KeyPress& key) {
     auto* focused = juce::Component::getCurrentlyFocusedComponent();

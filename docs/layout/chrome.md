@@ -20,7 +20,8 @@ canonical layout method:
 The AI panel (`Metrics::aiPanelWidth` = 300 px) runs from the toolbar to the status bar and is outermost on
 the right; the [Undo History](undo-history.md), when open, is the same height just left of it. Both are carved
 right after the status bar, then the mixer's Own panel, the bottom panel, the library and the canvas, so the
-Library reaches down to the mixer or bottom panel only.
+Library reaches down to the mixer or bottom panel only. Each side panel draws a 1 px `panelEdgeColour` edge
+where it meets the canvas.
 
 Every dimension above is a `Metrics` field; the full table, including which fields a user theme may
 override, is in [theming](theming.md#metrics).
