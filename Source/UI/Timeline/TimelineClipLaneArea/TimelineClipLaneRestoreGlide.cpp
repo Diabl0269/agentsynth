@@ -59,7 +59,7 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
             const auto rest =
                 computeClipRect(viewState_, layout, effectiveRowFor(id, row), geometry.start, geometry.length);
             const auto preview = resizePreviewFor(clip);
-            const auto& notes = preview ? preview->notes : clip.notes;
+            const auto& notes = preview ? preview->notes : enterExit_->notesToDraw(clip, clipGlide_->isAnimating());
             if (index < 0 || index >= (int)notes.size())
                 return 0.0;
             return glidedNoteX(id, viewState_.beatToX(geometry.start + notes[(size_t)index].startBeat), rest);
@@ -82,6 +82,8 @@ juce::Colour TimelineClipLaneArea::drawnClipColour(const synth::Track& track, in
 }
 
 void TimelineClipLaneArea::glideRestoredClips() {
+    if (!clipGlide_->isAnimating())
+        enterExit_->dropTrimmedNotes(); // the edges landed: a later glide must not bring old notes back
     bool restored = false;
     if (undoManager_ != watchedUndo_) {
         watchedUndo_ = undoManager_;

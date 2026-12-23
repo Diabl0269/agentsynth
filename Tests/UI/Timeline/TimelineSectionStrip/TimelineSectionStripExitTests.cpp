@@ -446,3 +446,151 @@ TEST(TimelineSectionStripExitTest, ASectionMadeLongerGlidesItsRightEdgeAndAnUndo
     glide.completeForTest();
     EXPECT_DOUBLE_EQ(f.strip.getDrawnLengthBeatsForTest(f.verse), before);
 }
+
+// A restore that swaps the whole arrangement (an undo, a redo, an AI version step) shrinks the blocks that leave and
+// grows the ones that arrive, however many there are and whatever ids they carry, while a block that looks the same
+// before and after stays still and a load starts nothing.
+namespace {
+
+struct Part {
+    const char* name;
+    double start, end;
+    juce::uint32 colour = 0xff56D4C0;
+};
+
+// A whole song's doc as saved, its section and placement ids counting up from `firstId`.
+juce::var song(const std::vector<Part>& parts, int firstId) {
+    TimelineDoc doc;
+    doc.addTrack(TrackKind::Midi, "Lead");
+    auto empty = doc.toVar();
+    empty.getDynamicObject()->setProperty("nextSectionId", firstId);
+    EXPECT_TRUE(doc.fromVar(empty));
+    for (const auto& part : parts)
+        EXPECT_TRUE(doc.makeSection(part.start, part.end, part.name, part.colour, 0.5).isValid());
+    return doc.toVar();
+}
+
+// What the assistant's version step does: the doc is replaced inside one restore bracket, recorded as one step.
+void versionStep(ThreeBlocks& f, const juce::var& target) {
+    f.undo.runAsRestore(AppUndoManager::NewNodes::comeBack,
+                        [&] { f.undo.recordTimelineChange(f.doc, [&] { ASSERT_TRUE(f.doc.fromVar(target)); }); });
+}
+
+int growing(ThreeBlocks& f) {
+    int count = 0;
+    for (const auto& placement : f.doc.getPlacements())
+        if (f.strip.getMotionForTest().growScale(placement.id) < 1.0f)
+            ++count;
+    return count;
+}
+
+int leaving(ThreeBlocks& f) { return (int)f.strip.getMotionForTest().exitFrames().size(); }
+
+void land(ThreeBlocks& f) {
+    f.strip.getMotionForTest().stepForTest(0.0);
+    f.strip.getMotionForTest().stepForTest(600.0);
+}
+
+const std::vector<Part> kOtherSong{{"Drop", 0.0, 4.0, 0xffE05050}, {"Break", 4.0, 16.0, 0xffA070E0}};
+
+} // namespace
+
+// Regression test for FRO3191: a restore that left no block in common was taken for a load, so every block popped.
+TEST(TimelineSectionStripRestoreTest, AVersionStepThatSwapsEveryBlockShrinksTheOldAndGrowsTheNew) {
+    FullMotion motion;
+    ThreeBlocks f;
+    versionStep(f, song(kOtherSong, 100));
+    EXPECT_EQ(leaving(f), 3);
+    EXPECT_EQ(growing(f), 2);
+}
+
+// Regression test for FRO3191: undo and redo of that step popped too.
+TEST(TimelineSectionStripRestoreTest, UndoAndRedoOfAWholeSwapShrinkAndGrow) {
+    FullMotion motion;
+    ThreeBlocks f;
+    versionStep(f, song(kOtherSong, 100));
+    land(f);
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_EQ(leaving(f), 2) << "undo";
+    EXPECT_EQ(growing(f), 3) << "undo";
+    land(f);
+    ASSERT_TRUE(f.undo.redo());
+    EXPECT_EQ(leaving(f), 3) << "redo";
+    EXPECT_EQ(growing(f), 2) << "redo";
+}
+
+// The restore serial stays ahead of the strip after an undo that never touched the timeline.
+TEST(TimelineSectionStripRestoreTest, ALoadAfterAnUndoTheStripNeverSawStartsNothing) {
+    FullMotion motion;
+    ThreeBlocks f;
+    TimelineDoc elsewhere;
+    f.undo.recordTimelineChange(elsewhere, [&] { elsewhere.addTrack(TrackKind::Midi, "x"); });
+    ASSERT_TRUE(f.undo.undo());
+    ASSERT_TRUE(f.doc.fromVar(song(kOtherSong, 100)));
+    EXPECT_EQ(leaving(f), 0);
+    EXPECT_EQ(growing(f), 0);
+}
+
+// Every project counts its ids from the same point, so a load normally reuses them.
+TEST(TimelineSectionStripRestoreTest, ALoadReusingIdsAfterAnUndoTheStripNeverSawShrinksNothing) {
+    FullMotion motion;
+    ThreeBlocks f;
+    TimelineDoc elsewhere;
+    f.undo.recordTimelineChange(elsewhere, [&] { elsewhere.addTrack(TrackKind::Midi, "x"); });
+    ASSERT_TRUE(f.undo.undo());
+    ASSERT_TRUE(f.doc.fromVar(song(
+        {{"Drop", 0.0, 4.0, 0xffE05050}, {"Build", 4.0, 12.0, 0xffA070E0}, {"Outro", 12.0, 16.0, 0xff50C050}}, 1)));
+    EXPECT_EQ(leaving(f), 0);
+    EXPECT_EQ(growing(f), 0);
+}
+
+// Regression test for FRO3191: a section in both versions shrank and grew again in place under its new id.
+TEST(TimelineSectionStripRestoreTest, ABlockThatLooksTheSameUnderANewIdStaysStill) {
+    FullMotion motion;
+    ThreeBlocks f;
+    versionStep(
+        f, song({{"Intro", 0.0, 8.0, 0xff56D4C0}, {"Drop", 8.0, 12.0, 0xffE05050}, {"Bridge", 12.0, 16.0, 0xffE0A040}},
+                100));
+    EXPECT_EQ(leaving(f), 1) << "only the Verse leaves";
+    EXPECT_EQ(growing(f), 1) << "only the Drop arrives";
+}
+
+// Regression test for FRO3191: versions count ids from the same point, so another section reused one and its name
+// changed in one frame.
+TEST(TimelineSectionStripRestoreTest, AnIdReusedByAnotherSectionShrinksTheOldAndGrowsTheNew) {
+    FullMotion motion;
+    ThreeBlocks f;
+    versionStep(
+        f,
+        song({{"Drop", 0.0, 4.0, 0xffE05050}, {"Build", 4.0, 12.0, 0xffA070E0}, {"Outro", 12.0, 16.0, 0xff50C050}}, 1));
+    ASSERT_NE(f.doc.getPlacement(f.intro), nullptr) << "the other song reuses the ids";
+    EXPECT_EQ(leaving(f), 3);
+    EXPECT_EQ(growing(f), 3);
+}
+
+TEST(TimelineSectionStripRestoreTest, AnUndoneRenameKeepsItsBlock) {
+    FullMotion motion;
+    ThreeBlocks f;
+    const auto verse = f.doc.getPlacement(f.verse)->section;
+    f.undo.recordTimelineChange(f.doc, [&] { ASSERT_TRUE(f.doc.renameSection(verse, "Hook")); });
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_EQ(leaving(f), 0);
+    EXPECT_EQ(growing(f), 0);
+}
+
+// Regression test for FRO3191: a song with more than eight sections popped whole.
+TEST(TimelineSectionStripRestoreTest, ASwapOfAWholeLongSongStillShrinksAndGrows) {
+    FullMotion motion;
+    ThreeBlocks f;
+    f.state.pixelsPerBeat = 20.0; // all 44 beats on screen
+    std::vector<Part> first, second;
+    for (int i = 0; i < 11; ++i) {
+        first.push_back({"A", i * 4.0, i * 4.0 + 4.0});
+        second.push_back({"B", i * 4.0, i * 4.0 + 4.0, 0xffE05050});
+    }
+    versionStep(f, song(first, 100));
+    land(f);
+    versionStep(f, song(second, 200));
+    EXPECT_EQ(leaving(f), 11);
+    EXPECT_EQ(growing(f), 11);
+}

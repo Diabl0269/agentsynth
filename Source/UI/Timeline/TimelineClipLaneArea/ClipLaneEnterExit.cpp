@@ -83,8 +83,45 @@ const ClipLaneEnterExit::Ghost* ClipLaneEnterExit::remembered(std::int64_t id) c
     return it != clips_.end() ? &it->second : nullptr;
 }
 
+void ClipLaneEnterExit::keepTrimmedNotes(const synth::Clip& now) {
+    constexpr double kEps = 1e-6;
+    trimmed_.erase(now.id.value);
+    const auto* was = remembered(now.id.value);
+    if (was == nullptr || now.lengthBeats > was->clip.lengthBeats - kEps)
+        return;
+    const double shift = was->clip.startBeat - now.startBeat;
+    auto old = was->clip.notes;
+    for (auto& note : old)
+        note.startBeat += shift; // on the beat it was on
+    const auto holds = [&](const synth::MidiNote& outer, const synth::MidiNote& inner) {
+        return outer.pitch == inner.pitch && outer.startBeat <= inner.startBeat + kEps &&
+               outer.startBeat + outer.lengthBeats >= inner.startBeat + inner.lengthBeats - kEps;
+    };
+    auto kept = now; // the clip's own notes first, each drawn as it was, then what the cut took whole
+    std::vector<bool> matched(old.size(), false);
+    for (auto& note : kept.notes) {
+        const auto it = std::find_if(old.begin(), old.end(), [&](const synth::MidiNote& o) { return holds(o, note); });
+        if (it == old.end())
+            return; // more than a cut changed
+        matched[(size_t)(it - old.begin())] = true;
+        note = *it;
+    }
+    for (size_t i = 0; i < old.size(); ++i)
+        if (!matched[i])
+            kept.notes.push_back(old[i]);
+    trimmed_[now.id.value] = std::move(kept);
+}
+
+const std::vector<synth::MidiNote>& ClipLaneEnterExit::notesToDraw(const synth::Clip& clip, bool gliding) const {
+    const auto it = gliding ? trimmed_.find(clip.id.value) : trimmed_.end();
+    const bool same =
+        it != trimmed_.end() && it->second.startBeat == clip.startBeat && it->second.lengthBeats == clip.lengthBeats;
+    return same ? it->second.notes : clip.notes;
+}
+
 void ClipLaneEnterExit::clear() {
     driver_.stop();
+    trimmed_.clear();
     if (!ghosts_.empty())
         repaintGhosts();
     ghosts_.clear();
