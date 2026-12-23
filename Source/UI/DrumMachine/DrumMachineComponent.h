@@ -3,7 +3,7 @@
 #include "DrumCellMarks.h"
 #include "DrumGrid.h"
 #include "DrumHitLane.h"
-#include "DrumIdeasPanel.h"
+#include "DrumIdeas.h"
 #include "DrumLanes.h"
 #include "DrumRowLabels.h"
 #include "Timeline/GrooveMath.h"
@@ -33,6 +33,10 @@
 
 class AppUndoManager;
 class ShortcutManager;
+namespace synth::ui {
+class DrumIdeasPanel;
+struct DrumIdeasContext;
+} // namespace synth::ui
 namespace synth::ui::test_hooks {
 /** A test sets this to receive the Ideas panel instead of showing it in a popover. */
 std::function<void(std::unique_ptr<DrumIdeasPanel>)>& drumIdeasPanelHookForTest();
@@ -274,13 +278,12 @@ public:
     void openIdeasPanel();
     /** Fills the clip with `style`'s pattern, as one undo step (a grid that cannot hold it becomes a straight one). */
     void fillWithStarter(drumideas::Style style);
-    void randomizePattern(double density, bool keepKickAndSnare, int seed);
     /** Replaces the last beat (snare roll) or two (tom fill) of the clip's last bar, or of every 4th bar, as one step.
      */
     void addFill(drumideas::Fill fill, bool everyFourthBar);
     /** Replaces this clip's pattern with a take as one undo step; the clip stays open and a playing loop keeps going.
      */
-    void pickTake(const std::vector<synth::MidiNote>& notes);
+    void pickTake(const std::vector<synth::MidiNote>& notes, int takeIndex);
     bool isChangedOutlineActive(int row, int step) const;
     /** Tests: a marked outline paints at full strength, however long ago it was marked. */
     void holdChangedOutlineForTest() noexcept { holdChangedForTest_ = true; }
@@ -657,6 +660,7 @@ private:
     double staggerTailMs_ = 0.0;
     bool staggerNext_ = false;
     int ideasFocusReturns_ = 0;
+    juce::Component::SafePointer<DrumIdeasPanel> ideasPanel_; ///< the open popover, told of every change to the clip
     juce::String lastAnnouncement_;
     AnimationDriver changeAnim_;
     juce::VBlankAnimatorUpdater vblank_{this};

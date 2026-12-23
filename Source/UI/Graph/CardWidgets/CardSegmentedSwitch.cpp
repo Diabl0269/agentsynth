@@ -51,10 +51,27 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
             edges |= juce::Button::ConnectedOnRight;
         segment->setConnectedEdges(edges);
         // An accessibility press (the only way a segment is clicked: it takes no mouse) selects it.
-        segment->onClick = [this, i] { setSelectedIndex(i, juce::sendNotificationSync); };
+        segment->onClick = [this, i] {
+            if (isSegmentEnabled(i))
+                setSelectedIndex(i, juce::sendNotificationSync);
+        };
         addAndMakeVisible(segment);
     }
     setLabelClearLeft(0);
+}
+
+void CardSegmentedSwitch::setSegmentEnabled(int index, bool enabled) {
+    if (index < 0 || index >= segments_.size() || segments_[index]->isEnabled() == enabled)
+        return;
+    segments_[index]->setEnabled(enabled);
+    repaint();
+}
+
+int CardSegmentedSwitch::liveSegment(int from, int step) const {
+    for (int i = from; i >= 0 && i < segments_.size(); i += step)
+        if (segments_[i]->isEnabled())
+            return i;
+    return selected_;
 }
 
 void CardSegmentedSwitch::setLabelClearLeft(int px) {
@@ -230,17 +247,18 @@ bool CardSegmentedSwitch::keyPressed(const juce::KeyPress& key) {
     if (!arrowsSelect_) {
         if (code != juce::KeyPress::returnKey) // Space stays the transport's
             return false;
-        setSelectedIndex((selected_ + 1) % std::max(1, segments_.size()), juce::sendNotificationSync);
+        const int after = liveSegment(selected_ + 1, 1);
+        setSelectedIndex(after != selected_ ? after : liveSegment(0, 1), juce::sendNotificationSync);
         return true;
     }
     if (code == juce::KeyPress::leftKey || code == juce::KeyPress::upKey)
-        next = std::max(0, selected_ - 1);
+        next = liveSegment(selected_ - 1, -1);
     else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::downKey)
-        next = std::min(segments_.size() - 1, selected_ + 1);
+        next = liveSegment(selected_ + 1, 1);
     else if (code == juce::KeyPress::homeKey)
-        next = 0;
+        next = liveSegment(0, 1);
     else if (code == juce::KeyPress::endKey)
-        next = segments_.size() - 1;
+        next = liveSegment(segments_.size() - 1, -1);
     else
         return false;
     setSelectedIndex(next, juce::sendNotificationSync);
@@ -257,7 +275,9 @@ int CardSegmentedSwitch::segmentAt(juce::Point<int> local) const {
 void CardSegmentedSwitch::mouseDown(const juce::MouseEvent& e) {
     if (!isEnabled() || e.mods.isPopupMenu())
         return; // a right click is the card's control menu
-    setSelectedIndex(segmentAt(e.getPosition()), juce::sendNotificationSync);
+    const int at = segmentAt(e.getPosition());
+    if (isSegmentEnabled(at))
+        setSelectedIndex(at, juce::sendNotificationSync);
 }
 
 void CardSegmentedSwitch::focusGained(FocusChangeType) { repaint(); }

@@ -344,8 +344,11 @@ jumps; with Animations off or off screen both land at once. Menus use the shared
 ## Ideas
 
 The Ideas button opens a popover grown out of it (`DrumIdeasPanel`, a `CallOutBox` with the shared reveal) holding
-four parts (starters, fills, one change amount with its two buttons, and the takes). The pattern logic is plain functions over notes in `DrumIdeas.cpp`, deterministic for a seed (real use
-seeds from the time); every result is ONE undo step. New hits grow in from left to right, 8 ms per column (none under
+starters, fills and one of two sides picked by a switch ("Change this pattern" or "Randomize a new pattern"), each with
+a slider, three takes and "Use this". The panel is one size (452 by 420) on both sides and in every state. The pattern
+logic is plain functions over notes (`DrumIdeas.cpp`, the counts in `DrumIdeasCounts.cpp`), deterministic for a seed
+(real use seeds from the time); what a side remembers is `DrumIdeasState`. Every starter, fill and "Use this" is ONE
+undo step; nothing else touches the clip. New hits grow in from left to right, 8 ms per column (none under
 Reduce Motion).
 
 **Changed-cell outline.** Any pattern change that is not your own click, stroke or velocity drag on the grid outlines the
@@ -361,7 +364,7 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   clip by duplicate, split, linked clips, copy and paste, and compared by section sync) and shown nowhere on the clip
   or the timeline: it only lights the chip when the popover opens (and after Cmd+Z or Cmd+Shift+Z, through
   `AppUndoAware`) and leans the takes. It is written inside the starter's own undo step, so one undo brings back the
-  notes and the genre together. Fills, Randomize and Pick leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
+  notes and the genre together. Fills and takes leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
   Afrobeat, Lo-fi. A style's one-bar pattern (16 sixteenths on the default rows, Trap with hat rolls on 32nds) is
   repeated across the clip and replaces its notes. A grid that cannot hold a sixteenth (Trap: a 32nd) of the bar on its
   cells, so also a triplet or dotted one, becomes 16 (32) steps per bar in the same undo step. The tempo is not changed.
@@ -371,25 +374,41 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   of the clip's last bar; with the toggle on, of bars 4, 8, 12 and so on (the last bar when the clip is under 4 bars).
   A bar the clip cuts short keeps only the hits that start inside the clip. A grid that cannot hold
   sixteenth notes becomes 1/16 in the same undo step (1/32T holds them and stays). One undo step, the changed-cell outline, and an announcement
-  ("Added a snare roll", then ", grid set to 1/16" when it changed).
-- **Change amount**: one slider (Subtle to Wild, 40 by default) shared by two accent buttons side by side. "Make 3 takes"
-  uses it as the Vary amount and "Randomize" as its density (value / 100); a hint line under the label says so.
-- **Vary**: "Make 3 takes" shows three mini grids side by side. Pressing a mini
-  grid plays one pass of that take at the project tempo through the single-note audition path (a timer; it stops after
-  the pass or on the next press). "Pick" under a take always replaces this clip's pattern (the same path starters and Randomize use: the grid, swing,
-  humanise and per-drum length and swing stay, no clip is added, the clip stays open, and a looping "Play clip" keeps
-  going); one Cmd+Z brings the old pattern back. To keep the old pattern, duplicate the clip first. The rules move, add and remove
-  ghost hits on the snare and hats, push the kick, swap a closed hat for an open one and humanise some velocities;
-  the amount scales how many; a kick on a bar's first beat and the snare backbeats stay unless the amount is Wild.
-  With a lit style, `drumideas::vary(..., style)` then pulls each take toward that style's starter: up to
-  1 + round(amount * 5) of its hits the take lacks are added and up to half that many hits it does not have, in the
-  drums the style plays, are dropped (seeded, so repeatable); only hits that land on a step of the clip's own grid are
-  added, so a coarser grid skips the finer hits. With no style the takes are exactly as before.
-- **Randomize**: the same amount slider as its density, and "Keep kick and snare" (the last row); with it on the existing kick (35, 36) and
-  snare (38, 40) notes stay exactly as they are and only the other drums are generated.
+  ("Snare roll added", then ", grid set to 1/16" when it changed).
+- **Two sides**: the switch opens on the side picked last (for the app session). An empty clip opens on Randomize with
+  "Change this pattern" greyed (a press, the keys and a screen reader all skip it) and the hint says there is nothing to
+  change yet; an undo that empties the clip on the Change side goes to Randomize. Switching cross-fades the slider row,
+  stops a playing take and moves nothing.
+- **Hits sliders**: one per side, Few to Many, 40 by default. "Hits that change about N" is the new plus gone hits of a
+  take, averaged over 32 fixed seeds at every 5%, at least 1 and never lower than the step before; it is counted a take
+  at a time (4 ms per tick), the old number staying until the new one is ready. "Hits that play about N" is the sum of
+  the chances `randomize` draws from, plus the kept kick and snare.
+- **Takes**: "Make 3 takes" (then "Make 3 more takes", new seeds) shows three mini grids. Moving the slider remakes
+  them from the same seeds: a drag dims them and remakes on release, keys and the wheel remake at once. Pressing a mini
+  grid (or Space on it) plays one pass of that take at the project tempo through the single-note audition path, a line
+  moving across it, outside the transport. "Use this" replaces this clip's pattern (the grid, swing, humanise and
+  per-drum length and swing stay, the clip stays open and a looping "Play clip" keeps going) and then reads
+  "In your clip". Under each take: "3 new, 1 gone" or "same hits, new loudness" (Change), "17 hits" (Randomize),
+  counted by drum and step against the pattern the takes were made from.
+- **When takes stay**: on every change of the document, each side keeps its takes while the clip (grid and length
+  included) is still the pattern they were made from, or one of them (that one is "In your clip"), so Use, undo and redo
+  keep them; any other change clears them. Making more after using one starts from the clip as it is then.
+- **Change this pattern**: the rules move, add and remove ghost hits on the snare and hats, push the kick, swap a closed
+  hat for an open one and humanise some velocities; the slider scales how many, per bar of the clip. A kick on a bar's
+  first beat and the snare backbeats stay unless the slider is at 95 or above. With a lit style,
+  `drumideas::vary(..., style)` then pulls each take toward that style's starter: per bar up to 1 + round(amount * 5)
+  of its hits are added and up to half that many hits it does not have, in the drums the style plays, are dropped
+  (seeded, so repeatable). A hit the pattern already had is never "added", so a take cannot get back what it just took
+  out, and only hits that land on a step of the clip's own grid are added. A one-bar clip with no style gives the same
+  take per seed as before the counts scaled with the clip's length.
+- **Randomize a new pattern**: the slider is the density; "Keep kick and snare" (greyed on an empty clip) leaves the
+  existing kick (35, 36) and snare (38, 40) notes exactly as they are and generates only the other drums.
+- **What landed**: after a starter, fill or take the title row says so ("Filled with House", "Take 2 is in your clip")
+  with an Undo button, shown while that edit is the newest undo step.
 
-Up and Down step between the popover's controls (stopping at the ends) and Escape closes it, returning focus to the Ideas button; each result is announced ("Filled with House
-starter").
+Up and Down step between the popover's controls (the switch and sliders keep Left and Right), Space hears or uses a
+take without starting the transport, Cmd+Z undoes, and Escape closes it, returning focus to the Ideas button. Each
+result is announced ("Filled with House").
 
 ## Keyboard and accessibility
 

@@ -5,6 +5,8 @@
 #include <gtest/gtest.h>
 #include <set>
 
+#include "OldDrumIdeas.cpp.inc"
+
 namespace {
 
 using namespace synth::ui::drumideas;
@@ -367,5 +369,25 @@ TEST(DrumIdeasVaryTest, OnlyHitsOnTheClipsOwnStepGridAreAdded) {
             const double steps = n.startBeat / 0.5;
             if (!hasNote(base, n.startBeat, n.pitch)) // a hit the take gained
                 EXPECT_NEAR(steps, std::round(steps), 1.0e-6) << "pitch " << n.pitch << " at " << n.startBeat;
+        }
+}
+
+// A one-bar clip with no style gives the take it gave before the changes were scaled by the clip's length.
+TEST(DrumIdeasVaryTest, AOneBarClipKeepsItsTakePerSeed) {
+    namespace old = synth::ui::drumideas_old;
+    const Grid oneBar{4.0, 4.0, 0.25};
+    const old::Grid oldBar{4.0, 4.0, 0.25};
+    const auto base = starter(Style::Rock, oneBar);
+    const auto spell = [](const std::vector<synth::MidiNote>& notes) {
+        juce::String all;
+        for (const auto& n : notes)
+            all << n.pitch << ':' << juce::roundToInt(n.startBeat * 1000.0) << ':' << n.velocity << ';';
+        return all;
+    };
+    for (const double amount : {0.0, 0.4, 1.0})
+        for (int seed = 1; seed <= 3; ++seed) {
+            const auto now = spell(vary(base, oneBar, amount, seed).notes);
+            EXPECT_EQ(now, spell(old::vary(base, oldBar, amount, seed).notes)) << amount << " seed " << seed;
+            std::cout << "GOLDEN " << now.hashCode64() << std::endl;
         }
 }

@@ -1,0 +1,66 @@
+# The Ideas popover's two sides with real keys and clicks: the side switch, the hits slider, takes that leave the clip
+# alone until "Use this", Space on a take and on "Use this", Cmd+Z and Escape.
+#
+# What a user does:
+#   1. Opens the project with a Drum Kit track and an empty "Beat 1" clip, opens the drum machine and Ideas: it opens on
+#      "Randomize a new pattern" with "Change this pattern" greyed.
+#   2. Presses House: the clip fills, the title row says so with an Undo button, the Change side comes alive.
+#   3. Clicks "Change this pattern", steps the slider with Right, presses Make 3 takes: nothing in the clip changes.
+#   4. Presses Space on the second take to hear it, then Space on its "Use this": the clip takes it.
+#   5. Presses Cmd+Z: House is back, the takes stay. Presses Escape: the popover closes.
+motion: true
+record: true
+pop_check: {undo: false}
+save_project: drum-ideas-two-sides
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - click: {id: drumIdeas}
+  - wait: {settleMs: 600}
+  - expect: {id: Change this pattern, enabled: false}
+  - screenshot: {name: 1-empty-clip, id: drumIdeasPanel}
+  - click: {id: House}
+  - wait: {settleMs: 800}
+  - expect: {id: Change this pattern, enabled: true}
+  - mark: {check: 1, name: filled-with-house}
+  - screenshot: {name: 2-filled, id: drumIdeasPanel}
+  - glide: {name: side-switch, frames: 8, do: {click: {id: Change this pattern}}}
+  - mark: {check: 2, name: change-side}
+  - click: {id: drumIdeasHits-change}
+  - key: {keys: right}
+  - wait: {settleMs: 600}
+  - glide: {name: takes-in, frames: 8, do: {click: {id: drumIdeasMake}}}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - mark: {check: 3, name: three-takes}
+  - screenshot: {name: 3-takes, id: drumIdeasPanel}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - glide: {name: playing-line, frames: 10, do: {key: {keys: space}}}
+  - mark: {check: 4, name: hearing-take}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - click: {id: drumIdeasUse-2}
+  - wait: {settleMs: 800}
+  - mark: {check: 5, name: take-in-clip}
+  - screenshot: {name: 4-in-your-clip, id: drumIdeasPanel}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - mark: {check: 6, name: used-with-space}
+  - key: {keys: cmd+z}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - screenshot: {name: 5-after-undo, id: drumIdeasPanel}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: drumIdeasPanel, exists: false}

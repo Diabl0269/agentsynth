@@ -1,105 +1,52 @@
 #pragma once
 
 #include "DrumIdeas.h"
+#include "DrumIdeasCounts.h"
+#include "DrumIdeasParts.h"
+#include "DrumIdeasState.h"
+#include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/PopoverContent.h"
 #include <array>
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <vector>
 
 namespace synth::ui {
 
-/** What the Ideas panel needs to know about the clip it works on, read fresh each time it generates. */
+/** What the Ideas panel needs to know about the clip it works on, read fresh on every change. */
 struct DrumIdeasContext {
     drumideas::Grid grid;
     double secondsPerBeat = 0.5;
     std::vector<synth::MidiNote> notes;
     /** The genre the clip was last filled with (an index of drumideas::Style); -1 when none. */
     int drumStyle = -1;
+    /** The id of the newest undo step; 0 when there is none. */
+    int undoStep = 0;
+    /** The undo command's shortcut as text, empty when unbound. */
+    juce::String undoShortcut;
 };
 
-/** A starter chip. Once chosen it stays lit: an accent wash, an accent border and semibold text, eased with the
- *  shared button ease. It is a toggle for the screen reader (its state is "selected") but a press never clears it. */
-class DrumStarterChip : public juce::TextButton {
-public:
-    explicit DrumStarterChip(const juce::String& name);
-    void paintButton(juce::Graphics& g, bool over, bool down) override;
-    /** Lit or not; the accessible title follows ("House starter, selected"). */
-    void setSelected(bool selected);
-    bool isSelected() const noexcept { return getToggleState(); }
-
-private:
-    juce::String baseTitle_;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumStarterChip)
-};
-
-/** One small picture of a take: a few pixels per step, a row per drum. A button, so a take is a Tab stop and Space or
- *  a click plays it. */
-class DrumMiniGrid : public juce::Button {
-public:
-    DrumMiniGrid();
-    void setNotes(std::vector<synth::MidiNote> notes, const drumideas::Grid& grid);
-    bool isEmptyTake() const noexcept { return notes_.empty(); }
-    const std::vector<synth::MidiNote>& getNotes() const noexcept { return notes_; }
-    void setPlaying(bool playing);
-    void paintButton(juce::Graphics& g, bool over, bool down) override;
-
-private:
-    std::vector<synth::MidiNote> notes_;
-    drumideas::Grid grid_;
-    bool playing_ = false;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumMiniGrid)
-};
-
-/** Plays one pass of a take through the single-note audition path, in time, from a juce::Timer. It stops after the
- *  pass, on the next start, or when destroyed. */
-class DrumTakeAudition : private juce::Timer {
-public:
-    static constexpr int kTickMs = 10;
-    DrumTakeAudition() = default;
-    ~DrumTakeAudition() override { stop(); }
-
-    std::function<void(int pitch, int velocity)> onHit;
-    std::function<void()> onFinished;
-
-    void start(const std::vector<synth::MidiNote>& notes, double lengthBeats, double secondsPerBeat);
-    void stop();
-    bool isPlaying() const noexcept { return isTimerRunning(); }
-    /** Fires every hit due by `elapsedSeconds` (the timer's own tick, callable by a test). */
-    void advanceTo(double elapsedSeconds);
-
-private:
-    void timerCallback() override;
-
-    std::vector<synth::MidiNote> notes_;
-    size_t next_ = 0;
-    double spb_ = 0.5;
-    double totalSeconds_ = 0.0;
-    double startedMs_ = 0.0;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumTakeAudition)
-};
-
-class DrumIdeasKeys;
+class DrumIdeasSliderRow;
 
 /**
- * The Ideas popover of the drum machine: starters by style (the chosen one stays lit and leans the takes), Fills (a
- * snare roll or tom fill at the end of the last bar, or of every 4th bar), and one change amount shared by "Make 3
- * takes" (three variations to hear and pick) and Randomize (with "Keep kick and snare"). It lives in a juce::CallOutBox
- * grown out of the Ideas button and stays open between results. It holds no clip: the owner applies each result as one
- * undo step. Esc closes it; Up/Down step between its controls (a slider keeps Left/Right).
+ * The Ideas popover of the drum machine: starters by style (the chosen one stays lit and leans the takes), fills, and
+ * one of two sides picked by a switch: "Change this pattern" or "Randomize a new pattern". Each side has a slider that
+ * says how many hits it means, three takes to hear and "Use this"; nothing in the clip changes before that. It lives
+ * in a juce::CallOutBox grown out of the Ideas button, stays open between results and keeps one size. It holds no
+ * clip: the owner applies each result as one undo step. Esc closes it; Up/Down step between its controls.
  * docs/timeline/drum-machine.md#ideas.
  */
 class DrumIdeasPanel
     : public juce::Component
     , public PopoverContent
-    , public AppUndoAware {
+    , public AppUndoAware
+    , private juce::Timer {
 public:
     static constexpr int kWidth = 452;
-    static constexpr int kHeight = 416;
-    static constexpr int kTakes = 3;
+    static constexpr int kHeight = 420;
+    static constexpr int kTakes = drumideas::kTakes;
 
     explicit DrumIdeasPanel(std::function<DrumIdeasContext()> context);
     ~DrumIdeasPanel() override;
@@ -108,44 +55,56 @@ public:
     std::function<void(drumideas::Style)> onStarter;
     /** A fill button was pressed; the bool is the "Every 4th bar" toggle. */
     std::function<void(drumideas::Fill, bool everyFourthBar)> onFill;
-    /** Randomize was pressed. */
-    std::function<void(double density, bool keepKickAndSnare, int seed)> onRandomize;
-    /** A take was picked: the owner replaces this clip's notes with it. */
+    /** "Use this": the owner replaces this clip's notes with the take. */
     std::function<void(const std::vector<synth::MidiNote>& notes, int takeIndex)> onPick;
+    /** The Undo button. */
+    std::function<void()> onUndo;
     /** A take's hits play through this, one note on then off. */
     std::function<void(int pitch, int velocity)> onAudition;
     /** The panel closed (Escape, click-away, or destroyed): the owner returns the focus to the Ideas button. */
     std::function<void()> onClosed;
+
+    /** Reads the clip again: takes are kept or cleared, the lit style, the counts and the Undo button follow. */
+    void refresh();
+    void appUndoneOrRedone() override { refresh(); }
 
     /** Seeds the generators so results repeat (each generation takes the next number); real use seeds from time. */
     void setSeedForTest(int seed) noexcept {
         seed_ = seed;
         seeded_ = true;
     }
+    /** The side the next panel opens on, back to the start of an app session. */
+    static void forgetSideForTest();
+    /** Works the "Hits that change" count out now rather than in slices. */
+    void finishCountsForTest();
 
+    drumideas::Side getSide() const noexcept { return side_; }
     juce::TextButton& getStarterButton(drumideas::Style style) { return *starters_[(size_t)style]; }
+    DrumStarterChip& getStarterChip(drumideas::Style style) { return *starters_[(size_t)style]; }
     juce::TextButton& getSnareRollButton() noexcept { return snareRoll_; }
     juce::TextButton& getTomFillButton() noexcept { return tomFill_; }
     juce::ToggleButton& getEveryFourthToggle() noexcept { return everyFourth_; }
-    juce::Slider& getAmountSlider() noexcept { return *amount_; }
-    juce::TextButton& getMakeTakesButton() noexcept { return makeTakes_; }
-    DrumMiniGrid& getTakeGrid(int index) noexcept { return *takeGrids_[(size_t)index]; }
-    juce::TextButton& getPickButton(int index) noexcept { return *picks_[(size_t)index]; }
-    /** The chip of the lit style (null when none) and its style index (-1 when none). */
-    int getSelectedStyle() const noexcept { return selectedStyle_; }
-    DrumStarterChip& getStarterChip(drumideas::Style style) { return *starters_[(size_t)style]; }
-    /** Lights the chip of `style` (-1: none); the owner's stored genre is shown this way when the panel opens and
-     *  after an undo or redo. */
-    void setSelectedStyle(int style);
-    void appUndoneOrRedone() override;
+    CardSegmentedSwitch& getSideSwitch() noexcept { return sideSwitch_; }
+    juce::Slider& getAmountSlider() noexcept;
+    juce::Slider& getSlider(drumideas::Side side) noexcept;
+    juce::String getCountText() const;
+    juce::String getHintText() const { return hint_.getText(); }
+    juce::String getLeanText() const { return lean_.getText(); }
+    juce::String getFillsNote() const { return fillsNote_.getText(); }
+    juce::String getDoneText() const { return done_.getText(); }
+    juce::TextButton& getUndoButton() noexcept { return undo_; }
     juce::ToggleButton& getKeepToggle() noexcept { return keep_; }
-    juce::TextButton& getRandomizeButton() noexcept { return randomize_; }
+    juce::TextButton& getMakeTakesButton() noexcept { return make_; }
+    DrumMiniGrid& getTakeGrid(int index) noexcept { return *takeGrids_[(size_t)index]; }
+    juce::TextButton& getUseButton(int index) noexcept { return *uses_[(size_t)index]; }
+    juce::String getTakeCaption(int index) const { return captions_[(size_t)index].getText(); }
+    /** The lit style's index (-1 when none). */
+    int getSelectedStyle() const noexcept { return selectedStyle_; }
+    /** Lights the chip of `style` (-1: none). */
+    void setSelectedStyle(int style);
     DrumTakeAudition& getAudition() noexcept { return audition_; }
-    /** Where the last Up or Down asked focus to go (null: an end of the panel); focus calls do nothing without a
-     * window. */
-    juce::Component* getLastKeyStepForTest() const noexcept;
-    /** Delivers a key to the panel's Up/Down listener as if `origin` had it focused; true when it was used. */
-    bool pressKeyForTest(const juce::KeyPress& key, juce::Component* origin);
+    /** Where the last Up or Down asked focus to go (null: an end of the panel). */
+    juce::Component* getLastKeyStepForTest() const noexcept { return keys_->getLastStepForTest(); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -153,36 +112,86 @@ public:
     void lookAndFeelChanged() override;
 
 private:
-    int nextSeed();
-    void makeTakes();
-    void playTake(int index);
+    void setupLabels();
+    void setupIdeaButtons();
+    void setupSides();
+    void setupTakes();
+    void setupKeys();
     void applyColours();
+    void layoutHeader(juce::Rectangle<int>& area);
+    void layoutSides(juce::Rectangle<int>& area);
+    void layoutTakes(juce::Rectangle<int>& area);
+    void layoutDone();
+
+    void runAction(const juce::String& landed, const std::function<void()>& action);
+    void pressStarter(drumideas::Style style);
+    void pressFill(drumideas::Fill fill);
+    void useTake(int index);
+    void makeTakes();
+    void remakeTakes();
+    void chooseSide(drumideas::Side side);
+    void amountChanged(drumideas::Side side);
+    void dragChanged(bool dragging);
+    void playTake(int index);
+
+    void showSide(drumideas::Side side);
+    void updateView();
+    void updateDone();
+    void updateCounts();
+    void updateTakes();
+    void advanceCounts(double budgetMs);
+    void timerCallback() override;
+    void fadeTakesIn();
+    void easeTakeDim(bool dim);
+    void applyTakeAlpha();
+    void keepFocusAlive(juce::Component& leaving);
     void notifyClosed();
+    int nextSeed();
 
     std::function<DrumIdeasContext()> context_;
+    drumideas::DrumIdeasState state_;
+    drumideas::ChangeCounter counter_;
+    DrumIdeasContext seen_; ///< the clip as of the last refresh
+
     std::array<std::unique_ptr<DrumStarterChip>, drumideas::kStyleCount> starters_;
-    std::array<std::unique_ptr<DrumMiniGrid>, kTakes> takeGrids_;
-    std::array<std::unique_ptr<juce::TextButton>, kTakes> picks_;
     juce::Label title_{"title", "Ideas"};
-    juce::Label startersLabel_{"startersLabel", "Starters by style"};
-    juce::Label fillsLabel_{"fillsLabel", "Fills"};
-    juce::Label amountLabel_{"amountLabel", "Change amount"};
-    juce::Label amountHint_{"amountHint",
-                            "How much changes. Make 3 takes previews three versions to pick from, leaning toward the "
-                            "lit style; Randomize replaces the pattern right away."};
-    juce::Label subtleLabel_{"subtle", "Subtle"};
-    juce::Label wildLabel_{"wild", "Wild"};
-    std::unique_ptr<juce::Slider> amount_; // a FineDragSlider, made in the constructor
+    juce::Label done_;
+    juce::TextButton undo_{"Undo"};
+    juce::Label startersLabel_{"startersLabel", "Start from a style"};
+    juce::Label startersNote_{"startersNote", "replaces this pattern"};
+    juce::Label fillsLabel_{"fillsLabel", "Add a fill"};
+    juce::Label fillsNote_;
     juce::TextButton snareRoll_{"Snare roll"};
     juce::TextButton tomFill_{"Tom fill"};
     juce::ToggleButton everyFourth_{"Every 4th bar"};
-    juce::TextButton makeTakes_{"Make 3 takes"};
+    CardSegmentedSwitch sideSwitch_{"Takes", {"Change this pattern", "Randomize a new pattern"}};
+    std::array<std::unique_ptr<DrumIdeasSliderRow>, 2> sliderRows_;
+    juce::Label hint_;
+    juce::Label lean_;
     juce::ToggleButton keep_{"Keep kick and snare"};
-    juce::TextButton randomize_{"Randomize"};
-    std::array<std::vector<synth::MidiNote>, kTakes> takes_;
+    juce::TextButton make_{"Make 3 takes"};
+    std::array<std::unique_ptr<DrumMiniGrid>, kTakes> takeGrids_;
+    std::array<juce::Label, kTakes> captions_;
+    std::array<std::unique_ptr<juce::TextButton>, kTakes> uses_;
+
+    std::unique_ptr<FadeVisibility> doneFade_, undoFade_, keepFade_, leanFade_;
+    std::array<std::unique_ptr<FadeVisibility>, 2> rowFades_;
+    juce::VBlankAnimatorUpdater vblank_{this};
+    AnimationDriver takesIn_;
+    AnimationDriver takesDim_;
+    float inAlpha_ = 1.0f;
+    float dimAlpha_ = 1.0f;
+
     DrumTakeAudition audition_;
+    drumideas::Side side_ = drumideas::Side::Change;
+    std::array<int, 2> madeAmount_{-1, -1}; ///< the slider value each side's takes were made with
+    juce::String landed_;
+    int landedStep_ = 0;
     int seed_ = 0;
     bool seeded_ = false;
+    bool opened_ = false; ///< the first refresh picked the side
+    bool dragging_ = false;
+    bool busy_ = false; ///< inside an action: the refreshes it causes are one, at its end
     bool closedNotified_ = false;
     int playingTake_ = -1;
     int selectedStyle_ = -1;
