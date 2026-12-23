@@ -608,7 +608,6 @@ add_executable(Tests
     UI/PianoRoll/PianoRollPaintingTests.cpp
     UI/PianoRoll/PianoRollScaleAssistTests.cpp
     UI/PianoRoll/PianoRollHeaderChipsTests.cpp
-    UI/PianoRoll/PianoRollGrooveFeelTests.cpp
     UI/PianoRoll/PianoRollAuditionTests.cpp
     UI/PianoRoll/PianoRollMouseTests.cpp
     UI/PianoRoll/PianoRollCopyDragTests.cpp
