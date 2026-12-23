@@ -243,6 +243,9 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerRowFocus.h
     Source/UI/Mixer/MixerRowsMotion.h
     Source/UI/Mixer/MixerRowsMotion.cpp
+    Source/UI/Mixer/MixerRowReveal.h
+    Source/UI/Mixer/MixerRowReveal.cpp
+    Source/UI/Mixer/MixerRowRemoveButton.h
     Source/UI/Graph/CardRemovalAnimation.h
     Source/UI/Mixer/MixerSendList.h
     Source/UI/Mixer/MixerSendList.cpp

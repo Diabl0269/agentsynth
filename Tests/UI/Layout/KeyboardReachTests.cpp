@@ -24,6 +24,7 @@
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerColumnComponent.h"
+#include "UI/Mixer/MixerIconColumns.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -242,7 +243,9 @@ std::vector<juce::Component*> keyRingStops(const std::string& regionId, juce::Co
 // Every stop the step keys or a key ring can land on must show: visible and opaque up to the root, with a size.
 void checkStopsShow(RegionReport& report, juce::Component& root, const std::vector<juce::Component*>& stops) {
     for (auto* stop : stops)
-        if (stop != nullptr && !isOnScreenInside(*stop, root))
+        // A list row's icon is transparent at rest and shows once it holds the keys (its own test drives that).
+        if (stop != nullptr && !stop->getProperties()[synth::mixer_columns::kRowIconProperty] &&
+            !isOnScreenInside(*stop, root))
             report.hiddenStops.insert(report.name + " / " + controlName(*stop));
 }
 

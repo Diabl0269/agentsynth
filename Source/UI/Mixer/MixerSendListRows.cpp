@@ -3,6 +3,7 @@
 #include "AppUndoManager.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerRowLookGlide.h"
+#include "MixerRowReveal.h"
 #include "MixerRowsMotion.h"
 #include "MixerSendList.h"
 #include "Modules/ChannelStripModule.h"
@@ -94,6 +95,10 @@ bool MixerSendList::startLookGlide(const std::vector<MixerRowLook>& before, bool
             from.push_back(*same);
         }
     }
+    for (int i = 0; i < (int)now.size(); ++i)
+        for (const auto& old : from)
+            if (old.key == now[(size_t)i].key && old.reveal > 0.5f)
+                reveal_->snapShown(i);
     const bool started = lookGlide_->start(from, now, dimOnly);
     placeRows();
     return started;
@@ -103,14 +108,50 @@ std::vector<MixerRowLook> MixerSendList::rowLooks() const {
     std::vector<MixerRowLook> looks;
     for (int i = 0; i < (int)entries_.size(); ++i) {
         const auto& entry = entries_[(size_t)i];
-        looks.push_back(
-            {MixerRowsMotion::sendKey(entry), (float)(i * kRowHeight), entry.bypassed ? 1.0f : 0.0f, entry.targetName});
+        looks.push_back({MixerRowsMotion::sendKey(entry), (float)(i * kRowHeight), entry.bypassed ? 1.0f : 0.0f,
+                         entry.targetName, reveal_->amount(i)});
     }
     return looks;
 }
 
 juce::Rectangle<int> MixerSendList::getRemoveBoundsForTest(int rowIndex) const {
     return getRowBounds(rowIndex).removeFromRight(mixer_columns::kToggleColumnWidth);
+}
+
+float MixerSendList::getRowRevealForTest(int rowIndex) const { return reveal_->amount(rowIndex); }
+
+void MixerSendList::pressFromButton(int rowIndex) {
+    if (onRowPressed)
+        onRowPressed(rowIndex);
+}
+
+bool MixerSendList::isPanOffCentre(int rowIndex) const {
+    const auto* knob = getPanKnobForTest(rowIndex);
+    return knob != nullptr && std::abs(knob->getValue()) > 0.005;
+}
+
+float MixerSendList::preFaderAlpha(int rowIndex) const {
+    if (rowIndex < 0 || rowIndex >= (int)entries_.size())
+        return 0.0f;
+    return entries_[(size_t)rowIndex].preFader ? 1.0f : reveal_->amount(rowIndex);
+}
+
+// Right to left: cross, level, pan, bypass, M, Pre/Post. The name stops at the leftmost one a state keeps out.
+int MixerSendList::rowNameTrim(int rowIndex) const {
+    if (rowIndex < 0 || rowIndex >= (int)entries_.size())
+        return 0;
+    const auto& entry = entries_[(size_t)rowIndex];
+    const int level = mixer_columns::kToggleColumnWidth + kKnobWidth;
+    const int pan = level + kPanKnobWidth;
+    const int bypass = pan + kBypassWidth;
+    const int mute = bypass + kMuteWidth;
+    const int all = mute + kToggleWidth;
+    const int rest = entry.preFader             ? all
+                     : entry.muted              ? mute
+                     : entry.bypassed           ? bypass
+                     : isPanOffCentre(rowIndex) ? pan
+                                                : level;
+    return juce::roundToInt(juce::jmap(reveal_->amount(rowIndex), (float)rest, (float)all));
 }
 
 juce::Rectangle<int> MixerSendList::getRowBounds(int rowIndex) const {
@@ -121,6 +162,7 @@ juce::Rectangle<int> MixerSendList::getRowBounds(int rowIndex) const {
 
 void MixerSendList::setFocusedRow(int rowIndex) {
     focusedRow_ = rowIndex >= 0 && rowIndex < (int)entries_.size() ? rowIndex : -1;
+    reveal_->setFocusedRow(focusedRow_);
     if (focusedRow_ >= 0)
         if (auto* viewport = findParentComponentOfClass<MixerSectionViewport>()) {
             const auto row = getRowBounds(focusedRow_);
@@ -174,9 +216,9 @@ juce::String MixerSendList::getTooltip() {
     if (row < 0)
         return canAddSend() && position.y >= (int)entries_.size() * kRowHeight ? "Add a send to a bus" : juce::String();
     const int fromRight = getWidth() - position.x;
-    if (fromRight <= mixer_columns::kToggleColumnWidth)
-        return "Remove this send";
-    if (fromRight <= mixer_columns::kToggleColumnWidth + kToggleWidth)
+    const int preFaderStart =
+        mixer_columns::kToggleColumnWidth + kKnobWidth + kPanKnobWidth + kBypassWidth + kMuteWidth;
+    if (fromRight > preFaderStart && fromRight <= preFaderStart + kToggleWidth)
         return "Switch this send between pre-fader and post-fader";
     return "Send to " + entries_[(size_t)row].targetName + ": click to change the target, drag to reorder";
 }

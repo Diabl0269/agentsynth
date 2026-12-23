@@ -11,13 +11,14 @@ none.
 
 ## Icon columns
 
-A strip's right-hand icons stand in two straight lines. `Source/UI/Mixer/MixerIconColumns.h` holds the widths the
+A strip's right-hand icons stand in straight lines. `Source/UI/Mixer/MixerIconColumns.h` holds the widths the
 header and the rows share:
 
-| Column | Width | Header | Insert row | Send row |
+| Column (from the right) | Width | Header | Insert row | Send row |
 |---|---|---|---|---|
-| Right (toggle) | 18 px | link glyph, or a bus's BUS tag | bypass | "x" |
-| Left of it (show) | 16 px | Edit on canvas | Show on canvas | (controls of its own) |
+| 1 (toggle) | 18 px | link glyph, or a bus's BUS tag | delete cross | delete cross |
+| 2 (show) | 16 px | Edit on canvas | Show on canvas | level knob, then pan, bypass, M, Pre/Post |
+| 3 | 18 px | (none) | bypass | (above) |
 
 The header holds both columns whether or not anything shows in the right one (Master leaves it empty), so Edit
 on canvas never moves. Badges stack to its left (receives, sources, plugin-off, right to left) and only the name
@@ -39,3 +40,18 @@ and dry rows have no button.
 A send row has no button: at the 140 px column width the controls already leave the name about 24 px. The single
 click that opens the row's target menu has a **Show <bus> on canvas** item instead, which calls the same
 `onFocusModule` path for the bus the send feeds. It is disabled when the send has no target.
+
+## Icons at rest
+
+A row's icons show only while the pointer is on the row, the row holds the keyboard row ring, or one of its own
+controls holds the keys, so the name has the full width at rest (`MixerRowReveal`, one `FadeAmount` per row). They
+fade in over 160 ms and out over 110 ms, and the name's cut-off moves with the fade; a row rebuilt by an edit keeps
+its icons out. A hidden icon is still a Tab stop (focusing it brings the row's icons out) and keeps its name and
+tooltip.
+
+An icon that is the only sign of a state stays at rest: a lit bypass, a lit M, "Pre", and a pan knob that is off
+centre. A send's level knob always shows. The name stops short of the leftmost icon that stays.
+
+The delete cross (`IconButton`, `Glyph::Close`, red under the pointer) removes the insert or send in one undo step;
+its tooltip names Backspace. A right click on it opens the row's menu instead. Rows that cannot be removed (a split,
+a dry path, a read-only chain) have none.

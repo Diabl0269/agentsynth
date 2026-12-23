@@ -139,6 +139,8 @@ bool MixerInsertList::handlesPressAt(juce::Point<int> local) const {
 void MixerInsertList::mouseDown(const juce::MouseEvent& event) {
     pressedRow_ = -1;
     rowDrag_.discard();
+    if (onRowPressed)
+        onRowPressed(gapTargetAt(event.getPosition()) ? -1 : rowIndexAt(event.getPosition()));
     if (!isEditable())
         return;
     if (const auto gap = gapTargetAt(event.getPosition()); gap && !event.mods.isPopupMenu()) {

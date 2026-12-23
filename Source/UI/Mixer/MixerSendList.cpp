@@ -7,6 +7,8 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerPanAccessibilityText.h"
+#include "MixerRowRemoveButton.h"
+#include "MixerRowReveal.h"
 #include "MixerStripText.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/ModuleBase.h"
@@ -34,6 +36,9 @@ ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
 void MixerSendList::setUpChildren() {
     setComponentID("mixerSendList");
     setInterceptsMouseClicks(true, true);
+    setMouseClickGrabsKeyboardFocus(false);
+    reveal_ = std::make_unique<MixerRowReveal>(
+        *this, [this](juce::Point<int> p) { return rowIndexAt(p); }, [this] { placeRows(); });
     addSendProxy_.setInterceptsMouseClicks(false, false);
     addSendProxy_.setTitle("Add send");
     addChildComponent(addSendProxy_); // shown (faded in) by resized() while a send can be added
@@ -61,6 +66,7 @@ void MixerSendList::setEntries(const std::vector<synth::MixerSendEntry>& entries
 
 void MixerSendList::rebuildKnobs() {
     rows_.clear();
+    reveal_->reset();
     if (graph_ == nullptr)
         return;
     auto* strip = stripAt(*graph_, stripNodeId_);
@@ -88,7 +94,13 @@ void MixerSendList::rebuildKnobs() {
                                      : "Mute send " + juce::String(entry.slot + 1) + " (no target)");
         row.muteButton->setTooltip("Mute or unmute this send");
         const int rowIndex = i;
-        row.muteButton->onClick = [this, rowIndex] { toggleMuteForRow(rowIndex); };
+        row.muteButton->onClick = [this, rowIndex] {
+            if (rows_[(size_t)rowIndex].muteButton->hasKeyboardFocus(false))
+                pressFromButton(rowIndex); // the rebuild would drop the keys onto the colour dot
+            toggleMuteForRow(rowIndex);
+        };
+        row.muteButton->setMouseClickGrabsKeyboardFocus(false);
+        row.muteButton->getProperties().set(mixer_columns::kRowIconProperty, true);
         addAndMakeVisible(*row.muteButton);
 
         // The bypass toggle: an icon button (the same MixerIconButton the insert rows use). Its title carries the
@@ -98,10 +110,29 @@ void MixerSendList::rebuildKnobs() {
         row.bypassButton->setToggleState(entry.bypassed, juce::dontSendNotification);
         row.bypassButton->setTitle(bypassTitle(entry));
         row.bypassButton->tooltipProvider = [this, rowIndex] { return bypassTooltip(rowIndex); };
-        row.bypassButton->onClick = [this, rowIndex] { toggleBypassForRow(rowIndex); };
+        row.bypassButton->onClick = [this, rowIndex] {
+            if (rows_[(size_t)rowIndex].bypassButton->hasKeyboardFocus(false))
+                pressFromButton(rowIndex);
+            toggleBypassForRow(rowIndex);
+        };
+        row.bypassButton->setMouseClickGrabsKeyboardFocus(false);
+        row.bypassButton->getProperties().set(mixer_columns::kRowIconProperty, true);
         addAndMakeVisible(*row.bypassButton);
 
+        auto cross = std::make_unique<MixerRowRemoveButton>();
+        cross->setSubject(entry.targetNodeId != juce::AudioProcessorGraph::NodeID{}
+                              ? "send to " + entry.targetName
+                              : "send " + juce::String(entry.slot + 1) + " (no target)");
+        row.removeButton = std::move(cross);
+        row.removeButton->onClick = [this, rowIndex] {
+            pressFromButton(rowIndex);
+            removeRow(rowIndex);
+        };
+        row.removeButton->getProperties().set(mixer_columns::kRowIconProperty, true);
+        addAndMakeVisible(*row.removeButton);
+
         row.knob = std::make_unique<synth::ui::FineDragSlider>();
+        row.knob->setMouseClickGrabsKeyboardFocus(false);
         row.knob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         row.knob->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         // The entry may have no valid target (its cable cut on the canvas), in which case
@@ -111,6 +142,7 @@ void MixerSendList::rebuildKnobs() {
                                ? "Send to " + entry.targetName
                                : "Send " + juce::String(entry.slot + 1) + " (no target)");
         row.knob->setTooltip("Send level: drag to change (Shift for fine)");
+        row.knob->getProperties().set(mixer_columns::kRowIconProperty, true);
         addAndMakeVisible(*row.knob);
         if (auto* param = strip->getSendLevelParameter(entry.slot)) {
             const auto range = param->getNormalisableRange();
@@ -135,6 +167,8 @@ void MixerSendList::rebuildKnobs() {
         // straight onto sendNPan, so it is host-visible/automatable with no lane plumbing, and
         // registered in the SAME MIDI-learn registry via the SAME onSendKnobBuilt callback.
         row.panKnob = std::make_unique<synth::ui::FineDragSlider>();
+        row.panKnob->setMouseClickGrabsKeyboardFocus(false);
+        row.panKnob->onValueChange = [this] { placeRows(); }; // a pan off centre stays out at rest
         row.panKnob->setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
         row.panKnob->setTextBoxStyle(juce::Slider::NoTextBox, true, 0, 0);
         row.panKnob->setTitle((entry.targetNodeId != juce::AudioProcessorGraph::NodeID{}
@@ -142,6 +176,7 @@ void MixerSendList::rebuildKnobs() {
                                    : "Send " + juce::String(entry.slot + 1) + " pan (no target)") +
                               (entry.mono ? " (mono)" : ""));
         row.panKnob->setTooltip("Send pan: drag to change (Shift for fine)");
+        row.panKnob->getProperties().set(mixer_columns::kRowIconProperty, true);
         addAndMakeVisible(*row.panKnob);
         if (auto* panParam = strip->getSendPanParameter(entry.slot)) {
             const auto range = panParam->getNormalisableRange();
@@ -260,18 +295,12 @@ void MixerSendList::paintRow(juce::Graphics& g, int rowIndex, float lift) {
     paintReorderLift(g, row.toFloat(), lift, surface, accent);
 
     const float rowAlpha = rowGlideAlpha(rowIndex);
-    auto remove = row.removeFromRight(mixer_columns::kToggleColumnWidth);
-    g.setColour(muted.withMultipliedAlpha(rowAlpha));
-    g.drawText("x", remove, juce::Justification::centred, false);
-
-    auto toggle = row.removeFromRight(kToggleWidth);
-    g.setColour((entry.preFader ? accent : muted).withMultipliedAlpha(rowAlpha));
-    g.drawText(entry.preFader ? "Pre" : "Post", toggle, juce::Justification::centred, false);
-
-    row.removeFromRight(kMuteWidth);    // the M button is a real child component -- see placeRows()
-    row.removeFromRight(kBypassWidth);  // the bypass button is a real child component -- see placeRows()
-    row.removeFromRight(kKnobWidth);    // the level knob is a real child component -- see placeRows()
-    row.removeFromRight(kPanKnobWidth); // the pan knob is a real child component -- see placeRows()
+    auto columns = row;
+    columns.removeFromRight(mixer_columns::kToggleColumnWidth + kKnobWidth + kPanKnobWidth + kBypassWidth + kMuteWidth);
+    g.setColour((entry.preFader ? accent : muted).withMultipliedAlpha(rowAlpha * preFaderAlpha(rowIndex)));
+    g.drawText(entry.preFader ? "Pre" : "Post", columns.removeFromRight(kToggleWidth), juce::Justification::centred,
+               false);
+    row.removeFromRight(rowNameTrim(rowIndex));
 
     // A small filled dot marks a mono send, painted rather than a new row button (the
     // row has no room for one). A dot, not a letter: an "M" here read as a second mute button
@@ -335,21 +364,25 @@ void MixerSendList::placeRows() {
     for (int i = 0; i < (int)rows_.size(); ++i) {
         auto& row = rows_[(size_t)i];
         auto bounds = getLocalBounds().withY((int)std::lround(rowTop(i))).withHeight(kRowHeight);
-        bounds.removeFromRight(mixer_columns::kToggleColumnWidth + kToggleWidth);
-        if (row.muteButton != nullptr)
-            row.muteButton->setBounds(bounds.removeFromRight(kMuteWidth).reduced(1));
-        if (row.bypassButton != nullptr)
-            row.bypassButton->setBounds(bounds.removeFromRight(kBypassWidth).reduced(1));
+        if (row.removeButton != nullptr) {
+            row.removeButton->setBounds(bounds.removeFromRight(mixer_columns::kToggleColumnWidth).reduced(1));
+            row.removeButton->setAlpha(rowGlideAlpha(i) * reveal_->amount(i));
+        }
         if (row.knob != nullptr)
             row.knob->setBounds(bounds.removeFromRight(kKnobWidth).reduced(1));
         if (row.panKnob != nullptr)
             row.panKnob->setBounds(bounds.removeFromRight(kPanKnobWidth).reduced(1));
+        if (row.bypassButton != nullptr)
+            row.bypassButton->setBounds(bounds.removeFromRight(kBypassWidth).reduced(1));
+        if (row.muteButton != nullptr)
+            row.muteButton->setBounds(bounds.removeFromRight(kMuteWidth).reduced(1));
         applyBypassLook(i);
         if (i == lifted) {
             for (juce::Component* control :
                  {static_cast<juce::Component*>(row.muteButton.get()),
                   static_cast<juce::Component*>(row.bypassButton.get()), static_cast<juce::Component*>(row.knob.get()),
-                  static_cast<juce::Component*>(row.panKnob.get())})
+                  static_cast<juce::Component*>(row.panKnob.get()),
+                  static_cast<juce::Component*>(row.removeButton.get())})
                 if (control != nullptr)
                     control->toFront(false);
         }
@@ -403,16 +436,19 @@ void MixerSendList::mouseDown(const juce::MouseEvent& event) {
     rowDrag_.discard();
 
     const int row = rowIndexAt(event.getPosition());
+    if (onRowPressed)
+        onRowPressed(row);
     if (row < 0) {
         if (canAddSend() && event.y >= (int)entries_.size() * kRowHeight)
             showAddMenu();
         return;
     }
 
+    // Pre/Post is painted, not a button: its column starts past the cross, both knobs, bypass and M.
     const int fromRight = getWidth() - event.x;
-    if (fromRight <= mixer_columns::kToggleColumnWidth)
-        removeRow(row);
-    else if (fromRight <= mixer_columns::kToggleColumnWidth + kToggleWidth)
+    const int preFaderStart =
+        mixer_columns::kToggleColumnWidth + kKnobWidth + kPanKnobWidth + kBypassWidth + kMuteWidth;
+    if (fromRight > preFaderStart && fromRight <= preFaderStart + kToggleWidth)
         togglePreFaderForRow(row);
     else if (isNameArea(event.getPosition())) {
         // A press on the name area could be a plain click (open the target menu, as before) or the
@@ -666,14 +702,17 @@ void MixerSendList::applyBypassLook(int rowIndex) {
     const float controlAlpha =
         gliding ? rowAlpha * (1.0f - dim * (1.0f - synth::theme::AppLookAndFeel::kDisabledControlAlpha)) : rowAlpha;
     if (row.bypassButton != nullptr)
-        row.bypassButton->setAlpha(rowAlpha);
+        row.bypassButton->setAlpha(entry.bypassed ? rowAlpha : rowAlpha * reveal_->amount(rowIndex));
     for (juce::Component* control :
          {static_cast<juce::Component*>(row.muteButton.get()), static_cast<juce::Component*>(row.knob.get()),
           static_cast<juce::Component*>(row.panKnob.get())}) {
         if (control == nullptr)
             continue;
         control->getProperties().set(synth::theme::AppLookAndFeel::kDimmedProperty, entry.bypassed && !gliding);
-        control->setAlpha(controlAlpha);
+        // Mute and an off-centre pan are states only their control shows; the level knob is the level's only sign.
+        const bool stays = control == row.knob.get() || (control == row.muteButton.get() && entry.muted) ||
+                           (control == row.panKnob.get() && isPanOffCentre(rowIndex));
+        control->setAlpha(stays ? controlAlpha : controlAlpha * reveal_->amount(rowIndex));
     }
     repaint();
 }
@@ -713,6 +752,10 @@ void MixerSendList::toggleMonoForRow(int rowIndex) {
     const int slot = entry.slot;
     const bool newMono = !entry.mono;
     mutateAndNotify([&] { return graph_ != nullptr && synth::setSendMono(*graph_, stripNodeId_, slot, newMono); });
+}
+
+juce::Button* MixerSendList::getRemoveButtonForTest(int rowIndex) const {
+    return rowIndex >= 0 && rowIndex < (int)rows_.size() ? rows_[(size_t)rowIndex].removeButton.get() : nullptr;
 }
 
 } // namespace synth::ui

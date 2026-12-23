@@ -13,7 +13,7 @@ Every new or changed control:
    sits inside a focus region that moves between its items with the arrow keys (the mixer panel is
    one focusable leaf; its columns are reached with Left/Right, Down moves from a column into its insert, send
    and EQ rows and Up back, Shift+Up/Down nudges the fader; the small icon buttons that take no key of their
-   own -- a column's colour dot and sources badge, and each row's bypass button -- are Tab stops too). It acts on
+   own -- a column's colour dot and sources badge, and each row's bypass button and delete cross -- are Tab stops too). It acts on
    Space/Enter or the arrow keys the way a native control would, and every new key is a rebindable
    action (below). The exceptions are the arrow keys of a list of controls (below), the Settings window's
    Cmd+1..9 (a fixed positional key; see Switching tabs and Tab strips), and a key inside a focused editor that a native control would also
