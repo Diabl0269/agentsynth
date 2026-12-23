@@ -320,6 +320,32 @@ TEST(MacroControllerPanel, ARightPressOnTheChipOpensItsControlsMenuAndFlipsNothi
     EXPECT_FALSE(folded.module->isBipolar(0));
 }
 
+// Regression test for FRO1858: a chip outlived its card and kept calling the card's freed mouse listener.
+TEST(MacroControllerPanel, TheChipsGoWithTheControlsTheySitOn) {
+    ControllerRig rig;
+    rig.showOnFoldedMacro();
+    juce::Component::SafePointer<juce::Component> onCard, onFace;
+    onFace = synth::PolarityChip::of(*rig.control("macro1"), 0);
+    const auto& plan = rig.card().getCardBody()->getPlan();
+    onCard = synth::PolarityChip::of(*plan.items[(size_t)plan.findParam("macro1")].widget, 0);
+    ASSERT_TRUE(onFace != nullptr && onCard != nullptr);
+    rig.canvas.engine.getGraph().removeNode(rig.id);
+    rig.canvas.editor.updateComponents();
+    EXPECT_EQ(onCard.getComponent(), nullptr);
+    EXPECT_EQ(onFace.getComponent(), nullptr);
+}
+
+TEST(MacroControllerPanel, EscapeInsideThePopoverIsLeftToThePopover) {
+    ControllerRig rig;
+    auto* panel = rig.open("macro1");
+    ASSERT_NE(panel, nullptr);
+    juce::Component parent;
+    parent.setSize(1200, 900);
+    juce::CallOutBox box(*panel, {500, 400, 40, 40}, &parent);
+    EXPECT_FALSE(panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey))) << "the box gives the keys back";
+    EXPECT_NE(rig.panel(), nullptr);
+}
+
 TEST(MacroControllerPanel, OnAFoldedMacroTheNameChangesEverywhereAndTheLookOnlyThere) {
     ControllerRig rig;
     rig.showOnFoldedMacro();
@@ -410,7 +436,12 @@ TEST(MacroControllerPanel, PlacingTheBoxWhileThePanelGrowsKeepsRoomForAllOfIt) {
     juce::Component content;
     content.setSize(268, 474);
     const juce::Rectangle<int> control(500, 400, 40, 40);
-    juce::CallOutBox box(content, control, &parent);
+    // As the popover's own box does: the motion's scale does not place the window again.
+    struct Box final : juce::CallOutBox {
+        using juce::CallOutBox::CallOutBox;
+        void childBoundsChanged(juce::Component*) override {}
+    };
+    Box box(content, control, &parent);
     const auto full = box.getBounds();
     const auto small = juce::AffineTransform::scale(0.4f, 0.4f, 10.0f, 200.0f);
     content.setTransform(small);

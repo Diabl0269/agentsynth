@@ -19,7 +19,7 @@ steps:
   - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
   - wait: {settleMs: 700}
   - mark: {check: 1, name: e-key-opens}
-  - glide: {name: show-as-button, frames: 32, do: {click: {id: "macroControllerPanel > Button"}}}
+  - glide: {name: show-as-button, frames: 48, do: {click: {id: "macroControllerPanel > Button"}}}
   - wait: {settleMs: 800}
   - mark: {check: 1, name: show-as-button}
   - key: {keys: escape}

@@ -151,7 +151,11 @@ void ControllerSession::launch(std::unique_ptr<CardLayoutControlPanel> panel, ju
     panel_ = panel.get();
     area_ = control.getScreenBounds();
     PopoverOptions options;
-    options.escapeFocus = &control;
+    // A changed look replaces the control the panel opened from, so it is looked up again.
+    options.findEscapeFocus = [self = weak_from_this()]() -> juce::Component* {
+        const auto session = self.lock();
+        return session != nullptr ? session->control() : nullptr;
+    };
     options.style = popup_motion::growStyle();
     options.style.inMs = 0.0; // the shared times
     options.style.outMs = 0.0;

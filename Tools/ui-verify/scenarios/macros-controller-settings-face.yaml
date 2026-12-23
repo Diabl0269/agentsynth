@@ -46,7 +46,7 @@ steps:
   - key: {keys: escape}
   - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
   - expect: {id: "macroCard:Wobble Bass > M3", hasFocus: true, within_ms: 3000}
-  - glide: {name: face-e-key, frames: 32, do: {key: {keys: e}}}
+  - glide: {name: face-e-key, frames: 32, do: {key: {keys: e, instant: "the focus frame around the canvas leaves at once as the panel takes the keys"}}}
   - expect: {id: macroControllerPanel, title: "Wobble settings", within_ms: 3000}
   - wait: {settleMs: 700}
   - mark: {check: 3, name: face-e-key}

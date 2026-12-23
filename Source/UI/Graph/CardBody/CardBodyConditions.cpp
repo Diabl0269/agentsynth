@@ -523,6 +523,8 @@ void CardBody::addPolarityChip(juce::Component& control, int macroIndex, juce::A
                                       if (card != nullptr && !host->refusesEdit())
                                           host->toggleMacroPolarity(node.uid != 0 ? node : host->ownNode(), macroIndex);
                                   });
+    widgets_.add(
+        chip); // after its control, so it goes first: a chip left behind would keep calling a host that is gone
     host_->listenToMouse(*chip, node, false); // a right press on it opens its control's menu
 }
 

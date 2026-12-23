@@ -464,8 +464,11 @@ void CardLayoutControlPanel::commitRange() {
         onRange(entry.range);
 }
 
+// In Controller use the call-out takes Escape, so it knows to hand the keys back once it has gone (onPopoverCancel).
 bool CardLayoutControlPanel::keyPressed(const juce::KeyPress& key) {
     if (key != juce::KeyPress::escapeKey)
+        return false;
+    if (isController() && findParentComponentOfClass<juce::CallOutBox>() != nullptr)
         return false;
     if (onRequestClose)
         onRequestClose();
