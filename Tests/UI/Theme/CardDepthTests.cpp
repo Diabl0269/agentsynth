@@ -607,7 +607,8 @@ TEST(CardHeaderChipSweepTest, EveryHeaderChipIsOneCentredSquareInEveryStateAndTh
                             const auto glyph = boxOf(image, square, [&](int x, int y) {
                                 return channelDiff(image.getPixelAt(x, y), bare.getPixelAt(x, y)) > 40;
                             });
-                            const int step = (int)(synth::ui::focusRingThickness(theme) + synth::ui::kCardChipFillGap);
+                            const int step =
+                                (int)std::ceil(synth::ui::focusRingThickness(theme) + synth::ui::kCardChipFillGap);
                             ASSERT_FALSE(glyph.isEmpty());
                             EXPECT_TRUE(square.reduced(step).contains(glyph))
                                 << "the glyph overhangs the stepped fill: " << glyph.toString().toStdString();

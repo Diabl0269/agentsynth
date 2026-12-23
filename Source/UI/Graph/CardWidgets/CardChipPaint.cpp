@@ -55,9 +55,11 @@ void paintCardChipButton(juce::Graphics& g, juce::DrawableButton& button, bool h
     paintCardChipRing(g, button, cardChipIn(button.getLocalBounds()));
 }
 
-std::unique_ptr<juce::Drawable> withViewBoxBounds(const juce::Drawable& icon, float viewBox) {
+std::unique_ptr<juce::Drawable> withViewBoxBounds(const juce::Drawable& icon, float viewBox, float framed) {
+    const float side = juce::jmax(viewBox, framed);
     auto frame = std::make_unique<juce::DrawableRectangle>();
-    frame->setRectangle(juce::Parallelogram<float>(juce::Rectangle<float>(0.0f, 0.0f, viewBox, viewBox)));
+    frame->setRectangle(
+        juce::Parallelogram<float>(juce::Rectangle<float>(side, side).withCentre({viewBox * 0.5f, viewBox * 0.5f})));
     frame->setFill(juce::FillType(juce::Colours::transparentBlack));
     auto root = std::make_unique<juce::DrawableComposite>();
     root->addChild(icon.createCopy());
@@ -68,7 +70,11 @@ std::unique_ptr<juce::Drawable> withViewBoxBounds(const juce::Drawable& icon, fl
 
 void setCardChipImages(juce::DrawableButton& button, const juce::Drawable& icon, juce::Colour iconTint,
                        const synth::theme::Theme& theme, bool keepsOwnColour) {
-    const auto base = withViewBoxBounds(icon);
+    // On a theme whose ring is thick (a light one) the stepped fill is narrower than the glyph's area: the design box
+    // is widened so the glyph shrinks to stay inside the fill, at rest too, so it never changes size with focus.
+    const float area = (float)kCardChipSide - 2.0f * kCardChipGlyphInset;
+    const float inside = (float)kCardChipSide - 2.0f * (focusRingThickness(theme) + kCardChipFillGap);
+    const auto base = withViewBoxBounds(icon, 24.0f, 24.0f * juce::jmax(1.0f, area / inside));
     const auto inked = [&](juce::Colour ink) {
         auto copy = base->createCopy();
         if (!keepsOwnColour)

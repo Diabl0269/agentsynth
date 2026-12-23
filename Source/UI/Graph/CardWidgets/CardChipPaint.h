@@ -46,8 +46,10 @@ void paintCardChipButton(juce::Graphics& g, juce::DrawableButton& button, bool h
 inline const juce::Identifier kCardChipProperty{"cardHeaderChip"};
 
 /** The icon as a copy whose drawn bounds are its SVG viewBox (`viewBox` square, from 0,0) instead of its ink, so an
- *  image-fitted button centres every glyph by its design box and not by what it happens to draw. */
-std::unique_ptr<juce::Drawable> withViewBoxBounds(const juce::Drawable& icon, float viewBox = 24.0f);
+ *  image-fitted button centres every glyph by its design box and not by what it happens to draw. A `framed` side
+ *  larger than `viewBox` adds an even margin around it, so the fitted glyph is drawn smaller. */
+std::unique_ptr<juce::Drawable> withViewBoxBounds(const juce::Drawable& icon, float viewBox = 24.0f,
+                                                  float framed = 0.0f);
 
 /** Gives a chip DrawableButton its glyph in every state from `icon` (tinted `iconTint`): the viewBox-bounded copy inked
  *  muted at rest, primary on hover and press, the page colour while on and the disabled ink when disabled. A glyph that
