@@ -242,6 +242,7 @@ void TimelineAutomationLanes::sync() {
         syncModulators();
     noteRowHeightChanges();
     refreshPooled();
+    notePlacedColours();
 }
 
 // Keyed by LaneId so an edit that keeps a lane (a point drag, a record-mode change, a rename) keeps

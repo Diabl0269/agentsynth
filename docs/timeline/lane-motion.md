@@ -60,7 +60,8 @@ Cmd+Z and Cmd+Shift+Z of a reorder glide like the move itself did ([the rule](..
 A lane or Patch heading whose place changes glides there (`TimelineAutomationLanesPatch.cpp`, the block clock's
 160 ms `easeOutCubic`). A lane that moves to another track leaves a closing gap behind, grows into its new slot
 and is drawn whole on the way, over the
-blocks it only pushes aside. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
+blocks it only pushes aside. Its colour blends from the old track's to the new one's on the same clock, and back
+on undo. Under Patch, blocks displaced by a reassigned or re-sorted heading glide at full
 height; a new heading grows from nothing. A second change mid-glide starts from where the block is drawn, and an
 undo or redo glides back. A plain lane reorder keeps [its own glide](../layout/animation.md#reorder-drag). A
 project load, Reduce Motion and Animations Off place everything at once.

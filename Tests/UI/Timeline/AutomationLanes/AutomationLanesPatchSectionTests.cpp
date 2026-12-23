@@ -212,3 +212,38 @@ TEST(AutomationLanesPatchSectionTest, ALaneChangingHomePassesOverTheBlocksItPush
     EXPECT_GT(top, list->getIndexOfChildComponent(pushed));
     EXPECT_GT(top, list->getIndexOfChildComponent(f.lanes().headingRow(0)));
 }
+
+TEST(AutomationLanesPatchSectionTest, ALaneChangingTrackBlendsItsColourOnTheGlidesClockAndBackOnUndo) {
+    PatchScene f;
+    FadeAnimateGuard animate;
+    const auto header = [&f] { return f.panel.laneHeaderForTest(f.cutoff)->getDrawnColour(); };
+    const auto curve = [&f] { return f.panel.laneEditorForTest(f.cutoff)->getResolvedCurveColour(); };
+    const auto grey = header();
+    const auto greyCurve = curve();
+    const auto track = f.panel.laneHeaderForTest(f.own)->getDrawnColour();
+    const auto trackCurve = f.panel.laneEditorForTest(f.own)->getResolvedCurveColour();
+    ASSERT_NE(grey, track);
+
+    ASSERT_TRUE(synth::ui::moveLaneUndoable(f.doc, &f.undo, f.cutoff, f.bass));
+    f.lanes().stepBlockMotionForTest(0.0f);
+    EXPECT_EQ(header(), grey) << "no colour change before the lane has moved";
+    EXPECT_EQ(curve(), greyCurve);
+    f.lanes().stepBlockMotionForTest(0.5f);
+    EXPECT_EQ(header(), grey.interpolatedWith(track, 0.5f));
+    EXPECT_NE(curve(), greyCurve);
+    EXPECT_NE(curve(), trackCurve);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(header(), track);
+    EXPECT_EQ(curve(), trackCurve);
+
+    ASSERT_TRUE(f.undo.undo());
+    f.lanes().stepBlockMotionForTest(0.0f);
+    EXPECT_EQ(header(), track) << "undo starts from the colour on screen";
+    f.lanes().stepBlockMotionForTest(0.5f);
+    EXPECT_EQ(header(), track.interpolatedWith(grey, 0.5f));
+    EXPECT_NE(curve(), trackCurve);
+    EXPECT_NE(curve(), greyCurve);
+    f.lanes().stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(header(), grey);
+    EXPECT_EQ(curve(), greyCurve);
+}

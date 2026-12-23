@@ -68,6 +68,8 @@ public:
     RestoredColourGlide& colourGlide() noexcept { return *colourGlide_; }
     /** The stripe's colour as drawn now (before its stripe alpha). */
     juce::Colour getDrawnColour() const;
+    /** The colour the row rests in, whatever a glide is drawing. */
+    juce::Colour getRestingColour() const { return trackColour_; }
     /** The value text at the playhead, whatever the slot is showing. */
     juce::String getValueText() const { return valueText_; }
     /** The selected point's value text in the accent colour, or an empty optional for the playhead

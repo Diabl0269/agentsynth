@@ -5,6 +5,7 @@
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "AppUndoManager.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchHeadingRow.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
@@ -235,6 +236,7 @@ void TimelineAutomationLanes::forgetPlacedBlocks() {
     restY_.clear();
     travel_.clear();
     travelShift_.clear();
+    placedColour_.clear();
 }
 
 // Before the pools are re-derived: which blocks on screen have a new place. A lane block moves when it changed track.
@@ -304,7 +306,14 @@ void TimelineAutomationLanes::startTravel(const std::map<juce::String, bool>& mo
     for (const auto& [key, rehomed] : movers) {
         const auto already = travel_.find(key); // still gliding from an earlier change: stays on top
         const bool onTop = rehomed || (already != travel_.end() && already->second.rehomed);
-        travel_[key] = {restY_[key], onTop, {0.0f, 1.0f, 0.0f}};
+        // Mid-glide: what is on screen, so a second change never jumps. Otherwise the colour last placed, because an
+        // undo re-reads the headers before the rows learn their new home.
+        std::optional<juce::Colour> fromColour;
+        for (const auto& [id, header] : headers_)
+            if (laneMotionKey(id) == key)
+                fromColour = already == travel_.end() && placedColour_.count(key) > 0 ? placedColour_[key]
+                                                                                      : header->getDrawnColour();
+        travel_[key] = {restY_[key], onTop, fromColour, {0.0f, 1.0f, 0.0f}};
         for (auto& leaving : leavingLanes_)
             if (leaving.key == key) {
                 leaving.header.reset();
@@ -330,6 +339,39 @@ void TimelineAutomationLanes::raiseRehomedBlocks() {
                 band->toFront(false);
         }
     }
+}
+
+void TimelineAutomationLanes::followLaneColour(synth::LaneId lane, std::optional<juce::Colour> from, float progress) {
+    const auto apply = [&](RestoredColourGlide& glide) {
+        if (from.has_value())
+            glide.follow(0, *from, progress);
+        else
+            glide.endFollow(0);
+    };
+    if (const auto header = headers_.find(lane); header != headers_.end())
+        apply(header->second->colourGlide());
+    if (auto* curve = editorFor(lane))
+        apply(curve->curveColourGlide());
+    if (const auto entry = modulators_.find(lane); entry != modulators_.end()) {
+        for (auto& row : entry->second.rows)
+            apply(row->colourGlide());
+        for (auto& band : entry->second.bands)
+            if (auto* curve = band->getEditor())
+                apply(curve->curveColourGlide());
+    }
+}
+
+void TimelineAutomationLanes::tintTravellingLanes() {
+    for (const auto& [id, header] : headers_)
+        if (const auto found = travel_.find(laneMotionKey(id)); found != travel_.end())
+            followLaneColour(id, found->second.fromColour, found->second.tween.now);
+}
+
+void TimelineAutomationLanes::notePlacedColours() {
+    if (undo_ != nullptr && undo_->isRestoring())
+        return;
+    for (const auto& [id, header] : headers_)
+        placedColour_[laneMotionKey(id)] = header->getRestingColour();
 }
 
 // Where the block `key` is drawn when its slot is at `slotY`, remembered as the place a later move starts from.

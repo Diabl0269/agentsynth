@@ -439,6 +439,10 @@ private:
     std::map<juce::String, bool> prepareTravel(); // key of each block that glides -> it changed home
     void startTravel(const std::map<juce::String, bool>& movers);
     void raiseRehomedBlocks();
+    void tintTravellingLanes(); // each gliding lane's colour, as far along as the lane is
+    void notePlacedColours();   // what a later move blends from; not read while an undo is still restoring
+    // Draws one lane's surfaces `progress` of the way from `from` to their own colour; no `from` ends the blend.
+    void followLaneColour(synth::LaneId lane, std::optional<juce::Colour> from, float progress);
     int travelledY(const juce::String& key, int slotY);
     void settleRestore();
     std::vector<BlockRef> blocksOf(const synth::Track& track) const;
@@ -624,12 +628,14 @@ private:
     // A block gliding from the y it stood at to its slot.
     struct Travel {
         int from = 0;
-        bool rehomed = false; // changed track or heading: drawn over the blocks it only displaces
+        bool rehomed = false;                   // changed track or heading: drawn over the blocks it only displaces
+        std::optional<juce::Colour> fromColour; // a lane's colour when it set off, blended on the same clock
         FoldTween tween{0.0f, 1.0f, 0.0f};
     };
     std::map<juce::String, Travel> travel_;
-    std::map<synth::LaneId, int> travelShift_;     // how far from its slot each gliding lane was last placed
-    std::set<synth::TrackId> collapsedUnassigned_; // Automation tracks the user closed
+    std::map<juce::String, juce::Colour> placedColour_; // each lane's colour after the last settled sync
+    std::map<synth::LaneId, int> travelShift_;          // how far from its slot each gliding lane was last placed
+    std::set<synth::TrackId> collapsedUnassigned_;      // Automation tracks the user closed
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneEditor>> editors_;
     std::map<synth::LaneId, std::unique_ptr<AutomationLaneHeaderComponent>> headers_;
     std::map<RowKey, std::unique_ptr<EdgeResizeHandle>> heightHandles_; // bottom edge of each lane and modulator row

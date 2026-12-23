@@ -278,6 +278,7 @@ void TimelineAutomationLanes::placeBodies(const TimelineRowLayout& layout) {
     placeLeavingBands(layout, scroll);
     placeLeavingLaneBodies(layout);
     raiseRehomedBlocks(); // last: every track has placed its rows by now
+    tintTravellingLanes();
     repositionOverlays();
 }
 

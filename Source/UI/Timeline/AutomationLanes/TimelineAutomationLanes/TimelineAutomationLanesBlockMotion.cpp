@@ -120,6 +120,9 @@ void TimelineAutomationLanes::landBlockMotion() {
     blockDriver_.stop(foldUpdater_);
     blockDriverRunning_ = false;
     arriving_.clear();
+    for (const auto& [id, header] : headers_)
+        if (travel_.count(laneMotionKey(id)) > 0)
+            followLaneColour(id, std::nullopt, 1.0f);
     travel_.clear();
     travelShift_.clear();
     for (const auto& [lane, entry] : modulators_)
