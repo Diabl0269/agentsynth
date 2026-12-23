@@ -1,5 +1,6 @@
 // Concern: the shared painters for actions drawn on several surfaces (see ActionGlyphs.h).
 #include "UI/Layout/ActionGlyphs.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
