@@ -10,8 +10,11 @@
 #include "Modules/Pluck/PluckModule.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
+#include "UI/Graph/CardOutline.h"
 #include "UI/Graph/MacroGroupController/MacroGroupController.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
+#include "UI/Layout/CableCurve.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -420,4 +423,186 @@ TEST(DrumKitPadsCard, TheRingFadesInAndOutAndReduceMotionKeepsItAPlainFade) {
         synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
         synth::ui::setReducedMotionForTest(std::nullopt);
     }
+}
+
+// ---- The glow, and the cable the preference adds ----
+
+TEST(DrumKitPadsCard, TheGlowStandsClearOfTheCardAndIsNeverCutAtItsEdge) {
+    LinkedScene s;
+    s.point(2);
+    auto* mark = const_cast<synth::ui::PadTargetMark*>(s.shownMark());
+    ASSERT_NE(mark, nullptr);
+    juce::Image image(juce::Image::ARGB, mark->getWidth(), mark->getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    mark->paintEntireComponent(g, true);
+    // The line sits on the card body's edge (inset in the card) and the wash spreads out from it.
+    const int bodyX = synth::ui::PadTargetMark::kOutset + (int)synth::ui::kCardBodyInset;
+    const int midY = image.getHeight() / 2;
+    int edge = 0;
+    for (int y = 0; y < image.getHeight(); ++y)
+        for (int x = 0; x < image.getWidth(); ++x) {
+            const bool outer = x == 0 || y == 0 || x == image.getWidth() - 1 || y == image.getHeight() - 1;
+            edge += outer && image.getPixelAt(x, y).getAlpha() > 0 ? 1 : 0;
+        }
+    EXPECT_EQ(edge, 0) << "nothing reaches the mark's own edge, so nothing is cut straight";
+    EXPECT_GT((int)image.getPixelAt(bodyX - 1, midY).getAlpha(), 200) << "the solid line, on the card's edge";
+    const int halo = (int)image.getPixelAt(bodyX - 4, midY).getAlpha();
+    EXPECT_GT(halo, 40) << "the glow spreads 4 px out from the line";
+    EXPECT_LT(halo, 100) << "as a soft wash";
+    EXPECT_EQ((int)image.getPixelAt(bodyX + 3, midY).getAlpha(), 0) << "and never into the card";
+}
+
+namespace {
+
+struct CableScene : LinkedScene {
+    CableScene() {
+        juce::PropertiesFile::Options options;
+        settings = std::make_unique<juce::PropertiesFile>(file.getFile(), options);
+        canvas.editor.drumKit.userSettings = [this] { return settings.get(); };
+    }
+    void prefer(bool on) { settings->setValue(synth::ui::kPadTargetCableKey, on ? "1" : "0"); }
+    synth::ui::PadTargetCable& cable() { return pads().targetCables().cable(pads().targetCables().liveIndex()); }
+    float reach() { // how far along the pad-to-card run the wire is drawn, 0 to 1
+        const auto wire = cable().drawnCable();
+        const float to = (float)pluckCard().getX();
+        return (wire.p2.x - wire.p1.x) / (to - wire.p1.x);
+    }
+    juce::TemporaryFile file{".settings"};
+    std::unique_ptr<juce::PropertiesFile> settings;
+};
+
+} // namespace
+
+TEST(DrumKitPadsCard, ThePreferenceDrawsACableFromThePadThatIsOnlyAPicture) {
+    CableScene s;
+    s.point(2);
+    EXPECT_FALSE(s.cable().isConnected()) << "off by default: the glow alone";
+    s.leave();
+
+    const auto connections = s.canvas.engine.getGraph().getConnections().size();
+    s.canvas.undo.clearUndoHistory();
+    s.prefer(true);
+    s.point(2);
+    ASSERT_TRUE(s.cable().isConnected());
+    EXPECT_TRUE(s.cable().isVisible());
+    EXPECT_EQ(s.marked(), &s.pluckCard()) << "with the glow, not instead of it";
+    const auto wire = s.cable().drawnCable();
+    const auto pad = s.cable().getParentComponent()->getLocalArea(&s.grid(), s.grid().padBounds(2)).toFloat();
+    EXPECT_FLOAT_EQ(wire.p1.x, pad.getRight());
+    EXPECT_FLOAT_EQ(wire.p1.y, pad.getCentreY());
+    EXPECT_FLOAT_EQ(wire.p2.x, (float)s.pluckCard().getX());
+    bool clicks = true, childClicks = true;
+    s.cable().getInterceptsMouseClicks(clicks, childClicks);
+    EXPECT_FALSE(clicks);
+    EXPECT_EQ(s.canvas.engine.getGraph().getConnections().size(), connections) << "nothing is patched";
+    EXPECT_FALSE(s.canvas.undo.canUndo()) << "and there is nothing to undo";
+
+    s.pluckCard().setTopLeftPosition(s.pluckCard().getX() + 40, s.pluckCard().getY() + 30);
+    EXPECT_FLOAT_EQ(s.cable().drawnCable().p2.x, (float)s.pluckCard().getX()) << "it follows a card that moves";
+
+    s.leave();
+    EXPECT_FALSE(s.cable().isConnected());
+    EXPECT_FALSE(s.cable().isVisible());
+}
+
+TEST(DrumKitPadsCard, TheCableIsPaintedWholeToACardOnAnySideAndFarAway) {
+    CableScene s;
+    s.prefer(true);
+    s.card().setTopLeftPosition(600, 500);
+    for (const auto at : {juce::Point<int>(0, 0), juce::Point<int>(3000, 500), juce::Point<int>(600, 2600)}) {
+        s.pluckCard().setTopLeftPosition(at);
+        s.canvas.editor.updateComponents(); // the canvas grows round the patch
+        s.point(2);
+        ASSERT_TRUE(s.cable().isConnected());
+        auto& cable = s.cable();
+        juce::Image image(juce::Image::ARGB, cable.getWidth(), cable.getHeight(), true, juce::SoftwareImageType());
+        juce::Graphics g(image);
+        cable.paintEntireComponent(g, true);
+        const auto wire = cable.drawnCable();
+        const auto path = synth::ui::makeCablePath(wire.p1, wire.p2);
+        for (const float along : {0.02f, 0.5f, 0.98f}) {
+            const auto p = path.getPointAlongPath(along * path.getLength()).roundToInt();
+            ASSERT_TRUE(image.getBounds().contains(p)) << at.toString() << " at " << along;
+            EXPECT_GT((int)image.getPixelAt(p.x, p.y).getAlpha(), 0) << at.toString() << " at " << along;
+        }
+        s.leave();
+    }
+}
+
+TEST(DrumKitPadsCard, TheCableRunsForAKeyPickAndToAFoldedMacro) {
+    CableScene s;
+    s.prefer(true);
+    s.grid().keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+    s.grid().keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+    EXPECT_TRUE(s.cable().isConnected());
+    s.grid().focusLost(juce::Component::focusChangedByTabKey);
+    EXPECT_FALSE(s.cable().isConnected());
+
+    auto& macros = s.canvas.editor.getMacroController();
+    const auto partner = s.canvas.add(std::make_unique<PluckModule>(), 900, 300);
+    s.canvas.editor.updateComponents();
+    s.canvas.editor.setSelectedNodes({s.pluckId, partner});
+    const auto macroId = macros.groupSelectionIntoMacro(/*autoCreatePorts=*/true);
+    macros.setMacroCollapsed(macroId, true);
+    s.canvas.editor.finishCardGlideForTest();
+    s.point(2);
+    ASSERT_TRUE(s.cable().isConnected());
+    EXPECT_FLOAT_EQ(s.cable().drawnCable().p2.x, (float)macros.getMacroCard(macroId)->getX());
+}
+
+TEST(DrumKitPadsCard, SwitchingThePreferenceOffMidHoverPullsTheCableBack) {
+    CableScene s;
+    s.prefer(true);
+    s.point(2);
+    ASSERT_TRUE(s.cable().isConnected());
+    s.prefer(false);
+    s.card().timerCallback();
+    EXPECT_FALSE(s.cable().isConnected());
+    EXPECT_EQ(s.marked(), &s.pluckCard()) << "the glow stays";
+}
+
+TEST(DrumKitPadsCard, TheCableDrawsOutAndPullsBackFromWhereItHasGot) {
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::full);
+    synth::ui::setReducedMotionForTest(false);
+    {
+        CableScene s;
+        s.prefer(true);
+        auto& first = s.pads().targetCables().cable(0);
+        auto& second = s.pads().targetCables().cable(1);
+        first.setForceMotionForTest(true);
+        second.setForceMotionForTest(true);
+        s.point(2);
+        EXPECT_NEAR(s.reach(), 0.0f, 0.01f) << "nothing on the first frame";
+        s.cable().applyAtMsForTest(CableRetractAnimator::kFullMs * 0.3);
+        const float part = s.reach();
+        EXPECT_GT(part, 0.1f);
+        EXPECT_LT(part, 0.95f) << "mid-draw";
+        s.leave();
+        EXPECT_NEAR(s.reach(), part, 0.01f) << "the pull back starts where the draw had got";
+        s.cable().applyAtMsForTest(CableRetractAnimator::kRetractMs * 0.5);
+        EXPECT_LT(s.reach(), part);
+        EXPECT_GT(s.cable().drawnAlpha(), 0.9f) << "it pulls back rather than fading in place";
+        const float caught = s.reach();
+        s.point(2);
+        EXPECT_NEAR(s.reach(), caught, 0.02f) << "pointed at again, it draws on from where it was";
+        s.leave();
+        s.cable().applyAtMsForTest(CableRetractAnimator::kRetractMs);
+        EXPECT_FALSE(s.cable().isVisible());
+    }
+    for (const bool off : {false, true}) {
+        synth::ui::setAnimationMode(off ? synth::ui::AnimationMode::off : synth::ui::AnimationMode::reduced);
+        synth::ui::setReducedMotionForTest(true);
+        CableScene s;
+        s.prefer(true);
+        s.pads().targetCables().cable(0).setForceMotionForTest(true);
+        s.pads().targetCables().cable(1).setForceMotionForTest(true);
+        s.point(2);
+        EXPECT_NEAR(s.reach(), 1.0f, 0.01f) << "no geometry change";
+        EXPECT_EQ(s.cable().isMoving(), !off);
+        if (!off) {
+            EXPECT_LT(s.cable().drawnAlpha(), 0.5f) << "a plain fade";
+        }
+    }
+    synth::ui::setAnimationMode(synth::ui::AnimationMode::followSystem);
+    synth::ui::setReducedMotionForTest(std::nullopt);
 }

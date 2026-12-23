@@ -45,8 +45,10 @@ public:
         std::function<std::optional<synth::MusicalScale>()> songKey;
         /** The picker's "Get more sounds..." row: opens Settings on its Sound packs tab (empty: nothing happens). */
         std::function<void()> openSoundPacks;
-        /** Drum Kit: where the colour picker keeps its favourites (empty or null: none). */
-        std::function<juce::PropertiesFile*()> colourFavourites;
+        /** Drum Kit: the user's settings (colour favourites, the pad cable preference; empty or null: defaults). */
+        std::function<juce::PropertiesFile*()> userSettings;
+        /** Drum Kit: the colour of the note cable drawn from a pad to its instrument (empty: none is drawn). */
+        std::function<juce::Colour()> noteCableColour;
     };
 
     virtual ~InstrumentChrome() = default;

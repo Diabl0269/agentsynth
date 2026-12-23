@@ -250,12 +250,11 @@ juce::String DrumKitPadsSection::hiddenCaption() const {
 
 void DrumKitPadsSection::openColourPicker(int index, juce::Component& anchor) {
     auto kit = [weak = juce::WeakReference<DrumKitModule>(&kit_)] { return weak.get(); };
-    auto picker =
-        buildPadColourPicker(kit, {index}, host_.undo, host_.graph,
-                             host_.colourFavourites ? host_.colourFavourites() : nullptr, [this, alive = alive_] {
-                                 if (*alive)
-                                     refreshFromKit();
-                             });
+    auto picker = buildPadColourPicker(kit, {index}, host_.undo, host_.graph,
+                                       host_.userSettings ? host_.userSettings() : nullptr, [this, alive = alive_] {
+                                           if (*alive)
+                                               refreshFromKit();
+                                       });
     if (showPickerForTest)
         showPickerForTest(std::move(picker));
     else
@@ -345,6 +344,7 @@ void DrumKitPadsSection::poll() {
     controls_.refreshTuneKey(); // the song key can change under the card
     grid_.refreshColours();     // every tick, so only the sync of an undo or redo eases a colour
     controls_.refreshColour();
+    refreshTargetMark(); // the cable preference, a fold or a removed instrument can change under a resting pointer
     if (hint_.isNotEmpty() && juce::Time::getMillisecondCounter() >= hintUntil_) {
         hint_.clear();
         refreshCaption();

@@ -267,17 +267,27 @@ deliberate: the graph does not change, and the module plays wherever its cables 
   and the pad is silent.
 - **Open** selects the module's card and centres the canvas on it (or on its collapsed macro).
 - **The link shows on the canvas.** While the pointer is on an instrument pad, or the pad was reached with the arrow
-  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets an accent ring:
-  2 px on the card's own corners with a faint wash outside it (`PadTargetMark`, on the canvas beside the card, so it
+  keys (until the pointer really moves onto a pad, a click, or Tab away; JUCE's repeat report under a resting pointer does not count), the card of the module it plays gets a glowing accent ring: a 2 px line round the card's edge, on its own corners, with a 4 px
+  wash at 0.25 alpha spreading outward, the same painter (`paintAccentGlow`, `UI/Graph/AccentGlow.h`) as the folded macro's cable-drop
+  hint (`PadTargetMark`, on the canvas beside the card, so it
   follows zoom and pan; it takes no clicks and is not in the accessibility tree, since the pad's name already says what
   it plays). A module in a folded macro rings that macro's card. The ring fades in (160 ms) and out (110 ms) with
   `FadeVisibility`, 80 ms under Reduce Motion, at once with Animations Off; it never slides: pointing from one
   instrument pad to another whose module is elsewhere fades one ring out while the other fades in. Pointing does not
-  select the card or move the canvas; only Open does. Why a ring and no cable: Reason and VCV Rack draw a gate cable
+  select the card or move the canvas; only Open does. Why a ring and no cable by default: Reason and VCV Rack draw a gate cable
   because they are racks of jacks; Ableton's Drum Rack, Bitwig's Drum Machine and Maschine show what a pad plays by its
   name or a chooser. The pad keeps the note link (no cable, so the track's whole chain still hears it) and the ring
   shows where it goes. Tests: `DrumKitPadsCardTests` (pointer, keys, folded macro, fades); scenario
   `drum-kit-pad-rings-its-instrument.yaml`.
+- **A cable instead of only the ring (optional).** The preference "Drum Kit: draw a cable from a pad to its
+  instrument" (Preferences, Graph behaviour; also by name in Cmd+K; setting `drumPadTargetCable`, off by default)
+  adds a cable from the pad's right edge to the card's left edge whenever the ring shows; the glow stays. It is a
+  picture, not a patch connection: nothing is added to the graph, the project or undo, and it takes no clicks. It
+  wears the colour a MIDI cable from the kit would, draws out and pulls back with the motion of every other cable
+  (`CableRetractAnimator`, so Animations and Reduce Motion rule it), follows a moved card, and ends on the folded
+  macro's card when the module is folded away. Turning the preference off while pointing pulls it back. A canvas
+  scrolled so that the pad or the card is out of view shows the part of the cable in view. Code:
+  `DrumKitPads/PadTargetCable.{h,cpp}`; tests: `DrumKitPadsCardTests`; scenario `drum-kit-pad-target-cable.yaml`.
 - Bypass, stop and all-notes-off release every held instrument note.
 
 ### Dropping a sound on a pad

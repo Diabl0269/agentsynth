@@ -67,7 +67,7 @@ void MainComponent::wireDrumKitCardHooks() {
         return trackPlayingNode(id).isValid();
     };
     graphEditor.drumKit.openDrumMachine = [this](juce::AudioProcessorGraph::NodeID id) { openDrumMachineForKit(id); };
-    graphEditor.drumKit.colourFavourites = [this] { return appProperties.getUserSettings(); };
+    graphEditor.drumKit.userSettings = [this] { return appProperties.getUserSettings(); };
     graphEditor.drumKit.confirmHidePad = [this](juce::AudioProcessorGraph::NodeID id, int note,
                                                 const juce::String& name, std::function<void()> proceed) {
         const int hits = synth::ui::drumHitsOnNote(timelineDoc, note, [this, id](synth::TrackId track) {

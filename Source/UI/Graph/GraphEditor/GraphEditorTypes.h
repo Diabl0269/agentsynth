@@ -153,8 +153,8 @@ struct DrumKitCardHooks {
     std::function<void(juce::AudioProcessorGraph::NodeID, int note, const juce::String& padName,
                        std::function<void()> proceed)>
         confirmHidePad;
-    // Where a pad's colour picker keeps the favourites every picker shares.
-    std::function<juce::PropertiesFile*()> colourFavourites;
+    // The user's settings: a pad's colour picker favourites, and the "cable to a pad's instrument" preference.
+    std::function<juce::PropertiesFile*()> userSettings;
 };
 
 } // namespace graph_editor_types
