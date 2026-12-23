@@ -21,6 +21,8 @@
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
+#include "UI/Graph/CardBody/PolarityChip.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
@@ -91,8 +93,10 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
         return;
 
     juce::PopupMenu menu;
+    synth::ui::appendEditControllerMenuItem(menu, owner, synth::ui::macroControllerOf(owner, nodeId, param->paramID));
     appendModulateItem(menu, param);
-    synth::ui::midilearn::appendAutomateItem(menu, owner, nodeId, param->paramID, param->getName(100),
+    synth::ui::midilearn::appendAutomateItem(menu, owner, nodeId, param->paramID,
+                                             synth::ui::midilearn::paramMenuName(module, *param),
                                              synth::ui::midilearn::whileAlive(*this));
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
@@ -513,10 +517,13 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
     // first, by identity against `sliders` (index-parallel to `sliderParams`, exactly like
     // reflectParameterValue()'s lookup).
     if (e.eventComponent != this) {
+        // A right press on a controller's Uni / Bi chip is a right press on its control.
+        const auto* chip = dynamic_cast<synth::PolarityChip*>(e.eventComponent);
+        auto& pressed = chip != nullptr ? chip->control() : *e.eventComponent;
         if (e.mods.isPopupMenu() && showMacroWidgetMenu(*e.eventComponent))
             return;
         for (int i = 0; i < sliders.size(); ++i) {
-            if (sliders[i] == e.eventComponent) {
+            if (sliders[i] == &pressed) {
                 if (e.mods.isPopupMenu()) {
                     if (sliderParams[i] != nullptr) {
                         showAutomateMenuForSlider(sliderParams[i]);

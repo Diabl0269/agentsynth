@@ -10,6 +10,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/CardBody/PolarityChip.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
@@ -135,11 +136,20 @@ juce::Button* CanvasCardKeyboard::foldedCardEditButtonFor(const juce::Component*
     return found != nullptr && found->isVisible() ? found->getEditButton() : nullptr;
 }
 
+// A focused Macros controller wins over the card it is on: the key opens that controller's settings.
 bool CanvasCardKeyboard::canOpenCardEditor(const juce::Component* focused) const {
-    return cardEditorButtonFor(focused) != nullptr;
+    return focusedController(focused).has_value() || cardEditorButtonFor(focused) != nullptr;
+}
+
+std::optional<synth::ui::MacroController> CanvasCardKeyboard::focusedController(const juce::Component* focused) const {
+    if (dynamic_cast<const juce::TextEditor*>(focused) != nullptr)
+        return std::nullopt;
+    return synth::ui::macroControllerAt(editor_, focused);
 }
 
 bool CanvasCardKeyboard::openCardEditor(const juce::Component* focused) {
+    if (const auto controller = focusedController(focused); controller.has_value())
+        return synth::ui::openMacroControllerPanel(editor_, *controller);
     auto* button = cardEditorButtonFor(focused);
     if (button == nullptr || !button->onClick)
         return false;

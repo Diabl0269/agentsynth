@@ -515,12 +515,14 @@ void CardBody::addPolarityChip(juce::Component& control, int macroIndex, juce::A
         static_cast<synth::ui::CardFader&>(control).reserveBelowValueText(PolarityChip::kFaderBand);
     if (auto* pad = dynamic_cast<synth::ui::CardXYPad*>(&control))
         pad->showAxisStrips();
-    new PolarityChip(control, macroIndex, place,
-                     [host = host_.get(), card = juce::Component::SafePointer<juce::Component>(&host_->hostComponent()),
-                      macroIndex, node] {
-                         if (card != nullptr && !host->refusesEdit())
-                             host->toggleMacroPolarity(node.uid != 0 ? node : host->ownNode(), macroIndex);
-                     });
+    auto* chip = new PolarityChip(control, macroIndex, place,
+                                  [host = host_.get(),
+                                   card = juce::Component::SafePointer<juce::Component>(&host_->hostComponent()),
+                                   macroIndex, node] {
+                                      if (card != nullptr && !host->refusesEdit())
+                                          host->toggleMacroPolarity(node.uid != 0 ? node : host->ownNode(), macroIndex);
+                                  });
+    host_->listenToMouse(*chip, node, false); // a right press on it opens its control's menu
 }
 
 void CardBody::refreshPolarityChips() {

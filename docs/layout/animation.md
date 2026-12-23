@@ -452,7 +452,7 @@ list grows out of the row or button that opened it and shrinks back into it on E
 and scale, then the box is gone). `PopupMotion` scales only the body, but a call-out paints its own background, arrow and
 shadow, so `PopoverBox::paint` applies the content's transform to the box's painting and repaints the whole box while the
 content is transformed; it also ignores the child-bounds change a transform raises, which would otherwise re-place the window
-around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A popover
+around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A Macros controller's settings grow out of their control the same way ([160 ms in, 110 ms out](macro-controller-settings.md)). A popover
 whose content does not grow keeps the 8 px rise. Tests: `PopupDismissPaths` (`APickerGrowsOutOfWhatOpenedItAndItsBoxBackgroundGrowsWithIt`,
 `APickerShrinksBackIntoItsOpenerOnEscapeAndLeavesOnce`). The Edit Layout bar and its glow take the same grow out of the card's top edge (230 ms in, 170 ms out, every close; `CardLayoutOnCardEditor::fadeTo`, `OnCardEditTab.*`).
 

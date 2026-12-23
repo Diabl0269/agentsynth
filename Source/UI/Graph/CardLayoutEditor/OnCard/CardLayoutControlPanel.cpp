@@ -42,11 +42,12 @@ CardLayoutControlPanel::~CardLayoutControlPanel() = default;
 
 ModCurveBox* CardLayoutControlPanel::getCurveBoxForTest() const noexcept { return curveBox_.get(); }
 
-CardLayoutControlPanel::CardLayoutControlPanel() {
+CardLayoutControlPanel::CardLayoutControlPanel(Use use)
+    : use_(use) {
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
     for (auto* caption :
          {&showAsCaption_, &sizeCaption_, &directionCaption_, &faderSizeCaption_, &labelCaption_, &nameCaption_,
-          &polarityCaption_, &yMacroCaption_, &modeCaption_, &rangeCaption_, &rangeTo_, &hint_}) {
+          &polarityCaption_, &yMacroCaption_, &modeCaption_, &axisCaption_, &rangeCaption_, &rangeTo_, &hint_}) {
         styleCaption(*caption);
         addAndMakeVisible(*caption);
     }
@@ -54,50 +55,7 @@ CardLayoutControlPanel::CardLayoutControlPanel() {
     styleEditor(label_, "Label", "The control's name on the card. Empty puts the parameter's own name back");
     styleEditor(minimum_, "Minimum", "The lowest value the control reaches, in the parameter's own units");
     styleEditor(maximum_, "Maximum", "The highest value the control reaches, in the parameter's own units");
-    styleEditor(name_, "Name", "This knob's name: its caption on the card, its output jack and what the AI sees");
-    name_.setExplicitFocusOrder(5);
-    name_.setInputRestrictions(24);
-    name_.onReturnKey = [this] { commitName(); };
-    name_.onFocusLost = [this] { commitName(); };
-    yMacro_.setTitle("Y macro");
-    yMacro_.setTooltip("The macro the pad's vertical axis drives. Its own knob is replaced by the pad");
-    yMacro_.setExplicitFocusOrder(4);
-    removeHiddenTabStops(yMacro_);
-    addAndMakeVisible(yMacro_);
-    yMacro_.onChange = [this] {
-        const int index = yMacro_.getSelectedId() - 1;
-        if (options_.xyPartner.has_value() && index >= 0 && index < (int)options_.xyPartner->ids.size() && onXYPartner)
-            onXYPartner(options_.xyPartner->ids[(size_t)index]);
-    };
-    yMacroFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
-    yMacroFade_.setShown(false);
-    mode_ = std::make_unique<CardSegmentedSwitch>("Mode", juce::StringArray{"Toggle", "Momentary"});
-    mode_->setTooltip("Toggle: each click switches it on or off. Momentary: on while held, off when let go");
-    mode_->setExplicitFocusOrder(4);
-    mode_->onChange = [this](int index) {
-        if ((index == 0 || index == 1) && onButtonMode)
-            onButtonMode(index == 1);
-    };
-    addChildComponent(*mode_);
-    modeFade_ = std::make_unique<synth::ui::FadeVisibility>(
-        std::initializer_list<juce::Component*>{&modeCaption_, mode_.get()});
-    modeFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-    modeFade_->setShown(false);
-    polarity_ = std::make_unique<CardSegmentedSwitch>("Polarity", juce::StringArray{"Uni", "Bi"});
-    polarity_->setTooltip("Uni sends 0 to 1; Bi sends -1 to 1, so a centred knob means no change");
-    polarity_->setExplicitFocusOrder(5);
-    polarity_->onChange = [this](int index) {
-        if ((index == 0 || index == 1) && onMacroPolarity)
-            onMacroPolarity(index == 1);
-    };
-    addChildComponent(*polarity_);
-    polarityFade_ = std::make_unique<synth::ui::FadeVisibility>(
-        std::initializer_list<juce::Component*>{&polarityCaption_, polarity_.get()});
-    polarityFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-    nameFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
-    labelFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
-    nameFade_.setShown(false);
-    polarityFade_->setShown(false);
+    buildMacroRows();
     label_.setExplicitFocusOrder(5);
     minimum_.setExplicitFocusOrder(6);
     maximum_.setExplicitFocusOrder(7);
@@ -107,8 +65,8 @@ CardLayoutControlPanel::CardLayoutControlPanel() {
         field->onReturnKey = [this] { commitRange(); };
         field->onFocusLost = [this] { commitRange(); };
     }
-    rangeFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
-    hintFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
+    for (auto* fade : {&labelFade_, &rangeFade_, &hintFade_})
+        fade->onFrame = [this] { setSize(getWidth(), arrange()); };
     hintFade_.onHidden = [this] {
         if (!hintFade_.isShown())
             hint_.setText({}, juce::dontSendNotification);
@@ -120,8 +78,78 @@ CardLayoutControlPanel::CardLayoutControlPanel() {
         if (onHide)
             onHide();
     };
-    addAndMakeVisible(hide_);
+    addChildComponent(hide_);
+    hide_.setVisible(!isController());
     applyColours();
+}
+
+// A Macros controller's own rows: Axis (a pad, in the controller's settings), Name, Polarity, Y macro and Mode. The
+// controller's settings start with the name; Edit Layout starts with Show as.
+void CardLayoutControlPanel::buildMacroRows() {
+    styleEditor(name_, "Name", "This knob's name: its caption on the card, its output jack and what the AI sees");
+    name_.setExplicitFocusOrder(isController() ? 2 : 5);
+    name_.setInputRestrictions(24);
+    name_.onReturnKey = [this] { commitName(); };
+    name_.onFocusLost = [this] { commitName(); };
+    nameFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
+    nameFade_.setShown(false);
+
+    yMacro_.setTitle("Y macro");
+    yMacro_.setTooltip("The macro the pad's vertical axis drives. Its own knob is replaced by the pad");
+    yMacro_.setExplicitFocusOrder(isController() ? 5 : 4);
+    removeHiddenTabStops(yMacro_);
+    addAndMakeVisible(yMacro_);
+    yMacro_.onChange = [this] {
+        const int index = yMacro_.getSelectedId() - 1;
+        if (!options_.xyPartner.has_value() || index < 0 || index >= (int)options_.xyPartner->ids.size())
+            return;
+        const auto id = options_.xyPartner->ids[(size_t)index]; // a pending name's write refills the list
+        commitPending();
+        if (onXYPartner)
+            onXYPartner(id);
+    };
+    yMacroFade_.onFrame = [this] { setSize(getWidth(), arrange()); };
+    yMacroFade_.setShown(false);
+
+    mode_ = std::make_unique<CardSegmentedSwitch>("Mode", juce::StringArray{"Toggle", "Momentary"});
+    mode_->setTooltip("Toggle: each click switches it on or off. Momentary: on while held, off when let go");
+    mode_->setExplicitFocusOrder(isController() ? 5 : 4);
+    mode_->onChange = [this](int index) {
+        commitPending();
+        if ((index == 0 || index == 1) && onButtonMode)
+            onButtonMode(index == 1);
+    };
+    modeFade_ = makeRow(modeCaption_, *mode_);
+
+    polarity_ = std::make_unique<CardSegmentedSwitch>("Polarity", juce::StringArray{"Uni", "Bi"});
+    polarity_->setTooltip("Uni sends 0 to 1; Bi sends -1 to 1, so a centred knob means no change");
+    polarity_->setExplicitFocusOrder(isController() ? 3 : 5);
+    polarity_->onChange = [this](int index) {
+        commitPending();
+        if ((index == 0 || index == 1) && onMacroPolarity)
+            onMacroPolarity(index == 1);
+    };
+    polarityFade_ = makeRow(polarityCaption_, *polarity_);
+
+    axis_ = std::make_unique<CardSegmentedSwitch>("Axis", juce::StringArray{"X", "Y"});
+    axis_->setTooltip("Which of the pad's two controllers the name, polarity and curve belong to");
+    axis_->setExplicitFocusOrder(1);
+    axis_->onChange = [this](int index) {
+        commitPending();
+        if ((index == 0 || index == 1) && onAxis)
+            onAxis(index == 1);
+    };
+    axisFade_ = makeRow(axisCaption_, *axis_);
+}
+
+// A caption and its switch as one row that fades, hidden until setOptions says it applies.
+std::unique_ptr<synth::ui::FadeVisibility> CardLayoutControlPanel::makeRow(juce::Label& caption,
+                                                                           juce::Component& field) {
+    addChildComponent(field);
+    auto fade = std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{&caption, &field});
+    fade->onFrame = [this] { setSize(getWidth(), arrange()); };
+    fade->setShown(false);
+    return fade;
 }
 
 void CardLayoutControlPanel::styleEditor(juce::TextEditor& editor, const juce::String& title,
@@ -142,8 +170,9 @@ void CardLayoutControlPanel::buildShowAs() {
         names.add(widgetKindName(kind));
     showAs_ = std::make_unique<CardSegmentedSwitch>("Show as", names);
     showAs_->setTooltip("How this control is drawn on the card");
-    showAs_->setExplicitFocusOrder(1);
+    showAs_->setExplicitFocusOrder(isController() ? 4 : 1);
     showAs_->onChange = [this](int index) {
+        commitPending();
         if (index >= 0 && index < (int)kinds_.size() && onShowAs)
             onShowAs(widgetForKind(kinds_[(size_t)index], options_.widget, options_.widgetChoices));
     };
@@ -165,11 +194,24 @@ void CardLayoutControlPanel::buildPairSwitch(std::unique_ptr<CardSegmentedSwitch
     addChildComponent(*target);
 }
 
+void CardLayoutControlPanel::buildPairRows() {
+    buildPairSwitch(size_, "Size", "How big this knob is drawn. A large knob takes a bigger dial", {"Small", "Large"},
+                    2, CardWidget::Knob, CardWidget::KnobLarge);
+    buildPairSwitch(direction_, "Direction", "Whether this fader stands up or lies down", {"Vertical", "Horizontal"}, 3,
+                    CardWidget::FaderV, CardWidget::FaderH);
+    buildPairSwitch(faderSize_, "Fader size", "How tall this fader is drawn. A long fader has more travel",
+                    {"Short", "Long"}, 4, CardWidget::FaderV, CardWidget::FaderVLong);
+    faderSizeFade_ = makeRow(faderSizeCaption_, *faderSize_);
+    sizeFade_ = makeRow(sizeCaption_, *size_);
+    directionFade_ = makeRow(directionCaption_, *direction_);
+}
+
 void CardLayoutControlPanel::setOptions(const ControlOptions& options) {
     const auto kinds = widgetKinds(options.widgetChoices);
     const bool rebuild = (showAs_ == nullptr && kinds.size() >= 2) || kinds != kinds_;
     options_ = options;
-    setTitle(options_.caption + " options");
+    setTitle(isController() && options_.macroKnob.has_value() ? options_.macroKnob->name + " settings"
+                                                              : options_.caption + " options");
     if (rebuild) {
         showAs_.reset();
         showAsWidth_ = switchWidth({"Vertical", "Horizontal"}); // the widest pair row
@@ -177,58 +219,47 @@ void CardLayoutControlPanel::setOptions(const ControlOptions& options) {
         if (kinds_.size() >= 2)
             buildShowAs();
     }
-    if (size_ == nullptr) {
-        buildPairSwitch(size_, "Size", "How big this knob is drawn. A large knob takes a bigger dial",
-                        {"Small", "Large"}, 2, CardWidget::Knob, CardWidget::KnobLarge);
-        buildPairSwitch(direction_, "Direction", "Whether this fader stands up or lies down",
-                        {"Vertical", "Horizontal"}, 3, CardWidget::FaderV, CardWidget::FaderH);
-        buildPairSwitch(faderSize_, "Fader size", "How tall this fader is drawn. A long fader has more travel",
-                        {"Short", "Long"}, 4, CardWidget::FaderV, CardWidget::FaderVLong);
-        faderSizeFade_ = std::make_unique<synth::ui::FadeVisibility>(
-            std::initializer_list<juce::Component*>{&faderSizeCaption_, faderSize_.get()});
-        faderSizeFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-        faderSizeFade_->setShown(false);
-        sizeFade_ = std::make_unique<synth::ui::FadeVisibility>(
-            std::initializer_list<juce::Component*>{&sizeCaption_, size_.get()});
-        directionFade_ = std::make_unique<synth::ui::FadeVisibility>(
-            std::initializer_list<juce::Component*>{&directionCaption_, direction_.get()});
-        sizeFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-        directionFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-        sizeFade_->setShown(false);
-        directionFade_->setShown(false);
-    }
+    if (size_ == nullptr)
+        buildPairRows();
     if (showAs_ != nullptr)
         for (int i = 0; i < (int)kinds_.size(); ++i)
             if (kinds_[(size_t)i] == widgetKindOf(options_.widget))
                 showAs_->setSelectedIndex(i, juce::dontSendNotification);
     showAsCaption_.setVisible(showAs_ != nullptr);
-    const bool hasSize = offersKnobSize(options_.widgetChoices, options_.widget);
-    const bool hasDirection = offersFaderDirection(options_.widgetChoices, options_.widget);
-    sizeFade_->setShown(hasSize);
-    directionFade_->setShown(hasDirection);
-    faderSizeFade_->setShown(offersFaderSize(options_.widgetChoices, options_.widget));
     size_->setSelectedIndex(options_.widget == CardWidget::KnobLarge ? 1 : 0, juce::dontSendNotification);
     direction_->setSelectedIndex(options_.widget == CardWidget::FaderH ? 1 : 0, juce::dontSendNotification);
     faderSize_->setSelectedIndex(options_.widget == CardWidget::FaderVLong ? 1 : 0, juce::dontSendNotification);
-    const bool isMacro = options_.macroKnob.has_value();
     yMacro_.clear(juce::dontSendNotification);
     if (options_.xyPartner.has_value()) {
         yMacro_.addItemList(options_.xyPartner->names, 1);
         yMacro_.setSelectedId(options_.xyPartner->selected + 1, juce::dontSendNotification);
     }
-    yMacroFade_.setShown(options_.xyPartner.has_value());
-    modeFade_->setShown(options_.widget == CardWidget::Button);
     mode_->setSelectedIndex(options_.momentary ? 1 : 0, juce::dontSendNotification);
-    labelFade_.setShown(!isMacro);
-    nameFade_.setShown(isMacro);
-    polarityFade_->setShown(isMacro);
-    const bool hasRange = options_.fullRange.has_value();
-    rangeFade_.setShown(hasRange);
-    hintFade_.setShown(false);
+    axis_->setSelectedIndex(options_.editsYAxis.value_or(false) ? 1 : 0, juce::dontSendNotification);
+    showRows();
     fillFields();
     const int width = preferredWidth();
     setSize(width, 0);
     setSize(width, arrange());
+}
+
+// Which rows the options call for. A controller's settings leave out what belongs to Edit Layout: Size, Direction,
+// Range (and Hide, which has no row to fade).
+void CardLayoutControlPanel::showRows() {
+    const auto& choices = options_.widgetChoices;
+    const bool inLayout = !isController();
+    const bool isMacro = options_.macroKnob.has_value();
+    sizeFade_->setShown(inLayout && offersKnobSize(choices, options_.widget));
+    directionFade_->setShown(inLayout && offersFaderDirection(choices, options_.widget));
+    faderSizeFade_->setShown(inLayout && offersFaderSize(choices, options_.widget));
+    axisFade_->setShown(options_.editsYAxis.has_value());
+    yMacroFade_.setShown(options_.xyPartner.has_value());
+    modeFade_->setShown(options_.widget == CardWidget::Button);
+    labelFade_.setShown(!isMacro);
+    nameFade_.setShown(isMacro);
+    polarityFade_->setShown(isMacro);
+    rangeFade_.setShown(inLayout && options_.fullRange.has_value());
+    hintFade_.setShown(false);
 }
 
 int CardLayoutControlPanel::preferredWidth() const {
@@ -238,9 +269,13 @@ int CardLayoutControlPanel::preferredWidth() const {
 
 // The Macros knob's curve: the shared small box, in a row of its own between Range and Hide.
 void CardLayoutControlPanel::setCurveTarget(std::shared_ptr<ModCurveEditTarget> target) {
+    if (target != nullptr && curveBox_ != nullptr && target->identity() == curveIdentity_)
+        return curveBox_->refresh();
+    const bool swapped = curveBox_ != nullptr; // another controller's curve in the same row: the row stays open
     curveFade_.reset();
     curveBox_.reset();
     if (target != nullptr) {
+        curveIdentity_ = target->identity();
         curveBox_ = std::make_unique<ModCurveBox>(std::move(target), ModCurvePresetStore::app());
         curveBox_->setTabOrder(8); // after Range, before Hide
         curveBox_->onEnlarge = [this] {
@@ -255,7 +290,10 @@ void CardLayoutControlPanel::setCurveTarget(std::shared_ptr<ModCurveEditTarget> 
         curveFade_ =
             std::make_unique<synth::ui::FadeVisibility>(std::initializer_list<juce::Component*>{curveBox_.get()});
         curveFade_->onFrame = [this] { setSize(getWidth(), arrange()); };
-        curveFade_->setShown(true);
+        if (swapped)
+            curveFade_->snapTo(true);
+        else
+            curveFade_->setShown(true);
     }
     const int width = preferredWidth();
     setSize(width, 0);
@@ -278,87 +316,87 @@ void CardLayoutControlPanel::fillFields() {
 
 // Lays the rows out top to bottom for the current width and answers the height they need.
 int CardLayoutControlPanel::arrange() {
-    const int width = getWidth() - 2 * kPad;
     int y = kPad;
-    if (showAs_ != nullptr) {
-        showAsCaption_.setBounds(kPad, y, width, kCaptionH);
-        showAs_->setBounds(kPad, y + kCaptionH, width, kSwitchH);
-        y += kCaptionH + kSwitchH + kGap;
+    if (isController()) {
+        y = placeRow(axisCaption_, *axis_, kSwitchH, axisFade_->progress(), y);
+        y = placeMacroRows(y);
+        y = placeShowAs(y);
+        y = placeWidgetRows(y);
+        y = placeCurve(y);
+        return y - kGap + kPad;
     }
-    if (sizeFade_ != nullptr) {
-        // Size and Direction share one slot, so a swap between them keeps it; a lone arrival or exit grows or
-        // shrinks it with the fade (the rows are squeezed, not moved) and the rows below slide.
-        const int full = kCaptionH + kSwitchH;
-        const float pairShown = std::min(1.0f, sizeFade_->progress() + directionFade_->progress());
-        const int slot = scaled(full, pairShown);
-        squeeze(sizeCaption_, kPad, y, width, 0, kCaptionH, slot);
-        squeeze(directionCaption_, kPad, y, width, 0, kCaptionH, slot);
-        squeeze(*size_, kPad, y, width, kCaptionH, kSwitchH, slot);
-        squeeze(*direction_, kPad, y, width, kCaptionH, kSwitchH, slot);
-        y += slot + scaled(kGap, pairShown);
-        // A vertical fader's Size row sits under its Direction row and fades in and out on its own.
-        const float faderSizeShown = faderSizeFade_->progress();
-        const int faderSlot = scaled(full, faderSizeShown);
-        squeeze(faderSizeCaption_, kPad, y, width, 0, kCaptionH, faderSlot);
-        squeeze(*faderSize_, kPad, y, width, kCaptionH, kSwitchH, faderSlot);
-        y += faderSlot + scaled(kGap, faderSizeShown);
-    }
-    {
-        // An XY pad's Y macro sits under the Show as row and fades in and out on its own.
-        const float yShown = yMacroFade_.progress();
-        const int ySlot = scaled(kCaptionH + kFieldH, yShown);
-        squeeze(yMacroCaption_, kPad, y, width, 0, kCaptionH, ySlot);
-        squeeze(yMacro_, kPad, y, width, kCaptionH, kFieldH, ySlot);
-        y += ySlot + scaled(kGap, yShown);
-    }
-    {
-        // A Button's Mode sits in the same place, under Show as, and fades in and out on its own.
-        const float modeShown = modeFade_->progress();
-        const int modeSlot = scaled(kCaptionH + kSwitchH, modeShown);
-        squeeze(modeCaption_, kPad, y, width, 0, kCaptionH, modeSlot);
-        squeeze(*mode_, kPad, y, width, kCaptionH, kSwitchH, modeSlot);
-        y += modeSlot + scaled(kGap, modeShown);
-    }
-    {
-        // Label (any other control) and Name then Polarity (a Macros knob) fade in each other's place.
-        const float labelShown = labelFade_.progress();
-        const int labelSlot = scaled(kCaptionH + kFieldH, labelShown);
-        squeeze(labelCaption_, kPad, y, width, 0, kCaptionH, labelSlot);
-        squeeze(label_, kPad, y, width, kCaptionH, kFieldH, labelSlot);
-        y += labelSlot + scaled(kGap, labelShown);
-        const float nameShown = nameFade_.progress();
-        const int nameSlot = scaled(kCaptionH + kFieldH, nameShown);
-        squeeze(nameCaption_, kPad, y, width, 0, kCaptionH, nameSlot);
-        squeeze(name_, kPad, y, width, kCaptionH, kFieldH, nameSlot);
-        y += nameSlot + scaled(kGap, nameShown);
-        const float polarityShown = polarityFade_ != nullptr ? polarityFade_->progress() : 0.0f;
-        const int polaritySlot = scaled(kCaptionH + kSwitchH, polarityShown);
-        squeeze(polarityCaption_, kPad, y, width, 0, kCaptionH, polaritySlot);
-        squeeze(*polarity_, kPad, y, width, kCaptionH, kSwitchH, polaritySlot);
-        y += polaritySlot + scaled(kGap, polarityShown);
-    }
-    {
-        const float shown = rangeFade_.progress();
-        const int slot = scaled(kCaptionH + kFieldH, shown);
-        const int field = (width - kToWidth) / 2;
-        squeeze(rangeCaption_, kPad, y, width, 0, kCaptionH, slot);
-        squeeze(minimum_, kPad, y, field, kCaptionH, kFieldH, slot);
-        squeeze(rangeTo_, kPad + field, y, kToWidth, kCaptionH, kFieldH, slot);
-        squeeze(maximum_, kPad + width - field, y, field, kCaptionH, kFieldH, slot);
-        y += slot;
-        const int hintSlot = scaled(kCaptionH + 2, hintFade_.progress());
-        squeeze(hint_, kPad, y, width, 2, kCaptionH, hintSlot);
-        y += hintSlot + scaled(kGap, shown);
-    }
-    if (curveBox_ != nullptr) {
-        const float curveShown = curveFade_ != nullptr ? curveFade_->progress() : 1.0f;
-        const int slot = scaled(ModCurveBox::kHeight, curveShown);
-        squeeze(*curveBox_, kPad + (width - ModCurveBox::kWidth) / 2, y, ModCurveBox::kWidth, 0, ModCurveBox::kHeight,
-                slot);
-        y += slot + scaled(kGap, curveShown);
-    }
-    hide_.setBounds(kPad, y, width, kSwitchH);
+    y = placeShowAs(y);
+    if (sizeFade_ != nullptr)
+        y = placeSizeRows(y);
+    y = placeWidgetRows(y);
+    // Label (any other control) and Name then Polarity (a Macros knob) fade in each other's place.
+    y = placeRow(labelCaption_, label_, kFieldH, labelFade_.progress(), y);
+    y = placeMacroRows(y);
+    y = placeRange(y);
+    y = placeCurve(y);
+    hide_.setBounds(kPad, y, getWidth() - 2 * kPad, kSwitchH);
     return y + kSwitchH + kPad;
+}
+
+// A caption over its field, as much of it as its fade shows; answers where the next row starts.
+int CardLayoutControlPanel::placeRow(juce::Label& caption, juce::Component& field, int fieldHeight, float shown,
+                                     int y) {
+    const int width = getWidth() - 2 * kPad;
+    const int slot = scaled(kCaptionH + fieldHeight, shown);
+    squeeze(caption, kPad, y, width, 0, kCaptionH, slot);
+    squeeze(field, kPad, y, width, kCaptionH, fieldHeight, slot);
+    return y + slot + scaled(kGap, shown);
+}
+
+int CardLayoutControlPanel::placeShowAs(int y) {
+    return showAs_ != nullptr ? placeRow(showAsCaption_, *showAs_, kSwitchH, 1.0f, y) : y;
+}
+
+int CardLayoutControlPanel::placeSizeRows(int y) {
+    // Size and Direction share one slot, so a swap between them keeps it; a lone arrival or exit grows or
+    // shrinks it with the fade (the rows are squeezed, not moved) and the rows below slide.
+    const float pairShown = std::min(1.0f, sizeFade_->progress() + directionFade_->progress());
+    placeRow(sizeCaption_, *size_, kSwitchH, pairShown, y);
+    y = placeRow(directionCaption_, *direction_, kSwitchH, pairShown, y);
+    // A vertical fader's Size row sits under its Direction row and fades in and out on its own.
+    return placeRow(faderSizeCaption_, *faderSize_, kSwitchH, faderSizeFade_->progress(), y);
+}
+
+// Under Show as: an XY pad's Y macro and a Button's Mode, each fading in and out on its own.
+int CardLayoutControlPanel::placeWidgetRows(int y) {
+    y = placeRow(yMacroCaption_, yMacro_, kFieldH, yMacroFade_.progress(), y);
+    return placeRow(modeCaption_, *mode_, kSwitchH, modeFade_->progress(), y);
+}
+
+int CardLayoutControlPanel::placeMacroRows(int y) {
+    y = placeRow(nameCaption_, name_, kFieldH, nameFade_.progress(), y);
+    return placeRow(polarityCaption_, *polarity_, kSwitchH, polarityFade_->progress(), y);
+}
+
+int CardLayoutControlPanel::placeRange(int y) {
+    const int width = getWidth() - 2 * kPad;
+    const float shown = rangeFade_.progress();
+    const int slot = scaled(kCaptionH + kFieldH, shown);
+    const int field = (width - kToWidth) / 2;
+    squeeze(rangeCaption_, kPad, y, width, 0, kCaptionH, slot);
+    squeeze(minimum_, kPad, y, field, kCaptionH, kFieldH, slot);
+    squeeze(rangeTo_, kPad + field, y, kToWidth, kCaptionH, kFieldH, slot);
+    squeeze(maximum_, kPad + width - field, y, field, kCaptionH, kFieldH, slot);
+    y += slot;
+    const int hintSlot = scaled(kCaptionH + 2, hintFade_.progress());
+    squeeze(hint_, kPad, y, width, 2, kCaptionH, hintSlot);
+    return y + hintSlot + scaled(kGap, shown);
+}
+
+int CardLayoutControlPanel::placeCurve(int y) {
+    if (curveBox_ == nullptr)
+        return y;
+    const int width = getWidth() - 2 * kPad;
+    const float shown = curveFade_ != nullptr ? curveFade_->progress() : 1.0f;
+    const int slot = scaled(ModCurveBox::kHeight, shown);
+    squeeze(*curveBox_, kPad + (width - ModCurveBox::kWidth) / 2, y, ModCurveBox::kWidth, 0, ModCurveBox::kHeight,
+            slot);
+    return y + slot + scaled(kGap, shown);
 }
 
 // `value` times a fade's progress, in whole pixels.
@@ -387,6 +425,22 @@ void CardLayoutControlPanel::commitName() {
         return;
     if (onMacroName)
         onMacroName(name_.getText());
+}
+
+void CardLayoutControlPanel::commitPending() {
+    if (isController())
+        commitName();
+}
+
+// Escape pressed on the call-out itself closes the same way as Escape inside the panel.
+void CardLayoutControlPanel::onPopoverCancel() {
+    if (isController() && onRequestClose)
+        onRequestClose();
+}
+
+void CardLayoutControlPanel::appUndoneOrRedone() {
+    if (onUndone)
+        onUndone();
 }
 
 // A refused entry puts the stored values back and says why; an accepted one is written, and the editor
@@ -420,16 +474,27 @@ bool CardLayoutControlPanel::keyPressed(const juce::KeyPress& key) {
 
 void CardLayoutControlPanel::applyColours() {
     const auto& colours = synth::theme::themeOf(*this).colors;
-    for (auto* caption : {&showAsCaption_, &sizeCaption_, &directionCaption_, &faderSizeCaption_, &labelCaption_,
-                          &nameCaption_, &polarityCaption_, &yMacroCaption_, &modeCaption_, &rangeCaption_, &rangeTo_})
+    for (auto* caption :
+         {&showAsCaption_, &sizeCaption_, &directionCaption_, &faderSizeCaption_, &labelCaption_, &nameCaption_,
+          &polarityCaption_, &yMacroCaption_, &modeCaption_, &axisCaption_, &rangeCaption_, &rangeTo_})
         caption->setColour(juce::Label::textColourId, colours.textMuted);
     hint_.setColour(juce::Label::textColourId, colours.warning);
+}
+
+// An opaque panel of its own: the call-out's bubble behind it is a translucent dark one in every theme.
+void CardLayoutControlPanel::paint(juce::Graphics& g) {
+    const auto& theme = synth::theme::themeOf(*this);
+    const auto bounds = getLocalBounds().toFloat();
+    g.setColour(synth::theme::windowBackgroundFor(theme));
+    g.fillRoundedRectangle(bounds, theme.metrics.cornerRadius);
+    g.setColour(theme.colors.border);
+    g.drawRoundedRectangle(bounds.reduced(0.5f), theme.metrics.cornerRadius, 1.0f);
 }
 
 void CardLayoutControlPanel::lookAndFeelChanged() { applyColours(); }
 
 juce::Component* CardLayoutControlPanel::firstFocusStop() const {
-    if (showAs_ != nullptr)
+    if (showAs_ != nullptr && !isController())
         return showAs_.get();
     return options_.macroKnob.has_value() ? const_cast<juce::TextEditor*>(&name_)
                                           : const_cast<juce::TextEditor*>(&label_);
@@ -457,7 +522,9 @@ void CardLayoutControlPanel::timerCallback() {
 }
 
 void CardLayoutControlPanel::parentHierarchyChanged() {
-    if (getParentComponent() != nullptr && !focusIsInside()) {
+    if (getParentComponent() == nullptr)
+        return commitPending(); // the call-out is going, whichever way it was closed
+    if (!focusIsInside()) {
         focusTries_ = 0;
         startTimerHz(30);
     }
