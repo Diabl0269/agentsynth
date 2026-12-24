@@ -1,6 +1,6 @@
 # Undo History
 
-The Undo History is a side panel at the right of the canvas (left of the AI panel) that lists every step
+The Undo History is a full-height side panel at the right of the canvas (left of the AI panel) that lists every step
 the project's undo stack holds, newest on top, each by a plain name ("Move clip", "Add track", "Change
 Cutoff"). Clicking a row, or arrowing to it and pressing Return, takes the project to that step in one go.
 Open it with **Opt+Cmd+Z** (`toggleUndoHistory`, "Show Undo History", rebindable), the **Edit** menu, or

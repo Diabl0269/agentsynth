@@ -4,6 +4,7 @@
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PopupHost.h"
 #include "UI/Layout/PressBeneath.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -444,7 +445,7 @@ void NoteLengthPopup::setSkipDesktopForTest(bool skip) { g_skipDesktop = skip; }
 void NoteLengthPopup::place() {
     if (anchor_ == nullptr)
         return;
-    const auto box = anchor_->getScreenBounds();
+    const auto box = popupAnchorArea(anchor_->getScreenBounds());
     const int bodyW = getWidth() - 2 * kShadow;
     const int bodyH = getHeight() - 2 * kShadow;
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(box);
