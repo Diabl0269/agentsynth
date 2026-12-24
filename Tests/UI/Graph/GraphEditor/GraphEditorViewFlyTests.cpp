@@ -265,7 +265,8 @@ TEST(ViewFlyRegistry, AMinimapClickFliesTheViewAndTheDragAfterItIsInstant) {
 // Every `centreViewOn` call is the minimap's drag or the fly's own landing; anything else showing something on the
 // canvas goes through flyViewTo. A new caller picks one, and this names it.
 TEST(ViewFlyRegistry, NoNavigationCallerJumpsTheViewWithCentreViewOn) {
-    const auto scanned = synth::test::source_scan::countCallSites(std::regex(R"(\bcentreViewOn\s*\()"), "");
+    const auto scanned =
+        synth::test::source_scan::countCallSites(std::regex(R"(\bcentreViewOn\s*\()"), "", {"centreViewOn"});
     const std::map<std::string, int> registered = {
         {"Source/UI/Graph/GraphEditor/GraphEditor.h", 1},         // the declaration
         {"Source/UI/Graph/GraphEditor/GraphEditor.cpp", 1},       // the minimap drag: instant
