@@ -81,6 +81,9 @@ public:
     virtual int getMaxShapes() const = 0;
     /** A new shape for map position (x, y), e.g. a copy of the blend there. */
     virtual ShapeItem makeShapeAt(float x, float y) const = 0;
+    /** The blend at the cursor as it plays, at every point of the table the module plays it from. To draw, not to
+     * store: it has far more points than a shape may keep, always at the same places, so a moving blend never jumps. */
+    virtual LfoCustomWave blendCurve() const = 0;
 
     /** True while an undo or redo is applying; restoreSerial() advances once per finished step. Both are 0/false
      *  for an adapter with no undo. */

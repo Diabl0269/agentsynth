@@ -25,7 +25,6 @@ double playheadX(const CurveModel& model, const CurvePlayhead& at) {
 constexpr int kHintHoldMs = 2600;
 constexpr float kHintLineHeight = 17.0f;
 
-constexpr int kReferenceSteps = 24;
 constexpr float kReferenceWidth = 1.5f;
 constexpr float kReferenceAlpha = 0.7f;
 
@@ -282,8 +281,8 @@ void CurveEditorComponent::paintReferenceLine(juce::Graphics& g, const CurveEdit
         return;
     juce::Path line;
     for (int seg = 0; seg < reference_->getNumSegments(); ++seg)
-        for (int step = 0; step <= kReferenceSteps; ++step) {
-            const float progress = (float)step / (float)kReferenceSteps;
+        for (int step = 0; step <= 1; ++step) { // a table: straight between its points
+            const float progress = (float)step;
             const juce::Point<float> at(
                 geometry.xForTime(reference_->getNode(seg).x + (double)progress * reference_->segmentDuration(seg)),
                 geometry.yForLevel(reference_->valueAt(seg, progress)));

@@ -658,7 +658,8 @@ each), answered by `ShapeMapController::shownShape()` and carried out by `ShownS
 - **A selected dot shows its own shape**, editable, in the dot's colour, wherever the cursor is. Buttons that act on one
   shape (Pick shape, and in the window Duplicate, Delete, Rename, Save shape, Ring helpers) act on it.
 - **The cursor selected, or nothing, shows the blend**, read only: no points, a paler fill, drawn from the modulated
-  cursor (`ShapeListAdapter::makeShapeAt`) so it is what plays, also on top of a dot. It stays a Tab stop and says "read
+  cursor (`ShapeListAdapter::blendCurve`, every point of the table that plays, so a moving blend never jumps the way a
+  curve thinned to a few points does), also on top of a dot. It stays a Tab stop and says "read
   only" to a screen reader. A press, a key or a tool on it changes nothing and shows "This is the blend. Click a dot to
   edit its shape."; the buttons that need a shape are greyed with the reason in the tooltip.
 - **One shape**: that shape, editable.

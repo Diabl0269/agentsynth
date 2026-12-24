@@ -52,6 +52,15 @@ TEST(LineMorph, AVerticalStepBlendsByLength) {
     EXPECT_TRUE(has(62.5f, 50.0f));
 }
 
+// A drawn table has several samples in each pixel: level by level it still has one level per x, so it blends by x.
+TEST(LineMorph, ADenseSmoothLineHasNoStepAndBlendsByX) {
+    Line dense;
+    for (int i = 0; i <= 1000; ++i)
+        dense.push_back({(float)i * 0.1f, 100.0f - (float)i * 0.1f});
+    EXPECT_FALSE(hasVerticalStep(dense));
+    EXPECT_NEAR(lineYAt(blend(dense, kFlat, 0.5f), 50.0f), 75.0f, 1e-2f);
+}
+
 // A lane's line has a step at a point (the value just before it, then its own): the step stays a step while it eases,
 // and its two levels each lie between the old line's and the new one's.
 TEST(LineMorph, AcrossStepsAStepStaysAStepAndEasesBothItsLevels) {

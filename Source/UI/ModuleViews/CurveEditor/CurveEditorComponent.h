@@ -93,7 +93,8 @@ public:
     /** Shows the read-only hint for a moment and announces it. Does nothing on an editable curve. */
     void showReadOnlyHint();
     float getReadOnlyHintAlpha() const noexcept;
-    /** A dashed line behind the curve, over the same x range; `nullopt` fades it out. The playhead's dot rides it. */
+    /** A dashed line behind the curve, over the same x range, straight between its points (bends are not drawn);
+     *  `nullopt` fades it out. The playhead's dot rides it. */
     void setReferenceLine(std::optional<CurveModel> line);
     bool hasReferenceLine() const noexcept { return referenceShown_; }
     float getReferenceLineAlpha() const noexcept { return referenceFade_.alpha(); }

@@ -8,6 +8,7 @@ namespace {
 constexpr float kNodeRadius = CurveEditorGeometry::kNodeRadiusPx;
 constexpr float kBendHandleRadius = 4.0f;
 constexpr int kCurveStepsPerSegment = 24;
+constexpr int kTableSegments = 512; // a drawn table: its straight segments are a pixel or so, their ends are enough
 constexpr float kLandmarkThickness = 1.5f;
 constexpr float kLandmarkAlpha = 0.55f;
 constexpr float kOutOfKeyAlphaScale = 0.5f;
@@ -257,19 +258,20 @@ void CurveEditorComponent::paintCurve(juce::Graphics& g, const CurveEditorGeomet
     g.strokePath(curvePath, juce::PathStrokeType(2.0f));
 }
 
-// The model's line in pixels, sampled kCurveStepsPerSegment times per segment, with each point drawn where the node
-// glide has it now.
+// The model's line in pixels, sampled kCurveStepsPerSegment times per segment (a table's once), with each point drawn
+// where the node glide has it now.
 std::vector<juce::Point<float>> CurveEditorComponent::modelCurvePoints(const CurveEditorGeometry& geometry) const {
     std::vector<juce::Point<float>> points;
     const int numSegments = model_.getNumSegments();
+    const int steps = numSegments >= kTableSegments ? 1 : kCurveStepsPerSegment;
     const CurveModel shown = drawnModel();
     for (int seg = 0; seg < numSegments; ++seg) {
         const juce::Point<float> segStart = geometry.nodePosition(seg);
         const juce::Point<float> segEnd = geometry.nodePosition(seg + 1);
-        for (int step = 0; step <= kCurveStepsPerSegment; ++step) {
+        for (int step = 0; step <= steps; ++step) {
             if (step == 0 && seg > 0)
                 continue; // shared with the previous segment's last point
-            const float progress = (float)step / (float)kCurveStepsPerSegment;
+            const float progress = (float)step / (float)steps;
             const auto drift = segmentTweenOffset(seg, progress, shown);
             points.push_back({segStart.x + (segEnd.x - segStart.x) * progress + drift.x,
                               geometry.yForLevel(shown.valueAt(seg, progress)) + drift.y});

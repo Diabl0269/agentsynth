@@ -55,6 +55,17 @@ ShapeItem FilterShapesAdapter::makeShapeAt(float x, float y) const {
     return item;
 }
 
+LfoCustomWave FilterShapesAdapter::blendCurve() const {
+    const auto blend = customfilter::blendedGridDb(filter_.getCustomShapes(), filter_.getModulatedMorphX(),
+                                                   filter_.getModulatedMorphY(), filter_.getDisplayMorphZ());
+    LfoCustomWave wave;
+    wave.points.reserve(blend.size());
+    for (size_t i = 0; i < blend.size(); ++i)
+        wave.points.push_back({(float)i / (float)(blend.size() - 1),
+                               juce::jlimit(0.0f, 1.0f, CustomFilterShapes::dbToY(blend[i])), 0.0f});
+    return wave;
+}
+
 /** Frequency across (100, 1k and 10k labelled on the log axis) and dB up, with 0 dB as the bright line. */
 std::optional<CurveEditorComponent::AxisGuides> FilterShapesAdapter::getAxisGuides() const {
     CurveEditorComponent::AxisGuides guides;

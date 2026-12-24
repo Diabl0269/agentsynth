@@ -97,7 +97,7 @@ void ShownShapeCurve::load(const Read& now) {
             shown.colour = colourOf(editor_, shape, now.shown);
         name_ = shape.name;
     } else {
-        curve = adapter_.makeShapeAt(now.cursor.x, now.cursor.y).curve;
+        curve = adapter_.blendCurve();
         shown.colour = [&editor = editor_] { return synth::theme::themeOf(editor).colors.textPrimary; };
         shown.readOnly = true;
         shown.readOnlyHint = kBlendHint;
@@ -150,7 +150,7 @@ void ShownShapeCurve::syncMarker(const Read& now) {
         editor_.setReferenceLine(std::nullopt);
     } else if (editor_.isVisible() && !(lastReference_.has_value() && *lastReference_ == now)) {
         lastReference_ = now;
-        editor_.setReferenceLine(curveModelFromWave(adapter_.makeShapeAt(now.cursor.x, now.cursor.y).curve));
+        editor_.setReferenceLine(curveModelFromWave(adapter_.blendCurve()));
     }
     editor_.setMarkerDotAllowed(shown_ < 0 || !several || reference || controller_.ringSitsOn(shown_));
 }
