@@ -6,6 +6,7 @@
 #include "AppUndoManager.h"
 #include "Modules/ModuleBase.h"
 #include "ShapeListAdapter.h"
+#include <span>
 
 namespace synth::ui {
 
@@ -14,6 +15,7 @@ public:
     /** `undo` may be null (no undo steps). The module and graph must outlive the adapter. */
     ModuleShapesAdapter(ModuleBase& module, AppUndoManager* undo, juce::AudioProcessorGraph& graph,
                         juce::AudioProcessorGraph::NodeID nodeId, juce::String moduleName);
+    ~ModuleShapesAdapter() override;
 
     void beginEdit() override;
     void endEdit() override;
@@ -43,6 +45,8 @@ protected:
     juce::String moduleName_;
 
 private:
+    void endParameterGestures(std::span<const char* const> ids);
+
     juce::ApplicationProperties* appProperties_ = nullptr;
     AppUndoManager* undo_;
     juce::AudioProcessorGraph& graph_;
@@ -54,6 +58,7 @@ private:
     // AppUndoManager::Gesture each, while that gesture is open
     std::shared_ptr<void> cursorUndo_;
     std::shared_ptr<void> depthUndo_;
+    juce::AudioProcessorGraph::Node::Ptr gestureNode_; // keeps the module alive while either gesture is open
 };
 
 } // namespace synth::ui

@@ -149,3 +149,20 @@ TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidDepthDragLeavesTheNextUndoS
     ASSERT_TRUE(rig.undo.undo());
     EXPECT_NEAR(depth(), 0.9f, 0.01f);
 }
+
+TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidCursorDragLeavesTheNextUndoStepAlone) {
+    LfoWindowRig rig;
+    auto& graph = rig.engine.getGraph();
+    auto adapter = std::make_unique<LfoShapesAdapter>(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    adapter->beginCursorGesture();
+    adapter->setCursor({0.9f, 0.8f});
+    adapter.reset(); // the window closed under the drag, so no end arrives
+
+    LfoShapesAdapter reopened(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    reopened.beginCursorGesture();
+    reopened.setCursor({0.2f, 0.3f});
+    reopened.endCursorGesture();
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_NEAR(rig.lfo->getCurrentMorphX(), 0.9f, 0.01f);
+    EXPECT_NEAR(rig.lfo->getCurrentMorphY(), 0.8f, 0.01f);
+}
