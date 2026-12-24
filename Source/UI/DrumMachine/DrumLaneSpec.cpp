@@ -197,6 +197,28 @@ int drumLaneValueOf(DrumLaneKind kind, const drumgrid::CellHits& hits) {
     return 0;
 }
 
+void setDrumLaneValue(DrumLaneKind kind, drumgrid::CellHits& hits, int value) {
+    switch (kind) {
+    case DrumLaneKind::Loudness:
+        hits.velocity = value;
+        break;
+    case DrumLaneKind::Chance:
+        hits.chance = value;
+        break;
+    case DrumLaneKind::Repeat:
+        hits.repeat = value / 2;
+        hits.flam = (value & 1) != 0;
+        break;
+    case DrumLaneKind::Nudge:
+        hits.nudge = value / 100.0;
+        break;
+    case DrumLaneKind::Condition:
+        hits.condHit = value % 16;
+        hits.condOf = value / 16;
+        break;
+    }
+}
+
 void applyDrumLaneValue(synth::TimelineDoc& doc, DrumLaneKind kind, const std::vector<synth::NoteId>& ids, int value) {
     for (const auto id : ids) {
         switch (kind) {

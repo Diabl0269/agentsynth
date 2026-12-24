@@ -204,7 +204,9 @@ public:
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
     void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
+    void showTimelineMessage(const juce::String& message);   // the timeline's own toast, or the closed one's
     bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
+    int toastShownCountForTest() const;                      // toasts shown since launch
     void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
     void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
     synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
@@ -276,13 +278,11 @@ public:
     void startPluginSleepWatch();
     synth::HostedPluginSleepGuard* getPluginSleepGuard() noexcept { return pluginSleepGuard_.get(); }
     bool hasSystemSleepWatcherForTest() const noexcept { return systemSleepWatcher_ != nullptr; }
-    /** The status-bar progress reporter both scan triggers post while a scan runs. */
-    synth::PluginScanService::ProgressFn makePluginScanProgressReporter();
+    synth::PluginScanService::ProgressFn makePluginScanProgressReporter(); // the status bar, while a scan runs
     void savePluginScanList();   // writes the scan list into appProperties under kPluginScanListKey
     void refreshPluginLibrary(); // pushes the scan list into the library sidebar's Plugins section
     /** Shared with the plugin processor, which restores the same list. */
     static constexpr const char* kPluginScanListKey = synth::kPluginScanListSettingKey;
-
     // ---- Recent projects ----
     synth::RecentProjects& getRecentProjects() noexcept { return recentProjects; }
     void saveRecentProjects(); // writes the recent-projects list into appProperties under kRecentProjectsKey

@@ -81,7 +81,9 @@ steps:
   - screenshot: {id: menu, name: row-menu}
   - hover: {id: "macroCard:Drum Kit 1", x: 140, y: 6}                # off the menu, or the row under the pointer takes the highlight back
   - wait: {}
-  # Arrow keys reach the popup: Length, Swing (Reset is greyed with nothing set), then Hide pad.
+  # Arrow keys reach the popup: Length, Swing, Change colour... (Reset and Use the default
+  # colour are greyed with nothing set), then Hide pad.
+  - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}
   - key: {keys: down}

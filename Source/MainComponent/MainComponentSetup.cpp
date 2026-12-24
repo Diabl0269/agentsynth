@@ -333,9 +333,7 @@ void MainComponent::wireGraphEditorCallbacks() {
     focusRegions_.setTransientStop({&toast_->view(), [this] { return toast_->view().hasFocusableAction(); },
                                     [this](juce::Component* from) { toast_->view().focusAction(from); }});
     // A timeline hotkey that changes a setting says what it did (follow, follow mode, snap).
-    timelinePanel.onShowMessage = [this](const juce::String& message) {
-        toast_->show(synth::ToastSurface::timeline, message);
-    };
+    timelinePanel.onShowMessage = [this](const juce::String& message) { showTimelineMessage(message); };
     // Picking a tool names it in the status bar (the panel decides when: a real change, and the Settings switch on).
     timelinePanel.onToolHint = [this](const juce::String& hint) {
         statusBar.showMessage(hint, synth::ui::toolHintMilliseconds(appProperties.getUserSettings()));

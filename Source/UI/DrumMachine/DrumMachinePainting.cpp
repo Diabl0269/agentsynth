@@ -289,8 +289,7 @@ void DrumMachineComponent::paintCell(juce::Graphics& g, const LaneSlot& slot, in
     int velocity = getCellVelocity(row, step);
     const auto motion = hitMotions_.find(cell.key);
     if (cell.ghost) {
-        const auto repeated = cells_.find(cell.hitKey);
-        velocity = repeated == cells_.end() ? 0 : repeated->second.velocity;
+        velocity = shownHits(pitch, source).velocity;
     } else if (velocity == 0 && motion != hitMotions_.end() && !motion->second.growing) {
         velocity = motion->second.velocity;
     }
@@ -381,8 +380,11 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const LaneSlot& slot,
     const auto found = cells_.find(cell.hitKey);
     const bool present = found != cells_.end();
     const bool noteMuted = present && found->second.muted;
-    const auto marks =
-        present ? describeCellMarks(found->second, swungCells(cell.pitch, cell.step, found->second)) : DrumCellMarks{};
+    DrumCellMarks marks;
+    if (present) {
+        const auto hits = shownHits(found->first);
+        marks = describeCellMarks(hits, swungCells(cell.pitch, cell.step, hits));
+    }
     // An undo or redo that changed the velocity eases the fill's height and the tick's strength (Reduce Motion: a
     // fade).
     const auto drawn = drawnHit(cell.hitKey, velocity);

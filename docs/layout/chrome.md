@@ -672,7 +672,8 @@ into the new (140 ms `easeOutCubic`, no second slide-in; a plain 80 ms cross-fad
 Motion, at once under Animations Off), and an action that goes is not pressable while it fades. It slides up 10 px while fading in (170 ms, `easeOutCubic`) and fades out in 130 ms; under Reduce Motion it only
 fades (80 ms), under Animations Off or while its parent is not on screen it lands at once. It hides itself 4 s after
 the last `show()` unless the pointer is over it or its action holds the keyboard focus; Esc dismisses it. The action
-is a real `TextLinkButton`: focusable, titled "Undo", with a tooltip ("Undo this change"); it dismisses the toast, then
+is a real `TextLinkButton` in its primary role (an accent pill, so it reads as a button before the pointer reaches it),
+focusable, titled "Undo", with a tooltip ("Undo this change"); it dismisses the toast, then
 runs. A toast never takes focus by itself. While one with an action shows, Tab or Shift+Tab from any region puts the
 focus ring on its button (the toast stays up while it holds focus), Return presses it, Esc dismisses the toast, and
 pressing, dismissing or replacing it with an action-less toast hands focus back to the component that had it; Tab from
@@ -691,17 +692,18 @@ it reads in every theme; the text stays `textPrimary`. Every severity also leads
 as an error toast ([cables](cables.md#a-refused-drop-says-why)); other status messages stay on the status bar.
 
 A second use is a plain message with no action: a timeline hotkey that changes a setting says what it did ("Follow
-playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to `toast_->show(message)`
-where the toast is created (`MainComponentSetup.cpp`); only key presses call it (a click on the button already shows the new
-state).
+playhead on", "Follow: Smooth", "Snap off"). `TimelinePanelComponent::onShowMessage` is wired to
+`MainComponent::showTimelineMessage`: plain over the timeline while it is on screen (docked, in the main area or popped
+out), else through the closed-timeline toast below. Only key presses call it (a click on the button already shows the new
+state). One key shows one toast.
 
 **A key on a closed timeline says so.** With the timeline closed (and not in the main area) the transport bar is off
 screen, so a key that changes it would leave no trace. Loop, Record and Metronome show "Loop on" / "Loop off" and so on,
 the word read from the button's toggle state after the click (never inverted locally), and a key that changes only what the timeline shows (the snap
 grid values and cycle, Select Next / Previous Track, a tool, a locator jump, a draw shape, snap, follow, Make Section) acts and shows what it did ("Grid: 1/8", "Track: Bass", "Tool: Range", "Cursor: locator 1"). All carry the action "Show timeline",
-which opens it. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing, no such toast appears, because the control
+which opens the dock on the Timeline tab. Undo and Redo of a loop switch say the same ("Loop on" / "Loop off"), because with the bar off screen the restore would change nothing anyone sees. The toast sits over the canvas. With the timeline showing (a popped-out window counts), no such toast appears, because the control
 already shows the state. One helper owns it, `MainComponent::toastHiddenTimeline`
-(`MainComponentTransportCommandRows.cpp`; the surface keys' toasts come from `forwardGlobalSurfaceKey`); `HiddenTimelineToastTests` walks every Transport and Timeline command.
+(`MainComponentTransportCommandRows.cpp`; the surface keys' toasts come from `forwardGlobalSurfaceKey`); `HiddenTimelineToast` walks every Transport and Timeline command and every global surface key.
 
 **Where it sits.** `MainComponent` owns a `ToastHost` (`Source/MainComponent/ToastHost.{h,cpp}`), and every source calls
 `toast_->show(ToastSurface, ...)`, naming the surface where its action happened: a timeline hotkey, and a sound loaded as a

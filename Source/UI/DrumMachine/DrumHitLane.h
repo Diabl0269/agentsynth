@@ -4,6 +4,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <vector>
 
 namespace synth::ui {
@@ -72,6 +73,13 @@ public:
     void stepGlideForTest(double ms) { valueTween_.stepForTest(ms); }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
+    /** The value a live drag across the lane gives the hit on `step`; none without a drag. */
+    std::optional<int> previewAt(int step) const;
+    /** Shows the bar on `step` at `value`, with its number: a drag of the same value elsewhere. Nothing is written. */
+    void showLinked(int step, int value);
+    void clearLinked();
+    /** Fired whenever what previewAt() answers changes: a drag's samples, its release and its Escape. */
+    std::function<void()> onPreviewChanged;
     /** The columns moved `movedPx` under the still `pointer`: the hits that passed under it take its height. */
     void followScroll(int movedPx, juce::Point<int> pointer);
 
@@ -107,6 +115,7 @@ private:
     juce::Colour colour_{juce::Colours::grey};
     int focusedHit_ = -1;
     bool dragging_ = false;
+    std::optional<Hit> linked_; ///< the bar showLinked() holds
     int lastX_ = 0;
     int lastY_ = 0;
     /** The drawn value of each hit (x), keyed by step: an undo or redo eases a bar instead of popping it. */

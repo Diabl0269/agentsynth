@@ -32,8 +32,11 @@ int DrumMachineComponent::getStackedHitCount(int row, int step) const {
 DrumCellMarks DrumMachineComponent::getCellMarks(int row, int step) const {
     const int pitch = getLanePitch(row);
     const int source = ghostSourceStep(row, step);
-    const auto it = pitch < 0 ? cells_.end() : cells_.find(drumgrid::cellKey(pitch, source >= 0 ? source : step));
-    return it == cells_.end() ? DrumCellMarks{} : describeCellMarks(it->second, swungCells(pitch, step, it->second));
+    const int from = source >= 0 ? source : step;
+    if (pitch < 0 || cells_.count(drumgrid::cellKey(pitch, from)) == 0)
+        return {};
+    const auto hits = shownHits(pitch, from);
+    return describeCellMarks(hits, swungCells(pitch, step, hits));
 }
 
 // How late swing makes the hit of a cell, in cells: the same maths as playback, on the grid the swing was written on.

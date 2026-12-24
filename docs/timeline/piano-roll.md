@@ -345,7 +345,8 @@ opens. `buildNoteContextMenu` builds it; `pianoroll::showNoteMenu` shows it, and
 The header has the same "Play clip" button as the [drum machine](drum-machine.md#play-clip), after the view switch and
 before the chips, at the same x on a Drum Kit track. Both are one control (`Source/UI/Layout/ClipLoopPreview`): words,
 shortcut (`drumMachinePlayClip`, ⇧Space on a Mac, from the grid and from every header control), lit state, and the
-cross-fade between the song's playhead line and the loop's. Plain Space stays the song's play key. The loop stops when
+cross-fade between the song's playhead line and the loop's. Plain Space ends a running or waiting loop and leaves
+nothing playing; with no loop it is the song's play key. The loop stops when
 the song starts playing, the roll closes, opens another clip, switches to the drum machine or the project changes;
 Play clip with the song playing stops the song and loops the clip (see [the drum machine's](drum-machine.md#play-clip)
 rules, which are the same).
