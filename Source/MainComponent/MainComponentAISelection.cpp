@@ -354,6 +354,7 @@ void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shor
     hooks.resolve = [from](const Part& pin) { return resolvePin(from, pin); };
     hooks.forLink = [from](synth::namelinks::PartKind kind, std::int64_t id) { return pinForLink(from, kind, id); };
     hooks.light = [from](const Part& pin, bool on) { lightPin(from, pin, on); };
+    hooks.notify = from.notify;
     synth::ui::asksynthy::setHandler(
         [&chat, from, openPanel = std::move(openPanel)](const synth::ui::asksynthy::Request& request) {
             if (openPanel)

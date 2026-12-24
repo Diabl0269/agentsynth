@@ -165,6 +165,7 @@ private:
     void relight(int index);
     void unpin(const selectionctx::Part& pin);
     bool keepsPins() const;
+    void sayFull();
     void installContextMenu();
     void installFieldContext();
     bool addPart(const std::optional<selectionctx::Part>& part);

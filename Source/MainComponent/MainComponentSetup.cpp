@@ -288,10 +288,12 @@ void MainComponent::wireAiChatAndAccount() {
     wireAIContextSources(
         aiChatComponent, [this] { return librarySidebar_.get(); }, [this] { showSoundsSearching({}); });
     // "Ask Synthy about this" in the right-click menus opens the panel as the ask-about-selection key does.
-    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, barLength}, [this] {
-        if (!isAiPanelVisible && toggleAiPanelButton.onClick)
-            toggleAiPanelButton.onClick();
-    });
+    const auto notify = [this](const juce::String& message) { toast_->show(synth::ToastSurface::canvas, message); };
+    wireAskSynthyMenu(aiChatComponent, shortcutManager, {graphEditor, timelinePanel, timelineDoc, barLength, notify},
+                      [this] {
+                          if (!isAiPanelVisible && toggleAiPanelButton.onClick)
+                              toggleAiPanelButton.onClick();
+                      });
     // A name in Synthy's reply that is a card, track or clip links to it (hover lights it, click selects it).
     nameLinks_ = wireNameLinks(graphEditor, timelinePanel, timelineDoc, *this,
                                {[this] { ensureCanvasShowing(); },

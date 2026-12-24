@@ -41,7 +41,8 @@ struct AISelectionSources {
     GraphEditor& graph;
     synth::ui::TimelinePanelComponent& timeline;
     const synth::TimelineDoc& doc;
-    std::function<double()> barLength; ///< beats per bar
+    std::function<double()> barLength;                    ///< beats per bar
+    std::function<void(const juce::String&)> notify = {}; ///< a short notice to the user
 };
 
 /** Wires the "Ask Synthy about this" menu item (UI/Assistant/AskSynthyMenu.h): picking it runs `openPanel`, then pins

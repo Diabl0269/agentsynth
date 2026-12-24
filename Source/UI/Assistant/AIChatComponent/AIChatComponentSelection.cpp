@@ -251,12 +251,15 @@ void AIChatComponent::SelectionChips::askAbout(const std::vector<selectionctx::P
     ++asks_;
     hidden_.clear();
     dropped_.clear();
+    bool full = false;
     for (const auto& part : add)
-        pins.add(part);
+        full = pins.add(part) == ChatPins::Added::full || full;
     live_ = {}; // read afresh, so the chips show whatever is selected now
     poll();
     sync();
     focusField();
+    if (full)
+        sayFull();
 }
 
 void AIChatComponent::SelectionChips::focusField() {
@@ -296,9 +299,14 @@ void AIChatComponent::SelectionChips::toggle(const std::optional<selectionctx::P
     const bool hadKeys = chipRow->hasKeyboardFocus(true);
     if (off)
         unpin(*part);
-    else if (!held && pins.add(*part)) {
-        dropped_.removeString(key);
-        keyAdded_.addIfNotAlreadyThere(key);
+    else if (!held) {
+        const auto added = pins.add(*part);
+        if (added == ChatPins::Added::yes) {
+            dropped_.removeString(key);
+            keyAdded_.addIfNotAlreadyThere(key);
+        } else if (added == ChatPins::Added::full) {
+            sayFull();
+        }
     }
     if (!off)
         keyPin_ = part;
@@ -484,12 +492,23 @@ Item submenu(const juce::String& label, std::function<std::vector<Item>()> child
 } // namespace
 
 bool AIChatComponent::SelectionChips::addPart(const std::optional<selectionctx::Part>& part) {
-    if (!part || !pins.add(*part))
+    if (!part)
+        return false;
+    const auto added = pins.add(*part);
+    if (added == ChatPins::Added::no)
         return false;
     sync();
-    ++chat.inputFocusRequests_;
-    chat.inputField.grabKeyboardFocus();
-    return true;
+    focusField();
+    if (added == ChatPins::Added::full)
+        sayFull();
+    return added == ChatPins::Added::yes;
+}
+
+void AIChatComponent::SelectionChips::sayFull() {
+    const auto message = juce::String(ChatPins::kMax) + " things is the most a message can carry. Remove one first.";
+    juce::AccessibilityHandler::postAnnouncement(message, juce::AccessibilityHandler::AnnouncementPriority::medium);
+    if (pins.hooks.notify)
+        pins.hooks.notify(message);
 }
 
 bool AIChatComponent::SelectionChips::addPreset(const juce::String& name, const juce::String& detail) {

@@ -18,14 +18,21 @@ bool ChatPins::has(const juce::String& key) const {
     return std::any_of(held_.begin(), held_.end(), [&](const auto& pin) { return sc::keyOf(pin) == key; });
 }
 
-bool ChatPins::add(const sc::Part& part) {
-    if (has(sc::keyOf(part)) || (int)held_.size() >= kMax)
-        return false;
+ChatPins::Added ChatPins::add(const sc::Part& part) {
+    if (has(sc::keyOf(part)))
+        return Added::no;
     const auto now = resolved(part);
     if (!now)
-        return false;
+        return Added::no;
+    if ((int)held_.size() >= kMax) {
+        const auto gone =
+            std::find_if(held_.begin(), held_.end(), [this](const auto& pin) { return !resolved(pin).has_value(); });
+        if (gone == held_.end())
+            return Added::full;
+        held_.erase(gone);
+    }
     held_.push_back(*now);
-    return true;
+    return Added::yes;
 }
 
 void ChatPins::remove(const juce::String& key) {

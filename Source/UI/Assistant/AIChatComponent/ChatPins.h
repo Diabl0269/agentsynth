@@ -21,14 +21,18 @@ struct ChatPins {
         std::function<std::optional<selectionctx::Part>(namelinks::PartKind, std::int64_t id)> forLink;
         /** Lights (or unlights) what the pin names, while the pointer or the keys are on its chip. */
         std::function<void(const selectionctx::Part&, bool on)> light;
+        /** Shows the user a short notice. */
+        std::function<void(const juce::String&)> notify;
     };
     Hooks hooks;
 
     /** The most things pinned at once. */
     static constexpr int kMax = 8;
 
-    /** Pins `part`; false when it is deleted or unnamed, already held, or the cap is reached. */
-    bool add(const selectionctx::Part& part);
+    enum class Added { yes, no, full };
+    /** Pins `part`: `no` when it is deleted, unnamed or already held, `full` when the cap is reached. A held pin whose
+     *  target is deleted gives up its place first, the oldest one. */
+    Added add(const selectionctx::Part& part);
     bool has(const juce::String& key) const;
     void remove(const juce::String& key);
     void clear() { held_.clear(); }

@@ -134,6 +134,61 @@ TEST_F(AIChatComponentTest, AtMostEightThingsArePinnedAndANewChatClearsThem) {
     EXPECT_EQ(rig.chips().pinTexts(), "");
 }
 
+TEST_F(AIChatComponentTest, ANinthPinIsRefusedWithANoticeAndTheFieldKeepsTheKeys) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PinRig rig;
+    juce::StringArray notices;
+    rig.chips().pins.hooks.notify = [&](const juce::String& message) { notices.add(message); };
+    std::vector<sc::Part> eight;
+    for (int i = 0; i < 8; ++i)
+        eight.push_back(pin("P" + juce::String(i), "card:" + juce::String(i) + ":x"));
+    rig.chat->askAboutSelection(eight);
+    EXPECT_TRUE(notices.isEmpty());
+    const int asked = rig.chat->getInputFocusRequestsForTesting();
+    EXPECT_FALSE(rig.chips().addPreset("Night Bass", ""));
+    ASSERT_EQ(notices.size(), 1);
+    EXPECT_EQ(notices[0], "8 things is the most a message can carry. Remove one first.");
+    EXPECT_GT(rig.chat->getInputFocusRequestsForTesting(), asked) << "the field still gets the keys";
+    EXPECT_EQ(rig.chips().chipRow->count(), 8);
+}
+
+TEST_F(AIChatComponentTest, SeveralAddedAtOncePinWhatFitsAndSayItOnce) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PinRig rig;
+    juce::StringArray notices;
+    rig.chips().pins.hooks.notify = [&](const juce::String& message) { notices.add(message); };
+    std::vector<sc::Part> many;
+    for (int i = 0; i < 11; ++i)
+        many.push_back(pin("P" + juce::String(i), "card:" + juce::String(i) + ":x"));
+    rig.chat->askAboutSelection(many);
+    EXPECT_EQ(rig.chips().chipRow->count(), 8);
+    EXPECT_EQ(notices.size(), 1);
+}
+
+TEST_F(AIChatComponentTest, ADeletedThingsPinGivesUpItsPlaceWhenTheMessageIsFull) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    PinRig rig;
+    juce::StringArray notices, gone;
+    rig.chips().pins.hooks.notify = [&](const juce::String& message) { notices.add(message); };
+    rig.chips().pins.hooks.resolve = [&](const sc::Part& part) {
+        return gone.contains(part.id) ? std::nullopt : std::optional<sc::Part>(part);
+    };
+    std::vector<sc::Part> eight;
+    for (int i = 0; i < 8; ++i)
+        eight.push_back(pin("P" + juce::String(i), "card:" + juce::String(i) + ":x"));
+    rig.chat->askAboutSelection(eight);
+    gone.add("card:2:x");
+    gone.add("card:5:x");
+    rig.chips().poll();
+    rig.chat->askAboutSelection({pin("New", "card:9:x")});
+    EXPECT_TRUE(notices.isEmpty());
+    gone.clear();
+    rig.chips().poll();
+    EXPECT_EQ(rig.chips().pinTexts(),
+              "About: P0|About: P1|About: P3|About: P4|About: P5|About: P6|About: P7|About: New")
+        << "the oldest deleted one was let go, the other comes back with its undo";
+}
+
 TEST_F(AIChatComponentTest, ASentMessageNamesWhatItWasSentWith) {
     sc::Snapshot sent;
     sc::add(sent, sc::tracksPart({"Bass"}));

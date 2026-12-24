@@ -4,7 +4,8 @@ The [selection chips](chat-component.md#selection-as-context) follow the project
 
 Only an explicit add pins: "Ask Synthy about this", the + menu (track, clip, preset, sample, whole project), an @ name
 and a drop. The live selection and the touched-last control follow the user instead. `ChatPins` holds them, at most
-eight, in the order added.
+eight, in the order added. A ninth is refused with a toast and an announcement ("8 things is the most a
+message can carry. Remove one first."); a held pin whose target is deleted gives up its place instead.
 
 - **One chip per thing**, accent-tinted with a filled pin glyph: "Clip: Bass, bars 1-4", "Track: Lead", "Card: Filter",
   "About: Cutoff on Filter". A multi-selection asked about pins one chip each.
