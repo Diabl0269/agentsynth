@@ -380,6 +380,21 @@ void AIChatComponent::SelectionChips::armChips() {
         points.sent(carriesPoints);
 }
 
+void AIChatComponent::SelectionChips::arm(const std::shared_ptr<const selectionctx::Snapshot>& sent) {
+    armed_ = sent != nullptr ? *sent : selectionctx::Snapshot{};
+}
+
+void AIChatComponent::SelectionChips::beginRequest() {
+    current_ = std::move(armed_);
+    armed_ = {};
+}
+
+std::shared_ptr<const selectionctx::Snapshot> AIChatComponent::SelectionChips::snapshot() const {
+    return current_.empty() ? nullptr : std::make_shared<const selectionctx::Snapshot>(current_);
+}
+
+void AIChatComponent::SelectionChips::stamp(AIChatComponent::MessageData& m) const { m.selection = snapshot(); }
+
 int AIChatComponent::SelectionChips::nextPointNumber() const {
     for (int number = 1; number <= selectionctx::kMaxPoints; ++number)
         if (std::none_of(points_.begin(), points_.end(), [number](const auto& p) { return p.number == number; }))
