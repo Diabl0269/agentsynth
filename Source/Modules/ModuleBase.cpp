@@ -4,6 +4,101 @@
 #include "AudioEngine/RealtimeScope.h"
 #include "RenderShortcuts.h"
 
+ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo)
+    : AudioProcessor(
+          BusesProperties()
+              .withInput("Input", juce::AudioChannelSet::discreteChannels(std::max(1, numInputs)), numInputs > 0)
+              .withOutput("Output", juce::AudioChannelSet::discreteChannels(std::max(1, numOutputs)), numOutputs > 0))
+    , moduleName(name) {
+    addParameter(bypassedParam = new juce::AudioParameterBool("bypassed", "Bypassed", false));
+    outputStage_.reserveDefault(numInputs > 0 && numOutputs > 0 ? std::min(numOutputs, 2) : 0);
+
+    // Bus layout stays fixed for the module's lifetime (JUCE cannot renegotiate without dropping
+    // graph connections), so Dual I/O only ever changes jack *visibility* and the logical-port
+    // mapping:
+    //   Dual on  — separate Left / Right jacks
+    //   Dual off — one "Audio" jack (both raw legs for a contiguous pair; the left leg only for
+    //              a split-block module, whose right block is not adjacent to ch0)
+    //
+    // Added here, second, rather than late in each module's own list: the base constructor is
+    // the only place that runs for EVERY module without anyone opting in. Parameter order is
+    // explicitly not part of a module's contract (docs/architecture/module-base.md#bypassmute-contract) — look
+    // parameters up with findParameterByID, never by index.
+    const bool declared = stereo == StereoAudio::Declared;
+    if (declared || (stereo == StereoAudio::Auto && hasStereoOutputPairShape(numInputs, numOutputs)))
+        addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
+}
+
+ModuleBase::~ModuleBase() = default;
+
+void ModuleBase::getStateInformation(juce::MemoryBlock& destData) {
+    juce::ValueTree state("ModuleState");
+    for (auto* param : getParameters()) {
+        if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
+            state.setProperty(p->paramID, p->getValue(), nullptr);
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p))
+                synth::saveChoiceName(state, *c);
+        }
+    }
+    copyXmlToBinary(*state.createXml(), destData);
+}
+
+void ModuleBase::setStateInformation(const void* data, int sizeInBytes) {
+    auto xmlState = getXmlFromBinary(data, sizeInBytes);
+    if (xmlState != nullptr) {
+        if (xmlState->hasTagName("ModuleState")) {
+            juce::ValueTree state = juce::ValueTree::fromXml(*xmlState);
+            for (auto* param : getParameters()) {
+                if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
+                    if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) {
+                        synth::loadChoice(state, *c, legacyChoiceCount(p->paramID));
+                        continue;
+                    }
+                    if (state.hasProperty(p->paramID)) {
+                        p->setValue((float)state.getProperty(p->paramID));
+                    }
+                }
+            }
+        }
+    }
+}
+
+int ModuleBase::modulationChannelForParam(const juce::String& paramId) const {
+    if (paramId.isEmpty())
+        return -1;
+    juce::String displayName;
+    for (auto* param : getParameters()) {
+        if (auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+            ranged != nullptr && ranged->paramID == paramId) {
+            displayName = ranged->getName(64);
+            break;
+        }
+    }
+    for (const auto& target : getModulationTargets()) {
+        if (target.paramId == paramId)
+            return target.channelIndex;
+        if (target.paramId.isEmpty() && displayName.isNotEmpty() && target.name == displayName)
+            return target.channelIndex;
+    }
+    return -1;
+}
+
+std::vector<ModuleBase::JackTarget> ModuleBase::getJackTargets(int visibleJackIndex, bool isInput) const {
+    std::vector<JackTarget> targets;
+    const int numRaw = isInput ? getTotalNumInputChannels() : getTotalNumOutputChannels();
+
+    for (int raw = 0; raw < numRaw; ++raw) {
+        const LogicalPort p = isInput ? mapInputChannel(raw) : mapOutputChannel(raw);
+        if (p.isPolyGroupHead && p.visibleJackIndex == visibleJackIndex)
+            targets.push_back({raw, p.role, std::max(1, p.polyVoiceSpan), std::max(1, p.voiceStride)});
+    }
+
+    if (targets.empty())
+        targets.push_back({visibleJackIndex, PortRole::Other, 1});
+
+    return targets;
+}
+
 void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages) {
     // Defined here, not inline in the header, so the sanitizer header is not reached by every file that includes
     // ModuleBase.h.

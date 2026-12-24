@@ -190,31 +190,7 @@ public:
         return numInputs >= 2 && numOutputs == 2;
     }
 
-    ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo = StereoAudio::Auto)
-        : AudioProcessor(
-              BusesProperties()
-                  .withInput("Input", juce::AudioChannelSet::discreteChannels(std::max(1, numInputs)), numInputs > 0)
-                  .withOutput("Output", juce::AudioChannelSet::discreteChannels(std::max(1, numOutputs)),
-                              numOutputs > 0))
-        , moduleName(name) {
-        addParameter(bypassedParam = new juce::AudioParameterBool("bypassed", "Bypassed", false));
-        outputStage_.reserveDefault(numInputs > 0 && numOutputs > 0 ? std::min(numOutputs, 2) : 0);
-
-        // Bus layout stays fixed for the module's lifetime (JUCE cannot renegotiate without dropping
-        // graph connections), so Dual I/O only ever changes jack *visibility* and the logical-port
-        // mapping:
-        //   Dual on  — separate Left / Right jacks
-        //   Dual off — one "Audio" jack (both raw legs for a contiguous pair; the left leg only for
-        //              a split-block module, whose right block is not adjacent to ch0)
-        //
-        // Added here, second, rather than late in each module's own list: the base constructor is
-        // the only place that runs for EVERY module without anyone opting in. Parameter order is
-        // explicitly not part of a module's contract (docs/architecture/module-base.md#bypassmute-contract) — look
-        // parameters up with findParameterByID, never by index.
-        const bool declared = stereo == StereoAudio::Declared;
-        if (declared || (stereo == StereoAudio::Auto && hasStereoOutputPairShape(numInputs, numOutputs)))
-            addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
-    }
+    ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo = StereoAudio::Auto);
 
     void addMuteParameter() {
         if (!mutedParam)
@@ -594,7 +570,7 @@ public:
     bool hasOutputLevel() const { return outputLevelParam != nullptr; }
     float getOutputLevel() const { return outputLevelParam != nullptr ? outputLevelParam->get() : 1.0f; }
 
-    ~ModuleBase() override = default;
+    ~ModuleBase() override;
     std::uint64_t getInstanceSerial() const noexcept { return instanceSerial_; } // unique per instance, never 0
     const juce::String getName() const override { return moduleName; }
 
@@ -671,37 +647,8 @@ public:
                 return c->choices.size();
         return 0;
     }
-    void getStateInformation(juce::MemoryBlock& destData) override {
-        juce::ValueTree state("ModuleState");
-        for (auto* param : getParameters()) {
-            if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-                state.setProperty(p->paramID, p->getValue(), nullptr);
-                if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p))
-                    synth::saveChoiceName(state, *c);
-            }
-        }
-        copyXmlToBinary(*state.createXml(), destData);
-    }
-
-    void setStateInformation(const void* data, int sizeInBytes) override {
-        auto xmlState = getXmlFromBinary(data, sizeInBytes);
-        if (xmlState != nullptr) {
-            if (xmlState->hasTagName("ModuleState")) {
-                juce::ValueTree state = juce::ValueTree::fromXml(*xmlState);
-                for (auto* param : getParameters()) {
-                    if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-                        if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) {
-                            synth::loadChoice(state, *c, legacyChoiceCount(p->paramID));
-                            continue;
-                        }
-                        if (state.hasProperty(p->paramID)) {
-                            p->setValue((float)state.getProperty(p->paramID));
-                        }
-                    }
-                }
-            }
-        }
-    }
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
 
     void setModuleName(const juce::String& name) { moduleName = name; }
 
@@ -747,25 +694,7 @@ public:
         over getModulationTargets(): a target matches when its `paramId` equals `paramId`, or when it
         declares no `paramId` and its `name` equals that parameter's display name (the knob-binding
         fallback). The ONE rule the canvas modulator picker and a patch's "destParam" both use. */
-    int modulationChannelForParam(const juce::String& paramId) const {
-        if (paramId.isEmpty())
-            return -1;
-        juce::String displayName;
-        for (auto* param : getParameters()) {
-            if (auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
-                ranged != nullptr && ranged->paramID == paramId) {
-                displayName = ranged->getName(64);
-                break;
-            }
-        }
-        for (const auto& target : getModulationTargets()) {
-            if (target.paramId == paramId)
-                return target.channelIndex;
-            if (target.paramId.isEmpty() && displayName.isNotEmpty() && target.name == displayName)
-                return target.channelIndex;
-        }
-        return -1;
-    }
+    int modulationChannelForParam(const juce::String& paramId) const;
 
     const juce::RangedAudioParameter* parameterForModTarget(const ModulationTarget& target) const {
         for (auto* param : getParameters()) {
@@ -863,21 +792,7 @@ public:
      *  Gate at raw 8), so it returns both and the caller disambiguates by role.
      *  Never returns empty — an unmapped jack falls back to the raw==jack identity the editor
      *  assumed before the logical-port API existed, so unmapped modules keep their old wiring. */
-    std::vector<JackTarget> getJackTargets(int visibleJackIndex, bool isInput) const {
-        std::vector<JackTarget> targets;
-        const int numRaw = isInput ? getTotalNumInputChannels() : getTotalNumOutputChannels();
-
-        for (int raw = 0; raw < numRaw; ++raw) {
-            const LogicalPort p = isInput ? mapInputChannel(raw) : mapOutputChannel(raw);
-            if (p.isPolyGroupHead && p.visibleJackIndex == visibleJackIndex)
-                targets.push_back({raw, p.role, std::max(1, p.polyVoiceSpan), std::max(1, p.voiceStride)});
-        }
-
-        if (targets.empty())
-            targets.push_back({visibleJackIndex, PortRole::Other, 1});
-
-        return targets;
-    }
+    std::vector<JackTarget> getJackTargets(int visibleJackIndex, bool isInput) const;
 
     // Decouples display-advertising from JSON auto-promotion (used by AIStateMapper in a LATER increment; defined now).
     // Default: a channel is auto-promotable iff it is one of this module's getModulationTargets() channelIndex values.
