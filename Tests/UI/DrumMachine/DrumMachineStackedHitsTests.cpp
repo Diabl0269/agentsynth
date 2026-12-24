@@ -398,15 +398,13 @@ TEST(DrumMachineStackedHitsTest, TheTooltipAndTheScreenReaderSayHowManyHitsAndHo
 namespace {
 
 struct GlidingFixture : StackedFixture {
-    explicit GlidingFixture(bool reduced = false, synth::ui::AnimationMode mode = synth::ui::AnimationMode::full)
+    explicit GlidingFixture(synth::ui::AnimationMode mode = synth::ui::AnimationMode::full)
         : StackedFixture(32, evenRow(32, 0.125))
         , animations(mode) {
-        synth::ui::setReducedMotionForTest(reduced);
         grid.forceBlockGlideForTest(true);
         grid.forceVelocityGlideForTest(true);
         loudness().forceGlideForTest(true);
     }
-    ~GlidingFixture() { synth::ui::setReducedMotionForTest(std::nullopt); }
     AnimationModeGuard animations;
 };
 
@@ -466,7 +464,7 @@ TEST(DrumMachineStackedHitsTest, AStepChangePaintsNoPop) {
 }
 
 TEST(DrumMachineStackedHitsTest, ReduceMotionFadesTheBlocksInTheirNewPlaces) {
-    GlidingFixture f(true);
+    GlidingFixture f(synth::ui::AnimationMode::reduced);
     f.editSteps(16);
     const auto cell = f.grid.cellBounds(f.row(), 0).toFloat();
     EXPECT_NEAR(f.grid.drawnBlocksForTest(f.row(), 0).at(1).shape.getX(), cell.getCentreX(), 0.51f) << "no slide";
@@ -474,7 +472,7 @@ TEST(DrumMachineStackedHitsTest, ReduceMotionFadesTheBlocksInTheirNewPlaces) {
 }
 
 TEST(DrumMachineStackedHitsTest, WithAnimationsOffTheStepChangeLandsAtOnce) {
-    GlidingFixture f(false, synth::ui::AnimationMode::off);
+    GlidingFixture f(synth::ui::AnimationMode::off);
     f.editSteps(16);
     EXPECT_FALSE(f.grid.isBlockGlideActive());
     EXPECT_FLOAT_EQ(f.loudness().barAlpha(0), 1.0f);
@@ -518,14 +516,18 @@ TEST(DrumMachineStackedHitsTest, AnUndoneEditGlidesEveryBlockAndItsBarPartTogeth
     }
 }
 
-// The lane's parts slide with the blocks: the owner is the one clock.
-TEST(DrumMachineStackedHitsTest, TheBarSlidesWithItsBlocksOnAStepChange) {
+// The lane's parts slide with the blocks: the owner is the one clock. Two bars that fold into one keep its outer edges,
+// so the slide shows between them, where the space of the finer grid closes to one pixel.
+TEST(DrumMachineStackedHitsTest, TheBarPartsSlideWithTheirBlocksOnAStepChange) {
     GlidingFixture f;
     auto& lane = f.loudness();
     f.editSteps(16);
-    const auto start = lane.drawnBarBounds(0);
-    const auto resting = lane.barBounds(0);
-    EXPECT_NE(start, resting);
+    const auto start = f.render();
     f.grid.stepBlockGlideForTest(1000.0);
-    EXPECT_EQ(lane.drawnBarBounds(0), resting);
+    const auto rested = f.render();
+    const int x = juce::roundToInt(f.grid.drawnBlocksForTest(f.row(), 0).at(1).shape.getX());
+    const int foot = lane.getBottom() - DrumHitLane::kBarInsetPx - 4;
+    const auto empty = rested.getPixelAt(x, lane.getY() + 4);
+    EXPECT_EQ(start.getPixelAt(x, foot), empty) << "the second part still stands where the finer grid had it";
+    EXPECT_NE(rested.getPixelAt(x, foot), empty) << "and ends beside the first";
 }
