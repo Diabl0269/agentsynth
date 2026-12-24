@@ -7,6 +7,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AutomationLaunch.h"
+#include "HandOnLaneWiring.h"
 #include "MainComponent.h"
 #include "MainComponentAISelection.h"
 #include "MainComponentGivenMelody.h"
@@ -600,13 +601,8 @@ void MainComponent::wireMidiRemoteEngine() {
                     return floatParam;
             return nullptr;
         });
-    // The engine yields exactly as a second mouse would while a real gesture already holds the
-    // same parameter (docs/control/midi-remote.md#how-does-a-hardware-value-reach-a-parameter) —
-    // GestureClaims::isClaimed is already exactly the audio-visible predicate AutomationApplier itself consults, so no
-    // new plumbing is needed here.
-    remoteEngine.setParameterClaimedPredicate([this](const juce::AudioProcessorParameter* param) {
-        return automationRecorder.getAudioState().claims.isClaimed(param);
-    });
+    wireHandOnLane(automationRecorder, remoteEngine, timelinePanel);
+    applyTimelineTransportPreferences(); // the values saved last time; the settings listener brings later changes
     // A hosted plugin has no MIDI output of its own to send through, so feedback is a
     // standalone-only feature -- remoteEngine's feedbackSink_ stays null there and drain()'s
     // feedback pass is a no-op (see docs/control/midi-remote.md#controller-feedback).
@@ -810,6 +806,7 @@ bool MainComponent::initialiseAudioEngine() {
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
     audioSettingsSource_.applySavedRenderCores();
+    audioSettingsSource_.applySavedMidiInputs(); // before initialise() opens them
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

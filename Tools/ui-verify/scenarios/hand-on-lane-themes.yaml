@@ -1,0 +1,69 @@
+# Feature: the hand on a lane is readable in every theme.
+#
+# What a user does: opens a project whose Filter Cutoff lane holds 2000 Hz (fixture lane-hold.agsproj), presses Play,
+# holds the Cutoff knob above the lane and looks at the lane in Neon, Daylight, Warm and Obsidian.
+record: true
+motion: true
+save_project: hand-on-lane-themes
+steps:
+  - openProject: {path: "${FIXTURES}/lane-hold.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}   # setup: room for the Filter card above the whole lane
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 640, steps: 20}
+  - wait: {settleMs: 600}
+  - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 700, fromY: 150, toX: 700, toY: -50}
+  - wait: {}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - key: {keys: space}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, showing: true, phase: held, amount: 1.0, within_ms: 2000}
+  - mark: {check: 4, name: held-neon}
+  - mouseUp: {id: "card:Filter > Cutoff", y: -30}
+  - expect: {id: laneHandLine, phase: none, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - key: {keys: space}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, showing: true, phase: held, amount: 1.0, within_ms: 2000}
+  - mark: {check: 4, name: held-daylight}
+  - mouseUp: {id: "card:Filter > Cutoff", y: -30}
+  - expect: {id: laneHandLine, phase: none, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - key: {keys: space}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, showing: true, phase: held, amount: 1.0, within_ms: 2000}
+  - mark: {check: 4, name: held-warm}
+  - mouseUp: {id: "card:Filter > Cutoff", y: -30}
+  - expect: {id: laneHandLine, phase: none, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  - key: {keys: space}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}
+  - wait: {settleMs: 600}
+  - expect: {id: laneHandLine, showing: true, phase: held, amount: 1.0, within_ms: 2000}
+  - mark: {check: 4, name: held-obsidian}
+  - mouseUp: {id: "card:Filter > Cutoff", y: -30}
+  - expect: {id: laneHandLine, phase: none, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 3000}

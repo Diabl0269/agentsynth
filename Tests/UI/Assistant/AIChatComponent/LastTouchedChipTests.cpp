@@ -73,12 +73,22 @@ protected:
         synth::test::flushMessageQueue();
     }
     void press(juce::Component& on) { press(on, on.getLocalBounds().getCentre()); }
+    // A press on a card's knob where the user can see it; fails naming what covers it when something does.
+    void pressKnob(ModuleComponent& card, juce::Component& knob) {
+        mc_->getGraphEditor().centreViewOn(card.getBounds().getCentre().toFloat());
+        const auto at = mc_->getLocalPoint(&knob, knob.getLocalBounds().getCentre());
+        auto* hit = mc_->getComponentAt(at);
+        ASSERT_TRUE(hit != nullptr && (hit == &knob || knob.isParentOf(hit)))
+            << "the press at " << at.toString() << " lands on "
+            << (hit != nullptr ? synth::test::keyboard_sweep::describe(*hit) : std::string("nothing"));
+        press(knob);
+    }
     void pressCutoff() {
         auto* card = filter();
         ASSERT_NE(card, nullptr);
         auto* cutoff = knob(*card, "Cutoff");
         ASSERT_NE(cutoff, nullptr);
-        press(*cutoff);
+        pressKnob(*card, *cutoff);
         ASSERT_EQ(touched(), "Control: Cutoff on Filter");
     }
     juce::String touched() {
@@ -107,7 +117,7 @@ TEST_F(LastTouchedInTheApp, APressedKnobShowsItsChipAndTheNextOneReplacesIt) {
     pressCutoff();
     auto* resonance = knob(*filter(), "Resonance");
     ASSERT_NE(resonance, nullptr);
-    press(*resonance);
+    pressKnob(*filter(), *resonance);
     EXPECT_EQ(touched(), "Control: Resonance on Filter") << "one chip that follows, not one per knob";
     press(mc_->getAiChatComponent().getInputFieldForTesting());
     EXPECT_EQ(touched(), "Control: Resonance on Filter") << "the panel is where the user asks about it";

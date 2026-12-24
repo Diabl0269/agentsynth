@@ -635,6 +635,7 @@ private:
     getMidiDestinationOptions(synth::TrackId forTrack) override;
     void setMidiDestinationConnected(synth::TrackId forTrack, juce::uint32 nodeUid, bool connect) override;
     std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> getMidiInputDevices() override;
+    void readTrackInputActivity(synth::TrackId track, synth::ui::TrackInputActivity& activity) override;
     void auditionTrackNote(synth::TrackId forTrack, int pitch, int velocity, bool noteOn) override;
     bool drumKitRows(synth::TrackId track, synth::ui::KitRows* rows) const override;
     bool anyDrumKit() const override;
@@ -936,13 +937,10 @@ private:
     void playMainViewSwapMotion();
     // True while `view` (Timeline or MIDI Remote) is in the main area or is the open dock's active tab.
     bool isViewOnScreen(synth::ui::BottomDockComponent::Tab view) const;
-    // Focuses the main view's region when it is open (a main area left empty has none open).
-    void focusMainViewIfOpen();
-    void raiseMainWindow(); // toFront(true); counted for tests
-    // Greys out the Minimap toggle (tooltip "Needs a taller canvas") while the canvas is under the size floor.
-    void refreshMinimapButton();
-    // Restores the zoom and pan the canvas had in the main area (see canvasMainView_).
-    void restoreCanvasMainView();
+    void focusMainViewIfOpen();   // a main area left empty has no region open
+    void raiseMainWindow();       // toFront(true); counted for tests
+    void refreshMinimapButton();  // greys the toggle out while the canvas is under the size floor
+    void restoreCanvasMainView(); // the zoom and pan it had in the main area (canvasMainView_)
     // Applies a loaded project's canvas view; while the canvas sits in the panel it becomes the main-area view.
     void applyLoadedCanvasView(const synth::ViewDoc& view);
     void wireKnowledge();                 // makes each Knowledge edit an undo step (MainComponentKnowledge.cpp)
@@ -952,10 +950,9 @@ private:
     // The canvas's zoom and pan as the main area had them, kept while it sits in the panel so it returns as it was.
     std::optional<synth::ViewDoc> canvasMainView_;
 
-    // Focuses the "dockTabs" region when it is open (docked tabs showing); otherwise does nothing.
-    void focusDockTabStripIfShowing();
-    void wireCanvasWindow(); // MainComponentCanvasWindow.cpp: the canvas's own window and its dock-back
-    void reattachCanvas();   // puts the toolbar and canvas back under the dock, at their old z-order
+    void focusDockTabStripIfShowing(); // the "dockTabs" region; does nothing while it is closed
+    void wireCanvasWindow();           // MainComponentCanvasWindow.cpp: the canvas's own window and its dock-back
+    void reattachCanvas();             // puts the toolbar and canvas back under the dock, at their old z-order
     std::unique_ptr<synth::ui::CanvasWindowController> canvasWindow_; // borrows the canvas: reset first in the dtor
     synth::ui::FocusRegionRegistry focusRegions_;                     // a plain member, not a Desktop-global singleton
 

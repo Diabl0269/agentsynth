@@ -104,11 +104,20 @@ std::shared_ptr<const planrevert::PlanSnapshot> readState(const juce::var& saved
     const auto passes = [&](planrevert::PlanSnapshot& state) {
         TimelineDoc timeline;
         MacroSet macros;
-        return AIStateMapper::validatePatch(state.graph, graph, /*clearExisting=*/true, /*trusted=*/false,
-                                            /*allowInternalModuleTypes=*/true)
-                   .ok &&
-               timeline.fromVar(state.timeline) && (state.macros.isVoid() || macros.fromVar(state.macros)) &&
-               std::isfinite(state.tempo) && state.tempo > 0.0;
+        const auto patch = AIStateMapper::validatePatch(state.graph, graph, /*clearExisting=*/true, /*trusted=*/false,
+                                                        /*allowInternalModuleTypes=*/true);
+        juce::String refused;
+        if (!patch.ok)
+            refused = patch.message;
+        else if (!timeline.fromVar(state.timeline))
+            refused = "its timeline";
+        else if (!state.macros.isVoid() && !macros.fromVar(state.macros))
+            refused = "its macros";
+        else if (!std::isfinite(state.tempo) || state.tempo <= 0.0)
+            refused = "its tempo";
+        if (refused.isNotEmpty())
+            juce::Logger::writeToLog("review chat: a card's Undo state was left out: " + refused);
+        return refused.isEmpty();
     };
     auto state = planrevert::PlanSnapshot::fromVar(saved.clone());
     ModuleFileRefs::resolveOnLoad(state.graph, bundleDir);

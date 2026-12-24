@@ -112,6 +112,10 @@ DrumKitPadsSection::DrumKitPadsSection(const InstrumentChrome::Host& host, DrumK
     };
     host_.card->addAndMakeVisible(grid_);
 
+    grid_.onHiddenLightChanged = [this] {
+        const auto [level, colour] = grid_.hiddenLight();
+        caption_.setLight(level, colour);
+    };
     caption_.setComponentID("drumPadsCaption");
     caption_.setJustificationType(juce::Justification::centredLeft);
     caption_.setMinimumHorizontalScale(1.0f);
@@ -167,10 +171,10 @@ int DrumKitPadsSection::layout(int y, int x, int w, bool apply) {
         placePadsRow();
     }
     y += synth::cardbody::kRowHeight + kGridGap;
-    const int gridH = DrumPadGrid::heightFor((int)kit_.shownPads().size());
-    if (apply)
-        grid_.setBounds(x, y, w, gridH);
-    y += gridH + kCaptionGap;
+    const int padsH = DrumPadGrid::heightFor((int)kit_.shownPads().size());
+    if (apply) // the grid stands out of the pads by its ring's room, so the pads keep their place
+        grid_.setBounds(juce::Rectangle<int>(x, y, w, padsH).expanded(DrumPadGrid::kRingRoom));
+    y += padsH + kCaptionGap;
     if (apply) {
         captionRow_ = {x, y, w, kCaptionHeight};
         placeCaption();
@@ -238,7 +242,8 @@ void DrumKitPadsSection::toggleShowAll() {
 
 // The card's height follows the rows the shown pads need.
 void DrumKitPadsSection::relayoutIfGridResized() {
-    if (grid_.getHeight() != DrumPadGrid::heightFor(grid_.visibleCount()) && host_.relayout)
+    const int wanted = DrumPadGrid::heightFor(grid_.visibleCount()) + 2 * DrumPadGrid::kRingRoom;
+    if (grid_.getHeight() != wanted && host_.relayout)
         host_.relayout();
 }
 
@@ -287,19 +292,23 @@ void DrumKitPadsSection::picked(int index, bool played) {
 
 void DrumKitPadsSection::refreshCaption() {
     juce::String text;
+    bool aboutHidden = false;
     if (const auto drop = dropHint(); drop.isNotEmpty()) {
         text = drop;
     } else if (hint_.isNotEmpty()) {
         text = hint_;
     } else if (const auto chip = hiddenCaption(); chip.isNotEmpty()) {
         text = chip;
+        aboutHidden = true;
     } else if (const int hidden = hiddenPadsWithSettings(kit_); hidden > 0) {
         text = juce::String(hidden) + (hidden == 1 ? " hidden pad keeps its sound" : " hidden pads keep their sounds");
+        aboutHidden = true;
     } else {
         text = "Click to play, right-click for a sound";
     }
     if (caption_.getText() != text)
         caption_.setText(text, juce::dontSendNotification);
+    caption_.setAboutHiddenPads(aboutHidden);
     placeCaption();
 }
 

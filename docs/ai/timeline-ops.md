@@ -317,7 +317,7 @@ graph and number new nodes differently, so they are never used to revert). A car
 `planrevert::revert(before, after, current, keepMine)`: wherever the project still holds the plan's value the old value
 returns, where the user moved a setting the plan also changed the question is asked (`keepMine` keeps theirs), nodes and
 timeline entries are matched by `uuid` / `id` (a node the plan added goes, one it removed returns with its cables; a
-cable naming a gone node is dropped), unkeyed arrays are sets. The result goes back through
+cable or modulation naming a gone node is dropped), unkeyed arrays are sets. The result goes back through
 `AIIntegrationService::restorePlanSnapshot`: inside ONE `recordBatch` (graph by `applySnapshotPreservingNodes`, timeline,
 macros, tempo and key through the host), with `aiRestoreAboutToStart` / `aiPatchApplied` around it and
 `aiNodesAboutToGo` before a processor is freed, so the editor lets go of those modules only and the rest
