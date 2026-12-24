@@ -12,8 +12,8 @@ juce::String suggestButtonText(EQSuggestModel::State state, double heardSeconds)
 /** While it listens: what to do and how to stop. `playKey` is empty in a plugin, where the host plays. */
 EqHint suggestListeningHint(EQSuggestModel::State state, const juce::String& playKey);
 
-/** "3 bands suggested", with the key that drops them. */
-EqHint suggestArrivedHint(int bands);
+/** "3 bands suggested", which side plays (nothing while `canHear` is false), and the key that drops them. */
+EqHint suggestShowingHint(int bands, bool after, bool canHear);
 
 /** What Amount does, while it moves. */
 EqHint suggestAmountHint();

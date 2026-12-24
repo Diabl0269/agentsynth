@@ -81,6 +81,8 @@ void EqPreview::prepare(double sampleRate) {
 void EqPreview::advance(int numSamples) noexcept {
     if (!isActive() || slots_.front().coefficients == nullptr)
         return;
+    // Taken down before the bands are read: a set() that lands during this block raises it again and is not lost.
+    requested_.exchange(false, std::memory_order_acquire);
     handoff_.adopt();
     const auto* wanted = handoff_.current();
     if (wanted == nullptr)
@@ -109,8 +111,8 @@ void EqPreview::advance(int numSamples) noexcept {
         sounding_ = sounding_ || slot.ringing > 0;
         more = more || next.gainDb != 0.0f || !sameShape(slot.band, next);
     }
-    if (!more && !sounding_)
-        requested_.store(false, std::memory_order_relaxed);
+    if (more)
+        requested_.store(true, std::memory_order_relaxed);
 }
 
 void EqPreview::silence() noexcept {

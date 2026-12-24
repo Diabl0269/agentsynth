@@ -85,6 +85,7 @@ TEST(EQSuggestListening, APluginIsNotToldToPressSpace) {
     rig.run(1.5, false);
     EXPECT_TRUE(rig.hint().contains("No sound yet"));
     EXPECT_FALSE(rig.hint().contains("plays the song")) << rig.hint();
+    EXPECT_TRUE(rig.hint().contains("Play the song")) << rig.hint();
 }
 
 TEST(EQSuggestListening, AnEditASoloOrATickStartsTheCountAgain) {
@@ -347,6 +348,46 @@ TEST(EQSuggestWindow, EscapeGoesOneStepAtATime) {
     EXPECT_EQ(closed, 0);
     EXPECT_TRUE(rig.window->keyPressed(kEscape));
     EXPECT_EQ(closed, 1);
+}
+
+// The hint line is the only place that says what Escape now does, so it stays for as long as the suggestion does.
+TEST(EQSuggestWindow, TheHintStandsWhileTheSuggestionShows) {
+    SuggestRig rig;
+    EXPECT_TRUE(rig.suggest().getButton().getTooltip().isNotEmpty());
+    rig.suggest().getButton().onClick();
+    EXPECT_TRUE(rig.suggest().getButton().getTooltip().isEmpty()) << "it would cover the seconds";
+    rig.run(30.0);
+    ASSERT_EQ(rig.state(), State::Showing);
+    const auto lead = juce::String((int)rig.model().offersWithRoom().size()) + " bands suggested: ";
+    const auto escape = " drops them";
+    EXPECT_TRUE(rig.hint().startsWith(lead + "You hear it now") && rig.hint().endsWith(escape)) << rig.hint();
+    rig.suggest().getBar().getAmount().setValue(40.0, juce::sendNotificationSync);
+    EXPECT_TRUE(rig.hint().startsWith("At 0 %")) << rig.hint();
+    rig.run(5.0);
+    EXPECT_TRUE(rig.hint().startsWith(lead)) << rig.hint();
+    rig.suggest().getBar().getSwitch().setSelectedIndex(0, juce::sendNotificationSync);
+    EXPECT_TRUE(rig.hint().startsWith(lead + "You hear your own curve")) << rig.hint();
+    rig.addUserBands(ParametricEQModule::kMaxBands - 1);
+    EXPECT_TRUE(rig.hint().startsWith("1 band suggested")) << rig.hint();
+    rig.suggest().escape();
+    EXPECT_FALSE(rig.hint().contains("suggested")) << rig.hint();
+}
+
+// An undo or another project can delete the EQ before its window: neither a listening nor a showing one touches it.
+TEST(EQSuggestWindow, OutlivesItsEq) {
+    for (const double seconds : {2.0, 10.0}) {
+        SuggestRig rig;
+        rig.suggest().getButton().onClick();
+        rig.run(seconds);
+        ASSERT_NE(rig.state(), State::Idle);
+        const juce::WeakReference<ParametricEQModule> gone(rig.eq);
+        rig.engine.getGraph().removeNode(rig.node->nodeID);
+        rig.node = nullptr;
+        ASSERT_EQ(gone.get(), nullptr);
+        rig.model().step(0.1);
+        EXPECT_EQ(rig.state(), State::Idle);
+        rig.window.reset();
+    }
 }
 
 TEST(EQSuggestWindow, TheKeysOfTheRow) {

@@ -96,12 +96,13 @@ void EQSuggestBar::setValues(float amount, bool after) {
     repaint();
 }
 
-void EQSuggestBar::setCanHear(bool canHear, const juce::String& why) {
+bool EQSuggestBar::setCanHear(bool canHear) {
     if (canHear == hear_->isEnabled())
-        return;
+        return false;
     hear_->setEnabled(canHear);
-    hear_->setTooltip(canHear ? juce::String(kHearTip) : why);
+    hear_->setTooltip(canHear ? kHearTip : "The EQ does not play now, so both sound the same");
     repaint();
+    return true;
 }
 
 void EQSuggestBar::amountChanged() {

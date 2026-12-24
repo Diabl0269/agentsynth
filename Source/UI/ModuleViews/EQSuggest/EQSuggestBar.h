@@ -26,8 +26,8 @@ public:
 
     /** Shows a new suggestion's values without calling back. */
     void setValues(float amount, bool after);
-    /** False: Before and After would sound the same, and `why` is said in their tooltip. */
-    void setCanHear(bool canHear, const juce::String& why);
+    /** False: Before and After would sound the same, and their tooltip says so. True when that changed. */
+    bool setCanHear(bool canHear);
 
     juce::Slider& getAmount() noexcept { return *amount_; }
     CardSegmentedSwitch& getSwitch() noexcept { return *hear_; }

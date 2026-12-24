@@ -20,7 +20,6 @@ namespace {
 using State = EQSuggestModel::State;
 constexpr int kTimerHz = 60;
 constexpr int kAfterButton = 6;
-constexpr double kArrivedMs = 7000.0;
 constexpr double kNoteMs = 7000.0;
 constexpr double kAmountMs = 2500.0;
 
@@ -197,21 +196,29 @@ void EQSuggest::modelChanged() {
     if (arrived) {
         juce::AccessibilityHandler::postAnnouncement("Suggested: " + suggestedBandsText(offers, model_.amount()),
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
-        sayFor(suggestArrivedHint((int)offers.size()), kArrivedMs);
-    } else if (model_.isListening() && shown_ != state) {
-        const auto play = compare_.getModel().isPlugin()
-                              ? juce::String()
-                              : hint::formatKeyCapTextForPlatform(
-                                    EQCurveComponent::bindingFor(curve_.getShortcutManager(), "togglePlayback"));
-        sayingMs_ = 0.0;
-        hint_.say(suggestListeningHint(state, play));
-    } else if (state == State::Idle && shown_ != State::Idle) {
-        sayingMs_ = 0.0;
-        hint_.say({});
     }
+    if (shown_ != state)
+        sayingMs_ = 0.0;
     shown_ = state;
+    rest();
     curve_.repaint();
     run();
+}
+
+EqHint EQSuggest::restingHint() const {
+    if (model_.state() == State::Showing)
+        return suggestShowingHint((int)model_.offersWithRoom().size(), model_.isAfter(), model_.canHear());
+    if (!model_.isListening())
+        return {};
+    const auto play = compare_.getModel().isPlugin() ? juce::String()
+                                                     : hint::formatKeyCapTextForPlatform(EQCurveComponent::bindingFor(
+                                                           curve_.getShortcutManager(), "togglePlayback"));
+    return suggestListeningHint(model_.state(), play);
+}
+
+void EQSuggest::rest() {
+    if (sayingMs_ <= 0.0)
+        hint_.say(restingHint());
 }
 
 void EQSuggest::sayFor(EqHint hint, double ms) {
@@ -238,10 +245,10 @@ void EQSuggest::step(double dtMs) {
     model_.step(dtMs * 0.001);
     if (model_.isListening())
         button_.show(model_.state(), model_.heardSeconds());
-    if (model_.state() == State::Showing)
-        bar_.setCanHear(model_.canHear(), "The EQ does not play now, so both sound the same");
+    if (model_.state() == State::Showing && bar_.setCanHear(model_.canHear()))
+        rest();
     if (sayingMs_ > 0.0 && (sayingMs_ -= dtMs) <= 0.0)
-        hint_.say({});
+        rest();
 
     const double film = dtMs / (double)motionFilmScale();
     const bool animate = movesFreely();

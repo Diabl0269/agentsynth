@@ -20,8 +20,7 @@ EqHint suggestListeningHint(EQSuggestModel::State state, const juce::String& pla
     EqHint line;
     if (state == EQSuggestModel::State::Waiting) {
         line.parts.push_back({{}, "No sound yet"});
-        if (playKey.isNotEmpty())
-            line.parts.push_back({playKey, "plays the song"});
+        line.parts.push_back({playKey, playKey.isEmpty() ? "Play the song and it listens" : "plays the song"});
         line.parts.push_back(escapePart("stops waiting"));
     } else {
         line.parts = {{{}, "Listening to 8 seconds of this sound"}, escapePart("stops")};
@@ -29,10 +28,12 @@ EqHint suggestListeningHint(EQSuggestModel::State state, const juce::String& pla
     return line;
 }
 
-EqHint suggestArrivedHint(int bands) {
+EqHint suggestShowingHint(int bands, bool after, bool canHear) {
     EqHint line;
     line.lead = juce::String(bands) + (bands == 1 ? " band suggested" : " bands suggested");
-    line.parts = {{{}, "You hear it now"}, escapePart("drops it")};
+    if (canHear)
+        line.parts.push_back({{}, after ? "You hear it now" : "You hear your own curve"});
+    line.parts.push_back(escapePart(bands == 1 ? "drops it" : "drops them"));
     return line;
 }
 

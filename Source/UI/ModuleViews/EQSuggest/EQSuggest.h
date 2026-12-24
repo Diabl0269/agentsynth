@@ -61,6 +61,9 @@ private:
     void showBar(bool shown);
     void noteBlocked();
     void sayFor(EqHint hint, double ms);
+    /** What the hint line says between passing hints: nothing of its own while idle. */
+    EqHint restingHint() const;
+    void rest();
     float usersDb(float hz) const;
     void reportState();
 

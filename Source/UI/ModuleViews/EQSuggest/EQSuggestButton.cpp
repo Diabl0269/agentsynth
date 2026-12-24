@@ -85,6 +85,11 @@ bool EQSuggestButton::setBlocked(const juce::String& why) {
     return true;
 }
 
+// While it listens or shows its answer, the hint line says more than the tooltip could, which would cover the seconds.
+juce::String EQSuggestButton::getTooltip() {
+    return state_ == State::Idle ? juce::Button::getTooltip() : juce::String();
+}
+
 bool EQSuggestButton::step(double dtMs, bool animate) {
     const float move = animate ? (float)(dtMs / kFadeMs) : 1.0f;
     bool changed = moveTo(words_, 1.0f, move);

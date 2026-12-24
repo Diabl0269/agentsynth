@@ -225,9 +225,9 @@ float ParametricEQModule::readCV(const juce::AudioBuffer<float>& buffer, int cha
     return cv[numSamples / 2];
 }
 
-// Only enabled bands are designed; a disabled band is skipped by filterRange. A stage past the first that becomes
-// active (a steeper slope, a cut chosen, the band switched back on) starts from silence rather than from stale state;
-// the first stage keeps its state, as the four-band module's single biquad always did.
+// Only enabled bands are designed; a disabled band is skipped by filterRange. A stage that becomes active (a steeper
+// slope, a cut chosen, the band switched back on) starts from silence: what it held when it went off is another moment
+// of the song, or another filter, and would click.
 void ParametricEQModule::updateCoefficients() {
     float bandFreq[kMaxBands];
     float bandGain[kMaxBands];
@@ -252,7 +252,7 @@ void ParametricEQModule::updateCoefficients() {
             synth::eq::designStages(typeOf(b), slopeOf(b), bandFreq[b], bandGain[b], bandQ[b], lastSampleRate, stages);
         for (int s = 0; s < count; ++s)
             std::copy(stages[(size_t)s].begin(), stages[(size_t)s].end(), coefs[(size_t)s]->getRawCoefficients());
-        for (int s = std::max(1, activeStages[(size_t)b]); s < count; ++s)
+        for (int s = activeStages[(size_t)b]; s < count; ++s)
             for (auto& channel : filters)
                 channel[(size_t)b][(size_t)s].reset();
         activeStages[(size_t)b] = count;

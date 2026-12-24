@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/ModuleViews/EQWindow.h"
 #include <random>
 
@@ -48,6 +49,7 @@ struct SuggestRig {
     AppUndoManager undo;
     juce::AudioProcessorGraph::Node::Ptr node;
     ParametricEQModule* eq = nullptr;
+    ShortcutManager shortcuts;
     std::unique_ptr<EQWindow> window;
     HumpedNoise noise;
     float fader = 1.0f;
@@ -61,6 +63,7 @@ struct SuggestRig {
         window = std::make_unique<EQWindow>(*eq);
         window->setGestureCallbacks([this] { undo.captureBeforeState(engine.getGraph()); },
                                     [this] { undo.pushSnapshotFromCapture(engine.getGraph()); });
+        window->setShortcutManager(&shortcuts);
         window->setUndoManager(&undo);
         window->compareWith(source, "eq");
     }

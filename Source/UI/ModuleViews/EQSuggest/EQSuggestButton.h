@@ -17,6 +17,7 @@ public:
     void show(EQSuggestModel::State state, double heardSeconds);
     /** Why pressing it would not work, or empty; true when that changed. */
     bool setBlocked(const juce::String& why);
+    juce::String getTooltip() override;
     /** Eases the fill, the waiting outline and the dimming; true while they move. */
     bool step(double dtMs, bool animate);
     float getFill() const noexcept { return fill_; }

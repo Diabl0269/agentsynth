@@ -301,6 +301,8 @@ The code is in `Source/UI/ModuleViews/EQSuggest/`. `EQSuggest` owns the parts an
 - **It ends** with Apply, Dismiss, Escape, an undo or redo, closing the window, or when no slot is left.
 - **Nothing pops**: the row slides in and the curve gives it the height; the dashed curve grows out of the user's own,
   and goes back into it, or stands still while the real bands arrive under it. Under Reduce Motion it only fades.
+- **The hint line** keeps saying which side plays and that Escape drops the bands for as long as they show; what
+  Amount does stands in for it for a moment.
 - **When there is none** the hint line says why: already even, all 24 bands in use, muted, bypassed, a frozen track, or
   another window trying one. The button is dimmed then but still answers.
 - **Keys**: Return presses the button; Tab goes Compare, Suggest, Amount, Before/After, Dismiss, Apply. Amount: arrows

@@ -23,10 +23,15 @@ steps:
   - glide: {name: suggestion-arrives, frames: 30, do: {getState: {id: eqSuggest}}}
   - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
   - expect: {id: eqSuggest, settled: true, within_ms: 2000}
-  - expect: {id: eqSuggest, bands: 3, amount: 100, after: true, barShown: true}
+  - expect: {id: eqSuggest, bands: 3, amount: 100, after: true, barShown: true, hint: "3 bands suggested: You hear it now. Esc drops them"}
+  - hover: {id: eqWindowCurve, x: 40, y: 20}
+  - wait: {settleMs: 500}
   - mark: {check: 2, name: suggestion-shown}
   - glide: {name: before, frames: 12, do: {click: {id: eqSuggestHear, x: 28, y: 13}}}
   - expect: {id: eqSuggest, after: false, within_ms: 1500}
+  - hover: {id: eqWindowCurve, x: 40, y: 20}
+  - wait: {settleMs: 500}
+  - expect: {id: eqSuggest, hint: "3 bands suggested: You hear your own curve. Esc drops them"}
   - mark: {check: 3, name: before-plays-your-curve}
   - click: {id: eqSuggestHear, x: 90, y: 13}
   - expect: {id: eqSuggest, after: true, within_ms: 1500}

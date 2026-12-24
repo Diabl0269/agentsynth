@@ -1,4 +1,4 @@
-# An undo while a suggestion shows, and one that takes the EQ itself away, on the song of eq-suggest-mouse.
+# An undo while a suggestion shows, on the song of eq-suggest-mouse.
 #
 # What a user does: adds a band, asks for a suggestion and presses Cmd+Z: the band and the suggestion leave together.
 # Asks again, applies it, undoes and redoes it.

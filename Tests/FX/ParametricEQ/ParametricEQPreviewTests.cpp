@@ -87,6 +87,21 @@ TEST(ParametricEQPreview, ComesAndGoesWithoutAClick) {
     EXPECT_NO_CLICK(off);
 }
 
+// A band's filter keeps what it held when it was switched off; a bell at 0 dB must not play it back.
+TEST(ParametricEQPreview, ABandSwitchedOnAgainDoesNotPlayWhatItHeldBefore) {
+    const auto on = stepsOf([](auto& eq, int b) {
+        if (b == 0)
+            enableShapedBand(eq, 9, BandType::LowCut, 3000.0f, 0.0f, 1.0f, 12);
+        if (b == 2)
+            eq.setBandEnabled(9, false);
+        if (b == clickbound::kSettleBlocks) {
+            eq.setBandType(9, BandType::Peak);
+            eq.setBandEnabled(9, true);
+        }
+    });
+    EXPECT_NO_CLICK(on);
+}
+
 // Apply writes the bands into slots that last held something else, and ends the preview: the level must not move.
 TEST(ParametricEQPreview, HandsOverToRealBandsInReusedSlotsWithoutAClickOrADip) {
     ParametricEQModule eq;
