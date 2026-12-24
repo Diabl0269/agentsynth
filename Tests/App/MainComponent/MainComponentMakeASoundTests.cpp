@@ -14,6 +14,15 @@ using synth::makeasound::kMaxSlices;
 using synth::makeasound::planSlices;
 using synth::makeasound::Slice;
 
+// Make a sound's default: Cmd+Alt+M on macOS, Ctrl+Alt+U elsewhere, where Ctrl+Alt+M toggles the mod matrix.
+#if JUCE_MAC
+constexpr int kMakeSoundKeyCode = 'm';
+#else
+constexpr int kMakeSoundKeyCode = 'u';
+#endif
+const juce::KeyPress kMakeSoundKey{kMakeSoundKeyCode,
+                                   juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0};
+
 TEST_F(MakeASoundTest, FlatteningACompRendersOneFileThatNullsAgainstTheCompAndChangesNothingElse) {
     const auto track = addTrackWithTakes();
     auto& doc = mc->getTimelineDoc();
@@ -233,11 +242,10 @@ TEST_F(MakeASoundTest, ClosingThePanelWithoutCreatingDeletesTheFlattenedFile) {
     EXPECT_FALSE(flat.existsAsFile());
 }
 
-TEST_F(MakeASoundTest, TheShortcutIsRebindableAndDefaultsToCmdAltM) {
+TEST_F(MakeASoundTest, TheShortcutIsRebindableAndHasItsPlatformDefault) {
     ShortcutManager manager;
     manager.resetToDefaults();
-    EXPECT_EQ(manager.getBinding("timelineMakeSound"),
-              juce::KeyPress('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0));
+    EXPECT_EQ(manager.getBinding("timelineMakeSound"), kMakeSoundKey);
     EXPECT_EQ(ShortcutManager::getActionDescription("timelineMakeSound"), "Make a Sound");
 }
 
@@ -300,8 +308,7 @@ TEST_F(MakeASoundTest, TheHeaderMenuTheClipMenuAndTheKeyOpenTheSamePanelOnAPlain
     openedFrom("clip menu", "this clip");
 
     panel.focusTrackRow(track);
-    EXPECT_TRUE(panel.keyPressed(
-        juce::KeyPress('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0)));
+    EXPECT_TRUE(panel.keyPressed(kMakeSoundKey));
     EXPECT_EQ(kept.area, header->getScreenBounds());
     openedFrom("key", "the track's audio");
     EXPECT_EQ(kept.opened, 3);
@@ -769,7 +776,6 @@ protected:
         return synth::test::waitUntil([this] { return panel() == nullptr; }, 5000, 20);
     }
 
-    const juce::KeyPress kMakeSoundKey{'m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0};
     synth::TrackId track;
     synth::ClipId clip;
 };
