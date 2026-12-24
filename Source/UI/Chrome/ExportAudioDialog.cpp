@@ -159,8 +159,7 @@ ExportAudioDialog::ExportAudioDialog(double arrangementEndBeat, bool hasLoopRang
     progressPage_.addAndMakeVisible(progressCancelButton_);
     progressPage_.addChildComponent(loudnessLabel_);
     loudnessLabel_.setComponentID("exportLoudness");
-    loudnessLabel_.setTooltip("The average loudness of the whole file, the number streaming services go by (many play "
-                              "songs back at about -14 LUFS). Closer to 0 is louder.");
+    loudnessLabel_.setTooltip("How loud the whole file sounds. Many streaming services play at about -14 LUFS.");
     progressCancelButton_.onClick = [this] {
         if (onCancelRender)
             onCancelRender();

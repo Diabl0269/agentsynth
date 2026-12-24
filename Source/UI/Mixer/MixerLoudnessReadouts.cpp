@@ -145,8 +145,7 @@ MixerLoudnessReadouts::MixerLoudnessReadouts() {
         cells_[(size_t)cell] = std::make_unique<Readout>(*this, cell);
         addAndMakeVisible(*cells_[(size_t)cell]);
     }
-    cells_[LastSeconds]->setTooltip("How loud the mix has sounded over the last 3 seconds. LUFS is loudness as people "
-                                    "hear it: closer to 0 is louder.");
+    cells_[LastSeconds]->setTooltip("How loud the mix sounded over the last 3 seconds. Closer to 0 is louder.");
     setResetShortcutText({});
     stateProbe_ = std::make_unique<StateProbe>(*this);
     addChildComponent(*stateProbe_);
@@ -156,11 +155,9 @@ MixerLoudnessReadouts::MixerLoudnessReadouts() {
 MixerLoudnessReadouts::~MixerLoudnessReadouts() = default;
 
 void MixerLoudnessReadouts::setResetShortcutText(const juce::String& key) {
-    cells_[WholeSong]->setTooltip("Average loudness since you pressed Play, the number streaming services go by "
-                                  "(many play songs back at about -14 LUFS). It stays after Stop. Click to start it "
-                                  "over" +
+    cells_[WholeSong]->setTooltip("Average loudness since Play. Click to reset" +
                                   (key.isNotEmpty() ? " (" + key + ")" : juce::String()) +
-                                  ", Option-click to reset every channel's meter too.");
+                                  ", Option-click for all meters.");
 }
 
 void MixerLoudnessReadouts::update(const MasterLoudness::Reading& reading, float elapsedSeconds) {
