@@ -351,6 +351,17 @@ public:
     }
     /** Drops the pushes remembered for one module card (it was deleted). */
     void forgetModuleDisplacements(juce::AudioProcessorGraph::NodeID nodeId);
+    /** One card of the canvas (a module's or a folded macro's) and where it stands. */
+    struct CardPlace {
+        juce::Component::SafePointer<juce::Component> card;
+        juce::Rectangle<int> bounds;
+    };
+    std::vector<CardPlace> cardPlaces() const;
+    /** Where every card would stand once the card of unit `growerKey`, now at the size it is being previewed at, is
+     *  released there; `before` is the rect it grew from. Writes nothing (MacroGroupControllerPreview.cpp). */
+    std::vector<CardPlace> planRoomFor(const juce::String& growerKey, juce::Rectangle<int> before);
+    /** Where a macro previewing a face stood as a plain card; nullopt when it previews none. */
+    std::optional<juce::Rectangle<int>> facePreviewedFrom(const juce::String& macroId) const;
     /** Adds pushes the card `growerKey` caused by landing between others, as if its own growth had made them, so
      *  deleting or shrinking it offers them their way back. Call inside the landing's undo record. */
     void notePushesBy(const juce::String& growerKey, const std::vector<synth::Macro::DisplacedNeighbour>& records);
@@ -715,6 +726,8 @@ private:
 
     // A previewing macro's plain-card rectangle: what its first face write grew from.
     std::map<juce::String, juce::Rectangle<int>> previewFrom_;
+    bool planning_ = false; // planRoomFor runs: the moves are read and taken back
+    void settleFaceRoom(const juce::String& macroId, juce::Rectangle<int> before);
 
     // The shared return walk behind returnDisplacedNeighbours and reflowForResizedModule: offers each record (newest
     // first, repeated until a pass returns nothing) its way back and answers the ones that could not go, in push

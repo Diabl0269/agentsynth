@@ -50,6 +50,8 @@ public:
 
     bool isHighlighted() const noexcept { return hovered_ || dragging_; }
     bool isDragging() const noexcept { return dragging_; }
+    /** The owner took the drag back (Esc): the rest of this press moves and commits nothing. */
+    void cancelDrag();
 
     void paint(juce::Graphics& g) override;
     void mouseEnter(const juce::MouseEvent& e) override;

@@ -276,6 +276,11 @@ void MacroGroupController::finishMakeRoom(bool movedAny) {
 // component reconcile: re-sync the macro cards, re-dock the port widgets, and repaintCanvas() drops the cable memo
 // before repainting.
 void MacroGroupController::refreshAfterMove() {
+    if (planning_) { // the cards only: a macro card re-synced here would lose the size it is previewed at
+        dockMacroPortWidgets();
+        host_.reflowOutputDock();
+        return;
+    }
     host_.syncMacroCards();
     dockMacroPortWidgets();
     host_.reflowOutputDock(); // a moved/returned unit changes what the dock must clear; dock cards are pinned, never

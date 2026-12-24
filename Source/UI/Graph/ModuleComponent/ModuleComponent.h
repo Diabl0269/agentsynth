@@ -125,7 +125,8 @@ public:
     /** Re-measures the card after its visible port count changed outside a parameter gesture. */
     void refreshPortLayout();
     void setLayoutHeld(bool held) noexcept { layoutHeld_ = held; } // resized() leaves the body, not the blocks
-    synth::CardHeightGlide& heightGlideForTest();                  // creates it on first use
+    void layOutAtWidth(int width); // a whole layout at another width, for Edit Layout to read; stores nothing
+    synth::CardHeightGlide& heightGlideForTest();                                   // creates it on first use
     DualIOJackGlide* getDualIOGlide() const noexcept { return dualIOGlide_.get(); } // null until first painted
 
     /** Audio Output card only: sets the muted destination line under its title (empty hides it); a no-op on

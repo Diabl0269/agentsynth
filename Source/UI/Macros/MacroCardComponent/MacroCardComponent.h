@@ -100,6 +100,8 @@ public:
     void syncFace();
     /** The size the faced card has: its width step and the body's measured height; {0, 0} without a face. */
     juce::Point<int> getFaceSize() const;
+    /** Lays the face out `width` wide, as tall as that makes it: Edit Layout measuring a width. Stores nothing. */
+    void layOutAtWidth(int width);
     /** How many controls the face shows. */
     int getFaceControlCount() const;
     /** Where the open macro's own fold control (the hull's collapse button) is, in this card's coordinates: test mode's
@@ -138,6 +140,7 @@ public:
     /** Shows a face control's menu, beside `screenAnchor` when given, else at the pointer. */
     void showFaceMenu(juce::PopupMenu& menu, std::optional<juce::Rectangle<int>> screenAnchor);
     /** The card's Edit button (opens Edit Layout, as the right-click item does); null while the card shows no face. */
+    juce::Button* getPolyPill() const noexcept { return polyPill_.get(); }
     juce::Button* getEditButton() const noexcept { return editButton_.get(); }
     /** The face controls the keys walk, in reading order, then the Edit button. */
     std::vector<juce::Component*> getFaceKeyboardControls() const;
@@ -355,6 +358,7 @@ private:
     void layoutFace();
     int faceBodyTop() const;
     int faceMeasuredHeight() const;
+    int faceHeightAt(int width) const;
     void nameFaceControls();
     /** Frees the face body where CardBody is a complete type, so this header and its includers never need it. */
     struct FaceBodyDeleter {

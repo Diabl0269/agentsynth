@@ -97,6 +97,13 @@ void ModuleComponent::updateLayout() {
     resized();
 }
 
+void ModuleComponent::layOutAtWidth(int width) {
+    layoutHeld_ = false;
+    setSize(width, juce::jmax(getHeight(), 100)); // measuring wraps on the width
+    setSize(width, std::max(100, layoutDefaultContent(/*apply*/ false)));
+    resized();
+}
+
 // The Macros bank's height glide (docs/layout/animation.md, "Macros count").
 synth::CardHeightGlide& ModuleComponent::heightGlideForTest() {
     if (heightGlide_ == nullptr)

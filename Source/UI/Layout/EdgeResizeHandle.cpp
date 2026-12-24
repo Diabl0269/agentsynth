@@ -85,6 +85,14 @@ void EdgeResizeHandle::mouseUp(const juce::MouseEvent&) {
         onDragEnded(); // a stray click commits nothing
 }
 
+void EdgeResizeHandle::cancelDrag() {
+    if (!dragging_)
+        return;
+    dragging_ = false;
+    quietAfterDrag_ = moved_;
+    repaint();
+}
+
 void EdgeResizeHandle::mouseDoubleClick(const juce::MouseEvent&) {
     if (onResetRequested)
         onResetRequested();
