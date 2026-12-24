@@ -226,6 +226,7 @@ public:
     // AI group: the chat's follow-up suggestions, on by default; the chat follows the settings file.
     bool isShowFollowUpSuggestionsEnabled() const;
     void setShowFollowUpSuggestionsEnabled(bool enabled);
+    juce::ToggleButton& applyPlansToggleForTesting() { return applyPlansToggle; }
     bool isAgentServerEnabled() const;
     void setAgentServerEnabled(bool enabled); // as a click on the switch: starts or stops the server, saves the choice
     juce::ToggleButton& agentServerToggleForTest();
@@ -834,6 +835,7 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    juce::ToggleButton applyPlansToggle{"Apply plans by themselves"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
     juce::TextButton agentServerCopyButton{"Copy setup"};

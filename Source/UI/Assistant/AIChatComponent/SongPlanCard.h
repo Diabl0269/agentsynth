@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AI/PlanRevert/PlanPlacement.h"
 #include "GlyphTextButton.h"
 #include "PictureFadeOut.h"
 #include "SongCardBase.h"
@@ -19,6 +20,8 @@
 
 namespace synth {
 
+class PlaceRow;
+
 // The card a song request first gets: what would be built and what it costs, with nothing spent yet (see
 // docs/ai/song-steps.md). It is a view of a SongSession; the chat owns the session and calls refresh() when it changes.
 class SongPlanCard
@@ -29,6 +32,7 @@ public:
         std::function<void()> onBuild;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
         std::function<void()> onCancel;
+        std::function<void(planplace::Choice)> onPlace;
     };
 
     SongPlanCard(SongSession& session, Actions actions);
@@ -46,6 +50,7 @@ public:
     juce::String signInCostForTesting() const { return costLabel.isVisible() ? costLabel.getText() : juce::String(); }
     juce::String noticeTextForTesting() const { return noticeLabel.getText(); }
     juce::String buildTooltipForTesting() { return buildButton.getTooltip(); }
+    PlaceRow& placeRowForTesting() { return *placeRow; }
     juce::Component* sectionSegment(int index) const;
     int sectionSegmentCount() const;
     SongSectionStrip& sectionStripForTesting() { return *strip; }
@@ -134,6 +139,7 @@ private:
     std::unique_ptr<MelodyAccent> melodyAccent;
     std::unique_ptr<synth::ui::FadeVisibility> melodyFade_; // the accent and its label fade in together, never pop
     std::unique_ptr<Choice> lengthChoice, detailChoice;
+    std::unique_ptr<PlaceRow> placeRow; // where the song goes when music is in the way
     GlyphTextButton buildButton;
     synth::ui::StopButton cancelLink{"Cancel"};
     synth::ui::FoldSectionHeader detailsLink{"Details"};

@@ -63,6 +63,13 @@ the chat rebuilds its bubbles on a redraw. Step icons (`StepIcons.h`) move only 
 [animation](../layout/animation.md#song-steps). A song message has the build card as its **only** card (no edit-plan card): once built, the card adds the "Details" fold (`songsteps::buildSongDetails`, `SongDetailsText.h`: a row per track with its sound modules and note count, the sections with their bars, a line per automation lane; stored in `SongSession::details`, with its plain text in `SongSession::detailsText`; drawn as rows in track colours by `SongDetailsRows`, see [the song card](chat-component.md#the-song-card)) and the thumbs feedback. Undo is a button on the card, one step on the project's undo stack. The edit-plan card's rows carry the same kind icons, still before Apply,
 animated once in order on Apply.
 
+## Where the song goes
+
+With notes already in the song's bars the plan card shows the same [Place row](plan-placement.md)
+as an edit plan. The choice lives in `SongSession::place`, stays through a new Length or Detail, and goes with the build
+(`SongBuildCallbacks::placement`), so it is worked out against the project as it is when the song lands. A song always
+waits for Build.
+
 ## Apply again
 
 A built card has one button that is **Undo** (`songApplyAgain`) while the song is in the project and **Apply again**

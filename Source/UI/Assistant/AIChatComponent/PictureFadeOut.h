@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Layout/FadeVisibility.h"
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace synth {
@@ -15,7 +16,14 @@ public:
         setVisible(false);
     }
 
+    /** Called each frame of the fade, for an owner that fades its new content in or moves with it. */
+    std::function<void()> onFrame;
+
     void show(juce::Image was) {
+        fade_.onFrame = [this] {
+            if (onFrame)
+                onFrame();
+        };
         was_ = std::move(was);
         fade_.snapTo(true);
         toFront(false);

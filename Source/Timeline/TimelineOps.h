@@ -84,6 +84,15 @@ struct TimelineOpsHost {
         juce::ignoreUnused(name, memberUuids, face);
         return false;
     }
+    /** True if this host can make a second track with the sound of one that is there (duplicateTrackSound). */
+    virtual bool canDuplicateTracks() const { return false; }
+    /** Inside recordBatch, before a plan runs: a copy of `source` named `name` right below it, with its modules and
+     *  automation, no clips, not muted. The app's own step for a "New track" choice, never an operation a plan can
+     * name. False = nothing was added. */
+    virtual bool duplicateTrackSound(TrackId source, const juce::String& name) {
+        juce::ignoreUnused(source, name);
+        return false;
+    }
     /** Inside recordBatch after a batch applied: files each new lane under the track that plays its module. */
     virtual void assignLanesToOwners() {}
     /** True if this host can change the project tempo; a `setTempo` op is rejected without one. */

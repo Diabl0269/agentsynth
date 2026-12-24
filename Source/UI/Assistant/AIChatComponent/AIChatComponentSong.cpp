@@ -2,6 +2,7 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "SongFollowUps.h"
@@ -217,6 +218,8 @@ void AIChatComponent::handleSongPlan(const juce::String& text, const std::shared
         old->notice = "Replaced by a newer plan.";
         old->fadeInPending = false;
     }
+    session->place = previous != nullptr ? previous->place : nullptr;
+    placing_->planSong(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().responseMs = elapsed;
     cardReply_->stamp(messages.back());
@@ -252,6 +255,7 @@ void AIChatComponent::replanSong(size_t index, int lengthIndex, int detailIndex,
                 return;
             if (o.kind == AIIntegrationService::SongPlanOutcome::Kind::plan) {
                 session->adoptPlan(o.reply, false);
+                self->placing_->planSong(*session);
                 self->recordSongPlan(session, o.reply);
                 session->notice = noticeAfter;
             } else {
@@ -323,6 +327,7 @@ void AIChatComponent::buildSongAt(size_t index) {
         if (auto* self = safeThis.getComponent())
             self->handleSongFinished(index, session, outcome);
     };
+    callbacks.placement = Placing::songRequest(*session);
     const auto id = aiService.buildSong(session->requestText, session->reply, callbacks);
     if (isWaitingForResponse && songBuildIndex == (int)index)
         activeRequestId = id;
@@ -508,6 +513,7 @@ bool AIChatComponent::showSongCardForTesting(const juce::String& planDataJson, c
     session->adoptPlan(reply, true);
     session->sentMelodyName = sentMelodyName;
     session->sentMelodyClip = melodyClip;
+    placing_->planSong(*session);
     messages.push_back({"assistant", kSongPlanLine, ""});
     messages.back().song = session;
     if (phase == "plan" || phase == "replanning") {

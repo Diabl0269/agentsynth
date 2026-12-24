@@ -1,0 +1,170 @@
+// The Place row on its own: one Tab stop, the arrows and a click pick a segment, a segment that is off is stepped over
+// and says why, a long track name gives way before the words do, and nothing changes in one frame.
+#include "AI/PlanRevert/PlanPlacement.h"
+#include "UI/Assistant/AIChatComponent/PlaceRow.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
+#include <gtest/gtest.h>
+
+using synth::PlaceRow;
+using synth::PlaceState;
+using synth::planplace::Choice;
+
+namespace {
+
+PlaceState asking(const juce::String& track = "Drums") {
+    PlaceState s;
+    s.asks = true;
+    s.settled = true;
+    s.options[0] = {"New track", "A second track " + track + " 2 will be added", "Added as " + track + " 2", ""};
+    s.options[1] = {"Replace", "Bars 1-16 on " + track + " will be replaced", "Replaced bars 1-16 on " + track, ""};
+    s.options[2] = {"Merge into " + track, "New notes play together with yours on " + track, "Merged into " + track,
+                    ""};
+    return s;
+}
+
+// The row in a parent, answering a pick the way a card does.
+struct Rig {
+    explicit Rig(PlaceState s, int width = 360)
+        : state(std::move(s)) {
+        parent.setSize(400, 200);
+        parent.addChildComponent(row);
+        row.setSize(width, 80);
+        row.onPicked = [this](Choice c) {
+            ++picks;
+            state.choice = c;
+            row.show(&state, true);
+        };
+        row.show(&state, false);
+        row.setSize(width, row.heightNow(width));
+    }
+    bool press(int code) { return row.keyPressed(juce::KeyPress(code)); }
+    juce::MouseEvent at(Choice c) {
+        const auto p = row.segmentBounds(c).getCentre().toFloat();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), p,
+                                juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f,
+                                0.0f, &row, &row, juce::Time::getCurrentTime(), p, juce::Time::getCurrentTime(), 1,
+                                false);
+    }
+    void click(Choice c) {
+        row.mouseDown(at(c));
+        row.mouseUp(at(c));
+    }
+    PlaceState state;
+    juce::Component parent;
+    PlaceRow row;
+    int picks = 0;
+};
+
+struct AnimateOffScreen {
+    AnimateOffScreen() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(true); }
+    ~AnimateOffScreen() {
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+    }
+};
+
+juce::String valueOf(juce::Component& c) {
+    auto handler = c.createAccessibilityHandler();
+    auto* value = handler->getValueInterface();
+    return value != nullptr ? value->getCurrentValueAsString() : juce::String();
+}
+
+} // namespace
+
+TEST(PlaceRow, ArrowsMoveTheChoiceAndStopAtTheEnds) {
+    Rig r(asking());
+    EXPECT_TRUE(r.row.getWantsKeyboardFocus());
+    EXPECT_EQ(r.row.getTitle(), "Place");
+    EXPECT_EQ(valueOf(r.row), "New track");
+    EXPECT_TRUE(r.press(juce::KeyPress::leftKey)) << "at the end the arrow stays the row's";
+    EXPECT_EQ(r.picks, 0);
+    r.press(juce::KeyPress::rightKey);
+    EXPECT_EQ(r.state.choice, Choice::replace);
+    r.press(juce::KeyPress::rightKey);
+    EXPECT_EQ(r.state.choice, Choice::merge);
+    EXPECT_EQ(valueOf(r.row), "Merge into Drums");
+    EXPECT_EQ(r.row.lineText(), "New notes play together with yours on Drums");
+    EXPECT_TRUE(r.row.getDescription().contains("New notes play together with yours on Drums"));
+    r.press(juce::KeyPress::rightKey);
+    EXPECT_EQ(r.picks, 2);
+    EXPECT_FALSE(r.press(juce::KeyPress::tabKey)) << "Tab goes on to the buttons";
+}
+
+TEST(PlaceRow, AClickPicksAndASegmentThatIsOffSaysWhy) {
+    auto s = asking();
+    s.options[1].whyOff = "Drums is frozen";
+    Rig r(s);
+    r.click(Choice::replace);
+    EXPECT_EQ(r.picks, 0) << "off";
+    r.row.mouseMove(r.at(Choice::replace));
+    EXPECT_TRUE(r.row.getTooltip().contains("Drums is frozen")) << r.row.getTooltip();
+    EXPECT_TRUE(r.row.getDescription().contains("Replace is off: Drums is frozen")) << r.row.getDescription();
+    r.press(juce::KeyPress::rightKey);
+    EXPECT_EQ(r.state.choice, Choice::merge) << "the arrow steps over it";
+    r.click(Choice::newTrack);
+    EXPECT_EQ(r.state.choice, Choice::newTrack);
+}
+
+TEST(PlaceRow, ALongTrackNameGivesWayAndTheRowFitsEveryWidth) {
+    const juce::String name = "Lead guitar through the old tape machine";
+    for (const int width : {150, 160, 200, 260, 320, 420}) {
+        Rig r(asking(name), width);
+        for (const auto c : {Choice::newTrack, Choice::replace, Choice::merge}) {
+            const auto b = r.row.segmentBounds(c);
+            EXPECT_GE(b.getX(), 0) << width;
+            EXPECT_LE(b.getRight(), width) << width;
+            EXPECT_GE(b.getWidth(), 50) << width;
+        }
+        EXPECT_FALSE(r.row.segmentBounds(Choice::replace).intersects(r.row.segmentBounds(Choice::merge))) << width;
+        const auto shown = r.row.shownLabel(Choice::merge);
+        EXPECT_TRUE(shown.startsWith("Merge into Lead")) << width << ": " << shown;
+        EXPECT_TRUE(shown.endsWith("...")) << width << ": " << shown;
+        EXPECT_EQ(r.row.shownLabel(Choice::replace), "Replace");
+        r.row.mouseMove(r.at(Choice::merge));
+        EXPECT_TRUE(r.row.getTooltip().contains(name)) << "the whole name is in the tooltip";
+    }
+}
+
+TEST(PlaceRow, ItGrowsInTheHighlightSlidesAndNothingLandsInOneFrame) {
+    Rig r(asking());
+    const int full = r.row.heightNow(360);
+    r.row.show(nullptr, false);
+    EXPECT_EQ(r.row.heightNow(360), 0);
+
+    const AnimateOffScreen animate;
+    r.row.show(&r.state, true);
+    EXPECT_EQ(r.row.heightNow(360), 0) << "frame 0 has no height yet";
+    synth::ui::FadeVisibility::stepAllForTest(0.5f);
+    EXPECT_GT(r.row.heightNow(360), 0);
+    EXPECT_LT(r.row.heightNow(360), full);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_EQ(r.row.heightNow(360), full);
+
+    r.press(juce::KeyPress::rightKey);
+    EXPECT_LT(r.row.slideForTesting(), 1.0f) << "the highlight has only set off";
+    r.row.stepSlideForTest(1.0f);
+    EXPECT_FLOAT_EQ(r.row.slideForTesting(), 1.0f);
+}
+
+TEST(PlaceRow, AfterApplyOnlyTheLineIsLeft) {
+    Rig r(asking());
+    const int asked = r.row.heightNow(360);
+    r.state.choice = Choice::merge;
+    r.state.resting = "Merged into Drums";
+    r.row.show(&r.state, true);
+    EXPECT_EQ(r.row.lineText(), "Merged into Drums");
+    EXPECT_FALSE(r.row.getWantsKeyboardFocus());
+    EXPECT_LT(r.row.heightNow(360), asked);
+    EXPECT_EQ(valueOf(r.row), "Merged into Drums");
+    r.press(juce::KeyPress::leftKey);
+    r.click(Choice::newTrack);
+    EXPECT_EQ(r.picks, 0) << "what was done is not picked again";
+}
+
+TEST(PlaceRow, NothingToAskTakesNoRoom) {
+    PlaceState s;
+    Rig r(s);
+    EXPECT_FALSE(r.row.isShown());
+    EXPECT_EQ(r.row.extraHeight(360, 8), 0);
+}

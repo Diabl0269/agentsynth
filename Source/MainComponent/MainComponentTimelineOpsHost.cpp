@@ -9,8 +9,10 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "Mixer/ChannelGainStaging/ChannelGainStaging.h"
+#include "Timeline/TimelineOpsClear.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/NewModulePlacement/NewModulePlacement.h"
+#include <map>
 
 // The same build "Add Track -> Instrument" runs (MainComponent::buildInstrumentTrackBody), with the
 // exact name the op asked for and WITHOUT the user's default-preset lookup: the preview the user
@@ -36,13 +38,15 @@ MainComponentTimelineOpsHost::addInstrumentTrack(const juce::String& name, const
 // transport step; the group folds that step and the batch's into one Cmd+Z.
 bool MainComponentTimelineOpsHost::recordBatch(const std::function<void()>& mutation) {
     transportRecorded_ = false;
+    copiedStrips_.clear();
     bool pushed = false;
-    const auto stripsBefore = synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph());
+    auto stripsBefore = synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph());
     {
         const AppUndoManager::ScopedUndoGroup group(owner_.undoManager);
         pushed = owner_.undoManager.recordGraphTimelineAndMacroChange(owner_.audioEngine.getGraph(), owner_.timelineDoc,
                                                                       owner_.graphEditor.getMacros(), mutation);
         owner_.reconcileTimelineAfterGraphChange();
+        stripsBefore.insert(copiedStrips_.begin(), copiedStrips_.end()); // a copy keeps its source's level
         if (pushed)
             stageNewChannels(stripsBefore);
     }
@@ -69,6 +73,23 @@ void MainComponentTimelineOpsHost::stageNewChannels(const std::set<juce::AudioPr
                                                          (float)trim.toDb);
             }
     }
+}
+
+// Inside recordBatch, before a plan runs: the app's own Duplicate Track, then the copy gives up its clips. The cards
+// are detached while the batch runs (aiPatchAboutToApply), so the copies are collected and never shown from here.
+bool MainComponentTimelineOpsHost::duplicateTrackSound(synth::TrackId source, const juce::String& name) {
+    auto& graph = owner_.audioEngine.getGraph();
+    if (static_cast<int>(owner_.timelineDoc.getTracks().size()) >= synth::TimelineDoc::kMaxTracks)
+        return false; // before any module is copied: a full timeline would leave them without a track
+    const auto before = synth::gainstaging::channelStripIds(graph);
+    std::map<int, juce::AudioProcessorGraph::NodeID> copies;
+    const auto copy = owner_.duplicateTrackBody(source, name, &copies);
+    if (!copy.isValid())
+        return false;
+    for (const auto id : synth::gainstaging::channelStripIds(graph))
+        if (before.count(id) == 0)
+            copiedStrips_.insert(id);
+    return synth::emptyCopiedTrack(owner_.timelineDoc, copy);
 }
 
 // Inside recordBatch: applies the tempo and records it as a transport undo step (joined to the batch's by the

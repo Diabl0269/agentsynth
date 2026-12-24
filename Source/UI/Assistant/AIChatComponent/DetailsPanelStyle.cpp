@@ -1,5 +1,5 @@
 #include "DetailsPanelStyle.h"
-#include "AIChatComponent.h"
+#include "UI/Layout/TextFit.h"
 
 namespace synth::detailspanel {
 
@@ -22,8 +22,7 @@ int heightFor(const juce::StringArray& lines, int width, int maxHeight) {
     const int lineHeight = juce::roundToInt(font.getHeight() * kLineSpacing);
     int height = 2 * kIndentY + 4;
     for (const auto& line : lines) {
-        const int wrapped =
-            line.isEmpty() ? lineHeight : AIChatComponent::computeWrappedTextHeight(font, line, textWidth) - 2;
+        const int wrapped = line.isEmpty() ? lineHeight : synth::ui::wrappedTextHeight(font, line, textWidth) - 2;
         height += juce::jmax(lineHeight, juce::roundToInt(static_cast<float>(wrapped) * kLineSpacing));
         if (height >= maxHeight)
             return maxHeight;

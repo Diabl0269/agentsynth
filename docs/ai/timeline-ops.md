@@ -328,6 +328,29 @@ keep-mine. `planrevert::stateOf` reads where the plan's values are (applied / un
 `addInstrumentTrack` `name`, `placeClips` and `placeMidiClip` `track`, `clearRange` `tracks`) for an Apply again with no
 snapshots. Tests: `Tests/AI/PlanRevert/`, `Tests/AI/AIIntegrationService/AIIntegrationServicePlanRevertTests.cpp`.
 
+### Where a new part goes
+
+`planplace::placePlan(plan, project, request)` (`AI/PlanRevert/PlanPlacement.*`, pure functions) works out whether a
+plan's new part meets notes that are there and makes the plan for one choice; the original is never changed.
+`previewProjectEdit` and `applyProjectEdit` take the request as an optional second argument (none = the plan runs as it
+is) and give back the `Placement`.
+
+- **In the way**: a MIDI track of the same name or the same kind of part (`roleOfName`: drums, bass, lead...) with notes
+  in the plan's bars. Bars are whole 4/4 bars.
+- **The plan builds a track** (`addInstrumentTrack`). New track numbers it (`renameClashingTracks`). Replace and Merge
+  drop the op and point its clips at the track that is there; everything that hung on the dropped modules goes too
+  (`dropModules`: cables, modulations, lanes, LFOs left with nothing to move). Replace adds one `clearRange` over the
+  covered bars.
+- **The plan writes on a track that is there** (`placeClips`). Replace clears the covered bars, Merge does not. New track
+  needs a second track with the same sound: `TimelineOpsHost::duplicateTrackSound`, the app's own Duplicate, run inside
+  the same undo step before the plan. It is a call on the host and **not** a `timelineOps` op, so a model's plan cannot ask
+  for it. Where it cannot be made the choice is off with the reason.
+- Automation and audio are never cleared.
+- **A song**: Replace clears the song's bars on every MIDI track, Merge matches each part to a track of its kind and
+  builds the rest.
+
+Tests: `PlanPlacementTests.cpp`, `AIIntegrationServicePlacementTests.cpp`.
+
 ### One bad detail does not sink the plan
 
 A plan whose tracks and notes are fine loses only the detail that is wrong, and says so

@@ -12,6 +12,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/CardUndoConflict.h
     Source/UI/Assistant/AIChatComponent/PlanRowView.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentCardUndo.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentPlacement.cpp
+    Source/UI/Assistant/AIChatComponent/PlaceRow.h
+    Source/UI/Assistant/AIChatComponent/PlaceRow.cpp
+    Source/UI/Assistant/AIChatComponent/PlaceState.h
+    Source/UI/Assistant/AIChatComponent/SegmentLook.h
     Source/UI/Assistant/AIChatComponent/StudioGlow.h
     Source/UI/Assistant/AIChatComponent/StudioGlow.cpp
     Source/UI/Assistant/AIChatComponent/ThinkingDots.h

@@ -146,6 +146,9 @@ the same card (the engine treats it as a plan with no ops).
   plan's JSON is not shown (a full song's is megabytes and froze the UI thread when laid out); it is
   only kept in `MessageData::planJson` for Apply and the feedback record.
 
+A plan whose new part meets music that is there shows the **Place** row (New track, Replace, Merge), and a setting lets
+plans with nothing in the way apply by themselves: [plan-placement.md](plan-placement.md).
+
 The card has no entrance animation, like the patch and timeline cards it replaces:
 `updateChatDisplay()` rebuilds every bubble on each redraw, so a tween would replay on every
 rating or apply.
