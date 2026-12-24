@@ -267,6 +267,7 @@ const char* const kResize = "resizes a panel or pane to a width or height, not a
 const char* const kForward = "forwards the drag to its parent, whose entry decides";
 
 const std::map<std::string, std::string> kNotAValue = {
+    {"DrumLaneScrollBar", "the lanes' scroll bar: the drag scrolls the view, no value"},
     {"ClipSizingButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"SnapModeButton", "a drag only cancels the press-and-hold timer of its side menu"},
     {"PointOverlay", "a drag draws a box over the project; no value moves"},
