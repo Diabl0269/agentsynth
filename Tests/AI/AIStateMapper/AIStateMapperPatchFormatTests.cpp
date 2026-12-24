@@ -194,8 +194,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
                      "tomLevel, tomRecorded, tomTune"},
         {"Envelope Follower", "attack, bypassed, detection, muted, release, sensitivity"},
         {"External MIDI", "bypassed, channel, deviceIndex"},
-        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morphX, morphY, "
-                   "muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
+        {"Filter", "bypassed, cutoff, depth, drive, dualIO, filterType, keyTrack, mix, morph3d, morphX, morphY, "
+                   "morphZ, muted, outputLevel, pan, poly, resonance, resonanceMode, shift"},
         {"Filter Env", "attack, attackCurve, attackDiv, bypassed, decay, decayCurve, decayDiv, gateThreshold, hold, "
                        "holdDiv, legato, muted, poly, release, releaseCurve, releaseDiv, sustain, tempoSync, velocity"},
         {"Flanger", "bypassed, centreDelay, depth, dualIO, feedback, mix, muted, outputLevel, pan, rate"},
@@ -203,8 +203,8 @@ TEST(AIStateMapperTest, ParamIdsGolden) {
         // The host module has no parameters of its own beyond bypass/mute — the hosted
         // plugin's own parameters are exposed to the graph separately, as automation lanes.
         {"Hosted Plugin", "bypassed, dualIO, muted"},
-        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morphX, morphY, muted, phase, rateHz, rateSync, "
-                "retrig, shape"},
+        {"LFO", "bipolar, bypassed, fadeIn, glide, level, mode, morph3d, morphX, morphY, morphZ, muted, phase, rateHz, "
+                "rateSync, retrig, shape"},
         {"Limiter", "bypassed, ceiling, dualIO, inputGain, muted, pan, release, threshold"},
         {"MIDI CC", "bypassed, controller, muted"},
         {"MIDI Keyboard", "bypassed, octave"},

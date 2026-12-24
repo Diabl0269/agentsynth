@@ -600,4 +600,5 @@ These keys belong to the focused control, so they are documented here and not re
 cursor's callbacks. The plot runs to the right edge, less a 6 px margin (`kPlotMargin`, room for the focus ring); the left and bottom keep the sliders' room (`stripReach`). A dot and the cursor travel only the `getTravelArea()` (the plot less `kDotInset`, 12 px), so a dot with its selected ring and its keyboard stop's ring stays inside the plot's border at 0 and 1; `toPixels`/`toMap`, the sliders, the grid and the keys all use that area. A map as tall as it is wide has an exactly square plot (`MorphMap::squareHeightFor`). Beside each slider a thin bar shows the Morph knob's modulation, read-only; a cable never
 lands on a slider (it lands on the Morph X / Y knob), and a right-click opens that knob's menu (`stripAt`,
 `stripAnchor`). Tab order: the map, each
-dot, the cursor, the X slider, the Y slider.
+dot, the cursor, the X slider, the Y slider. With the module's 3D switch on, a third slider (Morph Z) takes the right
+edge and is the last Tab stop: see [3D](../modules/custom-filter.md#3d) (`MorphMapDepth.cpp`).

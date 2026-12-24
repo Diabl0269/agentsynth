@@ -47,6 +47,8 @@ bool isEditedElsewhere(juce::AudioProcessor& module, const juce::RangedAudioPara
         return true;
     if (MacroControlModule::isBipolarParamId(id) && dynamic_cast<const MacroControlModule*>(&module) != nullptr)
         return true; // each Macros knob's polarity is set in Edit Layout's per-control panel
+    if (id == "morph3d" && (typeOf(module) == ModuleType::Filter || typeOf(module) == ModuleType::LFO))
+        return true; // the 3D pill of the morph map's card section
     if (isAdsr(module)) {
         if (id == "attackCurve" || id == "decayCurve" || id == "releaseCurve")
             return true;

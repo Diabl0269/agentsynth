@@ -28,6 +28,12 @@ class ReorderFramePump;
  *  (a window that has no separate edit step hides Edit: `setEditItemShown`), right-click a slider to ask its owner
  *  for the slider's control menu (`onStripMenu`).
  *  A dot added or restored grows in and a removed one shrinks out, keyed by its name.
+ *  Depth (3D, `set3D`): a third slider, Morph Z, fills from the bottom on the right edge; the plot gives up
+ *  `kDepthInset` px of width for it. It sets the ring's depth, or the selected dot's while a dot is the selection
+ *  (`depthTarget`). A dot's size and brightness follow its distance in depth from the ring. Page Up / Page Down step
+ * the depth of a focused dot or the ring; the wheel does over the map in a window, and on a card only while one is
+ * held.
+ *
  *  Keyboard: the map, then each dot, then the cursor are Tab stops. On a dot or the cursor an arrow moves it one
  *  step (Shift for a bigger one); held, it glides on, slowly at first and faster the longer it is held (two arrows
  *  move diagonally, Shift is faster). Return on a dot opens its menu (Edit first), Delete removes it and focuses the
@@ -55,9 +61,12 @@ public:
         float y = 0.5f;
         std::optional<juce::uint32> colour; ///< a colour picked for this dot; empty uses the palette by slot
         int colourSlot = -1;                ///< the shape's palette slot; -1 uses the dot's index
+        float z = 0.5f;                     ///< depth, 0..1; only seen in 3D
     };
-    enum class Gesture { Dot, Cursor };
-    enum class Axis { None, X, Y };
+    /** Dot and Cursor move something (a dot, the ring's X and Y, or with `Dot` a dot's depth); Depth is the ring's
+     *  depth alone. */
+    enum class Gesture { Dot, Cursor, Depth };
+    enum class Axis { None, X, Y, Z };
 
     static constexpr float kStep = 0.01f;
     static constexpr float kBigStep = 0.1f;
@@ -66,6 +75,11 @@ public:
     static constexpr float kModBarThickness = 3.0f;
     /** The room past each modulation bar where a slider's menu points, px. */
     static constexpr float kStripMenuRoom = 7.0f;
+    /** From the plot's edge to the far side of a slider's menu point past its modulation bar, px. */
+    static constexpr float kStripReach =
+        6.0f + (float)kStripThickness + 2.0f + kModBarThickness + 2.0f + kStripMenuRoom + 1.0f;
+    /** How long turning depth on or off takes, ms. */
+    static constexpr double kDepthMotionMs = 160.0;
 
     /** One routing's modulation of a slider, as the bar shows it (all 0..1 along the slider). */
     struct StripModulation {
@@ -107,6 +121,36 @@ public:
         return moveTween_.alphaFor(cursor ? kCursorKey : static_cast<KeyedPointTween::Key>(dot));
     }
     juce::Point<float> getCursor() const noexcept { return cursor_; }
+
+    // ---------- depth (message thread) ----------
+    /** Turns the third direction on or off; `animate` slides the slider out of the right edge (`kDepthMotionMs`,
+     *  Reduce Motion fades). Off draws exactly the flat map. */
+    void set3D(bool on, bool animate = true);
+    bool is3D() const noexcept { return depthOn_; }
+    /** 0..1 of the slider and margin shown now. */
+    float getDepthReveal() const noexcept { return reveal_; }
+    /** The ring's depth; with `glide` (an undo or redo) the slider and the dots' sizes glide. */
+    void setDepth(float z, bool glide = false);
+    float getDepth() const noexcept { return ringDepth_; }
+    /** The dot the depth slider sets, or -1 for the ring. */
+    int depthTarget() const noexcept;
+    /** The depth the slider shows: the target's, as drawn. */
+    float getShownDepth() const;
+    /** The size and brightness dot `index` is painted with for its depth (1 and 1 in the flat map). */
+    float getDotDepthScale(int index) const;
+    float getDotDepthAlpha(int index) const;
+    /** The colour the depth slider is filled with: the target dot's, or the accent for the ring. */
+    juce::Colour getDepthSliderColour() const;
+    /** The opacity of the depth slider's modulation bar: it fades out while a dot is selected. */
+    float getDepthModulationAlpha() const noexcept { return depthModAlpha_; }
+    /** The ring's depth moved by the user. */
+    std::function<void(float)> onDepthMoved;
+    /** Dot `index`'s depth moved by the user. */
+    std::function<void(int, float)> onDotDepthMoved;
+    /** The wheel over the map changes depth even with nothing held (a window; a card leaves it to the canvas). */
+    void setWheelChangesDepth(bool always) noexcept { wheelAlways_ = always; }
+    /** Test seam: advances a running depth slide to `ms` after its start. */
+    void stepDepthMotionForTest(double ms);
     /** A map with no cursor (a shape list that is not morphed) hides the cursor and its Tab stop. */
     void setCursorVisible(bool visible);
     /** -1 for none. Moving it only repaints; it reports nothing. */
@@ -174,7 +218,11 @@ public:
      *  (11 px out from the centre) is the widest thing drawn round one, so it stays whole inside the border. */
     static constexpr float kDotInset = 12.0f;
     /** The height at which a map `width` wide has an exactly square plot. */
-    static constexpr int squareHeightFor(int width) noexcept { return width; }
+    static constexpr int squareHeightFor(int width, bool depth = false) noexcept {
+        return depth ? width - kDepthInset : width;
+    }
+    /** How much wider the right margin is in 3D than in the flat map, px. */
+    static constexpr int kDepthInset = 25;
     juce::Point<float> toPixels(float x, float y) const;
     juce::Point<float> toMap(juce::Point<float> pixels) const;
     juce::Point<float> getDotCentre(int index) const;
@@ -284,6 +332,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseDoubleClick(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
     void mouseMove(const juce::MouseEvent& e) override;
     bool keyPressed(const juce::KeyPress& key) override;
     bool keyStateChanged(bool isKeyDown) override;
@@ -314,6 +363,13 @@ private:
     void moveDot(int index, juce::Point<float> to);
     void moveCursor(juce::Point<float> to);
     void moveToStrip(Axis axis, juce::Point<float> pixels);
+    void moveDepth(float z);
+    bool stepDepth(float dz, int stopIndex);
+    Gesture depthGesture() const noexcept { return depthTarget() >= 0 ? Gesture::Dot : Gesture::Depth; }
+    void startModFade();
+    void paintDepthStrip(juce::Graphics& g) const;
+    float drawnDotDepth(int index) const;
+    void updateDepthStop();
     void paintStrips(juce::Graphics& g) const;
     void paintStripModulation(juce::Graphics& g, Axis axis) const;
     float stripReach() const;
@@ -329,13 +385,14 @@ private:
     void endMotion();
 
     /** What the readout is for: the dot `readoutDot_`, the cursor, or one slider. */
-    enum class ReadoutFor { None, Dot, Cursor, StripX, StripY };
-    /** The readout for the keyboard stop with this index (a dot, -1 the cursor, -2 and -3 the sliders). */
+    enum class ReadoutFor { None, Dot, Cursor, StripX, StripY, StripZ };
+    /** The readout for the keyboard stop with this index (a dot, -1 the cursor, -2, -3 and -4 the sliders). */
     static ReadoutFor readoutForStop(int stopIndex) noexcept {
         return stopIndex >= 0    ? ReadoutFor::Dot
                : stopIndex == -1 ? ReadoutFor::Cursor
                : stopIndex == -2 ? ReadoutFor::StripX
-                                 : ReadoutFor::StripY;
+               : stopIndex == -3 ? ReadoutFor::StripY
+                                 : ReadoutFor::StripZ;
     }
     void showReadout(ReadoutFor what, int dot = -1);
     void hideReadout();
@@ -369,7 +426,23 @@ private:
     bool menuFromKeyboard_ = false;
     bool cursorSelected_ = false;
     void setCursorSelected(bool on);
-    std::vector<StripModulation> stripModulation_[2]; // X, Y
+    std::vector<StripModulation> stripModulation_[3]; // X, Y, Z
+
+    bool depthOn_ = false;
+    bool wheelAlways_ = false;
+    float reveal_ = 0.0f;
+    float revealAlpha_ = 1.0f; // Reduce Motion fades the slider while the geometry lands at once
+    float ringDepth_ = 0.5f;
+    float depthModAlpha_ = 1.0f;
+    KeyedPointTween depthTween_{*this}; // x is the depth: dots by index, the ring by kCursorKey
+    juce::VBlankAnimatorUpdater depthUpdater_{this};
+    AnimationDriver revealDriver_;
+    AnimationDriver modFadeDriver_;
+    float wheelRemainder_ = 0.0f;
+    int wheelToken_ = 0;
+    bool wheelGestureOpen_ = false;
+    Gesture dragGesture_ = Gesture::Cursor;
+    void endWheelGesture();
 
     Drag drag_ = Drag::None;
     int dragIndex_ = -1;
@@ -380,7 +453,7 @@ private:
     std::vector<std::unique_ptr<Stop>> dotStops_;
     std::unique_ptr<Stop> cursorStop_;
     std::unique_ptr<juce::Component> readoutStateProbe_;
-    std::unique_ptr<Stop> stripStops_[2]; // X, Y
+    std::unique_ptr<Stop> stripStops_[3]; // X, Y, Z
     std::unique_ptr<juce::TextEditor> renameEditor_;
     int renameIndex_ = -1;
     std::function<const ShortcutManager*()> shortcuts_;
@@ -408,6 +481,7 @@ private:
     GlideHost glideHost_;
     std::unique_ptr<ReorderFramePump> glidePump_;
     int glideStopIndex_ = -1; // the held stop, by its Stop index
+    Gesture glideKind_ = Gesture::Cursor;
     bool glideGestureOpen_ = false;
     bool glideEnding_ = false;
 
