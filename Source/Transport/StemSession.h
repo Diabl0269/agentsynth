@@ -21,6 +21,7 @@ class TimelineDoc; // Forward declaration (Source/Timeline/TimelineDoc.h) — se
 // BounceSession.h does — StemSession.cpp includes the real definitions.
 struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
+class MasterLoudnessSuspendGuard; // Mixer/MasterLoudness.h
 
 // One ChannelStrip node found in the graph, paired with the node id that makes the enumeration
 // order well-defined (see collectStemStrips). Free function rather than a StemSession member so
@@ -117,6 +118,7 @@ private:
 
     std::unique_ptr<MetronomeForceOffGuard> metronomeGuard_;
     std::unique_ptr<ExternalMidiSuspendGuard> externalMidiGuard_;
+    std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::vector<StemWriter> stems_;
 

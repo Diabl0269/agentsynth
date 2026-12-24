@@ -4,6 +4,7 @@
 #include "AudioEngine.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/TrackWorkerRender.h"
+#include "Mixer/MasterLoudness.h"
 #include "RealtimeScope.h"
 #include "Timeline/MidiRecorder.h"
 #include <algorithm>
@@ -407,6 +408,7 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
         outputMeterLatches_[1].storeBlockPeak(right);
         trackWorkers_->restGate().noteBlock(blockPlaying, blockHasMidi, std::max(left, right), numSamples,
                                             transport.getCurrentBlockInfo().sampleRate);
+        measureMasterLoudness(buffer, blockPlaying && transportEnabled_.load(std::memory_order_relaxed));
     }
 
     // The strips routed past Main, straight onto their outputs: after Master's meter (they are not in the main mix)
@@ -437,6 +439,15 @@ void AudioEngine::renderPass(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&
     // metronome click included) and pre-master-mute (renderNextBlock's zero-fill runs after this
     // returns) — ungated, like the monitoring flag above.
     runFeedbackGuard(buffer, monitoringEnabledThisPass);
+}
+
+// The main pair only: outputs past it are direct outs. renderNextBlock copies the left leg onto a right one with
+// nothing wired to it after this, so such a mix is measured as it will be heard, on both sides.
+void AudioEngine::measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept {
+    const bool stereo = std::min(buffer.getNumChannels(), mainProcessorGraph.getTotalNumOutputChannels()) > 1;
+    const float* left = buffer.getReadPointer(0);
+    const float* right = !stereo ? nullptr : isOutputRightNormalledFromLeft() ? left : buffer.getReadPointer(1);
+    masterLoudness_->process(left, right, buffer.getNumSamples(), transport.getCurrentBlockInfo().sampleRate, rolling);
 }
 
 void AudioEngine::runFeedbackGuard(juce::AudioBuffer<float>& buffer, bool monitoringEnabledThisPass) noexcept {

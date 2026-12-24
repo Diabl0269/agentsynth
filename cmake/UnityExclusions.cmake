@@ -62,6 +62,7 @@ set(SYNTH_UNITY_SKIP
     Tests/Engine/NonFiniteOutputGuardTests.cpp
     Tests/Engine/NormallingTests.cpp
     Tests/Engine/OfflineTransportDriverTests.cpp
+    Tests/Engine/MasterLoudnessTests.cpp
     Tests/Engine/OutputMeterTapTests.cpp
     Tests/Engine/StemExportNamingTests.cpp
     Tests/Engine/StemExportTests.cpp

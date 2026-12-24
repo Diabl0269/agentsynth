@@ -70,6 +70,9 @@ BounceSession::BounceSession(AudioEngine& engine, const juce::File& outFile, con
     // A no-op in Hosted mode (nothing ever opens hardware MIDI there) and cheap regardless — see
     // ExternalMidiSuspendGuard above and AudioEngine::suspendExternalMidi().
     externalMidiGuard_ = std::make_unique<ExternalMidiSuspendGuard>(engine_);
+    liveLoudnessGuard_ = std::make_unique<MasterLoudnessSuspendGuard>(engine_.getMasterLoudness());
+    fileLoudness_ = std::make_unique<LoudnessMeter>();
+    fileLoudness_->prepare(options_.sampleRate);
 
     // Constructing the driver re-prepares the whole graph at the render format.
     driver_ = std::make_unique<OfflineTransportDriver>(engine_, options_.sampleRate, options_.blockSize,
@@ -133,16 +136,43 @@ void BounceSession::restoreTransportAndEngine() {
     if (driver_ != nullptr)
         driver_->streamBlocks(1, {});
 
-    // Resumes external MIDI delivery here — explicitly, not left to ~BounceSession() — since this
+    // Resumes external MIDI delivery and the live loudness here — explicitly, not left to ~BounceSession() — since this
     // can run mid-object-lifetime (the two constructor failure branches call it directly, not just
     // finish()).
     externalMidiGuard_.reset();
+    liveLoudnessGuard_.reset();
 
     if (deviceWasAttached_)
         engine_.resumeDeviceCallback(); // re-prepares at the DEVICE's rate; see AudioEngine.h
     else if (previousSampleRate_ > 0.0 && previousBlockSize_ > 0)
         engine_.prepareForHost(previousSampleRate_, previousBlockSize_, previousInputChannels_,
                                previousOutputChannels_);
+}
+
+bool BounceSession::writeBlock(const juce::AudioBuffer<float>& block) {
+    if (!writer_->writeFromAudioSampleBuffer(block, 0, block.getNumSamples())) {
+        writeFailed_ = true;
+        return false;
+    }
+    samplesWritten_ += block.getNumSamples();
+    measureWritten(block);
+    return true;
+}
+
+// The loudness of what landed in the file: every format but 32-bit float cuts a sample past full scale off at it.
+void BounceSession::measureWritten(const juce::AudioBuffer<float>& block) {
+    const bool holdsOvers = options_.format == BounceFormat::Wav && options_.bitDepth == 32;
+    const auto* measured = &block;
+    if (!holdsOvers) {
+        clippedBlock_.makeCopyOf(block, true);
+        for (int channel = 0; channel < clippedBlock_.getNumChannels(); ++channel)
+            juce::FloatVectorOperations::clip(clippedBlock_.getWritePointer(channel), block.getReadPointer(channel),
+                                              -1.0f, 1.0f, block.getNumSamples());
+        measured = &clippedBlock_;
+    }
+    fileLoudness_->process(measured->getReadPointer(0),
+                           measured->getNumChannels() > 1 ? measured->getReadPointer(1) : nullptr,
+                           measured->getNumSamples());
 }
 
 bool BounceSession::stepRange(int maxBlocks) {
@@ -158,13 +188,10 @@ bool BounceSession::stepRange(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        if (!writer_->writeFromAudioSampleBuffer(block, 0, block.getNumSamples())) {
-            writeFailed_ = true;
+        if (!writeBlock(block)) {
             engine_.getTransport().stop();
             return;
         }
-
-        samplesWritten_ += block.getNumSamples();
 
         if (progress_) {
             const double fraction = expectedTotalSamples_ > 0
@@ -225,12 +252,8 @@ bool BounceSession::stepTail(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        if (!writer_->writeFromAudioSampleBuffer(block, 0, block.getNumSamples())) {
-            writeFailed_ = true;
+        if (!writeBlock(block))
             return;
-        }
-
-        samplesWritten_ += block.getNumSamples();
 
         if (progress_) {
             const double fraction = expectedTotalSamples_ > 0
@@ -318,6 +341,8 @@ BounceResult BounceSession::finish() {
         progress_(1.0);
 
     result.ok = true;
+    if (const float lufs = fileLoudness_->getIntegrated(); std::isfinite(lufs))
+        result.integratedLufs = lufs;
     result.message = "Bounced " + juce::String(samplesWritten_) + " samples to \"" + outFile_.getFileName() + "\".";
     if (streamDropouts_ > 0)
         result.message +=

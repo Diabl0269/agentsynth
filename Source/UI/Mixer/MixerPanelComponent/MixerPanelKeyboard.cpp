@@ -183,6 +183,9 @@ bool MixerPanelComponent::handlePanelKey(const juce::KeyPress& key) {
     if (matchesAction(key, "mixerOpenColour", juce::KeyPress('c', juce::ModifierKeys::noModifiers, 0)))
         return openFocusedColour();
 
+    if (matchesAction(key, "mixerResetLoudness", juce::KeyPress('u', juce::ModifierKeys::ctrlModifier, 0)))
+        return resetWholeSongLoudness();
+
     // Rebindable, Mixer category: the toolbar's Inserts / Sends / EQ toggles, through the same
     // MixerSectionLayout::toggleHidden a click calls, so a key and a click can never diverge.
     for (const auto section : {MixerSection::Inserts, MixerSection::Sends, MixerSection::Eq})

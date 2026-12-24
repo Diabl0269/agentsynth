@@ -442,6 +442,7 @@ MixerFocusView mixerFocusView(MainComponent& mc) {
     view.holdsKeys = panel.hasKeyboardFocus(true);
     view.visible = panel.isVisible();
     view.focusedColumn = panel.getFocusedColumnIndexForTest();
+    view.inRows = panel.getFocusedRowForTest().has_value();
     return view;
 }
 

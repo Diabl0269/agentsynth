@@ -2,7 +2,6 @@
 // into, and the canvas body the dock leaves open.
 #include "BottomDockComponent.h"
 
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <utility>
 
@@ -211,7 +210,7 @@ void BottomDockComponent::placeMainViewHost() {
     if (wanted == &midiRemoteHost_)
         midiRemotePanel_.rebuildFromProfiles();
     else if (wanted == &mixerHost_)
-        mixer_->rebuildWhenShown();
+        rebuildMixer();
 }
 
 FadeVisibility& BottomDockComponent::fadeForHost(const DetachablePanelHost& host) noexcept {

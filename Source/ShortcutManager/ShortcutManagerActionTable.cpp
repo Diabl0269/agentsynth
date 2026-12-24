@@ -286,8 +286,20 @@ void splicePianoRollFunctionRows(std::vector<Entry>& rows) {
     rows.insert(at + 1, added.begin(), added.end());
 }
 
+// Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
+template <class Entry>
+void appendLayoutEditorRows(std::vector<Entry>& rows) {
+    for (const char* id :
+         {"layoutEditorToggleShown", "layoutEditorMoveUp", "layoutEditorMoveDown", "layoutEditorRename",
+          "layoutEditorNudgeLeft", "layoutEditorNudgeRight", "layoutEditorNudgeUp", "layoutEditorNudgeDown",
+          "layoutEditorNudgeLeftBig", "layoutEditorNudgeRightBig", "layoutEditorNudgeUpBig", "layoutEditorNudgeDownBig",
+          "layoutEditorRemoveControl"})
+        rows.push_back(Entry{id, ShortcutCategory::LayoutEditor});
+}
+
 template <class Entry>
 void spliceRows(std::vector<Entry>& rows) {
+    appendLayoutEditorRows(rows);
     spliceCommandPaletteRow(rows);
     spliceFocusTransportRow(rows);
     spliceMixerColumnRows(rows);
@@ -491,26 +503,13 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"mixerToggleInserts", ShortcutCategory::Mixer},
             {"mixerToggleSends", ShortcutCategory::Mixer},
             {"mixerToggleEq", ShortcutCategory::Mixer},
+            {"mixerResetLoudness", ShortcutCategory::Mixer},
             {"mixerEnterRows", ShortcutCategory::Mixer},
             {"mixerOpenEq", ShortcutCategory::Mixer},
             {"mixerToggleRowBypass", ShortcutCategory::Mixer},
             {"mixerMoveRowUp", ShortcutCategory::Mixer},
             {"mixerMoveRowDown", ShortcutCategory::Mixer},
             {"mixerFocusTopBar", ShortcutCategory::Mixer},
-            // Layout Editor -- the card layout editor's list and the on-card nudge keys, while one is open.
-            {"layoutEditorToggleShown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorMoveUp", ShortcutCategory::LayoutEditor},
-            {"layoutEditorMoveDown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorRename", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeLeft", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeRight", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeUp", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeDown", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeLeftBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeRightBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeUpBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorNudgeDownBig", ShortcutCategory::LayoutEditor},
-            {"layoutEditorRemoveControl", ShortcutCategory::LayoutEditor},
         };
         spliceRows(rows);
         return rows;

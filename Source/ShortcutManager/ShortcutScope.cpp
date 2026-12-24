@@ -62,7 +62,7 @@ const std::vector<Row>& rows() {
             global(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane", "pianoRollNextLane"},
             global(KeyOwner::pianoRoll));
-        add({"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq"}, global(KeyOwner::mixer));
+        add({"mixerToggleInserts", "mixerToggleSends", "mixerToggleEq", "mixerResetLoudness"}, global(KeyOwner::mixer));
         add({"aiNewChat", "aiHistory", "aiExportChat", "aiAskAboutSelection", "aiPoint"},
             globalOpeningOwner(KeyOwner::aiPanel));
         add({"soundPreviewToggle"}, global(KeyOwner::soundBrowser));

@@ -40,7 +40,7 @@ MixerPanelToolbar::MixerPanelToolbar() {
         addAndMakeVisible(*button);
     }
     resetMetersButton_.setIcon(synth::theme::Icon::MixerResetMeters, ToolbarGroup::Housekeeping);
-    resetMetersButton_.setTooltip("Reset Meters: clear every channel's peak readout to -inf");
+    resetMetersButton_.setTooltip("Reset Meters: clear every channel's peak readout and the whole-song loudness");
     addBusButton_.setIcon(synth::theme::Icon::MixerAddBus, ToolbarGroup::Edit);
     addBusButton_.setTooltip("Add Bus: a bus channel (a group or send target)");
     setLabelsShown(true);

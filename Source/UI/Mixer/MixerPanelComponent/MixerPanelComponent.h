@@ -560,6 +560,7 @@ private:
     bool toggleFocusedLink(); // the link key: unlinks the focused strip, or links it with the selected strips
     juce::StringArray linkedNamesFor(const juce::String& channelId) const;
     juce::String linkShortcutText() const;
+    juce::String loudnessShortcutText() const;
     bool toggleFocusedMuted();
     bool toggleFocusedSoloed();
     bool armFocusedTrack();
@@ -606,6 +607,7 @@ private:
     std::vector<MixerRowRef> focusedRows() const;
     MixerColumnComponent* focusedEqColumn() const;
     MixerColumnComponent* focusedOutputColumn() const;
+    MixerMasterColumn* focusedLoudnessColumn() const;
     bool enterRows();
     void exitRows();
     bool handleRowKey(const juce::KeyPress& key);
@@ -616,6 +618,7 @@ private:
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
     bool toggleFocusedEqBypass();
+    bool resetWholeSongLoudness(); // its key, from any focus
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();

@@ -1,0 +1,46 @@
+# Feature: Master's loudness numbers stay whole as the bottom panel gets shorter, in every theme.
+#
+# What a user does: plays a moment and stops, so "Whole song" holds a number, then drags the panel's top edge down a
+# little at a time. The labels go first, then the numbers; at no height is a digit cut by its field.
+record: true
+save_project: master-loudness-short-panel
+skip_reopen_check: "the numbers are live, not project state"
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: masterLoudness, above: {integratedLufs: -40}, within_ms: 6000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: mixerPanel, name: height-default}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 630, steps: 12}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: labels-and-fields}
+  # The labels have gone; the fields shrink with the row down to 12 px.
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 648, steps: 12}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: fields-only-648}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 652, steps: 12}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: fields-only-652}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 656, steps: 12}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: fields-only-656}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 654, steps: 12}
+  - wait: {}
+  - expect: {id: "Whole song loudness", showing: true}
+  - mark: {check: 8, name: loudness-shortest}
+  - look: {theme: neon}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: shortest-neon}
+  - look: {theme: warm}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: shortest-warm}
+  - look: {theme: daylight}
+  - wait: {}
+  - screenshot: {id: mixerPanel, name: shortest-daylight}
