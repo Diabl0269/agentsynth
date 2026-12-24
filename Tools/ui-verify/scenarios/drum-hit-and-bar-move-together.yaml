@@ -1,0 +1,47 @@
+# A drum hit and its Loudness bar are one value: a drag of either moves both before release, and the lane is short.
+#
+# What a user does: opens the drum machine on a clip with a Loudness lane showing and two Kick hits, drags the first bar
+# down in the lane (the hit's fill sinks with it before release), lets go, then drags the second hit down in the grid
+# (its bar follows before release).
+# Each mid-drag `expect` reads what the grid shows before the button is let go.
+# Proof marks: 1 short-lane, 2 bar-drag-moves-hit (button still down), 3 hit-drag-moves-bar (button still down).
+# Geometry (local to the grid): step 3 is at x 251, step 5 at x 409, the Kick row at y 62.
+# The bottom panel is taller than usual, so the lane gets its full default height rather than the short-panel floor.
+settings:
+  timelinePanelHeight: 420
+motion: true
+pop_check: {undo: false}
+record: true
+save_project: fro1109 velocity lane
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - click: {id: timelineDrumMachine, x: 251, y: 62}
+  - click: {id: timelineDrumMachine, x: 409, y: 62}
+  - expect: {id: drumMachineState, hitCount: 2, within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 37, y: 337}
+  - wait: {settleMs: 800}
+  - getState: {id: drumLoudnessLane}
+  - screenshot: {name: lane-shown}
+  - mark: {check: 1, name: short-lane}
+  - mouseDown: {id: drumLoudnessLane, x: 251, y: 12}
+  - mouseMoveHeld: {id: drumLoudnessLane, x: 251, y: 20}
+  - mouseMoveHeld: {id: drumLoudnessLane, x: 251, y: 28}
+  - wait: {settleMs: 300}
+  - expect: {id: drumMachineState, contains: {velocities: "36:1=51,36:3=100"}}
+  - mark: {check: 2, name: bar-drag-moves-hit}
+  - mouseUp: {id: drumLoudnessLane, x: 251, y: 28}
+  - wait: {settleMs: 600}
+  - mouseDown: {id: timelineDrumMachine, x: 409, y: 56}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 409, y: 72}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 409, y: 92}
+  - wait: {settleMs: 300}
+  - expect: {id: drumMachineState, contains: {velocities: "36:1=51,36:3=46"}}
+  - mark: {check: 3, name: hit-drag-moves-bar}
+  - mouseUp: {id: timelineDrumMachine, x: 409, y: 92}
+  - wait: {settleMs: 600}

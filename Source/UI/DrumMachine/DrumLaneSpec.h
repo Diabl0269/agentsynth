@@ -52,6 +52,9 @@ const DrumLaneSpec& drumLaneSpec(DrumLaneKind kind);
 /** The value the lane shows for a cell (the first note's settings). */
 int drumLaneValueOf(DrumLaneKind kind, const drumgrid::CellHits& hits);
 
+/** Puts `value` into a cell's shown settings (a drag's preview); drumLaneValueOf() reads it back. */
+void setDrumLaneValue(DrumLaneKind kind, drumgrid::CellHits& hits, int value);
+
 /** Writes `value` to every note of `ids`, through the TimelineDoc mutators (the caller wraps it in one undo step). */
 void applyDrumLaneValue(synth::TimelineDoc& doc, DrumLaneKind kind, const std::vector<synth::NoteId>& ids, int value);
 

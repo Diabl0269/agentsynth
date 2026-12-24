@@ -35,6 +35,7 @@ void DrumMachineComponent::setupLanes() {
         };
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
+        band.lane->onPreviewChanged = [this] { showLanePreview(); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };
@@ -68,6 +69,7 @@ void DrumMachineComponent::refreshLane() {
             hits.push_back({step, drumLaneValueOf(kind, *cell)});
         bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glideRestore_);
     }
+    linkGridDragToLane();
     repaint(forBounds_);
 }
 
@@ -99,8 +101,8 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
 }
 
 //==============================================================================
-// Each shown lane is `laneUnitHeight()` tall (72 px, less when the panel is short so the rows keep a little room) times
-// its reveal. The band under the rows is the stack of lanes, then the chips row.
+// Each shown lane is `laneUnitHeight()` tall (`kLaneHeight`, less when the panel is short so the rows keep a little
+// room) times its reveal. The band under the rows is the stack of lanes, then the chips row.
 int DrumMachineComponent::laneUnitHeight() const noexcept {
     float shown = 0.0f;
     for (const auto& band : bands_)
