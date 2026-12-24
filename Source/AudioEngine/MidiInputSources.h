@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
+#include <vector>
 
 namespace synth {
 
@@ -52,6 +53,28 @@ public:
      *  ignored. A full lane drops the message. */
     void push(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
 
+    // ---- What arrived, for the track headers and the log. Any thread; wait-free, no allocation. ----
+    static constexpr int kNumChannels = 16;
+
+    /** Any message from `identifier`'s device, seen before anything can consume it: remembered once per device. */
+    void noteHeard(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
+    /** A message that goes on to the tracks: a note-on is counted per device and channel. An unknown device (the
+     *  plugin's host stream) has a lane of its own. */
+    void noteReachedTracks(const juce::String& identifier, const juce::MidiMessage& message) noexcept;
+
+    /** Note-ons seen on `channel` (1..16) from `source`, or from every device for kNoSource. Only ever grows. */
+    std::uint32_t getNoteCount(int source, int channel) const noexcept;
+    /** Higher = that channel's latest note from `source` is newer; 0 when it never sent one. */
+    std::uint32_t getNoteStamp(int source, int channel) const noexcept;
+
+    /** A device's first message of this session, once. */
+    struct FirstMessage {
+        juce::String identifier;
+        int status = 0; // the raw status byte
+    };
+    /** The devices heard for the first time since the last call. Message thread. */
+    std::vector<FirstMessage> takeFirstMessages();
+
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
 
     /** Empties every lane into `out`, placing each event in a callback of `numSamples` that ends at `nowMs`
@@ -68,6 +91,9 @@ private:
         std::array<Entry, kLaneCapacity> entries;
     };
 
+    static constexpr int kActivityLanes = kMaxSources + 1; // the last one is every device without a lane
+    int activityLane(const juce::String& identifier) const noexcept;
+
     static int samplePositionFor(double ageMs, double windowMs, double blockMs, int numSamples) noexcept;
 
     std::array<juce::String, kMaxSources> identifiers_; // written once per index, before count_ publishes it
@@ -75,6 +101,12 @@ private:
     std::array<Lane, kMaxSources> lanes_;
     std::atomic<double> sampleRate_{44100.0};
     double lastDrainMs_ = 0.0; // audio thread only
+
+    std::array<std::array<std::atomic<std::uint32_t>, kNumChannels>, kActivityLanes> noteCounts_{};
+    std::array<std::array<std::atomic<std::uint32_t>, kNumChannels>, kActivityLanes> noteStamps_{};
+    std::atomic<std::uint32_t> nextStamp_{0};
+    std::array<std::atomic<int>, kMaxSources> firstStatus_{}; // 0 until the device's first message
+    std::array<bool, kMaxSources> firstReported_{};           // message thread only
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiInputSources)
 };

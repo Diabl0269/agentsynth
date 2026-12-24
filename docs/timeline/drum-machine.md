@@ -48,6 +48,9 @@ When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the 
 
 A clip on a track with no Drum Kit keeps the General MIDI rows above.
 
+While a pad is struck, its row name lights in the row colour, the Drum Kit card's
+[hit light](../modules/drum-kit.md#hit-light).
+
 ## Opening it
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the

@@ -4,8 +4,85 @@
 
 namespace synth {
 
+namespace {
+
+using HandPhase = HandSlots::Phase;
+
+// Emptied phase first, so a reader never pairs the next parameter with this one's phase.
+void freeSlot(HandSlots::Slot& slot) noexcept {
+    slot.phase.store(HandPhase::Idle, std::memory_order_release);
+    slot.param.store(nullptr, std::memory_order_release);
+}
+
+HandSlots::Slot* slotFor(HandSlots& hands, const juce::AudioProcessorParameter* param) noexcept {
+    for (auto& slot : hands.slots)
+        if (slot.param.load(std::memory_order_relaxed) == param)
+            return &slot;
+    return nullptr;
+}
+
+// The hand has the parameter: follow where it is, which is where the glide back starts.
+void holdHand(HandSlots& hands, const juce::AudioProcessorParameter* param) noexcept {
+    auto* slot = slotFor(hands, param);
+    if (slot == nullptr)
+        slot = slotFor(hands, nullptr);
+    if (slot == nullptr)
+        return; // every slot is taken: this lane comes back without a glide
+    slot->heldNormalized = param->getValue();
+    slot->seenThisBlock = true;
+    slot->phase.store(HandPhase::Held, std::memory_order_release);
+    slot->param.store(param, std::memory_order_release);
+}
+
+// The value to play for a parameter whose lane says `laneNormalized`: eased from where the hand left it while its glide
+// runs, the lane's own otherwise. Two lanes on one parameter share the slot, and only the first moves its clock.
+float glideBack(HandSlots& hands, const juce::AudioProcessorParameter* param, float laneNormalized,
+                double blockSec) noexcept {
+    auto* slot = slotFor(hands, param);
+    if (slot == nullptr)
+        return laneNormalized;
+    if (slot->phase.load(std::memory_order_relaxed) == HandPhase::Held)
+        slot->glideLeftSec = AutomationApplier::kReleaseGlideSec;
+    if (!slot->seenThisBlock)
+        slot->glideLeftSec = std::max(0.0, slot->glideLeftSec - blockSec);
+    slot->seenThisBlock = true;
+    const double left = slot->glideLeftSec / AutomationApplier::kReleaseGlideSec;
+    slot->glideLeft.store(static_cast<float>(left), std::memory_order_relaxed);
+    slot->phase.store(HandPhase::Gliding, std::memory_order_release);
+    const double t = 1.0 - left;
+    const double eased = t * t * (3.0 - 2.0 * t);
+    return static_cast<float>(slot->heldNormalized + (laneNormalized - slot->heldNormalized) * eased);
+}
+
+// Ends every glide that has landed and every slot no lane played this block: the transport stopped, the lane was
+// deleted or turned Off, or its parameter left the graph.
+struct HandSweep {
+    explicit HandSweep(HandSlots* h) noexcept
+        : hands(h) {
+        if (hands != nullptr)
+            for (auto& slot : hands->slots)
+                slot.seenThisBlock = false;
+    }
+    ~HandSweep() noexcept {
+        if (hands == nullptr)
+            return;
+        for (auto& slot : hands->slots) {
+            const bool landed =
+                slot.phase.load(std::memory_order_relaxed) == HandPhase::Gliding && slot.glideLeftSec <= 0.0;
+            if (slot.param.load(std::memory_order_relaxed) != nullptr && (landed || !slot.seenThisBlock))
+                freeSlot(slot);
+        }
+    }
+    HandSlots* hands;
+};
+
+} // namespace
+
 void AutomationApplier::applyBlock(const AutomationBindingTable& table, const BlockTimeInfo& info,
                                    const AutomationRecordState* recordState, AutomationUiFeed* uiFeed) noexcept {
+    HandSlots* hands = recordState != nullptr ? &recordState->hands : nullptr;
+    const HandSweep sweep(hands); // every way out of this function, the early ones too
+
     // Knobs stay free while the transport is stopped — see the header for why.
     if (!info.playing)
         return;
@@ -54,9 +131,8 @@ void AutomationApplier::applyBlock(const AutomationBindingTable& table, const Bl
         // suspended, never written: Read does not capture. When the hand lets go the lane eases back
         // from where the hand left the value over kReleaseGlideSec, so neither the take-over nor the
         // hand-back jumps.
-        if (recordState != nullptr && recordState->claims.isClaimed(liveParam)) {
-            binding.wasHeld = true;
-            binding.heldNormalized = liveParam->getValue();
+        if (hands != nullptr && recordState->claims.isClaimed(liveParam)) {
+            holdHand(*hands, liveParam);
             continue;
         }
 
@@ -89,19 +165,9 @@ void AutomationApplier::applyBlock(const AutomationBindingTable& table, const Bl
                     : 0.0f;
         }
 
-        // The hand just let go: ease from where it left the value to the lane's, so it never jumps.
-        if (binding.wasHeld) {
-            binding.wasHeld = false;
-            binding.glideLeftSec = kReleaseGlideSec;
-        }
-        if (binding.glideLeftSec > 0.0) {
-            const double blockSec = info.sampleRate > 0.0 ? info.numSamples / info.sampleRate : 0.0;
-            binding.glideLeftSec = std::max(0.0, binding.glideLeftSec - blockSec);
-            const double t = 1.0 - binding.glideLeftSec / kReleaseGlideSec;
-            const double eased = t * t * (3.0 - 2.0 * t);
-            newNormalized =
-                static_cast<float>(binding.heldNormalized + (newNormalized - binding.heldNormalized) * eased);
-        }
+        if (hands != nullptr)
+            newNormalized = glideBack(*hands, liveParam, newNormalized,
+                                      info.sampleRate > 0.0 ? info.numSamples / info.sampleRate : 0.0);
         liveParam->setValue(newNormalized);
 
         // Reflect into the UI feed, deduped per binding. NaN != NaN is always true, so a

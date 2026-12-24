@@ -509,7 +509,7 @@ void PreferencesSettingsTab::setupTextFieldEscapes() {
             synth::ui::forwardEscapeToParents(*searchField); // nothing to clear: the window closes
         }
     };
-    for (auto* editor : {&followPointEditor, &autosaveIntervalEditor, &autosaveBackupCountEditor})
+    for (auto* editor : {&followPointEditor, &handWaitEditor, &autosaveIntervalEditor, &autosaveBackupCountEditor})
         synth::ui::bubbleEscapeToParents(*editor);
 }
 

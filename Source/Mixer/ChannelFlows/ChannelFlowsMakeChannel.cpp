@@ -20,11 +20,6 @@ namespace synth {
 // Lifted out of the anonymous namespace below so
 // ChannelFlowsTrackPreset.cpp's outside-modulator walk can reuse them too — see
 // ChannelFlowsInternal.h's extern declarations for why this is the one definition.
-juce::AudioProcessor* processorFor(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? node->getProcessor() : nullptr;
-}
-
 bool isAttenuverter(const juce::AudioProcessor* p) { return dynamic_cast<const AttenuverterModule*>(p) != nullptr; }
 
 bool isStrip(const juce::AudioProcessor* p) { return dynamic_cast<const ChannelStripModule*>(p) != nullptr; }

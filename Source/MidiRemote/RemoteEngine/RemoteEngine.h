@@ -194,6 +194,14 @@ public:
     void setParameterClaimedPredicate(std::function<bool(const juce::AudioProcessorParameter*)> pred) {
         isClaimedByOther_ = std::move(pred);
     }
+    /** Told just before a gesture ends because its control stood still, with how long that was. */
+    void setStillGestureHook(std::function<void(const juce::AudioProcessorParameter*, double stillMs)> hook) {
+        stillGestureHook_ = std::move(hook);
+    }
+    void reportStillGesture(const juce::AudioProcessorParameter* param, double stillMs) const {
+        if (stillGestureHook_)
+            stillGestureHook_(param, stillMs);
+    }
     void setActionCommandLookup(ActionCommandLookup lookup) { actionLookup_ = std::move(lookup); }
     /** Resolves a masterVolume continuous target; see ContinuousParameterLookup's own
      *  comment. May be left unset (masterVolume then always orphans). */
@@ -372,6 +380,7 @@ private:
     ActionCommandLookup actionLookup_;
     ContinuousParameterLookup continuousLookup_;
     std::function<bool(const juce::AudioProcessorParameter*)> isClaimedByOther_;
+    std::function<void(const juce::AudioProcessorParameter*, double)> stillGestureHook_;
     std::function<double()> clock_;
 
     static_assert(std::atomic<std::uint32_t>::is_always_lock_free, "the learn-armed check runs on the MIDI path");

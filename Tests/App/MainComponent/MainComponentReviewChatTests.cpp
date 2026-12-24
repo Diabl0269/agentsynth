@@ -37,6 +37,19 @@ bool hasTrack(MainComponent& mc, const juce::String& name) {
     return false;
 }
 
+// What the app logs while alive, so a card that comes back without its Undo says why.
+struct LogLines : juce::Logger {
+    LogLines() { juce::Logger::setCurrentLogger(this); }
+    ~LogLines() override { juce::Logger::setCurrentLogger(previous); }
+    void logMessage(const juce::String& message) override {
+        const juce::ScopedLock lock(guard);
+        lines << message << "\n";
+    }
+    juce::Logger* const previous = juce::Logger::getCurrentLogger();
+    juce::CriticalSection guard;
+    juce::String lines;
+};
+
 class ReviewChatOpenTest : public MainComponentTest {
 protected:
     void SetUp() override {
@@ -105,6 +118,7 @@ TEST_F(ReviewChatOpenTest, OpeningTheProjectShowsItsChatInAnOpenPanelWithTheCare
     auto mc = makeApp();
     auto& chat = mc->getAiChatComponent();
     ASSERT_FALSE(mc->isAiPanelConfiguredVisible());
+    LogLines log;
     open(*mc, bundle);
 
     EXPECT_TRUE(mc->isAiPanelConfiguredVisible());
@@ -123,7 +137,9 @@ TEST_F(ReviewChatOpenTest, OpeningTheProjectShowsItsChatInAnOpenPanelWithTheCare
 
     // The card's own Undo takes its track out of the reopened project and leaves the song's.
     auto* undo = buttonTitled(chat, "Undo edit plan");
-    ASSERT_NE(undo, nullptr);
+    ASSERT_NE(undo, nullptr) << "log: " << log.lines
+                             << "\ncard on Apply again: " << (buttonTitled(chat, "Apply edit plan again") != nullptr)
+                             << ", saved with a state: " << chatFile(bundle).loadFileAsString().contains("\"before\"");
     undo->onClick();
     EXPECT_FALSE(hasTrack(*mc, "Plan Bass"));
     EXPECT_TRUE(hasTrack(*mc, "Song Lead"));
