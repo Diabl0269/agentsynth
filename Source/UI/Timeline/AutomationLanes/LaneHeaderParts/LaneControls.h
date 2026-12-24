@@ -57,6 +57,10 @@ juce::Colour laneControlColour(LaneControl control, const synth::theme::Theme& t
 /** Paints a control's picture on a 14 px grid scaled to the shorter side of `area`. `colour` is the main hue; AddMod
  *  and CreateCustomLfo keep their second hue. */
 void paintLaneControlIcon(juce::Graphics& g, LaneControl control, juce::Rectangle<float> area, juce::Colour colour);
+/** What a hand's mark is drawn in: the theme's warning colour, darkened where it would not read as text on a lane. */
+juce::Colour laneHandColour(const synth::theme::Theme& theme);
+/** The hand that stands in for the Read picture while a hand has the lane's knob. */
+void paintLaneHandIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour);
 /** The "+" and the pencil that replaces it in edit mode. */
 void paintLanePlusIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour);
 void paintLanePencilIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour);
