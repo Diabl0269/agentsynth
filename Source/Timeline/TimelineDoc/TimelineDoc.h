@@ -1,13 +1,13 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
-#include "Timeline/Melody/HumTake.h"
 #include "Timeline/TimelineDoc/TimelineTypes.h"
 
 #include <cstdint>
 #include <functional>
 #include <juce_core/juce_core.h>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <type_traits>
@@ -15,6 +15,10 @@
 #include <vector>
 
 namespace synth {
+
+namespace melody {
+struct HumTake; // Timeline/Melody/HumTake.h
+}
 
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
@@ -120,7 +124,7 @@ struct Clip {
     std::optional<StretchOrigin> stretchOrigin;
 
     // The hummed take a converted MIDI clip was made from (saved only when set); cuts, glues and stretches drop it.
-    std::optional<melody::HumTake> humTake;
+    std::shared_ptr<const melody::HumTake> humTake;
 };
 
 // Seconds of a clip's asset that one timeline beat covers: the asset's own beat for a clip that follows the song's
@@ -537,7 +541,7 @@ public:
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
     // Keeps (or, with nullopt, forgets) a MIDI clip's hummed take; rejects one the saved form would not load.
-    bool setClipHumTake(ClipId id, const std::optional<melody::HumTake>& take);
+    bool setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take);
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are

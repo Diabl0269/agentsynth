@@ -3,14 +3,18 @@
 // "Convert to melody" on an audio clip's menu: the off-thread analysis and the one-undo-step result. A friend of
 // MainComponent, so each takes the component first. Message thread only, except the analysis it launches.
 
-#include "Timeline/Melody/HumTake.h"
 #include "Timeline/Melody/MelodyQuantize.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <juce_core/juce_core.h>
+#include <memory>
 #include <optional>
 #include <vector>
 
 class MainComponent;
+
+namespace synth::melody {
+struct HumTake;
+}
 
 struct MainComponentConvertToMelody {
     /** Analyses audio clip `id` in the background, then adds an instrument track holding the melody as one undo step.
@@ -23,5 +27,5 @@ struct MainComponentConvertToMelody {
     static synth::ClipId apply(MainComponent& mc, synth::ClipId audioClip,
                                const std::vector<synth::melody::MelodyNote>& notes,
                                const std::optional<synth::MusicalScale>& clipKey,
-                               const std::optional<synth::melody::HumTake>& take = std::nullopt);
+                               std::shared_ptr<const synth::melody::HumTake> take = nullptr);
 };

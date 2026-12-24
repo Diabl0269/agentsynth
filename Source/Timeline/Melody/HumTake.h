@@ -6,6 +6,7 @@
 #include "Timeline/Melody/NoteCutter.h"
 
 #include <algorithm>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -38,5 +39,10 @@ struct HumTake {
                std::equal(notes.begin(), notes.end(), other.notes.begin(), other.notes.end(), same);
     }
 };
+
+/** Equal by value: both absent, or the same take. Clips share one immutable take between copies. */
+inline bool sameTake(const std::shared_ptr<const HumTake>& a, const std::shared_ptr<const HumTake>& b) {
+    return a == b || (a != nullptr && b != nullptr && *a == *b);
+}
 
 } // namespace synth::melody

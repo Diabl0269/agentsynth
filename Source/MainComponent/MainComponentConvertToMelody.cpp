@@ -107,9 +107,10 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
             cuts = synth::melody::cutNotes(synth::melody::trackPitch(mono.data(), (int)mono.size(), sampleRate));
         if (cuts.size() > (size_t)synth::TimelineDoc::kMaxNotesPerClip)
             cuts.resize((size_t)synth::TimelineDoc::kMaxNotesPerClip);
-        const auto take = synth::melody::makeHumTake(std::move(cuts), job.options);
-        const auto notes = synth::melody::takeMelody(take);
-        const std::optional<synth::MusicalScale> clipKey = job.songHasKey ? std::nullopt : take.settings.key;
+        const auto take =
+            std::make_shared<const synth::melody::HumTake>(synth::melody::makeHumTake(std::move(cuts), job.options));
+        const auto notes = synth::melody::takeMelody(*take);
+        const std::optional<synth::MusicalScale> clipKey = job.songHasKey ? std::nullopt : take->settings.key;
         juce::MessageManager::callAsync([safeThis, id = job.clip, notes, clipKey, take] {
             if (auto* self = safeThis.getComponent())
                 MainComponentConvertToMelody::apply(*self, id, notes, clipKey, take);
@@ -123,7 +124,7 @@ void MainComponentConvertToMelody::request(MainComponent& mc, synth::ClipId id, 
 synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::ClipId audioClip,
                                                   const std::vector<synth::melody::MelodyNote>& notes,
                                                   const std::optional<synth::MusicalScale>& clipKey,
-                                                  const std::optional<synth::melody::HumTake>& take) {
+                                                  std::shared_ptr<const synth::melody::HumTake> take) {
     const auto* source = mc.timelineDoc.getClip(audioClip);
     if (source == nullptr)
         return {};
@@ -166,7 +167,7 @@ synth::ClipId MainComponentConvertToMelody::apply(MainComponent& mc, synth::Clip
             }
             if (clipKey.has_value())
                 mc.timelineDoc.setClipScale(newClip, clipKey, false);
-            if (take.has_value())
+            if (take != nullptr)
                 mc.timelineDoc.setClipHumTake(newClip, take);
         });
     mc.audioEngine.updateModuleNames();

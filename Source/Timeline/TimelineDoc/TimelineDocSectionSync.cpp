@@ -8,6 +8,7 @@
 // of the group inside the same mutation, so one edit is one revision and one undo step. When several placements of
 // one group changed at once, the one with the lowest start wins. A freshly loaded document is cached without
 // stamping, so a file whose repeats differ keeps them until one is edited.
+#include "Timeline/Melody/HumTake.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
 
@@ -53,7 +54,7 @@ bool sameClipContent(const Clip& a, const Clip& b) {
            a.swingStep == b.swingStep && a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches &&
            a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
            a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm &&
-           a.ccLanes == b.ccLanes && a.humTake == b.humTake;
+           a.ccLanes == b.ccLanes && melody::sameTake(a.humTake, b.humTake);
 }
 
 bool samePlacementContent(const PlacementContent& a, const PlacementContent& b) {

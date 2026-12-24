@@ -1,5 +1,6 @@
 // Concern: the take a MIDI clip keeps: saved and reopened, carried by copies of the clip, dropped when the clip is cut,
 // joined or trimmed, and never trusted from a file.
+#include "Timeline/Melody/HumTake.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
 #include <gtest/gtest.h>
@@ -20,11 +21,15 @@ synth::melody::HumTake someTake() {
     return take;
 }
 
+std::shared_ptr<const synth::melody::HumTake> shared(synth::melody::HumTake take) {
+    return std::make_shared<const synth::melody::HumTake>(std::move(take));
+}
+
 struct TakeDoc {
     TimelineDoc doc;
     synth::TrackId track = doc.addTrack(synth::TrackKind::Midi, "Hum");
     ClipId clip = doc.addClip(track, 0.0, 8.0, "Melody");
-    TakeDoc() { EXPECT_TRUE(doc.setClipHumTake(clip, someTake())); }
+    TakeDoc() { EXPECT_TRUE(doc.setClipHumTake(clip, shared(someTake()))); }
 };
 
 juce::var reparsed(const juce::var& state) { return juce::JSON::parse(juce::JSON::toString(state)); }
@@ -40,18 +45,18 @@ TEST(ClipHumTake, SurvivesSaveAndReopen) {
     TakeDoc t;
     TimelineDoc loaded;
     ASSERT_TRUE(loaded.fromVar(reparsed(t.doc.toVar())));
-    ASSERT_TRUE(loaded.getTracks()[0].clips[0].humTake.has_value());
+    ASSERT_TRUE(loaded.getTracks()[0].clips[0].humTake != nullptr);
     EXPECT_TRUE(*loaded.getTracks()[0].clips[0].humTake == someTake());
 }
 
 TEST(ClipHumTake, AClipWithNoTakeSavesAndLoadsAsBefore) {
     TakeDoc t;
-    ASSERT_TRUE(t.doc.setClipHumTake(t.clip, std::nullopt));
+    ASSERT_TRUE(t.doc.setClipHumTake(t.clip, nullptr));
     const auto state = t.doc.toVar();
     EXPECT_FALSE(firstClipObject(state).hasProperty("humTake"));
     TimelineDoc loaded;
     ASSERT_TRUE(loaded.fromVar(reparsed(state)));
-    EXPECT_FALSE(loaded.getTracks()[0].clips[0].humTake.has_value());
+    EXPECT_FALSE(loaded.getTracks()[0].clips[0].humTake != nullptr);
 }
 
 TEST(ClipHumTake, AMalformedBlockIsDroppedAndTheClipStillLoads) {
@@ -73,7 +78,7 @@ TEST(ClipHumTake, AMalformedBlockIsDroppedAndTheClipStillLoads) {
         firstClipObject(state).getProperty("humTake").getDynamicObject()->setProperty(key, value);
         TimelineDoc loaded;
         ASSERT_TRUE(loaded.fromVar(state)) << key;
-        EXPECT_FALSE(loaded.getTracks()[0].clips[0].humTake.has_value()) << key << " " << value.toString();
+        EXPECT_FALSE(loaded.getTracks()[0].clips[0].humTake != nullptr) << key << " " << value.toString();
     }
 }
 
@@ -81,10 +86,10 @@ TEST(ClipHumTake, TheSetterRefusesATakeThatCouldNotBeSaved) {
     TakeDoc t;
     auto take = someTake();
     take.settings.gridBeats = 0.0;
-    EXPECT_FALSE(t.doc.setClipHumTake(t.clip, take));
+    EXPECT_FALSE(t.doc.setClipHumTake(t.clip, shared(take)));
     ASSERT_TRUE(t.doc.setClipAsset(t.clip, "Audio/a.wav", 0.0));
-    EXPECT_FALSE(t.doc.getTracks()[0].clips[0].humTake.has_value()) << "an audio clip keeps no take";
-    EXPECT_FALSE(t.doc.setClipHumTake(t.clip, someTake()));
+    EXPECT_FALSE(t.doc.getTracks()[0].clips[0].humTake != nullptr) << "an audio clip keeps no take";
+    EXPECT_FALSE(t.doc.setClipHumTake(t.clip, shared(someTake())));
 }
 
 TEST(ClipHumTake, CopiesOfTheClipKeepItAndCuttingDropsIt) {
@@ -92,20 +97,20 @@ TEST(ClipHumTake, CopiesOfTheClipKeepItAndCuttingDropsIt) {
     const auto copy = t.doc.duplicateClip(t.clip);
     const auto linked = t.doc.duplicateClipLinked(t.clip);
     for (const auto& clip : t.doc.getTracks()[0].clips)
-        EXPECT_TRUE(clip.humTake.has_value());
+        EXPECT_TRUE(clip.humTake != nullptr);
     ASSERT_TRUE(copy.isValid() && linked.isValid());
 
     TakeDoc split;
     ASSERT_TRUE(split.doc.splitClip(split.clip, 4.0).first.isValid());
     for (const auto& clip : split.doc.getTracks()[0].clips)
-        EXPECT_FALSE(clip.humTake.has_value());
+        EXPECT_FALSE(clip.humTake != nullptr);
 
     TakeDoc joined;
     const auto next = joined.doc.addClip(joined.track, 8.0, 4.0, "Next");
     ASSERT_TRUE(joined.doc.joinClips(joined.clip, next));
-    EXPECT_FALSE(joined.doc.getTracks()[0].clips[0].humTake.has_value());
+    EXPECT_FALSE(joined.doc.getTracks()[0].clips[0].humTake != nullptr);
 
     TakeDoc trimmed;
     ASSERT_TRUE(trimmed.doc.trimClipStart(trimmed.clip, 1.0, 0.5));
-    EXPECT_FALSE(trimmed.doc.getTracks()[0].clips[0].humTake.has_value());
+    EXPECT_FALSE(trimmed.doc.getTracks()[0].clips[0].humTake != nullptr);
 }

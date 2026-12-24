@@ -3,6 +3,7 @@
 #include "TimelineDocInternal.h"
 
 #include "Music/SongKey.h"
+#include "Timeline/Melody/HumTake.h"
 
 namespace synth {
 namespace detail {
@@ -88,7 +89,7 @@ bool isValidHumTake(const melody::HumTake& take) {
 }
 
 void writeClipHumTake(juce::DynamicObject& obj, const Clip& clip) {
-    if (!clip.humTake || !isValidHumTake(*clip.humTake))
+    if (clip.humTake == nullptr || !isValidHumTake(*clip.humTake))
         return;
     juce::Array<juce::var> notes;
     for (const auto& n : clip.humTake->notes)
@@ -120,21 +121,21 @@ void readClipHumTake(const juce::DynamicObject& obj, Clip& clip) {
         take.notes.push_back(note);
     }
     if (isValidHumTake(take))
-        clip.humTake = std::move(take);
+        clip.humTake = std::make_shared<const melody::HumTake>(std::move(take));
 }
 
 } // namespace detail
 
-bool TimelineDoc::setClipHumTake(ClipId id, const std::optional<melody::HumTake>& take) {
-    if (take && !detail::isValidHumTake(*take))
+bool TimelineDoc::setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take) {
+    if (take != nullptr && !detail::isValidHumTake(*take))
         return false;
     auto* clip = findClip(id);
-    if (clip == nullptr || (take && clip->assetRef.isNotEmpty()))
+    if (clip == nullptr || (take != nullptr && clip->assetRef.isNotEmpty()))
         return false;
-    if (clip->humTake == take)
+    if (melody::sameTake(clip->humTake, take))
         return true;
     return applyMutation([&] {
-        clip->humTake = take;
+        clip->humTake = std::move(take);
         syncLinkedClips(*clip);
         return true;
     });

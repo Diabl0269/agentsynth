@@ -200,7 +200,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                 doc_->setClipNoteRange(newId, entry.noteRange);
             if (entry.stretchOrigin.has_value())
                 doc_->setClipStretchOrigin(newId, entry.stretchOrigin);
-            if (entry.humTake.has_value())
+            if (entry.humTake != nullptr)
                 doc_->setClipHumTake(newId, entry.humTake);
             if (entry.sourceBpm > 0.0)
                 doc_->setClipSourceBpm(newId, entry.sourceBpm);
