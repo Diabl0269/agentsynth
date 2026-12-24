@@ -60,6 +60,8 @@ steps:
   - key: {keys: down, instant: "the menu highlight moves at once"}
   - key: {keys: down, instant: "the menu highlight moves at once"}
   - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
+  - key: {keys: down, instant: "the menu highlight moves at once"}
   - glide: {name: open-from-clip, do: {key: {keys: return}}, instant: "the focus ring leaves the timeline as the panel takes focus, and the transport readout follows the offline flatten"}
   - wait: {settleMs: 1500}
   - expect: {id: "Create Play as grains", enabled: true, within_ms: 20000}
