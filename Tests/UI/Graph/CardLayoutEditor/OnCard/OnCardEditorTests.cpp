@@ -484,7 +484,9 @@ void checkEditor(const juce::String& context, ModuleComponent& card, CardLayoutO
                     synth::ui::captionTextRect(*label).translated((float)cardInEditor.x, (float)cardInEditor.y);
                 content = content.isEmpty() ? words : content.getUnion(words);
             }
-            if (!content.isEmpty()) {
+            if (!content.isEmpty()) { // a length knob's outline also holds its S | T | D picker's room
+                content.setBottom(content.getBottom() +
+                                  (float)synth::cardBodyFeelRoom(plan, item.swapGroup, hostIndex));
                 const float gaps[] = {content.getX() - area.getX(), area.getRight() - content.getRight(),
                                       content.getY() - area.getY(), area.getBottom() - content.getBottom()};
                 const auto [least, most] = std::minmax_element(std::begin(gaps), std::end(gaps));

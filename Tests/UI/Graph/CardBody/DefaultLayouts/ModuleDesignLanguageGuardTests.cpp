@@ -523,7 +523,7 @@ std::vector<Expected> expectations() {
          {{"tempoSync", "time", "timeDiv"}, {"feedback", "pingPong"}, kOut},
          {{"tempoSync", Kind::Toggle},
           {"time", Kind::KnobLarge},
-          {"timeDiv", Kind::Choice},
+          {"timeDiv", Kind::KnobLarge},
           {"pingPong", Kind::Toggle},
           {"mix", Kind::Knob},
           {"outputLevel", Kind::Knob}}},

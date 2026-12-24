@@ -299,8 +299,7 @@ TEST(SourcesDefaultLayout, LfoRateSwapsHzAndDivisionInOneCell) {
     EXPECT_TRUE(division->isVisible());
     EXPECT_FALSE(hz->isVisible());
     EXPECT_TRUE(lfo.body->isSwappedOut(*hz));
-    EXPECT_LE(std::abs(hz->getBounds().getCentreY() - division->getBounds().getCentreY()), 1)
-        << "the one-row division is centred in the dial's cell";
+    EXPECT_EQ(hz->getBounds(), division->getBounds()) << "the length knob stands exactly where the Hz knob does";
     const auto hzTop = hz->getY();
 
     flip(canvas, lfo, "mode", 0.0f);
@@ -308,7 +307,7 @@ TEST(SourcesDefaultLayout, LfoRateSwapsHzAndDivisionInOneCell) {
     EXPECT_FALSE(division->isVisible());
     EXPECT_TRUE(lfo.body->isSwappedOut(*division));
     EXPECT_EQ(hz->getY(), hzTop);
-    EXPECT_GT(division->getY(), hzTop) << "the division sits mid-cell, under the caption";
+    EXPECT_EQ(hz->getBounds(), division->getBounds());
     EXPECT_EQ(lfo.card->getBounds(), size) << "a swap never resizes the card";
     EXPECT_EQ(widget(lfo, "level")->getBounds(), level) << "nor moves a neighbour";
     EXPECT_FALSE(lfo.body->hasMoreRow()) << "a swapped-out control never joins More";
@@ -468,7 +467,7 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         else if (type == "Sampler")
             revision = 5; // the granular spreads, Scan and Chords joined
         else if (type == "LFO")
-            revision = 4; // Morph Z joined the Morph lane
+            revision = 5; // Morph Z joined the Morph lane, then the synced Rate became the large knob
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);
