@@ -17,7 +17,7 @@ steps:
   - mark: {check: 1, name: menu-first-item}
   - key: {keys: down, instant: "the menu highlight moves"}
   - slow_motion: {factor: 2}
-  - glide: {name: panel-opens, frames: 32, do: {key: {keys: return, instant: "the menu closes as the panel grows"}}}
+  - glide: {name: panel-opens, frames: 32, do: {key: {keys: return}}}
   - expect: {id: macroControllerPanel, title: "Drive settings", within_ms: 3000}
   - expect: {id: "macroControllerPanel > Name", text: "Drive", hasFocus: true, within_ms: 3000}
   - wait: {settleMs: 700}
@@ -58,7 +58,7 @@ steps:
   - expect: {id: "macroControllerPanel > Name", text: "Drive"}
   - wait: {settleMs: 600}
   - mark: {check: 3, name: undo-name}
-  - glide: {name: panel-closes, frames: 32, do: {key: {keys: escape, instant: "the keyboard focus frame around the canvas follows the keys at once"}}}
+  - glide: {name: panel-closes, frames: 32, instant: "the keyboard focus frame around the canvas follows the keys at once", do: {key: {keys: escape}}}
   - expect: {id: macroControllerPanel, exists: false, within_ms: 3000}
   - expect: {id: "card:Macros Grid > M3", hasFocus: true, within_ms: 3000}
   - mark: {check: 4, name: panel-closes}
