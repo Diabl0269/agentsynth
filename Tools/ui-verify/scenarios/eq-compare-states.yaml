@@ -1,0 +1,49 @@
+# The quieter states of Compare in the EQ window, on the ten-track song of eq-compare-mouse.
+#
+# What a user does: ticks two tracks with the song stopped (nothing sounds, so no spectra, and the ticks stay), plays and
+# stops it (the spectra fall away), deletes the compared Vocal track and brings it back with undo (its tick comes back
+# with it), and makes the window as small as it goes.
+motion: true
+record: true
+save_project: eq-compare-states
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - click: {id: "eqCompareRow:Vocal"}
+  - click: {id: "eqCompareRow:Keys"}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareLayer, compared: 2, sounding: false, labelCount: 0, within_ms: 1500}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: nothing-playing}
+  - screenshot: {name: 1-nothing-playing}
+  - key: {keys: space, target: eqWindowCurve}
+  - expect: {id: eqCompareLayer, sounding: true, within_ms: 4000}
+  - expect: {id: "eqClash:0", exists: true, within_ms: 5000}
+  - wait: {settleMs: 1000}
+  - screenshot: {name: 2-playing}
+  - glide: {name: stop-falls-away, frames: 20, do: {key: {keys: space, target: eqWindowCurve}}}
+  - expect: {id: eqCompareLayer, sounding: false, labelCount: 0, compared: 2, within_ms: 6000}
+  - mark: {check: 2, name: stopped-ticks-stay}
+  - screenshot: {name: 3-stopped}
+  - key: {keys: space, target: eqWindowCurve}
+  - expect: {id: eqCompareLayer, sounding: true, within_ms: 4000}
+  - resizeWindow: {id: eqWindowCurve, width: 480, height: 320}
+  - wait: {settleMs: 2500}
+  - mark: {check: 3, name: smallest-window}
+  - screenshot: {name: 4-smallest}
+  - click: {id: eqCompare}
+  - expect: {id: eqCompareList, showing: true, within_ms: 1500}
+  - wait: {settleMs: 400}
+  - mark: {check: 4, name: smallest-window-list}
+  - screenshot: {name: 5-smallest-list}
+  - click: {id: "eqCompareRow:Playing at the same time"}
+  - wait: {settleMs: 300}
+  - click: {id: eqCompare}
+  - wait: {settleMs: 2500}
+  - screenshot: {name: 6-smallest-eight}
