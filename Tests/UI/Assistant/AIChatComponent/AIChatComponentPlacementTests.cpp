@@ -186,8 +186,7 @@ TEST_F(AIChatComponentTest, MergePlaysTogetherAndGoingBackAndForthNeverStacksVar
 TEST_F(AIChatComponentTest, TheRequestsWordsPickTheStartingChoice) {
     DrumsRig r;
     r.send("replace my drums", drumPlan(0, 16, 50));
-    EXPECT_EQ(r.row().lineText().contains("replaced") || r.row().lineText().contains("Replace"), true)
-        << r.row().lineText();
+    EXPECT_EQ(r.row().lineText(), "Clears bars 1-4 on Drums, then puts the new part there");
     r.send("layer something on top of my drums", drumPlan(0, 16, 50));
     EXPECT_EQ(r.row().lineText(), "New notes play together with yours on Drums, with your sound");
 }
@@ -250,8 +249,8 @@ TEST_F(AIChatComponentTest, TheExportSaysWhichWayThePlanWent) {
 TEST_F(AIChatComponentTest, WithTheSettingOnAPlanWithNothingInItsWayAppliesItself) {
     DrumsRig r;
     setAutoApply(r.rig.props, true);
-    r.send("write a pad", drumPlan(0, 16, 60, true, "Pad"));
-    EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "0:60");
+    r.send("write a pad", drumPlan(0, 16, 50, true, "Pad"));
+    EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "0:50");
     ASSERT_NE(findButtonTitled(r.rig, "Undo edit plan"), nullptr) << "the card offers Undo";
     r.click("Undo edit plan");
     EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "no track");
@@ -260,7 +259,7 @@ TEST_F(AIChatComponentTest, WithTheSettingOnAPlanWithNothingInItsWayAppliesItsel
 
 TEST_F(AIChatComponentTest, WithTheSettingOffNothingAppliesItself) {
     DrumsRig r;
-    r.send("write a pad", drumPlan(0, 16, 60, true, "Pad"));
+    r.send("write a pad", drumPlan(0, 16, 50, true, "Pad"));
     EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "no track");
 }
 
@@ -284,7 +283,7 @@ TEST_F(AIChatComponentTest, WithTheSettingOnARefusedPlanChangesNothing) {
 
 TEST_F(AIChatComponentTest, WithTheSettingOnAReopenedChatChangesNothing) {
     DrumsRig r;
-    r.send("write a pad", drumPlan(0, 16, 60, true, "Pad"));
+    r.send("write a pad", drumPlan(0, 16, 50, true, "Pad"));
     setAutoApply(r.rig.props, true);
     const auto batches = r.rig.host.batches;
     Reopened opened(r);
@@ -296,7 +295,7 @@ TEST_F(AIChatComponentTest, WithTheSettingOnAReopenedChatChangesNothing) {
 TEST_F(AIChatComponentTest, WithTheSettingOnAnAgentsPlanIsAppliedOnce) {
     DrumsRig r;
     setAutoApply(r.rig.props, true);
-    r.rig.provider->answer = drumPlan(0, 16, 60, true, "Pad");
+    r.rig.provider->answer = drumPlan(0, 16, 50, true, "Pad");
     const auto batches = r.rig.host.batches;
     juce::String refusal;
     const int job = r.rig.chat->agentAskTarget().startAgentAsk("write a pad", refusal);
@@ -305,7 +304,7 @@ TEST_F(AIChatComponentTest, WithTheSettingOnAnAgentsPlanIsAppliedOnce) {
     synth::test::waitUntil([&] { return r.rig.chat->agentAskTarget().agentAskResult(job)->state != State::working; });
     EXPECT_EQ(r.rig.chat->agentAskTarget().agentAskResult(job)->state, State::done);
     EXPECT_EQ(r.rig.host.batches, batches + 1);
-    EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "0:60");
+    EXPECT_EQ(musicOf(r.rig.doc, "Pad"), "0:50");
 }
 
 TEST_F(AIChatComponentTest, AnAgentsClashingPlanGoesOnASecondTrackWithoutWaiting) {
@@ -357,15 +356,14 @@ TEST_F(AIChatComponentTest, ASongOverMusicAsksAndTheChoiceSurvivesANewLength) {
     EXPECT_EQ(musicOf(s.rig.doc, "Kit"), "0:36") << "a plan never builds itself";
     pickByKeys(s.row(), 1);
     synth::test::flushMessageQueue();
-    const auto line = s.row().lineText();
-    EXPECT_TRUE(line.containsIgnoreCase("replace")) << line;
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-48 on your MIDI tracks, then puts the song there");
     s.rig.provider->planAnswers = {song_chat_rig::kRePlanData};
     s.rig.planCard()->chooseForTesting(2, s.rig.chat->getLastSongSessionForTesting()->detailIndex);
     synth::test::waitUntil([&] { return s.rig.provider->planBodies.size() >= 2; });
     synth::test::flushMessageQueue();
     ASSERT_NE(s.rig.planCard(), nullptr);
     EXPECT_EQ(s.rig.chat->getLastSongSessionForTesting()->place->choice, Choice::replace);
-    EXPECT_TRUE(s.row().lineText().containsIgnoreCase("replace")) << s.row().lineText();
+    EXPECT_EQ(s.row().lineText(), "Clears bars 1-80 on your MIDI tracks, then puts the song there");
 }
 
 TEST_F(AIChatComponentTest, TheSongsChoiceIsAppliedWhenTheBuildLands) {
@@ -380,6 +378,16 @@ TEST_F(AIChatComponentTest, TheSongsChoiceIsAppliedWhenTheBuildLands) {
         EXPECT_EQ(musicOf(s.rig.doc, "Kit"), kit) << rights;
         EXPECT_EQ(musicOf(s.rig.doc, "Kit 2"), rights == 0 ? "0:50" : "no track") << rights;
     }
+}
+
+// Two quick presses are two steps: a pick that waited for the next turn left the second press on Replace.
+TEST_F(AIChatComponentTest, TwoQuickArrowPressesOnTheSongCardReachMerge) {
+    SongOverDrums s;
+    s.planSong();
+    ASSERT_NE(s.rig.planCard(), nullptr);
+    pickByKeys(s.row(), 2);
+    EXPECT_EQ(s.rig.chat->getLastSongSessionForTesting()->place->choice, Choice::merge);
+    EXPECT_EQ(s.row().lineText(), "New notes play together with yours on Kit, with your sound");
 }
 
 TEST_F(AIChatComponentTest, ReplacingClearsTheSongsBarsBeforeItLands) {

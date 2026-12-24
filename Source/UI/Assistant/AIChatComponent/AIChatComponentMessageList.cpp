@@ -886,8 +886,10 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
     };
-    hooks.onPlace = [later, i](planplace::Choice choice) {
-        later([i, choice](AIChatComponent& c) { c.placing_->pickSong(i, choice); });
+    // At once, unlike the rest: the card stays, and a second arrow press has to start from the first one's choice.
+    hooks.onPlace = [safeThis, i](planplace::Choice choice) {
+        if (auto* self = safeThis.getComponent())
+            self->placing_->pickSong(i, choice);
     };
     return hooks;
 }
