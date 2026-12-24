@@ -8,6 +8,7 @@
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentInternal.h"
+#include "MainComponentTouchedControl.h"
 #include "MidiRemote/Surface/SurfaceController.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
@@ -325,10 +326,13 @@ void MainComponent::newPatch() {
     hideWelcomeScreen();
 }
 
-// Every New and Open runs this once the document is in, so it is also where the curve glyphs forget the old one.
+// Every New and Open runs this once the document is in, so it is also where the curve glyphs and the AI panel's
+// last-touched control forget the old one.
 void MainComponent::startFreshUndoHistory() {
     undoManager.clearUndoHistory();
     synth::ui::glyph_morph::forgetDocument();
+    if (touchedControl_ != nullptr)
+        touchedControl_->forget();
 }
 
 // The graph node carrying this uuid, or nullptr.

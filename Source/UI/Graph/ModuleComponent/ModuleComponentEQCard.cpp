@@ -13,6 +13,7 @@
 #include "UI/Graph/CardWidgets/CardIconToggle.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/EQWindow.h"
@@ -157,6 +158,7 @@ void ModuleComponent::openEqWindow() {
         });
 
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
+    synth::ui::setOpenedFrom(*content, this);
     content->setUndoManager(undoManager);
     content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
 

@@ -55,6 +55,9 @@ class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLength
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
 
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::theme {
 class AppLookAndFeel; // Forward declaration — see Theme/AppLookAndFeel.h
 }
@@ -351,8 +354,9 @@ public:
      *  for tests, which cannot see a popup headless. */
     juce::PopupMenu buildModuleContextMenu();
 
-    /** "<control> on <card title>" for the learnable control that is or holds `control`; empty when it is none. */
-    juce::String askLabelFor(const juce::Component* control) const;
+    /** This card, and the learnable control on it that is or holds a component, for the AI panel. */
+    synth::ui::asksynthy::ControlRef controlOwner() const;
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** A macro port node's right-click menu: "Delete Port", plus "Rename Port..." and "Configure I/O..." while its
      *  macro is live. Public for tests, like buildModuleContextMenu. */

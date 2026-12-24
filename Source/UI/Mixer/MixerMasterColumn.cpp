@@ -3,6 +3,8 @@
 // has exactly one learnable control, so the whole feature is a handful of lines -- see
 // MixerColumnMidiLearn.cpp's own file comment for the design this mirrors.
 #include "MixerMasterColumn.h"
+#include "MixerColumnComponent.h"
+#include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Theme/CardDepth.h"
 
 #include "AppUndoManager.h"
@@ -368,6 +370,33 @@ void MixerMasterColumn::mouseDown(const juce::MouseEvent& e) {
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
+}
+
+synth::ui::asksynthy::ControlRef MixerMasterColumn::controlOwner() const {
+    synth::ui::asksynthy::ControlRef ref;
+    ref.owner = synth::ui::asksynthy::ControlRef::Owner::strip;
+    ref.canvas = graphEditor_;
+    ref.node = nodeId_.uid;
+    ref.ownerName = "Master";
+    return ref;
+}
+
+std::optional<synth::ui::asksynthy::ControlRef> MixerMasterColumn::controlAt(const juce::Component& within) const {
+    if (midiLearnableFaderParam_ == nullptr || (&within != &fader_.getSlider() && !fader_.isParentOf(&within)))
+        return std::nullopt;
+    auto ref = controlOwner();
+    ref.control = midiLearnableFaderParam_->paramID;
+    ref.name = midiLearnableFaderParam_->getName(100);
+    return ref;
+}
+
+std::optional<asksynthy::Holder> asksynthy::stripHolder(const juce::Component& component,
+                                                        const juce::Component& within) {
+    if (const auto* column = dynamic_cast<const MixerColumnComponent*>(&component))
+        return Holder{column->controlOwner(), column->controlAt(within)};
+    if (const auto* master = dynamic_cast<const MixerMasterColumn*>(&component))
+        return Holder{master->controlOwner(), master->controlAt(within)};
+    return std::nullopt;
 }
 
 juce::RangedAudioParameter* MixerMasterColumn::findMidiLearnableParamForTest(const juce::Component* component) const {

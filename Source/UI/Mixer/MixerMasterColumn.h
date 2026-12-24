@@ -22,10 +22,14 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 class AppUndoManager;
 class AudioEngine;
 class GraphEditor;
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 
 // MixerMasterColumn.h (docs/mixer/panel.md#what-the-mixer-shows): Master's column -- fader/mute/
 // meter/dB readout on MasterModule's own gain/mute params, no pan, no solo. Plus an insert list like a
@@ -35,6 +39,10 @@ namespace synth::ui {
 class MixerMasterColumn : public juce::Component {
 public:
     MixerMasterColumn();
+
+    /** This strip, and its fader when that is or holds a component, for the AI panel. */
+    synth::ui::asksynthy::ControlRef controlOwner() const;
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** `meterReader` defaults to the pre-existing `MeterReader::Mixer` slot -- pass
      *  `MeterReader::MixerMirror` when this column belongs to the Mixer's optional second live view

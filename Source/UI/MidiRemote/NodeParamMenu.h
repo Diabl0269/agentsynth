@@ -23,7 +23,8 @@ StillThere whileAlive(juce::Component& source);
 void appendAutomateItem(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
                         const juce::String& paramId, const juce::String& displayName, StillThere stillThere);
 
-/** The title the node's card shows ("Filter", or the name the user gave it); empty when the node is gone. */
+/** The title the node's card shows ("Filter", or the name the user gave it), numbered "Filter 1", "Filter 2" when two
+ *  cards share one, as the selection chips name them; empty when the node is gone. */
 juce::String nodeOwnerName(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node);
 
 /** Appends MIDI Learn (and, for a mapped parameter, Forget and Edit assignment); nothing when MIDI Remote is not

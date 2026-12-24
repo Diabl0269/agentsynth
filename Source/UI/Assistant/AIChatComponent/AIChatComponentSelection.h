@@ -18,7 +18,8 @@ enum class ChipGroup { card, words, selection };
 
 /**
  * What is selected in the project, as chips above the request field (docs/ai/chat-component.md#selection-as-context):
- * one chip per kind (cards, clips, bars, tracks, notes) on the line the card quote and the word-reply chips share. The
+ * one chip per kind (cards, clips, bars, tracks, notes, automation points, sections, the marker or control touched
+ * last) on the line the card quote and the word-reply chips share. The
  * chips follow the live selection while the panel shows; after a Send or an x a kind stays hidden until its selection
  * changes. Routing never reads it: the block (SelectionContext.h) joins the text only where it goes to the model. The
  * points the user drew a box for (Point, docs/ai/chat-component.md#point) are chips of the same row, numbered 1 to 9;
@@ -146,6 +147,10 @@ private:
     void timerCallback() override { poll(); }
     void sync();
     void focusField();
+    bool isHidden(const selectionctx::Part& part) const;
+    /** True for the control touched last when it is also asked about by name. */
+    bool isPinned(const selectionctx::Part& part) const;
+    void hidePinnedControl();
     bool liveWasShown() const; // false: a selection made since the last read has no chip yet
     void relightPoint(int index);
     void installContextMenu();

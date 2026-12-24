@@ -1,6 +1,7 @@
 // NodeParamMenu.cpp -- the control menu items a module card and a folded macro's face share.
 #include "UI/MidiRemote/NodeParamMenu.h"
 
+#include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
 #include "UI/Assistant/AskSynthyMenu.h"
@@ -38,8 +39,17 @@ void appendAutomateItem(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioP
 }
 
 juce::String nodeOwnerName(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node) {
-    const auto* graphNode = editor.getAudioEngine().getGraph().getNodeForId(node);
-    return graphNode != nullptr ? synth::moduleTitle(*graphNode) : juce::String();
+    const auto& graph = editor.getAudioEngine().getGraph();
+    const auto* graphNode = graph.getNodeForId(node);
+    if (graphNode == nullptr)
+        return {};
+    std::vector<std::pair<juce::String, juce::String>> all;
+    for (const auto* each : graph.getNodes())
+        all.emplace_back(juce::String(each->nodeID.uid), synth::moduleTitle(*each));
+    const juce::String key(node.uid);
+    const auto numbered = synth::partnames::numbered(all, {key});
+    const auto found = numbered.find(key);
+    return found != numbered.end() ? found->second : synth::moduleTitle(*graphNode);
 }
 
 namespace {

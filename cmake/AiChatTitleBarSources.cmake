@@ -72,10 +72,14 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChatAtNames.cpp
     Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp
     Source/UI/Assistant/AskSynthyControl.h
+    Source/UI/Assistant/AskSynthyControl.cpp
+    Source/UI/Layout/OpenedFrom.h
     Source/UI/Assistant/AskSynthyMenu.h
     Source/UI/Assistant/AskSynthyMenu.cpp
     Source/MainComponent/MainComponentAISelection.h
     Source/MainComponent/MainComponentAISelection.cpp
+    Source/MainComponent/MainComponentTouchedControl.h
+    Source/MainComponent/MainComponentTouchedControl.cpp
     Source/MainComponent/MainComponentNameLinks.h
     Source/MainComponent/MainComponentNameLinks.cpp
     Source/AI/PartNames.h

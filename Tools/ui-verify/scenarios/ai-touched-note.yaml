@@ -1,0 +1,29 @@
+# A plain click on a note names it in the chat. The user has the AI panel open, opens Clip 1 in the piano roll and clicks
+# its first note: the chip "1 note in Clip 1" comes in above the message field.
+# Check 3: open a clip and click a note, and the chip names the note.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proof is the note's chip coming in"}
+save_project: FRO3100 test
+skip_reopen_check: "the chips are chat state, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/clip-and-sequencer.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {settleMs: 800}
+  - click: {id: timelineClipLaneArea, x: 120, y: 30, clicks: 2}
+  - wait: {settleMs: 800}
+  - expect: {id: pianoRollZoomState, selectedNotes: 0}
+  - glide: {name: note-chip-in, frames: 30, do: {click: {id: timelinePianoRoll, x: 110, y: 290}}}
+  - expect: {id: pianoRollZoomState, selectedNotes: 1, within_ms: 2000}
+  - expect: {id: aiSelectionChips, contains: {chipTexts: "1 note in Clip 1"}, within_ms: 2000}
+  - wait: {settleMs: 700}
+  - mark: {check: 3, name: note-chip}

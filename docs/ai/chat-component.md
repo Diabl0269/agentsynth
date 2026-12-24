@@ -370,12 +370,23 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 | Bars | the Range tool's `getRangeSpan`, with its tracks in the tooltip | "Bars 9-16" |
 | Tracks | `selectedTracks()` (the mixer strips share it), only when no clip or range is selected: those already name their tracks | "Track: Bass" |
 | Notes | the open piano roll's selected notes | "4 notes in Bass" |
+| Automation points | the selected points of each lane whose curve shows | "3 points in Cutoff on Filter, bars 5-6" |
+| Sections | the section strip's selected blocks | "Section: Chorus, bars 9-16" |
+| Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Control: Cutoff on Filter" |
 
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
   with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
   the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
+- **Touched last.** `MainComponentTouchedControl` hears every press and focus change of the app's windows and keeps one
+  control or timeline marker: the last one pressed, or a control the keys reached. `asksynthy::controlAt` finds it: each
+  card, macro face, mixer strip and mod dot menu answers its own `controlAt`, and a popover or window goes on to what opened it
+  (`setOpenedFrom`, `UI/Layout/OpenedFrom.h`; a new one that shows a card's controls calls it). The chip follows: the
+  next control replaces it; pressing anything else leaves it; a click on the empty canvas, its card's deletion and a
+  project load (`startFreshUndoHistory`) clear it. It holds the node and parameter, so a rebuilt card keeps it, a rename
+  shows the new name, and a chip hidden by Send or x stays hidden until another control is touched (`Part::isStill`).
+  The same control pinned by name shows once, as the pinned chip.
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
@@ -435,9 +446,9 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `LastTouchedChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
 `SelectionContextPointTests.cpp`, `AddContextButtonTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios
-`ai-selection-chips.yaml` (and `-light`, `-neon`).
+`ai-selection-chips.yaml` (and `-light`, `-neon`), `ai-touched-control.yaml`, `ai-touched-note.yaml`.
 
 ## Names in replies
 
@@ -500,7 +511,7 @@ travels as a `Point N:` line of the selection block, no request field, route or 
 - **What a box means** (`MainComponentPoint::resolveBox`). Every card, track and clip of `MainComponentNameLinks::parts()`
   whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
-  ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
+  ("Cutoff on Filter", `asksynthy::controlLabelAt`). Nothing there: the hint says "Nothing there to
   point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
   All nine chips stay on show, each with its x and Tab stop (see [Chips](#reply-on-words)).
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it

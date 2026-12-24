@@ -40,7 +40,8 @@ void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shor
 void wireAIContextSources(synth::AIChatComponent& chat, std::function<synth::ui::LibrarySidebarViews*()> sidebar,
                           std::function<void()> openSoundBrowser);
 
-/** The control the keyboard focus is on, as "<control> on <owner>" (a card's knob, a mixer strip's fader); empty when
+/** The control the keyboard focus is on, as "<control> on <owner>" (a card's knob, a mixer strip's fader; the same
+ *  words the last-touched control's chip has); empty when
  *  focus is on none. Read before the AI panel opens, which takes the focus. */
 juce::String focusedControlLabel();
 

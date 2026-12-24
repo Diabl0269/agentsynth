@@ -4,6 +4,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPanelLaunch.h"
+#include "UI/Layout/OpenedFrom.h"
 
 namespace synth::ui {
 
@@ -93,9 +94,12 @@ ModDotPanelFrame* openModCurvePopover(GraphEditor& editor, std::shared_ptr<ModCu
     const juce::Component::SafePointer<juce::Component> anchorSafe(&anchor);
     const juce::Component::SafePointer<GraphEditor> editorSafe(&editor);
     // Opened from the canvas, not the chip: a chip in a panel or the matrix has no route to the app's shortcuts.
-    box->onEnlarge = [target, editorSafe] {
+    // The chip can sit in a mod dot panel, which is gone by then: the card control that opened that panel is not.
+    auto* panelOpener = openerAround(anchor);
+    const juce::Component::SafePointer<juce::Component> openedBy(panelOpener != nullptr ? panelOpener : &anchor);
+    box->onEnlarge = [target, editorSafe, openedBy] {
         closeModCurvePopover();
-        openModCurveWindow(target, editorSafe.getComponent());
+        openModCurveWindow(target, editorSafe.getComponent(), openedBy.getComponent());
     };
     box->onClose = [] { closeModCurvePopover(); };
 
