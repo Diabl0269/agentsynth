@@ -5,8 +5,6 @@
 #include <gtest/gtest.h>
 #include <set>
 
-#include "OldDrumIdeas.cpp.inc"
-
 namespace {
 
 using namespace synth::ui::drumideas;
@@ -374,20 +372,18 @@ TEST(DrumIdeasVaryTest, OnlyHitsOnTheClipsOwnStepGridAreAdded) {
 
 // A one-bar clip with no style gives the take it gave before the changes were scaled by the clip's length.
 TEST(DrumIdeasVaryTest, AOneBarClipKeepsItsTakePerSeed) {
-    namespace old = synth::ui::drumideas_old;
     const Grid oneBar{4.0, 4.0, 0.25};
-    const old::Grid oldBar{4.0, 4.0, 0.25};
     const auto base = starter(Style::Rock, oneBar);
-    const auto spell = [](const std::vector<synth::MidiNote>& notes) {
-        juce::String all;
-        for (const auto& n : notes)
-            all << n.pitch << ':' << juce::roundToInt(n.startBeat * 1000.0) << ':' << n.velocity << ';';
-        return all;
-    };
+    // Amounts 0, 0.4 and 1, each with seeds 1 to 3.
+    const juce::int64 expected[] = {3824516007324355798LL,  -5369196530222188163LL, -2387564366580579652LL,
+                                    3328084639800176589LL,  85822062140127161LL,    1737510207079078192LL,
+                                    -4111145797749361377LL, -7214971635681647045LL, -7416247040669929627LL};
+    size_t at = 0;
     for (const double amount : {0.0, 0.4, 1.0})
         for (int seed = 1; seed <= 3; ++seed) {
-            const auto now = spell(vary(base, oneBar, amount, seed).notes);
-            EXPECT_EQ(now, spell(old::vary(base, oldBar, amount, seed).notes)) << amount << " seed " << seed;
-            std::cout << "GOLDEN " << now.hashCode64() << std::endl;
+            juce::String all;
+            for (const auto& n : vary(base, oneBar, amount, seed).notes)
+                all << n.pitch << ':' << juce::roundToInt(n.startBeat * 1000.0) << ':' << n.velocity << ';';
+            EXPECT_EQ(all.hashCode64(), expected[at++]) << amount << " seed " << seed;
         }
 }

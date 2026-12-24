@@ -99,7 +99,8 @@ void DrumMachineComponent::openIdeasPanel() {
 
 void DrumMachineComponent::focusIdeasButton() {
     ++ideasFocusReturns_;
-    ideasButton_.grabKeyboardFocus();
+    if (ideasButton_.isShowing()) // the editor may have gone from the screen with the panel still open
+        ideasButton_.grabKeyboardFocus();
 }
 
 void DrumMachineComponent::announce(const juce::String& text) {

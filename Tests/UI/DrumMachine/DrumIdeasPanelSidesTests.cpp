@@ -43,10 +43,11 @@ bool samePattern(const std::vector<synth::MidiNote>& a, const std::vector<synth:
     return synth::ui::drumideas::samePattern(withoutIds(a), withoutIds(b));
 }
 
-/** A fixture with Rock in the clip and nothing on the undo stack. */
+/** A fixture with Rock in the clip, on the "Change this pattern" side, and nothing on the undo stack. */
 struct RockFixture : IdeasFixture {
     RockFixture() {
         panel->getStarterButton(Style::Rock).onClick();
+        chooseSide(Side::Change); // the panel opened on an empty clip, so on Randomize
         undo.clearUndoHistory();
         panel->refresh();
     }

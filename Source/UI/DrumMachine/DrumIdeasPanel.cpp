@@ -17,7 +17,7 @@ constexpr int kRowHeight = 22;
 constexpr int kLabelHeight = 16;
 constexpr int kRowGap = 4;
 constexpr int kDividerGap = 10;
-constexpr int kSwitchHeight = 24;
+constexpr int kSideHeight = 24;
 constexpr int kHintHeight = 32; // two lines of the hint
 constexpr int kActHeight = 24;
 constexpr int kMakeWidth = 140;
@@ -311,7 +311,7 @@ void DrumIdeasPanel::layoutHeader(juce::Rectangle<int>& area) {
 
 // Both sides are laid out in the same places, so switching moves nothing.
 void DrumIdeasPanel::layoutSides(juce::Rectangle<int>& area) {
-    sideSwitch_.setBounds(area.removeFromTop(kSwitchHeight));
+    sideSwitch_.setBounds(area.removeFromTop(kSideHeight));
     area.removeFromTop(kGap);
     const auto rows = area.removeFromTop(DrumIdeasSliderRow::kHeight);
     for (auto& row : sliderRows_)
