@@ -278,7 +278,7 @@ void TimelineAutomationLanes::retireBlock(const juce::String& key, juce::Compone
 void TimelineAutomationLanes::placeLeavingLaneHeader(const LeavingLane& leaving, int y, int width) {
     if (leaving.header == nullptr)
         return; // an empty gap: the block itself is gliding to its new home
-    leaving.header->setBounds(0, y, width, scaled(leaving.height, leaving.presence.now));
+    leaving.header->setBounds(placingLeft_, y, width, scaled(leaving.height, leaving.presence.now));
     leaving.header->setAlpha(leaving.presence.now);
 }
 
@@ -353,7 +353,7 @@ int TimelineAutomationLanes::placeLeavingRows(synth::LaneId lane, int slot, int 
             continue;
         const int height = leavingRowHeight(*leaving);
         if (height > 0 || leaving->shrinks)
-            leaving->row->setBounds(0, y + taken, width, height);
+            leaving->row->setBounds(placingLeft_, y + taken, width, height);
         taken += height;
     }
     return taken;

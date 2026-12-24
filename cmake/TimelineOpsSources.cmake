@@ -27,6 +27,8 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineValidatorSections.h
     Source/Timeline/TimelineDoc/TimelineDocFolders.cpp
     Source/Timeline/TimelineDoc/TimelineDocFreeze.cpp
+    Source/Timeline/TrackFolderNesting.cpp
+    Source/Timeline/TrackFolderNesting.h
     Source/Timeline/TrackFolders.h
     Source/Timeline/TakeComp.cpp
     Source/Timeline/TakeComp.h

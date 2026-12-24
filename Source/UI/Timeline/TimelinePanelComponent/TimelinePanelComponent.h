@@ -92,6 +92,7 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // with the ruler; getViewState() exposes it so every consumer maps beats to pixels identically.
 // Headless-safe: paint()/resized() fall back to literal colours when the themed LnF is absent.
 namespace synth::ui {
+class TrackDropPreview;
 class TrackFolderFold;
 class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
 class TimelineTakeLanes;
@@ -550,6 +551,7 @@ public:
     void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
     void toggleFolderCollapsed(synth::TrackId folder);
     TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
+    TrackDropPreview& dropPreview(); // where a row drag would land
     /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
     TrackFreezeUi& freezeUi();
     TimelineTakeLanes& takeLanes(); // the take lanes under audio tracks with takes; made on first use
@@ -644,12 +646,9 @@ private:
     std::unique_ptr<ListSelectionModel<synth::TrackId>> trackSelection_; // built in the constructor
     // A plain press on one of several selected tracks: they collapse to it on release, so the press can drag them all.
     synth::TrackId pendingClickCollapse_;
-    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down) -- see its definition
-    // in TimelinePanelTrackHeaders.cpp for the clamping rule.
+    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down), clamped.
     void moveFocusedTrack(int direction);
-    // Brings row `index` fully inside the header viewport's visible window -- see its definition in
-    // TimelinePanelTrackHeaders.cpp for why it reads trackScrollY rather than the viewport's own
-    // cached visible area.
+    // Brings row `index` fully inside the header viewport's visible window.
     void ensureTrackVisible(int index);
     int focusedTrackIndex_ = -1;
     void stepTrackFocusFromHeader(int direction);
@@ -674,16 +673,13 @@ private:
     // ---- Instrument -> Plugin submenu click-resolution snapshot ----
     // The exact option list `buildAddTrackMenu()` used to populate the "Plugin" sub-submenu, so
     // `applyAddTrackMenuChoice` resolves `kAddInstrumentPluginMenuIdBase + index` against what the
-    // user actually saw rather than re-running collectInstrumentPluginMenuOptions() (which can have
-    // changed — see kAddInstrumentPluginNoneMenuId's comment). Left as-is between menu builds
-    // (never cleared on dismiss/apply): a stale snapshot from a menu that was shown but never acted
-    // on is harmless, since nothing indexes it until another click arrives.
+    // user actually saw (see kAddInstrumentPluginNoneMenuId's comment). Never cleared: nothing indexes it until
+    // another click arrives.
     std::vector<synth::PluginIdentity> instrumentPluginMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> audioTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> instrumentTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> busTrackPresetMenuSnapshot_; // same contract
-    // ---- track-reorder drag: raw screen Y from the row feeds the shared ReorderDragAnimator
-    // (TimelinePanelTrackDrag.cpp)
+    // ---- track-reorder drag (TimelinePanelTrackDrag.cpp) ----
     void beginTrackDrag(synth::TrackId trackId, int screenY);
     void updateTrackDrag(int screenY);
     void endTrackDrag();
@@ -711,7 +707,11 @@ private:
     int stepVisibleRow(int from, int direction) const; // the next row not folded away, or -1
     bool isRowHiddenInFolder(int index) const;
     bool handleFolderKey(const juce::KeyPress& key);
-    std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
+    void moveSelectedRows(int direction);        // the move keys (Alt+Up / Down by default) on a track row
+    void leaveFoldedRows(synth::TrackId folder); // selection and cursor off rows that fold away, onto `folder`
+    bool movingRowsByKey_ = false;
+    std::unique_ptr<TrackDropPreview> dropPreview_; // made on the first drag
+    std::unique_ptr<TrackFolderFold> folderFold_;   // made on first use (keeps its header out of this one)
     TrackFolderFold& foldState();
     std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
     std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)

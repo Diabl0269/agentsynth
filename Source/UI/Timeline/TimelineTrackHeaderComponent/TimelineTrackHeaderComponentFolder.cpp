@@ -2,6 +2,7 @@
 // for a screen reader, and the tooltips that carry its keys. Layout and painting of the row live in
 // TimelineTrackHeaderComponentPaint.cpp; the menu items and keys in TimelineTrackHeaderComponent.cpp.
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/TrackFreezeButton.h"
@@ -43,11 +44,12 @@ void TimelineTrackHeaderComponent::refreshFolderRow(const synth::Track& folder) 
                     juce::KeyPress('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)) +
         " ungroups it. Drag the row to move the folder with its tracks.");
     nameLabel_.setTooltip("Double-click to rename this folder");
-    muteButton_.setTooltip("Mute every track in " + name);
     soloButton_.setTooltip("Solo every track in " + name);
     muteButton_.setTitle("Mute folder " + name);
     soloButton_.setTitle("Solo folder " + name);
-    showMuteState(muteButton_, folder.muted, {}); // a folder is never muted by another
+    const auto* outer = synth::mutingFolderOf(doc_, folder); // an outer folder's M rings this one's
+    const bool byOuter = showMuteState(muteButton_, folder.muted, outer != nullptr ? outer->name : "");
+    muteButton_.setTooltip(byOuter ? mutedByFolderTooltip(outer->name) : "Mute every track in " + name);
     soloButton_.setToggleState(folder.soloed, juce::dontSendNotification);
     colourSwatch_.setVisible(true);
     muteButton_.setVisible(true);

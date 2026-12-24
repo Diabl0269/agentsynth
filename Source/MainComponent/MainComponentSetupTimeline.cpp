@@ -88,11 +88,8 @@ void MainComponent::wireTimelinePanel() {
         else
             deleteTrackAfterConfirm(id);
     };
-    selectionHost.reorderTracks = [this](const std::vector<synth::TrackId>& order) {
-        performTrackEdit([this, order] {
-            for (size_t i = 0; i < order.size(); ++i)
-                timelineDoc.moveTrack(order[i], static_cast<int>(i));
-        });
+    selectionHost.moveTracks = [this](const std::vector<synth::TrackId>& tracks, int direction) {
+        performTrackEdit([this, tracks, direction] { timelineDoc.stepTracks(tracks, direction, /*pastTracks=*/true); });
         bottomDock.rebuildMixer();
     };
     bottomDock.setTrackSelectionHost(std::move(selectionHost));

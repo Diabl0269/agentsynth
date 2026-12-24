@@ -18,6 +18,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackDrag.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelFolders.cpp
     Source/UI/Timeline/TrackFolderFold.h
+    Source/UI/Timeline/TrackFolderIndent.h
+    Source/UI/Timeline/TrackDropPlan.cpp
+    Source/UI/Timeline/TrackDropPlan.h
+    Source/UI/Timeline/TrackDropPreview.cpp
+    Source/UI/Timeline/TrackDropPreview.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTakes.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.h

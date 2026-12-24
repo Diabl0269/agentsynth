@@ -8,6 +8,7 @@
 
 #include "AddTrackPicker.h"
 #include "ClipEditorReach.h"
+#include "Timeline/TrackFolders.h"
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
@@ -397,6 +398,16 @@ void TimelinePanelComponent::finishAddTrackMenu(int result, bool openedFromKeybo
     });
 }
 
+// The indent says which folder a row is in; this says it to a screen reader.
+static void describeFolders(const synth::TimelineDoc& doc,
+                            const juce::OwnedArray<TimelineTrackHeaderComponent>& headers) {
+    for (auto* header : headers) {
+        const auto* track = doc.getTrack(header->getTrackId());
+        const auto* folder = track != nullptr ? synth::folderOf(doc, *track) : nullptr;
+        header->setDescription(folder != nullptr ? "In folder " + folder->name : juce::String());
+    }
+}
+
 void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     if (doc_ != nullptr) {
         freezeUi().sync(*doc_, undoManager_); // a freeze or unfreeze eases before the rows below are rebuilt
@@ -408,6 +419,7 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     takeLanes().sync(true); // after the doc pointer is set (takeLanes() hands it the panel's)
     pushAutomationGeometry();
     syncTrackHeaders();
+    describeFolders(*doc_, trackHeaderList_.headers);
     refreshRoutingPane(); // a binding, name or colour change shows in the routing pane too
     clipLaneArea_.refreshFromDoc();
     // The ruler's marker flags come straight off the doc, so a mutation is the ONLY thing that can
@@ -862,7 +874,7 @@ bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) 
         topBarKeys_->enter();
         return true;
     }
-    focusedTrackIndex_ = count - 1;
+    focusedTrackIndex_ = std::max(0, stepVisibleRow(count, -1)); // the last row not folded away
     addTrackFocusRecorded_ = false;
     trackSelection_->selectOnly(trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId());
     applyTrackSelectionToHeaders();

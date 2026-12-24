@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 // ReorderDragAnimator.h: the pure logic behind every drag-to-reorder list (dock tabs, mixer
@@ -41,6 +42,11 @@ public:
      *  Without `animate` (an off-screen owner gets no frames), or under Reduce Motion, every glide lands instantly. */
     void begin(const std::vector<Slot>& slots, int draggedKey, float grabOffset, float pointerAtPress,
                bool animate = true);
+
+    /** For a list where a place can also be something to drop ON: given the pointer and the insertion index worked out
+     *  from it, says which index to make room at. Set after begin(); it lasts until that drag ends. */
+    using Aim = std::function<int(float pointer, int computed)>;
+    void setAim(Aim aim) { aim_ = std::move(aim); }
 
     /** Feeds the pointer position; returns true once the drag has passed the threshold. */
     bool dragTo(float pointer);
@@ -101,6 +107,7 @@ private:
     double ms(double duration) const { return animate_ ? duration : 0.0; }
 
     Clock clock_;
+    Aim aim_;
     Phase phase_ = Phase::Idle;
     bool animate_ = true;
     std::vector<Slot> slots_;

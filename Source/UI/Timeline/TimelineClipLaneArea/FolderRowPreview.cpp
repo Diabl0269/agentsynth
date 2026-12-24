@@ -21,23 +21,12 @@ constexpr float kSpanAlphaMuted = 0.1f;
 constexpr float kContentAlphaMuted = 0.3f;
 constexpr int kMinWidthForContent = 4; // narrower spans show the span alone
 
-// A member that is itself a folder brings its own members (and theirs), so a nested folder reads in its parent's lane.
+// A member that is itself a folder brings its whole block, so a nested folder reads in its parent's lane.
 void appendWithDescendants(const TimelineDoc& doc, TrackId id, std::vector<TrackId>& out) {
-    out.push_back(id);
-    const auto* track = doc.getTrack(id);
-    if (track == nullptr || track->kind != TrackKind::Folder)
-        return;
-    for (const auto member : membersOf(doc, id))
-        if (std::find(out.begin(), out.end(), member) == out.end()) // a cycle in a damaged file stops here
-            appendWithDescendants(doc, member, out);
-}
-
-int indexOf(const TimelineDoc& doc, TrackId id) {
     const auto& tracks = doc.getTracks();
-    for (int i = 0; i < (int)tracks.size(); ++i)
-        if (tracks[(size_t)i].id == id)
-            return i;
-    return -1;
+    const int start = rowIndexOf(tracks, id);
+    for (int i = std::max(0, start), end = start < 0 ? 0 : blockEndOf(tracks, start); i < end; ++i)
+        out.push_back(tracks[(size_t)i].id);
 }
 
 void paintNotes(juce::Graphics& g, const Clip& clip, juce::Rectangle<int> lane, juce::Range<int> span,
@@ -72,7 +61,7 @@ void paintLane(juce::Graphics& g, const TimelineDoc& doc, const FolderPreviewLan
         const auto* track = doc.getTrack(id);
         if (track == nullptr || track->kind == TrackKind::Folder)
             continue;
-        const int index = indexOf(doc, id);
+        const int index = rowIndexOf(doc.getTracks(), id);
         for (const auto& clip : track->clips) {
             const auto span = source.xSpan(clip.startBeat, clip.lengthBeats);
             const juce::Rectangle<int> spanRect(span.getStart(), lane.bounds.getY(), span.getLength(),

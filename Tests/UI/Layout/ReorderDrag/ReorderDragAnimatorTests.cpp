@@ -217,3 +217,21 @@ TEST(ReorderDragAnimatorTests, AbortBeforeTheThresholdIsJustACancel) {
     EXPECT_FALSE(r.animator.isReordering());
     EXPECT_FALSE(r.animator.dragTo(300.0f)) << "a cancelled gesture ignores further pointer events";
 }
+
+// A list with places to drop ON names the room to make itself; the aim ends with its drag.
+TEST(ReorderDragAnimatorTests, AnAimOverrulesWhereRoomIsMadeAndDiesWithTheDrag) {
+    Rig r;
+    r.animator.begin(unequalSlots(), 0, 0.0f, 0.0f);
+    r.animator.setAim([](float pointer, int computed) { return pointer < 80.0f ? 0 : computed; });
+    r.animator.dragTo(75.0f);
+    EXPECT_EQ(r.animator.getInsertionIndex(), 0) << "1 without the aim";
+    r.nowMs += 1000.0;
+    EXPECT_FLOAT_EQ(r.animator.getLayoutStart(1), 100.0f) << "nothing made room";
+    r.animator.dragTo(90.0f);
+    EXPECT_EQ(r.animator.getInsertionIndex(), 1);
+
+    r.animator.cancel();
+    r.animator.begin(unequalSlots(), 0, 0.0f, 0.0f);
+    r.animator.dragTo(75.0f);
+    EXPECT_EQ(r.animator.getInsertionIndex(), 1);
+}

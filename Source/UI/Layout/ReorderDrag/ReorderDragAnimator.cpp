@@ -136,7 +136,8 @@ bool ReorderDragAnimator::dragTo(float pointer) {
     const float low = slots_.front().start;
     const float high = slots_.back().start + slots_.back().extent - self.extent;
     draggedStart_ = std::clamp(pointer - grab_, low, std::max(low, high));
-    const int insertion = computeInsertion();
+    const int computed = computeInsertion();
+    const int insertion = aim_ ? aim_(pointer, computed) : computed;
     if (insertion != insertion_) {
         insertion_ = insertion;
         retarget();
@@ -194,6 +195,7 @@ void ReorderDragAnimator::abort() {
 
 void ReorderDragAnimator::cancel() {
     phase_ = Phase::Idle;
+    aim_ = {};
     slots_.clear();
     rest_.clear();
     offsets_.clear();

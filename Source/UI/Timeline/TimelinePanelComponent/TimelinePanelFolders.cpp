@@ -51,8 +51,9 @@ static juce::String freshFolderName(const synth::TimelineDoc& doc) {
     }
 }
 
-// The selected Midi and Audio tracks become the members of a new folder row, which takes the place of the first of
-// them. The row grows out of that first track while the rows below make room (the add motion); undo shrinks it back.
+// The selected rows become the members of a new folder row, which takes the place of the first of them; a folder among
+// them brings all it holds. The row grows out of that first track while the rows below make room (the add motion); undo
+// shrinks it back.
 void TimelinePanelComponent::groupSelectedTracks() {
     if (doc_ == nullptr)
         return;
@@ -99,9 +100,12 @@ void TimelinePanelComponent::toggleFolderCollapsed(synth::TrackId track) {
         return;
     const bool collapse = !row->collapsed;
     runEdit(trackHeaderHost_, [&] { doc_->setFolderCollapsed(folder, collapse); });
-    if (!collapse)
-        return;
-    // The tracks that just folded away leave the selection and the keyboard cursor; the folder takes both over.
+    if (collapse)
+        leaveFoldedRows(folder);
+}
+
+// The rows that just folded away leave the selection and the keyboard cursor; the folder takes both over.
+void TimelinePanelComponent::leaveFoldedRows(synth::TrackId folder) {
     std::vector<synth::TrackId> shown;
     for (const auto& t : doc_->getTracks())
         if (!synth::isHiddenByFolder(*doc_, t))
@@ -115,24 +119,21 @@ void TimelinePanelComponent::toggleFolderCollapsed(synth::TrackId track) {
         applyTrackSelectionToHeaders();
 }
 
-// Does the fold tween follow the doc's collapsed flags. Called on every doc change: a folder that has not moved costs a
-// map lookup, one that has starts (or reverses) the tween.
+// Makes the fold tween follow the doc: which rows a collapsed folder around them hides, and how deep each one sits.
+// Called on every doc change: a row that has not moved costs a map lookup, one that has starts (or reverses) the tween.
 void TimelinePanelComponent::retargetFolders(bool animate) {
     if (!foldState().onFrame) { // first use: the tween reports back into the layout
         foldState().onFrame = [this] { applyFolderFold(); };
         foldState().onSettled = [this] { syncAutomationLanes(); }; // the lanes of folded-away tracks go with them now
-        automationLanes_.isFoldedAway = [this](synth::TrackId id) {
-            const auto* track = doc_ != nullptr ? doc_->getTrack(id) : nullptr;
-            return track != nullptr && track->folder.isValid() && foldState().isFoldedAway(track->folder);
-        };
+        automationLanes_.isFoldedAway = [this](synth::TrackId id) { return foldState().isFoldedAway(id); };
     }
-    std::map<std::int64_t, bool> collapsed;
+    std::map<std::int64_t, TrackFolderFold::Pose> poses;
     if (doc_ != nullptr)
         for (const auto& t : doc_->getTracks())
-            if (t.kind == synth::TrackKind::Folder)
-                collapsed[t.id.value] = t.collapsed;
-    if (foldState().retarget(collapsed, animate))
-        applyFolderFold(); // a folder that came back collapsed, or went: its members' rows change at once
+            poses[t.id.value] = {synth::isHiddenByFolder(*doc_, t) ? 0.0f : 1.0f,
+                                 static_cast<float>(synth::folderDepthOf(doc_->getTracks(), t))};
+    if (foldState().retarget(std::move(poses), animate))
+        applyFolderFold(); // a row that came back already folded away changes the layout at once
 }
 
 // Row heights, the lanes' geometry and the header column follow the tween.
@@ -140,15 +141,15 @@ void TimelinePanelComponent::applyFolderFold() {
     std::vector<float> factors;
     if (doc_ != nullptr)
         for (const auto& t : doc_->getTracks())
-            factors.push_back(t.folder.isValid() ? foldState().openness(t.folder) : 1.0f);
+            factors.push_back(foldState().openness(t.id));
     clipLaneArea_.setTrackFoldFactors(std::move(factors));
     pushAutomationGeometry();
     layoutAutomationRows(); // places the header column too
     clipLaneArea_.repaint();
 }
 
-// True for a member of a folder that has folded away (or is collapsed, if the tween has not started): its row has no
-// height, so keys step over it and a drag does not see it.
+// True for a row inside a collapsed folder, at any depth, whether or not the tween has got there: it has (or will have)
+// no height, so keys step over it and a drag does not see it.
 bool TimelinePanelComponent::isRowHiddenInFolder(int index) const {
     if (doc_ == nullptr || !juce::isPositiveAndBelow(index, (int)doc_->getTracks().size()))
         return false;
@@ -163,9 +164,23 @@ int TimelinePanelComponent::stepVisibleRow(int from, int direction) const {
     return -1;
 }
 
+// One place up or down for the focused row, or for the whole selection when it is in it: past the row next to it, into
+// an open folder, or out of its own by one level (TimelineDoc::stepTracks). The rows glide there; an end is no edit.
+void TimelinePanelComponent::moveSelectedRows(int direction) {
+    const auto focused = trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId();
+    const auto moving = isTrackSelected(focused) ? selectedTracks() : std::vector<synth::TrackId>{focused};
+    if (!synth::planTrackStep(synth::trackRowsOf(doc_->getTracks()), moving, direction, /*pastTracks=*/false))
+        return;
+    const juce::ScopedValueSetter<bool> glide(movingRowsByKey_, true);
+    runEdit(trackHeaderHost_, [&] { doc_->stepTracks(moving, direction); });
+    if (juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
+        ensureTrackVisible(focusedTrackIndex_);
+}
+
 // The keys of a track row that are about folders, when keyboard focus is on a row: Group (default Cmd+G), Ungroup
-// (Cmd+Shift+G), and Left / Right on a folder row to collapse and expand it as a tree row does; Left on a member
-// goes to its folder. Both chords are rebindable actions (the row itself never claims them, so they reach here).
+// (Cmd+Shift+G), the move keys (Alt+Up / Down), and Left / Right on a folder row to collapse and expand it as a tree
+// row does; Left on a member, or on a collapsed folder inside another, goes to the folder around it. The chords are
+// rebindable actions (the row itself never claims them, so they reach here).
 bool TimelinePanelComponent::handleFolderKey(const juce::KeyPress& key) {
     if (doc_ == nullptr)
         return false;
@@ -194,6 +209,10 @@ bool TimelinePanelComponent::handleFolderKey(const juce::KeyPress& key) {
         ungroupFolder(track->id);
         return true;
     }
+    if (const int direction = automationLanes_.laneMoveDirection(key); direction != 0) {
+        moveSelectedRows(direction);
+        return true; // consumed even at an end of the list
+    }
     const bool plain = !key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers);
     if (!plain)
         return false;
@@ -202,6 +221,8 @@ bool TimelinePanelComponent::handleFolderKey(const juce::KeyPress& key) {
             toggleFolderCollapsed(track->id);
         else if (key.isKeyCode(juce::KeyPress::rightKey) && track->collapsed)
             toggleFolderCollapsed(track->id);
+        else if (key.isKeyCode(juce::KeyPress::leftKey) && track->folder.isValid())
+            focusTrackRow(track->folder);
         else
             return false;
         return true;

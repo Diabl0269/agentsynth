@@ -234,7 +234,7 @@ void TimelineAutomationLanes::onLaneDragFrame() {
         liftedLane_ = {};
     const auto origin = rowOrigin_.find(dragTrack_);
     if (origin != rowOrigin_.end())
-        placeHeadersFor(dragTrack_, origin->second, rowWidth_);
+        placeHeadersFor(dragTrack_, origin->second, {rowLeft_[dragTrack_], rowWidth_});
     headerParent_.repaint();
 }
 

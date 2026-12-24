@@ -6,6 +6,7 @@
 #include "MixerPanelComponent.h"
 #include "MixerPanelInternal.h"
 #include "ShortcutManager/ShortcutManager.h"
+#include "Timeline/TrackFolderNesting.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Layout/ReorderDrag/ViewportDragScroll.h"
 #include "UI/Mixer/MixerColumnComponent.h"
@@ -452,51 +453,28 @@ bool MixerPanelComponent::deleteFocusedTracks() {
     return true;
 }
 
-// The timeline's track order after the set (the selection, or the focused strip's track when it is not in it) moves
-// one place: each run of selected tracks swaps past the unselected track next to it, a run at the edge stays. Empty
-// when nothing would move.
-std::vector<synth::TrackId> MixerPanelComponent::trackOrderAfterMove(int direction) const {
-    if (doc_ == nullptr || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
+// What Option+Left / Right moves: the selection, or the focused strip's track when it is not in it. Empty when the
+// focused strip has no single track.
+std::vector<synth::TrackId> MixerPanelComponent::tracksToMove() const {
+    if (!juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
         return {};
     const auto& focused = columnEntries_[(size_t)focusedColumnIndex_];
-    const auto focusedTrack = singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip);
-    if (!focusedTrack.isValid())
+    const auto track = singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip);
+    if (!track.isValid())
         return {};
-    std::set<synth::TrackId> moving;
-    if (selectionHost().selected)
-        for (const auto id : selectionHost().selected())
-            moving.insert(id);
-    if (moving.count(focusedTrack) == 0)
-        moving = {focusedTrack};
-
-    std::vector<synth::TrackId> order;
-    for (const auto& track : doc_->getTracks())
-        order.push_back(track.id);
-    const auto before = order;
-    const int count = static_cast<int>(order.size());
-    if (direction < 0) {
-        for (int i = 1; i < count; ++i)
-            if (moving.count(order[(size_t)i]) != 0 && moving.count(order[(size_t)i - 1]) == 0)
-                std::swap(order[(size_t)i], order[(size_t)i - 1]);
-    } else {
-        for (int i = count - 2; i >= 0; --i)
-            if (moving.count(order[(size_t)i]) != 0 && moving.count(order[(size_t)i + 1]) == 0)
-                std::swap(order[(size_t)i], order[(size_t)i + 1]);
-    }
-    return order == before ? std::vector<synth::TrackId>{} : order;
+    const auto selected = selectionHost().selected ? selectionHost().selected() : std::vector<synth::TrackId>{};
+    return std::find(selected.begin(), selected.end(), track) != selected.end() ? selected
+                                                                                : std::vector<synth::TrackId>{track};
 }
 
 // Option+Left / Option+Right. The key is swallowed on any track strip, even at the edge where nothing moves. The move
 // is the timeline's own (one undo step through the host), shown with the column drag's motion: the animator starts
 // with every strip of the track group where it stands and release() glides each to the slot the rebuilt panel gives it.
 bool MixerPanelComponent::moveSelectedStrips(int direction) {
-    if (!selectionHost().reorderTracks || !juce::isPositiveAndBelow(focusedColumnIndex_, (int)columnEntries_.size()))
+    const auto moving = tracksToMove();
+    if (!selectionHost().moveTracks || doc_ == nullptr || moving.empty())
         return false;
-    const auto& focused = columnEntries_[(size_t)focusedColumnIndex_];
-    if (!singleTrackOf(focused.feedingTracks, focused.kind == ColumnEntry::Kind::Strip).isValid())
-        return false;
-    const auto order = trackOrderAfterMove(direction);
-    if (order.empty())
+    if (!synth::planTrackStep(synth::trackRowsOf(doc_->getTracks()), moving, direction, /*pastTracks=*/true))
         return true;
 
     columnFrames_.stop();
@@ -522,7 +500,7 @@ bool MixerPanelComponent::moveSelectedStrips(int direction) {
 
     const bool hadKeyboard = hasKeyboardFocus(true);
     committingColumnDrag_ = true;
-    selectionHost().reorderTracks(order);
+    selectionHost().moveTracks(moving, direction);
     rebuild(); // the host's own rebuild is idempotent; this makes the new slots real before the glide starts
     settleColumnsAfterMove(reorderUuids_);
     committingColumnDrag_ = false;

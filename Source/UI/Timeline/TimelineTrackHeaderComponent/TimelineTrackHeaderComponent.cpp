@@ -384,9 +384,9 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // and what dims the row's colour. An unlinked track reads its own doc flags, exactly as before.
     const bool showMuted = channelInfo_.linked ? channelInfo_.channelMuted : t->muted;
     const bool showSoloed = channelInfo_.linked ? channelInfo_.channelSoloed : t->soloed;
-    // Muted by its folder: the M is ringed and says so (the mixer strip's M reads the same way, FolderMuteLook.h).
-    const auto* folder = synth::folderOf(doc_, *t);
-    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr && folder->muted ? folder->name : "");
+    // Muted by a folder around it: the M is ringed and says so (the mixer strip's M reads the same, FolderMuteLook.h).
+    const auto* folder = synth::mutingFolderOf(doc_, *t);
+    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr ? folder->name : "");
     muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
     // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
     // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
@@ -859,17 +859,22 @@ void TimelineTrackHeaderComponent::applyContextMenuChoice(int menuId) {
 juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
     juce::PopupMenu menu;
     const auto* self = track();
+    const auto addGroupItem = [this](juce::PopupMenu& to) {
+        juce::PopupMenu::Item group("Group Tracks into Folder");
+        group.itemID = kGroupTracksMenuId;
+        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
+        to.addItem(std::move(group));
+    };
     if (isFolderHeader()) { // a folder has no source: its menu is its own few verbs
         menu.addItem(kToggleFolderMenuId, self->collapsed ? "Expand Folder" : "Collapse Folder");
+        addGroupItem(menu);
         juce::PopupMenu::Item ungroup("Ungroup Folder");
         ungroup.itemID = kUngroupFolderMenuId;
         ungroup.shortcutKeyDescription = bindingText("timelineUngroupFolder", kUngroupKey);
         menu.addItem(std::move(ungroup));
         return detail::withAskSynthyItem(const_cast<TimelineTrackHeaderComponent&>(*this), std::move(menu));
     }
-    const bool inFolder = self != nullptr && self->folder.isValid();
-    // Disabled rather than hidden once the track has a channel, so the row sits in
-    // a stable place (the canvas menu's "Locate Master" idiom).
+    // Disabled rather than hidden once the track has a channel, so the row sits in a stable place.
     menu.addItem(kMakeChannelMenuId, "Make Channel", host_ != nullptr && host_->canMakeChannelForTrack(trackId_));
     // Same disabled-not-hidden precedent, gated on the track already having a
     // channel of its own (canSaveTrackPresetForTrack).
@@ -886,11 +891,8 @@ juce::PopupMenu TimelineTrackHeaderComponent::buildContextMenu() const {
         duplicate.itemID = kDuplicateTrackMenuId;
         duplicate.shortcutKeyDescription = bindingText("timelineDuplicateFocusedTrack", kDuplicateKey);
         menu.addItem(std::move(duplicate));
-        juce::PopupMenu::Item group("Group Tracks into Folder");
-        group.itemID = kGroupTracksMenuId;
-        group.shortcutKeyDescription = bindingText("timelineGroupTracks", kGroupKey);
-        menu.addItem(std::move(group));
-        if (inFolder)
+        addGroupItem(menu);
+        if (self != nullptr && self->folder.isValid())
             menu.addItem(kUngroupFolderMenuId, "Ungroup Folder");
         if (self != nullptr && freezeButton_->isVisible()) {
             juce::PopupMenu::Item freeze(freezeMenuText(self->freeze.active()));
