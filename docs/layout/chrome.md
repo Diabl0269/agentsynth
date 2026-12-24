@@ -2,19 +2,26 @@
 
 The app's frame — toolbar strip, library sidebar, AI panel, status bar, the timeline and mixer
 docks, and the mod-matrix overlay — is carved out of `MainComponent::resized()`, the single
-canonical layout method. It slices top to bottom:
+canonical layout method:
 
 ```
-+---------------------------------+  <- toolbar strip  (Metrics::toolbarHeight = 44 px)
-|  [Lib] [Save][Load][Cfg][<][>]      ...      [AI][Panel][ ]  |
-+----------+----------------------+
-|  Library |                      |  <- library sidebar (Metrics::librarySidebarWidth = 200 px,
-| (200 px) |    Graph canvas      |                      or 0 when hidden)
-|          |                      |  <- AI panel clips right (Metrics::aiPanelWidth = 300 px,
-+----------+----------------------+                          or 0 when hidden)
-|  [Patch Name]  CPU  RT  Voices  |  <- status bar (Metrics::statusBarHeight = 24 px)
-+---------------------------------+
++--------------------------------------------+  <- toolbar strip  (Metrics::toolbarHeight = 44 px)
+|  [Lib] [Save][Load]...        [AI][Panel]  |
++----------+---------------------+-----------+
+|  Library |    Graph canvas     | AI panel  |  <- library sidebar (Metrics::librarySidebarWidth = 200 px,
+| (200 px) |                     | (300 px)  |     or 0 when hidden)
+|          +---------------------+           |  <- bottom panel (timeline / mixer), and the mixer's
+|          |    Bottom panel     |           |     Own panel; both stop at the AI panel
++----------+---------------------+-----------+
+|  [Patch Name]  CPU  RT  Voices             |  <- status bar (Metrics::statusBarHeight = 24 px)
++--------------------------------------------+
 ```
+
+The AI panel (`Metrics::aiPanelWidth` = 300 px) runs from the toolbar to the status bar and is outermost on
+the right; the [Undo History](undo-history.md), when open, is the same height just left of it. Both are carved
+right after the status bar, then the mixer's Own panel, the bottom panel, the library and the canvas, so the
+Library reaches down to the mixer or bottom panel only. Each side panel draws a 1 px `panelEdgeColour` edge
+where it meets the canvas.
 
 Every dimension above is a `Metrics` field; the full table, including which fields a user theme may
 override, is in [theming](theming.md#metrics).

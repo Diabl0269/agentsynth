@@ -22,6 +22,8 @@
 #include "UI/Graph/GraphEditor/GraphEditorInternal.h"
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/LayoutUtil.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
@@ -515,4 +517,55 @@ std::optional<std::pair<juce::Rectangle<int>, int>> ModuleComponent::parkedTabPl
 void ModuleComponent::glideCableEnds() {
     if (auto* memo = graph_editor_paint::CanvasMemo::of(owner))
         memo->cableEndGlide().beginMove(*this);
+}
+
+bool ModuleComponent::hasTabbedBody() const { return cardBody_ != nullptr && !cardBody_->getPlan().tabGroups.empty(); }
+
+// The three answers a tab's or tile's shared dot needs from the card's body.
+juce::String ModuleComponent::parkedName(int slot) const {
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        if (parkedCableSlot(target.channelIndex) != slot)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target))
+            if (const auto* tab = dynamic_cast<const juce::Button*>(cardBody_->tabButtonOf(*knob)))
+                return tab->getButtonText();
+        if (auto* kit = dynamic_cast<DrumKitModule*>(module); kit != nullptr)
+            return kit->pad(padIndexOf(target.paramId)).name;
+    }
+    return {};
+}
+
+juce::Component* ModuleComponent::parkedFocusFallback(int slot) const {
+    std::vector<ModulationTarget> fresh;
+    for (const auto& target : modulationTargetsForPass(fresh)) {
+        if (parkedCableSlot(target.channelIndex) != slot)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target))
+            return cardBody_->tabStripOf(*knob);
+        if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome()))
+            return &chrome->getPads().grid();
+    }
+    return nullptr;
+}
+
+juce::Component* ModuleComponent::revealParkedKnob(int destChannel) {
+    std::vector<ModulationTarget> fresh;
+    // A copy: picking the tab or pad re-reads the targets under a reference into them.
+    const auto targets = modulationTargetsForPass(fresh);
+    for (const auto& target : targets) {
+        if (target.channelIndex != destChannel)
+            continue;
+        if (const auto* knob = tabbedKnobFor(target)) {
+            cardBody_->showTabOf(*knob);
+            return const_cast<juce::Slider*>(knob);
+        }
+        if (auto* chrome = dynamic_cast<synth::ui::DrumKitChrome*>(getInstrumentChrome());
+            chrome != nullptr && DrumKitModule::isPadParamId(target.paramId)) {
+            glideCableEnds();
+            chrome->getPads().grid().pick(padIndexOf(target.paramId), false);
+            return padKnobForTarget(target).slider;
+        }
+    }
+    return nullptr;
 }

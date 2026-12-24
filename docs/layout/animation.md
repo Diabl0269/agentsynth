@@ -452,7 +452,7 @@ list grows out of the row or button that opened it and shrinks back into it on E
 and scale, then the box is gone). `PopupMotion` scales only the body, but a call-out paints its own background, arrow and
 shadow, so `PopoverBox::paint` applies the content's transform to the box's painting and repaints the whole box while the
 content is transformed; it also ignores the child-bounds change a transform raises, which would otherwise re-place the window
-around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A popover
+around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A Macros controller's settings grow out of their control the same way ([160 ms in, 110 ms out](macro-controller-settings.md)). A popover
 whose content does not grow keeps the 8 px rise. Tests: `PopupDismissPaths` (`APickerGrowsOutOfWhatOpenedItAndItsBoxBackgroundGrowsWithIt`,
 `APickerShrinksBackIntoItsOpenerOnEscapeAndLeavesOnce`). The Edit Layout bar and its glow take the same grow out of the card's top edge (230 ms in, 170 ms out, every close; `CardLayoutOnCardEditor::fadeTo`, `OnCardEditTab.*`).
 
@@ -494,7 +494,7 @@ earliest look-and-feel call that receives it, before it is first shown
 
 `attach` installs one self-deleting listener per window. It starts the slide the moment the window
 becomes visible (frame 0 is applied before the first VBlank, a watchdog timer finishes the move if
-no VBlank ever comes, so a window can never stay invisible) and never delays input: the window is
+the VBlanks stop coming, so a window can never stay invisible) and never delays input: the window is
 fully clickable from its first frame, only its opacity and a few pixels move. It does nothing for a
 window without a native peer (every headless test, a call-out given a parent component) or while
 `PopupMotion::setEnabled(false)`.
@@ -931,7 +931,7 @@ There are exactly **seven** permitted exceptions, and all are bounded by an *act
 | Timeline playhead (`TimelinePlayheadOverlay`) | the transport is PLAYING, a drum machine Play clip loop runs, or a locate glide (160 ms, `easeOutCubic`, `PlayheadLocateGlide`) plays | a strip a few px wide, spanning the panel's ruler and lanes; a big move repaints its two strips apart | on stop or pause, with one final strip; a glide on a stopped transport ends its frames when it lands |
 | Sound preview playhead (`SoundWaveformView`) | the sound the Sounds view footer shows is playing and the view is on screen | a strip a few px wide in the footer's waveform, a 30 Hz timer repainting only the old and new line strips | when the preview ends or is stopped, with one final strip |
 | Modulation rings (`ModRingPump`) | a routing's modulation value moved in the last 30 frames (an LFO on a knob) and a card showing its ring is on screen | the ring's drawn box on each moving knob (the circle plus its widest stroke) or a fader's mod bar; the rings are drawn over the card's picture, so a frame re-rasters nothing; frames ride the editor's 30 Hz tick | after 30 quiet frames; the editor's 30 Hz tick starts it again when a routing moves; a ring whose drawing did not change (under 1/2000 of the range) repaints nothing |
-| A view following a moving value (`MotionFramePump`: the morph map's cursor on the card and in the shape window, the Filter's response curve, the Wavetable view, the ADSR graph) | the value it draws moved in the last 30 display frames (automation, an LFO or a drag on Morph X / Y, Shift, Cutoff); the view's gated 15 or 30 Hz tick notices the motion and starts the frames | the view's own bounds (the map, the response component); a frame that moved nothing repaints nothing, and the cursor's screen-reader names are rewritten only on the first frame at rest | after 30 quiet frames, or when the view is hidden; a frame with the view scrolled out of view reads nothing and counts as quiet |
+| A view following a moving value (`MotionFramePump`: the morph map's cursor on the card and in the shape window, the Filter's response curve, the Wavetable view, the ADSR graph, the marker on the LFO and envelope curves) | the value it draws moved in the last 30 display frames (automation, an LFO or a drag on Morph X / Y, Shift, Cutoff); the view's gated 15 or 30 Hz tick notices the motion and starts the frames | the view's own bounds (the map, the response component); a frame that moved nothing repaints nothing, and the cursor's screen-reader names are rewritten only on the first frame at rest | after 30 quiet frames, or when the view is hidden; a frame with the view scrolled out of view reads nothing and counts as quiet |
 | Welcome screen Help build strip (`HelpBuildStrip`) | the strip is on screen and the Animations setting allows motion (Reduce Motion and Off rest it) | the strip's own 544 x 76 bounds, one self-restarting 12 s linear `AnimationDriver` on the strip's `VBlankAnimatorUpdater`; the waveform, the button's light, shimmer and heart all read its one phase | when the strip leaves the screen (the overlay hides) or motion is turned down; it rests on a sine with the button in its resting pose |
 
 `zoomSettleAnim` is **not** an extra exception: it is a normal time-bounded `AnimationDriver` that

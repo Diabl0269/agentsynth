@@ -135,20 +135,35 @@ signature):
   `drum-grid-keeps-sound.yaml`.
 
 A note belongs to the cell containing its clip-relative start beat (floor), whatever its length. Changing the grid
-keeps every note where it is in time and only changes which cell it falls in. A cell that ends up holding more than one
-note (1/32 to 1/16 puts two in each) draws their count ("2") in its top right corner; hovering it says "2
-hits here" and the screen-reader text adds ", 2 hits here". The notes are untouched, so going back to 1/32 restores the
-original look.
+keeps every note where it is in time and only changes which cell it falls in. The notes are untouched, so going back to 1/32 restores the original look.
+
+### Blocks
+
+A cell that ends up holding more than one note (1/32 to 1/16 puts two in each) draws one block per hit: it starts where
+the hit starts in the cell, runs to the next hit (the last one to the cell's end) and is as tall as the hit is loud, never
+under 3 px. One pixel of the cell shows between two blocks while both have 3 px of room; narrower blocks touch, and
+their heights still tell them apart. Of hits with the same start only the loudest shows. A single hit at the cell's start
+fills the cell; one that starts later is drawn from its start. A repeated hit is one block cut from the top at each later
+strike and joined at the foot. Where a row's colour has less than 3:1 contrast with the cell (some rows on the light
+theme), the blocks of such a cell get a darker one-pixel edge.
+
+The Loudness lane's bar for the cell splits the same way. The layout is one set of plain functions for both
+(`Source/UI/DrumMachine/DrumHitBlocks.h`); the grid's own part is `DrumMachineBlocks.cpp`.
+
+Every loudness edit of the cell (a drag, Shift+Up and Shift+Down, the Loudness lane, an accent) sets the loudest hit and
+moves the others by the same amount, and all stop when the first reaches 1 or 127 (`drumgrid::shiftLoudness`), in the
+preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a screen reader hears "Kick, step 5, 2 hits, loudness
+100 and 60". Guard: `DrumMachineStackedHitsTest`; scenario `drum-stacked-hits.yaml`.
 
 | Gesture | Result |
 |---|---|
 | Click an empty cell | Adds one note at the cell start, one step long, velocity 100; plays it once |
 | Click a hit | Removes every note of that pitch starting in the cell |
 | Shift-click an empty cell | Adds a hit at velocity 127 |
-| Shift-click a hit | Toggles accent (127 and 100) |
+| Shift-click a hit | Toggles accent: the loudest hit of the cell goes to 127, or back to 100, and the others move with it. Twice gives the same hits back when the loudest was at 100; a very quiet hit beside an accented one can stop at 1 before the accent is gone |
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
-| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
+| Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
@@ -265,8 +280,8 @@ by its name (Kick at first); the "for <row>" note says which.
 All five are one class, `DrumHitLane` (`Source/UI/DrumMachine/DrumHitLane.h`), driven by a `DrumLaneSpec`
 (`DrumLaneSpec.h`: name, value range, key steps, bipolar or not, the options of a discrete lane, and how a value reads).
 A lane draws one bar per hit of the picked row, as tall as the hit's value, with the value on hover; a bar is at least a
-pixel tall so a value of 0 still has something to see and focus. A lane's value for a cell is the cell's first note's; an
-edit writes every note of the cell.
+pixel tall so a value of 0 still has something to see and focus. A lane's value for a cell is the cell's first note's, and an
+edit writes it to every note of the cell; Loudness shows each hit and moves them together ([blocks](#blocks)).
 
 | Lane | Range | Keys (Up / Down, Shift) | Reads as |
 |---|---|---|---|
@@ -289,7 +304,7 @@ undo step, with exactly the values it previewed.
 loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
 the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
 eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
-cell holding several notes says "2 hits here." first (its loudness is the loudest's, and a drag sets them all). The
+cell holding several says "2 hits here, loudness 100 and 60". The
 previews are display only: the notes, and every path that writes them, read the stored cells.
 
 Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
@@ -309,10 +324,10 @@ A hit's cell shows what its settings do, small and in theme colours (`DrumCellMa
 | Setting | Mark |
 |---|---|
 | Chance below 100% | the fill is drawn dimmer and a small "%" sits at the cell's lower left |
-| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick (on a coarser grid, across the part of the cell they play in) |
+| Repeat above 1 | the hit's [block](#blocks) is cut into that many strikes, joined at the foot (on a coarser grid, across the part of the cell they play in) |
 | Flam | a short grace tick at the cell's left |
 | Condition other than always | the text ("2/4") at the lower right when the cell is wide enough, else a dot |
-| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
+| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge; each hit of a cell that holds several has its own |
 
 ## Per-drum length and swing
 
@@ -426,10 +441,10 @@ result is announced ("Filled with House").
 ## Keyboard and accessibility
 
 The grid is one Tab stop titled "Drum machine grid". Arrow keys, Home and End move a focus cell (drawn with the
-focus ring); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
+focus ring), and a cell out of view flies in over 160 ms (at once under Reduce Motion and Animations Off; [motion rules](../layout/animation.md#motion-rules), "View jumps animate"); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
 by 10, Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
-[length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent" or
-"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
+[length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
+"Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
 tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
 ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:
@@ -439,8 +454,11 @@ they are reached with the pointer.
 
 Hits grow in over 110 ms and shrink out when removed; rows arriving or leaving animate too. Undo and redo take the
 same path, because the grid follows every document change: the hits an idea added shrink out and the ones it
-replaced grow back. When the change moved the grid's resolution (an idea changed the grid and Cmd+Z puts it back)
-the new grid's hits grow in and the old grid's hits shrink out at their old places (`leavingHits_`). Everything is
+replaced grow back. When the step changes, every note keeps its block: it slides from its old place to its
+new one in 160 ms with its bar in the lanes, so only the gaps close and open, while the new empty cells fade in over the
+old ones; undo plays it back, and Reduce Motion fades the blocks in at their new places. Only cells whose notes are all
+new grow in, and only cells whose notes are all gone shrink out at their old places (`leavingHits_`), as when an idea
+also changed the grid and Cmd+Z puts it back. Everything is
 time-bounded, lands in its final state at once when off screen or with Animations off, and becomes a plain 80 ms
 fade under Reduce Motion.
 

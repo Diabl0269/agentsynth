@@ -1,6 +1,8 @@
 // DrumMachineComponent: what a screen reader says. The grid is one group whose value is the focused cell, so arrowing
-// speaks "Kick, step 5, hit, loudness 100, accent" or "Kick, step 5, empty".
+// speaks "Kick, step 5, hit, loudness 100, accent", "Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5,
+// empty".
 
+#include "DrumHitBlocks.h"
 #include "DrumMachineComponent.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
@@ -41,11 +43,12 @@ juce::String DrumMachineComponent::getAccessibilityValueText() const {
     const int velocity = source >= 0 ? shownHits(pitch, step).velocity : getCellVelocity(focus_.row, focus_.step);
     if (velocity == 0)
         return text + ", empty";
-    auto described = text + ", hit, loudness " + juce::String(velocity);
+    const int stacked = getStackedHitCount(focus_.row, step);
+    auto described = stacked > 1 ? text + ", " + juce::String(stacked) + " hits, loudness " +
+                                       drumblocks::loudnessList(shownHits(pitch, step))
+                                 : text + ", hit, loudness " + juce::String(velocity);
     if (drumgrid::isAccent(velocity))
         described += ", accent";
-    if (const int stacked = getStackedHitCount(focus_.row, step); stacked > 1)
-        described += ", " + juce::String(stacked) + " hits here";
     described += describeHitSettings(pitch, step);
     if (rowSilenced(pitch))
         described += ", row silenced";
@@ -94,11 +97,12 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 
 // Test mode: a hidden child (id `drumMachineState`) reports `stepCount`, `hitCount` (cells holding a hit), `hits` (each
 // row's steps as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide
-// runs), `playsAt` (the beat in the clip each swung or nudged hit plays at, `pitch@beat,...`), `repeatsAt` (the beat of
-// every strike of each repeated hit, `pitch@beat+beat,...`), `rowEnds` (each drum's
-// own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the
-// focused control inside the editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each
-// row's pad colour.
+// runs), `stackedLoudness` (each hit of a cell that holds several, `pitch:step=velocity+velocity,...`), `blocksGliding`
+// (the blocks slide to their places on another grid), `playsAt` (the beat in the clip each swung or nudged hit plays
+// at, `pitch@beat,...`), `repeatsAt` (the beat of every strike of each repeated hit, `pitch@beat+beat,...`), `rowEnds`
+// (each drum's own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the
+// name of the focused control inside the editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn)
+// shows each row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -132,12 +136,23 @@ public:
         std::map<drumgrid::CellKey, int> velocities;
         for (const auto& [key, hits] : owner_.cells_)
             velocities[key] = owner_.shownHits(key).velocity;
-        juce::StringArray velocityList;
+        juce::StringArray velocityList, stackedList;
         for (const auto& [key, velocity] : velocities)
             velocityList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +
                              juce::String(static_cast<int>(key % 1000000)) + "=" + juce::String(velocity));
         into.setProperty("velocities", velocityList.joinIntoString(","));
         into.setProperty("velocityGliding", owner_.isVelocityGlideActive());
+        for (const auto& [key, velocity] : velocities) {
+            const auto hits = owner_.shownHits(key);
+            juce::StringArray each;
+            for (const auto& block : hits.blocks)
+                each.add(juce::String(block.velocity));
+            if (each.size() > 1)
+                stackedList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +
+                                juce::String(static_cast<int>(key % 1000000)) + "=" + each.joinIntoString("+"));
+        }
+        into.setProperty("stackedLoudness", stackedList.joinIntoString(","));
+        into.setProperty("blocksGliding", owner_.isBlockGlideActive());
         juce::StringArray rowColours;
         for (const auto& slot : owner_.slots_)
             rowColours.add(juce::String(slot.lane.pitch) + ":" +

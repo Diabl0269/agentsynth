@@ -96,7 +96,7 @@ void ModuleComponent::showMidiLearnOnlyMenu(juce::RangedAudioParameter* param) {
     for (const auto& entry : midiLearnableRegistry_->entries()) // a Drum Kit pad knob with a modulation slot
         if (entry.param == param)
             appendModulateItem(menu, modControlFor(entry.component), entry.component->getTitle());
-    appendMidiLearnMenuItems(menu, param->paramID, param->getName(100));
+    appendMidiLearnMenuItems(menu, param->paramID, synth::ui::midilearn::paramMenuName(module, *param));
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
     if (menu.getNumItems() == 0)
         return;
@@ -132,7 +132,7 @@ void ModuleComponent::showHostedKnobMenu(const juce::String& paramId, const juce
 void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     if (param == nullptr)
         return;
-    appendMidiLearnMenuItems(menu, param->paramID, param->getName(100));
+    appendMidiLearnMenuItems(menu, param->paramID, synth::ui::midilearn::paramMenuName(module, *param));
 }
 
 void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce::String& paramId,
@@ -145,9 +145,12 @@ void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce
 // The registered control that is, or holds, `control`, named for the ask-about key ("Cutoff on Filter").
 juce::String ModuleComponent::askLabelFor(const juce::Component* control) const {
     for (const auto* c = control; c != nullptr && c != this; c = c->getParentComponent())
-        if (const auto* entry = midiLearnableRegistry_->find(c); entry != nullptr && entry->param != nullptr)
-            return synth::ui::asksynthy::controlLabel(entry->param->getName(100),
-                                                      synth::ui::midilearn::nodeOwnerName(owner, nodeId));
+        if (const auto* entry = midiLearnableRegistry_->find(c); entry != nullptr && entry->param != nullptr) {
+            const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(entry->param);
+            return synth::ui::asksynthy::controlLabel(
+                ranged != nullptr ? synth::ui::midilearn::paramMenuName(module, *ranged) : entry->param->getName(100),
+                synth::ui::midilearn::nodeOwnerName(owner, nodeId));
+        }
     return {};
 }
 

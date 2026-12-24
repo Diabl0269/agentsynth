@@ -63,7 +63,8 @@ void DrumMachineComponent::visitStrokeCell(const Cell& cell) {
         return;
     gesture_.strokeKeys.insert(key);
     gesture_.strokeCells.emplace_back(pitch, cell.step);
-    beginHitMotion(key, !gesture_.erase, gesture_.erase ? found->second.velocity : gesture_.strokeVelocity);
+    beginHitMotion(key, !gesture_.erase,
+                   gesture_.erase ? found->second : drumgrid::previewHit(gesture_.strokeVelocity));
     repaint(rectForKey(key));
     const double now = strokeNowMs();
     if (!gesture_.erase && now - gesture_.lastAuditionMs >= kStrokeAuditionGapMs) {

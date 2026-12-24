@@ -249,4 +249,35 @@ CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& c
     return layout;
 }
 
+std::optional<CardLayout> repackedAfterResize(const OnCardSurface& card, const std::vector<OnCardCell>& cells,
+                                              CardLayout layout, const juce::String& key, juce::Rectangle<int> before) {
+    const auto* body = card.getCardBody();
+    const auto resized = std::find_if(cells.begin(), cells.end(), [&key](const OnCardCell& c) { return c.key == key; });
+    if (body == nullptr || resized == cells.end() ||
+        (resized->rect.getWidth() == before.getWidth() && resized->rect.getHeight() == before.getHeight()))
+        return std::nullopt;
+    const int section = resized->section;
+    const auto& planSection = body->getPlan().sections[(size_t)section];
+    if (!planSection.freeform)
+        return std::nullopt;
+    std::vector<OnCardCell> row;
+    std::vector<juce::Rectangle<int>> rects;
+    size_t changed = 0;
+    for (const auto& c : cells) {
+        if (c.section != section)
+            continue;
+        if (c.key == key)
+            changed = row.size();
+        row.push_back(c);
+        rects.push_back(c.rect);
+    }
+    const auto g = card.bodyGeometry();
+    const auto packed = oncard::repackRow(rects, changed, before, limitsFor(*body, section, g));
+    if (packed == rects)
+        return std::nullopt;
+    for (size_t k = 0; k < row.size(); ++k)
+        row[k].rect = packed[k];
+    return withCellPositions(std::move(layout), row, collectViews(card, section), g.contentX, planSection.cellTop);
+}
+
 } // namespace synth::ui

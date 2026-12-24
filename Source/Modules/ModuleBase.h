@@ -617,6 +617,7 @@ public:
     void setAuditionAudible(bool on) noexcept { outputStage_.setAuditionAudible(on); }
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
     void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
+    void setCableProbe(synth::CableProbe* probe) noexcept { outputStage_.setCableProbe(probe); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override = 0;
     void releaseResources() override {}
@@ -973,8 +974,7 @@ private:
     // Right-borrows-Left normalling. Message-thread write via setNormalLeftToRight;
     // audio-thread read once per block via applyLeftRightNormalling().
     std::atomic<bool> normalLeftToRight_{false};
-    // See setInputDownMixMask().
-    std::atomic<std::uint64_t> inputDownMixMask_{0};
+    std::atomic<std::uint64_t> inputDownMixMask_{0}; // See setInputDownMixMask().
     std::unique_ptr<VisualBuffer> visualBuffer;
     synth::NoteInbox::Ptr noteInboxOwner_;
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};

@@ -45,12 +45,12 @@ public:
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
-    /** Room (px) a label keeps from its segment's left edge while a parked cable's dot stands on that segment
+    /** Room (px) a label keeps from its segment's right edge while a parked cable's dot stands on that segment
      *  (setSegmentDotParked). Words rest centred in their segments; only a segment too narrow to centre its word
      *  clear of the dot moves it, and only while the dot is there. A label that still does not fit is cut with an
      *  ellipsis. 0 (the default) reserves nothing. */
-    void setLabelClearLeft(int px);
-    int getLabelClearLeft() const noexcept { return labelClearLeft_; }
+    void setLabelClearRight(int px);
+    int getLabelClearRight() const noexcept { return labelClearRight_; }
 
     /** Tells the switch a parked cable's dot stands (or no longer stands) on a segment. The word glides aside to
      *  clear it, and back, under the motion settings; unseen, or with animations off, it lands at once. */
@@ -85,7 +85,7 @@ private:
 
     juce::OwnedArray<juce::TextButton> segments_;
     int selected_ = -1;
-    int labelClearLeft_ = 0;
+    int labelClearRight_ = 0;
     std::vector<float> dotNow_, dotFrom_, dotTo_; ///< per segment: word moved aside for a parked dot, 0..1
     juce::VBlankAnimatorUpdater vblank_{this};
     AnimationDriver dotGlide_;

@@ -9,10 +9,12 @@
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
 #include "MainComponentInternal.h"
+#include "MainComponentMidiImport.h"
 #include "MainComponentRenderToAudio.h"
 #include "ShortcutManager/AppCommands.h"
 #include "SoundBrowser/KeyAuditionSound.h"
 #include "SoundBrowser/LoopStretchFile.h"
+#include "Timeline/MidiClipFile.h"
 #include "ToastHost.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
 #include "UI/Graph/CanvasCardKeyboard/CanvasCardKeyboard.h"
@@ -21,6 +23,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -97,6 +100,8 @@ void MainComponent::wireTimelinePanel() {
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
         appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
+    synth::ui::setCurveMarkerStyle(synth::ui::curveMarkerStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
@@ -440,6 +445,17 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
     timelinePanel.getClipLaneArea().onAudioFileDroppedBelowTracks = [this](double startBeat, juce::File file) {
         MainComponentAudioImport::addAudioTrackWithClip(*this, startBeat, file,
                                                         synth::soundbrowser::rememberedLoopTempo(file));
+    };
+    // A .mid dropped on a MIDI row, or under the last track (no track: new ones).
+    timelinePanel.getClipLaneArea().onMidiFileDropped = [this](std::optional<synth::TrackId> track, double startBeat,
+                                                               juce::File file) {
+        MainComponentMidiImport::importFile(*this, file, track, startBeat);
+    };
+    timelinePanel.getClipLaneArea().midiFileParts = [](const juce::File& file) {
+        std::vector<int> parts;
+        for (const auto& track : synth::MidiClipFile::importFromFile(file).tracks)
+            parts.push_back(track.part);
+        return parts;
     };
     // P on the clip lanes = loop the selection. The lane area knows the span; only this owns the
     // transport (same division as every other callback above). Whether P also ARMS looping is the

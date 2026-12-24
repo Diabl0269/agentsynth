@@ -10,6 +10,7 @@
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/PanelEdge.h"
 
 namespace synth::ui {
 
@@ -153,8 +154,8 @@ void UndoHistoryPanel::resized() {
 void UndoHistoryPanel::paint(juce::Graphics& g) {
     const auto& theme = synth::theme::themeOf(*this);
     g.fillAll(theme.colors.bg0);
-    g.setColour(theme.colors.border);
-    g.drawVerticalLine(0, 0.0f, (float)getHeight()); // the edge it shares with the canvas
+    g.setColour(synth::theme::panelEdgeColour(theme.colors));
+    g.fillRect(0, 0, 1, getHeight()); // the edge it shares with the canvas
 }
 
 // The accent outline every focus-region root draws while the keys are inside it, easing out when they leave.

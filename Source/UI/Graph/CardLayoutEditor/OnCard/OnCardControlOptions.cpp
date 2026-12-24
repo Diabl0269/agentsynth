@@ -3,6 +3,7 @@
 #include "OnCardControlOptions.h"
 #include "OnCardAddControlModel.h"
 #include "UI/Graph/CardBody/CardBody.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardLayoutEditor/CardLayoutEditorModel.h"
 #include <algorithm>
 #include <cmath>

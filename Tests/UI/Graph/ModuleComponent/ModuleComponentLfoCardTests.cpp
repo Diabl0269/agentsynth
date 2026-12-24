@@ -10,9 +10,13 @@
 #include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
+#include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/ThemeManager.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -20,6 +24,7 @@ using synth::LfoCustomWave;
 using synth::ui::CurveEditorComponent;
 using synth::ui::CurveEditorGeometry;
 using synth::ui::CurveHitKind;
+using synth::ui::CurveMarkerStyle;
 
 namespace {
 
@@ -452,4 +457,132 @@ TEST_F(ModuleComponentTest, LfoCustomCardRendersToPngForVisualInspection) {
     ASSERT_TRUE(stream.openedOk());
     juce::PNGImageFormat png;
     ASSERT_TRUE(png.writeImageToStream(img, stream));
+}
+
+// --- The moving marker and its style ---------------------------------------------------------------------
+
+namespace {
+
+/** Restores the process-wide style so the other suites see the default. */
+struct StyleGuard {
+    ~StyleGuard() { synth::ui::setCurveMarkerStyle(CurveMarkerStyle::dotAndLine); }
+};
+
+void render(juce::AudioProcessor& processor, int blocks) {
+    juce::AudioBuffer<float> buffer(juce::jmax(16, processor.getTotalNumInputChannels()), 512);
+    juce::MidiBuffer midi;
+    for (int i = 0; i < blocks; ++i) {
+        buffer.clear();
+        processor.processBlock(buffer, midi);
+    }
+}
+
+juce::StringArray tickedItems(juce::PopupMenu& menu) {
+    juce::StringArray ticked;
+    for (juce::PopupMenu::MenuItemIterator it(menu, true); it.next();)
+        if (it.getItem().isTicked)
+            ticked.add(it.getItem().text);
+    return ticked;
+}
+
+bool pick(juce::PopupMenu& menu, const juce::String& text) {
+    for (juce::PopupMenu::MenuItemIterator it(menu, true); it.next();)
+        if (it.getItem().text == text && it.getItem().action != nullptr) {
+            it.getItem().action();
+            return true;
+        }
+    return false;
+}
+
+struct LfoCard {
+    AudioEngine engine;
+    GraphEditor editor{engine};
+    LFOModule lfo;
+    ModuleComponent comp{&lfo, juce::AudioProcessorGraph::NodeID(1), editor};
+    CurveEditorComponent* curve = nullptr;
+    LfoCard() {
+        lfo.prepareToPlay(48000.0, 512);
+        *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(&lfo, "shape")) = LFOModule::kCustomShapeIndex;
+        curve = findLfoCurveEditor(comp);
+    }
+};
+
+} // namespace
+
+TEST_F(ModuleComponentTest, LfoMarkerIsDrawnOnFramesThatRunWhileItIsPublished) {
+    LfoCard f;
+    ASSERT_NE(f.curve, nullptr);
+    render(f.lfo, 1);
+    f.comp.timerCallback();
+    auto* pump = f.comp.getMarkerPump();
+    ASSERT_NE(pump, nullptr);
+    EXPECT_TRUE(pump->isRunning());
+    const auto before = f.curve->getPlayhead();
+    ASSERT_TRUE(before.has_value());
+
+    render(f.lfo, 4);
+    pump->frameForTest();
+    EXPECT_FALSE(*f.curve->getPlayhead() == *before) << "a frame draws the new position without the 15 Hz tick";
+    EXPECT_TRUE(pump->isRunning());
+
+    // Nothing published for longer than the stale limit (bypass, mute, no device): the frames stop.
+    juce::Thread::sleep((int)synth::ui::PlayheadFollower::kStaleMs + 50);
+    for (int i = 0; i <= synth::ui::MotionFramePump::kQuietFrames; ++i)
+        pump->frameForTest();
+    EXPECT_FALSE(pump->isRunning());
+}
+
+TEST_F(ModuleComponentTest, LfoMenuSetsAndSavesTheMarkerStyleForEveryOpenEditor) {
+    const StyleGuard guard;
+    LfoCard f;
+    juce::TemporaryFile file(".settings");
+    juce::PropertiesFile settings(file.getFile(), juce::PropertiesFile::Options());
+    f.editor.drumKit.userSettings = [&settings] { return &settings; };
+    CurveEditorComponent other;
+
+    juce::PopupMenu captured;
+    f.comp.setShowContextMenuHookForTest([&](juce::PopupMenu& m) { captured = m; });
+    f.curve->onContextMenu(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {},
+                                            juce::ModifierKeys(juce::ModifierKeys::popupMenuClickModifier), 0.0f, 0.0f,
+                                            0.0f, 0.0f, 0.0f, f.curve, f.curve, juce::Time::getCurrentTime(), {},
+                                            juce::Time::getCurrentTime(), 1, false),
+                           {});
+    EXPECT_TRUE(tickedItems(captured).contains("Dot and line"));
+    ASSERT_TRUE(pick(captured, "Dot only"));
+
+    EXPECT_EQ(synth::ui::curveMarkerStyle(), CurveMarkerStyle::dot);
+    EXPECT_EQ(settings.getValue(synth::ui::kCurveMarkerStyleKey), "dot");
+    for (auto* curve : {f.curve, &other}) {
+        EXPECT_FLOAT_EQ(curve->getMarkerDotAlpha(), 1.0f);
+        EXPECT_FLOAT_EQ(curve->getMarkerLineAlpha(), 0.0f);
+    }
+}
+
+// "Dot only" leaves the dot as the whole marker, so it has to show on a light theme too.
+TEST_F(ModuleComponentTest, MarkerDotStandsOutFromALightThemesBackground) {
+    synth::theme::ThemeManager themes;
+    ASSERT_TRUE(themes.setActiveTheme("daylight"));
+    synth::theme::AppLookAndFeel lf;
+    lf.applyTheme(themes.getActiveTheme());
+    CurveEditorComponent curve;
+    curve.setLookAndFeel(&lf);
+    curve.setSize(240, 120);
+
+    const auto paint = [&curve] {
+        juce::Image img(juce::Image::ARGB, curve.getWidth(), curve.getHeight(), true, juce::SoftwareImageType());
+        juce::Graphics g(img);
+        curve.paintEntireComponent(g, true);
+        return img;
+    };
+    const auto without = paint();
+    curve.setPlayhead(synth::ui::CurvePlayhead{0, 0.5f});
+    const auto with = paint();
+    curve.setLookAndFeel(nullptr);
+
+    float strongest = 0.0f;
+    for (int y = 0; y < with.getHeight(); ++y)
+        for (int x = 0; x < with.getWidth(); ++x)
+            strongest = juce::jmax(strongest, std::abs(with.getPixelAt(x, y).getPerceivedBrightness() -
+                                                       without.getPixelAt(x, y).getPerceivedBrightness()));
+    EXPECT_GT(strongest, 0.4f);
 }
