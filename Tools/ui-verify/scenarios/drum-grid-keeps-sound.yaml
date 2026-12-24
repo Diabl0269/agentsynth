@@ -1,0 +1,87 @@
+# Changing the drum machine's Grid changes only the cells: a hit's repeat and nudge and a drum's own length stay at the
+# time they were set for.
+#
+# What a user does: opens the drum machine on the empty one-bar "Beat 1" clip, sets Grid to 1/32, adds Kick hits on
+# cells 1 and 9, gives the first Repeat 2 and the second a nudge of +25%, makes the Kick end after 29 steps, plays the
+# clip, then sets Grid to 1/16 and back to 1/32.
+# `playsAt` is the beat each nudged hit plays at, `repeatsAt` every strike of a repeated hit, `rowEnds` each drum's own end in beats: neither moves.
+# Cell centres: the label column is 132 px and the clip fills the rest of the 1400 px, so step n of N is at
+# x = 132 + 1268 * (n + 0.5) / N; the Kick row is at y = 62.
+record: true
+save_project: drum grid keeps sound
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}   # a taller dock shows the lanes whole
+  - wait: {settleMs: 300}
+  - expect: {id: drumGridStep, text: "1/16", within_ms: 5000}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 400}
+  - click: {id: "Grid note length > 1/32"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/32", within_ms: 1500}
+  - click: {id: timelineDrumMachine, x: 152, y: 62}
+  - click: {id: timelineDrumMachine, x: 469, y: 62}
+  - wait: {settleMs: 400}
+  - expect: {id: drumMachineState, hits: "36:0,8", stepCount: 32}
+  # Three times one step shorter: the Kick ends after 29 of the 32 steps.
+  - key: {keys: alt+left}
+  - key: {keys: alt+left}
+  - key: {keys: alt+left}
+  - wait: {settleMs: 500}
+  - expect: {id: drumMachineState, rowEnds: "36@3.625"}
+  - click: {id: "drumLaneChips > Nudge"}
+  - wait: {settleMs: 500}
+  - click: {id: drumNudgeLane, x: 469, y: 36}
+  - key: {keys: right}
+  - key: {keys: shift+up}
+  - wait: {settleMs: 400}
+  - expect: {id: drumMachineState, playsAt: "36@1.03125"}
+  - click: {id: "drumLaneChips > Repeat"}
+  - wait: {settleMs: 500}
+  - click: {id: drumRepeatLane, x: 152, y: 36}
+  - key: {keys: left}
+  # Down to Off, then Up past Flam to 2.
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: up}
+  - key: {keys: up}
+  - wait: {settleMs: 400}
+  - expect: {id: drumMachineState, repeatsAt: "36@0+0.0625"}
+  - screenshot: {name: 1-fine-grid}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 800}
+  - expect: {id: drumMachineState, clipLoopRunning: true}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 400}
+  - click: {id: "Grid note length > 1/16"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumGridStep, text: "1/16", within_ms: 1500}
+  - expect: {id: drumMachineState, hits: "36:0,4", stepCount: 16, playsAt: "36@1.03125", repeatsAt: "36@0+0.0625", rowEnds: "36@3.625", clipLoopRunning: true}
+  - mark: {check: 1, name: coarser-grid-same-times}
+  - click: {id: drumGridStep}
+  - wait: {settleMs: 400}
+  - click: {id: "Grid note length > 1/32"}
+  - wait: {settleMs: 700}
+  - expect: {id: drumMachineState, hits: "36:0,8", stepCount: 32, playsAt: "36@1.03125", repeatsAt: "36@0+0.0625", rowEnds: "36@3.625"}
+  - mark: {check: 1, name: back-to-the-fine-grid}
+  - click: {id: drumPlayClip}
+  - wait: {settleMs: 400}

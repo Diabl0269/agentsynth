@@ -4,6 +4,8 @@
 
 #include "DrumMachineComponent.h"
 
+#include "Timeline/GrooveMath.h"
+
 #include "AppUndoManager.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
@@ -123,13 +125,21 @@ void DrumMachineComponent::refreshGroove() {
 }
 
 //==============================================================================
+// How late, in beats, the clip's swing plays a hit at the start of cell `step`.
+double DrumMachineComponent::swingDelayAt(int step) const {
+    const auto* c = clip();
+    return c == nullptr ? 0.0
+                        : synth::groove::swingDelayBeats(c->swing, step * getStepBeats(), ownStepBeats(c->swingStep),
+                                                         c->lengthBeats);
+}
+
 // A swung step plays up to half a step late, so its hits flash when the playhead reaches that time, not on entering
 // the column.
 void DrumMachineComponent::flashStepHits(int step) {
     for (const auto& slot : slots_) {
-        // A drum with its own length plays cell (step mod length) past its end, and that is the cell that flashes.
-        const int length = getRowLength(slot.lane.pitch);
-        const int source = length > 0 && step >= length ? step % length : step;
+        // A drum with its own length plays an earlier cell past its end, and that is the cell that flashes.
+        const int repeated = repeatedStep(slot.lane.pitch, step);
+        const int source = repeated >= 0 ? repeated : step;
         if (cells_.count(drumgrid::cellKey(slot.lane.pitch, source)) > 0 && !rowSilenced(slot.lane.pitch))
             beginFlash(drumgrid::cellKey(slot.lane.pitch, step));
     }
@@ -140,12 +150,13 @@ void DrumMachineComponent::flushSwungFlashes(double relativeBeat) {
         return;
     const double stepLen = getStepBeats();
     for (auto it = pendingSwung_.begin(); it != pendingSwung_.end();) {
-        const double due = (*it + (swing_ - synth::Clip::kStraightSwing) * 2.0) * stepLen;
+        const double due = *it * stepLen + swingDelayAt(*it);
         const bool reached = relativeBeat >= due;
         if (reached)
             flashStepHits(*it);
-        // Gone once flashed, or once the playhead has left the step (a seek or a wrap).
-        const bool left = playStep_ != *it;
+        // Gone once flashed, or once the playhead is back before the step (a seek or a wrap). A swing written on a
+        // coarser grid than the one on screen can be due after the playhead has left the step.
+        const bool left = relativeBeat < *it * stepLen - drumgrid::kBeatEpsilon;
         it = reached || left ? pendingSwung_.erase(it) : std::next(it);
     }
 }

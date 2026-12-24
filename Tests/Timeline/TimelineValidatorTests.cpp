@@ -395,6 +395,10 @@ TEST_F(TimelineValidatorTest, RichDocumentFromToVarStillValidates) {
     c.setProperty("drumStep", "1/16T");
     c.setProperty("swing", 0.6);
     c.setProperty("humanise", 0.1);
+    c.setProperty("swingStep", "32");
+    c.setProperty("humaniseStep", "1/16T");
+    noteObj(document).setProperty("repeatStep", "32");
+    noteObj(document).setProperty("nudgeStep", "32");
     c.setProperty("mutedPitches", juce::Array<juce::var>{juce::var(36)});
     c.setProperty("soloPitches", juce::Array<juce::var>{juce::var(36)});
     c.setProperty("scaleVisible", true);

@@ -15,13 +15,13 @@ namespace synth::ui {
 
 // The cell's per-hit settings that are not their default, as ", chance 50%, repeat 3, nudge -10%, condition 2/4".
 juce::String DrumMachineComponent::describeHitSettings(int pitch, int step) const {
-    const auto it = cells_.find(drumgrid::cellKey(pitch, step));
-    if (it == cells_.end())
+    const auto hits = shownHits(pitch, step);
+    if (hits.empty())
         return {};
     juce::String text;
     for (int i = 1; i < kDrumLaneKindCount; ++i) {
         const auto& spec = drumLaneSpec(static_cast<DrumLaneKind>(i));
-        const int value = drumLaneValueOf(spec.kind, it->second);
+        const int value = drumLaneValueOf(spec.kind, hits);
         if (value != drumLaneValueOf(spec.kind, drumgrid::CellHits{}))
             text += ", " + spec.word + " " + spec.textOf(value);
     }
@@ -38,9 +38,7 @@ juce::String DrumMachineComponent::getAccessibilityValueText() const {
     if (source >= 0)
         text += ", repeats step " + juce::String(source + 1);
     const int step = source >= 0 ? source : focus_.step;
-    const auto stored = cells_.find(drumgrid::cellKey(pitch, step));
-    const int velocity =
-        source >= 0 ? (stored == cells_.end() ? 0 : stored->second.velocity) : getCellVelocity(focus_.row, focus_.step);
+    const int velocity = source >= 0 ? shownHits(pitch, step).velocity : getCellVelocity(focus_.row, focus_.step);
     if (velocity == 0)
         return text + ", empty";
     auto described = text + ", hit, loudness " + juce::String(velocity);
@@ -96,8 +94,11 @@ static juce::String focusedNameIn(const juce::Component& owner) {
 
 // Test mode: a hidden child (id `drumMachineState`) reports `stepCount`, `hitCount` (cells holding a hit), `hits` (each
 // row's steps as `pitch:step,step;...`), `velocities` (`pitch:step=velocity,...`), `velocityGliding` (an undo's glide
-// runs), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the focused control inside the
-// editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each row's pad colour.
+// runs), `playsAt` (the beat in the clip each swung or nudged hit plays at, `pitch@beat,...`), `repeatsAt` (the beat of
+// every strike of each repeated hit, `pitch@beat+beat,...`), `rowEnds` (each drum's
+// own end in beats, `pitch@beat,...`), `stroke` (a paint or erase stroke is in flight) and `focused` (the name of the
+// focused control inside the editor, empty when focus is elsewhere). `rowColours` (`pitch:rrggbb` as drawn) shows each
+// row's pad colour.
 class DrumMachineComponent::StateProbe
     : public juce::Component
     , public synth::testmode::StateSource {
@@ -130,7 +131,7 @@ public:
         // The velocity of each hit as `pitch:step=velocity,...`, and whether an undo's glide still runs on any of them.
         std::map<drumgrid::CellKey, int> velocities;
         for (const auto& [key, hits] : owner_.cells_)
-            velocities[key] = hits.velocity;
+            velocities[key] = owner_.shownHits(key).velocity;
         juce::StringArray velocityList;
         for (const auto& [key, velocity] : velocities)
             velocityList.add(juce::String(static_cast<int>(key / 1000000)) + ":" +
@@ -142,6 +143,30 @@ public:
             rowColours.add(juce::String(slot.lane.pitch) + ":" +
                            owner_.drawnRowColour(slot.lane.pitch).toDisplayString(false));
         into.setProperty("rowColours", rowColours.joinIntoString(","));
+        juce::StringArray playsAt, repeatsAt, rowEnds;
+        const auto beatText = [](double beat) {
+            return juce::String(beat, 5).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+        };
+        const auto at = [&](int pitch, double beat) { return juce::String(pitch) + "@" + beatText(beat); };
+        for (const auto& [key, velocity] : velocities) {
+            const int pitch = static_cast<int>(key / 1000000), step = static_cast<int>(key % 1000000);
+            const auto marks = owner_.getCellMarks(owner_.rowOfPitch(pitch), step);
+            if (marks.playsOffStart)
+                playsAt.add(at(pitch, (step + marks.playOffset) * owner_.getStepBeats()));
+            const auto& hits = owner_.cells_.at(key);
+            const double first = step + (marks.playsOffStart ? marks.playOffset : hits.offset);
+            juce::StringArray strikes;
+            for (int i = 0; hits.repeat > 1 && i < hits.repeat; ++i)
+                strikes.add(beatText((first + hits.repeatCells * i / hits.repeat) * owner_.getStepBeats()));
+            if (!strikes.isEmpty())
+                repeatsAt.add(juce::String(pitch) + "@" + strikes.joinIntoString("+"));
+        }
+        for (const auto& slot : owner_.slots_)
+            if (const double length = owner_.shownRowLength(slot.lane.pitch); length > 0.0)
+                rowEnds.add(at(slot.lane.pitch, length * owner_.getStepBeats()));
+        into.setProperty("playsAt", playsAt.joinIntoString(","));
+        into.setProperty("repeatsAt", repeatsAt.joinIntoString(","));
+        into.setProperty("rowEnds", rowEnds.joinIntoString(","));
         into.setProperty("stroke", owner_.gesture_.kind == Gesture::Kind::Stroke);
         into.setProperty("firstVisibleBeat", owner_.getViewState().firstVisibleBeat);
         into.setProperty("edgeScrolling", owner_.isEdgeScrollRunningForTest());

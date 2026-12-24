@@ -689,10 +689,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildEditAndGraphCommandR
          {},
          [](MainComponent& m) {
              // Reuses the transport bar's own play/stop choke point (reads the transport's CURRENT
-             // playing state at click time) rather than re-deciding play-vs-stop here, so the bar's
-             // button visual and a Space-bar toggle can never disagree -- same triggerClick() idiom
-             // as toggleModMatrix/toggleMinimap/toggleAiPanel above.
-             m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
+             // playing state at click time), so the bar's button visual and a Space-bar toggle can
+             // never disagree -- same triggerClick() idiom as toggleModMatrix/toggleAiPanel above.
+             if (!m.timelinePanel.stopClipLoopIfRunning()) // a clip editor's loop ends first
+                 m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
              return true;
          }},
     };

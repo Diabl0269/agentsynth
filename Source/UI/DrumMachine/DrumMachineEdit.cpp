@@ -32,7 +32,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     const auto* c = clip();
     const double stepLen = getStepBeats();
     if (c != nullptr)
-        cells_ = drumgrid::buildCellIndex(*c, stepLen);
+        cells_ = drumgrid::buildCellIndex(*c, stepLen, beatsPerBar());
     const bool sameGrid = std::abs(cellsStepBeats_ - stepLen) < 1.0e-12;
     cellsStepBeats_ = stepLen;
     const bool stagger = staggerNext_ && !prefersReducedMotion();

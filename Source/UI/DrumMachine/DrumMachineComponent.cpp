@@ -14,6 +14,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -55,7 +56,8 @@ DrumMachineComponent::DrumMachineComponent()
     setComponentID("drumMachineComponent");
     setTitle("Drum machine grid");
     attachStateProbe();
-    edgeScroll_.onTick = [this] { edgeScrollTick(); };
+    edgeScroll_ = std::make_unique<EdgeScrollTimer>(*this);
+    edgeScroll_->onTick = [this] { edgeScrollTick(); };
     setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
                "Click a hit to remove it, drag a hit sideways to remove several\n"
                "or up or down to change how loud it is.\n"
@@ -170,6 +172,11 @@ double DrumMachineComponent::beatsPerBar() const { return beatsPerBarFor(transpo
 double DrumMachineComponent::getStepBeats() const {
     const auto* c = clip();
     return c != nullptr ? c->stepBeats(beatsPerBar()) : synth::Clip{}.stepBeats(beatsPerBar());
+}
+
+// One step of the grid a setting was written on (Clip::swingStep and the like), else of the grid on screen.
+double DrumMachineComponent::ownStepBeats(const synth::OwnStep& own) const {
+    return own.isSet() ? own.beats(beatsPerBar()) : getStepBeats();
 }
 
 int DrumMachineComponent::wholeStepsPerBar() const {

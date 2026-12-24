@@ -18,7 +18,6 @@
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
@@ -54,6 +53,7 @@ class RestoredColourGlide;
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
+class EdgeScrollTimer; // UI/Timeline/EdgeScrollTimer.h
 
 class DrumMachineComponent
     : public juce::Component
@@ -74,7 +74,7 @@ public:
     static constexpr double kRowMotionMs = 160.0;
     static constexpr double kReducedMotionMs = 80.0;
     static constexpr int kVelocityKeyStep = 10;
-    static constexpr int kLaneHeight = 72;
+    static constexpr int kLaneHeight = 48;
     static constexpr int kMinLaneHeight = 36; ///< a lane squeezes to this when the panel is short
     static constexpr int kMinGridHeight = 48; ///< the rows keep at least two rows of room above the lanes
     static constexpr int kBottomPad = 4;
@@ -232,12 +232,14 @@ public:
     DrumCellMarks getCellMarks(int row, int step) const;
 
     // ---- Per-drum length and swing (DrumMachineRowLength.cpp, DrumMachineRowMenu.cpp, DrumMachineEdges.cpp) ----
-    /** Steps a drum plays before it repeats, as shown (a live edge drag's preview counts); 0 follows the clip. */
+    /** Steps a drum plays before it repeats, as shown (a live edge drag's preview counts; a last step it plays only
+        part of, after its length was set on another grid, counts too); 0 follows the clip. */
     int getRowLength(int pitch) const;
     /** The swing a drum plays with: its own when set, else the clip's. */
     double getRowSwing(int pitch) const;
     bool hasRowSwing(int pitch) const;
-    /** A cell past its drum's end shows a repeat of cell (step mod length); it takes no clicks. -1 when it is not one.
+    /** A cell past its drum's end repeats an earlier one, which this returns; it takes no clicks. -1 when it is not
+     * one.
      */
     int ghostSourceStep(int row, int step) const;
     /** Each is one undo step. Length 0 and swing < 0 follow the clip; resetRow clears both together. */
@@ -321,8 +323,8 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     void finishMotionsForTest();
     /** Test seams: one tick of the edge scroll a drag held at the grid's or a lane's edge runs, and its state. */
-    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0) { edgeScroll_.frameForTest(dtSeconds); }
-    bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
+    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0);
+    bool isEdgeScrollRunningForTest() const noexcept;
     double getScrollYForTest() const noexcept { return scrollY_; }
     /** The header captions' rects, and where their words are drawn: right-justified inside the rect, one caption gap
      * (theme.metrics.captionGap) short of its right edge. textLeft/textRight are 0 for a caption the width dropped. */
@@ -373,8 +375,9 @@ private:
         int startY = 0;
         int previewVelocity = 0;
         bool shift = false;
-        int previewLength = 0; ///< an edge drag: the length it shows now, committed as is
-        int startLength = 0;
+        std::optional<int>
+            previewLength; ///< an edge drag: the length it shows now, committed as is; none until it moved
+        double startLength = 0.0;
         int startX = 0;
         bool erase = false;                           ///< a stroke: removes the hits it passes (else adds)
         int strokeVelocity = 0;                       ///< a stroke: the loudness of the hits it adds
@@ -526,8 +529,14 @@ private:
     void stopEdgeScroll();
 
     // DrumMachineRowLength.cpp
-    int storedRowLength(int pitch) const;
-    int rawRowLength(int pitch) const;
+    double ownStepBeats(const synth::OwnStep& own) const;
+    double swungCells(int pitch, int step, const drumgrid::CellHits& hits) const;
+    double swingDelayAt(int step) const;
+    double rawRowLength(int pitch) const;
+    double storedRowLength(int pitch) const;
+    double shownRowLength(int pitch) const;
+    double shownRowEndBeats(int pitch) const;
+    int repeatedStep(int pitch, int step) const;
     double displayedEdge(int pitch) const;
     void setRowPreview(int pitch, std::optional<int> steps);
     void syncRowLengths(bool animate);
@@ -554,6 +563,14 @@ private:
 
     // DrumMachineMouse.cpp
     void endGesture(bool commit);
+
+    // DrumMachineLink.cpp
+    /** The cell's hits as shown, with any live drag's value; the stored notes are `cells_`, which every write reads. */
+    drumgrid::CellHits shownHits(int pitch, int step) const;
+    drumgrid::CellHits shownHits(drumgrid::CellKey key) const;
+    void linkGridDragToLane();
+    void showLanePreview();
+    juce::String describeHitTooltip(Cell cell) const;
 
     // DrumMachineAccessibility.cpp
     void attachStateProbe();
@@ -605,8 +622,8 @@ private:
     double cellsStepBeats_ = 0.0;
     Cell focus_{0, 0};
     Gesture gesture_;
-    EdgeScrollTimer edgeScroll_{*this};
-    DrumHitLane* edgeLane_ = nullptr; ///< the lane whose ramp is held at an edge, or null for the grid
+    std::unique_ptr<EdgeScrollTimer> edgeScroll_; // forward declared: keeps the header narrow
+    DrumHitLane* edgeLane_ = nullptr;             ///< the lane whose ramp is held at an edge, or null for the grid
 
     double swing_ = synth::Clip::kStraightSwing;
     int selectedPitch_ = kDefaultSelectedPitch;
@@ -616,8 +633,8 @@ private:
     std::vector<int> pendingSwung_; ///< swung steps the playhead entered whose hits have not reached their time yet
 
     std::map<int, int> rowPreview_;   ///< pitch -> length an edge drag is showing
-    std::map<int, int> shownLengths_; ///< pitch -> length as of the last sync (0 follows the clip)
-    std::map<int, EdgeSlide> slides_; ///< edges moving from `from` to `to`; slideT_ is their eased progress
+    std::map<int, double> shownEnds_; ///< pitch -> its end in beats as of the last sync (0 follows the clip)
+    std::map<int, EdgeSlide> slides_; ///< edges, in beats, moving from `from` to `to`; slideT_ is their eased progress
     float slideT_ = 1.0f;
     std::unordered_map<drumgrid::CellKey, double> ghostFades_; ///< ghosts a shortened drum is fading in
     int hoverEdgeRow_ = -1;

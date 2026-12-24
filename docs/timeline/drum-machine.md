@@ -59,7 +59,7 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 ## Play clip
 
 "Play clip" loops the open clip even with the song stopped, and reads "Stop clip" in the accent colour while it
-loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
+loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space, from every control of the grid, ends a running loop and is otherwise the song's play key; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
 The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
@@ -72,13 +72,16 @@ the project changes. A change to the clip's start or length restarts the loop on
 Play clip and the song take turns, so a press is never silent. With the song playing, Play clip (Shift+Space or the
 button) stops the song, and the loop starts on the panel's transport poll that reads the song stopped (the button lights
 then, not before; a second press before it takes the switch back). The stop and the start go through the transport's
-own order, so the module never takes the loop request in a block that still plays the song. Space plays the song and
+own order, so the module never takes the loop request in a block that still plays the song. Starting the song with the Play button by mouse ends the loop:
 the panel's poll (`TimelinePanelComponent::updateFromTransport`, `ClipLoopPreview::transportChanged`) unlights the button
 at once, for both editors. A press first drops a loop the module ended on its own (its loop beat reads NaN: a device
 restart, the track went), so it starts the loop again instead of stopping silence. In test mode both editors' probes
 (`pianoRollZoomState`, `drumMachineState`) report `clipLoop` (the button is lit), `clipLoopRunning` (the module runs the
 loop) and `clipLoopWaiting` (waiting for the song to stop). Guard: `ClipPreviewTransportGuard`
 (`Tests/UI/Layout/ClipPreviewTransportGuardTests.cpp`); scenario `clip-preview-keys-vs-transport.yaml`.
+Space (the Play / Stop and Stop commands, and a controller's Play/Stop) ends a loop that runs or waits to start and
+starts nothing (`TimelinePanelComponent::stopClipLoopIfRunning`), so one press always leaves nothing playing; the
+sound browser preview and drum pad auditions are not clip loops and keep their own behaviour.
 
 `TimelineMidiSourceModule` (the track's Track In) plays the loop: the message thread publishes a start or stop
 request through atomics (a version counter, odd while being written) and the audio thread reads it at the top of a
@@ -89,7 +92,7 @@ which keep running while a loop plays (a NaN beat means the module ended it).
 ## Cell mapping
 
 A row is one General MIDI pitch. A cell is one step, and `Clip::stepBeats(beatsPerBar)` is the only place its length
-comes from (the grid, the ideas, and swing and drum lengths in playback all read it):
+comes from. The grid and the ideas read it; playback does not (see [the grid is a view](#the-grid-is-a-view)):
 
 - **A note length** (`Clip::drumStep`, a kind and 8, 16, 32 or 64): what a pick in the Grid box stores, saved by name
   (`"drumStep": "1/16T"`). 1/16T puts six cells in a beat, 1/8D makes cells of one and a half eighths. The length is the
@@ -103,6 +106,33 @@ The two replace each other. Cells are counted from the clip's start and run on o
 restart at a bar, as on the timeline's own dotted grid; the last cell is cut where the clip ends. The grid is one
 size for the whole clip: a time-signature change along the song does not restart it at bar lines, which the timeline's
 grid does.
+
+### The grid is a view
+
+Changing the grid changes only the cells you see, never the sound. Every setting measured in steps keeps the grid it was
+written on as an `OwnStep` (a note length or a division of the bar, so a bar-divided one still follows the time
+signature):
+
+| Setting | Its step |
+|---|---|
+| Repeat and flam | `MidiNote::repeatStep` |
+| Nudge | `MidiNote::nudgeStep` |
+| The clip's swing, humanise | `Clip::swingStep`, `Clip::humaniseStep` |
+| A drum's length, swing | `DrumRow::lengthStep`, `DrumRow::swingStep` |
+
+- A setting away from its default always carries a step; a default one carries none. The `TimelineDoc` setters stamp the
+  clip's grid at that moment, also when the number is the same on another grid (a new length in time), and touch no
+  other setting's step. `addNote` stamps a note that arrives with none (an idea, an edit by the AI).
+- `setClipStepsPerBar` and `setClipDrumStep` write the grid alone.
+- Everything that copies a hit or a clip copies the steps with it; a paste passes them to the setters (`OwnStep step`).
+- Saved as `repeatStep`, `nudgeStep`, `swingStep`, `humaniseStep`, `lengthStep`: a name (`"1/16T"`) or the steps per bar
+  (`"32"`), written only when it is not the clip's grid. A file without one, so every older file, means the grid it was
+  saved with.
+- On screen a setting stays at its time: the marks and a drum's end are drawn where they play on the grid shown, so an
+  end can lie between two steps ("6.5"). The lanes show the value as it was set, in percent of its own step.
+- In test mode `drumMachineState` reports `playsAt` (the beat each swung or nudged hit plays at), `repeatsAt`
+  (every strike of each repeated hit) and `rowEnds` (each drum's own end in beats). Guard: `DrumOwnStepTest` (`Tests/Timeline/TimelineDoc/DrumOwnStepTests.cpp`); scenario
+  `drum-grid-keeps-sound.yaml`.
 
 A note belongs to the cell containing its clip-relative start beat (floor), whatever its length. Changing the grid
 keeps every note where it is in time and only changes which cell it falls in. A cell that ends up holding more than one
@@ -118,7 +148,7 @@ original look.
 | Shift-click a hit | Toggles accent (127 and 100) |
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
-| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live, committed once on release |
+| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
@@ -159,12 +189,12 @@ reset) is one undo step, committed when it ends. A linked group shares it (`sync
 copy/paste carry it. It is saved only when it is not 0.5. The tooltip names the gestures and the spoken value is the
 percent.
 
-Swing is applied in `TimelineSnapshot::buildFrom` and never written into the notes. The steps of the clip's grid are
-counted from 0; a note whose clip-relative start is on an ODD step (within 1e-6 of a step) starts later by
+Swing is applied in `TimelineSnapshot::buildFrom` and never written into the notes. The steps of the grid the swing was
+set on are counted from 0; a note whose clip-relative start is on an ODD step (within 1e-6 of a step) starts later by
 `(swing - 0.5) * 2 * step`, so at 0.75 the off-beat of a pair sits at 75% of the pair (a triplet feel). Notes off the
 grid are untouched, the note keeps its length (its end follows, clamped to the clip end as before), and a shift that
 would push the start past the clip end is dropped. The clip's run is always stable-sorted again, since a swung or nudged
-note can pass an off-grid one. A step is `Clip::stepBeats` ([cell mapping](#cell-mapping)) with the bar length of the transport's requested time signature (a change republishes through `TransportService::onTimeSignatureChanged`),
+note can pass an off-grid one. A step is `Clip::swingStep` ([the grid is a view](#the-grid-is-a-view)) with the bar length of the transport's requested time signature (a change republishes through `TransportService::onTimeSignatureChanged`),
 which the engine passes to `buildFrom` on every publish (a time-signature change reaches playback at the next
 publish, not at once).
 
@@ -180,8 +210,6 @@ and timing, applied only in `TimelineSnapshot::buildFrom`, never written into th
 number; a click, hold, drag, key press, typed value or Cmd-click reset commits once when the gesture ends, as ONE undo
 step (and nothing, no undo step, when the value is unchanged). It is a Tab stop named "Humanise" (Up and Down step it)
 with the tooltip "Humanise: small random changes to each hit's loudness and timing (0% is exact)" plus the stepper keys.
-A take the
-Ideas panel adds as a new clip keeps the clip's humanise as it keeps its swing.
 
 ## Per-hit settings and per-drum length in playback
 
@@ -189,7 +217,8 @@ A hit's chance, repeat, flam, nudge and condition, the clip's humanise and a dru
 `TimelineSnapshot::buildFrom` (`appendClipNotes`) and by Track In. They are never written into the notes, so the
 piano roll shows the notes as the user left them. All of it is deterministic: the same document gives the same events.
 
-For every note that survives mute and solo, with `step = Clip::stepBeats(beatsPerBar)`:
+For every note that survives mute and solo, with `step` the own step of the setting in question
+([the grid is a view](#the-grid-is-a-view)):
 
 - **Per-drum length** (`Clip::drumRows`, `lengthSteps` L). When `L * step` is shorter than the clip, only notes whose
   cell (`floor(start / step)`) is below L play, and they repeat every `L * step` across the clip (repetition
@@ -224,7 +253,7 @@ restart); during playback, the transport loop wraps since play started or the pl
 
 A row of lane chips (`LaneChipRow`, [lane-chips](../layout/lane-chips.md)) sits under the grid with a "for <row>" note
 beside it. There are five lanes, in chip order: Loudness, Chance, Repeat, Nudge and Condition. Any set can be on at
-once; each is its own lane, 72 px tall, stacked under the grid in chip order (whatever order they were turned on) and
+once; each is its own lane, 48 px tall, stacked under the grid in chip order (whatever order they were turned on) and
 above the chips row.
 
 Turning a chip on grows its lane under the grid over 160 ms (`easeOutCubic`, 80 ms under Reduce Motion, at once with
@@ -253,7 +282,17 @@ press moves to the option above or below it.
 
 Press and drag across a lane to set each hit under the pointer to the pointer's height (a discrete lane steps through its
 options); a drag is a straight ramp between its pointer samples, previewed in the lane and written once on release as ONE
-undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
+undo step, with exactly the values it previewed.
+
+**A hit and its bar are one value** (`DrumMachineLink.cpp`). A drag across any lane shows on the grid before release
+(the fill's height for Loudness, the [marks](#grid-marks) for the others, also on the repeats past a drum's end), and a
+loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
+the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
+eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
+cell holding several notes says "2 hits here." first (its loudness is the loudest's, and a drag sets them all). The
+previews are display only: the notes, and every path that writes them, read the stored cells.
+
+Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
 Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
 height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
 ([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also
@@ -270,10 +309,10 @@ A hit's cell shows what its settings do, small and in theme colours (`DrumCellMa
 | Setting | Mark |
 |---|---|
 | Chance below 100% | the fill is drawn dimmer and a small "%" sits at the cell's lower left |
-| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick |
+| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick (on a coarser grid, across the part of the cell they play in) |
 | Flam | a short grace tick at the cell's left |
 | Condition other than always | the text ("2/4") at the lower right when the cell is wide enough, else a dot |
-| Nudge, or swing on an odd step | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
+| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
 
 ## Per-drum length and swing
 
@@ -284,7 +323,9 @@ swing (`setClipRowSwing`); a drum without them follows the clip. Playback (the s
 **Display.** A drum with a length draws an orange edge (the theme's warning colour) after its last step with the step
 count beside it. Cells past the edge are ghosts: cell `c` shows what plays there, the hit of cell `c mod length` at 30%
 alpha with that hit's marks (a ghost under a row swing reads the row's swing). Notes stored past the edge do not play,
-so they are hidden behind the ghosts, and the lanes skip them; lengthening the drum brings them back. A length at or
+so they are hidden behind the ghosts, and the lanes skip them; lengthening the drum brings them back. An end between two
+steps (a length set on another grid) keeps its time and reads "6.5": the cell it cuts is a normal cell, the ghosts start
+after it and show the hit playing when each one starts, and the first drag or key moves the end to a whole step. A length at or
 past the clip's step count is no length. A ghost is not a hit: **a click, Return, Shift+Return, Delete or a loudness key
 on a ghost does nothing** (the cell only takes the focus), and the screen reader says "Closed hat, step 13, repeats
 step 1, hit, loudness 100".

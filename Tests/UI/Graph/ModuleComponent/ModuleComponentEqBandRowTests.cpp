@@ -486,7 +486,7 @@ TEST_F(ModuleComponentTest, TheEqCardsMainLaneIsTitledAfterTheSelectedBandAndHol
     EXPECT_EQ(freq->getBottom(), gain->getBottom());
 }
 
-TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurvesTopRightWithTitlesAndTooltips) {
+TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesInARowAboveTheCurveWithTitlesAndTooltips) {
     AudioEngine engine;
     GraphEditor editor(engine);
     ParametricEQModule eq;
@@ -508,12 +508,12 @@ TEST_F(ModuleComponentTest, TheEqCardsSpectrumAndWindowAreIconTogglesOnTheCurves
         EXPECT_TRUE(icon->getWantsKeyboardFocus()) << icon->getTitle();
         EXPECT_TRUE(icon->getTooltip().startsWith(icon->getTitle())) << icon->getTooltip();
         const auto box = synth::ui::cardChipIn(icon->getBounds()).toNearestInt(); // the painted chip
-        EXPECT_TRUE(curve->getBounds().contains(box)) << "on the curve";
-        EXPECT_LT(box.getY() - curve->getY(), 8) << "in its top corner";
+        EXPECT_LT(box.getBottom(), curve->getY()) << "in a row above the curve, outside the plot";
+        EXPECT_GE(curve->getY() - box.getBottom(), 4) << "clear of the curve";
     }
     const auto chipOf = [](juce::Component* c) { return synth::ui::cardChipIn(c->getBounds()).toNearestInt(); };
-    EXPECT_LT(curve->getRight() - chipOf(window).getRight(), 8) << "the window icon is in the right corner";
-    EXPECT_LT(curve->getRight() - chipOf(spectrum).getRight(), 8 + 2 * chipOf(window).getWidth());
+    EXPECT_EQ(curve->getRight(), chipOf(window).getRight()) << "the window icon is flush with the curve's right edge";
+    EXPECT_GE(chipOf(window).getX() - chipOf(spectrum).getRight(), 4) << "the chips stand clear of each other";
     EXPECT_LT(spectrum->getX(), window->getX());
     EXPECT_GT(chipOf(window).getX(), chipOf(spectrum).getRight());
 

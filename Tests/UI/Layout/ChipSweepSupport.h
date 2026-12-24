@@ -8,6 +8,7 @@
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/ButtonStateEase.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -141,6 +142,9 @@ inline void drive(juce::Button& button, State state, Window& window, bool clicka
     }
     if (!button.hasKeyboardFocus(false) && (state == State::ClickFocused || state == State::KeyFocused))
         synth::ui::setFocusRingsShownForTest(true); // no native window to take focus
+    // A press hides focus marks until the next key once an earlier test has installed that watcher (focus-visible);
+    // these sweeps measure the ring as it stands after that key.
+    synth::ui::resetFocusVisibleForTest();
     synth::ui::ButtonStateEase::stepAllForTest(1.0f);
 }
 
