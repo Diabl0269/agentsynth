@@ -317,6 +317,26 @@ void dropIntoAnotherLane(LiveRig& w) {
     w.land();
 }
 
+void pressDelete(LiveRig& w, const juce::String& key) {
+    auto* outline = w.editor->getOutlineForTest(key);
+    ASSERT_NE(outline, nullptr) << key;
+    outline->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+}
+
+/** A Filter as wide as it is only for the control `moved` names. The whole Filter needs more than one column even
+ *  without its Cutoff, so removing that alone rightly leaves the card on its step: Resonance and Key Track go first. */
+void widenForOneControl(LiveRig& w, juce::String& moved) {
+    for (const auto* key : {"resonance", "keyTrack"}) {
+        pressDelete(w, key);
+        w.land();
+    }
+    const auto move = wideningMove(w);
+    ASSERT_TRUE(move.has_value());
+    moved = move->first;
+    dropIntoAnotherLane(w);
+    ASSERT_EQ(w.card().getWidth(), cw::stepWidthPx(1.5));
+}
+
 } // namespace
 
 TEST(OnCardLiveWidth, EveryGestureThatChangesTheCardsWidthGlidesItsEdge) {
@@ -349,32 +369,32 @@ TEST(OnCardLiveWidth, EveryGestureThatChangesTheCardsWidthGlidesItsEdge) {
          }},
         {"remove", "Filter",
          [](LiveRig& w) {
-             const auto move = wideningMove(w);
-             ASSERT_TRUE(move.has_value());
-             dropIntoAnotherLane(w);
-             w.editor->getOutlineForTest(move->first)->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+             juce::String moved;
+             widenForOneControl(w, moved);
+             ASSERT_FALSE(moved.isEmpty());
+             pressDelete(w, moved);
              w.editor->finishShrinkForTest(); // its picture shrinks first, then the write
          }},
         {"undo of a remove", "Filter",
          [](LiveRig& w) {
-             const auto move = wideningMove(w);
-             ASSERT_TRUE(move.has_value());
-             dropIntoAnotherLane(w);
-             w.editor->getOutlineForTest(move->first)->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+             juce::String moved;
+             widenForOneControl(w, moved);
+             ASSERT_FALSE(moved.isEmpty());
+             pressDelete(w, moved);
              w.land();
              w.rig.canvas.undo.undo();
              w.editor->runQueuedSyncForTest();
          }},
         {"add", "Filter",
          [](LiveRig& w) {
-             const auto move = wideningMove(w);
-             ASSERT_TRUE(move.has_value());
-             dropIntoAnotherLane(w);
-             w.editor->getOutlineForTest(move->first)->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+             juce::String moved;
+             widenForOneControl(w, moved);
+             ASSERT_FALSE(moved.isEmpty());
+             pressDelete(w, moved);
              w.land();
              w.editor->getAddButtonForTest().onClick();
              ASSERT_NE(w.editor->getAddPanelForTest(), nullptr);
-             auto* row = w.editor->getAddPanelForTest()->getRowForTest(move->first);
+             auto* row = w.editor->getAddPanelForTest()->getRowForTest(moved);
              ASSERT_NE(row, nullptr);
              row->onPick();
          }},
