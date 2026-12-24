@@ -209,7 +209,6 @@ void ExportAudioDialog::nameControlsForAccessibility() {
     chooseDestinationButton_.setTooltip("Choose the folder the export is written into");
     exportButton_.setTooltip("Start the export (Return)");
     cancelButton_.setTooltip("Close without exporting (Esc)");
-    progressCancelButton_.setTooltip("Stop the export (Esc)");
 }
 
 void ExportAudioDialog::handleEscapeRequested() {
@@ -459,6 +458,7 @@ void ExportAudioDialog::showProgressPage() {
     progressValue_ = 0.0;
     loudnessFade_.setShown(false);
     progressCancelButton_.setButtonText("Cancel");
+    progressCancelButton_.setTooltip("Stop the export (Esc)");
     progressCancelButton_.onClick = [this] {
         if (onCancelRender)
             onCancelRender();
@@ -472,6 +472,7 @@ void ExportAudioDialog::reportComplete(bool ok, const juce::String& message) {
     progressValue_ = 1.0;
     progressStatusLabel_.setText(message, juce::dontSendNotification);
     progressCancelButton_.setButtonText("Close");
+    progressCancelButton_.setTooltip("Close this window (Esc)");
     progressCancelButton_.onClick = [this] {
         if (onRequestClose)
             onRequestClose();

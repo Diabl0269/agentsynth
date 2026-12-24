@@ -22,10 +22,10 @@ steps:
   - key: {keys: space}
   - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
   - expect: {id: masterLoudness, shortTermLufs: -70, within_ms: 6000}
-  - key: {keys: right, target: mixerPanel}
-  - key: {keys: right, target: mixerPanel}
-  - key: {keys: right, target: mixerPanel}
-  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel, instant: "the focus ring stands on the next strip at once"}
+  - key: {keys: right, target: mixerPanel, instant: "the focus ring stands on the next strip at once"}
+  - key: {keys: right, target: mixerPanel, instant: "the focus ring stands on the next strip at once"}
+  - key: {keys: right, target: mixerPanel, instant: "the focus ring stands on the next strip at once"}
   - key: {keys: down, target: mixerPanel}
   - key: {keys: down, target: mixerPanel}
   - key: {keys: down, target: mixerPanel}

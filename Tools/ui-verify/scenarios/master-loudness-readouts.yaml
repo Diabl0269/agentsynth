@@ -18,10 +18,10 @@ steps:
   - wait: {}
   - key: {keys: cmd+2}
   - wait: {}
-  - expect: {id: "Master whole song loudness field", showing: true, within_ms: 3000}
+  - expect: {id: "Whole song loudness", showing: true, within_ms: 3000}
   - expect: {id: masterLoudness, shortTermLufs: -70, integratedLufs: -70}
   - mark: {check: 1, name: loudness-silent}
-  - glide: {name: loudness-rises, frames: 30, do: {key: {keys: space}}}
+  - glide: {name: loudness-rises, frames: 30, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {key: {keys: space}}}
   - expect: {id: masterLoudness, above: {shortTermLufs: -40, integratedLufs: -40}, within_ms: 4000}
   - wait: {settleMs: 3500}                                    # a 3 second window is full; the loop has wrapped
   - expect: {id: masterLoudness, above: {shortTermLufs: -30, integratedLufs: -30}}
@@ -34,11 +34,11 @@ steps:
   - remember: {id: masterLoudness, field: integratedLufs, as: held}
   - mark: {check: 2, name: loudness-held-after-stop}
   - expect: {id: masterLoudness, integratedLufs: {remembered: held}}
-  - glide: {name: loudness-restarts, frames: 16, do: {key: {keys: space}}}
+  - glide: {name: loudness-restarts, frames: 16, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {key: {keys: space}}}
   - expect: {id: masterLoudness, integratedLufs: {differsFrom: held}, within_ms: 3000}
   - mark: {check: 3, name: loudness-restarted}
   - wait: {settleMs: 3500}
-  - glide: {name: loudness-click-reset, frames: 16, do: {click: {id: "Master whole song loudness field"}}}
+  - glide: {name: loudness-click-reset, frames: 16, crop: {x: 1456, y: 746, w: 142, h: 130}, do: {click: {id: "Whole song loudness"}}}
   - expect: {id: masterLoudness, above: {shortTermLufs: -30}}
   - mark: {check: 4, name: loudness-click-reset}
   - key: {keys: space}

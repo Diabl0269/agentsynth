@@ -450,6 +450,22 @@ TEST(ExportAudioDialogTest, ReportCompleteBoolOverloadRepurposesTheProgressPage)
     EXPECT_FALSE(closeRequested);
 }
 
+TEST(ExportAudioDialogTest, TheProgressPagesButtonTipSaysWhatItDoesNow) {
+    auto dialog = makeDialog();
+    const auto tip = [&]() -> juce::String {
+        for (auto* child : dialog.getProgressPageForTest().getChildren())
+            if (auto* button = dynamic_cast<juce::TextButton*>(child))
+                return button->getButtonText() + ": " + button->getTooltip();
+        return {};
+    };
+    dialog.showProgressPage();
+    EXPECT_EQ(tip(), "Cancel: Stop the export (Esc)");
+    dialog.reportComplete(true, "Done.");
+    EXPECT_EQ(tip(), "Close: Close this window (Esc)");
+    dialog.showProgressPage();
+    EXPECT_EQ(tip(), "Cancel: Stop the export (Esc)");
+}
+
 TEST(ExportAudioDialogTest, AFinishedExportSaysHowLoudTheFileIs) {
     auto dialog = makeDialog();
     dialog.showProgressPage();
