@@ -1,0 +1,42 @@
+# The same live edge on a plain module card: the Reverb's controls spread and the Audio Output beside it makes room while
+# the edge is still held; the release moves nothing.
+record: true
+motion: true
+save_project: "FRO2841 module edge"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: wobble-bass-folded.agsproj}
+  - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Reverb", x: 60, y: 10, button: right, instant: "the card menu opens"}
+  - wait: {settleMs: 500}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - key: {keys: down, instant: "the menu highlight moves"}
+  - screenshot: {name: menu, instant: "the menu"}
+  - key: {keys: return, instant: "the menu closes as the editor opens"}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 2}
+  - mouseDown: {id: "Card width"}
+  - glide: {name: to-two, frames: 26, do: {mouseMoveHeld: {id: "card:Reverb", x: 560, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-two, instant: "still held"}
+  - glide: {name: to-two-and-a-half, frames: 26, do: {mouseMoveHeld: {id: "card:Reverb", x: 700, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-two-and-a-half, instant: "still held"}
+  - glide: {name: to-one-and-a-half, frames: 26, do: {mouseMoveHeld: {id: "card:Reverb", x: 420, y: 120}}}
+  - wait: {settleMs: 700}
+  - screenshot: {name: held-to-one-and-a-half, instant: "still held"}
+  - mark: {check: 2, name: module-edge-held-at-each-width}
+  - mouseUp: {id: "card:Reverb", x: 420, y: 120}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - screenshot: {name: released, instant: "the same picture as while held"}
+  - glide: {name: undo, frames: 26, do: {key: {keys: cmd+z}}}
+  - hover: {id: statusBarStrip}
+  - wait: {settleMs: 700}
+  - mark: {check: 4, name: module-undo-glides-back}

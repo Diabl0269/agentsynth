@@ -67,8 +67,8 @@ MacroFace
 
 The width step lives on the face (`MacroFace::widthStep`, saved shape unchanged). Built-in module cards now
 store theirs in `CardLayout::widthStep`, and both use the one step set, px mapping and snap rules in
-`Source/Modules/CardWidthSteps.h` ([card-width-steps.md](../layout/card-width-steps.md)); the face may adopt
-`CardLayout::widthStep` when its card gets the same Edit Layout edge.
+`Source/Modules/CardWidthSteps.h` ([card-width-steps.md](../layout/card-width-steps.md)); Edit Layout drags
+both by the same edge.
 
 Rules on `layout` when it is a face:
 
@@ -138,14 +138,31 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   undo step. Every control goes by its item key (member and parameter id, `CardItemKey.h`), so two members'
   "Waveform" stay two controls. Every write goes through `setMacroFace` with a face `validateMacroFace` accepts.
 - **First open (built).** A suggested face (Q1 B): the Macros bank's shown knobs, then the members' main controls
-  (those on their own cards, not in More), members in signal order, one control each in turn, at most 12. The macro
+  (those on their own cards, not in More), members in signal order, one control each in turn, at most 12. A module's
+  knobs and choices go before its switches (the LFO's Rate before Bipolar), and a control that trades places with
+  another goes on with it as one place: the Rate in Hz, the Rate in note lengths and the Sync button in their caption,
+  each with the condition the module's own card gives it. A Segmented control becomes a dropdown. The macro
   is not changed until something is edited: the suggestion is a transient `Macro::previewFace` that is never saved.
   The first edit writes the suggestion and the change as one step; Done with no edits writes the suggestion as one
   step; Cancel puts the macro back as it was, as one more step when it differs: the opening face (none for a macro
   that had none), the Macros knobs' names, polarity, curves and count, and no Macros module that "New knob" added.
+- **Grouped by module (built).** The suggestion opens as columns: the macro's own knobs across the top, untitled, then
+  one titled group a module, side by side with a hairline between them, on the card width that shows them so (1, 1.5 or
+  2 card widths for one, two, or three and more modules). A macro of one module has no title. The **Rows | Columns**
+  switch in the edit bar arranges the controls already on the face the other way, one module to a line, as one undo
+  step; it never changes the width or brings a removed control back, is not there with one module, and lights neither
+  side once a control was moved by hand. Which side is lit is read from the layout (`arrangementOf`), not stored. A
+  saved face is never rearranged until the switch is pressed. In the saved layout each group is a `row` section with
+  `"flow": "columns"` or `"lines"` (`CardRowFlow`; written only when set, ignored by older builds, which draw the
+  groups packed in rows). `CardBodyFlow.cpp` lays them out: how many columns stand side by side follows the card's
+  width (one at 280 px, two at 420, three from 560), and the cells of a column wrap.
+- **Moving a control on such a face (built).** It takes a place, not a spot: while it is dragged the others show the
+  face with it there, and the release writes that. Left and Up move the focused control one place earlier, Right and
+  Down one later, on into the next group at the end of its own. A titled group keeps its title when its last control
+  leaves.
 - **Width.** (Q2 D, round 2.) The width follows the controls: the face grows to the next step when a row
   needs room and shrinks when controls are removed, and the right edge drags between 1, 1.5, 2 and 2.5
-  columns (Left/Right step it by key, 160 ms ease), the same Edit Layout behaviour every module card gets.
+  columns (Left/Right step it by key, 160 ms ease), shown live while it is held, the same Edit Layout behaviour every module card gets.
 - **Poly.** Recommended (Q4 A, decided): the face footer shows one Poly pill when any
   member is poly-capable. State: on (all poly-capable members poly), off (none), mixed (some). A click
   sets the new value on the voice graph of every poly-capable member as one undo step (seed
@@ -277,7 +294,10 @@ restores it; a member delete and an ungroup; the fold boxes in face mode).
 
 Built with the editor: `Tests/Macros/MacroFaceEditorTests.cpp` (the menu item; the suggestion writes nothing; one
 step for the first edit, for Done and for Cancel; same-id members; the Add list and search; a new knob; a knob rename
-and its undo; a member deleted or the macro expanded while open; Escape; the width handle).
+and its undo; a member deleted or the macro expanded while open; Escape; the width handle), `MacroFaceSuggestionTests.cpp` (the groups and the
+places for 1, 3 and 5 modules, one Rate with Sync on and off, the switch and its undo, a saved face untouched, the
+columns at each width) and `MacroFaceMotionTests.cpp` (the edge drag with its neighbours, Escape, a control dragged and
+moved by key).
 
 Built with the AI path: `Tests/AI/ModuleRequestTests.cpp` (the request refused for every rule, a valid one read, the
 card sentence), `Tests/AI/AIIntegrationService/AIIntegrationServiceProjectEditModuleTests.cpp` (the plan card, a
