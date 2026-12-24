@@ -791,7 +791,15 @@ TEST_F(MakeASoundKeysTest, AfterCreateFromATrackHeaderTheKeyOpensThePanelAgain) 
     ASSERT_TRUE(pressOpensPanel());
     ASSERT_TRUE(createFromTheFocusedTile());
     ASSERT_EQ(samplerCount(*mc), 1);
-    EXPECT_TRUE(pressOpensPanel()) << "the keys did not come back to the source track";
+    // The popover hands the keys back as its own window goes, after the fade.
+    ASSERT_TRUE(synth::test::waitUntil(
+        [this] {
+            auto* row = findHeader(mc->getTimelinePanel(), track);
+            return row != nullptr && row->hasKeyboardFocus(false);
+        },
+        2000, 20))
+        << "the keys did not come back to the source track";
+    EXPECT_TRUE(pressOpensPanel());
 }
 
 TEST_F(MakeASoundKeysTest, AfterCreateFromAClipTheKeyOpensThePanelAgain) {
@@ -800,5 +808,7 @@ TEST_F(MakeASoundKeysTest, AfterCreateFromAClipTheKeyOpensThePanelAgain) {
     ASSERT_TRUE(real_keys::takeFocus(lanes));
     ASSERT_TRUE(pressOpensPanel());
     ASSERT_TRUE(createFromTheFocusedTile());
-    EXPECT_TRUE(pressOpensPanel()) << "the keys did not come back to the clip lanes";
+    ASSERT_TRUE(synth::test::waitUntil([&lanes] { return lanes.hasKeyboardFocus(false); }, 2000, 20))
+        << "the keys did not come back to the clip lanes";
+    EXPECT_TRUE(pressOpensPanel());
 }

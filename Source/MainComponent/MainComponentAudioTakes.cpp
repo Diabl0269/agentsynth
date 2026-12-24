@@ -410,6 +410,7 @@ struct Session {
     }
     Span span;
     juce::Component::SafePointer<juce::Component> returnFocus; // none: the source track's header
+    bool created = false;
     juce::String sourceName;
     synth::maincomponent::AudioTake file;
     bool kept = false;
@@ -532,6 +533,16 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
     synth::ui::PopoverOptions options;
     options.trigger = trigger;
     options.escapeFocus = returnFocus;
+    // After Create the keys go back where the panel was asked from, so the next one reaches the timeline. A header is
+    // looked up by track: the one that opened the panel may have been rebuilt.
+    options.findEscapeFocus = [safe, session,
+                               opener = juce::Component::SafePointer<juce::Component>(trigger)]() -> juce::Component* {
+        if (!session->created)
+            return opener != nullptr ? opener.getComponent() : session->returnFocus.getComponent();
+        if (session->returnFocus == nullptr && safe != nullptr)
+            safe->timelinePanel.focusTrackRow(session->span.track);
+        return session->returnFocus.getComponent();
+    };
     options.closeOnUndo = true;
     const auto sentence = whatCreateMakes(span, session->sourceName);
     state.slot.open(
@@ -832,13 +843,8 @@ bool MainComponentMakeASound::create(MainComponent& mc, Kind kind) {
     if (!built)
         return false;
     session->kept = kind != Kind::Slices; // the slices are their own files
-    state.slot.close();
-    // The keys go back where the panel was asked from, so the next one reaches the timeline. A header is looked up by
-    // track: the one that opened the panel may have been rebuilt.
-    if (session->returnFocus != nullptr)
-        session->returnFocus->grabKeyboardFocus();
-    else
-        mc.timelinePanel.focusTrackRow(session->span.track);
+    session->created = true;
+    state.slot.closeReturningFocus();
     return true;
 }
 
