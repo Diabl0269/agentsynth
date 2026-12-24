@@ -1,0 +1,44 @@
+# The Drum Kit card's pads light while a song plays, and nothing stays lit after Stop.
+#
+# What a user does:
+#   1. Opens a project whose Drum Kit has a recorded kit (kick, snare), an instrument pad (pad 3 plays "Pluck 1") and a
+#      hidden cowbell pad, with a looping one-bar "Beat 1" clip (fixture drum-hit-light.agsproj).
+#   2. Presses Space: each pad lights on its hits, the hidden-pads line on the cowbell's.
+#   3. Presses Space again: every light goes out and no pad counts another hit.
+# Proof marks: check 1 (pads lighting during playback), check 2 (dark after Stop), check 3 (the same, slowed).
+motion: true
+record: true
+save_project: drum hit light
+skip_reopen_check: "the hit counts and the light are live state, not saved with the project"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
+  - wait: {settleMs: 1500}
+  - expect: {id: "card:Drum Kit > drumPads", padHits: "", litPads: ""}
+  - screenshot: {id: "card:Drum Kit", name: 1-before-play}
+  - glide: {name: playing, frames: 40, do: {key: {keys: space}}}
+  # The counts are cumulative: recorded kick (1) and snare (2), the instrument pad (3), the hats (4) and the hidden
+  # cowbell (8) have all been struck.
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "1:"}, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "2:"}, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "3:"}, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "4:"}, within_ms: 4000}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {padHits: "8:"}, within_ms: 4000}
+  - screenshot: {id: "card:Drum Kit", name: 2-while-playing}
+  - mark: {check: 1, name: pads-light-while-playing, before_s: 6}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 2000}
+  - remember: {id: "card:Drum Kit > drumPads", field: padHits, as: stopped-hits}
+  - wait: {settleMs: 1200}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", padHits: {remembered: stopped-hits}}
+  - screenshot: {id: "card:Drum Kit", name: 3-after-stop}
+  - mark: {check: 2, name: dark-after-stop}
+  # Slowed, so one still holds every pad the loop strikes and the hidden-pads line.
+  - slow_motion: {factor: 10}
+  - key: {keys: space}
+  - wait: {settleMs: 2600}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "3"}, within_ms: 6000}
+  - screenshot: {id: "card:Drum Kit", name: 4-slowed-while-playing}
+  - mark: {check: 3, name: slowed-pads-and-hidden-line}
+  - key: {keys: space}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 8000}

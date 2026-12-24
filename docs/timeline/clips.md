@@ -189,7 +189,17 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
   function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
   at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
-- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
+- **Automatic edge ramp.** An edge that cuts into its file (the start of a clip that starts inside it, the end of a clip that
+  stops before the file does) plays a 4 ms linear ramp, so a trim or a split in the middle of a sound does not click. It is
+  never stored: it applies only where the edge has no fade or crossfade, and never at a seam where the neighbouring clip
+  carries on the same file at the same gain and `sourceBpm` (an untouched split plays sample for sample like the unsplit
+  clip). Change the tempo so the seam no longer lines up and both sides ramp. A clip too short for two ramps shares its
+  length between them. `Source/Timeline/AudioClipEdgeDeclick.h`: the snapshot records which edges are eligible and which
+  clips meet them; `TimelineAudioSourceModule` and the lane read `synth::clipEdgeRamps`, so the drawn shade (visible once
+  zoomed in far enough for 4 ms to be a pixel) is what plays. The handles stay on the stored fades. A frozen track's
+  playback gets none: the ramps are already in its file.
+- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain), `clipEdgeRamps` (which
+  edges ramp) and `handleReadout`; the hidden
   anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
   (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
 

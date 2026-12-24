@@ -929,10 +929,12 @@ TEST(CardBodyHostOverrides, EveryEmptyCallIsListedAndEveryHostIsDriven) {
     juce::StringArray hosts, empty;
     for (const auto& file : sourceDir().findChildFiles(juce::File::findFiles, true, "*.h;*.cpp")) {
         const auto text = file.loadFileAsString().toStdString();
-        for (std::sregex_iterator it(text.begin(), text.end(), hostClass), end; it != end; ++it)
-            hosts.add(juce::String((*it)[1].str()));
-        for (std::sregex_iterator it(text.begin(), text.end(), emptyBody), end; it != end; ++it)
-            empty.add(juce::String((*it)[1].str()) + "::" + juce::String((*it)[2].str()));
+        if (text.find("CardBodyHost") != std::string::npos)
+            for (std::sregex_iterator it(text.begin(), text.end(), hostClass), end; it != end; ++it)
+                hosts.add(juce::String((*it)[1].str()));
+        if (text.find("BodyHost::") != std::string::npos)
+            for (std::sregex_iterator it(text.begin(), text.end(), emptyBody), end; it != end; ++it)
+                empty.add(juce::String((*it)[1].str()) + "::" + juce::String((*it)[2].str()));
         if (file.getFileName().endsWith("BodyHost.h")) {
             EXPECT_FALSE(std::regex_search(text, inlineEmpty)) << file.getFileName() << " defines an empty override";
         }

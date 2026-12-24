@@ -93,6 +93,17 @@ break in ways that look exactly like a healthy build, just slower — which is w
    any other PR-scoped entry a future job might leave (the seven dead `cache-apt-pkgs_*` entries
    FRO209 found by hand were that kind).
 
+   **These three jobs save only while there is room.** One generation per PR is still up to 3 GB, so a
+   few labelled PRs open together can fill the repo's 10 GB on their own. GitHub then drops main's
+   caches, and an unrelated PR fails its cache check. A cold sanitizer build costs only its own PR
+   time, so main comes first: `scripts/ci-cache-room.sh` runs before each `Save ccache` step and allows
+   the save only when the repo's usage, minus the entry this PR replaces, plus the new ccache stays
+   within 8 GiB. The 2 GiB left over lets main save its largest cache again. The old entry is deleted
+   only after the new one is stored, so usage with both must also stay within 10 GiB. When there is no
+   room, or the usage can't be read, the step prints why, the save is skipped and the prune step is
+   skipped with it (it needs the save's outcome to be `success`), so the PR keeps the entry it had.
+   Tests: `scripts/tests/ci-cache-room.test.sh`, run by the Lint job.
+
    Saving to main does not itself solve accumulation, since a ccache key is per-commit and cache
    entries are **immutable** — every merge mints a new `<os>-ccache-main-<sha>` generation instead of
    updating one in place, which would re-blow the 10 GB budget in three or four merges on its own.

@@ -154,6 +154,7 @@ void TimelineClipLaneArea::refreshFromDoc() {
     // Same policy, same reasoning, for the asset-existence cache and the raw-sample blocks (a re-recorded or
     // replaced file must show its new wave).
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     sampleCache_->clear();
     glideRestoredClips();
     if (doc_ != nullptr)
@@ -188,6 +189,7 @@ void TimelineClipLaneArea::invalidatePeaksCache() {
     // Cleared alongside — see setAssetExistsResolver's comment for why the two caches share
     // every clear point.
     assetExistsCache_.clear();
+    assetSecondsCache_.clear();
     repaint();
 }
 

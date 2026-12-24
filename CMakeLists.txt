@@ -351,6 +351,7 @@ add_library(Core STATIC
     Source/Timeline/TimelineReconciler.cpp
     Source/Timeline/TimelineReconciler.h
     Source/Timeline/TimelineSnapshot.cpp
+    Source/Timeline/AudioClipEdgeDeclick.h
     Source/Timeline/TimelineSnapshot.h
     Source/Timeline/TimelineSnapshotExchange.h
     Source/Timeline/TrackOwnership.cpp
@@ -564,6 +565,7 @@ include(cmake/SoundPackSources.cmake)
 include(cmake/SoundBrowserSources.cmake)
 include(cmake/FilterSources.cmake)
 include(cmake/ParametricEQSources.cmake)
+include(cmake/ListeningSources.cmake)
 include(cmake/MultibandCompressorSources.cmake)
 include(cmake/SequencerSources.cmake)
 include(cmake/UndoSources.cmake)

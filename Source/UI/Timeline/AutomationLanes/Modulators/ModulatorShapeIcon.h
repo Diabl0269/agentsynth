@@ -24,6 +24,7 @@ public:
     /** The glyph for a shape index, and its plain name ("Sine", "Sample and hold"). */
     static synth::theme::Glyph glyphForShape(int shapeIndex);
     static juce::String nameForShape(int shapeIndex);
+    static void paintShape(juce::Graphics& g, int shapeIndex, juce::Rectangle<float> area, juce::Colour ink);
 
     /** The picture showing once any cross-fade has finished. */
     synth::theme::Glyph getGlyph() const noexcept { return glyphForShape(shape_); }

@@ -47,10 +47,11 @@ inline std::optional<juce::Point<int>> emptyBackgroundNear(ModuleComponent& card
     for (int y = ModuleComponent::kHeaderHeight + 2; y < card.getHeight() - 1; y += 2)
         for (int x = 2; x < card.getWidth() - 1; x += 2) {
             const juce::Point<int> p(x, y);
+            if (best && !(p.getDistanceFrom(near) < best->getDistanceFrom(near)))
+                continue; // cannot win, so skip the hit tests
             if (card.getComponentAt(p) != &card || card.getPortForPoint(p))
                 continue;
-            if (!best || p.getDistanceFrom(near) < best->getDistanceFrom(near))
-                best = p;
+            best = p;
         }
     return best;
 }

@@ -801,6 +801,7 @@ bool MainComponent::initialiseAudioEngine() {
                                         juce::SystemStats::getEnvironmentVariable(synth::kMuteMetronomeEnvVar, {})));
     // Settings > Audio's Render cores, before the device first starts so its first block can use the workers.
     audioSettingsSource_.applySavedRenderCores();
+    audioSettingsSource_.applySavedMidiInputs(); // before initialise() opens them
 
     // Audio device state. Guarded the same way the engine-lifecycle block below is: on the plugin
     // path the host owns the device (there is not even an Audio tab), so this app's settings file

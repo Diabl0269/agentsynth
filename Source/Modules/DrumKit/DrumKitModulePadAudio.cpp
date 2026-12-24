@@ -186,6 +186,9 @@ void DrumKitModule::triggerPad(int index, float velocity, const juce::AudioBuffe
         return;
     const auto& e = heldPads_->pads[(size_t)index];
     lastPlayedPad_.store(index, std::memory_order_relaxed);
+    // The one place every strike passes, whatever the pad plays. Only the audio thread writes these words.
+    auto& hits = padHits_[(size_t)index];
+    hits.store(synth::drums::nextPadHit(hits.load(std::memory_order_relaxed), velocity), std::memory_order_relaxed);
     const auto values = padValuesAt(index, e.sound, cv, sample);
     switch (e.kind) {
     case PadKind::Instrument:

@@ -14,7 +14,8 @@
 namespace synth::ui {
 
 bool TimelineRulerComponent::dragFollowsView() const noexcept {
-    return overrideView_ == nullptr && (draggingMarker_.isValid() || (zoneDragging_ && transport_ != nullptr));
+    return overrideView_ == nullptr &&
+           (draggingMarker_.isValid() || draggingPunch_ || (zoneDragging_ && transport_ != nullptr));
 }
 
 // Every drag event lands here: the timer runs only while the drag follows and the pointer sits in an edge zone, and
@@ -33,7 +34,10 @@ void TimelineRulerComponent::edgeScrollTick() {
     if (edgeScroll_->scrollView(viewState_) == 0.0)
         return; // pinned at beat 0, or easing below a pixel: nothing moved, nothing to re-derive
     const double x = (double)edgeScroll_->pointer().x;
-    if (draggingMarker_.isValid()) {
+    if (draggingPunch_) {
+        punchDragMoved_ = true;
+        previewPunchAt(x);
+    } else if (draggingMarker_.isValid()) {
         markerDragMoved_ = true;
         previewMarkerAt(x);
     } else if (gestureZone_ == Zone::Playhead) {
@@ -56,7 +60,9 @@ void TimelineRulerComponent::endDrag() {
 // has no "before" to go back to, as in every other seek).
 void TimelineRulerComponent::cancelDrag() {
     endDrag();
-    if (draggingMarker_.isValid()) {
+    if (draggingPunch_) {
+        cancelPunchDrag();
+    } else if (draggingMarker_.isValid()) {
         draggingMarker_ = {};
         markerDragMoved_ = false;
     } else if (zoneDragging_ && gestureZone_ == Zone::Loop && transport_ != nullptr) {

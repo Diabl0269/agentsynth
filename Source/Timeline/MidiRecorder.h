@@ -15,8 +15,10 @@ class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
 namespace synth {
 
-class MidiTakeLog; // Source/Timeline/MidiTakeLog.h
-struct TakeClip;   // Source/Timeline/MidiTakeLog.h
+class MidiTakeLog;   // Source/Timeline/MidiTakeLog.h
+struct TakeClip;     // Source/Timeline/MidiTakeLog.h
+struct PunchWindow;  // Source/Timeline/MidiTakeLog.h
+struct TakePosition; // Source/Timeline/MidiTakeLog.h
 
 /**
  * @brief Records external MIDI into a new timeline clip, as one undo step.
@@ -102,6 +104,8 @@ public:
     void startRecording(TrackId armedTrack, double punchInBeat);
     // The same, recording into every target at once (at most kMaxTargets; the rest are ignored).
     void startRecording(const std::vector<TakeTarget>& targets, double punchInBeat);
+    // As above, inside a punch range (docs/timeline/punch.md).
+    void startRecording(const std::vector<TakeTarget>& targets, double punchInBeat, const PunchWindow& punch);
 
     // Message thread (or any thread — see the class comment: this is the one piece of "message-
     // thread-only" bookkeeping a caller also needs to read live, to know when a count-in pre-roll is
@@ -158,8 +162,10 @@ private:
     std::array<std::atomic<int>, kMaxTargets> targetSources_{};
     std::array<std::atomic<int>, kMaxTargets> targetChannels_{};
     std::atomic<int> targetCount_{0};
-    std::unique_ptr<MidiTakeLog> take_; // message thread only: the take's events so far
-    std::atomic<int> pass_{0};          // audio thread: loop wraps seen since startRecording
+    std::unique_ptr<MidiTakeLog> take_;  // message thread only: the take's events so far
+    std::unique_ptr<PunchWindow> punch_; // message thread only: the punch range this take records into (inactive: none)
+    bool clipForTarget(int target, const TakePosition& stopAt, TakeClip& out) const;
+    std::atomic<int> pass_{0}; // audio thread: loop wraps seen since startRecording
     void pushPosition(const BlockTimeInfo& info) noexcept;
 
     // Written by startRecording() (message thread), read by BOTH stopAndCommit() (message

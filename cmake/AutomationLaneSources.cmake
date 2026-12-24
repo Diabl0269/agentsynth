@@ -50,7 +50,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesBlockMotion.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesHeight.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulators.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorFold.cpp
+    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorOrder.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorDrag.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesDragGap.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesReorder.cpp
@@ -78,6 +78,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRowEdits.cpp
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.cpp
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h

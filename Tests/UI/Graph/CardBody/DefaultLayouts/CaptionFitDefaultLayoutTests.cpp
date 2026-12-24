@@ -11,6 +11,7 @@
 // caption: its look, click, row and Tab stop, and the column-first Tab of the lane cards.
 
 #include "../../../../TestWait.h"
+#include "../../../Layout/TogglePillInk.h"
 #include "../../GraphEditor/GraphEditorTestHelpers.h"
 #include "../CardBodyTestHelpers.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
@@ -18,6 +19,9 @@
 
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
+#include "UI/Graph/CardWidgets/CardTogglePill.h"
+#include "UI/Theme/BuiltInThemes.h"
+#include "UI/Theme/IconGlyphs.h"
 #include <algorithm>
 
 using namespace cardbody_test;
@@ -88,7 +92,7 @@ void click(juce::Button& button) {
 
 } // namespace
 
-TEST(SyncCaptionButton, ItIsATogglePillWithTheWordSyncAScreenReaderTitleAndATooltip) {
+TEST(SyncCaptionButton, ItIsATogglePillWithTheSyncIconAScreenReaderTitleAndATooltip) {
     for (const auto& c : kSyncCases) {
         SCOPED_TRACE(c.type);
         CardCanvas canvas;
@@ -98,10 +102,41 @@ TEST(SyncCaptionButton, ItIsATogglePillWithTheWordSyncAScreenReaderTitleAndATool
         ASSERT_NE(button, nullptr) << "a toggle, no longer a Free/Sync switch";
         EXPECT_EQ(button->getButtonText(), "Sync");
         EXPECT_EQ(button->getTitle(), "Sync");
-        EXPECT_EQ(button->getTooltip(), synth::cardbody::kSyncTooltip);
-        EXPECT_EQ(juce::String(synth::cardbody::kSyncTooltip), "Sync to tempo");
+        EXPECT_EQ(button->getTooltip(), "Sync: the speed follows the song tempo");
+        const auto* glyph = button->getProperties().getVarPointer(synth::theme::AppLookAndFeel::kPillGlyphProperty);
+        ASSERT_NE(glyph, nullptr) << "the pill draws the icon, not the word";
+        EXPECT_EQ((int)*glyph, (int)synth::theme::Glyph::Sync);
+        EXPECT_EQ(button->getBounds().withZeroOrigin(), juce::Rectangle<int>(0, 0, 36, 24))
+            << "the footprint the word had, so no saved card resizes";
         EXPECT_TRUE(button->isVisible());
         EXPECT_TRUE(canvas.card(id)->getLocalBounds().contains(button->getBounds()));
+    }
+}
+
+// The pixels, not the property: an off and a lit pill each draw exactly what a bare pill plus the glyph draws, in the
+// four themes, so the word is gone and the lit icon is dark ink on the accent.
+TEST(SyncCaptionButton, ThePillDrawsTheSyncGlyphInEveryTheme) {
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        SCOPED_TRACE(theme.name.toStdString());
+        synth::theme::AppLookAndFeel look;
+        look.applyTheme(theme);
+        juce::ToggleButton pill("Sync");
+        pill.setLookAndFeel(&look);
+        pill.setSize(36, 24);
+        synth::ui::setTogglePillStyle(pill, true);
+        const auto word = synth::test::toggle_pill::labelInk(pill, true, false);
+        synth::ui::setTogglePillGlyph(pill, synth::theme::Glyph::Sync);
+        const auto findings = synth::test::toggle_pill::inkFindings(pill, theme);
+        for (const auto& finding : findings)
+            ADD_FAILURE() << finding;
+        for (const bool on : {false, true}) {
+            const auto ink = synth::test::toggle_pill::labelInk(pill, on, false);
+            EXPECT_NE(ink, word) << "still the word";
+            EXPECT_NEAR(ink.getCentreX(), 18.0f, 0.6f);
+            EXPECT_NEAR(ink.getCentreY(), 12.0f, 0.6f);
+            EXPECT_GT(ink.getHeight(), 8.0f);
+        }
+        pill.setLookAndFeel(nullptr);
     }
 }
 

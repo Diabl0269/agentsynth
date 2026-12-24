@@ -213,6 +213,7 @@ public:
                              0.0f, synth::panAttributes()));
         }
         mods_.bind(*this);
+        listenPoint().captureInsideRender(); // copyToLiveTap(): before the solo gate
     }
 
     ~ChannelStripModule() override = default;
@@ -861,9 +862,10 @@ private:
         buffer.clear(kRightBase, 0, numSamples);
     }
 
-    // Copies the main legs as they stand (post fader, pan and mute, pre solo gate) into the live tap, if armed. Called
-    // at each exit path just before the solo gate; see the class comment's LIVE TAP.
+    // Copies the main legs as they stand (post fader, pan and mute, pre solo gate) for listeners and into the live tap,
+    // if armed. Called at each exit path just before the solo gate; see the class comment's LIVE TAP.
     void copyToLiveTap(const juce::AudioBuffer<float>& buffer, int numSamples) noexcept {
+        listenPoint().capture(buffer, kRightBase, getSampleRate());
         auto* tap = liveTap_.load(std::memory_order_acquire);
         if (tap == nullptr || tap->getNumChannels() < 2)
             return;

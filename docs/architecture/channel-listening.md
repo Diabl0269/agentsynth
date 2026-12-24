@@ -1,0 +1,88 @@
+# Channel listening
+
+The engine that lets a view read the live spectrum of any mixer channels and find where two of them clash. It is made
+for the Parametric EQ window's coming track comparison; nothing in the app uses it yet. Code:
+`Source/AudioEngine/Listening/`.
+
+A view owns one `synth::ChannelListener` and works on the message thread only:
+
+```cpp
+const auto point = synth::findEditedListenPoint(graph, connectionIndex, eqNodeId);
+listener.setChannels({"this EQ", point.tap}, {{stripUuid, synth::listenTapOf(graph, stripNodeId)}, ...});
+if (const auto frame = listener.latest()) // every timer tick; frame->serial says whether it is new
+    ...                                   // per channel: pointsDb, bands, sounding, closed, clashes, clashStrength
+```
+
+Call `setChannels` when the set changes, never on every tick. A channel that stays keeps its levels and its marks, but
+`latest()` is null until the first pass over the new set, so a view keeps drawing the frame it has. `clashes` are the
+merged ranges to draw; `clashStrength` is the strength of all 60 bands, for a measurement that adds them up. There is no
+limit on the number of channels. `stop()`, an empty edited channel or the destructor ends the listening.
+
+## Where a channel is heard
+
+**After its fader, pan and mute, before the solo gate**: the same point as the strip's live tap
+([tracks](../timeline/tracks.md#the-input-row)). The edited track and the compared ones are read at the same point,
+after their own EQ, so cutting the shared band on either side ends the clash, and soloing the edited track does not hide
+the others. A bypassed strip is heard as its dry pass-through, a muted one as silence.
+
+`findEditedListenPoint` finds the point for an EQ:
+
+| Where the EQ is | What is heard |
+|---|---|
+| An insert, or on the canvas ahead of one strip | that strip: the first strip reached over audio cables, never a bus behind it |
+| Wired to no strip, or to several | the EQ's own finished output (`ownOutput` is true) |
+
+The fallback is before any fader, so its level is not comparable with a strip's to the decibel. Clashes still work:
+loudness is judged against each track's own peak first.
+
+Every module can be listened to, not only strips. `ModuleBase::processBlock` captures the finished output on its way
+out, after Mix, Pan and the bypass and mute fades. A module whose point is inside its render (the strip, whose solo gate
+comes last) calls `listenPoint().captureInsideRender()` in its constructor and captures there itself, on every exit path.
+
+## Threads
+
+- **The render copies samples and nothing else.** `ListenTap::push` writes both legs into a ring of atomics and
+  publishes its position in chunks. It never locks, allocates or waits, and while nobody listens it is two atomic loads.
+- **Listeners are counted**, so two windows may listen to one channel and each lets go of its own share.
+- **One background worker transforms**, about 30 times a second, shared by all listeners (`ListenHub::shared()`), each
+  tap once a pass however many listeners share it. It starts with the first channel, sleeps while nobody listens and
+  ends with the last listener. Tests drive a hub by hand (`ListenHub::Drive::Manual`).
+- **Results are immutable frames** handed over under a mutex that is never held during a transform.
+
+## Lifetime
+
+The module and its readers share the tap. Deleting the module closes it: a reader keeps a valid, silent tap and the
+frame says `closed`. The graph frees a removed module up to half a second after the edit, so `closed` comes late (the
+sound stops at once): a view also looks its channels up again on every graph change. An undo makes a new module with a
+new tap, so a view that sees `closed` looks the channel up again. A listener may outlive the engine.
+
+A new sample rate starts a new window. The render only notes the rate; the reader allocates the ring for it, and old
+rings stay until the tap dies, so the render never holds a freed one. A ring takes about 128 KB at 48 kHz.
+
+## Window and levels
+
+A window is 8,192 samples, doubled until one bin is narrower than 10 Hz: 5.4 Hz at 44.1 kHz, 5.9 Hz at 48 and 96 kHz
+(16,384 samples). `ChannelSpectrum` transforms both legs, adds their power (so opposite legs do not cancel) and keeps:
+
+- 512 points on the EQ's own frequency axis, for drawing (quick attack, slow release);
+- 60 bands of a sixth of an octave, for clash detection and for a longer measurement.
+
+The levels hold for a quarter of a second without new samples, so a long audio block does not make them dip, then fall
+away. Silence is not transformed.
+
+## Clashes
+
+`stepClashes` is pure: the state before, both tracks' bands and the time step in; the new state and the marked clashes
+out. A band clashes when both tracks are above -54 dB, within 24 dB of their own recent peak, within 24 dB of each other,
+and it stands out of each track's own sound: no more than 2 dB under that track's average over an octave either way, and
+fully from 4 dB over it. Its strength is smoothed (0.3 s up, 1 s down) and marked at 0.3, unmarked only below 0.12, so a
+mark does not flicker. Neighbouring marked bands make one clash per hill, with its strongest frequency, its range and a
+strength from 0 to 1: a dip under 80% of the peaks on both its sides parts two clashes.
+
+**Standing out is what keeps the marks few.** Loudness alone marks up to half the plot on a real song, because two rich
+sounds are loud together nearly everywhere, and one mark could cover four octaves. On three songs of 9 or 10 channels,
+with every other channel compared, the merged marks now cover at most a third of the plot nine tenths of the time and no
+mark is wider than 1.5 octaves.
+
+**Leakage is not sound.** At the low end the window spreads a tone over the bands beside it, so a band more than 12 dB
+under a neighbour within three bins does not count. Without this rule 60 Hz and 80 Hz read as a clash.

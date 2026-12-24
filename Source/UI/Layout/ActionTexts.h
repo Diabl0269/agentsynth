@@ -20,6 +20,9 @@ inline constexpr const char* kShowScopeTip = "Show this module's output as a wav
 inline constexpr const char* kPickShape = "Pick shape";
 inline constexpr const char* kPickShapeTip = "Choose a saved or factory shape (Cmd+Z undoes it)";
 
+inline constexpr const char* kSync = "Sync";
+inline constexpr const char* kSyncTip = "Sync: the speed follows the song tempo";
+
 inline constexpr const char* kPlayClip = "Play clip";
 inline constexpr const char* kStopClip = "Stop clip";
 inline constexpr const char* kPlayClipTip = "Loop this clip so you can hear it, even when the song is stopped";

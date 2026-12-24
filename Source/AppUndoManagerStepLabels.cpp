@@ -312,6 +312,10 @@ StepLabel forTransport(const synth::TransportDoc& before, const synth::Transport
         return {after.loopEnabled ? "Turn loop on" : "Turn loop off", {}, kValue};
     if (before.loopStartBeat != after.loopStartBeat || before.loopEndBeat != after.loopEndBeat)
         return {"Move loop", {}, kMove};
+    if (before.punchEnabled != after.punchEnabled)
+        return {after.punchEnabled ? "Turn punch on" : "Turn punch off", {}, kValue};
+    if (before.punchStartBeat != after.punchStartBeat || before.punchEndBeat != after.punchEndBeat)
+        return {"Move punch range", {}, kMove};
     if (!(before.songKey == after.songKey))
         return {"Change song key", {}, kValue};
     return {"Edit tempo changes", {}, kValue};

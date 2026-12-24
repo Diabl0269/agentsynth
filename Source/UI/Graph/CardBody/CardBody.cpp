@@ -34,6 +34,7 @@
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/ModuleViews/ModCurve/ModCurveEditTarget.h"
@@ -493,10 +494,11 @@ void CardBody::createToggle(CardBodyItem& item, juce::AudioParameterBool& param)
     if (item.caption.has_value()) // the caption's own spelling when it only differs from the name in case
         toggle->setTooltip(item.captionText().equalsIgnoreCase(param.getName(100)) ? item.captionText()
                                                                                    : param.getName(100));
-    if (item.sync) { // the word says "Sync"; the tooltip says to what
-        toggle->setButtonText("Sync");
-        toggle->setTitle("Sync");
-        toggle->setTooltip(synth::cardbody::kSyncTooltip);
+    if (item.sync) { // the word is not drawn (the glyph is), but it still sizes the pill and names it
+        toggle->setButtonText(synth::ui::actiontext::kSync);
+        toggle->setTitle(synth::ui::actiontext::kSync);
+        toggle->setTooltip(synth::ui::actiontext::kSyncTip);
+        synth::ui::setTogglePillGlyph(*toggle, synth::theme::kSyncGlyph);
     }
     // Master's Safety limiter says what it does, not just its name.
     if (param.paramID == MasterModule::kSafetyLimiterId && dynamic_cast<MasterModule*>(item.module) != nullptr)

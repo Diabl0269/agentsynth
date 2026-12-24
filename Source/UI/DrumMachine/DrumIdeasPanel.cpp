@@ -1,379 +1,248 @@
-// DrumIdeasPanel: the controls and layout of the Ideas popover, and the takes it generates and plays.
+// DrumIdeasPanel: the controls of the Ideas popover and where they sit. DrumIdeasPanelView.cpp is what they do.
 
 #include "DrumIdeasPanel.h"
-#include "UI/Controls/FineDrag/FineDragSlider.h"
-#include "UI/Layout/FocusStepWithin.h"
+#include "DrumIdeasSliderRow.h"
 
-#include "DrumLanes.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
-#include "UI/Layout/ButtonStateEase.h"
-#include "UI/Layout/DialogKeyboard.h"
-#include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
-#include <algorithm>
-#include <cmath>
 
 namespace synth::ui {
-
-/** The Ideas panel's keys: bare Up/Down step to the neighbouring control (a panel of controls takes Up/Down, a bar
- * takes Left/Right: docs/development/accessibility.md#key-rings), stopping at both ends. Escape is not claimed: it
- * reaches the popover, which closes it. A slider gives its Up/Down up here and keeps Left/Right. */
-class DrumIdeasKeys : public juce::KeyListener {
-public:
-    explicit DrumIdeasKeys(juce::Component& root)
-        : root_(root) {}
-
-    bool keyPressed(const juce::KeyPress& key, juce::Component* origin) override {
-        if (origin == nullptr || key.getModifiers().isAnyModifierKeyDown())
-            return false;
-        const bool up = key.isKeyCode(juce::KeyPress::upKey);
-        if (!up && !key.isKeyCode(juce::KeyPress::downKey))
-            return false;
-        lastStep_ = neighbourStop(root_, origin, up ? -1 : 1);
-        if (lastStep_ != nullptr)
-            lastStep_->grabKeyboardFocus();
-        return true;
-    }
-    /** Where the last Up or Down asked focus to go (null: nowhere, an end of the panel); a test reads it because focus
-     *  calls do nothing without a native window. */
-    juce::Component* getLastStepForTest() const noexcept { return lastStep_; }
-
-private:
-    juce::Component& root_;
-    juce::Component* lastStep_ = nullptr;
-};
 
 namespace {
 
 constexpr int kPad = 10;
 constexpr int kGap = 6;
+constexpr int kTitleHeight = 22;
 constexpr int kRowHeight = 22;
 constexpr int kLabelHeight = 16;
-constexpr int kTakeHeight = 54;
-constexpr int kHintHeight = 28; // two lines of the 10.5 px hint
+constexpr int kRowGap = 4;
+constexpr int kDividerGap = 10;
+constexpr int kSideHeight = 24;
+constexpr int kHintHeight = 32; // two lines of the hint
+constexpr int kActHeight = 24;
+constexpr int kMakeWidth = 140;
+constexpr int kTakeHeight = 48;
+constexpr int kCaptionHeight = 16;
 constexpr int kStarterColumns = 4;
-constexpr float kLabelFont = 10.5f;
-constexpr int kMaxMiniSteps = 64;
-constexpr float kLitWashAlpha = 0.2f;
+constexpr float kSmallFont = 12.5f;
+constexpr float kHeadingFont = 11.5f;
+
+const char* const kSideNames[] = {"change", "randomize"};
+
+void quiet(juce::Label& label) {
+    label.setInterceptsMouseClicks(false, false);
+    label.setWantsKeyboardFocus(false);
+    label.setBorderSize({});
+    label.setMinimumHorizontalScale(1.0f);
+}
 
 } // namespace
 
-//==============================================================================
-DrumStarterChip::DrumStarterChip(const juce::String& name)
-    : juce::TextButton(name)
-    , baseTitle_(name + " starter") {
-    setTitle(baseTitle_);
-    setToggleable(true); // the screen reader hears a toggle; a press never turns it off (clicking does not toggle)
-}
-
-void DrumStarterChip::setSelected(bool selected) {
-    setToggleState(selected, juce::dontSendNotification);
-    setTitle(selected ? baseTitle_ + ", selected" : baseTitle_);
-}
-
-// Off it is the plain button; lit it takes a 20% accent wash, an accent border and semibold text, all eased by the
-// shared button ease (which follows Reduce Motion).
-void DrumStarterChip::paintButton(juce::Graphics& g, bool over, bool down) {
-    const auto& theme = theme::themeOf(*this);
-    const auto& c = theme.colors;
-    const float radius = theme.metrics.pillRadius;
-    const auto bounds = getLocalBounds().toFloat().reduced(0.5f);
-    const auto amounts = ButtonStateEase::update(*this, over && isEnabled(), down && isEnabled());
-    const auto fill = ButtonStateEase::blend(amounts, [&](bool on, bool hot, bool pressed) {
-        auto base = findColour(juce::TextButton::buttonColourId);
-        if (on)
-            base = base.overlaidWith(c.accent.withAlpha(kLitWashAlpha));
-        return pressed ? base.darker(0.2f) : (hot ? base.brighter(0.12f) : base);
-    });
-    g.setColour(fill);
-    g.fillRoundedRectangle(bounds, radius);
-    g.setColour(ButtonStateEase::mix(c.border, c.accent, amounts.on));
-    g.drawRoundedRectangle(bounds, radius, theme.metrics.borderWidth);
-    const auto font = getLookAndFeel().getTextButtonFont(*this, getHeight());
-    g.setFont(getToggleState() ? theme::AppLookAndFeel::uiSemiBoldFont(font.getHeight()) : font);
-    g.setColour(ButtonStateEase::mix(findColour(juce::TextButton::textColourOffId), c.textPrimary, amounts.on));
-    g.drawFittedText(getButtonText(), getLocalBounds().reduced(4, 0), juce::Justification::centred, 1);
-    paintFocusRing(g, getLocalBounds().toFloat(), *this, radius);
-}
-
-//==============================================================================
-DrumMiniGrid::DrumMiniGrid()
-    : juce::Button({}) {
-    setClickingTogglesState(false);
-    setWantsKeyboardFocus(true);
-}
-
-void DrumMiniGrid::setNotes(std::vector<synth::MidiNote> notes, const drumideas::Grid& grid) {
-    notes_ = std::move(notes);
-    grid_ = grid;
-    repaint();
-}
-
-void DrumMiniGrid::setPlaying(bool playing) {
-    playing_ = playing;
-    repaint();
-}
-
-// A row per drum of the default kit, a cell per step (at most the first 64): the picture of the take, not an editor.
-void DrumMiniGrid::paintButton(juce::Graphics& g, bool over, bool) {
-    const auto& theme = synth::theme::themeOf(*this);
-    const auto area = getLocalBounds().toFloat();
-    g.setColour(theme.colors.surface);
-    g.fillRoundedRectangle(area, theme.metrics.cornerRadiusSmall);
-    const auto& lanes = defaultDrumLanes();
-    const int steps =
-        std::min(kMaxMiniSteps, std::max(1, static_cast<int>(std::ceil(grid_.lengthBeats / grid_.stepBeats))));
-    const auto inner = area.reduced(3.0f);
-    const float cellW = inner.getWidth() / static_cast<float>(steps);
-    const float cellH = inner.getHeight() / static_cast<float>(lanes.size());
-    for (const auto& note : notes_) {
-        const auto it =
-            std::find_if(lanes.begin(), lanes.end(), [&note](const auto& l) { return l.pitch == note.pitch; });
-        const int step = static_cast<int>(std::floor(note.startBeat / grid_.stepBeats + 1.0e-6));
-        if (it == lanes.end() || step < 0 || step >= steps)
-            continue;
-        const int row = static_cast<int>(it - lanes.begin());
-        g.setColour(it->colour.withAlpha(0.35f + 0.65f * static_cast<float>(note.velocity) / 127.0f));
-        g.fillRect(juce::Rectangle<float>(inner.getX() + step * cellW, inner.getY() + row * cellH,
-                                          std::max(1.0f, cellW - 0.5f), std::max(1.0f, cellH - 0.5f)));
-    }
-    if (notes_.empty()) {
-        g.setColour(theme.colors.textMuted);
-        g.setFont(theme::AppLookAndFeel::uiFont(kLabelFont));
-        g.drawText("Make 3 takes", getLocalBounds(), juce::Justification::centred, true);
-    }
-    g.setColour(playing_ || over ? theme.colors.accent : theme.colors.border);
-    g.drawRoundedRectangle(area.reduced(0.5f), theme.metrics.cornerRadiusSmall, playing_ ? 1.5f : 1.0f);
-    if (hasKeyboardFocus(false))
-        paintFocusRing(g, area, *this, theme.metrics.cornerRadiusSmall);
-}
-
-//==============================================================================
-void DrumTakeAudition::start(const std::vector<synth::MidiNote>& notes, double lengthBeats, double secondsPerBeat) {
-    stop();
-    notes_ = notes;
-    std::stable_sort(notes_.begin(), notes_.end(),
-                     [](const auto& a, const auto& b) { return a.startBeat < b.startBeat; });
-    spb_ = secondsPerBeat > 0.0 ? secondsPerBeat : 0.5;
-    totalSeconds_ = lengthBeats * spb_;
-    next_ = 0;
-    startedMs_ = juce::Time::getMillisecondCounterHiRes();
-    advanceTo(0.0);
-    if (totalSeconds_ > 0.0 && isTimerRunning() == false)
-        startTimer(kTickMs);
-}
-
-void DrumTakeAudition::stop() {
-    const bool was = isTimerRunning();
-    stopTimer();
-    next_ = notes_.size();
-    if (was && onFinished)
-        onFinished();
-}
-
-void DrumTakeAudition::advanceTo(double elapsedSeconds) {
-    while (next_ < notes_.size() && notes_[next_].startBeat * spb_ <= elapsedSeconds + 1.0e-9) {
-        if (onHit)
-            onHit(notes_[next_].pitch, notes_[next_].velocity);
-        ++next_;
-    }
-}
-
-void DrumTakeAudition::timerCallback() {
-    const double elapsed = (juce::Time::getMillisecondCounterHiRes() - startedMs_) / 1000.0;
-    advanceTo(elapsed);
-    if (elapsed >= totalSeconds_)
-        stop(); // one pass, then silence
-}
-
-//==============================================================================
 DrumIdeasPanel::DrumIdeasPanel(std::function<DrumIdeasContext()> context)
-    : context_(std::move(context)) {
+    : context_(std::move(context))
+    , state_([this] { return nextSeed(); }) {
     setTitle("Ideas");
     setComponentID("drumIdeasPanel");
-    for (auto* label :
-         {&title_, &startersLabel_, &fillsLabel_, &amountLabel_, &amountHint_, &subtleLabel_, &wildLabel_}) {
-        label->setInterceptsMouseClicks(false, false);
-        label->setWantsKeyboardFocus(false);
-        label->setFont(theme::AppLookAndFeel::uiFont(kLabelFont));
-        addAndMakeVisible(*label);
+    setupLabels();
+    setupIdeaButtons();
+    setupSides();
+    setupTakes();
+    setupKeys();
+    applyColours();
+    setSize(kWidth, kHeight);
+    refresh();
+}
+
+DrumIdeasPanel::~DrumIdeasPanel() {
+    stopTimer();
+    takesIn_.stop(vblank_);
+    takesDim_.stop(vblank_);
+    audition_.stop();
+    notifyClosed();
+}
+
+// Children go in the order they read, top to bottom: Up/Down walk them in that order.
+void DrumIdeasPanel::setupLabels() {
+    for (auto* label : {&title_, &done_, &startersLabel_, &startersNote_, &fillsLabel_, &fillsNote_}) {
+        quiet(*label);
+        label->setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
     }
     title_.setFont(theme::AppLookAndFeel::uiSemiBoldFont(13.0f));
-    for (auto* label : {&startersLabel_, &fillsLabel_, &amountLabel_})
-        label->setFont(theme::AppLookAndFeel::uiSemiBoldFont(11.5f));
-    wildLabel_.setJustificationType(juce::Justification::centredRight);
-    amountHint_.setJustificationType(juce::Justification::topLeft);
-    amountHint_.setMinimumHorizontalScale(1.0f);
+    for (auto* label : {&startersLabel_, &fillsLabel_})
+        label->setFont(theme::AppLookAndFeel::uiSemiBoldFont(kHeadingFont));
+    for (auto* label : {&done_, &startersNote_, &fillsNote_})
+        label->setJustificationType(juce::Justification::centredRight);
+    addAndMakeVisible(title_);
+    addChildComponent(done_);
+    undo_.setComponentID("drumIdeasUndo");
+    undo_.setTitle("Undo");
+    undo_.setTooltip("Undo what just landed in the clip");
+    undo_.onClick = [this] {
+        if (onUndo)
+            onUndo();
+        refresh();
+    };
+    addChildComponent(undo_);
+}
 
+void DrumIdeasPanel::setupIdeaButtons() {
+    addAndMakeVisible(startersLabel_);
+    addAndMakeVisible(startersNote_);
     for (int i = 0; i < drumideas::kStyleCount; ++i) {
         const auto style = drumideas::styleAt(i);
         const auto name = drumideas::styleName(style);
         auto& button = starters_[(size_t)i];
         button = std::make_unique<DrumStarterChip>(name);
         button->setTooltip("Fill this clip with a " + name +
-                           " pattern, repeated across the clip. The chosen style stays "
-                           "lit and the takes lean toward it");
-        button->onClick = [this, i, style] {
-            setSelectedStyle(i);
-            if (onStarter)
-                onStarter(style);
-        };
+                           " pattern, repeated across the clip. The chosen style stays lit and the takes lean toward "
+                           "it");
+        button->onClick = [this, style] { pressStarter(style); };
         addAndMakeVisible(*button);
     }
 
+    addAndMakeVisible(fillsLabel_);
+    addAndMakeVisible(fillsNote_);
     for (const auto fill : {drumideas::Fill::SnareRoll, drumideas::Fill::TomFill}) {
-        auto& button = fill == drumideas::Fill::SnareRoll ? snareRoll_ : tomFill_;
         const bool roll = fill == drumideas::Fill::SnareRoll;
+        auto& button = roll ? snareRoll_ : tomFill_;
         button.setTitle(drumideas::fillName(fill));
         button.setTooltip(juce::String("Replace the last ") + (roll ? "beat" : "two beats") +
                           " of the last bar (kicks stay) with " +
-                          (roll ? "a rising snare roll" : "a tom fill, high to low") +
-                          ". One undo step. Turn on Every 4th bar to fill bars 4, 8, 12 and so on");
-        button.onClick = [this, fill] {
-            if (onFill)
-                onFill(fill, everyFourth_.getToggleState());
-        };
+                          (roll ? "a rising snare roll" : "a tom fill, high to low") + ". One undo step");
+        button.onClick = [this, fill] { pressFill(fill); };
         addAndMakeVisible(button);
     }
     everyFourth_.setTitle("Every 4th bar");
     everyFourth_.setTooltip("Fill bars 4, 8, 12 and so on instead of only the last bar (the last bar when the clip is "
                             "shorter than 4 bars)");
     setTogglePillStyle(everyFourth_, true);
+    everyFourth_.onClick = [this] { updateView(); };
     addAndMakeVisible(everyFourth_);
+}
 
-    amount_ = std::make_unique<synth::ui::FineDragSlider>(juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
-    amount_->setRange(0.0, 100.0, 1.0);
-    amount_->setValue(40.0, juce::dontSendNotification);
-    amount_->setTitle("Amount");
-    amount_->setTooltip("How much changes: Subtle moves a hit or two, Wild changes a lot. Used by Make 3 takes and "
-                        "Randomize");
-    amount_->setWantsKeyboardFocus(true); // a slider without a text box is not a Tab stop by default
-    addAndMakeVisible(*amount_);
+void DrumIdeasPanel::setupSides() {
+    sideSwitch_.setComponentID("drumIdeasSide");
+    sideSwitch_.onChange = [this](int index) { chooseSide(static_cast<drumideas::Side>(index)); };
+    addAndMakeVisible(sideSwitch_);
 
-    makeTakes_.setTitle("Make 3 takes");
-    makeTakes_.setTooltip("Make three variations of this clip to hear and pick from, leaning toward the lit style");
-    makeTakes_.onClick = [this] { makeTakes(); };
-    addAndMakeVisible(makeTakes_);
-    randomize_.setTitle("Randomize");
-    randomize_.setTooltip("Fill this clip with a new random pattern right away: a low amount gives few hits, a high "
-                          "amount many. Each press is one undo step");
-    randomize_.onClick = [this] {
-        if (onRandomize)
-            onRandomize(amount_->getValue() / 100.0, keep_.getToggleState(), nextSeed());
+    sliderRows_[0] = std::make_unique<DrumIdeasSliderRow>(
+        "Hits that change", "How many hits a take changes: Few is a light touch, Many changes a lot. Left and Right");
+    sliderRows_[1] = std::make_unique<DrumIdeasSliderRow>(
+        "Hits that play", "How many hits a new pattern has: Few is sparse, Many is busy. Left and Right");
+    for (int i = 0; i < 2; ++i) {
+        const auto side = static_cast<drumideas::Side>(i);
+        auto& slider = sliderRows_[(size_t)i]->slider();
+        slider.setComponentID(juce::String("drumIdeasHits-") + kSideNames[i]);
+        slider.onValueChange = [this, side] { amountChanged(side); };
+        slider.onDragStart = [this] { dragChanged(true); };
+        slider.onDragEnd = [this] { dragChanged(false); };
+        addChildComponent(*sliderRows_[(size_t)i]);
+        rowFades_[(size_t)i] =
+            std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{sliderRows_[(size_t)i].get()});
+    }
+
+    quiet(hint_);
+    hint_.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
+    hint_.setJustificationType(juce::Justification::topLeft);
+    addAndMakeVisible(hint_);
+    quiet(lean_);
+    lean_.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
+    addChildComponent(lean_);
+    keep_.setComponentID("drumIdeasKeep");
+    keep_.setTitle("Keep kick and snare");
+    keep_.setTooltip("Keep the kick and snare hits that are there, so a new pattern changes only the other drums");
+    setTogglePillStyle(keep_, true);
+    keep_.onClick = [this] {
+        state_.setKeep(keep_.getToggleState());
+        remakeTakes();
     };
-    addAndMakeVisible(randomize_);
+    addChildComponent(keep_);
+    make_.setComponentID("drumIdeasMake");
+    make_.onClick = [this] { makeTakes(); };
+    addAndMakeVisible(make_);
 
+    doneFade_ = std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{&done_});
+    undoFade_ = std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{&undo_});
+    keepFade_ = std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{&keep_});
+    leanFade_ = std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{&lean_});
+}
+
+void DrumIdeasPanel::setupTakes() {
     for (int i = 0; i < kTakes; ++i) {
         const auto number = juce::String(i + 1);
         takeGrids_[(size_t)i] = std::make_unique<DrumMiniGrid>();
         auto& grid = *takeGrids_[(size_t)i];
+        grid.setComponentID("drumIdeasTake-" + number);
         grid.setTitle("Take " + number);
-        grid.setTooltip("Play take " + number + " once");
+        grid.setEmptyText("Take " + number);
+        grid.setTooltip("Play take " + number + " once. The clip stays as it is");
         grid.onClick = [this, i] { playTake(i); };
         addAndMakeVisible(grid);
-        picks_[(size_t)i] = std::make_unique<juce::TextButton>("Pick");
-        auto& pick = *picks_[(size_t)i];
-        pick.setTitle("Pick take " + number);
-        pick.setTooltip("Use take " + number +
-                        " in this clip: it replaces the pattern, playback keeps going, and "
-                        "one undo brings the old pattern back");
-        pick.onClick = [this, i] {
-            if (!takes_[(size_t)i].empty() && onPick)
-                onPick(takes_[(size_t)i], i);
-        };
-        addAndMakeVisible(pick);
     }
-
-    keep_.setTitle("Keep kick and snare");
-    keep_.setTooltip("Keep the kick and snare hits that are there when you press Randomize, so it changes only the "
-                     "other drums");
-    setTogglePillStyle(keep_, true);
-    addAndMakeVisible(keep_);
-
+    for (int i = 0; i < kTakes; ++i) {
+        const auto number = juce::String(i + 1);
+        auto& caption = captions_[(size_t)i];
+        quiet(caption);
+        caption.setFont(theme::AppLookAndFeel::uiFont(kSmallFont));
+        caption.setJustificationType(juce::Justification::centred);
+        addAndMakeVisible(caption);
+        uses_[(size_t)i] = std::make_unique<SpaceClaimingButton<juce::TextButton>>("Use this");
+        auto& use = *uses_[(size_t)i];
+        use.setComponentID("drumIdeasUse-" + number);
+        use.setToggleable(true);
+        use.onClick = [this, i] { useTake(i); };
+        addAndMakeVisible(use);
+    }
     audition_.onHit = [this](int pitch, int velocity) {
         if (onAudition)
             onAudition(pitch, velocity);
+    };
+    audition_.onProgress = [this](float fraction) {
+        if (playingTake_ >= 0)
+            takeGrids_[(size_t)playingTake_]->setPlayhead(fraction);
     };
     audition_.onFinished = [this] {
         if (playingTake_ >= 0)
             takeGrids_[(size_t)playingTake_]->setPlaying(false);
         playingTake_ = -1;
     };
+}
 
+void DrumIdeasPanel::setupKeys() {
     keys_ = std::make_unique<DrumIdeasKeys>(*this);
-    for (auto* stop : focusableDescendants(*this))
-        stop->addKeyListener(keys_.get());
-
-    applyColours();
-    if (context_)
-        setSelectedStyle(context_().drumStyle);
-    setSize(kWidth, kHeight);
-}
-
-void DrumIdeasPanel::setSelectedStyle(int style) {
-    selectedStyle_ = style >= 0 && style < drumideas::kStyleCount ? style : -1;
-    for (int i = 0; i < drumideas::kStyleCount; ++i)
-        starters_[(size_t)i]->setSelected(i == selectedStyle_);
-}
-
-// Undo and redo may have changed the clip's genre with its notes: the lit chip follows the clip.
-void DrumIdeasPanel::appUndoneOrRedone() {
-    if (context_)
-        setSelectedStyle(context_().drumStyle);
-}
-
-juce::Component* DrumIdeasPanel::getLastKeyStepForTest() const noexcept { return keys_->getLastStepForTest(); }
-
-bool DrumIdeasPanel::pressKeyForTest(const juce::KeyPress& key, juce::Component* origin) {
-    return keys_->keyPressed(key, origin);
-}
-
-DrumIdeasPanel::~DrumIdeasPanel() {
-    audition_.stop();
-    notifyClosed();
-}
-
-int DrumIdeasPanel::nextSeed() {
-    if (seeded_)
-        return seed_++;
-    return static_cast<int>(juce::Time::currentTimeMillis() & 0x7fffffff) ^ (seed_++ * 7919);
-}
-
-void DrumIdeasPanel::makeTakes() {
-    audition_.stop();
-    const auto ctx = context_ ? context_() : DrumIdeasContext{};
-    const double amount = amount_->getValue() / 100.0;
+    std::vector<juce::Component*> controls{&undo_,
+                                           &snareRoll_,
+                                           &tomFill_,
+                                           &everyFourth_,
+                                           &sideSwitch_,
+                                           &sliderRows_[0]->slider(),
+                                           &sliderRows_[1]->slider(),
+                                           &keep_,
+                                           &make_};
+    for (auto& chip : starters_)
+        controls.push_back(chip.get());
     for (int i = 0; i < kTakes; ++i) {
-        auto variation =
-            drumideas::vary(ctx.notes, ctx.grid, amount, nextSeed(),
-                            ctx.drumStyle >= 0 ? std::optional(drumideas::styleAt(ctx.drumStyle)) : std::nullopt);
-        takes_[(size_t)i] = variation.notes;
-        takeGrids_[(size_t)i]->setNotes(std::move(variation.notes), ctx.grid);
+        controls.push_back(takeGrids_[(size_t)i].get());
+        controls.push_back(uses_[(size_t)i].get());
     }
-}
-
-// Plays the take once, in time; pressing it again (or another take) stops the pass.
-void DrumIdeasPanel::playTake(int index) {
-    const bool same = playingTake_ == index && audition_.isPlaying();
-    audition_.stop();
-    if (same || takes_[(size_t)index].empty())
-        return;
-    const auto ctx = context_ ? context_() : DrumIdeasContext{};
-    playingTake_ = index;
-    takeGrids_[(size_t)index]->setPlaying(true);
-    audition_.start(takes_[(size_t)index], ctx.grid.lengthBeats, ctx.secondsPerBeat);
+    for (auto* control : controls)
+        control->addKeyListener(keys_.get());
 }
 
 void DrumIdeasPanel::applyColours() {
     const auto& c = theme::themeOf(*this).colors;
-    title_.setColour(juce::Label::textColourId, c.textPrimary);
-    for (auto* label : {&startersLabel_, &fillsLabel_, &amountLabel_})
+    for (auto* label : {&title_, &startersLabel_, &fillsLabel_})
         label->setColour(juce::Label::textColourId, c.textPrimary);
-    for (auto* label : {&amountHint_, &subtleLabel_, &wildLabel_})
+    for (auto* label : {&done_, &startersNote_, &fillsNote_, &hint_, &lean_})
         label->setColour(juce::Label::textColourId, c.textMuted);
-    for (auto* button : {&makeTakes_, &randomize_}) {
-        button->setColour(juce::TextButton::buttonColourId, c.accent);
-        button->setColour(juce::TextButton::textColourOffId, c.bg0);
+    for (auto& caption : captions_)
+        caption.setColour(juce::Label::textColourId, c.textMuted);
+    make_.setColour(juce::TextButton::buttonColourId, c.accent);
+    make_.setColour(juce::TextButton::textColourOffId, c.bg0);
+    for (auto& use : uses_) {
+        use->setColour(juce::TextButton::buttonOnColourId,
+                       use->findColour(juce::TextButton::buttonColourId).overlaidWith(c.accent.withAlpha(0.3f)));
+        use->setColour(juce::TextButton::textColourOnId, c.textPrimary);
     }
 }
 
@@ -390,23 +259,46 @@ void DrumIdeasPanel::paint(juce::Graphics& g) {
 
 void DrumIdeasPanel::resized() {
     auto area = getLocalBounds().reduced(kPad);
-    title_.setBounds(area.removeFromTop(18));
-    area.removeFromTop(kGap);
+    layoutHeader(area);
+    layoutSides(area);
+    layoutTakes(area);
+}
 
-    startersLabel_.setBounds(area.removeFromTop(kLabelHeight));
+// "Ideas", and at the right what just landed with its Undo button.
+void DrumIdeasPanel::layoutDone() {
+    auto row = getLocalBounds().reduced(kPad).removeFromTop(kTitleHeight);
+    row.removeFromLeft(60);
+    const int width = theme::AppLookAndFeel::uiTextWidth(undo_.getButtonText(), 13.0f) + 24;
+    undo_.setBounds(row.removeFromRight(width));
+    row.removeFromRight(kGap);
+    done_.setBounds(row);
+}
+
+void DrumIdeasPanel::layoutHeader(juce::Rectangle<int>& area) {
+    title_.setBounds(area.removeFromTop(kTitleHeight).removeFromLeft(60));
+    layoutDone();
+    area.removeFromTop(kRowGap);
+
+    const auto heading = [&area](juce::Label& label, juce::Label& note) {
+        auto row = area.removeFromTop(kLabelHeight);
+        label.setBounds(row.removeFromLeft(
+            juce::roundToInt(std::ceil(juce::GlyphArrangement::getStringWidth(label.getFont(), label.getText()))) + 4));
+        note.setBounds(row);
+    };
+    heading(startersLabel_, startersNote_);
     const int buttonWidth = (area.getWidth() - (kStarterColumns - 1) * kGap) / kStarterColumns;
     for (int row = 0; row < drumideas::kStyleCount / kStarterColumns; ++row) {
+        if (row > 0)
+            area.removeFromTop(kRowGap);
         auto strip = area.removeFromTop(kRowHeight);
         for (int col = 0; col < kStarterColumns; ++col) {
             starters_[(size_t)(row * kStarterColumns + col)]->setBounds(strip.removeFromLeft(buttonWidth));
             strip.removeFromLeft(kGap);
         }
-        area.removeFromTop(kGap);
     }
-    area.removeFromTop(kGap);
-    dividerY_[0] = area.getY() - kGap;
+    dividerY_[0] = area.removeFromTop(kDividerGap).getCentreY();
 
-    fillsLabel_.setBounds(area.removeFromTop(kLabelHeight));
+    heading(fillsLabel_, fillsNote_);
     auto fillsRow = area.removeFromTop(kRowHeight);
     snareRoll_.setBounds(fillsRow.removeFromLeft(buttonWidth));
     fillsRow.removeFromLeft(kGap);
@@ -414,36 +306,39 @@ void DrumIdeasPanel::resized() {
     fillsRow.removeFromLeft(kGap);
     everyFourth_.setBounds(
         fillsRow.removeFromLeft(theme::AppLookAndFeel::togglePillWidth(everyFourth_.getButtonText())));
-    area.removeFromTop(kGap);
-    area.removeFromTop(kGap);
-    dividerY_[1] = area.getY() - kGap;
+    dividerY_[1] = area.removeFromTop(kDividerGap).getCentreY();
+}
 
-    amountLabel_.setBounds(area.removeFromTop(kLabelHeight));
-    amountHint_.setBounds(area.removeFromTop(kHintHeight));
+// Both sides are laid out in the same places, so switching moves nothing.
+void DrumIdeasPanel::layoutSides(juce::Rectangle<int>& area) {
+    sideSwitch_.setBounds(area.removeFromTop(kSideHeight));
     area.removeFromTop(kGap);
-    auto amountRow = area.removeFromTop(kRowHeight);
-    subtleLabel_.setBounds(amountRow.removeFromLeft(44));
-    wildLabel_.setBounds(amountRow.removeFromRight(30));
-    amount_->setBounds(amountRow);
+    const auto rows = area.removeFromTop(DrumIdeasSliderRow::kHeight);
+    for (auto& row : sliderRows_)
+        row->setBounds(rows);
+    hint_.setBounds(area.removeFromTop(kHintHeight));
+    area.removeFromTop(2);
+    auto act = area.removeFromTop(kActHeight);
+    make_.setBounds(act.removeFromRight(kMakeWidth));
+    act.removeFromRight(kGap);
+    lean_.setBounds(act);
+    keep_.setBounds(act.removeFromLeft(theme::AppLookAndFeel::togglePillWidth(keep_.getButtonText())));
     area.removeFromTop(kGap);
-    auto buttonsRow = area.removeFromTop(kRowHeight);
-    const int halfWidth = (buttonsRow.getWidth() - kGap) / 2;
-    makeTakes_.setBounds(buttonsRow.removeFromLeft(halfWidth));
-    buttonsRow.removeFromLeft(kGap);
-    randomize_.setBounds(buttonsRow);
-    area.removeFromTop(kGap);
-    auto takesRow = area.removeFromTop(kTakeHeight);
-    const int takeWidth = (area.getWidth() - (kTakes - 1) * kGap) / kTakes;
-    auto picksRow = area.removeFromTop(kRowHeight + kGap).withTrimmedTop(kGap);
+}
+
+void DrumIdeasPanel::layoutTakes(juce::Rectangle<int>& area) {
+    auto takes = area.removeFromTop(kTakeHeight);
+    auto captions = area.removeFromTop(kCaptionHeight);
+    auto uses = area.removeFromTop(kRowHeight);
+    const int width = (area.getWidth() - (kTakes - 1) * kGap) / kTakes;
     for (int i = 0; i < kTakes; ++i) {
-        takeGrids_[(size_t)i]->setBounds(takesRow.removeFromLeft(takeWidth));
-        picks_[(size_t)i]->setBounds(picksRow.removeFromLeft(takeWidth));
-        takesRow.removeFromLeft(kGap);
-        picksRow.removeFromLeft(kGap);
+        takeGrids_[(size_t)i]->setBounds(takes.removeFromLeft(width));
+        captions_[(size_t)i].setBounds(captions.removeFromLeft(width));
+        uses_[(size_t)i]->setBounds(uses.removeFromLeft(width));
+        takes.removeFromLeft(kGap);
+        captions.removeFromLeft(kGap);
+        uses.removeFromLeft(kGap);
     }
-    area.removeFromTop(kGap);
-    keep_.setBounds(
-        area.removeFromTop(kRowHeight).removeFromLeft(theme::AppLookAndFeel::togglePillWidth(keep_.getButtonText())));
 }
 
 void DrumIdeasPanel::notifyClosed() {

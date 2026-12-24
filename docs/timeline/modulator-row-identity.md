@@ -3,8 +3,8 @@
 A modulator row under an automation lane ([automation](automation.md#modulators)) is its routing's
 `ModulatorInfo::key()`, and every edit that re-cables a routing gives it a new Attenuverter and so a new key: Change
 source, Change parameter, and the undo or redo of either. Read by key alone that is one row removed and another added (a
-fade out, a fade in, the fold dropped, the lane block's height jumping, the row moving to the bottom of its lane). The
-panel pairs them instead, so the row keeps its place, its component, its fold and keyboard focus.
+fade out, a fade in, its height lost, the lane block jumping, the row moving to the bottom of its lane). The
+panel pairs them instead, so the row keeps its place, its component, its height and keyboard focus.
 
 ## One change, seen whole
 
@@ -35,17 +35,17 @@ the new ones (`TimelineAutomationLanes::noteReplacedRoutings`):
   from its own source);
 - the rest pair in row order when exactly as many went as came (Change source puts a new source in the old slot);
 - anything else is a real removal or addition and fades out or in as before. A routing removed and added back in a
-  later change is new: its row fades in, open.
+  later change is new: its row fades in at the default height.
 
 ## Re-binding in place
 
-A paired routing hands its fold state, a fold tween and a glide in flight to its successor (`noteReplacedRoutings`, before
-the fold set drops keys that are gone), and its row and band re-bind to it (`rekeyModulators`): `ModulatorRow::setRouting`
+A paired routing hands the height Right goes back to, a height ease and a glide in flight to its successor
+(`noteReplacedRoutings`, before keys that are gone are dropped), and its row and band re-bind to it (`rekeyModulators`): `ModulatorRow::setRouting`
 and `ModulatorBand::setModulator`. The row:
 
 - swaps what shows the source, only when the source changed (another module or output: Change source and its undo),
   with the [in-place swap motion](../layout/animation.md#controls-swapping-in-place)
-  (`SwapMotion`): pictures of the old name button, shape picture and LFO controls shrink away (190 ms), then the new ones
+  (`SwapMotion`): pictures of the old name button, wave button and rate line shrink away (190 ms), then the new ones
   grow in with the 8% bounce. It lands at once off screen, under Reduce Motion or with Animations Off. Tests force it
   with `setForceSwapMotionForTest` and step it with `stepSwapMotionForTest`. A new Attenuverter or target under the
   same source (Change parameter, Duplicate, the undo of each) re-binds with nothing moving: motion shows what changed,

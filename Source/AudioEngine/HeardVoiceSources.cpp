@@ -9,11 +9,8 @@
 
 namespace synth {
 
-namespace {
-
-using Graph = juce::AudioProcessorGraph;
-
-bool carriesAudio(Graph& graph, const ConnectionIndex& cables, const Graph::Connection& c) {
+bool carriesAudio(juce::AudioProcessorGraph& graph, const ConnectionIndex& cables,
+                  const juce::AudioProcessorGraph::Connection& c) {
     if (c.source.isMIDI())
         return false;
     auto* node = graph.getNodeForId(c.destination.nodeID);
@@ -30,6 +27,10 @@ bool carriesAudio(Graph& graph, const ConnectionIndex& cables, const Graph::Conn
     }
     return isSignalEdge(graph, cables, c);
 }
+
+namespace {
+
+using Graph = juce::AudioProcessorGraph;
 
 // A Poly MIDI module's Pitch and Gate fans are control cables, so it is heard when any chain of them (through an
 // envelope too) ends in a heard node.

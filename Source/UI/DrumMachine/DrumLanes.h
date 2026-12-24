@@ -60,6 +60,9 @@ struct KitRows {
     std::function<std::unique_ptr<juce::Component>(std::vector<int> pads)> makeColourPicker;
     std::function<void(std::vector<int> pads)> useDefaultColour;
 
+    /** Pad `index`'s hit word (DrumPadHits.h) while the kit lives, else 0; not part of equality. */
+    std::function<std::uint32_t(int index)> padHits;
+    const void* hitSource = nullptr; ///< which kit `padHits` reads
     bool operator==(const KitRows& other) const;
     bool operator!=(const KitRows& other) const { return !(*this == other); }
     /** The shown pads on `note` (what hiding its row hides), and the hidden pads (what the row menu can show). */

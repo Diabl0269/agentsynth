@@ -635,6 +635,7 @@ private:
     getMidiDestinationOptions(synth::TrackId forTrack) override;
     void setMidiDestinationConnected(synth::TrackId forTrack, juce::uint32 nodeUid, bool connect) override;
     std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> getMidiInputDevices() override;
+    void readTrackInputActivity(synth::TrackId track, synth::ui::TrackInputActivity& activity) override;
     void auditionTrackNote(synth::TrackId forTrack, int pitch, int velocity, bool noteOn) override;
     bool drumKitRows(synth::TrackId track, synth::ui::KitRows* rows) const override;
     bool anyDrumKit() const override;

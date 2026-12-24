@@ -70,6 +70,23 @@ TakeClip takeClip(TrackId track, std::vector<RecordedNote> notes, double minLeng
     return {track, clipStart, std::max(clipEnd - clipStart, minLength), std::move(notes)};
 }
 
+void clipNotesToPunch(std::vector<RecordedNote>& notes, const PunchWindow& window, double minLength) {
+    notes.erase(std::remove_if(notes.begin(), notes.end(),
+                               [&](RecordedNote& n) {
+                                   if (n.startBeat < window.startBeat || n.startBeat >= window.endBeat)
+                                       return true;
+                                   n.lengthBeats = std::min(n.lengthBeats, window.endBeat - n.startBeat);
+                                   return n.lengthBeats < minLength;
+                               }),
+                notes.end());
+}
+
+TakeClip punchTakeClip(TrackId track, std::vector<RecordedNote> notes, const PunchWindow& window, double takeEnd,
+                       double minLength) {
+    const double end = std::clamp(takeEnd, window.startBeat, window.endBeat);
+    return {track, window.startBeat, std::max(end - window.startBeat, minLength), std::move(notes)};
+}
+
 void MidiTakeLog::clear() {
     events_.clear();
     now_ = {};

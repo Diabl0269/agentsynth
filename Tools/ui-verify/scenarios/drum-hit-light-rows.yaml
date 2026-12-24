@@ -1,0 +1,39 @@
+# The drum machine's row names light with the same hits as the card's pads.
+#
+# What a user does:
+#   1. Opens the hit-light project, the timeline and the track's drum machine.
+#   2. Presses Space: each row name lights on its drum's hits.
+#   3. Presses Space again: the rows go dark.
+# Proof marks: check 1 (rows lighting), check 2 (dark after Stop).
+motion: true
+settings:
+  timelinePanelHeight: 520
+record: true
+save_project: drum hit light rows
+skip_reopen_check: "the light is view state only; the saved project holds the clip and the kit"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - expect: {id: timelineDrumMachine, showing: true, within_ms: 5000}
+  - expect: {id: drumRowLights, litRows: "", rowHits: ""}
+  - glide: {name: rows-playing, frames: 40, do: {key: {keys: space}}}
+  - expect: {id: drumRowLights, contains: {rowHits: "36:"}, within_ms: 4000}
+  - expect: {id: drumRowLights, contains: {rowHits: "39:"}, within_ms: 4000}
+  - expect: {id: drumRowLights, contains: {rowHits: "42:"}, within_ms: 4000}
+  # Slowed, so one still holds several rows lit.
+  - hover: {id: timelineDrumMachine, x: 700, y: 250}          # off the track button, so no tooltip covers a row
+  - slow_motion: {factor: 8}
+  - wait: {settleMs: 1500}
+  - expect: {id: drumRowLights, contains: {litRows: "39"}, within_ms: 6000}
+  - screenshot: {name: 1-rows-while-playing}
+  - mark: {check: 1, name: rows-light-while-playing, before_s: 6}
+  - slow_motion: {factor: 1}
+  - key: {keys: space}
+  - wait: {settleMs: 800}
+  - expect: {id: drumRowLights, litRows: "", within_ms: 2000}
+  - screenshot: {name: 2-rows-after-stop}
+  - mark: {check: 2, name: rows-dark-after-stop}

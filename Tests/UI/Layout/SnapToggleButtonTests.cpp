@@ -21,7 +21,7 @@ TEST(SnapToggleButton, NoSourceFileBuildsItsOwnSnapSwitch) {
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file.rfind("Source/UI/Chrome/ToolbarButton/ToolbarButton.", 0) == 0)
             continue;
-        EXPECT_FALSE(std::regex_search(text, ownSnapButton))
+        EXPECT_FALSE(synth::test::source_scan::mentionsAny(text, {"\"Snap"}) && std::regex_search(text, ownSnapButton))
             << file << " builds its own Snap button: use synth::ui::SnapToggleButton";
     }
 }

@@ -8,7 +8,6 @@
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorInfo.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h"
-#include "UI/Timeline/AutomationLanes/TrackFoldArrow.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
@@ -21,7 +20,9 @@ class SwapMotion;
 namespace synth::ui {
 
 struct TrackHeaderHost;
+class ModulatorRateLine;
 class ModulatorRowStateProbe;
+class ModulatorShapeBox;
 
 /** The small sign on a modulator row whose source lives outside the lane's macro; its tooltip says where. */
 class ModulatorOutsideMark
@@ -33,16 +34,16 @@ public:
     void paint(juce::Graphics& g) override;
 };
 
-// The header-column half of one modulator row under an automation lane (a mod lane): a marker icon, the source card's
-// title as a button that opens the Change source picker, and -- for an LFO -- a picture of its shape, the shape, rate
-// and sync controls, a strip of control chips (the set every mod lane shows is the user's, see LaneControlStrip) and a
-// menu (right-click, Shift+F10 or Return: show on canvas, remove); any other source is read-only. A click anywhere else
-// on the row, not on a control, gives it keyboard focus. A routing through an Attenuverter also shows its amount
-// ("Amount  +72%"), which the band beside it edits (ModulatorBand).
+// The header-column half of one modulator row under an automation lane (a mod lane). Its top line: a marker icon, the
+// source card's title as a button that opens the Change source picker, a strip of control chips (the set every mod lane
+// shows is the user's, see LaneControlStrip), the amount of a routing through an Attenuverter ("+72%", which the band
+// beside it edits, ModulatorBand) and -- for an LFO -- the wave button that is its Shape menu. An LFO has a second
+// line: Sync and the rate (ModulatorRateLine). Any other source is read-only and has the top line alone. The menu is on
+// right-click, Shift+F10 or Return: show on canvas, remove. A click anywhere else on the row, not on a control, gives
+// it keyboard focus.
 //
-// A fold arrow at the left of the title line collapses the row to that line (the title and the amount readout; the
-// shape, rate and sync controls are hidden) and expands it again; Left on the row collapses it and Right expands it,
-// as in a tree. The owner decides the fold state and the height; the row only shows it.
+// The height is the only thing that hides a control: both lines keep their place at every height, and the second fades
+// out as the row gets too short for it. Left on the row asks for the smallest height, Right for the height it had.
 //
 // Holds no parameter state: every control mirrors the live processor through the host
 // (refreshValues), and every edit goes back through TrackHeaderHost::setNodeParameter, the same undo
@@ -56,12 +57,10 @@ class ModulatorRow
     , public juce::KeyListener
     , public KeyboardContextMenuProvider {
 public:
-    // Three lines (title; shape and rate; sync and amount) at 100% row zoom, scaled like a lane row. The
-    // header column is ~200 px, too narrow for the app's combos and bars side by side on two lines.
-    static constexpr int kBaseHeight = 54;
-    // Below this line height (a third of the open row) the three lines would overlap: the row takes the folded look,
-    // and it never goes shorter than one readable title line.
-    static constexpr int kMinLineHeight = 18;
+    // Two lines and the border under them, at 100% row zoom; scaled like a lane row.
+    static constexpr int kBaseHeight = 40;
+    static constexpr int kTopLineHeight = 20;
+    // The top line and its border: the row never goes shorter, at any zoom.
     static constexpr int kMinHeight = 22;
     static constexpr int kIndent = 16;     // the same inset as a lane header, so the marker and name line up with it
     static constexpr int kStripeWidth = 4; // px of track colour at the row's left edge, as on a lane header
@@ -98,30 +97,13 @@ public:
     /** The amount readout as drawn ("+72%"); empty for a direct cable. */
     juce::String getAmountText() const;
 
-    /** Folded to the title line: the arrow, its names and the Left/Right keys follow. The owner sets the height. */
-    void setCollapsed(bool collapsed);
-    bool isCollapsed() const noexcept { return collapsed_; }
-    /** True once the row is at its one-line height (or on its way out of it): hides the controls and moves the amount
-     *  readout up onto the title line. Kept apart from setCollapsed so a folding row keeps its controls until it
-     *  lands. */
-    void setCompact(bool compact);
-    bool isCompact() const noexcept { return compact_; }
-    /** True when the row shows the folded look: folded, or too short for its three lines (see isCrowdedAt). */
-    bool isCompactLook() const noexcept;
-    /** True for a row whose `titleLineHeight` (a third of its open height) is under kMinLineHeight. */
-    static bool isCrowdedAt(int titleLineHeight) noexcept;
-    /** The height of one line, px; 0 = a third of the row. The owner sets it so lines keep their place while the row's
-     *  height tweens. Crossing the crowded size changes the look's target: with `landLook` (the default, a row with no
-     *  owner motion) the look lands at once; the owner passes false and eases it with setCrowdMix. The first call
-     *  always lands at once (a row that is built small never plays the way in). */
-    void setTitleLineHeight(int height, bool landLook = true);
-    /** True when the row is, or is easing towards, the one-line look because it is too short for three lines. */
-    bool isCrowdTarget() const noexcept { return crowdTarget_; }
-    /** How far the row has eased into the one-line look from crowding: 0 = three lines, 1 = one line. Between, the
-     *  title line grows while the controls and the Amount line fade out (and the folded amount fades in). */
-    float getCrowdMix() const noexcept { return crowdMix_; }
-    void setCrowdMix(float mix);
-    TrackFoldArrow& getFoldArrow() noexcept { return foldArrow_; }
+    /** The row's height once nothing is growing it in or shrinking it away, px: the second line shows as much of itself
+     *  as this height gives it, so a row on its way in or out keeps its look. Without a call it is getHeight(). */
+    void setFullHeight(int height);
+    /** Sync and the rate, below the top line; hidden for a source that is not an LFO. */
+    ModulatorRateLine& getRateLine() noexcept { return *rateLine_; }
+    /** True when a click at `point` (this row's coordinates) belongs to one of its controls rather than to the row. */
+    bool hasControlAt(juce::Point<int> point) const;
     /** How many plain clicks asked this row for keyboard focus (a headless test has no native focus to read). */
     int getClickFocusRequestsForTest() const noexcept { return clickFocusRequests_; }
     LaneNameButton& getNameButton() noexcept { return nameButton_; }
@@ -130,23 +112,25 @@ public:
     LaneMarkerIcon& getMarkerIcon() noexcept { return marker_; }
     /** The source name button's bounds, in this row's coordinates. */
     juce::Rectangle<int> getNameAreaForTest() const noexcept { return nameButton_.getBounds(); }
-    /** The arrow, Return/Space on it, or Left/Right on the row asked to collapse (true) or expand (false); may be
-     *  null. */
-    std::function<void(bool collapse)> onFoldRequested;
+    /** Left (true: the smallest height) or Right (false: back to the height it had) on the row itself; returns whether
+     *  the height changed. May be null. */
+    std::function<bool(bool smallest)> onSmallestRequested;
     /** Offered every key that reaches the row or one of its controls first (a combo or bar would take Up/Down
      *  itself); true when the owner used it (Move Lane Up/Down moves the modulator). May be null. */
     std::function<bool(const juce::KeyPress&)> onMoveKey;
+    /** The app's Tab keys as bound now (RowTabWalk.h); null means the default keys. */
+    std::function<std::optional<bool>(const juce::KeyPress&)> readTabKey;
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
     void resized() override;
     void moved() override;
 
-    juce::ComboBox& getShapeCombo() noexcept { return shape_; }
-    NoteLengthBox& getSyncRateCombo() noexcept { return syncRate_; }
-    juce::Slider& getRateSlider() noexcept { return *rateHz_; }
-    juce::ToggleButton& getSyncToggle() noexcept { return sync_; }
-    ModulatorShapeIcon& getShapeIcon() noexcept { return shapeIcon_; }
+    ModulatorShapeBox& getShapeCombo() noexcept;
+    NoteLengthBox& getSyncRateCombo() noexcept;
+    juce::Slider& getRateSlider() noexcept;
+    juce::ToggleButton& getSyncToggle() noexcept;
+    ModulatorShapeIcon& getShapeIcon() noexcept;
 
     /** The row menu (right-click, Shift+F10 or Return on the row); ids are the k*MenuId constants. */
     juce::PopupMenu buildMenu() const;
@@ -191,50 +175,34 @@ private:
     void applyNames();
     void edit(const juce::String& uuid, const juce::String& paramId, float value, ParameterEditPhase phase);
     void wireDragEdits(juce::Slider& slider, const juce::String& paramId, std::function<float(double)> toParameter);
-    void applyCompact();
     void applySourceKind();
     void setPartVisible(juce::Component& part, bool visible);
     std::vector<juce::Component*> sourceParts();
     bool canAnimateSwap() const;
-    float lookMix() const noexcept;
-    void applyCrowdAlpha();
-    void moveFocusOffControls();
     void finishSwapMotion();
     LaneControlStrip::Actions controlActions();
     bool controlEnabled(LaneControl control) const;
-    void layoutLfoControls(juce::Rectangle<int> shapeLine, juce::Rectangle<int> amountLine);
-    void layoutAmount(juce::Rectangle<int> line);
+    void applyLineOpacity();
     juce::Colour readableTrackColour() const;
 
     ModulatorInfo info_;
     TrackHeaderHost* host_ = nullptr;
     juce::String parameterName_;
 
-    juce::ComboBox shape_;
-    NoteLengthBox syncRate_;
-    std::unique_ptr<juce::Slider> rateHz_; // a FineDragSlider, made in the .cpp
-    juce::ToggleButton sync_;
-    ModulatorShapeIcon shapeIcon_;
-    TrackFoldArrow foldArrow_;
-    bool collapsed_ = false;
-    bool compact_ = false;
+    std::unique_ptr<ModulatorShapeBox> shape_; // both made in the .cpp, so this header need not reach theirs
+    std::unique_ptr<ModulatorRateLine> rateLine_;
     bool pressed_ = false;
     bool pressedOnName_ = false; // a left press landed on the name button
     bool dragged_ = false;       // ...and the pointer has really dragged the row since
     int clickFocusRequests_ = 0;
     float lift_ = 0.0f;
-    int titleLineHeight_ = 0;
-    int openLineHeight_ = kMinLineHeight; // the last uncrowded line: the controls keep it while they fade out
-    bool crowdTarget_ = false;
-    float crowdMix_ = 0.0f;
+    int fullHeight_ = 0;               // 0 = the owner never said: getHeight()
     juce::Slider* dragging_ = nullptr; // the slider mid-gesture, which refreshValues() leaves alone
     LaneMarkerIcon marker_{LaneMarkerIcon::Kind::Mod};
     LaneNameButton nameButton_;
     ModulatorOutsideMark outsideMark_;
     LaneControlStrip strip_;
-    juce::Rectangle<int> rateTextArea_;      // the Hz value, beside its bar (never over it: the bar has a cap)
-    juce::Rectangle<int> amountArea_;        // "Amount" and its readout
-    juce::Rectangle<int> compactAmountArea_; // the readout alone, on the title line of a folded row
+    juce::Rectangle<int> amountArea_;
     std::optional<juce::Colour> trackColour_;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     std::optional<double> amount_;

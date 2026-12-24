@@ -149,7 +149,7 @@ left alone and the take starts when the user presses Play. A MIDI take is armed 
 Play cannot drop notes, and the playing -> stopped edge commits it as usual. Audio takes are deferred, because their captures would
 record the stopped input: the indicator lights, a status message says to press Play, and the 10 Hz poll re-enters
 `handleRecordToggle(true)` once the transport rolls, so the take begins up to one poll (about 100 ms) after Play. The count-in
-only applies when Record itself starts the transport. Pressing Record again cancels either kind with nothing recorded. The record
+only applies when Record itself starts the transport. With punch on, only the punch range records ([punch.md](punch.md)). Pressing Record again cancels either kind with nothing recorded. The record
 button's tooltip follows the preference ("... implies Play" / "... the take starts when you press Play"). Already playing,
 the preference changes nothing.
 

@@ -95,6 +95,67 @@ void MidiInputSources::drainBlock(Block& out, double nowMs, int numSamples) noex
     }
 }
 
+int MidiInputSources::activityLane(const juce::String& identifier) const noexcept {
+    const int source = findSource(identifier);
+    return source != kNoSource ? source : kMaxSources;
+}
+
+void MidiInputSources::noteHeard(const juce::String& identifier, const juce::MidiMessage& message) noexcept {
+    const int source = findSource(identifier);
+    if (source == kNoSource || message.getRawDataSize() < 1)
+        return;
+    int expected = 0;
+    firstStatus_[static_cast<std::size_t>(source)].compare_exchange_strong(expected, message.getRawData()[0],
+                                                                           std::memory_order_relaxed);
+}
+
+void MidiInputSources::noteReachedTracks(const juce::String& identifier, const juce::MidiMessage& message) noexcept {
+    if (message.getRawDataSize() != 3 || !message.isNoteOn())
+        return;
+    const auto lane = static_cast<std::size_t>(activityLane(identifier));
+    const auto channel = static_cast<std::size_t>(message.getChannel() - 1);
+    noteStamps_[lane][channel].store(nextStamp_.fetch_add(1, std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+    noteCounts_[lane][channel].fetch_add(1, std::memory_order_relaxed);
+}
+
+std::uint32_t MidiInputSources::getNoteCount(int source, int channel) const noexcept {
+    if (channel < 1 || channel > kNumChannels || source >= kActivityLanes)
+        return 0;
+    const auto index = static_cast<std::size_t>(channel - 1);
+    if (source >= 0)
+        return noteCounts_[static_cast<std::size_t>(source)][index].load(std::memory_order_relaxed);
+    std::uint32_t total = 0;
+    for (const auto& lane : noteCounts_)
+        total += lane[index].load(std::memory_order_relaxed);
+    return total;
+}
+
+std::uint32_t MidiInputSources::getNoteStamp(int source, int channel) const noexcept {
+    if (channel < 1 || channel > kNumChannels || source >= kActivityLanes)
+        return 0;
+    const auto index = static_cast<std::size_t>(channel - 1);
+    if (source >= 0)
+        return noteStamps_[static_cast<std::size_t>(source)][index].load(std::memory_order_relaxed);
+    std::uint32_t newest = 0;
+    for (const auto& lane : noteStamps_)
+        newest = std::max(newest, lane[index].load(std::memory_order_relaxed));
+    return newest;
+}
+
+std::vector<MidiInputSources::FirstMessage> MidiInputSources::takeFirstMessages() {
+    std::vector<FirstMessage> messages;
+    const int count = count_.load(std::memory_order_acquire);
+    for (int source = 0; source < count; ++source) {
+        const auto index = static_cast<std::size_t>(source);
+        const int status = firstStatus_[index].load(std::memory_order_relaxed);
+        if (status == 0 || firstReported_[index])
+            continue;
+        firstReported_[index] = true;
+        messages.push_back({identifiers_[index], status});
+    }
+    return messages;
+}
+
 int MidiInputSources::samplePositionFor(double ageMs, double windowMs, double blockMs, int numSamples) noexcept {
     if (numSamples <= 0 || !(blockMs > 0.0))
         return 0;

@@ -1,0 +1,37 @@
+# The Sync button of the LFO, ADSR and Delay cards shows the note between two beat lines; lit means synced.
+#
+# What a user does: adds each module in turn, looks at the Sync button in the caption row and clicks it.
+record: true
+save_project: card-sync-icons
+steps:
+  - generateProject: {module: LFO}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:LFO", name: lfo-as-opened}
+  - click: {id: "card:LFO > Sync"}
+  - wait: {settleMs: 500}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 300}
+  - screenshot: {id: "card:LFO", name: lfo-clicked}
+  - mark: {check: 1, name: lfo-sync-icon}
+  - key: {keys: cmd+j} # the timeline of the project before goes, the next one brings its own up
+  - wait: {settleMs: 400}
+  - generateProject: {module: ADSR}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:ADSR", name: adsr-as-opened}
+  - click: {id: "card:ADSR > Sync"}
+  - wait: {settleMs: 500}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 300}
+  - screenshot: {id: "card:ADSR", name: adsr-clicked}
+  - mark: {check: 2, name: adsr-sync-icon}
+  - key: {keys: cmd+j} # the timeline of the project before goes, the next one brings its own up
+  - wait: {settleMs: 400}
+  - generateProject: {module: Delay}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "card:Delay 2", name: delay-as-opened}
+  - click: {id: "card:Delay 2 > Sync"}
+  - wait: {settleMs: 500}
+  - hover: {id: window, x: 850, y: 20}
+  - wait: {settleMs: 300}
+  - screenshot: {id: "card:Delay 2", name: delay-clicked}
+  - mark: {check: 3, name: delay-sync-icon}

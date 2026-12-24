@@ -36,6 +36,10 @@ synth::theme::Glyph ModulatorShapeIcon::glyphForShape(int shapeIndex) {
     }
 }
 
+void ModulatorShapeIcon::paintShape(juce::Graphics& g, int shapeIndex, juce::Rectangle<float> area, juce::Colour ink) {
+    synth::theme::paintGlyph(g, glyphForShape(shapeIndex), area, ink);
+}
+
 juce::String ModulatorShapeIcon::nameForShape(int shapeIndex) {
     switch (shapeIndex) {
     case 0:

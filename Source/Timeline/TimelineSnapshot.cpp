@@ -1,4 +1,5 @@
 #include "TimelineSnapshot.h"
+#include "AudioClipEdgeDeclick.h"
 #include "Timeline/AudioClipCrossfade.h"
 #include "Timeline/ControllerLanes.h"
 #include "Timeline/GrooveMath.h"
@@ -406,6 +407,9 @@ std::unique_ptr<TimelineSnapshot> TimelineSnapshot::buildFrom(const TimelineDoc&
                 (runStart + (std::ptrdiff_t)i)->fadeInBeats = effective[i].fadeInBeats;
                 (runStart + (std::ptrdiff_t)i)->fadeOutBeats = effective[i].fadeOutBeats;
             }
+            // Edges that cut into a file get a few-ms ramp; the frozen player below is left alone on purpose.
+            planClipEdges(snapshot->audioClips.data() + info.firstAudioClip,
+                          static_cast<int>(snapshot->audioClips.size()) - info.firstAudioClip);
         }
 
         info.numAudioClips = static_cast<int>(snapshot->audioClips.size()) - info.firstAudioClip;

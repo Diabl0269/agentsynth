@@ -651,6 +651,7 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     }
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
+    EXPECT_TRUE(census.plotClasses.count("DrumPadGrid") > 0) << "the sweep is not reaching the drum pads";
     findings.expectOnlyKnownGaps();
 }
 

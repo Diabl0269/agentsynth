@@ -16,6 +16,7 @@
 #include "Modules/LFOModule.h"
 #include "Modules/SamplerModule.h"
 #include "TooltipRulesWalk.h"
+#include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapView.h"
@@ -49,6 +50,13 @@ TEST(ButtonTooltip, LabelledToggleCountsAsShowingItsText) {
     juce::ToggleButton toggle("Guides");
     EXPECT_TRUE(buttonShowsText(toggle));
     EXPECT_EQ(buttonTooltipFor(toggle, "Guides: show the lines"), "Show the lines");
+}
+
+TEST(ButtonTooltip, APillDrawnAsAPictureIsNamedFirst) {
+    juce::ToggleButton pill("Sync");
+    synth::ui::setTogglePillGlyph(pill, synth::theme::Glyph::Sync);
+    EXPECT_FALSE(buttonShowsText(pill));
+    EXPECT_EQ(buttonTooltipFor(pill, "the speed follows the song tempo"), "Sync: the speed follows the song tempo");
 }
 
 TEST(ButtonTooltip, AWordThatOnlyStartsTheSentenceIsNotAnEcho) {

@@ -144,6 +144,8 @@ public:
     /** Offered every key that reaches the row (a chip's unused keys bubble here) first; true when the pool used it
      *  (Move Lane Up/Down). May be null. */
     std::function<bool(const juce::KeyPress&)> onLaneKey;
+    /** The app's Tab keys as bound now (RowTabWalk.h); null means the default keys. */
+    std::function<std::optional<bool>(const juce::KeyPress&)> readTabKey;
     /** 0..1 strength of the lifted look while this lane is reorder-dragged; repaints only on a change. */
     void setLift(float lift);
 
@@ -155,7 +157,7 @@ public:
     /** The name button's tip while the pointer is over the name, else the row's own. */
     juce::String getTooltip() override;
     /** Keys for the header row itself: Return opens the lane menu, Up/Down ask the owner to move keyboard focus
-     *  to the previous/next row. */
+     *  to the previous/next row, Tab walks the row's controls. */
     bool keyPressed(const juce::KeyPress& key) override;
     void focusGained(juce::Component::FocusChangeType cause) override;
     void focusLost(juce::Component::FocusChangeType cause) override;

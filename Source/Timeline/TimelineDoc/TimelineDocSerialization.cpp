@@ -300,8 +300,8 @@ bool readModulatorOrder(const juce::var& v, std::vector<juce::String>& out) {
     return true;
 }
 
-double clampLaneScale(double scale) {
-    return std::clamp(scale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
+double clampRowScale(double scale) {
+    return std::clamp(scale, AutomationLane::kMinModulatorHeightScale, AutomationLane::kMaxHeightScale);
 }
 
 // A lane's modulatorHeightScales: absent -> none; present, an array of {key, scale} with a non-empty key and a finite
@@ -319,7 +319,7 @@ bool readModulatorHeights(const juce::var& v, std::map<juce::String, double>& ou
         if (obj == nullptr || !readString(obj->getProperty("key"), key) || key.isEmpty() ||
             !readDouble(obj->getProperty("scale"), scale) || !std::isfinite(scale))
             return false;
-        out[key] = clampLaneScale(scale);
+        out[key] = clampRowScale(scale);
     }
     return true;
 }
@@ -331,13 +331,13 @@ bool readLaneDisplayFields(const juce::DynamicObject& lObj, AutomationLane& lane
     if (!readModulatorOrder(lObj.getProperty("modulatorOrder"), lane.modulatorOrder) ||
         !readOptionalDouble(lObj.getProperty("heightScale"), lane.heightScale) || !std::isfinite(lane.heightScale))
         return false;
-    lane.heightScale = clampLaneScale(lane.heightScale);
+    lane.heightScale = std::clamp(lane.heightScale, AutomationLane::kMinHeightScale, AutomationLane::kMaxHeightScale);
     lane.modulatorHeightScale = lane.heightScale;
     if (!readOptionalDouble(lObj.getProperty("modulatorHeightScale"), lane.modulatorHeightScale) ||
         !std::isfinite(lane.modulatorHeightScale) ||
         !readModulatorHeights(lObj.getProperty("modulatorHeightScales"), lane.modulatorHeightScales))
         return false;
-    lane.modulatorHeightScale = clampLaneScale(lane.modulatorHeightScale);
+    lane.modulatorHeightScale = clampRowScale(lane.modulatorHeightScale);
     return true;
 }
 

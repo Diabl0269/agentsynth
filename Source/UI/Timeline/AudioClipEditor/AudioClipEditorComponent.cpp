@@ -2,6 +2,7 @@
 // The test-mode probe is here too; painting and the screen-reader text are in AudioClipEditorPaint.cpp.
 
 #include "AudioClipEditorComponent.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
@@ -84,6 +85,9 @@ const synth::Clip* AudioClipEditorComponent::clip() const {
     return c != nullptr && !c->assetRef.isEmpty() ? c : nullptr;
 }
 
+synth::ClipEdgeRamps AudioClipEditorComponent::edgeRamps(const synth::Track& track, const synth::Clip& clip) {
+    return lane_.clipEdgeRamps(track, clip);
+}
 synth::TimelineDoc* AudioClipEditorComponent::doc() const { return lane_.getTimelineDoc(); }
 AppUndoManager* AudioClipEditorComponent::undoManager() const { return lane_.getUndoManager(); }
 

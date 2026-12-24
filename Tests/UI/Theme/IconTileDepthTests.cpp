@@ -397,8 +397,9 @@ TEST(IconTileDepthTest, EveryIconTilePainterUsesTheSharedTilePainter) {
             EXPECT_NE(text.find("paintIconTileOver"), std::string::npos) << path;
         }
         std::smatch m;
-        if (path == "Source/UI/Layout/ActionGlyphs.cpp" || !std::regex_search(text, m, discCall) ||
-            discExempt.count(path) != 0)
+        if (path == "Source/UI/Layout/ActionGlyphs.cpp" ||
+            !synth::test::source_scan::mentionsAny(text, {"paintSeverityDisc"}) ||
+            !std::regex_search(text, m, discCall) || discExempt.count(path) != 0)
             continue;
         ++discCallers;
         EXPECT_NE(m[0].str().find("heme"), std::string::npos)

@@ -255,7 +255,8 @@ TEST(DrumMachineGridStepTest, RandomizeReachesTheCellTheClipsEndCuts) {
     f.pick("1/8D");
     bool last = false;
     for (int seed = 1; seed <= 40 && !last; ++seed) {
-        f.grid.randomizePattern(1.0, false, seed);
+        const synth::ui::drumideas::Grid grid{f.c().lengthBeats, 4.0, 0.75};
+        f.grid.pickTake(synth::ui::drumideas::randomize(f.c().notes, grid, 1.0, false, seed).notes, 0);
         for (const auto& n : f.c().notes) {
             EXPECT_NEAR(std::remainder(n.startBeat, 0.75), 0.0, 1e-9);
             EXPECT_LT(n.startBeat, 8.0);

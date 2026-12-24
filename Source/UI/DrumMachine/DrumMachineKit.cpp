@@ -17,6 +17,7 @@ bool DrumMachineComponent::pullKitRows() {
     noteRowColours(has && hasKit_ ? fresh : KitRows());
     hasKit_ = has;
     kitRows_ = has ? std::move(fresh) : KitRows();
+    labels_.setKit(has ? &kitRows_ : nullptr); // the row names light with the kit's hits
     refreshShowAllButton();
     return changed;
 }

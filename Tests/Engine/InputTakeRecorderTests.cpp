@@ -263,6 +263,9 @@ TEST(InputTakeRecorderTest, InputPeaksAreReadAndResetPerChannel) {
     EXPECT_EQ(rig.engine.readInputPeak(2), 0.0f) << "a read resets the peak";
     EXPECT_FLOAT_EQ(rig.engine.readInputPeak(0), inputSample(0, 255));
     EXPECT_EQ(rig.engine.readInputPeak(5), 0.0f) << "an input the host does not have";
+    // The header's input dot has its own count, which reading a peak never takes from the meters and back.
+    EXPECT_EQ(rig.engine.getInputSignalCount(0), 1u);
+    EXPECT_EQ(rig.engine.getInputSignalCount(5), 0u);
 }
 
 TEST(InputTakeRecorderTest, ShutdownFinalisesARollingInputTake) {

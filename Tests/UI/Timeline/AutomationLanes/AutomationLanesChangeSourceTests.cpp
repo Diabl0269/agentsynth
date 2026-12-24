@@ -583,12 +583,12 @@ TEST_F(TimelinePanelIntegrationTest, ChangeSourceOnTheFirstOfTwoRowsKeepsItsRowI
     ASSERT_EQ(first->getInfo().sourceUuid, s.lfoUuid) << "the premise: the LFO is the first row";
     ASSERT_EQ(second->getInfo().sourceUuid, adsrUuid);
     ASSERT_TRUE(s.doc().getLane(s.lane)->modulatorOrder.empty()) << "the premise: never reordered";
-    clickButton(first->getFoldArrow());
-    lanes.stepModulatorFoldForTest(1.0f);
-    ASSERT_TRUE(lanes.isModulatorCollapsed(s.lane, 0));
-    const int foldedHeight = s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight();
+    ASSERT_TRUE(first->keyPressed(juce::KeyPress(juce::KeyPress::leftKey)));
+    lanes.stepBlockMotionForTest(1.0f);
+    s.undo().clearUndoHistory();
+    const int smallHeight = s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight();
     const int openHeight = s.panel().modulatorRowBoundsForTest(s.lane, 1).getHeight();
-    ASSERT_LT(foldedHeight, openHeight);
+    ASSERT_LT(smallHeight, openHeight);
     first->setForceSwapMotionForTest(true);
 
     ASSERT_TRUE(s.mc.trackHeaderHostForTest().changeModulatorSource(first->getInfo(), spareUuid, 0));
@@ -603,8 +603,7 @@ TEST_F(TimelinePanelIntegrationTest, ChangeSourceOnTheFirstOfTwoRowsKeepsItsRowI
               (std::vector<juce::String>{first->getInfo().attenuverterUuid, second->getInfo().attenuverterUuid}))
         << "the new routing holds the old one's slot";
     EXPECT_TRUE(first->isSwapMotionRunning()) << "the name swaps in place";
-    EXPECT_TRUE(lanes.isModulatorCollapsed(s.lane, 0)) << "and the fold stays";
-    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), foldedHeight);
+    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), smallHeight);
     EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 1).getHeight(), openHeight);
     first->stepSwapMotionForTest(synth::SwapMotion::mixedTotalMs());
     ASSERT_FALSE(first->isSwapMotionRunning());
@@ -617,11 +616,14 @@ TEST_F(TimelinePanelIntegrationTest, ChangeSourceOnTheFirstOfTwoRowsKeepsItsRowI
     EXPECT_EQ(first->getInfo().sourceUuid, s.lfoUuid);
     EXPECT_TRUE(first->isSwapMotionRunning()) << "and swaps the name back the same way";
     EXPECT_TRUE(s.doc().getLane(s.lane)->modulatorOrder.empty()) << "the order is part of the undo step";
-    EXPECT_TRUE(lanes.isModulatorCollapsed(s.lane, 0));
-    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), foldedHeight);
+    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), smallHeight);
 
     ASSERT_TRUE(s.undo().redo());
     synth::test::waitUntil([&] { return first->getInfo().sourceUuid == spareUuid; });
     EXPECT_EQ(s.row(0), first);
     EXPECT_EQ(first->getInfo().sourceUuid, spareUuid);
+    EXPECT_TRUE(first->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
+    lanes.stepBlockMotionForTest(1.0f);
+    EXPECT_EQ(s.panel().modulatorRowBoundsForTest(s.lane, 0).getHeight(), openHeight)
+        << "the height Right goes back to followed the routing";
 }

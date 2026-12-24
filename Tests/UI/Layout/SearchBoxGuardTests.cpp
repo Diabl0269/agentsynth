@@ -31,6 +31,8 @@ TEST(SearchBoxGuardTest, EverySearchOrFilterFieldIsASearchPillField) {
     int checked = 0;
     for (const auto& [file, text] : scan::sourceTexts()) {
         ++checked;
+        if (!scan::mentionsAny(text, {"juce::TextEditor", "NavigationSearchField"}))
+            continue;
         for (auto it = std::sregex_iterator(text.begin(), text.end(), rawField); it != std::sregex_iterator(); ++it)
             ADD_FAILURE() << file << " declares a raw search box (" << it->str()
                           << "): use synth::ui::SearchPillField (Source/UI/Layout/SearchPillField.h)";
@@ -41,7 +43,8 @@ TEST(SearchBoxGuardTest, EverySearchOrFilterFieldIsASearchPillField) {
 TEST(SearchBoxGuardTest, NoOtherFileUsesTheBareNavigationField) {
     const std::regex use(R"(\bNavigationSearchField\b)");
     for (const auto& [file, text] : scan::sourceTexts())
-        if (navigationFieldUsers().count(file) == 0 && std::regex_search(text, use))
+        if (navigationFieldUsers().count(file) == 0 && scan::mentionsAny(text, {"NavigationSearchField"}) &&
+            std::regex_search(text, use))
             ADD_FAILURE() << file << " uses NavigationSearchField directly: a search box is a SearchPillField";
 }
 
@@ -49,7 +52,8 @@ TEST(SearchBoxGuardTest, NoFieldGetsASearchPlaceholderOfItsOwn) {
     // setTextToShowWhenEmpty("Search ...") or ("Filter ...") on anything but the shared field's own setPlaceholder.
     const std::regex placeholder(R"(setTextToShowWhenEmpty\(\s*"(?:Search|Filter)[^"]*")");
     for (const auto& [file, text] : scan::sourceTexts())
-        if (file != "Source/UI/Layout/SearchPillField.cpp" && std::regex_search(text, placeholder))
+        if (file != "Source/UI/Layout/SearchPillField.cpp" && scan::mentionsAny(text, {"setTextToShowWhenEmpty"}) &&
+            std::regex_search(text, placeholder))
             ADD_FAILURE() << file << " gives a field a search placeholder itself: use SearchPillField::setPlaceholder";
 }
 

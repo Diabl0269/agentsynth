@@ -21,6 +21,10 @@
 
 class AppUndoManager;
 
+namespace synth {
+struct ClipEdgeRamps; // Timeline/AudioClipEdgeDeclick.h
+}
+
 namespace synth::ui {
 
 class TimelineClipLaneArea;
@@ -63,6 +67,8 @@ public:
         virtual std::vector<synth::ClipId> clipsWithHandles() const = 0; // audio or not; MIDI clips are skipped
         virtual juce::Rectangle<int> clipRect(synth::ClipId id) const = 0;
         virtual juce::Rectangle<int> drawnClipRect(synth::ClipId id) const { return clipRect(id); }
+        // The automatic edge ramps the clip plays (AudioClipEdgeDeclick.h), drawn like fades.
+        virtual synth::ClipEdgeRamps edgeRamps(const synth::Track&, const synth::Clip&) = 0;
         virtual synth::ClipId keyTarget() const = 0;
         virtual bool keyMatches(const juce::KeyPress& key, const char* action,
                                 const juce::KeyPress& fallback) const = 0;

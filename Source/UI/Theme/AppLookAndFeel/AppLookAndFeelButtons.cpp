@@ -6,6 +6,7 @@
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Theme/IconTileDepth.h"
 #include "UI/Theme/ReadableText.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawPenButton.h"
@@ -446,6 +447,11 @@ int AppLookAndFeel::togglePillWidth(const juce::String& text) {
     return uiTextWidth(text, kTogglePillFontHeight) + 2 * kSidePadding;
 }
 
+namespace {
+constexpr float kPillGlyphSize = 13.0f;
+constexpr float kPillChipRadius = 5.0f; // the corner of a timeline row's chips
+} // namespace
+
 // The footer row's small toggle: a rounded pill, filled with the tick colour when on (text in the
 // background colour), an outlined surface when off; the accent focus ring hugs the pill (a lit pill steps in from it).
 void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& button, bool shouldDrawButtonAsHighlighted,
@@ -456,28 +462,31 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
         g.beginTransparencyLayer(kDisabledControlAlpha);
 
     const auto bounds = button.getLocalBounds().toFloat().reduced(1.0f);
-    const float radius = bounds.getHeight() * 0.5f;
+    const bool chip = button.getProperties()[kPillChipProperty];
+    const float radius = chip ? kPillChipRadius : bounds.getHeight() * 0.5f;
+    const auto offFill = chip ? c.bg1 : c.surface;
     // Toggled-on and hover ease (ButtonStateEase).
     const auto amounts = ButtonStateEase::update(button, shouldDrawButtonAsHighlighted, false);
     const auto tick = button.findColour(juce::ToggleButton::tickColourId);
     // The off outline reaches the 3:1 border floor on the surface and the window background, like a chip's border.
-    const auto outline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
-                                                       {c.surface, c.bg0}, 3.0);
+    const auto restOutline = synth::theme::nudgeToContrast(button.findColour(juce::ToggleButton::tickDisabledColourId),
+                                                           {c.surface, c.bg0}, 3.0);
+    const auto outline = chip ? ButtonStateEase::mix(restOutline, c.accent, amounts.hover) : restOutline;
     const auto textOff = button.findColour(juce::ToggleButton::textColourId);
     // The lit pill is the accent to its edge, which would swallow the ring: while the ring shows, the fill and its rim
     // step in from it (focusSteppedFill), so the surface shows as a band between them.
     // Between mixed and on the two amounts swap places; their sum keeps the half already lit from dimming on the way.
     const float filled = juce::jmin(1.0f, amounts.on + amounts.mixed);
     const auto body = synth::ui::focusSteppedFill(button, theme, bounds, bounds, filled);
-    const float bodyRadius = body.getHeight() * 0.5f;
-    g.setColour(ButtonStateEase::mix(c.surface, tick, amounts.on));
+    const float bodyRadius = chip ? radius * body.getHeight() / bounds.getHeight() : body.getHeight() * 0.5f;
+    g.setColour(ButtonStateEase::mix(offFill, tick, amounts.on));
     g.fillRoundedRectangle(body, bodyRadius);
     // Mixed: the fill covers the left half only, the same half-filled mark a macro card's mixed bypass and mute use.
     const auto leftHalf = body.withWidth(body.getWidth() * 0.5f).getSmallestIntegerContainer();
     if (amounts.mixed > 0.0f) {
         const juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(leftHalf.withRight((int)body.getCentreX()));
-        g.setColour(ButtonStateEase::mix(c.surface, tick, filled));
+        g.setColour(ButtonStateEase::mix(offFill, tick, filled));
         g.fillRoundedRectangle(body, bodyRadius);
     }
     g.setColour(ButtonStateEase::mix(outline, tick, filled));
@@ -488,7 +497,13 @@ void AppLookAndFeel::paintTogglePill(juce::Graphics& g, juce::ToggleButton& butt
     g.setColour(textColour);
     g.setFont(uiFont(kTogglePillFontHeight));
     const auto offWord = button.getProperties()[kPillOffWordProperty].toString();
-    if (offWord.isEmpty()) {
+    if (const auto* glyph = button.getProperties().getVarPointer(kPillGlyphProperty);
+        glyph != nullptr && button.getButtonText().isNotEmpty()) {
+        synth::theme::paintGlyph(
+            g, static_cast<Glyph>((int)*glyph),
+            button.getLocalBounds().toFloat().withSizeKeepingCentre(kPillGlyphSize, kPillGlyphSize),
+            ButtonStateEase::mix(textOff, c.iconInk, amounts.on).withMultipliedAlpha(textAlpha));
+    } else if (offWord.isEmpty()) {
         g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 1);
     } else { // never a blank pill: one word fades out as the other fades in
         g.setColour(textColour.withMultipliedAlpha(1.0f - amounts.on));

@@ -159,6 +159,15 @@ struct TimelineSnapshot {
         double fadeOutBeats = 0.0;
         double sourceStartSeconds = 0.0; // where inside the asset this clip starts reading
         double sourceBpm = 0.0;          // > 0: follows the song's tempo (Clip::sourceBpm)
+        // The automatic edge ramp's plan (AudioClipEdgeDeclick.h): which edges may ramp, and the clips that meet
+        // this one with the same file, so an edge the sound carries across is left alone.
+        bool declickStart = false;
+        bool declickEnd = false;
+        bool hasPrevious = false;
+        bool hasNext = false;
+        double previousStartBeat = 0.0;
+        double previousSourceStartSeconds = 0.0;
+        double nextSourceStartSeconds = 0.0;
     };
 
     static_assert(std::is_trivially_copyable_v<TrackInfo>, "audio-thread PODs only - no juce::String, no vectors");

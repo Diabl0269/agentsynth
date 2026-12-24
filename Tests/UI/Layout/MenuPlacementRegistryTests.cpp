@@ -37,20 +37,31 @@ std::map<std::string, int> callsWithoutPlacement() {
     return found;
 }
 
+const std::map<std::string, std::string>& testTexts() {
+    static const std::map<std::string, std::string> cached = [] {
+        const juce::File testsDir(TESTS_ROOT_DIR);
+        juce::Array<juce::File> files;
+        testsDir.findChildFiles(files, juce::File::findFiles, true, "*.cpp;*.h");
+        std::map<std::string, std::string> texts;
+        for (const auto& file : files)
+            texts["Tests/" + file.getRelativePathFrom(testsDir).replaceCharacter('\\', '/').toStdString()] =
+                synth::test::source_scan::stripComments(file.loadFileAsString().toStdString());
+        return texts;
+    }();
+    return cached;
+}
+
 std::map<std::string, std::string> sourceAndTestTexts() {
-    const juce::File testsDir(TESTS_ROOT_DIR);
-    juce::Array<juce::File> files;
-    testsDir.findChildFiles(files, juce::File::findFiles, true, "*.cpp;*.h");
     std::map<std::string, std::string> texts = synth::test::source_scan::sourceTexts();
-    for (const auto& file : files)
-        texts["Tests/" + file.getRelativePathFrom(testsDir).replaceCharacter('\\', '/').toStdString()] =
-            synth::test::source_scan::stripComments(file.loadFileAsString().toStdString());
+    texts.insert(testTexts().begin(), testTexts().end());
     return texts;
 }
 
 // True when a range-for's header reaches through a returned snapshot pointer (`snapshot()->member`). The pointer is a
 // temporary that dies before the loop body runs, so the loop walks memory another thread may already have freed.
 bool walksATemporarySnapshot(const std::string& text) {
+    if (!synth::test::source_scan::mentionsAny(text, {"napshot"}))
+        return false;
     static const std::regex loop(R"(\bfor\s*\()");
     static const std::regex throughTemporary(R"([Ss]napshot\w*\s*\([^()]*\)\s*->)");
     for (std::sregex_iterator it(text.begin(), text.end(), loop), none; it != none; ++it) {
@@ -75,7 +86,7 @@ TEST(MenuPlacementRegistry, EveryShowMenuAsyncNamesWhereItOpensOrIsOnTheShrinkOn
 // Regression test for FRO1595: the card's map hook dropped the dot's area, so Return opened the menu at the mouse.
 TEST(MenuPlacementRegistry, NoShowMenuHookIgnoresTheAreaItIsGiven) {
     const std::regex unnamedArea(R"(showMenu\s*=\s*\[[^\]]*\]\s*\([^)]*Rectangle<int>\s*\))");
-    EXPECT_TRUE(synth::test::source_scan::countCallSites(unnamedArea, "").empty())
+    EXPECT_TRUE(synth::test::source_scan::countCallSites(unnamedArea, "", {"showMenu"}).empty())
         << "a showMenu hook must use its area (keyboard-opened: anchor to it) or take no area at all";
 }
 
@@ -84,7 +95,8 @@ TEST(MenuPlacementRegistry, NoShowMenuHookIgnoresTheAreaItIsGiven) {
 TEST(MenuPlacementRegistry, NoMenuItemIteratorWalksATemporaryMenu) {
     const std::regex overTemporary(R"(MenuItemIterator\s+\w+\s*[({]\s*[\w:]+\s*\()");
     for (const auto& [file, text] : sourceAndTestTexts())
-        EXPECT_FALSE(std::regex_search(text, overTemporary))
+        EXPECT_FALSE(synth::test::source_scan::mentionsAny(text, {"MenuItemIterator"}) &&
+                     std::regex_search(text, overTemporary))
             << file << " walks a temporary menu: bind the menu to a named variable before iterating it";
 }
 

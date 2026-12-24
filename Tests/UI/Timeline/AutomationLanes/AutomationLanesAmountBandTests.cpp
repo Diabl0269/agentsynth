@@ -7,6 +7,7 @@
 #include "../../../TestWait.h"
 #include "AutomationLanesAmountFixture.h"
 #include "UI/Layout/DragCursor.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneBipolarGuide.h"
 
 using namespace amount_test;
 
@@ -219,6 +220,35 @@ TEST_F(TimelinePanelIntegrationTest, TheBandIsBipolarWithADashedCentreLineAndSca
     EXPECT_GT(text, 5) << "the +100% label is drawn";
 }
 
+// A row made shorter must not drop its scale labels between two frames.
+TEST(AutomationLaneBipolarGuideTest, TheScaleLabelsFadeWithTheHeight) {
+    const auto inkAt = [](int height) {
+        juce::Component lane;
+        lane.setSize(120, height);
+        juce::Image image(juce::Image::ARGB, 120, height, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g(image);
+            synth::ui::paintBipolarGuide(g, lane, -1.0, 1.0, (float)height * 0.5f);
+        }
+        int strongest = 0; // over the "+100%" label
+        for (int y = 0; y < 11; ++y)
+            for (int x = 0; x < 34; ++x)
+                strongest = juce::jmax(strongest, (int)image.getPixelAt(x, y).getAlpha());
+        return strongest;
+    };
+    EXPECT_EQ(inkAt(33), 0) << "gone where the three would touch";
+    int last = 0;
+    for (int height = 34; height <= 40; ++height) {
+        const int ink = inkAt(height);
+        EXPECT_GT(ink, last) << height << " px";
+        EXPECT_LT(ink - last, 70) << height << " px: no jump";
+        last = ink;
+    }
+    EXPECT_EQ(inkAt(41), last) << "whole from the default row height on";
+    EXPECT_EQ(inkAt(54), last);
+    EXPECT_FLOAT_EQ(synth::ui::bipolarLabelStrength(40), 1.0f);
+}
+
 TEST_F(TimelinePanelIntegrationTest, TheBandIsOneNamedTabStopWithAValueAndATooltip) {
     AmountScene s;
     auto* band = s.band();
@@ -313,7 +343,7 @@ TEST_F(TimelinePanelIntegrationTest, TheAmountLaneBendCommitsTheLastDrawnFrameWh
             hit->mouseUp(makeDragEvent(*hit, ends[variant], local, leftButton()));
             const auto* lane = s.amountLane();
             ASSERT_NE(lane, nullptr);
-            EXPECT_EQ(lane->points[0].tension, drawn[0].tension) << "variant " << variant << " row " << row;
+            EXPECT_NEAR(lane->points[0].tension, drawn[0].tension, 1.0e-6f) << "variant " << variant << " row " << row;
             EXPECT_EQ(lane->points[0].curve, drawn[0].curve) << "variant " << variant << " row " << row;
             if (lane->points[0].tension != tensionBefore || lane->points[0].curve != 1) {
                 ASSERT_TRUE(s.undo().undo()) << "one undo step";

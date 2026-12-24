@@ -1,0 +1,19 @@
+# The help panel's Pin and an automation lane's marker sit in the middle of their squares.
+#
+# What a user does:
+#   1. Opens the lane-rows project, shows the timeline and opens the automation: the Cutoff lane's marker shows.
+#   2. Presses the module library's ? button: the help panel opens with Pin at its top right.
+record: true
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 15, y: 126}
+  - wait: {}
+  - expect: {id: Pin help, showing: true, within_ms: 2000}
+  - screenshot: {id: screen, scale: 2, name: pin-and-lane-marker}
+  - screenshot: {id: Pin help, scale: 8, name: pin-button}
+  - mark: {check: 1, name: pin-and-lane-marker-centred}

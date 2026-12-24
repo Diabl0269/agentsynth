@@ -538,6 +538,7 @@ void TimelinePanelComponent::refreshShortcutTooltips() {
     // The metronome button's tooltip names both its toggle key and its options key, with the current count-in.
     transportBar_.setMetronomeShortcuts(shortcutHintFor(shortcuts_, "transportToggleMetronome", {}),
                                         shortcutHintFor(shortcuts_, "transportMetronomeOptions", {}));
+    ruler_.setPunchShortcut(shortcutHintFor(shortcuts_, "transportTogglePunch", {}));
 
     refreshShapeTooltips();
 }
@@ -594,6 +595,9 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
         viewState_.pixelsPerBeat > 0.0) {
         followViewToBeat(follow_.mode == FollowMode::Page ? playhead_.getTargetBeat() : playhead_.getDrawnBeat());
     }
+
+    // The punch flags glide to a range changed by a key, an undo or a project load (a diff inside: idle costs nothing).
+    ruler_.syncPunchFlags();
 
     // Nothing else repaints the ruler when the time signature or the loop range changes from
     // OUTSIDE its own mouse gestures (a preset/bundle load, a host tempo map, the transport

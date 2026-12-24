@@ -8,6 +8,7 @@
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Layout/KeyboardTip.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/RenameKey.h"
@@ -18,6 +19,7 @@
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
+#include "UI/Timeline/TrackActivityDot.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UI/Timeline/TrackColourPicker.h"
 #include "UI/Timeline/TrackFolderAction.h"
@@ -485,6 +487,7 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
 
     applyThemeDerivedColours();
     resized(); // the fold arrow and the lane badge come and go with the lanes
+    tickInputActivity();
     repaint();
 }
 
@@ -583,10 +586,10 @@ bool TimelineTrackHeaderComponent::matchesAction(const juce::KeyPress& key, cons
 }
 
 bool TimelineTrackHeaderComponent::keyPressed(const juce::KeyPress& key) {
-    // Up/Down move focus to the previous/next row — this component owns neither the sibling list
-    // nor the shared scroll state, so it just reports the direction (see onFocusMoveRequested's own
-    // comment). Deliberately NOT a ShortcutManager action (arrow-key row navigation isn't rebindable
-    // anywhere else in this app either — see ModuleLibraryComponent's row navigation).
+    if (key == juce::KeyPress::escapeKey && keyboardTip_ != nullptr && keyboardTip_->hide())
+        return true;
+    // Up/Down move focus to the previous/next row, which this component only reports (onFocusMoveRequested).
+    // Deliberately not a ShortcutManager action: arrow-key row navigation is rebindable nowhere else either.
     // Shift+Up/Down grows the selection a row at a time; Cmd/Ctrl+Space toggles this row in or out of it.
     const auto mods = key.getModifiers();
     const bool shiftOnly = mods.isShiftDown() && !mods.isCommandDown() && !mods.isAltDown() && !mods.isCtrlDown();
@@ -766,8 +769,6 @@ std::unique_ptr<juce::AccessibilityHandler> TimelineTrackHeaderComponent::create
     return std::make_unique<TrackRowAccessibilityHandler>(*this);
 }
 
-void TimelineTrackHeaderComponent::focusGained(juce::Component::FocusChangeType) { repaint(); }
-void TimelineTrackHeaderComponent::focusLost(juce::Component::FocusChangeType) { repaint(); }
 void TimelineTrackHeaderComponent::focusOfChildComponentChanged(juce::Component::FocusChangeType) { repaint(); }
 
 //==============================================================================

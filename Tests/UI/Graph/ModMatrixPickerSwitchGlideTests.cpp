@@ -128,7 +128,9 @@ TEST(ModMatrixPickerSwitchGlide, OnlyTheSharedPainterDrawsASwitch) {
     for (const auto& [path, text] : synth::test::source_scan::sourceTexts()) {
         if (path == "Source/UI/Layout/SwitchGlide.h")
             continue;
-        EXPECT_FALSE(std::regex_search(text, pattern)) << path << " paints its own switch; use SwitchGlide";
+        EXPECT_FALSE(synth::test::source_scan::mentionsAny(text, {"kSwitchHeight", "paintSwitch"}) &&
+                     std::regex_search(text, pattern))
+            << path << " paints its own switch; use SwitchGlide";
     }
 }
 

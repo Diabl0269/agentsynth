@@ -15,6 +15,16 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumRowLabels.cpp
     Source/UI/DrumMachine/DrumIdeas.h
     Source/UI/DrumMachine/DrumIdeas.cpp
+    Source/UI/DrumMachine/DrumIdeasInternal.h
+    Source/UI/DrumMachine/DrumIdeasCounts.h
+    Source/UI/DrumMachine/DrumIdeasCounts.cpp
+    Source/UI/DrumMachine/DrumIdeasState.h
+    Source/UI/DrumMachine/DrumIdeasState.cpp
+    Source/UI/DrumMachine/DrumIdeasParts.h
+    Source/UI/DrumMachine/DrumIdeasParts.cpp
+    Source/UI/DrumMachine/DrumIdeasSliderRow.h
+    Source/UI/DrumMachine/DrumIdeasSliderRow.cpp
+    Source/UI/DrumMachine/DrumIdeasPanelView.cpp
     Source/UI/DrumMachine/DrumIdeasPanel.h
     Source/UI/DrumMachine/DrumIdeasPanel.cpp
     Source/UI/DrumMachine/DrumCellBorder.h

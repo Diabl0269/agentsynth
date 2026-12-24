@@ -186,6 +186,11 @@ enum CommandIDs {
     toggleMacroPolarityY,
     // Shows or hides the Undo History panel: every recorded step, newest on top; a click jumps there.
     toggleUndoHistory,
+    // Punch in and out: switch it on or off, set its range from the loop or the selection, forget it.
+    transportTogglePunch,
+    transportPunchToLoop,
+    transportPunchToSelection,
+    transportClearPunch,
     // Opens or folds the timeline's tempo lane; unbound by default.
     toggleTempoLane,
     // Import a Standard MIDI File as clips (File > Import MIDI...); unbound by default.

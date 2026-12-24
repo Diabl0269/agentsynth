@@ -14,6 +14,7 @@
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
 #include "Modules/OscillatorModule.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "Timeline/RenderEdgeDeclick.h"
 #include "Transport/BounceExporter.h"
 #include "Transport/OfflineTransportDriver.h"
@@ -391,11 +392,13 @@ TEST_F(RenderColdStartTest, TheRenderedClipsEdgesDoNotClickWhereASoundingSignalI
             juce::AudioBuffer<float> audio;
         } steps{};
         synth::renderEdgeFadesEnabledForTest() = fades;
+        synth::clipEdgeRampsEnabledForTest() = fades; // "before" has neither
         EXPECT_TRUE(render({{lead, 2.0, 6.0}}));
         synth::renderEdgeFadesEnabledForTest() = true;
         // Only the rendered clip is heard, so nothing else sits at its edges.
         muteSourceStrip(source, true);
         steps.audio = bounceMaster();
+        synth::clipEdgeRampsEnabledForTest() = true;
         steps.start = largestStep(steps.audio, atStart - around, 2 * around);
         steps.end = largestStep(steps.audio, atEnd - around, 2 * around);
         steps.steady = largestStep(steps.audio, atStart + 2 * around, atEnd - atStart - 4 * around);
@@ -423,4 +426,47 @@ TEST_F(RenderColdStartTest, TheRenderedClipsEdgesDoNotClickWhereASoundingSignalI
     const auto& track = mc->getTimelineDoc().getTracks()[1];
     ASSERT_EQ(track.clips.size(), 1u);
     EXPECT_GT(track.clips[0].fadeOutBeats, 0.0) << "the clip that ends on a sounding signal fades out";
+}
+
+// The same cut made by hand. A rendered clip with its stored fades cleared is trimmed
+// inside the held note, then split: the export ramps the two trimmed edges, leaves the seam alone, and freezing the
+// track changes nothing.
+TEST_F(RenderColdStartTest, ATrimmedAndSplitAudioClipsEdgesDoNotClick) {
+    const auto lead = addSustainedLead();
+    ASSERT_TRUE(render({{lead, 2.0, 6.0}}));
+    muteSourceStrip(lead, true);
+    auto& doc = mc->getTimelineDoc();
+    const auto audioTrack = doc.getTracks()[1].id;
+    const auto clip = doc.getTracks()[1].clips[0].id;
+    ASSERT_TRUE(doc.setClipFades(clip, 0.0, 0.0));
+    ASSERT_TRUE(doc.trimClipStart(clip, 3.0, 0.5));
+    ASSERT_TRUE(doc.trimClipEnd(clip, 5.0));
+    const int atStart = (int)std::lround(1.5 * kRate); // beat 3
+    const int atEnd = (int)std::lround(2.5 * kRate);   // beat 5
+    const int around = (int)std::lround(0.01 * kRate);
+
+    synth::clipEdgeRampsEnabledForTest().store(false);
+    const auto before = bounceMaster();
+    synth::clipEdgeRampsEnabledForTest().store(true);
+    const auto after = bounceMaster();
+    const float steady = largestStep(after, atStart + 2 * around, atEnd - atStart - 4 * around);
+    const float limit = 4.0f * steady;
+    const float startBefore = largestStep(before, atStart - around, 2 * around);
+    const float endBefore = largestStep(before, atEnd - around, 2 * around);
+    const float startAfter = largestStep(after, atStart - around, 2 * around);
+    const float endAfter = largestStep(after, atEnd - around, 2 * around);
+    std::printf("[ TRIMMED RENDER ] steady %.4f; before: start %.4f end %.4f; after: start %.4f end %.4f\n",
+                (double)steady, (double)startBefore, (double)endBefore, (double)startAfter, (double)endAfter);
+    ASSERT_GT(steady, 0.001f);
+    EXPECT_GT(std::max(startBefore, endBefore), limit) << "positive control: the cut was a click";
+    EXPECT_LT(startAfter, limit);
+    EXPECT_LT(endAfter, limit);
+
+    ASSERT_TRUE(doc.splitClipAtTempo(clip, 1.0, 0.5).second.isValid());
+    const auto split = bounceMaster();
+    EXPECT_LT(residualDbBetween(after, 0, split, 0, after.getNumSamples()), -90.0) << "the seam must not ramp";
+
+    ASSERT_TRUE(doFreeze(audioTrack));
+    const auto frozen = bounceMaster();
+    EXPECT_LT(residualDbBetween(split, 0, frozen, 0, split.getNumSamples()), -60.0) << "freeze plays the same ramps";
 }

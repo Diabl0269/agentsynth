@@ -36,6 +36,12 @@ public:
      *  segment (the last wraps to the first). */
     void setArrowsSelect(bool arrowsSelect) noexcept { arrowsSelect_ = arrowsSelect; }
     bool getArrowsSelect() const noexcept { return arrowsSelect_; }
+    /** A greyed segment (default: all are live) cannot be picked by a press, a key or a screen reader; keys step
+     *  over it. setSelectedIndex still selects it. */
+    void setSegmentEnabled(int index, bool enabled);
+    bool isSegmentEnabled(int index) const noexcept {
+        return index >= 0 && index < segments_.size() && segments_[index]->isEnabled();
+    }
     int getNumSegments() const noexcept { return segments_.size(); }
     juce::Button* getSegment(int index) const { return segments_[index]; }
 
@@ -73,6 +79,8 @@ public:
 
 private:
     int segmentAt(juce::Point<int> local) const;
+    /** The first live segment from `from` going by `step`; the chosen one when there is none. */
+    int liveSegment(int from, int step) const;
     void fitLabelPadding();
 
     juce::OwnedArray<juce::TextButton> segments_;

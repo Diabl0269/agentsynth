@@ -6,6 +6,7 @@
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
 #include "UI/Layout/PointerState.h"
+#include "UI/Layout/RowTabWalk.h"
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationPicker.h"
 #include "UI/Timeline/AutomationLanes/AddModulator/AddModulatorPicker.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
@@ -228,6 +229,8 @@ juce::String AutomationLaneHeaderComponent::getTooltip() {
 // menu beside the row. Everything else bubbles on.
 bool AutomationLaneHeaderComponent::keyPressed(const juce::KeyPress& key) {
     if (onLaneKey && onLaneKey(key))
+        return true;
+    if (stepRowTab(*this, key, readTabKey))
         return true;
     if (key.isKeyCode(juce::KeyPress::escapeKey) && (strip_.isEditing() || strip_.isRowOpen())) {
         if (strip_.isEditing())

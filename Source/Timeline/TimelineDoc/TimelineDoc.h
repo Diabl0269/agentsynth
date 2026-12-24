@@ -172,7 +172,8 @@ struct AutomationLane {
     static constexpr double kMinHeightScale = 0.5;
     static constexpr double kMaxHeightScale = 4.0;
     double heightScale = 1.0;
-    // Each modulator row's own height, by modulatorOrder key, within [kMinHeightScale, kMaxHeightScale]; saved.
+    // Each modulator row's own height, by modulatorOrder key; saved. At its smallest a row is one line at every zoom.
+    static constexpr double kMinModulatorHeightScale = 0.18;
     std::map<juce::String, double> modulatorHeightScales;
     // The height of a modulator row with no entry above; a file without it loads it as heightScale.
     double modulatorHeightScale = 1.0;

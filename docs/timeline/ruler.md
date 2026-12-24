@@ -284,3 +284,7 @@ someone writes that test. Those two are the only real-window creations under the
 ruler; the marker colour picker's `CallOutBox` is launched from inside `openMarkerContextMenu`'s
 own menu item, so the override covers it too, and both inline rename editors are ordinary child
 components with no window of their own.
+
+## Punch flags
+
+The punch range's two edges are flags in the marker band (the bottom 13 px): **In** right of its line, **Out** left of its line, with a 2 px stem and a faint wash across the range. They hit-test before markers, tempo chips and the zone split. Red when punch is on, grey when it is off with a range kept. Drag snaps to the grid (`snappedBeatInView`), clamps to 1/16 beat apart and joins the edge scroll; Esc cancels; click on a grey flag switches punch on, Cmd+click switches it off; right-click is swallowed. Moves by key, undo or load glide (`KeyedTween`). Behaviour of the range itself: [punch.md](punch.md). Code: `TimelineRulerPunch.cpp`.

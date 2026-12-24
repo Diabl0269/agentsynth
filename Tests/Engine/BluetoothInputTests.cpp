@@ -85,7 +85,9 @@ TEST(BluetoothInputTest, OnlyTheChooserPicksADefaultInput) {
                                   R"(|initialiseWithDefaultDevices\s*\((?!\s*0\b))"
                                   R"(|[Dd]eviceManager\w*(?:\(\))?\s*\.\s*initialise\s*\((?!\s*0\b))"
                                   R"(|getDefaultInputDevice|kAudioHardwarePropertyDefaultInputDevice)");
-    const auto found = synth::test::source_scan::countCallSites(defaultInput, "");
+    const auto found = synth::test::source_scan::countCallSites(
+        defaultInput, "",
+        {"getDefaultDeviceIndex", "initialise", "getDefaultInputDevice", "kAudioHardwarePropertyDefaultInputDevice"});
     for (const auto& [file, count] : found)
         if (file != "Source/AudioEngine/DeviceInputEnable.cpp")
             ADD_FAILURE() << file << " picks a default input device: use synth::chooseInputDeviceOf "

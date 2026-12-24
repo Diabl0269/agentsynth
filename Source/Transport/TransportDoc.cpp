@@ -13,6 +13,9 @@ constexpr const char* kTimeSigDen = "timeSigDen";
 constexpr const char* kLoopStart = "loopStartBeat";
 constexpr const char* kLoopEnd = "loopEndBeat";
 constexpr const char* kLoopEnabled = "loopEnabled";
+constexpr const char* kPunchStart = "punchStartBeat";
+constexpr const char* kPunchEnd = "punchEndBeat";
+constexpr const char* kPunchEnabled = "punchEnabled";
 constexpr const char* kSongKey = "songKey";
 constexpr const char* kChanges = "tempoChanges";
 constexpr const char* kBar = "bar";
@@ -115,6 +118,12 @@ juce::var TransportDoc::toVar() const {
     obj->setProperty(kLoopStart, loopStartBeat);
     obj->setProperty(kLoopEnd, loopEndBeat);
     obj->setProperty(kLoopEnabled, loopEnabled);
+    // Written only when a range exists, so a project that never punched saves byte-for-byte as before.
+    if (hasPunchRange()) {
+        obj->setProperty(kPunchStart, punchStartBeat);
+        obj->setProperty(kPunchEnd, punchEndBeat);
+        obj->setProperty(kPunchEnabled, punchEnabled);
+    }
     if (songKey.has_value())
         obj->setProperty(kSongKey, keyToVar(*songKey));
     if (changes.count > 0)
@@ -152,6 +161,15 @@ bool TransportDoc::fromVar(const juce::var& v) {
     // The song key is optional and added later: absent (every older project) is No key, and a malformed one is
     // dropped to No key rather than rejecting the tempo and loop it was saved with.
     local.songKey = keyFromVar(obj->getProperty(kSongKey));
+    // The punch range is optional and added later too: absent is none, and a malformed one is dropped alone.
+    double punchStart = 0.0, punchEnd = 0.0;
+    const auto punchOn = obj->getProperty(kPunchEnabled);
+    if (readNumber(*obj, kPunchStart, punchStart) && readNumber(*obj, kPunchEnd, punchEnd) && punchOn.isBool() &&
+        punchStart >= 0.0 && punchEnd - punchStart >= kMinPunchLengthBeats) {
+        local.punchStartBeat = punchStart;
+        local.punchEndBeat = punchEnd;
+        local.punchEnabled = static_cast<bool>(punchOn);
+    }
     local.changes = changesFromVar(obj->getProperty(kChanges));
 
     *this = local;
@@ -161,6 +179,7 @@ bool TransportDoc::fromVar(const juce::var& v) {
 bool TransportDoc::operator==(const TransportDoc& o) const noexcept {
     return bpm == o.bpm && timeSigNumerator == o.timeSigNumerator && timeSigDenominator == o.timeSigDenominator &&
            loopStartBeat == o.loopStartBeat && loopEndBeat == o.loopEndBeat && loopEnabled == o.loopEnabled &&
+           punchStartBeat == o.punchStartBeat && punchEndBeat == o.punchEndBeat && punchEnabled == o.punchEnabled &&
            sameKey(songKey, o.songKey) && changes == o.changes;
 }
 
