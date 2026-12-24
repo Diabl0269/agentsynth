@@ -1,5 +1,5 @@
-# What the curve beside a morph map shows: a clicked dot's own shape wherever the ring stands (the LFO card, then the
-# Filter card), the read-only blend while the ring is chosen, and the dashed line of what plays.
+# What the LFO card's curve shows: a clicked dot's own shape wherever the ring stands, the read-only blend while the
+# ring is chosen, following it as it moves, and the dashed line of what plays. fro2700-filter-curve.yaml is the Filter's.
 record: true
 save_project: fro2700 lfo curve
 steps:
@@ -11,13 +11,13 @@ steps:
   - expect: {id: "card:LFO 1 > Shown shape, Blend", showing: true, within_ms: 3000}
   - screenshot: {id: "card:LFO 1", name: blend-at-load}
   # 1. The ring stays between the dots; each click brings that dot's shape.
-  - glide: {name: to-pulse, frames: 14, do: {click: {id: "card:LFO 1 > morphDot2"}}}
+  - glide: {name: to-pulse, frames: 14, do: {click: {id: "card:LFO 1 > morphDot1"}}}
   - wait: {settleMs: 500}
   - expect: {id: "card:LFO 1 > Shown shape, Pulse", showing: true}
   - expect: {id: "card:LFO 1 > Shapes", enabled: true}
   - screenshot: {id: "card:LFO 1", name: dot-pulse}
   - mark: {check: 1, name: dot-pulse}
-  - glide: {name: to-dip, frames: 14, do: {click: {id: "card:LFO 1 > morphDot3"}}}
+  - glide: {name: to-dip, frames: 14, do: {click: {id: "card:LFO 1 > morphDot2"}}}
   - wait: {settleMs: 500}
   - expect: {id: "card:LFO 1 > Shown shape, Dip", showing: true}
   - screenshot: {id: "card:LFO 1", name: dot-dip}
@@ -28,13 +28,15 @@ steps:
   - expect: {id: "card:LFO 1 > Shapes", enabled: false}
   - expect: {id: "card:LFO 1 > Tools", enabled: false}
   - expect: {id: "card:LFO 1 > Pick shape", enabled: false}
-  - click: {id: "card:LFO 1 > Custom waveform"}
+  - click: {id: "card:LFO 1 > LFO custom wave"}
   - wait: {ms: 400}
   - screenshot: {id: "card:LFO 1", name: blend-pressed}
   - mark: {check: 2, name: blend-pressed}
   - wait: {settleMs: 3200}
+  - glide: {name: blend-follows-ring, frames: 20, do: {drag: {from: "card:LFO 1 > morphCursor", to: "card:LFO 1 > morphDot0"}}}
+  - wait: {settleMs: 500}
   # 3. The dashed line of what plays, on and off, behind an edited shape.
-  - click: {id: "card:LFO 1 > morphDot2"}
+  - click: {id: "card:LFO 1 > morphDot1"}
   - wait: {settleMs: 500}
   - glide: {name: blend-line-on, frames: 14, do: {click: {id: "card:LFO 1 > Show Blend Line"}}}
   - wait: {settleMs: 500}

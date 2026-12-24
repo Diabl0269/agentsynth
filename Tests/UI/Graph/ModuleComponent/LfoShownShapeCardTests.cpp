@@ -143,11 +143,12 @@ TEST_F(ModuleComponentTest, TheBlendLineIsOffByDefaultDrawsWhatPlaysAndIsRemembe
         button.setToggleState(true, juce::sendNotificationSync);
         ASSERT_TRUE(host->curve().hasReferenceLine());
         EXPECT_TRUE(host->curve().isMarkerDotAllowed()) << "the playhead's dot rides the dashed line";
-        const auto at = host->adapter->getCursor();
-        const auto blend = host->adapter->makeShapeAt(at.x, at.y).curve;
-        const auto dashed = waveFromCurveModel(*host->curve().getReferenceLine());
-        for (float x = 0.03f; x < 1.0f; x += 0.1f)
-            EXPECT_NEAR(dashed.evaluate(x), blend.evaluate(x), 1.0e-3f);
+        const auto blend = host->adapter->blendCurve();
+        const auto& dashed = *host->curve().getReferenceLine();
+        for (float x = 0.03f; x < 1.0f; x += 0.1f) {
+            const auto on = dashed.playheadForX((double)x);
+            EXPECT_NEAR(dashed.valueAt(on.segment, on.progress), blend.evaluate(x), 1.0e-3f);
+        }
         if (lfo)
             EXPECT_TRUE(host->morph().getNameLine().isNoteShown());
 

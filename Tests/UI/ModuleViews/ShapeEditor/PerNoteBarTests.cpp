@@ -202,6 +202,7 @@ TEST(PerNoteBar, AnAdapterWithoutPerNoteShowsNoBar) {
         void endEdit() override {}
         int getMaxShapes() const override { return 8; }
         ShapeItem makeShapeAt(float x, float y) const override { return {"new", {}, {x, y}}; }
+        synth::LfoCustomWave blendCurve() const override { return {}; }
         juce::String getWindowTitle() const override { return "Shapes"; }
     };
     ShapeListEditor editor(std::make_shared<Plain>(), 0);

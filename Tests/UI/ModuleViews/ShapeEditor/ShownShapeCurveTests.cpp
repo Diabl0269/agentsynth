@@ -2,8 +2,10 @@
 // (MorphHostRigs.h): a selected dot shows and edits its own shape wherever the ring stands; the ring selected shows the
 // blend, read only.
 #include "../../Layout/FadeVisibilityTestGuard.h"
+#include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Lfo/LfoShapeBlender.h"
 #include "MorphHostRigs.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorGeometry.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -23,21 +25,43 @@ void forEveryHost(const std::function<void(MorphHost&)>& check) {
     }
 }
 
+float levelAt(const CurveModel& model, float x) {
+    const auto at = model.playheadForX((double)x);
+    return model.valueAt(at.segment, at.progress);
+}
+
 float curveDistance(const CurveModel& shown, const synth::LfoCustomWave& wave) {
-    const auto drawn = waveFromCurveModel(shown);
     float worst = 0.0f;
     for (int i = 0; i < 64; ++i) {
         const float x = ((float)i + 0.5f) / 64.0f;
-        worst = juce::jmax(worst, std::abs(drawn.evaluate(x) - wave.evaluate(x)));
+        worst = juce::jmax(worst, std::abs(levelAt(shown, x) - wave.evaluate(x)));
     }
     return worst;
 }
 
-synth::LfoCustomWave shapeCurve(MorphHost& host, int index) { return host.adapter->getShapes()[(size_t)index].curve; }
-synth::LfoCustomWave blendNow(MorphHost& host) {
-    const auto at = host.adapter->getCursor();
-    return host.adapter->makeShapeAt(at.x, at.y).curve;
+/** What the module plays at the cursor, at `x`: its own table, read here without the adapter. */
+std::function<float(float)> playedNow(MorphHost& host) {
+    std::vector<float> table;
+    if (auto* lfo = dynamic_cast<LFOModule*>(host.node->getProcessor())) {
+        const auto blend = synth::LfoShapeBlender::blendedTable(lfo->getCustomShapes(), lfo->getModulatedMorphX(),
+                                                                lfo->getModulatedMorphY(), lfo->getDisplayMorphZ());
+        table.assign(blend.begin(), blend.end());
+    } else {
+        auto* filter = dynamic_cast<FilterModule*>(host.node->getProcessor());
+        table = synth::customfilter::blendedGridDb(filter->getCustomShapes(), filter->getModulatedMorphX(),
+                                                   filter->getModulatedMorphY(), filter->getDisplayMorphZ());
+        for (auto& db : table)
+            db = juce::jlimit(0.0f, 1.0f, synth::CustomFilterShapes::dbToY(db));
+    }
+    return [table](float x) {
+        const float at = x * (float)(table.size() - 1);
+        const auto k = juce::jmin((size_t)at, table.size() - 2);
+        return table[k] + (table[k + 1] - table[k]) * (at - (float)k);
+    };
 }
+
+synth::LfoCustomWave shapeCurve(MorphHost& host, int index) { return host.adapter->getShapes()[(size_t)index].curve; }
+synth::LfoCustomWave blendNow(MorphHost& host) { return host.adapter->blendCurve(); }
 
 constexpr float kSame = 1.0e-3f;
 
@@ -102,6 +126,48 @@ TEST_F(ModuleComponentTest, TheRingShowsTheBlendReadOnlyEvenOnADotAndFollowsIt) 
             EXPECT_TRUE(host.curve().isMarkerDotAllowed()) << "the blend is what plays";
         }
         EXPECT_TRUE(host.curve().getWantsKeyboardFocus()) << "a Tab stop although nothing can be edited";
+    });
+}
+
+// Regression test for FRO2700: the blend was drawn from a curve thinned to a few points picked anew at every cursor
+// place, so a moving ring made the line jump (the Filter's by a quarter of its height) while the sound changed
+// smoothly.
+TEST_F(ModuleComponentTest, AMovingBlendAndItsDashedLineAreDrawnAsPlayedWithoutJumps) {
+    forEveryHost([](MorphHost& host) {
+        const bool card = host.window == nullptr;
+        constexpr int kSamples = 256;
+        constexpr float kPixel = 0.005f; // well under a pixel of any of these curves
+        const auto sweep = [&](const char* what, const std::function<const CurveModel&()>& drawn) {
+            SCOPED_TRACE(what);
+            std::vector<float> lastDrawn, lastPlayed;
+            float worst = 0.0f, worstJump = 0.0f;
+            for (int step = 0; step <= 60; ++step) {
+                host.moveRing(0.15f + 0.7f * (float)step / 60.0f, 0.3f);
+                const auto played = playedNow(host);
+                std::vector<float> nowDrawn, nowPlayed;
+                for (int i = 0; i < kSamples; ++i) {
+                    const float x = ((float)i + 0.5f) / (float)kSamples;
+                    nowDrawn.push_back(levelAt(drawn(), x));
+                    nowPlayed.push_back(played(x));
+                    worst = juce::jmax(worst, std::abs(nowDrawn.back() - nowPlayed.back()));
+                    if (step > 0)
+                        worstJump = juce::jmax(worstJump, std::abs((nowDrawn.back() - lastDrawn[(size_t)i]) -
+                                                                   (nowPlayed.back() - lastPlayed[(size_t)i])));
+                }
+                lastDrawn = nowDrawn;
+                lastPlayed = nowPlayed;
+            }
+            EXPECT_LT(worst, kPixel);
+            EXPECT_LT(worstJump, kPixel);
+        };
+        host.clickRing();
+        sweep("the blend", [&]() -> const CurveModel& { return host.curve().getModel(); });
+        if (!card)
+            return;
+        host.clickDot(1);
+        host.morph().getBlendLineButton().setToggleState(true, juce::sendNotificationSync);
+        ASSERT_TRUE(host.curve().hasReferenceLine());
+        sweep("the dashed line", [&]() -> const CurveModel& { return *host.curve().getReferenceLine(); });
     });
 }
 
