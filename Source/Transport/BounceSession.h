@@ -18,6 +18,7 @@ struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
 class LoudnessMeter;
 class MasterLoudnessSuspendGuard;
+struct AuditionSuspendGuard;
 
 // The choreography behind BounceExporter::bounce(), split into resumable steps so a caller can
 // interleave "render a handful of blocks" with something else (a UI progress tick) instead of
@@ -82,6 +83,7 @@ private:
     std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
     std::unique_ptr<LoudnessMeter> fileLoudness_; // the written file's own meter, never the live one
     juce::AudioBuffer<float> clippedBlock_;       // measureWritten()'s scratch
+    std::unique_ptr<AuditionSuspendGuard> auditionGuard_;
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::unique_ptr<juce::TemporaryFile> temporary_;
     std::unique_ptr<juce::AudioFormatWriter> writer_;

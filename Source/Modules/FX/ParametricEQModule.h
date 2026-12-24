@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/ModuleBase.h"
 #include <array>
 #include <atomic>
@@ -110,6 +111,15 @@ public:
     void clearSolo() { soloBand.store(-1, std::memory_order_relaxed); }
     int getSoloBand() const { return soloBand.load(std::memory_order_relaxed); }
 
+    // ---------- trying a suggestion (message thread; not saved, not undone) ----------
+
+    /** Plays suggested bands after the EQ's own, their gains scaled by `amount`; false while another owner's play. */
+    bool setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bands, float amount) {
+        return preview.set(owner, bands, amount);
+    }
+    void clearPreview(const void* owner) { preview.clear(owner); }
+    bool isPreviewShowing() const noexcept { return preview.isShowing(); }
+
     /** The bands switched off but kept, {"keptOff": [band numbers]}; void when there are none. */
     juce::var getExtraState() const override;
     /** Trusted only: a void or unknown state keeps no band. */
@@ -174,6 +184,10 @@ private:
     void updateCoefficients();
     void updateSoloCoefficients(const float* freq, const float* q);
     void filterRange(juce::AudioBuffer<float>& buffer, int numAudioCh, int start, int numSamples);
+    /** True while an export or a host's offline render runs: then neither a solo nor a preview may sound. */
+    bool areAuditionsSuspended() const noexcept;
+    void dropAuditions() noexcept;
+    void moveSmoothers(int numSamples) noexcept;
     void renderSoloed(juce::AudioBuffer<float>& buffer, int numAudioCh, int numSamples);
 
     // [channel][band][stage]; coefficients are shared by both channels (state lives in the Filter).
@@ -198,6 +212,9 @@ private:
     /** 0 = the EQ output, 1 = the soloed band-pass: the solo cross-fades instead of switching. */
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> soloMix{0.0f};
     static constexpr double kSoloFadeSeconds = 0.015;
+    /** This block belongs to an export (audio thread only). */
+    bool auditionsOff = false;
+    synth::eq::EqPreview preview;
 
     double lastSampleRate = 44100.0;
 
