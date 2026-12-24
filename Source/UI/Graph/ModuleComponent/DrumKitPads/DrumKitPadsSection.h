@@ -10,6 +10,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadSoundMenu.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/PadsCaption.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/InstrumentChrome.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <memory>
@@ -19,8 +20,8 @@ namespace synth::ui {
 class DrumKitPadsSection {
 public:
     static constexpr int kGridGap = 6;
-    static constexpr int kCaptionGap = 4;
-    static constexpr int kCaptionHeight = 20; // the Show all chip's pill height
+    static constexpr int kCaptionGap = DrumPadGrid::kRingRoom; // the grid's ring room ends where the caption starts
+    static constexpr int kCaptionHeight = 20;                  // the Show all chip's pill height
     static constexpr int kControlsGap = 8;
     static constexpr int kSectionGap = 8;
     static constexpr int kHintMs = 1800;
@@ -86,7 +87,7 @@ public:
     DrumPadGrid& grid() noexcept { return grid_; }
     DrumPadControls& controls() noexcept { return controls_; }
     const DrumPadControls& controls() const noexcept { return controls_; }
-    juce::Label& caption() noexcept { return caption_; }
+    PadsCaption& caption() noexcept { return caption_; }
     /** The "Show all" chip on the Pads row, visible while any pad is hidden or Show all can hide them again (then lit).
      */
     juce::ToggleButton& showAllChip() noexcept { return showAll_; }
@@ -119,7 +120,7 @@ private:
     juce::Label stepperLabel_{"Pads label", "Pads"};
     CountStepper stepper_{"Pads"};
     DrumPadGrid grid_;
-    juce::Label caption_{"Pads caption", juce::String()};
+    PadsCaption caption_{"Pads caption", juce::String()};
     juce::ToggleButton showAll_{"Show all"};
     FadeVisibility showAllFade_{&showAll_};
     juce::Rectangle<int> padsRow_;
