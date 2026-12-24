@@ -186,7 +186,7 @@ CardLayout withAddedToFace(const CardLayout& layout, const std::vector<FaceMembe
     CardSection added; // only the new ones: a caption already on the face may be the user's own words
     added.title = target->title;
     added.items = std::move(items);
-    dropTitleFromCaptions(added);
+    dropTitleFromCaptions(added, members);
     target->items.insert(target->items.end(), std::make_move_iterator(added.items.begin()),
                          std::make_move_iterator(added.items.end()));
     if (arrangement)
@@ -195,14 +195,16 @@ CardLayout withAddedToFace(const CardLayout& layout, const std::vector<FaceMembe
     return out;
 }
 
-void dropTitleFromCaptions(CardSection& section) {
+void dropTitleFromCaptions(CardSection& section, const std::vector<FaceMember>& members) {
     if (!section.title.has_value() || section.title->isEmpty())
         return;
-    const auto lead = *section.title + " ";
+    // The second Filter is titled "Filter 2", and its own controls still say "Filter".
+    const auto lead = section.title->trimCharactersAtEnd("0123456789 ") + " ";
     for (auto& item : section.items)
-        if (auto* param = std::get_if<CardParamItem>(&item);
-            param != nullptr && param->label.has_value() && param->label->startsWith(lead))
-            param->label = param->label->substring(lead.length());
+        if (auto* param = std::get_if<CardParamItem>(&item); param != nullptr)
+            if (const auto caption = captionOf(item, members); // the parameter's own name where no label is set
+                caption.startsWith(lead) && caption.length() > lead.length())
+                param->label = caption.substring(lead.length());
 }
 
 double openingWidthStep(const CardLayout& layout) {

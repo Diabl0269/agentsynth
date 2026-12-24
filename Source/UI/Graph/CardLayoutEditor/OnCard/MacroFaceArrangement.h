@@ -29,7 +29,7 @@ CardLayout withAddedToFace(const CardLayout& layout, const std::vector<FaceMembe
                            std::vector<CardItem> items);
 
 /** Under its module's title a caption need not say the module again: "Type", not "Filter Type", under "Filter". */
-void dropTitleFromCaptions(CardSection& section);
+void dropTitleFromCaptions(CardSection& section, const std::vector<FaceMember>& members);
 
 /** The narrowest card on which `layout`'s module groups stand side by side: 1, 1.5 or 2 card widths. */
 double openingWidthStep(const CardLayout& layout);

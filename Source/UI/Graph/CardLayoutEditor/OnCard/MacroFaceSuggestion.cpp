@@ -280,7 +280,7 @@ MacroFace suggestedFace(const std::vector<FaceMember>& members) {
     MacroFace face;
     face.layout = arrangedFaceLayout(layout, members, FaceArrangement::Columns);
     for (auto& section : face.layout.sections)
-        dropTitleFromCaptions(section);
+        dropTitleFromCaptions(section, members);
     face.widthStep = openingWidthStep(face.layout);
     return face;
 }
