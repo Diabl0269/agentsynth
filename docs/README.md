@@ -132,7 +132,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/timeline/lane-motion.md`](timeline/lane-motion.md) — lane blocks and modulator rows growing in, shrinking away and gliding on undo and redo
 - [`docs/timeline/patch-section.md`](timeline/patch-section.md) — the Patch section: a heading per voice for lanes no track plays, the shared mark, and where lanes move on a group edit
 - [`docs/timeline/hand-on-a-lane.md`](timeline/hand-on-a-lane.md) — turning a knob whose lane plays: the hand wins, the lane shows it, then glides back
-- [`docs/timeline/modulator-row-identity.md`](timeline/modulator-row-identity.md) — a modulator row replaced in place (Change source, Change parameter, their undo) keeps its row, slot and fold
+- [`docs/timeline/modulator-row-identity.md`](timeline/modulator-row-identity.md) — a modulator row replaced in place (Change source, Change parameter, their undo) keeps its row, slot and height
 - [`docs/timeline/lane-controls.md`](timeline/lane-controls.md) — the control chips on a lane header and mod row: the catalogue, the shown set per lane kind, the "+" row and Edit controls
 - [`docs/timeline/piano-roll.md`](timeline/piano-roll.md) — the per-clip MIDI note editor
 - [`docs/timeline/controller-lanes.md`](timeline/controller-lanes.md) — mod wheel, expression and other CC curves drawn under a clip's notes: editing, data, playback

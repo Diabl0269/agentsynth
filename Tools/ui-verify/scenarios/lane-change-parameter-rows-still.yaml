@@ -21,7 +21,7 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {}
-  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", swapsStarted: 0, compactLook: false}
+  - expect: {id: "LFO 1 mod lane on Cutoff > modulatorRowState", swapsStarted: 0}
   - screenshot: {name: before}
   - key: {keys: cmd+alt+r, target: Cutoff automation lane, instant: "the target lane takes the focus, so the dock tab's focus ring goes at once"}
   - wait: {}

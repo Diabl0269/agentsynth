@@ -92,7 +92,7 @@ bool setModulatorHeightScaleUndoable(synth::TimelineDoc& doc, AppUndoManager* un
     const auto* current = doc.getLane(lane);
     if (current == nullptr || key.isEmpty() || !std::isfinite(scale) ||
         current->modulatorRowScale(key) ==
-            std::clamp(scale, synth::AutomationLane::kMinHeightScale, synth::AutomationLane::kMaxHeightScale))
+            std::clamp(scale, synth::AutomationLane::kMinModulatorHeightScale, synth::AutomationLane::kMaxHeightScale))
         return false;
     synth::TimelineDoc* target = &doc;
     return applyEdit(doc, undo,
