@@ -75,6 +75,8 @@ struct CardViewState {
     /** The Filter's Custom curve view (the shape under the morph cursor): unset follows the card default, shown from
      *  two shapes up. */
     std::optional<bool> showCurveView;
+    /** The dashed line of what plays, behind the curve of an edited shape (the Filter's and the LFO's Custom). */
+    bool showBlendLine = false;
     /** Not a panel: the core pack sound ("core/flute") this module stands in for until the pack is installed. It rides
      *  here because this is the module's one saved non-parameter field that is neither a file nor model input. */
     juce::String pendingSound;
@@ -92,7 +94,7 @@ struct CardViewState {
 
     bool isDefault() const noexcept {
         return !showScope && !showResponse.has_value() && !showSpectrum.has_value() && !showMorphMap.has_value() &&
-               !squareMap.has_value() && !showCurveView.has_value() && pendingSound.isEmpty() &&
+               !squareMap.has_value() && !showCurveView.has_value() && !showBlendLine && pendingSound.isEmpty() &&
                !stepGridLanes.has_value() && cutoffSnap.isEmpty() && savedWith.empty();
     }
 
@@ -113,6 +115,8 @@ struct CardViewState {
             obj->setProperty("squareMap", *squareMap);
         if (showCurveView.has_value())
             obj->setProperty("curveView", *showCurveView);
+        if (showBlendLine)
+            obj->setProperty("blendLine", true);
         if (pendingSound.isNotEmpty())
             obj->setProperty("pendingSound", pendingSound);
         if (stepGridLanes.has_value()) {
@@ -151,6 +155,8 @@ struct CardViewState {
             const auto curveView = obj->getProperty("curveView");
             if (curveView.isBool())
                 out.showCurveView = static_cast<bool>(curveView);
+            const auto blendLine = obj->getProperty("blendLine");
+            out.showBlendLine = blendLine.isBool() && static_cast<bool>(blendLine);
             out.pendingSound = obj->getProperty("pendingSound").toString();
             if (const auto* lanes = obj->getProperty("lanes").getArray()) {
                 std::uint16_t mask = 0;

@@ -79,7 +79,8 @@ void AppLookAndFeel::drawButtonBackground(juce::Graphics& g, juce::Button& butto
         return down ? base.darker(0.2f) : (hot ? base.brighter(0.12f) : base);
     });
 
-    const float dim = paintsDimmed(button) ? kDisabledControlAlpha : 1.0f;
+    const float dim = button.isEnabled() && paintsDimmed(button) ? kDisabledControlAlpha
+                                                                 : 1.0f - (1.0f - kDisabledControlAlpha) * amounts.off;
     g.setColour(fill.withMultipliedAlpha(dim));
     // A fill stepped in from the ring keeps the ring's curve: its corner radius shrinks by how far it stands in, so the
     // band between the two is even all round (the same centre for both curves).
@@ -124,9 +125,9 @@ void AppLookAndFeel::drawButtonText(juce::Graphics& g, juce::TextButton& button,
 juce::Colour AppLookAndFeel::textButtonInk(const juce::TextButton& button) {
     const auto textOff = button.findColour(juce::TextButton::textColourOffId);
     const auto textOn = button.findColour(juce::TextButton::textColourOnId);
-    const float alpha = !button.isEnabled() ? 0.5f : (paintsDimmed(button) ? kDisabledControlAlpha : 1.0f);
     // A ringed button's label takes the ring's colour, as the lit one takes the lit ink.
     const auto amounts = ButtonStateEase::current(button);
+    const float alpha = button.isEnabled() && paintsDimmed(button) ? kDisabledControlAlpha : 1.0f - 0.5f * amounts.off;
     const auto restInk =
         ButtonStateEase::mix(textOff, button.findColour(juce::TextButton::buttonOnColourId), amounts.ring);
     return ButtonStateEase::mix(restInk, textOn, amounts.on).withMultipliedAlpha(alpha);

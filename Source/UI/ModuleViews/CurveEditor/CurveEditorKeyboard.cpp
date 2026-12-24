@@ -112,6 +112,8 @@ bool CurveEditorComponent::moveSelectionBy(double dx, float dy, bool bypassSnap,
 }
 
 juce::String CurveEditorComponent::getAccessibilityValueText() const {
+    if (readOnly_)
+        return "Read only";
     const int count = model_.getNumNodes();
     if (cursorIndex() < 0 || cursorIndex() >= count)
         return describeCurveSummary(count);
@@ -135,7 +137,7 @@ std::unique_ptr<juce::AccessibilityHandler> CurveEditorComponent::createAccessib
 
 void CurveEditorComponent::focusGained(FocusChangeType cause) {
     // Tabbing in lands on a point, so the screen reader has something to read straight away.
-    if (cause != focusChangedByMouseClick && cursorIndex() < 0)
+    if (cause != focusChangedByMouseClick && cursorIndex() < 0 && !readOnly_)
         selectNodeRelative(1);
     repaint();
 }
@@ -149,6 +151,8 @@ void CurveEditorComponent::focusLost(FocusChangeType) {
 // the app, and takes Delete with any modifier but Cmd.
 bool CurveEditorComponent::keyPressed(const juce::KeyPress& key) {
     using Kind = PointKeyAction::Kind;
+    if (readOnly_)
+        return refuseKeyWhenReadOnly(key);
     if (draw_.isActive() && key == juce::KeyPress::escapeKey) {
         draw_.cancel(); // Escape drops a stroke in flight and writes nothing
         return true;

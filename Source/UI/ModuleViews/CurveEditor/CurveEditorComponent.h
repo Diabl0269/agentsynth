@@ -4,7 +4,9 @@
 #include "CurveEditorGeometry.h"
 #include "CurveMarkerStyle.h"
 #include "CurveModel.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedPointTween.h"
 #include "UI/Layout/PointEditing/PointBoxSelect.h"
 #include "UI/Layout/PointEditing/PointClipboard.h"
@@ -68,6 +70,40 @@ public:
      *  where they were, and a curve with a different number of points or mode is drawn morphing from the old line into
      *  the new one; without it the curve lands at once. */
     void setModel(CurveModel model, bool glideMoved = false);
+
+    // ---------- one curve of several (CurveEditorShown.cpp, CurveEditorReadOnly.cpp, CurveEditorReferenceLine.cpp)
+    /** One of the curves an owner swaps through this editor (a shape of a list, or their blend). */
+    struct Shown {
+        CurveModel model;
+        /** Asked at each paint, so it follows the theme. Unset draws the accent. */
+        std::function<juce::Colour()> colour;
+        /** No points, a paler fill and no edits; the curve stays focusable. */
+        bool readOnly = false;
+        /** Shown over the plot when the user tries to edit a read-only curve. */
+        juce::String readOnlyHint;
+    };
+    enum class ShowHow {
+        land,        ///< at once
+        restore,     ///< an undo or redo of this same curve: as setModel(model, true)
+        switchShape, ///< another curve takes the place: line and colour glide, points shrink out and grow in
+        follow       ///< the same read-only curve a moment later; a running glide goes on
+    };
+    void show(Shown shown, ShowHow how);
+    bool isReadOnly() const noexcept { return readOnly_; }
+    /** Shows the read-only hint for a moment and announces it. Does nothing on an editable curve. */
+    void showReadOnlyHint();
+    float getReadOnlyHintAlpha() const noexcept { return hintFade_.value(); }
+    /** A dashed line behind the curve, over the same x range; `nullopt` fades it out. The playhead's dot rides it. */
+    void setReferenceLine(std::optional<CurveModel> line);
+    bool hasReferenceLine() const noexcept { return referenceShown_; }
+    float getReferenceLineAlpha() const noexcept { return referenceFade_.alpha(); }
+    const std::optional<CurveModel>& getReferenceLine() const noexcept { return reference_; }
+    /** False when the shown curve is not what plays: the marker is then its line alone, whatever its style. */
+    void setMarkerDotAllowed(bool allowed);
+    bool isMarkerDotAllowed() const noexcept { return markerDotAllowed_; }
+    /** The colour the curve is drawn in now (gliding after a switch). */
+    juce::Colour getDrawnCurveColour() const;
+
     /** True only while the mouse drags a point or a bend, or a pen stroke runs: never a click, a key or a preset. */
     bool isPointerEditInProgress() const noexcept { return dragKind_ != DragKind::None || draw_.isActive(); }
     CurveModel& getModel() noexcept { return model_; }
@@ -167,6 +203,12 @@ public:
     /** How opaque the marker's dot and line are drawn now (the app-wide style, cross-fading after a change). */
     float getMarkerDotAlpha() const noexcept { return markerDotFade_.alpha(); }
     float getMarkerLineAlpha() const noexcept { return markerLineFade_.alpha(); }
+    /** Tests: advance a running switch (line, points, colour, fill, dashed line) to `ms` after it started. */
+    void stepShownGlideForTest(double ms);
+    /** Tests: whether a switch animates although the editor is not on screen. */
+    void forceShownGlideForTest(bool force);
+    /** Tests: where the marker's dot is drawn now. */
+    std::optional<juce::Point<float>> getMarkerDotPosition() const;
     /** Tests: advance the running marker fades to `ms` after they started. */
     void stepMarkerFadeForTest(double ms) {
         markerDotFade_.stepForTest(ms);
@@ -451,6 +493,7 @@ private:
     struct EditMorph {
         bool dotsStay = false;
         int newNode = -1;
+        bool switched = false; ///< another curve took the place: every dot grows in, `leavingDots_` shrink out
     };
     void glideLineFrom(EditBefore before, EditMorph edit);
     /** The bend handles travel from, or fade out at, `before` (the handles drawn before the change); `topology`: the
@@ -507,6 +550,7 @@ private:
         juce::Colour noteHue;     ///< the hue note lines lean to
         juce::Colour harmonicHue; ///< the hue harmonic lines lean to
         juce::Colour markerDot;   ///< the moving marker's dot: the text colour, so it shows on light themes too
+        juce::Colour curve{};     ///< the curve, its fill and its points: `accent` unless Shown names a colour
     };
     juce::Colour gridLineColour(const ThemeColours& colours, GridLine::Tier tier, GridLine::Kind kind) const;
     void paintExplicitXLines(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
@@ -549,6 +593,41 @@ private:
     float fillBaselineLevel_ = 0.0f;
 
     std::optional<CurvePlayhead> playhead_;
+    // ---- One curve of several ----
+    /** Ends any press, box or hover and clears the selection: the indices name other points now. */
+    void dropPointState();
+    void switchTo(CurveModel model);
+    /** How far each dot is drawn from its node so that it rides the gliding line; empty when none is. */
+    std::vector<juce::Point<float>> dotRideOffsets(const CurveEditorGeometry& geometry) const;
+    float rideOffsetAt(const CurveEditorGeometry& geometry, float x) const;
+    void paintLeavingDots(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
+    void paintLeavingLine(juce::Graphics& g) const;
+    void paintReferenceLine(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
+    void paintReadOnlyHint(juce::Graphics& g) const;
+    void pressReadOnly(const juce::MouseEvent& e);
+    bool refuseKeyWhenReadOnly(const juce::KeyPress& key);
+    juce::Colour restingCurveColour() const;
+    juce::Point<float> markerDotAt(const CurveEditorGeometry& geometry) const;
+    void updateMarkerFades(bool glide);
+
+    std::function<juce::Colour()> curveColour_;
+    KeyedColourTween colourTween_{*this};
+    bool readOnly_ = false;
+    juce::String readOnlyHint_;
+    ShownFade readOnlyFade_{*this}; ///< 1 on a read-only curve: its fill is paler
+    FadeAmount hintFade_{*this};
+    int hintToken_ = 0;
+    struct LeavingDot {
+        juce::Point<float> at; ///< as drawn when the switch began
+        float scale = 1.0f;
+    };
+    std::vector<LeavingDot> leavingDots_;
+    juce::Colour leavingColour_;
+    std::optional<CurveModel> reference_; ///< kept while it fades out
+    bool referenceShown_ = false;
+    ShownFade referenceFade_{*this};
+    bool markerDotAllowed_ = true;
+
     void initMarkerStyle();
     void curveMarkerStyleChanged() override; ///< Cross-fades to the new marker style (CurveEditorMarker.cpp).
     ShownFade markerDotFade_{*this};

@@ -72,21 +72,7 @@ void CurveEditorComponent::setModel(CurveModel model, bool glideMoved) {
         dragIndex_ >= newNumNodes || hoveredIndex_ >= newNumNodes || cursorIndex() >= newNumNodes;
 
     if (topologyChanged || indexOutOfRange) {
-        if (gestureActive_) {
-            endGesture(); // pair the gesture right here -- a mouseUp can no longer arrive
-                          // meaningfully for the old topology
-            gestureActive_ = false;
-        }
-        dragKind_ = DragKind::None;
-        dragIndex_ = -1;
-        dragFrozenRange_.reset();
-        boxSelect_.cancel();
-        hoveredKind_ = CurveHitKind::None;
-        hoveredIndex_ = -1;
-        selection_ = {};
-        topNode_ = -1; // the indices name other points now
-        pendingToggleIndex_ = -1;
-        pendingCollapseIndex_ = -1;
+        dropPointState();
         if (glideMoved && topologyChanged && model_.getMode() == oldMode)
             selectRestoredNodes(modelBefore);
     }
@@ -308,8 +294,8 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
     pointer_ = point;
     if (lineBefore != highlightedLine(currentGeometry()))
         repaint();
-    if (draw_.getPen().has_value())
-        return; // the pen's crosshair stays; there are no points to hover
+    if (draw_.getPen().has_value() || readOnly_)
+        return; // the pen's crosshair stays, or there are no points to hover
     const CurveHitResult hit = hitTest(point);
     if (hit.kind == hoveredKind_ && hit.index == hoveredIndex_)
         return;
@@ -322,6 +308,10 @@ void CurveEditorComponent::updateHover(juce::Point<float> point) {
 }
 
 void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
+    if (readOnly_) {
+        pressReadOnly(e);
+        return;
+    }
     if (draw_.press(e))
         return;
     const CurveHitResult hit = hitTest(e.position);
@@ -370,7 +360,7 @@ void CurveEditorComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
-    if (draw_.drag(e))
+    if (readOnly_ || draw_.drag(e))
         return;
     if (dragKind_ == DragKind::None) {
         dragBoxTo(e.position);
@@ -400,7 +390,7 @@ void CurveEditorComponent::mouseDrag(const juce::MouseEvent& e) {
 }
 
 void CurveEditorComponent::mouseUp(const juce::MouseEvent& e) {
-    if (draw_.release(e))
+    if (readOnly_ || draw_.release(e))
         return;
     endBox();
     if (!gestureActive_) {
@@ -441,6 +431,11 @@ void CurveEditorComponent::mouseExit(const juce::MouseEvent&) {
 }
 
 void CurveEditorComponent::mouseDoubleClick(const juce::MouseEvent& e) {
+    if (readOnly_) {
+        if (onEmptyDoubleClick)
+            onEmptyDoubleClick(e); // the owner may open its editor; nothing is added here
+        return;
+    }
     if (draw_.getPen().has_value())
         return; // the pen draws; points are edited with it off
     const CurveHitResult hit = hitTest(e.position);
@@ -463,9 +458,6 @@ void CurveEditorComponent::resized() { repaint(); }
 namespace {
 constexpr double kStyleFadeMs = 160.0;
 constexpr float kSmallestMovePx = 0.1f; // a move too small to see draws nothing
-
-bool drawsDot(CurveMarkerStyle style) { return style != CurveMarkerStyle::line; }
-bool drawsLine(CurveMarkerStyle style) { return style != CurveMarkerStyle::dot; }
 } // namespace
 
 // The moving marker (an LFO's phase, an envelope's progress): how it follows the app-wide style, and which strip a
@@ -477,14 +469,33 @@ void CurveEditorComponent::initMarkerStyle() {
     };
     markerDotFade_.onFrame = repaintMarker;
     markerLineFade_.onFrame = repaintMarker;
-    markerDotFade_.jumpTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f);
-    markerLineFade_.jumpTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f);
+    updateMarkerFades(false);
+    readOnlyFade_.onFrame = [this] { repaint(); };
+    referenceFade_.onFrame = [this] { repaint(); };
     addCurveMarkerStyleListener(this);
 }
 
-void CurveEditorComponent::curveMarkerStyleChanged() {
-    markerDotFade_.fadeTo(drawsDot(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
-    markerLineFade_.fadeTo(drawsLine(curveMarkerStyle()) ? 1.0f : 0.0f, kStyleFadeMs, easeOutCubic);
+void CurveEditorComponent::curveMarkerStyleChanged() { updateMarkerFades(true); }
+
+// The dot says "this is the level playing now", so a curve that is not what plays shows the time line alone, even in
+// the "Dot only" style.
+void CurveEditorComponent::updateMarkerFades(bool glide) {
+    const float dot = curveMarkerStyle() != CurveMarkerStyle::line && markerDotAllowed_ ? 1.0f : 0.0f;
+    const float line = curveMarkerStyle() != CurveMarkerStyle::dot || !markerDotAllowed_ ? 1.0f : 0.0f;
+    if (glide) {
+        markerDotFade_.fadeTo(dot, kStyleFadeMs, easeOutCubic);
+        markerLineFade_.fadeTo(line, kStyleFadeMs, easeOutCubic);
+    } else {
+        markerDotFade_.jumpTo(dot);
+        markerLineFade_.jumpTo(line);
+    }
+}
+
+void CurveEditorComponent::setMarkerDotAllowed(bool allowed) {
+    if (markerDotAllowed_ == allowed)
+        return;
+    markerDotAllowed_ = allowed;
+    updateMarkerFades(true);
 }
 
 void CurveEditorComponent::setPlayhead(std::optional<CurvePlayhead> playhead) {

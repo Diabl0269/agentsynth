@@ -161,7 +161,7 @@ bool MorphMap::stepDepth(float dz, int stopIndex) {
     if (stopIndex >= 0)
         select(stopIndex);
     else if (stopIndex == -1)
-        setCursorSelected(true);
+        selectCursor();
     const int target = depthTarget();
     const float from = target >= 0 ? dots_[(size_t)target].z : ringDepth_;
     const float to = juce::jlimit(0.0f, 1.0f, from + dz);

@@ -352,6 +352,19 @@ void paintKnowledge(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(book, f.stroke());
 }
 
+// One wave in dashes, as the curve editor draws the line it stands for.
+void paintDashedLine(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto f = lineFrame(area);
+    juce::Path wave;
+    wave.startNewSubPath(f.at(1.5f, 10.5f));
+    wave.cubicTo(f.at(4.5f, 1.5f), f.at(6.5f, 1.5f), f.at(8, 8));
+    wave.cubicTo(f.at(9.5f, 14.5f), f.at(11.5f, 14.5f), f.at(14.5f, 5.5f));
+    const float dashes[] = {2.6f * f.scale, 2.4f * f.scale};
+    juce::Path dashed;
+    f.stroke().createDashedStroke(dashed, wave, dashes, 2);
+    g.fillPath(dashed);
+}
+
 void paintClock(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
     juce::Path path;
@@ -711,6 +724,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     case Glyph::Sync:
         paintSync(g, area);
+        break;
+    case Glyph::DashedLine:
+        paintDashedLine(g, area);
         break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:

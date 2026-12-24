@@ -1,11 +1,9 @@
 // MorphShapesCard.cpp -- a card's morph-map section: what shows when, the layout, the sliders' readout and the editor
 // window.
 #include "MorphShapesCard.h"
-#include "Modules/Shapes/MorphShapes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
-#include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -50,7 +48,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     // While the cursor moves, the sliders' bars and the curve view under it follow on the same display-rate frames.
     controller_->onFollowFrame = [this] {
         pushStripModulation();
-        syncCurveView(false);
+        curve_->sync();
     };
     map_.setShortcuts(host_.shortcuts);
     map_.showMenu = [this](juce::PopupMenu& menu, juce::Rectangle<int> area) {
@@ -68,11 +66,12 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     map_.dropHooks.dropped = [this](const synth::shapes::LibraryShape& shape, int dot, juce::Point<float> at) {
         dropOnMap(shape, dot, at);
     };
+    setUpShownCurve();
     controller_->refresh();
 
     editButton_.setTitle("Edit shapes");
     setButtonTooltip(editButton_, "Open the shape editor window");
-    editButton_.onClick = [this] { openEditor(targetShapeIndex()); };
+    editButton_.onClick = [this] { openEditor(shownShape()); };
     pickButton_.setTitle(actiontext::kPickShape);
     setButtonTooltip(pickButton_, actiontext::kPickShapeTip);
     pickButton_.onClick = [this] { openPicker(); };
@@ -105,7 +104,9 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     } else {
         attach(editFade_, {&editButton_, &pickButton_, &toggle_, &depthToggle_});
     }
-    attach(mapFade_, {&map_});
+    if (host_.bigCurve != nullptr)
+        attach(nameFade_, {&nameLine_});
+    attach(mapFade_, {&map_, &blendLineButton_});
     attach(squareFade_, {&squareAnchor_});
     lastGeneration_ = adapter_->getGeneration();
 }
@@ -145,7 +146,9 @@ void MorphShapesCard::detach(bool processorAlive) {
     if (window_ != nullptr)
         delete window_.getComponent();
     window_ = nullptr;
+    curve_->onShownChanged = nullptr; // nothing on the card is refreshed for a card that is going
     editFade_.reset();
+    nameFade_.reset();
     mapFade_.reset();
     squareFade_.reset();
     curveFade_.reset();
@@ -174,8 +177,11 @@ void MorphShapesCard::sync() {
         const bool curveWantedNow = curveWanted();
         curveToggle_.setToggleState(curveWantedNow, juce::dontSendNotification);
         curveFade_.setShown(custom && curveWantedNow, *host_.settling, host_.relayout, host_.makeRoom);
-        syncCurveView(true);
     }
+    nameFade_.setShown(custom && getNumShapes() >= 2, *host_.settling, host_.relayout, host_.makeRoom);
+    syncBlendLine();
+    curve_->sync();
+    syncShownParts();
 }
 
 void MorphShapesCard::poll() {
@@ -198,7 +204,7 @@ void MorphShapesCard::poll() {
     }
     pushStripModulation();
     controller_->pollCursor();
-    syncCurveView(false);
+    curve_->sync();
 }
 
 // Top to bottom: the Edit shapes / Pick shape row, the pills under it, the map, then the curve view. The buttons and
@@ -224,6 +230,7 @@ int MorphShapesCard::layout(int y, int x, int width, bool apply, int topGap) {
         if (apply) {
             auto bounds = mapBoundsFor(x, y, width, isSquareMap(), adapter_->is3D());
             map_.setBounds(bounds.withHeight(blockHeight(mapFade_, settling, mapFullHeight(settling))));
+            placeBlendLineButton();
         }
         y += blockHeight(mapFade_, settling, mapFullHeight(settling) + synth::cardbody::kBlockGap);
     }
@@ -286,21 +293,6 @@ void MorphShapesCard::openStripMenu(MorphMap::Axis axis, juce::Rectangle<int> sc
 
 int MorphShapesCard::getNumShapes() const { return (int)adapter_->getShapes().size(); }
 
-int MorphShapesCard::nearestShapeToCursor() const {
-    const auto cursor = adapter_->getCursor();
-    return synth::morph::nearestShapeIndex(adapter_->getShapes(), cursor.x, cursor.y,
-                                           adapter_->is3D() ? std::optional(adapter_->getCursorDepth()) : std::nullopt);
-}
-
-/** What Pick shape and Edit shapes act on: the dot the user selected on the map, else the one nearest the cursor.
-    The cursor being the selection has no dot to act on, so it falls to the nearest one too. */
-int MorphShapesCard::targetShapeIndex() const {
-    const int selected = map_.getSelected();
-    if (!map_.isCursorSelected() && selected >= 0 && selected < getNumShapes())
-        return selected;
-    return nearestShapeToCursor();
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // Sliders
 // ---------------------------------------------------------------------------------------------------------------
@@ -349,10 +341,7 @@ void MorphShapesCard::shapeDragOver(bool over, const juce::String& name) {
         host_.card->repaint();
 }
 
-// The shape under the cursor is the one the card's curve editor shows, so that is the one a drop replaces.
-void MorphShapesCard::shapeDropped(const synth::shapes::LibraryShape& shape) {
-    replaceShapeCurve(nearestShapeToCursor(), shape);
-}
+void MorphShapesCard::shapeDropped(const synth::shapes::LibraryShape& shape) { applyPickedShape(shape); }
 
 // A drop on the map follows the shape window's map: over a dot it stamps that dot, over empty space it adds a dot there
 // (named for the shape, selected), each one undo step.
@@ -361,6 +350,7 @@ void MorphShapesCard::dropOnMap(const synth::shapes::LibraryShape& shape, int do
         return;
     if (dot >= 0) {
         replaceShapeCurve(dot, shape);
+        map_.select(dot); // the curve shows what the drop did, as in the shape window
         return;
     }
     controller_->addShapeAt(at.x, at.y, [&shape](ShapeItem& item) {
@@ -372,14 +362,19 @@ void MorphShapesCard::dropOnMap(const synth::shapes::LibraryShape& shape, int do
 }
 
 void MorphShapesCard::applyPickedShape(const synth::shapes::LibraryShape& shape) {
-    replaceShapeCurve(targetShapeIndex(), shape);
+    curve_->sync();
+    if (curve_->isBlend()) {
+        curve_->edit({}); // refuses, saying why on the curve
+        return;
+    }
+    replaceShapeCurve(shownShape(), shape);
 }
 
 void MorphShapesCard::replaceShapeCurve(int target, const synth::shapes::LibraryShape& shape) {
     auto shapes = adapter_->getShapes();
-    if (shapes.empty() || !acceptsShapeDrop(shape.kind))
+    if (target < 0 || target >= (int)shapes.size() || !acceptsShapeDrop(shape.kind))
         return;
-    const auto index = (size_t)juce::jlimit(0, (int)shapes.size() - 1, target);
+    const auto index = (size_t)target;
     adapter_->beginEdit();
     shapes[index].curve = shape.curve;
     adapter_->setShapes(shapes);
@@ -392,7 +387,7 @@ void MorphShapesCard::replaceShapeCurve(int target, const synth::shapes::Library
 // use, like a drop, so Used recently lists it.
 void MorphShapesCard::openPicker() {
     const auto kind = synth::shapes::kindFromWord(adapter_->getPreferenceKind());
-    if (!kind.has_value() || !(host_.customActive && host_.customActive()))
+    if (!kind.has_value() || !(host_.customActive && host_.customActive()) || curve_->isBlend())
         return;
     juce::Component::SafePointer<juce::Component> card(host_.card);
     auto menu = makeShapePickerMenu(libraryPickerEntries(synth::shapes::ShapeLibrary::shared(), *kind),
@@ -415,7 +410,7 @@ void MorphShapesCard::paintShapeDropHint(juce::Graphics& g, juce::Rectangle<floa
     g.setColour(theme.colors.accent);
     g.drawRoundedRectangle(bounds.reduced(1.0f), theme.metrics.cornerRadius, theme.metrics.borderWidth * 2.0f);
     const juce::Font font{juce::FontOptions(13.0f)};
-    const auto label = "Stamp " + dropName_ + " here";
+    const auto label = curve_->isBlend() ? juce::String(kClickADotFirst) : "Stamp " + dropName_ + " here";
     const float width =
         juce::jmin(bounds.getWidth() - 16.0f, juce::GlyphArrangement::getStringWidth(font, label) + 20.0f);
     const auto pill = juce::Rectangle<float>(width, 24.0f).withCentre(bounds.getCentre());

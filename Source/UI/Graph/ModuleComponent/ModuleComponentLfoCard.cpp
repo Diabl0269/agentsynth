@@ -1,7 +1,6 @@
 // ModuleComponentLfoCard.cpp -- the LFO card's Custom-waveform section: the Grid/
-// Shapes/Tools toolbar + Free-mode curve editor, the two-way sync between it and LFOModule's
-// custom wave (getExtraState/setExtraState), undo-gesture wiring, the generation-poll reverse
-// sync, and the playhead poll. ModuleComponent is declared in ModuleComponent.h; the rest of its
+// Shapes/Tools toolbar and the curve editor. What the curve shows and where its edits go is the morph card's
+// (MorphShapesCard, ShownShapeCurve). ModuleComponent is declared in ModuleComponent.h; the rest of its
 // implementation lives in the sibling ModuleComponent*.cpp units next to this one.
 // ModuleComponentEnvelopeCard.cpp is the pattern this
 // mirrors throughout.
@@ -9,14 +8,13 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "Modules/LFOModule.h"
-#include "Modules/Shapes/MorphShapes.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
+#include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/CurveEditor/CurveGridNoteLength.h"
-#include "UI/ModuleViews/CurveEditor/CurveWaveConversion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
@@ -40,23 +38,6 @@ const char* const kLfoPresetNames[] = {"Triangle",  "Ramp Up",   "Ramp Down", "S
 const char* const kLfoToolNames[] = {"Invert", "Reverse", "Straighten", "Clear", "Reset to Default"};
 LFOModule* asLfo(juce::AudioProcessor* module) { return dynamic_cast<LFOModule*>(module); }
 
-/** The shape the morph cursor is on: the one the small curve editor shows and edits (shape 0 with one shape). */
-int nearestLfoShape(const LFOModule& lfo) {
-    return synth::morph::nearestShapeIndex(lfo.getCustomShapes().shapes, lfo.getCurrentMorphX(), lfo.getCurrentMorphY(),
-                                           lfo.isMorph3D() ? std::optional(lfo.getCurrentMorphZ()) : std::nullopt);
-}
-
-/** The curve editor's accessible name says which shape it edits once there is a choice. */
-void describeEditedShape(synth::ui::CurveEditorComponent& editor, const LFOModule& lfo, int index) {
-    const auto& shapes = lfo.getCustomShapes().shapes;
-    juce::String text = "Custom waveform of the LFO";
-    if (shapes.size() > 1)
-        text << ", editing "
-             << (shapes[(size_t)index].name.isEmpty() ? "shape " + juce::String(index + 1)
-                                                      : shapes[(size_t)index].name);
-    editor.setDescription(text);
-}
-
 } // namespace
 
 void ModuleComponent::createLfoCardControls() {
@@ -66,12 +47,6 @@ void ModuleComponent::createLfoCardControls() {
 
     lfoCurveEditor = std::make_unique<synth::ui::CurveEditorComponent>();
     lfoCurveEditor->setTitle("LFO custom wave");
-    lfoCurveEditor->setDescription("Custom waveform of the LFO");
-    lfoEditedShape_ = nearestLfoShape(*lfo);
-    describeEditedShape(*lfoCurveEditor, *lfo, lfoEditedShape_);
-    lfoCurveEditor->setModel(
-        synth::ui::curveModelFromWave(lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve));
-    lfoRestoreWatch_ = synth::ui::RestoreWatch(undoManager != nullptr ? undoManager->getRestoreSerial() : 0);
     lfoCurveEditor->setVisibleRangeOverride(1.0);
     lfoCurveEditor->setZeroSegmentPx(0.0f);
     lfoCurveEditor->setTimeLabelFormatter([](double) { return juce::String(); });
@@ -80,18 +55,6 @@ void ModuleComponent::createLfoCardControls() {
     lfoCurveEditor->setVisible(false); // syncLfoCustomSectionVisibility() decides the real state
     addChildComponent(lfoCurveEditor.get());
 
-    wireLfoGestureCallbacks();
-    lfoCurveEditor->onNodeChanged = [this](int) { writeLfoWaveFromCurve(); };
-    lfoCurveEditor->onBendChanged = [this](int) { writeLfoWaveFromCurve(); };
-    lfoCurveEditor->onPointsChanged = [this] { writeLfoWaveFromCurve(); };
-    // With several shapes a double-click on empty space opens the shape editor (Shift keeps adding a point); with one
-    // shape it adds a point as it always did.
-    lfoCurveEditor->onEmptyDoubleClick = [this](const juce::MouseEvent& e) {
-        if (morphCard_ == nullptr || e.mods.isShiftDown() || morphCard_->getNumShapes() < 2)
-            return false;
-        morphCard_->openEditor(lfoEditedShape_);
-        return true;
-    };
     lfoCurveEditor->onContextMenu = [this](const juce::MouseEvent&, CurveHitResult hit) {
         showLfoWaveContextMenu(hit);
     };
@@ -134,62 +97,11 @@ void ModuleComponent::createLfoCardControls() {
     addChildComponent(lfoToolsButton.get());
     attachBlockFade(lfoFade_, {lfoCurveEditor.get(), lfoGridCombo.get(), lfoShapesButton.get(), lfoToolsButton.get()});
 
-    lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
     syncLfoCustomSectionVisibility();
 
     // createControls()'s own tail already ran updateLayout() once, before these children existed
     // -- mirrors createEnvelopeCardControls()'s identical need.
     updateLayout();
-}
-
-void ModuleComponent::wireLfoGestureCallbacks() {
-    if (lfoCurveEditor == nullptr)
-        return;
-
-    juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    lfoCurveEditor->onGestureStart = [safeThis] {
-        if (safeThis == nullptr)
-            return;
-        safeThis->lfoCurveGestureActive = true;
-        if (auto* lfo = asLfo(safeThis->module))
-            safeThis->lfoWaveBefore = lfo->getExtraState();
-    };
-    lfoCurveEditor->onGestureEnd = [safeThis] {
-        if (safeThis == nullptr)
-            return;
-        safeThis->writeLfoWaveFromCurve();
-        if (auto* lfo = asLfo(safeThis->module)) {
-            const juce::var after = lfo->getExtraState();
-            if (safeThis->undoManager != nullptr)
-                safeThis->undoManager->recordNodeExtraStateChange(safeThis->owner.getAudioEngine().getGraph(),
-                                                                  safeThis->nodeId, safeThis->lfoWaveBefore, after);
-        }
-        safeThis->lfoCurveGestureActive = false;
-    };
-}
-
-void ModuleComponent::writeLfoWaveFromCurve() {
-    auto* lfo = asLfo(module);
-    if (lfoCurveEditor == nullptr || lfo == nullptr)
-        return;
-    lfo->setCustomShapeCurve(lfoEditedShape_, synth::ui::waveFromCurveModel(lfoCurveEditor->getModel()));
-    lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
-}
-
-void ModuleComponent::syncLfoCurveFromModule() {
-    // Message-thread only -- callers (parameterValueChanged, the 15 Hz tick) are responsible for
-    // marshalling, exactly like syncEnvelopeCurveFromParams.
-    auto* lfo = asLfo(module);
-    if (lfoCurveEditor == nullptr || lfo == nullptr || lfoCurveGestureActive)
-        return;
-    lfoEditedShape_ = nearestLfoShape(*lfo);
-    describeEditedShape(*lfoCurveEditor, *lfo, lfoEditedShape_);
-    // An undo or redo that moved the wave's points glides them; any other change lands at once.
-    const bool restored =
-        undoManager != nullptr && lfoRestoreWatch_.take(undoManager->isRestoring(), undoManager->getRestoreSerial());
-    lfoCurveEditor->setModel(
-        synth::ui::curveModelFromWave(lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve), restored);
-    lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
 }
 
 void ModuleComponent::syncLfoCustomSectionVisibility() {
@@ -206,40 +118,39 @@ void ModuleComponent::syncLfoCustomSectionVisibility() {
 
     // The editor and its toolbar fade in and out with their height (docs/layout/animation.md#fading-things-in-and-out).
     fadeBlock(lfoFade_, isCustom);
+    if (morphCard_ != nullptr)
+        morphCard_->getShownCurve().sync(); // the curve is on screen now: it reads the blend it skipped while hidden
 }
 
+// Every edit below goes to the shape on screen through the morph card, which refuses it while the blend is shown.
 void ModuleComponent::applyLfoWavePreset(int presetIndex) {
-    auto* lfo = asLfo(module);
-    if (lfo == nullptr || presetIndex < 0 || presetIndex >= (int)std::size(kLfoPresetNames))
-        return;
-
-    const juce::var before = lfo->getExtraState();
-    lfo->setCustomShapeCurve(lfoEditedShape_, LfoCustomWave::preset((LfoCustomWave::Preset)presetIndex));
-    lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
-    syncLfoCurveFromModule();
-    if (undoManager != nullptr)
-        undoManager->recordNodeExtraStateChange(owner.getAudioEngine().getGraph(), nodeId, before,
-                                                lfo->getExtraState());
+    if (morphCard_ != nullptr && presetIndex >= 0 && presetIndex < (int)std::size(kLfoPresetNames))
+        morphCard_->getShownCurve().edit(
+            [presetIndex](LfoCustomWave& wave) { wave = LfoCustomWave::preset((LfoCustomWave::Preset)presetIndex); });
 }
 
 void ModuleComponent::applyLfoWaveTool(int toolIndex) {
-    auto* lfo = asLfo(module);
-    if (lfo == nullptr || toolIndex < 0 || toolIndex >= (int)std::size(kLfoToolNames))
-        return;
+    if (morphCard_ != nullptr && toolIndex >= 0 && toolIndex < (int)std::size(kLfoToolNames))
+        morphCard_->getShownCurve().edit([toolIndex](LfoCustomWave& wave) {
+            if (toolIndex == 4) // Reset to Default
+                wave = LfoCustomWave::defaultWave();
+            else
+                wave.apply((LfoCustomWave::Tool)toolIndex);
+        });
+}
 
-    const juce::var before = lfo->getExtraState();
-    if (toolIndex == 4) { // Reset to Default
-        lfo->setCustomShapeCurve(lfoEditedShape_, LfoCustomWave::defaultWave());
-    } else {
-        LfoCustomWave wave = lfo->getCustomShapes().shapes[(size_t)lfoEditedShape_].curve;
-        wave.apply((LfoCustomWave::Tool)toolIndex);
-        lfo->setCustomShapeCurve(lfoEditedShape_, wave);
-    }
-    lfoLastSeenWaveGeneration = lfo->getCustomWaveGeneration();
-    syncLfoCurveFromModule();
-    if (undoManager != nullptr)
-        undoManager->recordNodeExtraStateChange(owner.getAudioEngine().getGraph(), nodeId, before,
-                                                lfo->getExtraState());
+bool ModuleComponent::lfoShowsBlend() const { return morphCard_ != nullptr && morphCard_->shownShape() < 0; }
+
+/** Shapes and Tools change one shape, so they grey while the curve is the blend. */
+void ModuleComponent::syncLfoShapeButtons() {
+    if (lfoShapesButton == nullptr || lfoToolsButton == nullptr)
+        return;
+    const bool blend = lfoShowsBlend();
+    lfoShapesButton->setEnabled(!blend);
+    lfoToolsButton->setEnabled(!blend);
+    const juce::String refused = synth::ui::MorphShapesCard::kClickADotFirst;
+    synth::ui::setButtonTooltip(*lfoShapesButton, blend ? refused : "Replace the curve with a ready-made wave");
+    synth::ui::setButtonTooltip(*lfoToolsButton, blend ? refused : "Invert, reverse, straighten or clear the curve");
 }
 
 void ModuleComponent::setLfoGridDivisions(int n) {
@@ -264,16 +175,17 @@ void ModuleComponent::showLfoWaveContextMenu(CurveHitResult hit) {
         menu.addSeparator();
     }
 
+    const bool editable = !lfoShowsBlend();
     juce::PopupMenu shapesMenu;
     for (int i = 0; i < (int)std::size(kLfoPresetNames); ++i)
         shapesMenu.addItem(kLfoPresetNames[i], [safeThis, i] {
             if (safeThis != nullptr)
                 safeThis->applyLfoWavePreset(i);
         });
-    menu.addSubMenu("Shapes", shapesMenu);
+    menu.addSubMenu("Shapes", shapesMenu, editable);
 
     for (int i = 0; i < (int)std::size(kLfoToolNames); ++i)
-        menu.addItem(kLfoToolNames[i], [safeThis, i] {
+        menu.addItem(kLfoToolNames[i], editable, false, [safeThis, i] {
             if (safeThis != nullptr)
                 safeThis->applyLfoWaveTool(i);
         });
@@ -292,16 +204,6 @@ void ModuleComponent::showLfoWaveContextMenu(CurveHitResult hit) {
     menu.addSubMenu("Marker", markerMenu);
 
     showContextMenuHook_(menu);
-}
-
-void ModuleComponent::updateLfoWavePlayhead() {
-    auto* lfo = asLfo(module);
-    if (lfoCurveEditor == nullptr || lfo == nullptr)
-        return;
-    // The cursor moved onto another shape (its knobs, the map, a cable, undo): the editor follows it.
-    if (!lfoCurveGestureActive && nearestLfoShape(*lfo) != lfoEditedShape_)
-        syncLfoCurveFromModule();
-    pollCurveMarker();
 }
 
 int ModuleComponent::layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply) {
@@ -328,6 +230,8 @@ int ModuleComponent::layoutLfoCustomWaveSection(int y, int contentX, int content
     }
     y += blockHeight(lfoFade_, kRowHeight + synth::cardbody::kBlockGap);
 
+    if (morphCard_ != nullptr)
+        y = morphCard_->layoutNameLine(y, contentX, contentW, apply);
     if (apply)
         lfoCurveEditor->setBounds(contentX, y, contentW, blockHeight(lfoFade_, kLfoWaveGraphHeight));
     y += blockHeight(lfoFade_, kLfoWaveGraphHeight + synth::cardbody::kBlockGap);

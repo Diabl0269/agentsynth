@@ -9,6 +9,7 @@
 #include "ShapeRingHelpers.h"
 #include "ShapeToolKeys.h"
 #include "ShapeWindowMap.h"
+#include "ShownShapeCurve.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/AppShortcutRelay.h"
@@ -30,8 +31,9 @@ class PitchGridRows;
 class PopoverSlot;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
- *  curve editor for the selected shape and the buttons that act on it (Add shape, Duplicate, Delete, Rename,
- *  Pick shape, Draw); the bottom bar holds the per-note settings (when the adapter has them) and Done.
+ *  curve editor for the selected shape (or, while the map's cursor is the selection, the read-only blend) and the
+ * buttons that act on it (Add shape, Duplicate, Delete, Rename, Pick shape, Draw); the bottom bar holds the per-note
+ * settings (when the adapter has them) and Done.
  *
  *  It edits whatever the `ShapeListAdapter` holds, so it is not tied to the Filter. Edits are heard live (every
  *  change goes to the adapter at once) and each gesture or button is one undo step.
@@ -55,11 +57,13 @@ public:
     static constexpr int kHeight = 560; // without per-note settings
     static constexpr int kPerNoteHeight = kHeight + PerNoteBar::kHeight - PerNoteBar::kRowHeight; // with them
 
-    /** `selected` is clamped into the list. */
+    /** `selected` is a shape, or -1 for the map's cursor. */
     ShapeListEditor(std::shared_ptr<ShapeListAdapter> adapter, int selected);
     ~ShapeListEditor() override;
 
+    /** Picks a shape, or with -1 the map's cursor. */
     void setSelected(int index);
+    /** The shape the curve shows and the buttons act on; -1 while it shows the blend. */
     int getSelected() const noexcept { return selected_; }
     int getNumShapes() const noexcept { return (int)shapes_.size(); }
     /** Re-reads the adapter (the polling timer does this when its generation moves). */
@@ -176,6 +180,7 @@ public:
     /** Tests: how strongly the status line is drawn now (0 to 1), and the end of its time on screen. */
     float getStatusAlphaForTest() const { return statusLabel_.getAlpha(); }
     void expireStatusForTest() { clearStatus(); }
+    void pollForTest() { timerCallback(); }
 
     void resized() override;
     void paint(juce::Graphics& g) override;
@@ -191,8 +196,8 @@ private:
     class SpectrumStateProbe;
 
     void timerCallback() override;
-    void loadSelectedCurve();
-    void writeCurve();
+    void followSelection();
+    bool refuseWithoutShape();
     void edit(const std::function<void(std::vector<ShapeItem>&)>& mutate);
     void stampCurveOnSelected(const LfoCustomWave& curve);
     void noteStartFromUsed(const juce::String& name, const LfoCustomWave& curve, bool saved);
@@ -234,9 +239,7 @@ private:
     int selected_ = 0;
     bool laidOut3D_ = false;
     int lastGeneration_ = -1;
-    RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;
-    bool curveGestureOpen_ = false;
     std::optional<DrawShape> pen_;
     DrawShape lastPen_ = DrawShape::Free;
     ShapeToolKeys toolKeys_;
@@ -247,6 +250,7 @@ private:
     ShapeMapController controller_;
     std::unique_ptr<ChipStrip> chips_;
     ShapeDropCurveEditor curve_;
+    std::unique_ptr<ShownShapeCurve> shownCurve_;
     juce::TextButton addButton_{"Add shape"};
     juce::TextButton duplicateButton_{"Duplicate"};
     juce::TextButton deleteButton_{"Delete"};

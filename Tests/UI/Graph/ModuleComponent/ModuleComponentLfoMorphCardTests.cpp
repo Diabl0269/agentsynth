@@ -1,8 +1,9 @@
 // ModuleComponentLfoMorphCard tests: the LFO card's Custom shape with several shapes -- the morph map appearing from
 // two shapes up, its sliders and cursor driven by real mouse events, Morph X / Y cables landing on the knobs, the Edit
-// shapes button and the double-clicks opening the shape editor, the curve editor following the shape nearest the
-// cursor, and the shared fade path. The Filter's card is covered in ModuleComponentMorphShapesCardTests.cpp. The Custom
-// Filter card's layout (and the LFO's Custom morph section) is here too, below the LFO tests.
+// shapes button and the double-clicks opening the shape editor on what the curve shows, and the shared fade path (what
+// the curve shows is in ShapeEditor/ShownShapeCurveTests.cpp). The Filter's card is covered in
+// ModuleComponentMorphShapesCardTests.cpp. The Custom Filter card's layout (and the LFO's Custom morph section) is here
+// too, below the LFO tests.
 #include "../../../TestWait.h"
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
@@ -218,7 +219,7 @@ TEST_F(ModuleComponentTest, LfoMorphCablesLandOnTheKnobsWhetherTheMapShowsOrNot)
     }
 }
 
-TEST_F(ModuleComponentTest, LfoEditShapesButtonAndDoubleClicksOpenTheWindowOnTheNearestShape) {
+TEST_F(ModuleComponentTest, LfoEditShapesButtonAndDoubleClicksOpenTheWindowOnWhatTheCurveShows) {
     LfoCardRig rig;
     WindowCapture capture;
     auto& map = rig.map();
@@ -232,8 +233,8 @@ TEST_F(ModuleComponentTest, LfoEditShapesButtonAndDoubleClicksOpenTheWindowOnThe
     rig.setMorph(0.85f, 0.88f);
     rig.morph().getEditButton().onClick();
     ASSERT_EQ(capture.opened.size(), 2u);
-    EXPECT_EQ(capture.opened.back()->getSelected(), 2) << "the shape nearest the cursor";
-    rig.setMorph(0.1f, 0.1f);
+    EXPECT_EQ(capture.opened.back()->getSelected(), -1) << "nothing selected: the blend, whatever dot is near";
+    map.select(0);
     rig.morph().getEditButton().onClick();
     ASSERT_EQ(capture.opened.size(), 3u);
     EXPECT_EQ(capture.opened.back()->getSelected(), 0);
@@ -258,25 +259,6 @@ TEST_F(ModuleComponentTest, LfoDoubleClickOnTheCurveStillAddsAPointWithOneShape)
     curve->mouseDoubleClick(mouseOn(*curve, spot));
     EXPECT_TRUE(capture.opened.empty());
     EXPECT_EQ(rig.lfo->getCustomWave().points.size(), points + 1);
-}
-
-TEST_F(ModuleComponentTest, LfoCurveEditorFollowsTheShapeNearestTheCursorAndEditsIt) {
-    LfoCardRig rig;
-    rig.lfo->setCustomShapeCurve(2, synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Square));
-    rig.card->timerCallback();
-    rig.setMorph(0.1f, 0.1f);
-    EXPECT_EQ(rig.curve()->getModel().getNumNodes(), (int)rig.lfo->getCustomShapes().shapes[0].curve.points.size());
-
-    rig.setMorph(0.9f, 0.9f);
-    EXPECT_EQ(rig.curve()->getModel().getNumNodes(), (int)rig.lfo->getCustomShapes().shapes[2].curve.points.size())
-        << "the small editor now shows the Square shape";
-    EXPECT_NE(rig.curve()->getDescription().indexOfIgnoreCase("s2"), -1);
-
-    const auto first = rig.lfo->getCustomShapes().shapes[0].curve;
-    rig.card->applyLfoWaveTool(0); // Invert: edits the shape under the cursor only
-    EXPECT_EQ(rig.lfo->getCustomShapes().shapes[0].curve, first);
-    EXPECT_NE(rig.lfo->getCustomShapes().shapes[2].curve,
-              synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Square));
 }
 
 TEST_F(ModuleComponentTest, LfoShowingAndHidingTheMapGoesThroughTheSharedFadePathAndEasesTheHeight) {
@@ -421,12 +403,13 @@ struct LfoPickerRig : PickerRig {
 
 } // namespace
 
-TEST_F(ModuleComponentTest, PickShapeOnTheFilterCardListsEveryShapeWithAThumbnailAndStampsTheOneNearestTheCursor) {
+TEST_F(ModuleComponentTest, PickShapeOnTheFilterCardListsEveryShapeWithAThumbnailAndStampsTheShownOne) {
     TempLibrary library;
     ASSERT_EQ(ShapeLibrary::shared().save(ShapeKind::Filter, "mine",
                                           synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::RampUp)),
               ShapeLibrary::SaveResult::Saved);
     FilterPickerRig rig;
+    rig.morph().getMap().select(1);
     auto& pick = rig.morph().getPickButton();
     ASSERT_TRUE(pick.isVisible());
     EXPECT_EQ(pick.getTitle(), "Pick shape");
@@ -440,12 +423,13 @@ TEST_F(ModuleComponentTest, PickShapeOnTheFilterCardListsEveryShapeWithAThumbnai
     EXPECT_TRUE(rig.hasThumbnail("low-pass ramp, Factory"));
     EXPECT_TRUE(rig.hasThumbnail("double peak, Factory"));
 
-    const auto nearest = (size_t)rig.morph().nearestShapeToCursor();
+    const auto shown = (size_t)rig.morph().shownShape();
+    ASSERT_EQ(shown, 1u);
     const auto before = rig.filter->getCustomShapes();
     const int serial = rig.undo.getEditSerial();
     ASSERT_TRUE(rig.captured.run("low-pass ramp, Factory"));
     const auto expected = ShapeLibrary::shared().find(ShapeKind::Filter, true, "low-pass ramp")->curve;
-    EXPECT_EQ(rig.filter->getCustomShapes().shapes[nearest].curve, expected);
+    EXPECT_EQ(rig.filter->getCustomShapes().shapes[shown].curve, expected);
     EXPECT_EQ(rig.undo.getEditSerial(), serial + 1) << "one undo step";
     rig.undo.undo();
     EXPECT_EQ(rig.filter->getCustomShapes(), before);
@@ -455,7 +439,7 @@ namespace {
 /** A real click on dot `index` of the card's map: it becomes the selected dot. Returns it. */
 int clickDotAwayFromTheCursor(MorphShapesCard& morph) {
     auto& map = morph.getMap();
-    const int index = (morph.nearestShapeToCursor() + 1) % morph.getNumShapes();
+    const int index = morph.getNumShapes() - 1;
     const auto at = map.getDotCentre(index);
     map.mouseDown(mouseOn(map, at));
     map.mouseUp(mouseOn(map, at));
@@ -468,9 +452,9 @@ TEST_F(ModuleComponentTest, PickShapeOnTheFilterCardStampsTheSelectedDotNotTheOn
     TempLibrary library;
     FilterPickerRig rig;
     const int selected = clickDotAwayFromTheCursor(rig.morph());
-    ASSERT_NE(selected, rig.morph().nearestShapeToCursor());
+    ASSERT_FALSE(rig.morph().getController().ringSitsOn(selected));
     ASSERT_EQ(rig.morph().getMap().getSelected(), selected);
-    EXPECT_EQ(rig.morph().targetShapeIndex(), selected);
+    EXPECT_EQ(rig.morph().shownShape(), selected);
 
     const auto before = rig.filter->getCustomShapes();
     const int serial = rig.undo.getEditSerial();
@@ -489,16 +473,11 @@ TEST_F(ModuleComponentTest, PickShapeOnTheFilterCardStampsTheSelectedDotNotTheOn
     EXPECT_EQ(rig.filter->getCustomShapes(), before);
 }
 
-TEST_F(ModuleComponentTest, PickShapeOnTheLfoCardStampsTheSelectedDotAndFallsBackToTheNearestOne) {
+TEST_F(ModuleComponentTest, PickShapeOnTheLfoCardStampsTheSelectedDot) {
     TempLibrary library;
     LfoPickerRig rig;
     const auto triangle = synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle);
     const auto heartbeat = ShapeLibrary::shared().find(ShapeKind::Lfo, true, "heartbeat")->curve;
-
-    // Nothing selected: the nearest dot, as before.
-    ASSERT_EQ(rig.morph().getMap().getSelected(), -1);
-    const auto nearest = (size_t)rig.morph().nearestShapeToCursor();
-    EXPECT_EQ((size_t)rig.morph().targetShapeIndex(), nearest);
 
     const int selected = clickDotAwayFromTheCursor(rig.morph());
     const int serial = rig.undo.getEditSerial();
@@ -512,29 +491,37 @@ TEST_F(ModuleComponentTest, PickShapeOnTheLfoCardStampsTheSelectedDotAndFallsBac
     EXPECT_EQ(rig.lfo->getCustomShapes().shapes[(size_t)selected].curve, triangle);
 }
 
-// Regression test for FRO1585: the cursor being the selection has no dot, so Pick shape and a drop use the nearest.
-TEST_F(ModuleComponentTest, PickShapeWithTheCursorSelectedUsesTheNearestDot) {
+// With the cursor selected the card shows the blend: there is no shape to replace, so nothing guesses one.
+TEST_F(ModuleComponentTest, PickShapeAndADropAreRefusedWhileTheBlendIsShown) {
+    TempLibrary library;
     LfoPickerRig rig;
     clickDotAwayFromTheCursor(rig.morph());
+    EXPECT_TRUE(rig.morph().getPickButton().isEnabled());
     auto& map = rig.morph().getMap();
     const auto at = map.getCursorCentre();
     map.mouseDown(mouseOn(map, at));
     map.mouseUp(mouseOn(map, at));
     ASSERT_TRUE(map.isCursorSelected());
-    EXPECT_EQ(rig.morph().targetShapeIndex(), rig.morph().nearestShapeToCursor());
+    EXPECT_EQ(rig.morph().shownShape(), -1);
+    EXPECT_FALSE(rig.morph().getPickButton().isEnabled());
+    EXPECT_TRUE(rig.morph().getPickButton().getTooltip().contains("click a dot first"));
+
+    const auto before = rig.lfo->getCustomShapes();
+    const int serial = rig.undo.getEditSerial();
+    rig.morph().shapeDropped(*ShapeLibrary::shared().find(ShapeKind::Lfo, true, "heartbeat"));
+    EXPECT_EQ(rig.lfo->getCustomShapes(), before);
+    EXPECT_EQ(rig.undo.getEditSerial(), serial) << "and no empty undo step";
 }
 
-// A drop on the card keeps replacing the shape under the cursor, whatever dot is selected.
-TEST_F(ModuleComponentTest, ADropOnTheCardStillReplacesTheShapeNearestTheCursorNotTheSelectedDot) {
+TEST_F(ModuleComponentTest, ADropOnTheCardReplacesTheShownShape) {
     TempLibrary library;
     LfoPickerRig rig;
     const int selected = clickDotAwayFromTheCursor(rig.morph());
-    const auto nearest = (size_t)rig.morph().nearestShapeToCursor();
     const auto shape = *ShapeLibrary::shared().find(ShapeKind::Lfo, true, "heartbeat");
     rig.morph().shapeDropped(shape);
     const auto shapes = rig.lfo->getCustomShapes().shapes;
-    EXPECT_EQ(shapes[nearest].curve, shape.curve);
-    EXPECT_NE(shapes[(size_t)selected].curve, shape.curve);
+    for (size_t i = 0; i < shapes.size(); ++i)
+        EXPECT_EQ(shapes[i].curve == shape.curve, (int)i == selected) << "dot " << i;
 }
 
 // Regression test for FRO1586: Edit shapes opened on the dot nearest the cursor, not the selected one.
@@ -556,13 +543,13 @@ TEST_F(ModuleComponentTest, EditShapesOpensTheWindowOnTheSelectedDotOnBothCards)
     }
 }
 
-TEST_F(ModuleComponentTest, EditShapesWithNothingSelectedOpensOnTheNearestDot) {
+TEST_F(ModuleComponentTest, EditShapesWithNothingSelectedOpensOnTheBlend) {
     WindowCapture capture;
     LfoPickerRig rig;
     ASSERT_EQ(rig.morph().getMap().getSelected(), -1);
     rig.morph().getEditButton().onClick();
     ASSERT_EQ(capture.opened.size(), 1u);
-    EXPECT_EQ(capture.opened.back()->getSelected(), rig.morph().nearestShapeToCursor());
+    EXPECT_EQ(capture.opened.back()->getSelected(), -1);
 }
 
 TEST_F(ModuleComponentTest, PickShapeOpensFromTheKeyboardWithReturn) {
@@ -578,6 +565,7 @@ TEST_F(ModuleComponentTest, PickShapeOpensFromTheKeyboardWithReturn) {
 TEST_F(ModuleComponentTest, PickShapeOnTheLfoCardOffersTheLfoShapesNotTheFilterOnes) {
     TempLibrary library;
     LfoPickerRig rig;
+    rig.morph().getMap().select(1);
     rig.morph().getPickButton().onClick();
     ASSERT_FALSE(rig.captured.items.empty());
     EXPECT_TRUE(rig.hasThumbnail("heartbeat, Factory"));
@@ -585,13 +573,13 @@ TEST_F(ModuleComponentTest, PickShapeOnTheLfoCardOffersTheLfoShapesNotTheFilterO
     EXPECT_FALSE(rig.hasThumbnail("low-pass ramp, Factory"));
 
     const int serial = rig.undo.getEditSerial();
-    const auto nearest = (size_t)rig.morph().nearestShapeToCursor();
+    const auto shown = (size_t)rig.morph().shownShape();
     ASSERT_TRUE(rig.captured.run("heartbeat, Factory"));
-    EXPECT_EQ(rig.lfo->getCustomShapes().shapes[nearest].curve,
+    EXPECT_EQ(rig.lfo->getCustomShapes().shapes[shown].curve,
               ShapeLibrary::shared().find(ShapeKind::Lfo, true, "heartbeat")->curve);
     EXPECT_EQ(rig.undo.getEditSerial(), serial + 1);
     rig.undo.undo();
-    EXPECT_EQ(rig.lfo->getCustomShapes().shapes[nearest].curve,
+    EXPECT_EQ(rig.lfo->getCustomShapes().shapes[shown].curve,
               synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle));
 }
 

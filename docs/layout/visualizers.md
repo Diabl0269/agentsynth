@@ -557,6 +557,19 @@ Five display and interaction rules:
   undo record) always sees the change already applied. The envelope card never reads state inside
   its own `onGestureEnd`, so this is invisible to it.
 
+**One curve of several** (`CurveEditorShown.cpp`, `CurveEditorReadOnly.cpp`, `CurveEditorReferenceLine.cpp`), for an owner
+that swaps curves through one editor ([what the curve shows](../modules/custom-filter.md#what-the-curve-shows)):
+
+- **`show(Shown, ShowHow)`** takes a curve with its colour and whether it is read only. `switchShape` glides the line and
+  the colour from the old curve over 160 ms while the old points shrink out and the new ones grow in, all on the drawn
+  line; Reduce Motion cross-fades the two curves. `follow` is the same read-only curve a moment later and leaves a
+  running glide alone; `restore` is an undo or redo of the same curve. The playhead keeps its place in time.
+- **Read only**: no points and a paler fill; it stays focusable. A press or an editing key is used up and shows the
+  owner's hint over the plot for 2.6 s (and announces it), so Delete never reaches the canvas behind.
+- **`setReferenceLine(model)`** draws a dashed line behind the curve, faded in and out; the playhead's dot rides it.
+- **`setMarkerDotAllowed(false)`** when the shown curve is not what plays: the marker is its vertical line alone,
+  whatever the marker style.
+
 **No `juce::Timer` of its own.** It repaints only when the model, hover/selection, or playhead
 actually change. `setPlayhead(std::optional<Playhead>)`, where
 `Playhead { int segment; float progress; }`, is a plain setter drawing a marker dot on the curve

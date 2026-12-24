@@ -6,6 +6,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h
     Source/UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.cpp
     Source/UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCardCurve.cpp
+    Source/UI/Graph/ModuleComponent/MorphShapesCard/ShapeNameLine.cpp
+    Source/UI/ModuleViews/ShapeEditor/ShownShapeCurve.cpp
     Source/UI/ModuleViews/ShapeEditor/PitchGrid.cpp
     Source/UI/ModuleViews/ShapeEditor/PitchGridRows.cpp
     Source/UI/ModuleViews/ShapeEditor/ShapeRingHelpers.cpp

@@ -2,13 +2,14 @@
 
 // MorphShapesCard.h -- a card's Custom section for a module whose Custom wave or response is a list of shapes on a
 // morph map (the Filter's Custom type, the LFO's Custom shape): the Edit shapes and Pick shape buttons, the Show Morph
-// Map (and Show Curve) pills under them, the morph map and the curve view. A collaborator of ModuleComponent, which
-// hands it the few things it needs through `Host`.
+// Map (and Show Curve) pills under them, the morph map, and the curve that shows the selected shape or the blend. A
+// collaborator of ModuleComponent, which hands it the few things it needs through `Host`.
 #include "Modules/CardViewState.h"
 #include "Modules/ModuleBase.h"
+#include "ShapeNameLine.h"
 #include "UI/Graph/CardBody/CardBlockFade.h"
 #include "UI/Layout/ActionTexts.h"
-#include "UI/Layout/KeyGlide/RestoreWatch.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Library/SoundBrowser/ShapeDropTarget.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
@@ -16,6 +17,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowMap.h"
+#include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -51,7 +53,12 @@ public:
         std::function<const ShortcutManager*()> shortcuts;
         /** Offers MIDI Learn on a card control bound to `param`. */
         std::function<void(juce::Component&, juce::RangedAudioParameter*)> learnable;
-        bool curveView = false; ///< offers the small curve view of the shape under the cursor and its pill
+        bool curveView = false; ///< offers the small curve view and its pill
+        /** The card's own large curve, which then shows the shapes in place of the small view, with a name line the
+         *  card lays out above it (layoutNameLine). Must outlive this object's detach(). */
+        CurveEditorComponent* bigCurve = nullptr;
+        /** The curve went to another shape or to the blend, or the shown shape's name or colour changed. */
+        std::function<void()> shownShapeChanged;
     };
 
     /** The card, module and adapter must outlive this (detach() first). Message thread only for every member. */
@@ -68,7 +75,8 @@ public:
     /** A dragged library shape is taken while the module is on its Custom type and the kinds match. */
     bool acceptsShapeDrop(synth::shapes::ShapeKind kind) const override;
     void shapeDragOver(bool over, const juce::String& name) override;
-    /** A drop on the card outside its map and curve view replaces the curve of the target shape, as one undo step. */
+    /** A drop on the card outside its map and curve view replaces the shown shape's curve, as one undo step; refused
+     *  while the blend is shown. */
     void shapeDropped(const synth::shapes::LibraryShape& shape) override;
     /** The pointer is over the card carrying a shape it would take. */
     bool isShapeDropOver() const noexcept { return dropOver_; }
@@ -77,15 +85,17 @@ public:
     /** Closes the editor window and drops everything that references the module. */
     void detach(bool processorAlive = true);
 
-    /** One window per card; asking again raises it and selects the shape. Null when a test hook took the window. */
+    /** One window per card; asking again raises it and selects the shape (-1: the cursor, so the blend). Null when a
+     * test hook took the window. */
     juce::DialogWindow* openEditor(int shapeIndex);
     /** The shapes the map shows (the editor's list). */
     int getNumShapes() const;
-    /** The shape the cursor is closest to (the one that dominates the blend). */
-    int nearestShapeToCursor() const;
-    /** The shape Pick shape and Edit shapes act on: the selected dot, else the one nearest the cursor (also when the
-     *  cursor itself is the selection). */
-    int targetShapeIndex() const;
+    /** The shape the curve shows, and Pick shape, Edit shapes and a drop act on (ShapeMapController::shownShape); -1
+     *  while it shows the blend. */
+    int shownShape() const;
+    ShownShapeCurve& getShownCurve() noexcept { return *curve_; }
+    /** Why an edit of the shown curve is refused while the blend is shown. */
+    static constexpr const char* kClickADotFirst = "This is the blend: click a dot first";
 
     /** Whether a map is square: this module's own choice when it has one, else the app-wide default. */
     static constexpr bool effectiveSquare(std::optional<bool> own, bool appDefault) noexcept {
@@ -113,14 +123,18 @@ public:
     /** The raw CV channel of the slider of `axis` (-1 for none). */
     int axisChannel(MorphMap::Axis axis) const noexcept;
 
-    /** The small curve view: the selected dot's shape, editable; while the cursor is the selection, the shape under the
-     *  cursor when it is on a dot, else the blend it hears, read-only. Present only when the Host asked for it. */
+    /** The small curve view. Present only when the Host asked for it. */
     ShapeDropCurveEditor& getCurveView() noexcept { return curveView_; }
     juce::ToggleButton& getCurveToggle() noexcept { return curveToggle_; }
     bool hasCurveView() const noexcept { return host_.curveView; }
     bool isCurveViewShown() const;
-    /** The shape the curve view edits, or -1 while it shows the read-only blend (cursor between the dots). */
-    int curveViewShape() const noexcept { return curveShape_; }
+    /** The name line above the Host's large curve; shown from two shapes up. Lays it out at `y`, returns the y below.
+     */
+    int layoutNameLine(int y, int x, int width, bool apply);
+    ShapeNameLine& getNameLine() noexcept { return nameLine_; }
+    /** Opens the name line's list of shapes (what a press of it does). */
+    void openShapeList();
+    IconButton& getBlendLineButton() noexcept { return blendLineButton_; }
 
     ShapeWindowMap& getMap() noexcept { return map_; }
     juce::TextButton& getEditButton() noexcept { return editButton_; }
@@ -148,12 +162,12 @@ private:
     void setUpDepthToggle();
     void syncDepthToggle();
     // MorphShapesCardCurve.cpp
+    void setUpShownCurve();
     void setUpCurveView();
     bool curveWanted() const;
-    void syncCurveView(bool force);
-    int selectedDotForCurve() const;
-    void writeCurveView();
-    void describeCurveView(int shape, int count);
+    void syncBlendLine();
+    void syncShownParts();
+    void placeBlendLineButton();
 
     Host host_;
     ModuleBase& module_;
@@ -181,13 +195,10 @@ private:
     int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
     ShapeDropCurveEditor curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};
-    int curveShape_ = -1; ///< the shape the view edits; -1 while it shows the blend
-    int lastCurveGeneration_ = -1;
-    int lastCurvePinned_ = -2; ///< the dot the view was pinned to at its last load (-1: none); -2 before the first
-    juce::Point<float> lastCurveCursor_{-1.0f, -1.0f};
-    bool curveGestureOpen_ = false;
-    RestoreWatch curveWatch_;
-    std::optional<float> lastCurveDepth_;
+    std::unique_ptr<ShownShapeCurve> curve_;
+    ShapeNameLine nameLine_;
+    synth::CardBlockFade nameFade_;
+    IconButton blendLineButton_{"Show Blend Line", synth::theme::Glyph::DashedLine};
     juce::Component::SafePointer<juce::DialogWindow> window_;
     int lastGeneration_ = -1;
     bool lastCustom_ = false; // the type as of the last sync

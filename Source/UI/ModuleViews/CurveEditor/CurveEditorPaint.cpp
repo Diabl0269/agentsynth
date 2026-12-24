@@ -13,6 +13,8 @@ constexpr float kLandmarkAlpha = 0.55f;
 constexpr float kOutOfKeyAlphaScale = 0.5f;
 constexpr float kKindHueShare = 0.35f;
 constexpr float kLabelGapPx = 3.0f;
+constexpr float kFillAlpha = 0.20f;
+constexpr float kReadOnlyFillAlpha = 0.09f;
 
 /** A full-length line at pixel `position`. A landmark is 1.5 px, centred on the pixel column it shares with a 1 px line
  *  so the two stay comparable in a pixel test. */
@@ -248,9 +250,10 @@ void CurveEditorComponent::paintCurve(juce::Graphics& g, const CurveEditorGeomet
     if (curvePath.isEmpty())
         return;
     const float fade = morphTween_.alphaFor(0); // Reduce Motion: a restored line lands and fades in
-    g.setColour(colours.accent.withAlpha(0.20f * fade));
+    const float fill = kFillAlpha + (kReadOnlyFillAlpha - kFillAlpha) * readOnlyFade_.alpha();
+    g.setColour(colours.curve.withAlpha(fill * fade));
     g.fillPath(fillPath);
-    g.setColour(colours.accent.withMultipliedAlpha(fade));
+    g.setColour(colours.curve.withMultipliedAlpha(fade));
     g.strokePath(curvePath, juce::PathStrokeType(2.0f));
 }
 
@@ -301,24 +304,29 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
         const bool active =
             handle.segment >= 0 && hoveredKind_ == CurveHitKind::BendHandle && hoveredIndex_ == handle.segment;
         const float radius = active ? kBendHandleRadius + 1.5f : kBendHandleRadius;
-        g.setColour(colours.accent.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
+        g.setColour(colours.curve.withAlpha((active ? 0.9f : 0.55f) * handle.alpha));
         g.drawEllipse(handle.at.x - radius, handle.at.y - radius, radius * 2.0f, radius * 2.0f, 1.5f);
     }
+    paintLeavingDots(g, geometry, colours);
+    if (readOnly_)
+        return;
 
+    const auto ride = dotRideOffsets(geometry);
     for (const int i : stackOrder()) {
         const auto& node = model_.getNode(i);
-        const juce::Point<float> pos = geometry.nodePosition(i) + pointTween_.offsetFor(i);
+        const juce::Point<float> pos = geometry.nodePosition(i) + pointTween_.offsetFor(i) +
+                                       (ride.empty() ? juce::Point<float>() : ride[(size_t)i]);
         const bool active = isSelected(i) || (hoveredKind_ == CurveHitKind::Node && hoveredIndex_ == i);
         const float radius = (active ? kNodeRadius + 1.5f : kNodeRadius) * dotMorphScale(i);
 
         if (active) {
-            g.setColour(colours.accent.withAlpha(0.25f));
+            g.setColour(colours.curve.withAlpha(0.25f));
             g.fillEllipse(pos.x - radius - 4.0f, pos.y - radius - 4.0f, (radius + 4.0f) * 2.0f, (radius + 4.0f) * 2.0f);
         }
         const float fade = pointTween_.alphaFor(i) * dotMorphFade(i);
         g.setColour(colours.background.withMultipliedAlpha(fade));
         g.fillEllipse(pos.x - radius, pos.y - radius, radius * 2.0f, radius * 2.0f);
-        g.setColour((node.xMovable || node.yMovable ? colours.accent : colours.mutedText).withMultipliedAlpha(fade));
+        g.setColour((node.xMovable || node.yMovable ? colours.curve : colours.mutedText).withMultipliedAlpha(fade));
         g.drawEllipse(pos.x - radius, pos.y - radius, radius * 2.0f, radius * 2.0f, 2.0f);
     }
 }
@@ -329,7 +337,8 @@ void CurveEditorComponent::paint(juce::Graphics& g) {
     if (w <= 0.0f || h <= 0.0f)
         return;
 
-    const ThemeColours colours = resolveThemeColours();
+    ThemeColours colours = resolveThemeColours();
+    colours.curve = getDrawnCurveColour();
     g.fillAll(colours.background);
 
     {
@@ -341,11 +350,14 @@ void CurveEditorComponent::paint(juce::Graphics& g) {
             backdrop_(g, geometry);
         paintGrid(g, geometry, colours);
         paintLineHighlight(g, geometry, colours);
+        paintReferenceLine(g, geometry, colours);
+        paintLeavingLine(g);
         paintCurve(g, geometry, colours);
         paintHandles(g, geometry, colours);
         paintPlayheadMarker(g, geometry, colours);
         boxSelect_.paintMarquee(g);
     }
+    paintReadOnlyHint(g);
     paintFocusRing(g, getLocalBounds().toFloat(), *this);
 }
 
@@ -359,7 +371,7 @@ void CurveEditorComponent::paintPlayheadMarker(juce::Graphics& g, const CurveEdi
                                                const ThemeColours& colours) const {
     if (!playhead_.has_value())
         return;
-    const juce::Point<float> pos = geometry.playheadPosition(*playhead_);
+    const juce::Point<float> pos = markerDotAt(geometry);
     if (const float line = markerLineFade_.alpha(); line > 0.0f) {
         g.setColour(colours.mutedText.withAlpha(kMarkerLineAlpha * line));
         g.fillRect(juce::Rectangle<float>(pos.x - kMarkerLineWidth * 0.5f, plotBounds().getY(), kMarkerLineWidth,

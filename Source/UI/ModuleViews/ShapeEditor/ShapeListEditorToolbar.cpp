@@ -231,7 +231,8 @@ void ShapeListEditor::setResponseShown(bool shown, bool announce) {
     if (shown)
         responseDb_ = adapter_->responseDb();
     updateBackdrop();
-    curve_.setDescription(shown ? "Showing the filter's current response behind the curve" : juce::String());
+    shownCurve_->setDescription("Frequency response curve of the filter shape" +
+                                juce::String(shown ? ", the filter's current response behind it" : ""));
     if (shown && announce)
         juce::AccessibilityHandler::postAnnouncement("Showing the filter's current response",
                                                      juce::AccessibilityHandler::AnnouncementPriority::low);

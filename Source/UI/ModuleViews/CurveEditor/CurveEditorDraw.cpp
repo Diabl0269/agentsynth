@@ -31,7 +31,7 @@ void CurveEditorComponent::setDrawPen(std::optional<DrawShape> pen) {
 CurveEditorComponent::~CurveEditorComponent() { removeCurveMarkerStyleListener(this); }
 
 juce::MouseCursor CurveEditorComponent::getMouseCursor() {
-    if (const auto pen = draw_.getPen()) {
+    if (const auto pen = draw_.getPen(); pen.has_value() && !readOnly_) {
         if (penCursors_ == nullptr)
             penCursors_ = std::make_unique<LaneToolCursors>();
         return penCursors_->get(*this, EditTool::Draw, pen);
