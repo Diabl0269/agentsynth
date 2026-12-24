@@ -46,6 +46,17 @@ juce::String paramMenuName(const juce::AudioProcessor* module, const juce::Range
     return index >= 0 ? macros->getMacroName(index) : param.getName(100);
 }
 
+juce::String paramNameNow(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node, const juce::String& paramId) {
+    const auto* graphNode = editor.getAudioEngine().getGraph().getNodeForId(node);
+    if (graphNode == nullptr || graphNode->getProcessor() == nullptr)
+        return {};
+    for (const auto* param : graphNode->getProcessor()->getParameters())
+        if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+            ranged != nullptr && ranged->paramID == paramId)
+            return paramMenuName(graphNode->getProcessor(), *ranged);
+    return {};
+}
+
 juce::String nodeOwnerName(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node) {
     const auto& graph = editor.getAudioEngine().getGraph();
     const auto* graphNode = graph.getNodeForId(node);

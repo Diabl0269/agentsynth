@@ -53,7 +53,8 @@ std::optional<ui::asksynthy::ControlRef> MacroFaceBodyHost::controlAt(const juce
                 ref.node = uid;
                 ref.ownerName = ui::midilearn::nodeOwnerName(editor_, m.node);
                 ref.control = entry->paramId;
-                ref.name = entry->param->getName(100);
+                const auto name = ui::midilearn::paramNameNow(editor_, m.node, entry->paramId);
+                ref.name = name.isNotEmpty() ? name : entry->param->getName(100);
                 return ref;
             }
     return std::nullopt;

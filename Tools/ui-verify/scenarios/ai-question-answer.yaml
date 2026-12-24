@@ -8,6 +8,7 @@ motion: true
 test_account: true
 pop_check: {off: "the proofs are the answers in the chat, which the chat redraw builds whole"}
 save_project: FRO3098 test
+save_project_chat: true
 settings:
   themeId: obsidian
   themeMode: Dark

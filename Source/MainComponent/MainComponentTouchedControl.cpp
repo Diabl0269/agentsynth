@@ -101,5 +101,8 @@ std::optional<synth::selectionctx::Part> MainComponentTouchedControl::part() {
     control_->ownerName = control_->owner == ControlRef::Owner::card
                               ? synth::ui::midilearn::nodeOwnerName(from_.canvas, node)
                               : stripNameNow();
+    // A Macros controller goes by the name the user gives it.
+    if (const auto name = synth::ui::midilearn::paramNameNow(from_.canvas, node, control_->control); name.isNotEmpty())
+        control_->name = name;
     return controlPart(control_->label(), control_->id());
 }

@@ -7,6 +7,7 @@
 #include "../../Layout/KeyboardSweepShell.h"
 #include "../../Layout/ReachSweepPress.h"
 #include "AIChatComponentTestFixture.h"
+#include "Modules/MacroControlModule.h"
 #include "PlanRig.h"
 #include "TestMode/TestModeInput.h"
 #include "UI/Assistant/AIChatComponent/AIChatComponentSelection.h"
@@ -151,6 +152,27 @@ TEST_F(LastTouchedInTheApp, ItOutlivesItsCardAndTakesTheNameTheCardHasNow) {
     ASSERT_NE(graphNode, nullptr);
     graphNode->properties.set("displayName", "Dark");
     EXPECT_EQ(touched(), "Control: Cutoff on Dark");
+}
+
+TEST_F(LastTouchedInTheApp, AMacrosControllerGoesByTheNameTheUserGaveIt) {
+    auto& canvas = mc_->getGraphEditor();
+    canvas.addModuleAtCanvasPosition("Macros", {60, 500}, nullptr);
+    canvas.updateComponents();
+    ModuleComponent* card = nullptr;
+    MacroControlModule* bank = nullptr;
+    for (auto* module : canvas.getModuleComponents())
+        if (auto* found = dynamic_cast<MacroControlModule*>(module->getModule())) {
+            card = module;
+            bank = found;
+        }
+    ASSERT_NE(card, nullptr);
+    auto* first = knob(*card, "M1");
+    ASSERT_NE(first, nullptr);
+    bank->setMacroName(0, "Wobble");
+    press(*first);
+    EXPECT_EQ(touched(), "Control: Wobble on Macros");
+    bank->setMacroName(0, "Growl");
+    EXPECT_EQ(touched(), "Control: Growl on Macros") << "a rename shows on the chip that is up";
 }
 
 TEST_F(LastTouchedInTheApp, AControlOfAWindowACardOpenedNamesThatCard) {
