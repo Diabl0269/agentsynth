@@ -31,6 +31,48 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
         renderThroughOutputStage(buffer, midiMessages);
 }
 
+// One pass over getModulationTargets(): a target matches when its `paramId` equals `paramId`, or when it declares no
+// `paramId` and its `name` equals that parameter's display name (the knob-binding fallback). The ONE rule the canvas
+// modulator picker and a patch's "destParam" both use.
+int ModuleBase::modulationChannelForParam(const juce::String& paramId) const {
+    if (paramId.isEmpty())
+        return -1;
+    juce::String displayName;
+    for (auto* param : getParameters()) {
+        if (auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+            ranged != nullptr && ranged->paramID == paramId) {
+            displayName = ranged->getName(64);
+            break;
+        }
+    }
+    for (const auto& target : getModulationTargets()) {
+        if (target.paramId == paramId)
+            return target.channelIndex;
+        if (target.paramId.isEmpty() && displayName.isNotEmpty() && target.name == displayName)
+            return target.channelIndex;
+    }
+    return -1;
+}
+
+const juce::RangedAudioParameter* ModuleBase::parameterForModTarget(const ModulationTarget& target) const {
+    for (auto* param : getParameters()) {
+        auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
+        if (ranged == nullptr)
+            continue;
+        if (target.paramId.isNotEmpty() ? ranged->paramID == target.paramId : ranged->getName(100) == target.name)
+            return ranged;
+    }
+    return nullptr;
+}
+
+// The inverse of modulateNormalised. The range is asked rather than the parameter, whose convertTo0to1 snaps to the
+// parameter's step and would turn a straight drawn line into stairs.
+float ModuleBase::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    const auto& range = param.getNormalisableRange();
+    const auto normalised = [&range](float v) { return range.convertTo0to1(juce::jlimit(range.start, range.end, v)); };
+    return normalised(value) - normalised(base);
+}
+
 // Reads the output stage another module's render thread writes; safe only from a node that renders before this one in
 // the same pass or in a job this one's job waits on (a cable's producer reading its consumer's state, say).
 bool ModuleBase::rendersWetOnly() const noexcept {

@@ -1,4 +1,5 @@
 // SamplerModuleState.cpp -- the Sampler's parameters, jacks, saved state and sample publication.
+#include "Modules/ModulationLaws.h"
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include "Modules/Sampler/SamplerGrainCloud.h"
 #include "Modules/SamplerModule.h"
@@ -51,6 +52,13 @@ void SamplerModule::setStateInformation(const void* data, int sizeInBytes) {
     if (auto xml = getXmlFromBinary(data, sizeInBytes);
         xml != nullptr && xml->hasTagName("ModuleState") && !xml->hasAttribute("chords"))
         *chordsParam = false;
+}
+
+// Fine's CV adds semitones (kFineCVCh in both render paths) to a knob held in cents.
+float SamplerModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    if (&param == fineParam)
+        return synth::modlaw::offsetCv(base, value, synth::modlaw::kCentsPerCv);
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }
 
 std::vector<ModulationTarget> SamplerModule::getModulationTargets() const {

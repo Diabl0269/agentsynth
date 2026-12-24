@@ -235,6 +235,9 @@ public:
     /** Sleeps a block of exact silence at a ladder fixpoint (FilterModuleSleep.cpp); false runs processModuleBlock. */
     bool renderSilentBlock(juce::AudioBuffer<float>& buffer) noexcept override;
 
+    /** Cutoff sweeps by its own law (sweepCutoff); every other knob follows the default. */
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
+
     /** The Custom type's four targets are knob-only: no gutter row, a cable lands on the knob's ring. */
     std::vector<ModulationTarget> getModulationTargets() const override {
         if (polyParam->get())
@@ -525,12 +528,7 @@ private:
             float totalCutoffMod = cvCutoffCh ? cvCutoffCh[i] : 0.0f;
             totalCutoffMod = juce::jlimit(-1.0f, 1.0f, totalCutoffMod);
 
-            float f = baseCutoff;
-            if (totalCutoffMod > 0.0f)
-                f = baseCutoff * std::pow(20000.0f / baseCutoff, totalCutoffMod);
-            else if (totalCutoffMod < 0.0f)
-                f = baseCutoff * std::pow(20.0f / baseCutoff, -totalCutoffMod);
-            f = juce::jlimit(20.0f, 20000.0f, f);
+            float f = juce::jlimit(20.0f, 20000.0f, sweepCutoff(baseCutoff, totalCutoffMod));
             // Key Track: after the cutoff CV, per sample (the smoother is advanced even while the
             // Pitch jack is empty so it never lags a later patch-in).
             const float keyTracked = keyTrackedCutoff(f, smoothedKeyTrack.getNextValue(), pitchCh ? pitchCh[i] : 0.0f);
@@ -643,12 +641,7 @@ private:
         float cvRes = juce::jlimit(-1.0f, 1.0f, resCVCache[midSample]);
 
         float baseCutoff = baseCutoffPoly;
-        float f = baseCutoff;
-        if (cvCut > 0.0f)
-            f = baseCutoff * std::pow(20000.0f / baseCutoff, cvCut);
-        else if (cvCut < 0.0f)
-            f = baseCutoff * std::pow(20.0f / baseCutoff, -cvCut);
-        f = juce::jlimit(20.0f, 20000.0f, f);
+        const float f = juce::jlimit(20.0f, 20000.0f, sweepCutoff(baseCutoff, cvCut));
         float res = juce::jlimit(0.0f, 1.0f, baseRes + cvRes);
 
         modulatedCutoff.store(keyTrackedCutoff(f, keyTrack, blockEndPitch(buffer, 0)), std::memory_order_relaxed);
@@ -778,14 +771,7 @@ private:
     }
 
     /** `base` swept by a Cutoff CV in -1..1: +1 reaches 20 kHz, -1 reaches 20 Hz, exponentially. */
-    static float sweepCutoff(float base, float cv) {
-        base = juce::jlimit(20.0f, 20000.0f, base);
-        if (cv > 0.0f)
-            return base * std::pow(20000.0f / base, cv);
-        if (cv < 0.0f)
-            return base * std::pow(20.0f / base, -cv);
-        return base;
-    }
+    static float sweepCutoff(float base, float cv) noexcept;
 
     /** Cutoff after Key Track: `f` times (pitch / middle C) ^ keyTrack, i.e. `keyTrack` octaves of
         cutoff movement per octave of pitch around middle C, clamped to the filter's range. Returns `f`

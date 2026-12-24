@@ -162,6 +162,8 @@ public:
     /** Every pad plays the loaded kit (its region for the pad's sound, the built-in drum without one). */
     void fillPadsWithKit();
     juce::AudioParameterFloat* padParameter(int index, PadParam which) const;
+    /** A group knob's cable moves its pads' own knobs, so its CV is measured in the pad knob's range. */
+    float cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const override;
     /** True when pad `index` plays a recording now: a kit pad whose sound the loaded kit has a region for. */
     bool padPlaysRecording(int index) const;
     /** Plays pad `index` at the start of the next block. Any thread. */

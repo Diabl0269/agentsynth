@@ -65,14 +65,14 @@ void AutomationLaneHeaderComponent::addCreateCustomLfoItem(juce::PopupMenu& menu
     bool enabled = false;
     if (range.has_value()) {
         const bool canModulate = host_ != nullptr && host_->canModulate(lane->nodeUuid, lane->paramId) &&
-                                 host_->normaliseParameterValue(lane->nodeUuid, lane->paramId, 0.0).has_value();
+                                 host_->cvForParameterValue(lane->nodeUuid, lane->paramId, 0.0, 0.0).has_value();
         if (!canModulate) {
             text = "Create custom LFO (no CV input)";
         } else {
-            const auto plan =
-                synth::ui::planCustomLfoFromRange(*lane, range->first, range->second, [this, lane](double v) {
-                    return host_->normaliseParameterValue(lane->nodeUuid, lane->paramId, v).value_or(0.0);
-                });
+            const auto cvFor = [this, lane](double base, double v) {
+                return host_->cvForParameterValue(lane->nodeUuid, lane->paramId, base, v).value_or(0.0);
+            };
+            const auto plan = synth::ui::planCustomLfoFromRange(*lane, range->first, range->second, cvFor);
             text = synth::ui::customLfoMenuText(plan.blocker);
             enabled = plan.ok();
         }

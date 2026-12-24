@@ -59,6 +59,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
+    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.h
+    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.cpp
     Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.cpp
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.cpp

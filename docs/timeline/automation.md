@@ -773,57 +773,58 @@ calls to it first, so the editor's own tools are unchanged.
 
 Right-click a lane that holds the lane range, or two or more points selected with the Select tool (its header, or the
 curve editor away from a handle), and the lane menu's first item, **Create custom LFO**, (also offered by a right-click
-inside that stretch on the curve editor, see [lane controls](lane-controls.md#create-custom-lfo-from-the-range)) turns the drawn movement inside the range into a NEW LFO whose Custom wave is that
-shape, so playback sounds the same and the LFO can then be reused elsewhere by drawing its amount band over other bars.
-It always adds an LFO (a lane that already has modulators gets another row). One Cmd+Z removes the LFO, its row, its
-amount lane and puts the lane's points back; Redo re-applies all of it, the wave included (it rides the node's saved
-state).
+inside that stretch on the curve editor, see [lane controls](lane-controls.md#create-custom-lfo-from-the-range)) turns
+the drawn movement inside the range into a NEW LFO whose Custom wave is that shape, so playback sounds the same and the
+LFO can then be reused elsewhere by drawing its amount band over other bars. It always adds an LFO (a lane that already
+has modulators gets another row). One Cmd+Z removes the LFO, its row, its amount lane and puts the lane's points back;
+Redo re-applies all of it, the wave included (it rides the node's saved state).
 
-- **Which stretch.** The Range tool's selection on the lane if there is one, otherwise the points selected on the lane
-  with the Select tool (click, Shift-click or a box) once there are two or more: from the first to the last selected
-  beat (`AutomationLaneEditor::pointSelectionSpan`, read by `TimelineAutomationLanes`'s `laneRangeProvider`). One point
-  or none is no stretch and the item says "select a range first". Everything below is the same for both, and the
-  Range selection wins when a lane has both.
-- **What it makes.** An LFO on Custom, Sync, Retrig off, unipolar. Its rate is the smallest of the LFO's straight rates (1/128
-  up to 8/1, i.e. 8 bars; the triplets and dotted values are never chosen) that fits the range, so 1 bar is 1/1, 3 beats is also 1/1 (the drawn part fills the first
-  three quarters of the cycle and the last value holds to the end), 2 bars is 2/1. Its Level is the drawn movement's
-  height in the parameter's own normalised range (skew included), rounded up to the knob's 0.01 step with the wave drawn
-  that much lower so the product is exact, and the lane is flattened inside the range at the
-  lowest value the curve reaches, so base plus the LFO equals the drawn curve. Its Phase offset is `frac(-start /
-  cycleBeats) * 360` degrees, so under the song-locked phase of a synced LFO the cycle begins on the range's first
-  beat. The routing's depth is full and its amount lane is 0 outside the range and +1 inside.
-- **The wave.** It starts from the range's breakpoints (a Hold segment becomes a step: two points at one `x`, which
-  `LfoCustomWave` reads right-continuously) and, wherever a straight line between two neighbours strays from the curve
-  by more than 1/10000 of the parameter's range (a segment with tension, a skewed parameter), adds readings of the curve
-  there, up to the wave's 64 points (63 plus the tail point when the range is shorter than the cycle). When there are
-  more breakpoints than fit, it reads the curve at evenly spaced beats instead, which rounds off any steps; Level and the
-  base value always come from every breakpoint in the range, so a dense wiggle is never called flat.
+- **Which stretch.** The Range tool's selection on the lane if there is one, otherwise the points selected on the lane with the Select tool
+  (click, Shift-click or a box) once there are two or more: from the first to the last selected beat
+  (`AutomationLaneEditor::pointSelectionSpan`, read by `TimelineAutomationLanes`'s `laneRangeProvider`). One point or none is no stretch and
+  the item says "select a range first". Everything below is the same for both, and the Range selection wins when a lane has both.
+- **What it makes.** An LFO on Custom, Sync, Retrig off, unipolar. Its rate is the smallest of the LFO's straight rates (1/128 up to 8/1,
+  i.e. 8 bars; the triplets and dotted values are never chosen) that fits the range, so 1 bar is 1/1, 3 beats is also 1/1 (the drawn part
+  fills the first three quarters of the cycle and the last value holds to the end), 2 bars is 2/1. Its Level is the CV the drawn movement
+  needs on the parameter's modulation input, by the module's own law ([CV laws](../modules/modulation-cv-laws.md), so a cutoff is measured
+  in its exponential sweep, not in knob travel), rounded up to the knob's 0.01 step with the wave drawn that much lower so the product is
+  exact (a move that needs more than 1 is clamped there). The lane is flattened inside the range at the lowest value the curve reaches, so
+  base plus the LFO plays the drawn move. Its Phase offset is `frac(-start / cycleBeats) * 360` degrees, so under the song-locked phase of a
+  synced LFO the cycle begins on the range's first beat. The routing's depth is full and its amount lane is 0 outside the range and +1
+  inside.
+- **The wave.** A few points joined by straight lines and curves (each point's `bend`), in CV over the drawn height (`CustomLfoWaveFit`).
+  With up to 24 breakpoints inside the range, the points are the range's two ends and every breakpoint (a Hold segment is a step: two points
+  at one `x`, which `LfoCustomWave` reads right-continuously), and a stretch may stray 0.10 of the height from the curve. A freehand drawing
+  with more keeps the ends, its jumps, its lowest and highest and each peak or valley that swings more than 0.03, and may stray 0.03. Each
+  stretch takes the one bend that misses least (a straight stretch stays straight); one that still strays too far is split where that helps
+  most, on a lane breakpoint if one is close, up to the wave's 256 points. A point that adds nothing is dropped. Level and the base value
+  come from every breakpoint in the range, so a dense wiggle is never called flat.
 - **The lane.** Inside the range every breakpoint goes and one Hold point at the range start sits at the base value; a
   Hold point 1e-6 beats before the start keeps a sloped segment arriving at the range as it was, and the point at the
-  range end takes up the curve in the shape of the segment it was in (a point already there is put back as it was).
-  A tension on the segment around the end is kept but its curve restarts at the end.
-- **Disabled, and why.** The item stays in the menu and says why in its own text: "(select a range first)" (no range, or
-  the range is on another lane), "(no CV input)" (the parameter has no CV jack), "(range longer than 8 bars)", "(range
-  is flat)" (the curve moves less than 1/10000 of the parameter's range), "(lane has too many points)".
-- **Motion.** The old curve melts into the flat line: the editor keeps the old shape and cross-fades it out over the
-  range (200 ms, 80 ms under Reduce Motion, at once under Animations Off or off screen) while the old points shrink away,
-  repainting only the range's rectangle. The new modulator row and band fade and grow in like any new routing, and a row whose routing goes (Undo) is replaced by a picture of itself that fades out in a closing gap where it stood (`TimelineAutomationLanes::retireModulatorRows`; dropped at once off screen or under Animations Off, and deleted as soon as its fade and gap end, see [lane-motion.md](lane-motion.md)).
+  range end takes up the curve in the shape of the segment it was in (a point already there is put back as it was). A
+  tension on the segment around the end is kept but its curve restarts at the end.
+- **Disabled, and why.** The item stays in the menu and says why in its own text: "(select a range first)" (no range,
+  or the range is on another lane), "(no CV input)" (the parameter has no CV jack), "(range longer than 8 bars)",
+  "(range is flat)" (the move needs less than 1/10000 of CV), "(lane has too many points)".
+- **Motion.** The old curve melts into the flat line: the editor keeps the old shape and cross-fades it out over the range (200 ms, 80 ms under Reduce Motion, at once under Animations Off or off
+  screen) while the old points shrink away, repainting only the range's rectangle. The new modulator row and band fade and grow in like any new routing, and a row whose routing goes (Undo) is replaced
+  by a picture of itself that fades out in a closing gap where it stood (`TimelineAutomationLanes::retireModulatorRows`; dropped at once off screen or under Animations Off, and deleted as soon as its
+  fade and gap end, see [lane-motion.md](lane-motion.md)).
 
-The math is `CustomLfoFromRange` (`LaneShapes/`, pure, one plan shared by the menu's enabled state and the command);
-the command is `TrackHeaderHost::createCustomLfoFromRange`, implemented by `MainComponent` as one
-`recordGraphTimelineAndMacroChange` around `GraphEditor::addLfoModulator`, the LFO's settings, the amount lane
-and `TimelineDoc::editBreakpoints`; `TimelineAutomationLanes` arms the lane's melt first and spends the range after.
+The math is `CustomLfoFromRange` with `CustomLfoWaveFit` (`LaneShapes/`, pure, one plan for the menu's enabled state
+and the command). The command, `TrackHeaderHost::createCustomLfoFromRange`, is `MainComponent`'s: one
+`recordGraphTimelineAndMacroChange` around `GraphEditor::addLfoModulator`, the LFO's settings, the amount lane and
+`TimelineDoc::editBreakpoints`; `TimelineAutomationLanes` arms the lane's melt first and spends the range after.
 
 ## One gesture, one mutation
 
 Every preview above is strictly component-local (a handful of `preview*_` members, read back by
 `paint()`) and NEVER touches the doc during `mouseDrag` — commit happens exactly once, on mouse-up.
 
-The subtlety: `TimelineDoc`'s own single-point mutators (`addBreakpoint` / `removeBreakpoint`) each
-bump the revision counter independently, so a gesture that touches several points — Pencil's
-thin-and-replace, Line's remove-span-then-add-two-endpoints, a Pointer move to a different beat,
-Eraser's multi-point sweep — calling them in a loop would cost one revision bump,
-i.e. one audio-thread republish, PER POINT instead of per gesture.
+The subtlety: `TimelineDoc`'s own single-point mutators (`addBreakpoint` / `removeBreakpoint`) each bump the revision
+counter independently, so a gesture that touches several points — Pencil's thin-and-replace, Line's
+remove-span-then-add-two-endpoints, a Pointer move to a different beat, Eraser's multi-point sweep — calling them in a
+loop would cost one revision bump, i.e. one audio-thread republish, PER POINT instead of per gesture.
 
 `TimelineDoc::editBreakpoints(laneId, removeBeats, addPoints)` is the batched primitive that fixes
 it: it removes every existing point at a beat in `removeBeats`, then inserts every point in

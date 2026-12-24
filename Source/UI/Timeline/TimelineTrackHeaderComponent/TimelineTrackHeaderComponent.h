@@ -310,10 +310,10 @@ struct TrackHeaderHost {
     }
     /** True when the parameter has a CV jack an LFO can be cabled into. */
     virtual bool canModulate(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/) { return false; }
-    /** `value` (in the parameter's own units) as a position in the parameter's normalised 0..1 range, skew included;
-     *  nullopt when the parameter does not resolve. */
-    virtual std::optional<double> normaliseParameterValue(const juce::String& /*nodeUuid*/,
-                                                          const juce::String& /*paramId*/, double /*value*/) {
+    /** The CV on the parameter's modulation input that moves it from `base` to `value` (both in its own units), by its
+     *  module's law; nullopt when the parameter does not resolve. */
+    virtual std::optional<double> cvForParameterValue(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/,
+                                                      double /*base*/, double /*value*/) {
         return std::nullopt;
     }
     /** "Create custom LFO": turns the movement of lane `lane` between `startBeat` and `endBeat` into a new LFO whose
