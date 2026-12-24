@@ -486,6 +486,8 @@ const std::set<std::string> kPlainTransportMoves = {
     "transportReturnToStart", "transportNudgeBackBeat", "transportNudgeForwardBeat", "transportNudgeBackBar",
     "transportNudgeForwardBar", "transportJumpToLoopStart", "transportJumpToLoopEnd", "transportJumpToNextMarker",
     "transportJumpToPreviousMarker",
+    // Each says what it did in its own sentence ("Punch on: bars 3 to 4"); PunchCommandsTest pins the wording.
+    "transportTogglePunch", "transportPunchToLoop", "transportPunchToSelection", "transportClearPunch",
     // Opens the timeline itself, like setSongKey.
     "transportEditTempoAtPlayhead", "transportToggleTempoLane"};
 

@@ -22,6 +22,7 @@
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 #include <optional>
 
 class AppUndoManager;
@@ -32,13 +33,17 @@ struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
 }
 
 // MixerMasterColumn.h (docs/mixer/panel.md#what-the-mixer-shows): Master's column -- fader/mute/
-// meter/dB readout on MasterModule's own gain/mute params, no pan, no solo. Plus an insert list like a
-// strip's -- the post-fader chain between Master and the Rec Tap / Audio Output (docs/mixer/mixer.md#master-inserts).
+// meter/dB readout on MasterModule's own gain/mute params, no pan, no solo; loudness readouts where a strip has its
+// pan. Plus an insert list like a strip's -- the post-fader chain between Master and the Rec Tap / Audio Output
+// (docs/mixer/mixer.md#master-inserts).
 namespace synth::ui {
+
+class MixerLoudnessReadouts;
 
 class MixerMasterColumn : public juce::Component {
 public:
     MixerMasterColumn();
+    ~MixerMasterColumn() override;
 
     /** This strip, and its fader when that is or holds a component, for the AI panel. */
     synth::ui::asksynthy::ControlRef controlOwner() const;
@@ -111,6 +116,11 @@ public:
     MixerMeter& getMeterForTest() noexcept { return meter_; }
     MixerMeterReadout& getMeterReadoutForTest() noexcept { return meterReadout_; }
     void resetMeterReadout() { meterReadout_.reset(); }
+
+    /** The whole-song loudness starts over, on screen at once; false when nothing is bound. */
+    bool resetWholeSongLoudness();
+    MixerLoudnessReadouts& getLoudnessReadouts() noexcept { return *loudness_; }
+    const MixerLoudnessReadouts& getLoudnessReadouts() const noexcept { return *loudness_; }
 
     /** Sibling of MixerColumnComponent::onResetAllMetersRequested -- fires on an
      *  Option/Alt-click of Master's own readout. */
@@ -239,6 +249,7 @@ private:
     MixerFader fader_;
     MixerMeter meter_;
     MixerMeterReadout meterReadout_;
+    std::unique_ptr<MixerLoudnessReadouts> loudness_;
     juce::TextButton muteButton_{"M"};
     // Labelled by refreshPanLawButton() ("Pan: Balance" / "Pan: Comp.") -- see the class
     // comment on where this lives and why.

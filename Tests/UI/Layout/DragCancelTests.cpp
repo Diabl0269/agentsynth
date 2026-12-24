@@ -351,7 +351,7 @@ bool sameObserved(const Observed& a, const Observed& b) {
 // The drag-mode enumerators a header declares, read from the source text.
 std::set<std::string> enumeratorsOf(const char* header, const char* enumName) {
     std::set<std::string> names;
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const auto it = texts.find(header);
     if (it == texts.end())
         return names;

@@ -1,6 +1,7 @@
 #include "MidiRecorder.h"
 #include "../AppUndoManager.h"
 #include "MidiTakeLog.h"
+#include "Timeline/PunchReplace.h"
 #include "Transport/TempoMap.h"
 #include <algorithm>
 #include <cmath>
@@ -14,7 +15,8 @@ namespace synth {
 // the pairing types. drainLive() fills it while a take records (the live preview reads it, MidiRecorder::livePreview),
 // and stopAndCommit() pairs the very same list, so what was drawn is what is committed.
 MidiRecorder::MidiRecorder()
-    : take_(std::make_unique<MidiTakeLog>()) {}
+    : take_(std::make_unique<MidiTakeLog>())
+    , punch_(std::make_unique<PunchWindow>()) {}
 
 MidiRecorder::~MidiRecorder() = default;
 
@@ -128,7 +130,18 @@ void MidiRecorder::startRecording(TrackId armedTrackIn, double punchInBeatIn) {
     startRecording(std::vector<TakeTarget>{{armedTrackIn, kAnySource, 0}}, punchInBeatIn);
 }
 
+// `punch` is the range the take records into, its start no earlier than `punchInBeat`. The audio thread needs nothing
+// beyond that start (captureBlock drops what is before it); the end is applied on the message thread, so the live
+// preview and the commit cut at the same beat: notes struck at or after it are dropped, a held note ends there, and
+// the committed clip is exactly the range, replacing what the track's clips held in it.
+void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double punchInBeatIn,
+                                  const PunchWindow& punch) {
+    startRecording(targets, punchInBeatIn);
+    *punch_ = punch;
+}
+
 void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double punchInBeatIn) {
+    *punch_ = {}; // no range unless the overload above sets one right after
     // Disarm first: guarantees no further audio-thread writes land in the ring while it's being
     // reset (captureBlock checks `recording` before touching the ring at all).
     recording.store(false, std::memory_order_relaxed);
@@ -155,20 +168,42 @@ void MidiRecorder::drainLive() {
     });
 }
 
+// One target's clip from the take so far: its notes paired (a still-held one closes at `stopAt`), cut to the punch
+// range when there is one, and boxed as the clip. A punched take's clip is the range itself, from where it began to
+// where it stopped (a take that stopped before the range's end leaves the rest of the range alone). False: nothing to
+// commit.
+bool MidiRecorder::clipForTarget(int target, const TakePosition& stopAt, TakeClip& out) const {
+    const auto& events = take_->events();
+    std::vector<MidiTakeEvent> own;
+    std::copy_if(events.begin(), events.end(), std::back_inserter(own),
+                 [target](const MidiTakeEvent& e) { return e.target == target; });
+    auto notes = pairNotes(own, stopAt, kMinNoteLengthBeats);
+    if (punch_->active())
+        clipNotesToPunch(notes, *punch_, kMinNoteLengthBeats);
+    if (notes.empty())
+        return false; // nothing captured for this target, only stray note-offs, or nothing inside the punch range
+    if (!punch_->active()) {
+        out = takeClip(targetTracks_[(size_t)target], std::move(notes), kMinNoteLengthBeats);
+        return true;
+    }
+    // A take that looped round has played the whole range; one in its first pass ends where it stopped.
+    const double takeEnd = stopAt.pass > 0 ? punch_->endBeat : stopAt.beat;
+    out = punchTakeClip(targetTracks_[(size_t)target], std::move(notes), *punch_, takeEnd, kMinNoteLengthBeats);
+    return true;
+}
+
 // The same per-target pairing stopAndCommit runs, closed at the same latest position.
 std::vector<TakeClip> MidiRecorder::livePreview() const {
     std::vector<TakeClip> clips;
-    const auto& events = take_->events();
+    if (take_->events().empty())
+        return clips;
     const int targetCount = targetCount_.load(std::memory_order_relaxed);
-    for (int t = 0; t < targetCount && !events.empty(); ++t) {
-        std::vector<MidiTakeEvent> own;
-        std::copy_if(events.begin(), events.end(), std::back_inserter(own),
-                     [t](const MidiTakeEvent& e) { return e.target == t; });
-        auto notes = pairNotes(own, take_->now(), kMinNoteLengthBeats);
-        if (notes.empty())
+    for (int t = 0; t < targetCount; ++t) {
+        TakeClip clip;
+        if (!clipForTarget(t, take_->now(), clip))
             continue;
-        clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
-        clips.back().liveEnd = take_->now().beat; // the preview's box follows the playhead; the commit rounds up
+        clip.liveEnd = punch_->active() ? std::min(take_->now().beat, punch_->endBeat) : take_->now().beat;
+        clips.push_back(std::move(clip)); // the preview's box follows the playhead; the commit rounds up
     }
     return clips;
 }
@@ -189,21 +224,21 @@ bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
     std::vector<TakeClip> clips;
     const int targetCount = targetCount_.load(std::memory_order_relaxed);
     for (int t = 0; t < targetCount; ++t) {
-        std::vector<MidiTakeEvent> own;
-        std::copy_if(events.begin(), events.end(), std::back_inserter(own),
-                     [t](const MidiTakeEvent& e) { return e.target == t; });
-        auto notes = pairNotes(own, stopAt, kMinNoteLengthBeats);
-        if (notes.empty())
-            continue; // nothing captured for this target, or only stray note-offs
-
-        clips.push_back(takeClip(targetTracks_[(size_t)t], std::move(notes), kMinNoteLengthBeats));
+        TakeClip clip;
+        if (clipForTarget(t, stopAt, clip))
+            clips.push_back(std::move(clip));
     }
     if (clips.empty())
         return false;
 
-    // Every target's clip in ONE undo step: one Record press is one thing to undo.
+    // Every target's clip in ONE undo step: one Record press is one thing to undo. A punched take first clears the
+    // range on its track, cutting a clip that crosses an edge (its far part stays as it was).
+    const auto punch = *punch_;
     return undo.recordTimelineChange(doc, [&] {
         for (const auto& recorded : clips) {
+            if (punch.active())
+                clearRangeForPunch(doc, recorded.track, recorded.start, recorded.start + recorded.length,
+                                   punch.secondsPerBeat);
             const ClipId clip = doc.addClip(recorded.track, recorded.start, recorded.length, "Take");
             if (!clip.isValid())
                 continue; // invalid track or the track is already at kMaxClipsPerTrack: nothing for it

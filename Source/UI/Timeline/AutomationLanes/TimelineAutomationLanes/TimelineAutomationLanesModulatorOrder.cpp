@@ -1,5 +1,6 @@
-// Concern: TimelineAutomationLanes' modulator row fold (one line or three, tweened) and order (the keyboard move, on
-// into the next lane past either end, and the one function that writes the order), both per lane and per routing.
+// Concern: where TimelineAutomationLanes' modulator rows stand -- their place under the lane row -- and their order
+// (the keyboard move, on into the next lane past either end, and the one function that writes the order), both per lane
+// and per routing.
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
 #include "ShortcutManager/ShortcutManager.h"
@@ -12,52 +13,19 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kMinFoldedHeight = 12;
-constexpr double kFoldMs = 160.0;
+constexpr double kGlideMs = 160.0;
 
 juce::KeyPress defaultMoveKey(int keyCode) { return juce::KeyPress(keyCode, juce::ModifierKeys::altModifier, 0); }
 } // namespace
 
-bool TimelineAutomationLanes::isModulatorCollapsed(const juce::String& key) const {
-    return collapsedMods_.count(key) > 0;
-}
-
-bool TimelineAutomationLanes::isModulatorCollapsed(synth::LaneId lane, int index) const {
-    const auto it = modulators_.find(lane);
-    if (it == modulators_.end() || index < 0 || index >= (int)it->second.infos.size())
-        return false;
-    return isModulatorCollapsed(it->second.infos[(size_t)index].key());
-}
-
-// 1 = open, 0 = folded to the title line; the tween's current value while one is in flight.
-float TimelineAutomationLanes::modulatorOpenness(const juce::String& key) const {
-    const auto tween = foldTweens_.find(key);
-    if (tween != foldTweens_.end())
-        return tween->second.now;
-    return isModulatorCollapsed(key) ? 0.0f : 1.0f;
-}
-
-// A folded row is one title line tall: the line its controls are laid out in (a third of the full height), but never
-// so small the title and the arrow are clipped. A row growing in (a new routing) counts only its share so far.
+// The row's height now: a row growing in (a new routing) counts only its share so far.
 int TimelineAutomationLanes::modulatorRowHeightFor(synth::LaneId lane, int index) const {
-    const int height = modulatorRowFoldHeight(lane, index);
+    const int height = modulatorRowHeight(lane, index);
     const auto it = modulators_.find(lane);
     if (it == modulators_.end() || index < 0 || index >= (int)it->second.infos.size())
         return height;
     const float presence = arrivingPresence(rowMotionKey(lane, it->second.infos[(size_t)index].key()));
     return presence >= 1.0f ? height : (int)std::lround((double)height * (double)presence);
-}
-
-// The row's height from its fold alone, before any grow-in.
-int TimelineAutomationLanes::modulatorRowFoldHeight(synth::LaneId lane, int index) const {
-    const int full = modulatorRowHeight(lane, index);
-    const auto it = modulators_.find(lane);
-    if (it == modulators_.end() || index < 0 || index >= (int)it->second.infos.size())
-        return full;
-    // A row too short for three lines is one line already: folding changes nothing.
-    const int line = ModulatorRow::isCrowdedAt(full / 3) ? full : std::max(full / 3, std::min(full, kMinFoldedHeight));
-    const float open = modulatorOpenness(it->second.infos[(size_t)index].key());
-    return line + (int)std::lround((double)(full - line) * (double)open);
 }
 
 // A row travelling into another lane is drawn whole while the slot it is heading for still grows; any other row is
@@ -66,7 +34,7 @@ int TimelineAutomationLanes::modulatorRowDrawHeight(synth::LaneId lane, int inde
     if (!travellingRows_.empty())
         if (const auto* row = modulatorRowFor(lane, index);
             row != nullptr && travellingRows_.count(row->getInfo().key()))
-            return modulatorRowFoldHeight(lane, index);
+            return modulatorRowHeight(lane, index);
     return modulatorRowHeightFor(lane, index);
 }
 
@@ -90,70 +58,6 @@ int TimelineAutomationLanes::modulatorOffset(synth::LaneId lane, int count) cons
         offset +=
             dragGapAt(lane, i) + leavingRowsHeightAt(lane, i) + modulatorRowHeightFor(lane, i) + trayExtentOf(lane, i);
     return offset + dragGapAt(lane, count) + (leaving_.empty() ? 0 : leavingRowsHeightAt(lane, count));
-}
-
-// The rows show the fold state; a folding row keeps its controls (they are clipped away as it shrinks) until it lands.
-void TimelineAutomationLanes::applyModulatorFold() {
-    for (auto& [id, entry] : modulators_)
-        for (size_t i = 0; i < entry.rows.size() && i < entry.infos.size(); ++i) {
-            const auto& key = entry.infos[i].key();
-            const bool folded = isModulatorCollapsed(key);
-            entry.rows[i]->setCollapsed(folded);
-            entry.rows[i]->setCompact(folded && foldTweens_.count(key) == 0);
-        }
-}
-
-void TimelineAutomationLanes::setModulatorCollapsed(const juce::String& key, bool collapsed) {
-    if (isModulatorCollapsed(key) == collapsed)
-        return;
-    const float from = modulatorOpenness(key);
-    if (collapsed)
-        collapsedMods_.insert(key);
-    else
-        collapsedMods_.erase(key);
-
-    // Movement: it lands at once when the panel is not showing, under Reduce Motion, or for a row nobody can see.
-    const bool animate = FadeVisibility::canAnimateIn(&headerParent_) && !prefersReducedMotion();
-    if (!animate) {
-        foldTweens_.erase(key);
-        if (foldTweens_.empty())
-            foldDriver_.stop(foldUpdater_);
-        applyModulatorFold();
-        if (onLayoutChanged)
-            onLayoutChanged();
-        return;
-    }
-    for (auto& [other, tween] : foldTweens_)
-        tween.from = tween.now; // a restart retargets every fold in flight from where it is
-    foldTweens_[key] = {from, collapsed ? 0.0f : 1.0f, from};
-    applyModulatorFold();
-    foldDriver_.start(
-        foldUpdater_, kFoldMs, easeOutCubic, [this](float t) { frameModulatorFold(t); },
-        [this] { landModulatorFold(); });
-}
-
-void TimelineAutomationLanes::frameModulatorFold(float t) {
-    for (auto& [key, tween] : foldTweens_)
-        tween.now = tween.from + (tween.to - tween.from) * t;
-    if (onLayoutChanged)
-        onLayoutChanged();
-}
-
-void TimelineAutomationLanes::landModulatorFold() {
-    foldDriver_.stop(foldUpdater_);
-    foldTweens_.clear();
-    applyModulatorFold();
-    if (onLayoutChanged)
-        onLayoutChanged();
-}
-
-void TimelineAutomationLanes::stepModulatorFoldForTest(float t) {
-    if (foldTweens_.empty())
-        return;
-    if (t >= 1.0f)
-        landModulatorFold();
-    else
-        frameModulatorFold(t);
 }
 
 //==============================================================================
@@ -288,7 +192,7 @@ void TimelineAutomationLanes::runModulatorGlide() {
     for (auto& [key, tween] : glideTweens_)
         tween.from = tween.now;
     glideDriver_.start(
-        foldUpdater_, kFoldMs, easeOutCubic, [this](float t) { frameModulatorGlide(t); },
+        foldUpdater_, kGlideMs, easeOutCubic, [this](float t) { frameModulatorGlide(t); },
         [this] { landModulatorGlide(); });
     frameModulatorGlide(0.0f); // the first frame already shows the rows where they stood
 }

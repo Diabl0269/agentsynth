@@ -610,7 +610,6 @@ public:
     /** Whether this module opted into `addMuteParameter()` (internal-only nodes such as Track In and Track Audio do
      *  not). A caller fanning `setMuted` out over arbitrary modules MUST check this first: `isMuted()` assumes it. */
     bool hasMuteParameter() const { return mutedParam != nullptr; }
-
     bool isMuted() const { return outputStage_.mutedForRender(mutedParam->get()); }
     void setMuted(bool m) { mutedParam->setValueNotifyingHost(m ? 1.0f : 0.0f); }
     /** Message thread: a scale audition is heard through this module even while muted; see AuditionMonitor. */
@@ -618,6 +617,7 @@ public:
     bool isAuditionAudible() const noexcept { return outputStage_.auditionAudible(); }
     void setChainFrozen(bool on) noexcept { outputStage_.setFrozen(on); }
     void setCableProbe(synth::CableProbe* probe) noexcept { outputStage_.setCableProbe(probe); }
+    synth::ListenPoint& listenPoint() noexcept { return outputStage_.listenPoint(); }
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override = 0;
     void releaseResources() override {}

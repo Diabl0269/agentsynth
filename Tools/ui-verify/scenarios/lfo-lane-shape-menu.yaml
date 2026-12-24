@@ -1,0 +1,28 @@
+# The wave button of an LFO's mod row is its Shape menu: every shape by name beside its picture.
+#
+# What a user does:
+#   1. Opens the lane-rows project (a Cutoff lane with two LFO mod rows), shows the timeline and opens the automation.
+#   2. Clicks the wave button at the right end of the LFO 1 row: the menu opens under it.
+#   3. Goes down to another shape and presses Return: the button shows the new wave, and the card follows.
+record: true
+save_project: lfo-lane-shape-menu
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: before}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: menu-open}
+  - mark: {check: 1, name: menu-names-every-shape}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: after}
+  - mark: {check: 2, name: another-shape-picked}

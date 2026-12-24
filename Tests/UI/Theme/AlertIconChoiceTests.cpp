@@ -32,7 +32,7 @@ std::vector<std::string> questionAlertProblems(const std::string& text) {
 } // namespace
 
 TEST(AlertIconChoice, NoQuestionAlertCanLoseWork) {
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     ASSERT_FALSE(texts.empty());
     for (const auto& [file, text] : texts)
         for (const auto& problem : questionAlertProblems(text))

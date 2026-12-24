@@ -18,6 +18,7 @@
 #include <set>
 #include <string>
 
+using synth::test::source_scan::mentionsAny;
 using synth::test::source_scan::sourceTexts;
 
 namespace {
@@ -55,7 +56,7 @@ std::map<std::string, std::set<std::string>> findPointEditors() {
     const auto& texts = sourceTexts();
     std::map<std::string, std::set<std::string>> found;
     for (const auto& [file, text] : texts) {
-        if (file.rfind("Source/UI/", 0) != 0 || !endsWith(file, ".h"))
+        if (file.rfind("Source/UI/", 0) != 0 || !endsWith(file, ".h") || !mentionsAny(text, {"juce::Component"}))
             continue;
         for (std::sregex_iterator it(text.begin(), text.end(), classHead), end; it != end; ++it) {
             const std::string cls = (*it)[1];
@@ -70,11 +71,16 @@ std::map<std::string, std::set<std::string>> findPointEditors() {
                     unit += otherText;
             std::set<std::string> signals;
             std::smatch m;
-            if (std::regex_search(unit, m, sharedModel))
+            if (mentionsAny(unit, {"PointSelectionModel", "LanePointSelection", "PointBoxSelect", "PointClipboard",
+                                   "pointKeyAction"}) &&
+                std::regex_search(unit, m, sharedModel))
                 signals.insert("shared-model:" + m[1].str());
-            if (std::regex_search(unit, m, pointCalls))
+            if (mentionsAny(unit, {"addBreakpoint", "addPointAt", "dragBandTo", "onAddAt"}) &&
+                std::regex_search(unit, m, pointCalls))
                 signals.insert("point-calls:" + m[1].str());
-            if (unit.find("mouseDrag") != std::string::npos && std::regex_search(unit, m, dragOnDots))
+            if (unit.find("mouseDrag") != std::string::npos &&
+                mentionsAny(unit, {"hitTest", "dotAt", "nodeAt", "bandAt", "pointAt"}) &&
+                std::regex_search(unit, m, dragOnDots))
                 signals.insert("drag-on-dots:" + m[1].str());
             if (!signals.empty())
                 found[cls].insert(signals.begin(), signals.end());
@@ -145,9 +151,10 @@ TEST(PointEditorDiscovery, EveryPointEditorResolvesTheFineAndScaleChordsThroughP
     for (const auto& [file, text] : sourceTexts()) {
         if (file == "Source/UI/Layout/PointEditing/PointEditorKeys.h")
             continue;
-        EXPECT_FALSE(std::regex_search(text, chordHelpers))
+        EXPECT_FALSE(mentionsAny(text, {"isFineChord", "isScaleChord"}) && std::regex_search(text, chordHelpers))
             << file << " calls a chord helper of PointEditorKeys.h directly: decode through pointKeyAction instead";
-        if (!std::regex_search(text, decodedAction) || otherVerb.count(file))
+        if (!mentionsAny(text, {"PointKeyAction", "scale"}) || !std::regex_search(text, decodedAction) ||
+            otherVerb.count(file))
             continue;
         ++consumers;
         EXPECT_TRUE(text.find("pointKeyAction(") != std::string::npos ||
