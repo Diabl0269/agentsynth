@@ -150,7 +150,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
         menu.addSeparator();
     }
     if (!graphEditor_->onMidiLearnRequested) {
-        synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
+        synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName(),
+                                                "strip:" + juce::String(nodeId_.uid) + ":" + param.paramID);
         if (menu.getNumItems() > 0)
             showContextMenuHook_(menu);
         return; // the MIDI Remote host isn't wired (headless build)
@@ -191,7 +192,8 @@ void MixerColumnComponent::showParamMidiLearnMenu(juce::RangedAudioParameter& pa
 
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
     // After the MIDI block, as on every card knob: the item sits in the same place on every control's menu.
-    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName());
+    synth::ui::asksynthy::appendControlItem(menu, param.getName(100), header_.getDisplayName(),
+                                            "strip:" + juce::String(nodeId_.uid) + ":" + param.paramID);
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);
@@ -241,7 +243,8 @@ void MixerColumnComponent::showSoloMidiLearnMenu() {
 
     juce::PopupMenu menu;
     synth::ui::midilearn::appendMidiLearnMenuItems(menu, content);
-    synth::ui::asksynthy::appendControlItem(menu, "Solo", header_.getDisplayName());
+    synth::ui::asksynthy::appendControlItem(menu, "Solo", header_.getDisplayName(),
+                                            "strip:" + juce::String(nodeId_.uid) + ":solo");
     if (menu.getNumItems() == 0)
         return;
     showContextMenuHook_(menu);

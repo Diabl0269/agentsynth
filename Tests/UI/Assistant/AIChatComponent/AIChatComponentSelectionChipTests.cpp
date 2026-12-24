@@ -305,11 +305,11 @@ TEST_F(AIChatComponentTest, ASecondPressTakesAFocusedControlsChipOffAgain) {
     EXPECT_EQ(rig.chips().chipTexts(), "");
 
     // Only that control leaves; the right-click item still only adds.
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
     rig.chips().toggle(knob, true);
     rig.chips().toggle(knob, true);
     EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
     EXPECT_EQ(rig.chips().chipTexts(), "About: Fader on Bass");
 }
 
@@ -541,7 +541,7 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
     SelectionRig rig;
     ASSERT_TRUE(rig.chips().shown().empty());
     const auto focusBefore = rig.chat->getInputFocusRequestsForTesting();
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     EXPECT_EQ(rig.chips().chipTexts(), "About: Cutoff on Filter");
     EXPECT_EQ(rig.chat->getInputFocusRequestsForTesting(), focusBefore + 1) << "the caret goes to the field";
 
@@ -553,8 +553,8 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
     ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "the live selection and the pin sit together, the pin last";
     EXPECT_EQ(rig.chips().shown().parts.back().kind, sc::Kind::pinned);
 
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
-    rig.chat->askAboutSelection(sc::pinnedPart("Fader on Bass"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
+    rig.chat->askAboutSelection({*sc::pinnedPart("Fader on Bass")});
     EXPECT_EQ(rig.chips().shown().parts.back().full, "Cutoff on Filter, Fader on Bass")
         << "pins join in one chip, none twice";
 
@@ -571,7 +571,7 @@ TEST_F(AIChatComponentTest, APinnedChipSurvivesThePollAndSendsAnAboutLine) {
 TEST_F(AIChatComponentTest, TheXOnAPinnedChipRemovesItForGood) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     SelectionRig rig;
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     ASSERT_EQ(rig.chips().chipRow->count(), 1);
     rig.chips().chipRow->removeButton(0).onClick();
     EXPECT_TRUE(rig.chips().shown().empty());

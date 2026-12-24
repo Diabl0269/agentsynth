@@ -792,6 +792,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::ui::kSoundRowShowKeyKey, "Sound list: show key", "sounds browser loop scale row", true, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
+        {synth::kKeepAddedContextSettingKey, "Keep added context after sending", "ai assistant chat chips pin", true,
+         nullptr}, // read at each send
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.
         {"defaultDualIOForNewModules", "Split Left/Right jacks on new modules", "dual io stereo ports", false,
          [](MainComponent& m, bool on) {

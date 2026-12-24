@@ -149,4 +149,7 @@ inline constexpr const char* kSoundBrowserMatchKeySettingKey = "soundBrowserMatc
 /** Whether the AI chat offers follow-up suggestions under its latest reply ("1", the default) or not ("0"). */
 inline constexpr const char* kShowFollowUpSuggestionsSettingKey = "showFollowUpSuggestions";
 
+// Settings > AI "Keep added context after sending" (on by default): pinned chips stay until removed or a new chat.
+inline constexpr const char* kKeepAddedContextSettingKey = "keepAddedContextAfterSending";
+
 } // namespace synth

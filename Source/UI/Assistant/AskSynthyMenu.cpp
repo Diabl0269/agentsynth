@@ -15,6 +15,11 @@ std::function<juce::String()>& keyProvider() {
     return instance;
 }
 
+std::function<bool(std::optional<juce::Point<int>>, bool)>& clipDragHandler() {
+    static std::function<bool(std::optional<juce::Point<int>>, bool)> instance;
+    return instance;
+}
+
 void append(juce::PopupMenu& menu, std::function<void()> onPick) {
     menu.addSeparator();
     juce::PopupMenu::Item item("Ask Synthy about this");
@@ -29,6 +34,13 @@ void setHandler(std::function<void(const Request&)> newHandler) { handler() = st
 void setKeyTextProvider(std::function<juce::String()> provider) { keyProvider() = std::move(provider); }
 bool isWired() { return handler() != nullptr; }
 
+void setClipDragHandler(std::function<bool(std::optional<juce::Point<int>>, bool)> newHandler) {
+    clipDragHandler() = std::move(newHandler);
+}
+bool clipDrag(std::optional<juce::Point<int>> screen, bool release) {
+    return clipDragHandler() != nullptr && clipDragHandler()(screen, release);
+}
+
 void ask(const Request& request) {
     if (handler() != nullptr)
         handler()(request);
@@ -40,23 +52,26 @@ juce::String controlLabel(const juce::String& controlName, const juce::String& o
     return owner.isEmpty() ? control : control + " on " + owner;
 }
 
-void appendItem(juce::PopupMenu& menu, std::function<void()> selectFirst) {
+void appendItem(juce::PopupMenu& menu, selectionctx::Kind kind, std::function<void()> selectFirst) {
     if (!isWired())
         return;
-    append(menu, [selectFirst = std::move(selectFirst)] {
+    append(menu, [kind, selectFirst = std::move(selectFirst)] {
         if (selectFirst)
             selectFirst();
-        ask({});
+        ask({kind, std::nullopt});
     });
 }
 
-void appendControlItem(juce::PopupMenu& menu, const juce::String& controlName, const juce::String& ownerName) {
+void appendControlItem(juce::PopupMenu& menu, const juce::String& controlName, const juce::String& ownerName,
+                       const juce::String& id) {
     if (!isWired())
         return;
     const auto label = controlLabel(controlName, ownerName);
     if (label.isEmpty())
         return;
-    append(menu, [label] { ask({selectionctx::pinnedPart(label)}); });
+    auto pin = *selectionctx::pinnedPart(label);
+    pin.id = id;
+    append(menu, [pin] { ask({std::nullopt, pin}); });
 }
 
 } // namespace synth::ui::asksynthy

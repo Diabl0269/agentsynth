@@ -133,8 +133,8 @@ public:
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
-     *  request field; `pinned` (a Kind::pinned part) adds a chip naming one control or strip. */
-    void askAboutSelection(const std::optional<selectionctx::Part>& pinned);
+     *  request field; `pins` are added to the chat and stay (ChatPins.h). */
+    void askAboutSelection(const std::vector<selectionctx::Part>& pins);
     void refreshModels();
     void sendButtonClicked();
     void triggerSend() { sendButtonClicked(); }

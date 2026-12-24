@@ -805,7 +805,7 @@ TEST_F(AIChatComponentTest, TheXRemovesAnAddedChipWhateverElseTheRowHoldsAndTheP
     AddRig rig;
     sc::add(rig.selected, sc::cardsPart({"Filter"}));
     rig.chips().poll();
-    rig.chat->askAboutSelection(sc::pinnedPart("Cutoff on Filter"));
+    rig.chat->askAboutSelection({*sc::pinnedPart("Cutoff on Filter")});
     rig.chips().addPoint(1, "Bass");
     rig.chips().addPreset("Night Bass", "d");
     rig.chips().addSample("kick.wav");

@@ -471,6 +471,7 @@ private:
     void persistShareUsageStats(bool enabled);
     void persistShowFollowUpSuggestions(bool enabled);
     void syncFollowUpSuggestionsFromSettings();
+    void syncKeepAddedContextFromSettings();
     void setupAiControls(); // chained from setupUsageStatsControls' tail, before the category picker
     void layoutAiGroup(int& y, int contentWidth, const GroupMatchFn& groupMatches, const SetVisibleFn& setGroupVisible);
     // The agent server rows (...AgentServer.cpp), chained from setupAiControls() and layoutAiGroup().
@@ -834,6 +835,7 @@ private:
     juce::Label unloadPluginsDuringSleepHint;
     // Privacy: opt-in toggle, the "What we collect" link, and the id row shown only while opted in.
     juce::ToggleButton followUpSuggestionsToggle{"Show follow-up suggestions"};
+    juce::ToggleButton keepAddedContextToggle{"Keep added context after sending"};
     std::unique_ptr<synth::ui::AgentServerToggle> agentServerToggle; // the agent server switch; made in setup
     juce::Label agentServerPlainLine, agentServerStatusLabel;
     juce::TextButton agentServerCopyButton{"Copy setup"};

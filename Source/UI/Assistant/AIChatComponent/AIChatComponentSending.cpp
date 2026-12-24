@@ -137,9 +137,11 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // answers a question through the same project request, so there only the song routes step aside for it.
     const bool question = chatquestion::isQuestion(text);
     const bool localQuestion = question && !aiService.isCurrentProviderHosted();
+    // The whole project makes a message an edit unless it asks a question: pinned, it goes with every message.
     const bool editRequest =
-        !localQuestion && (shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
-                           selection_->carriesProject()); // the whole project goes with the message: a local model too
+        !localQuestion &&
+        (shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
+         (!question && selection_->carriesProject())); // the whole project goes with the message: a local model too
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
     // A song or a question asked while signed out is not sent: the chat asks to sign in and keeps the request.

@@ -103,6 +103,7 @@ void PreferencesSettingsTab::changeListenerCallback(juce::ChangeBroadcaster* sou
     }
     syncUsageStatsFromSettings();
     syncFollowUpSuggestionsFromSettings();
+    syncKeepAddedContextFromSettings();
     playScaleOnBrowseToggle.setToggleState(
         appProperties.getUserSettings()->getBoolValue(synth::kPlayScaleOnBrowseSettingsKey, true),
         juce::dontSendNotification);

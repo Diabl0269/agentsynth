@@ -14,6 +14,7 @@
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Library/LibrarySidebarViews.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TimelineSectionStrip/SelectedSections.h"
 #include <set>
@@ -43,36 +44,96 @@ std::vector<std::pair<juce::uint32, juce::String>> cardNamesOf(GraphEditor& grap
 namespace {
 using namespace synth::selectionctx;
 
-juce::StringArray cardNames(GraphEditor& graph) {
-    const auto selected = graph.getSelectedNodes();
-    if (selected.empty())
-        return {};
-    const auto all = cardNamesOf(graph);
-    juce::StringArray names;
-    for (const auto id : selected)
-        for (const auto& [uid, name] : all)
-            if (uid == id.uid) {
-                names.add(name);
-                break;
-            }
-    return names;
-}
-
 juce::String trackName(const synth::TimelineDoc& doc, synth::TrackId id) {
     const auto* track = doc.getTrack(id);
     return track != nullptr ? track->name : juce::String();
 }
 
+// One thing of a part naming several, with the id it is pinned and told apart by.
+Part itemOf(Kind kind, const juce::String& full, const juce::String& id) { return {kind, full, 0, {}, id}; }
+
+std::optional<Part> withItems(std::optional<Part> part, std::vector<Part> items) {
+    if (part)
+        part->items = std::move(items);
+    return part;
+}
+
+juce::String uuidOf(GraphEditor& graph, juce::uint32 uid) {
+    const auto* node = graph.getAudioEngine().getGraph().getNodeForId(juce::AudioProcessorGraph::NodeID(uid));
+    return node != nullptr ? node->properties["uuid"].toString() : juce::String();
+}
+
+std::optional<Part> cardsOf(GraphEditor& graph) {
+    const auto selected = graph.getSelectedNodes();
+    if (selected.empty())
+        return std::nullopt;
+    const auto all = cardNamesOf(graph);
+    juce::StringArray names;
+    std::vector<Part> items;
+    for (const auto id : selected)
+        for (const auto& [uid, name] : all)
+            if (uid == id.uid) {
+                names.add(name);
+                const auto uuid = uuidOf(graph, uid);
+                items.push_back(
+                    itemOf(Kind::cards, oneLine(name), cardKey(uuid.isNotEmpty() ? uuid : juce::String((int)uid))));
+                break;
+            }
+    return withItems(cardsPart(names), std::move(items));
+}
+
+std::optional<Part> clipPartOf(const synth::TimelineDoc& doc, synth::ClipId id, double beatsPerBar) {
+    const auto* clip = doc.getClip(id);
+    if (clip == nullptr)
+        return std::nullopt;
+    const auto* track = doc.getTrackForClip(id);
+    auto part = clipsPart({{clip->name, track != nullptr ? track->name : juce::String(),
+                            barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats, beatsPerBar)}});
+    if (part)
+        part->id = clipKey(id.value);
+    return part;
+}
+
 std::optional<Part> clipsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
                             double beatsPerBar) {
-    std::vector<ClipRef> clips;
+    std::vector<Part> items;
+    juce::StringArray each;
     for (const auto id : timeline.getClipSelection().getSelected())
-        if (const auto* clip = doc.getClip(id)) {
-            const auto* track = doc.getTrackForClip(id);
-            clips.push_back({clip->name, track != nullptr ? track->name : juce::String(),
-                             barSpan(clip->startBeat, clip->startBeat + clip->lengthBeats, beatsPerBar)});
+        if (const auto one = clipPartOf(doc, id, beatsPerBar)) {
+            items.push_back(*one);
+            each.add(one->full);
         }
-    return clipsPart(clips);
+    if (items.empty())
+        return std::nullopt;
+    Part part{Kind::clips, each.joinIntoString("; ")};
+    part.items = std::move(items);
+    return part;
+}
+
+std::optional<Part> tracksOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc) {
+    juce::StringArray names;
+    std::vector<Part> items;
+    for (const auto id : timeline.selectedTracks()) {
+        names.add(trackName(doc, id));
+        if (const auto name = oneLine(trackName(doc, id)); name.isNotEmpty())
+            items.push_back(itemOf(Kind::tracks, name, trackKey(id.value)));
+    }
+    return withItems(tracksPart(names), std::move(items));
+}
+
+// "bars:<first>:<last>:<track ids>", so a pinned range follows its tracks' names.
+std::optional<Part> barsPartOf(const synth::TimelineDoc& doc, std::pair<int, int> bars, const juce::StringArray& ids) {
+    juce::StringArray names, kept;
+    for (const auto& id : ids)
+        if (const auto* track = doc.getTrack(synth::TrackId{id.getLargeIntValue()})) {
+            names.add(track->name);
+            kept.add(id);
+        }
+    if (kept.isEmpty() && !ids.isEmpty())
+        return std::nullopt;
+    auto part = barsPart(bars, names);
+    part->id = "bars:" + juce::String(bars.first) + ":" + juce::String(bars.second) + ":" + ids.joinIntoString(",");
+    return part;
 }
 
 std::optional<Part> barsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
@@ -80,24 +141,38 @@ std::optional<Part> barsOf(synth::ui::TimelinePanelComponent& timeline, const sy
     const auto span = timeline.getClipLaneArea().getRangeSpan();
     if (!span || span->endBeat <= span->startBeat)
         return std::nullopt;
-    juce::StringArray tracks;
+    juce::StringArray ids;
     for (const auto id : span->tracks)
-        tracks.add(trackName(doc, id));
-    return barsPart(barSpan(span->startBeat, span->endBeat, beatsPerBar), tracks);
+        ids.add(juce::String(id.value));
+    return barsPartOf(doc, barSpan(span->startBeat, span->endBeat, beatsPerBar), ids);
+}
+
+// "notes:<clip>:<note ids>": the notes of the pin that are still in the clip.
+std::optional<Part> notesPartOf(const synth::TimelineDoc& doc, synth::ClipId clipId, const juce::StringArray& ids) {
+    const auto* clip = doc.getClip(clipId);
+    if (clip == nullptr)
+        return std::nullopt;
+    int count = 0;
+    for (const auto& note : clip->notes)
+        count += ids.contains(juce::String(note.id.value)) ? 1 : 0;
+    juce::String name = clip->name;
+    if (name.isEmpty())
+        if (const auto* track = doc.getTrackForClip(clipId))
+            name = track->name;
+    auto part = notesPart(count, name);
+    if (part)
+        part->id = "notes:" + juce::String(clipId.value) + ":" + ids.joinIntoString(",");
+    return part;
 }
 
 std::optional<Part> notesOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc) {
     auto& roll = timeline.getPianoRoll();
     if (!roll.isOpen() || roll.getSelectedNoteCount() <= 0)
         return std::nullopt;
-    const auto* clip = doc.getClip(roll.getClipId());
-    juce::String name = clip != nullptr ? clip->name : juce::String();
-    if (name.isEmpty())
-        name = trackName(doc, [&] {
-            const auto* track = doc.getTrackForClip(roll.getClipId());
-            return track != nullptr ? track->id : synth::TrackId();
-        }());
-    return notesPart(roll.getSelectedNoteCount(), name);
+    juce::StringArray ids;
+    for (const auto id : roll.getSelectedNoteIds())
+        ids.add(juce::String(id.value));
+    return notesPartOf(doc, roll.getClipId(), ids);
 }
 
 // The points selected in each automation lane that shows its curve, and where they lie.
@@ -133,31 +208,172 @@ synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::Tim
                                               const synth::TimelineDoc& doc, double beatsPerBar) {
     using namespace synth::selectionctx;
     Snapshot snapshot;
-    add(snapshot, cardsPart(cardNames(graph)));
+    add(snapshot, cardsOf(graph));
     const auto clips = clipsOf(timeline, doc, beatsPerBar);
     const auto bars = barsOf(timeline, doc, beatsPerBar);
     add(snapshot, clips);
     add(snapshot, bars);
-    if (!clips && !bars) {
-        juce::StringArray tracks;
-        for (const auto id : timeline.selectedTracks())
-            tracks.add(trackName(doc, id));
-        add(snapshot, tracksPart(tracks));
-    }
+    if (!clips && !bars)
+        add(snapshot, tracksOf(timeline, doc));
     add(snapshot, notesOf(timeline, doc));
     add(snapshot, pointsOf(timeline, doc, beatsPerBar));
     add(snapshot, sectionsOf(timeline, doc, beatsPerBar));
     return snapshot;
 }
 
-void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shortcuts,
+namespace {
+using namespace synth::selectionctx;
+
+// The selected things of `kind`, one part each: what "Ask Synthy about this" pins. Read by kind, so a card selected
+// beside the clicked clip is not pinned with it.
+std::vector<Part> selectedOfKind(const AISelectionSources& from, Kind kind) {
+    const auto part = kind == Kind::cards    ? cardsOf(from.graph)
+                      : kind == Kind::clips  ? clipsOf(from.timeline, from.doc, from.barLength())
+                      : kind == Kind::tracks ? tracksOf(from.timeline, from.doc)
+                      : kind == Kind::bars   ? barsOf(from.timeline, from.doc, from.barLength())
+                      : kind == Kind::notes  ? notesOf(from.timeline, from.doc)
+                                             : std::nullopt;
+    if (!part)
+        return {};
+    return part->items.empty() ? std::vector<Part>{*part} : part->items;
+}
+
+juce::AudioProcessorGraph::Node* cardNode(const AISelectionSources& from, const juce::String& id) {
+    for (auto* node : from.graph.getAudioEngine().getGraph().getNodes())
+        if (cardKey(node->properties["uuid"].toString()) == id || cardKey(juce::String((int)node->nodeID.uid)) == id)
+            return node;
+    return nullptr;
+}
+
+std::optional<Part> cardPinOf(const AISelectionSources& from, const juce::AudioProcessorGraph::Node& node,
+                              const juce::String& id) {
+    for (const auto& [uid, name] : cardNamesOf(from.graph))
+        if (uid == node.nodeID.uid) {
+            auto part = cardsPart({name});
+            if (part)
+                part->id = id;
+            return part;
+        }
+    return std::nullopt;
+}
+
+// A pin as the project words it now, by the id it was made with; none once what it names is gone.
+std::optional<Part> resolvePin(const AISelectionSources& from, const Part& pin) {
+    juce::StringArray bits;
+    bits.addTokens(pin.id, ":", "");
+    const auto head = bits[0];
+    if (head == "node") {
+        const auto* node = cardNode(from, pin.id);
+        return node != nullptr ? cardPinOf(from, *node, pin.id) : std::nullopt;
+    }
+    if (head == "clip")
+        return clipPartOf(from.doc, synth::ClipId{bits[1].getLargeIntValue()}, from.barLength());
+    if (head == "track") {
+        const auto* track = from.doc.getTrack(synth::TrackId{bits[1].getLargeIntValue()});
+        if (track == nullptr)
+            return std::nullopt;
+        auto part = tracksPart({track->name});
+        if (part)
+            part->id = pin.id;
+        return part;
+    }
+    juce::StringArray list;
+    list.addTokens(bits[head == "bars" ? 3 : 2], ",", "");
+    list.removeEmptyStrings();
+    if (head == "bars")
+        return barsPartOf(from.doc, {bits[1].getIntValue(), bits[2].getIntValue()}, list);
+    if (head == "notes")
+        return notesPartOf(from.doc, synth::ClipId{bits[1].getLargeIntValue()}, list);
+    if (head == "card" || head == "strip") { // a control: ControlRef::id()'s form
+        const juce::AudioProcessorGraph::NodeID node((juce::uint32)bits[1].getLargeIntValue());
+        if (node.uid != 0 && from.graph.getAudioEngine().getGraph().getNodeForId(node) == nullptr)
+            return std::nullopt;
+        auto now = pin;
+        if (head == "card") {
+            const auto name = synth::ui::midilearn::paramNameNow(from.graph, node, bits[2]);
+            if (name.isNotEmpty())
+                now.full = oneLine(
+                    synth::ui::asksynthy::controlLabel(name, synth::ui::midilearn::nodeOwnerName(from.graph, node)));
+        }
+        return now;
+    }
+    return pin;
+}
+
+std::optional<Part> pinForLink(const AISelectionSources& from, synth::namelinks::PartKind kind, std::int64_t id) {
+    using synth::namelinks::PartKind;
+    if (kind == PartKind::clip)
+        return clipPartOf(from.doc, synth::ClipId{id}, from.barLength());
+    if (kind == PartKind::track)
+        return resolvePin(from, itemOf(Kind::tracks, {}, trackKey(id)));
+    const auto* node =
+        from.graph.getAudioEngine().getGraph().getNodeForId(juce::AudioProcessorGraph::NodeID((juce::uint32)id));
+    if (node == nullptr)
+        return std::nullopt;
+    const auto uuid = node->properties["uuid"].toString();
+    return cardPinOf(from, *node, cardKey(uuid.isNotEmpty() ? uuid : juce::String((int)id)));
+}
+
+// The pointer on a pin's chip lights its card, track or clip as a name in a reply does.
+void lightPin(const AISelectionSources& from, const Part& pin, bool on) {
+    using synth::namelinks::PartKind;
+    const auto light = synth::namelinks::hooks().light;
+    const auto head = pin.id.upToFirstOccurrenceOf(":", false, false);
+    if (light == nullptr)
+        return;
+    if (head == "clip" || head == "track")
+        light({head == "clip" ? PartKind::clip : PartKind::track, pin.id.fromFirstOccurrenceOf(":", false, false),
+               pin.full},
+              on);
+    else if (head == "node")
+        if (const auto* node = cardNode(from, pin.id))
+            light({PartKind::card, juce::String((int)node->nodeID.uid), pin.full}, on);
+}
+} // namespace
+
+std::vector<juce::AudioProcessorGraph::NodeID> aiScopeNodes(GraphEditor& graph, synth::AIChatComponent& chat) {
+    auto nodes = graph.getSelectedNodes();
+    const auto sent = chat.selectionChips().sentIds();
+    for (const auto& id : sent) {
+        const auto head = id.upToFirstOccurrenceOf(":", false, false);
+        const auto rest = id.fromFirstOccurrenceOf(":", false, false);
+        for (auto* node : graph.getAudioEngine().getGraph().getNodes()) {
+            const bool card = head == "node" && cardKey(node->properties["uuid"].toString()) == id;
+            const bool control = (head == "card" || head == "strip") &&
+                                 rest.upToFirstOccurrenceOf(":", false, false) == juce::String((int)node->nodeID.uid);
+            if (card || control)
+                nodes.push_back(node->nodeID);
+        }
+    }
+    return nodes;
+}
+
+void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shortcuts, AISelectionSources from,
                        std::function<void()> openPanel) {
+    auto& hooks = chat.selectionChips().pins.hooks;
+    hooks.resolve = [from](const Part& pin) { return resolvePin(from, pin); };
+    hooks.forLink = [from](synth::namelinks::PartKind kind, std::int64_t id) { return pinForLink(from, kind, id); };
+    hooks.light = [from](const Part& pin, bool on) { lightPin(from, pin, on); };
     synth::ui::asksynthy::setHandler(
-        [&chat, openPanel = std::move(openPanel)](const synth::ui::asksynthy::Request& request) {
+        [&chat, from, openPanel = std::move(openPanel)](const synth::ui::asksynthy::Request& request) {
             if (openPanel)
                 openPanel();
-            chat.askAboutSelection(request.pinned);
+            std::vector<Part> pins;
+            if (request.selected)
+                pins = selectedOfKind(from, *request.selected);
+            if (request.control)
+                pins.push_back(*request.control);
+            chat.askAboutSelection(pins);
         });
+    // A timeline clip dragged onto the chat's field is pinned there; the lane then leaves it where it was.
+    synth::ui::asksynthy::setClipDragHandler([&chat, from](std::optional<juce::Point<int>> screen, bool release) {
+        const bool over = chat.selectionChips().dragOverField(screen);
+        if (over && release) {
+            chat.selectionChips().dragOverField(std::nullopt);
+            chat.askAboutSelection(selectedOfKind(from, Kind::clips)); // the dragged clips are the selection
+        }
+        return over;
+    });
     // Read when a menu is built, so a rebound key shows at once; drawn with the glyphs every other menu row uses.
     synth::ui::asksynthy::setKeyTextProvider([&shortcuts] {
         const auto key = shortcuts.getBinding(synth::AIChatTitleBar::kAskSelectionAction);
@@ -165,12 +381,16 @@ void wireAskSynthyMenu(synth::AIChatComponent& chat, const ShortcutManager& shor
     });
 }
 
-void toggleAISelectionContext(synth::AIChatComponent& chat, const juce::String& control, bool panelWasOpen) {
-    chat.selectionChips().toggle(synth::selectionctx::pinnedPart(control), panelWasOpen);
+void toggleAISelectionContext(synth::AIChatComponent& chat, const std::optional<Part>& control, bool panelWasOpen) {
+    chat.selectionChips().toggle(control, panelWasOpen);
 }
 
-juce::String focusedControlLabel() {
-    return synth::ui::asksynthy::controlLabelAt(juce::Component::getCurrentlyFocusedComponent());
+std::optional<Part> focusedControlPin() {
+    const auto control = synth::ui::asksynthy::controlAt(juce::Component::getCurrentlyFocusedComponent());
+    auto pin = pinnedPart(control ? control->label() : juce::String());
+    if (pin)
+        pin->id = control->id();
+    return pin;
 }
 
 // Concern: what the AI panel's + menu can offer from the app (docs/ai/chat-component.md#selection-as-context): the

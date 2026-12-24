@@ -241,7 +241,7 @@ TEST_F(AIChatComponentTest, APinnedControlHasOneChipAndItsOwnDoesNotTakeOverWhen
     rig.chips().remove(0);
     EXPECT_EQ(rig.chips().chipTexts(), "");
 
-    rig.chat->askAboutSelection(pin);
+    rig.chat->askAboutSelection({*pin});
     rig.touch("Resonance on Filter", "card:1:res");
     ASSERT_EQ(rig.chips().shown().parts.size(), 2u) << "a pinned control stays while the live one moves on";
     rig.touch("Cutoff on Filter", "card:1:cutoff");
