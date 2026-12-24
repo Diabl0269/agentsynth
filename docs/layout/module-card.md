@@ -840,3 +840,7 @@ and Filter on Custom (Edit shapes), Drum Kit with a track (Drum machine), Hosted
 Editor). The button's tooltip names the other two routes and follows a rebind (`CardEditorKeyButton`). A new card
 editor button joins `cardEditorButton()`; `CardPopOutRoutesTests` fails an "Open ..." or "Edit ..." card button that
 does not (its one exception is Edit Layout..., which edits the card in place).
+
+With focus on a Macros controller (a knob, fader, button or XY pad, on the Macros card or a folded macro's face), E opens
+[that controller's settings](macro-controller-settings.md) instead; elsewhere on a folded macro it opens
+Edit Layout.

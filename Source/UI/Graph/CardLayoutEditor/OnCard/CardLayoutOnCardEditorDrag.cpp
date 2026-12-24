@@ -652,30 +652,11 @@ void CardLayoutOnCardEditor::changeShowAs(const juce::String& paramId, CardWidge
 
 void CardLayoutOnCardEditor::repackAfterResize(const juce::String& paramId, juce::Rectangle<int> before) {
     const int cell = indexOfCell(paramId);
-    const auto* body = card_ != nullptr ? surface()->getCardBody() : nullptr;
-    if (cell < 0 || body == nullptr ||
-        cells_[(size_t)cell].rect.getWidth() == before.getWidth() &&
-            cells_[(size_t)cell].rect.getHeight() == before.getHeight())
+    if (cell < 0 || source_ == nullptr || card_ == nullptr)
         return;
-    const int section = cells_[(size_t)cell].section;
-    if (!body->getPlan().sections[(size_t)section].freeform)
-        return;
-    std::vector<int> indices = cellsOfSection(section);
-    std::vector<juce::Rectangle<int>> rects;
-    size_t changed = 0;
-    for (size_t k = 0; k < indices.size(); ++k) {
-        rects.push_back(cells_[(size_t)indices[k]].rect);
-        if (indices[k] == cell)
-            changed = k;
-    }
-    const auto packed = oncard::repackRow(rects, changed, before, limitsFor(*body, section, surface()->bodyGeometry()));
-    if (packed == rects)
-        return;
-    CellRects finals;
-    for (size_t k = 0; k < indices.size(); ++k) {
-        finals.emplace_back(indices[k], packed[k]);
-    }
-    writeSection(section, finals);
+    if (const auto packed =
+            repackedAfterResize(*surface(), cells_, source_->currentLayout(), cells_[(size_t)cell].key, before))
+        writeLayout(*packed);
 }
 
 // The section's cells, each at its final rect, become free positions in the node's layout; the source

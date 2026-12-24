@@ -1,0 +1,43 @@
+# Each docked side panel has a 1 px edge where it meets the canvas: the AI panel (beside the canvas, check 1, and beside
+# the bottom panel, check 2), the Undo History (check 3) and the Library (check 4), then in the light and neon themes
+# (checks 5 and 6).
+record: true
+motion: true
+save_project: fro3101 panel edges
+skip_reopen_check: "panel visibility is an app setting, not project state"
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: cross-track-lanes.agsproj}
+  - openProject: {path: "${SCRATCH}/cross-track-lanes.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - click: {id: toggleAiPanel}
+  - mark: {check: 1, name: ai-edge-beside-canvas}
+  - screenshot: {name: ai-beside-canvas-obsidian}
+  - key: {keys: cmd+j}
+  - mark: {check: 2, name: ai-edge-beside-bottom-panel}
+  - wait: {settleMs: 600}
+  - key: {keys: "alt+cmd+z"}
+  - wait: {settleMs: 600}
+  # A press on empty canvas takes the keys out of the panel, so its focus outline does not cover the edge.
+  - click: {id: window, x: 600, y: 600}
+  - mark: {check: 3, name: undo-history-edge}
+  - wait: {settleMs: 600}
+  - screenshot: {name: edges-obsidian}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - mark: {check: 5, name: edges-daylight}
+  - wait: {settleMs: 300}
+  - screenshot: {name: edges-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - mark: {check: 6, name: edges-neon}
+  - wait: {settleMs: 300}
+  - screenshot: {name: edges-neon}
+  - look: {theme: obsidian, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 300}
+  - click: {id: toggleLibrary}
+  - wait: {settleMs: 600}
+  - click: {id: toggleLibrary}
+  - mark: {check: 4, name: library-edge}

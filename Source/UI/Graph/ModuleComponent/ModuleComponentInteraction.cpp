@@ -21,6 +21,8 @@
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardBody/CardHeightGlide.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
+#include "UI/Graph/CardBody/PolarityChip.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
@@ -91,8 +93,10 @@ void ModuleComponent::showAutomateMenuForSlider(juce::RangedAudioParameter* para
         return;
 
     juce::PopupMenu menu;
+    synth::ui::appendEditControllerMenuItem(menu, owner, synth::ui::macroControllerOf(owner, nodeId, param->paramID));
     appendModulateItem(menu, param);
-    synth::ui::midilearn::appendAutomateItem(menu, owner, nodeId, param->paramID, param->getName(100),
+    synth::ui::midilearn::appendAutomateItem(menu, owner, nodeId, param->paramID,
+                                             synth::ui::midilearn::paramMenuName(module, *param),
                                              synth::ui::midilearn::whileAlive(*this));
     appendMidiLearnMenuItems(menu, param);
     synth::ui::cutoffsnap::appendMenuItems(menu, module, param, sliders[sliderParams.indexOf(param)]);
@@ -513,10 +517,13 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
     // first, by identity against `sliders` (index-parallel to `sliderParams`, exactly like
     // reflectParameterValue()'s lookup).
     if (e.eventComponent != this) {
+        // A right press on a controller's Uni / Bi chip is a right press on its control.
+        const auto* chip = dynamic_cast<synth::PolarityChip*>(e.eventComponent);
+        auto& pressed = chip != nullptr ? chip->control() : *e.eventComponent;
         if (e.mods.isPopupMenu() && showMacroWidgetMenu(*e.eventComponent))
             return;
         for (int i = 0; i < sliders.size(); ++i) {
-            if (sliders[i] == e.eventComponent) {
+            if (sliders[i] == &pressed) {
                 if (e.mods.isPopupMenu()) {
                     if (sliderParams[i] != nullptr) {
                         showAutomateMenuForSlider(sliderParams[i]);
@@ -554,7 +561,7 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
         return; // some other attached child's own click — nothing for the module body to do
     }
 
-    if (!e.mods.isPopupMenu() && pickUpParkedDot(e)) // a parked end's dot picks its cable up, as a knob's does
+    if (!e.mods.isPopupMenu() && pressParkedDot(e)) // a click opens the dot's panel, a drag picks its cable up
         return;
     auto port = getPortForPoint(e.getPosition());
     if (port) {
@@ -786,6 +793,7 @@ void ModuleComponent::mouseDrag(const juce::MouseEvent& e) {
         startBodyDrag(e);
     }
     owner.getEdgeScroll().notePointer(e); // before the card moves under the event
+    dragParkedDot(e);
     // A cable first: the press point is re-read against the card's current spot, so one a row pushed misses its jack.
     if (owner.isCableDragFrom(*this) || getPortForPoint(e.getMouseDownPosition())) {
         owner.dragConnection(e.getScreenPosition());
@@ -870,6 +878,8 @@ void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
+    if (e.eventComponent == this && releaseParkedDot())
+        return;
     // A release heard as a control's listener is in that control's space, never a jack click.
     const auto port = e.eventComponent == this ? getPortForPoint(e.getMouseDownPosition()) : std::nullopt;
     if (!port && e.eventComponent == this && owner.isCableDragFrom(*this)) {

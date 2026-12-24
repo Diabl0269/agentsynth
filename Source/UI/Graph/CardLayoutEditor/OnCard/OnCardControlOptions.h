@@ -42,6 +42,8 @@ struct ControlOptions {
         bool operator==(const XYPartner&) const = default;
     };
     std::optional<XYPartner> xyPartner;
+    /** An XY pad in the controller's settings: shows the Axis row; true = `macroKnob` is the Y controller. */
+    std::optional<bool> editsYAxis;
 };
 
 /** What a control is drawn as, apart from its size or direction: the panel's Show as lists these, and a knob's

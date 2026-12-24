@@ -21,6 +21,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumCellMarks.h
     Source/UI/DrumMachine/DrumLaneSpec.h
     Source/UI/DrumMachine/DrumLaneSpec.cpp
+    Source/UI/DrumMachine/DrumHitBlocks.h
+    Source/UI/DrumMachine/DrumHitBlocks.cpp
     Source/UI/DrumMachine/DrumHitLane.h
     Source/UI/DrumMachine/DrumHitLane.cpp
     Source/UI/DrumMachine/DrumMachineComponent.h
@@ -33,6 +35,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumLaneScroller.cpp
     Source/UI/DrumMachine/DrumMachineKit.cpp
     Source/UI/DrumMachine/DrumMachineMarks.cpp
+    Source/UI/DrumMachine/DrumMachineBlocks.cpp
     Source/UI/DrumMachine/DrumMachineIdeas.cpp
     Source/UI/DrumMachine/DrumMachineEdit.cpp
     Source/UI/DrumMachine/DrumMachineMotion.cpp
