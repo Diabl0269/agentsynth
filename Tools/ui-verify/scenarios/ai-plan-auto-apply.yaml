@@ -9,6 +9,7 @@ steps:
   - click: {id: "No thanks"}
   - click: {id: "New empty project"}
   - wait: {}
+  - click: {id: "Show Panel"}
   - click: {id: "Show AI"}
   - wait: {}
   # Your drums: four 4-bar clips, bars 1-16, with a filter lane.
@@ -35,7 +36,7 @@ steps:
   - key: {keys: return}
   - expect: {id: planUndo, showing: true, within_ms: 8000}
   - hover: {id: window, x: 700, y: 60}
-  - wait: {settleMs: 1500}
+  - wait: {settleMs: 2600}
   - mark: {check: 5, name: bass-went-straight-in}
   - click: {id: aiNewChatButton}
   - wait: {settleMs: 800}

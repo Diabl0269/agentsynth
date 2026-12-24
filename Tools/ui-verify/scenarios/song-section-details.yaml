@@ -42,6 +42,8 @@ steps:
   - mark: {check: 2, name: switched-to-intro}
   - glide: {name: details-close, frames: 14, do: {click: {id: "songSection:Intro"}}}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 60}
+  - wait: {settleMs: 600}
   - expect: {id: songPlanSectionDetails, showing: false}
   - mark: {check: 2, name: same-block-closed}
   - key: {keys: right, target: songPlanSections}

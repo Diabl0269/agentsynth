@@ -11,6 +11,7 @@ steps:
   - click: {id: "No thanks"}
   - click: {id: "New empty project"}
   - wait: {}
+  - click: {id: "Show Panel"}
   - click: {id: "Show AI"}
   - wait: {}
   # Your drums: four 4-bar clips, bars 1-16, with a filter lane.
@@ -34,7 +35,7 @@ steps:
   - click: {id: "Apply edit plan"}
   - expect: {id: planUndo, showing: true, within_ms: 3000}
   - hover: {id: window, x: 700, y: 60}
-  - wait: {settleMs: 1200}
+  - wait: {settleMs: 2600}
   - mark: {check: 3, name: merged-on-one-track}
   - click: {id: aiNewChatButton}
   - wait: {settleMs: 800}

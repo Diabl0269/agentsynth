@@ -29,6 +29,7 @@ steps:
   - wait: {settleMs: 600}
   - songCard: {phase: plan, plan: '{"plan":{"title":"Dark drum and bass","bpm":120,"key":"A minor","special":"","sections":[{"name":"Intro","bars":8,"energy":1},{"name":"Drop","bars":16,"energy":5,"chords":"Am F"}],"tracks":[{"name":"Drums","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Intro","Drop"]},{"name":"Bass","role":"bass","instrument":"Oscillator","sound":"deep","sections":["Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
   - expect: {id: placeRow, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 60}
   - key: {keys: right, target: placeRow}
   - wait: {settleMs: 700}
   - expect: {id: placeRow, choice: replace}
@@ -45,6 +46,7 @@ steps:
   - wait: {settleMs: 600}
   - songCard: {phase: plan, plan: '{"plan":{"title":"Dark drum and bass","bpm":120,"key":"A minor","special":"","sections":[{"name":"Intro","bars":8,"energy":1},{"name":"Drop","bars":16,"energy":5,"chords":"Am F"}],"tracks":[{"name":"Drums","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Intro","Drop"]},{"name":"Bass","role":"bass","instrument":"Oscillator","sound":"deep","sections":["Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
   - expect: {id: placeRow, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 60}
   - key: {keys: right, target: placeRow}
   - wait: {settleMs: 700}
   - expect: {id: placeRow, choice: replace}
@@ -61,6 +63,7 @@ steps:
   - wait: {settleMs: 600}
   - songCard: {phase: plan, plan: '{"plan":{"title":"Dark drum and bass","bpm":120,"key":"A minor","special":"","sections":[{"name":"Intro","bars":8,"energy":1},{"name":"Drop","bars":16,"energy":5,"chords":"Am F"}],"tracks":[{"name":"Drums","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Intro","Drop"]},{"name":"Bass","role":"bass","instrument":"Oscillator","sound":"deep","sections":["Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
   - expect: {id: placeRow, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 60}
   - key: {keys: right, target: placeRow}
   - wait: {settleMs: 700}
   - expect: {id: placeRow, choice: replace}
@@ -77,6 +80,7 @@ steps:
   - wait: {settleMs: 600}
   - songCard: {phase: plan, plan: '{"plan":{"title":"Dark drum and bass","bpm":120,"key":"A minor","special":"","sections":[{"name":"Intro","bars":8,"energy":1},{"name":"Drop","bars":16,"energy":5,"chords":"Am F"}],"tracks":[{"name":"Drums","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Intro","Drop"]},{"name":"Bass","role":"bass","instrument":"Oscillator","sound":"deep","sections":["Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out"}],"token":"tok"}'}
   - expect: {id: placeRow, showing: true, within_ms: 3000}
+  - hover: {id: window, x: 700, y: 60}
   - key: {keys: right, target: placeRow}
   - wait: {settleMs: 700}
   - expect: {id: placeRow, choice: replace}

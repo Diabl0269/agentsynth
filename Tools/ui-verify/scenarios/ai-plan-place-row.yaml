@@ -1,9 +1,9 @@
 # A plan that writes a part over music that is there asks where it goes: New track, Replace or Merge
-# (docs/ai/plan-placement.md). Checks 1 to 4.
+# (docs/ai/plan-placement.md). Checks 1 and 2.
 #
 # What a user does: has Drums playing bars 1-16 and types "write a drum part for bars 5 to 8". The card shows Place on New
-# track. Right moves to Replace: Apply changes bars 5-8 on Drums only and one Undo brings them back. Merge plays both.
-# Asking for a bass line, which the project has none of, shows no choice.
+# track. Right moves to Replace: Apply changes bars 5-8 on Drums only and one Undo brings them back. The
+# timeline is open, so the stills show the clips change and come back.
 record: true
 motion: true
 test_account: true
@@ -13,6 +13,7 @@ steps:
   - click: {id: "No thanks"}
   - click: {id: "New empty project"}
   - wait: {}
+  - click: {id: "Show Panel"}
   - click: {id: "Show AI"}
   - wait: {}
   # Your drums: four 4-bar clips, bars 1-16, with a filter lane.
@@ -41,7 +42,7 @@ steps:
   - expect: {id: planUndo, showing: true, within_ms: 3000}
   - expect: {id: placeRow, resting: true}
   - hover: {id: window, x: 700, y: 60}
-  - wait: {settleMs: 1200}
+  - wait: {settleMs: 2600}
   - mark: {check: 2, name: only-bars-5-to-8-replaced}
   - click: {id: planUndo}
   - expect: {id: planApplyAgain, showing: true, within_ms: 3000}
