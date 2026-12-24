@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
+#include "Timeline/Melody/HumTake.h"
 #include "Timeline/TimelineDoc/TimelineTypes.h"
 
 #include <cstdint>
@@ -117,6 +118,9 @@ struct Clip {
         bool operator==(const StretchOrigin&) const = default;
     };
     std::optional<StretchOrigin> stretchOrigin;
+
+    // The hummed take a converted MIDI clip was made from (saved only when set); cuts, glues and stretches drop it.
+    std::optional<melody::HumTake> humTake;
 };
 
 // Seconds of a clip's asset that one timeline beat covers: the asset's own beat for a clip that follows the song's
@@ -532,6 +536,8 @@ public:
     bool setClipStretchOrigin(ClipId id, const std::optional<Clip::StretchOrigin>& origin);
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
+    // Keeps (or, with nullopt, forgets) a MIDI clip's hummed take; rejects one the saved form would not load.
+    bool setClipHumTake(ClipId id, const std::optional<melody::HumTake>& take);
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
     // Fade lengths in beats from the clip's start / end. Both must be finite and >= 0; they are

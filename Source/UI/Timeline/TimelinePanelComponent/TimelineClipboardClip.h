@@ -42,5 +42,6 @@ struct TimelineClipboardClip {
     bool scaleVisible = false;
     std::optional<std::pair<int, int>> noteRange;            // the piano roll's saved note range
     std::optional<synth::Clip::StretchOrigin> stretchOrigin; // where a stretched audio clip's sound came from
+    std::optional<synth::melody::HumTake> humTake;           // the hummed take a converted clip keeps
 };
 } // namespace synth::ui

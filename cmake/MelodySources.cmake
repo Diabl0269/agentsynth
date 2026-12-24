@@ -7,6 +7,10 @@ target_sources(Core PRIVATE
     Source/Timeline/Melody/MelodyQuantize.cpp
     Source/Timeline/Melody/MelodyQuantize.h
     Source/Timeline/Melody/NoteCutter.cpp
+    Source/Timeline/Melody/TakeFixes.cpp
+    Source/Timeline/Melody/TakeKeys.cpp
+    Source/Timeline/Melody/TakeRefix.cpp
+    Source/Timeline/Melody/TakeTuning.cpp
     Source/Timeline/Melody/NoteCutter.h
     Source/Timeline/Melody/PitchTracker.cpp
     Source/Timeline/Melody/PitchTracker.h
