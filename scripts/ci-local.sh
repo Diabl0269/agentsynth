@@ -37,6 +37,8 @@
 #      strict ratchet baseline, run directly (not just its unit test).
 #   5c2. scripts/check-block-loops.sh against the real tree -- the Lint job's "Check block loops" step: DSP
 #      tests that step a signal in whole blocks without clamping the last one, plus a shrink-only baseline.
+#   5c3. scripts/check-child-mouse-listeners.sh against the real tree -- the Lint job's "Check child mouse
+#      listeners" step: a mouse handler that reads a child's event in a class never added as its listener.
 #   5d. scripts/check-header-reach.sh against the real tree -- the Lint job's "Check header reach"
 #      step: how many .cpp files reach each header, capped per header + strict ratchet baseline,
 #      run directly (not just its unit test).
@@ -371,8 +373,9 @@ step "Guards: UTF-8 literals, file sizes, cache budget, function sizes, header c
 SLOW_GUARDS=" check-docs check-doc-paths check-tests-in-cmake check-incomplete-unique-ptr check-unity-clashes "
 guard_specs=()
 for g in utf8-literal-check check-file-sizes check-unity-clashes ci-cache-budget check-function-sizes \
-    check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-header-reach \
-    check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake check-timer-gates; do
+    check-header-comments check-comment-provenance check-fixed-waits check-block-loops check-child-mouse-listeners \
+    check-header-reach check-incomplete-unique-ptr check-wording check-docs check-doc-paths check-tests-in-cmake \
+    check-timer-gates; do
     if [ "$FAST" = true ] && [[ "$SLOW_GUARDS" == *" $g "* ]]; then continue; fi
     guard_specs+=("$g::bash scripts/$g.sh")
 done
