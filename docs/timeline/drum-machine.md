@@ -59,7 +59,7 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 ## Play clip
 
 "Play clip" loops the open clip even with the song stopped, and reads "Stop clip" in the accent colour while it
-loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
+loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space, from every control of the grid, ends a running loop and is otherwise the song's play key; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
 The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
@@ -72,13 +72,16 @@ the project changes. A change to the clip's start or length restarts the loop on
 Play clip and the song take turns, so a press is never silent. With the song playing, Play clip (Shift+Space or the
 button) stops the song, and the loop starts on the panel's transport poll that reads the song stopped (the button lights
 then, not before; a second press before it takes the switch back). The stop and the start go through the transport's
-own order, so the module never takes the loop request in a block that still plays the song. Space plays the song and
+own order, so the module never takes the loop request in a block that still plays the song. Starting the song with the Play button by mouse ends the loop:
 the panel's poll (`TimelinePanelComponent::updateFromTransport`, `ClipLoopPreview::transportChanged`) unlights the button
 at once, for both editors. A press first drops a loop the module ended on its own (its loop beat reads NaN: a device
 restart, the track went), so it starts the loop again instead of stopping silence. In test mode both editors' probes
 (`pianoRollZoomState`, `drumMachineState`) report `clipLoop` (the button is lit), `clipLoopRunning` (the module runs the
 loop) and `clipLoopWaiting` (waiting for the song to stop). Guard: `ClipPreviewTransportGuard`
 (`Tests/UI/Layout/ClipPreviewTransportGuardTests.cpp`); scenario `clip-preview-keys-vs-transport.yaml`.
+Space (the Play / Stop and Stop commands, and a controller's Play/Stop) ends a loop that runs or waits to start and
+starts nothing (`TimelinePanelComponent::stopClipLoopIfRunning`), so one press always leaves nothing playing; the
+sound browser preview and drum pad auditions are not clip loops and keep their own behaviour.
 
 `TimelineMidiSourceModule` (the track's Track In) plays the loop: the message thread publishes a start or stop
 request through atomics (a version counter, odd while being written) and the audio thread reads it at the top of a

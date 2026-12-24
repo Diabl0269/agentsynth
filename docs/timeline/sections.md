@@ -147,6 +147,8 @@ open in the piano roll, and by the Settings toggle below.
   moves later)" by default, or "Replace the sections under it"; a hint under it says Shift does the other one, that time only).
   The words for both ways of landing (insert = make room, replace = cover) are one struct, `SectionDropWords`
   (`SectionDropWords.h`), read by the drop hint, the block menu item and this row so they cannot drift.
+- **Start of the timeline:** a block dragged before bar 1 is drawn standing at it (a group by its first block) and the
+  drop hint reads "Starts at bar 1" meanwhile.
 - **Drop hint:** while a block is dragged, a small pill says what a release does, from the same mode the release
   commits (the setting, flipped while Shift is held): "Release to insert here" or "Release to replace the sections
   under it"; with Option (a copy) "Release to insert a copy here" or "Release to replace them with a copy". It sits in

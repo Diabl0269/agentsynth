@@ -112,7 +112,7 @@ private:
     std::unique_ptr<juce::Component> stateProbe_; // test mode reads severity and message from it
     juce::String message_;
     Severity severity_ = Severity::info;
-    TextLinkButton action_{"Undo", juce::Justification::centred, synth::ui::TextLinkRole::Secondary};
+    TextLinkButton action_{"Undo", juce::Justification::centred, synth::ui::TextLinkRole::Primary};
     std::function<void()> onAction_;
     juce::Component::SafePointer<juce::Component> restoreTarget_; // where the keys were before Tab entered the action
     juce::Rectangle<int> area_;
