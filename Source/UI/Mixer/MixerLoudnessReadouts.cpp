@@ -84,7 +84,7 @@ public:
     }
 
     void mouseUp(const juce::MouseEvent& event) override {
-        if (event.mods.isPopupMenu() || !contains(event.getPosition()))
+        if (event.mods.isPopupMenu() || !getLocalBounds().contains(event.getPosition()))
             return;
         if (event.mods.isAltDown()) {
             if (owner_.onResetAllRequested)

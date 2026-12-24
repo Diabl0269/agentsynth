@@ -209,7 +209,12 @@ TEST(MixerLoudnessReadoutsTest, TheyFitTheirRowAtEverySizeInEveryThemeOrStepAsid
                     ASSERT_TRUE(view.getLocalBounds().contains(view.getCellBounds(cell)));
                     auto& field = view.getFieldForTest(cell);
                     ASSERT_GE(field.getHeight(), MixerSectionLayout::kPanGroupMinHeight);
-                    ASSERT_TRUE(field.getFieldBounds().toFloat().reduced(1.0f).contains(field.getTextBoundsForTest()));
+                    // The text rectangle is a whole line tall, so in the shortest field its empty top and bottom may
+                    // reach the border; the digits are two thirds of it.
+                    const auto text = field.getTextBoundsForTest();
+                    const auto box = field.getFieldBounds().toFloat();
+                    ASSERT_TRUE(box.reduced(1.0f).contains(
+                        text.withSizeKeepingCentre(text.getWidth(), text.getHeight() * 0.7f)));
                     ASSERT_TRUE(field.getText().startsWith("-69.8"));
                     if (width >= 140) {
                         ASSERT_EQ(field.getText(), "-69.8 LUFS") << "the mixer's own width has room for the unit";

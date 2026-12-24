@@ -105,11 +105,13 @@ TEST(LoudnessMeterTest, SignalUnderTheAbsoluteGateReadsSilentAndNeverCounts) {
     EXPECT_TRUE(isSilent(meter.getShortTerm()));
     EXPECT_TRUE(isSilent(meter.getIntegrated()));
 
-    // Seventy seconds of near silence around a tone leave the tone's own number.
+    // Sixty five seconds of near silence around a five second tone never count. The 400 ms blocks that straddle the
+    // tone's two edges do, at a quarter, a half and three quarters of its power: 47 whole blocks and 6 halves on
+    // average.
     feedTone(meter, 30.0, -75.0);
     feedTone(meter, 5.0, -20.0);
     feedTone(meter, 35.0, -75.0);
-    EXPECT_NEAR(meter.getIntegrated(), -20.0f, 0.15f);
+    EXPECT_NEAR(meter.getIntegrated(), -20.0f + 10.0f * std::log10(50.0f / 53.0f), 0.05f);
     EXPECT_TRUE(isSilent(meter.getShortTerm())) << "the windows have emptied";
 }
 
