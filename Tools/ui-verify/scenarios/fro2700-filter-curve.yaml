@@ -1,0 +1,52 @@
+# The Filter card's curve under its morph map: a clicked dot's own shape wherever the ring stands, the read-only blend
+# while the ring is chosen, and the dashed line of what plays.
+record: true
+save_project: fro2700 filter curve
+steps:
+  - look: {motion: full}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Filter", equals: 1}, within_ms: 1500}
+  - wait: {settleMs: 1200}
+  - click: {id: "card:Filter > Filter Type"}
+  - wait: {settleMs: 600}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: cmd+-}
+  - key: {keys: cmd+-}
+  - wait: {}
+  - drag: {from: Patch canvas, to: Patch canvas, fromX: 300, fromY: 750, toX: 300, toY: 380}
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Filter > morphCursor", showing: true, within_ms: 3000}
+  - screenshot: {id: "card:Filter", name: at-load}
+  # 4. The same rule as the LFO: the ring stays put, each click brings that dot's shape.
+  - glide: {name: to-dot-1, frames: 14, do: {click: {id: "card:Filter > morphDot1"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: dot-1}
+  - glide: {name: to-dot-2, frames: 14, do: {click: {id: "card:Filter > morphDot2"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: dot-2}
+  - glide: {name: blend-line-on, frames: 14, do: {click: {id: "card:Filter > Show Blend Line"}}}
+  - wait: {settleMs: 500}
+  - expect: {id: "card:Filter > Show Blend Line", toggleState: true}
+  - screenshot: {id: "card:Filter", name: blend-line}
+  - mark: {check: 4, name: blend-line}
+  - glide: {name: to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: blend}
