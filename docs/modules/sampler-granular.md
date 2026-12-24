@@ -11,8 +11,8 @@ Code: `Source/Modules/Sampler/SamplerGrainCloud.{h,cpp}` (one cloud: the pool, t
 
 - **Pool**: 24 grains per cloud, preallocated. A grain spawns every `sampleRate / density` samples while the gate is
   open; when the pool is full the new grain is dropped.
-- **Where a grain reads**: around `start` (plus Start CV), scattered by `spray`, never from or past `end`; start
-  positions wrap rather than clamp, so spray near either end keeps scattering. `reverse` reads each grain backwards.
+- **Where a grain reads**: around the `start` point of the file (plus Start CV), whatever `end` is, scattered by `spray`
+  over the `[0, end]` span, never from or past `end`; positions wrap rather than clamp, so spray near either end keeps scattering. `reverse` reads each grain backwards.
 - **Level**: the cloud is scaled by `1/sqrt(density x grainSize)` so loudness stays about the same as it thickens,
   then hard-limited to [-1, 1]. A 64-sample ramp opens and closes the gate.
 
