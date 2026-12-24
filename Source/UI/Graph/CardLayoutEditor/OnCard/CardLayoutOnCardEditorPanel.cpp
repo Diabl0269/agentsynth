@@ -2,7 +2,7 @@
 // beside the control, keeping it anchored to the control's outline as the card rebuilds, and the writes
 // its fields make. docs/layout/module-card-layout.md#editing-a-layout.
 #include "CardLayoutOnCardEditor.h"
-#include "Modules/MacroControlModule.h"
+#include "ControllerPanel/MacroPanelWiring.h"
 #include "OnCardControlOptions.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardLayoutQuickEdit.h"
@@ -52,14 +52,24 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
         readControlOptions(*body, source_->parameters(), layout, paramId, visibleLayoutSection(*body, layout, paramId));
     if (!options.has_value())
         return;
-    addMacroKnobOptions(*options);
+    addMacroKnobOptions(*options, *source_);
 
     auto panel = std::make_unique<CardLayoutControlPanel>();
     juce::Component::SafePointer<CardLayoutOnCardEditor> self(this);
-    panel->onShowAs = [self, paramId](CardWidget widget) {
+    MacroPanelWrites writes;
+    writes.showAs = [self, paramId](CardWidget widget) {
         if (auto* e = self.getComponent())
             e->changeShowAs(paramId, widget);
     };
+    writes.editLayout = [self, paramId](const ControlLayoutEdit& edit) {
+        if (auto* e = self.getComponent())
+            e->editControl(paramId, edit);
+    };
+    writes.setKnob = [self, paramId](std::optional<juce::String> name, std::optional<bool> bipolar) {
+        if (auto* e = self.getComponent())
+            e->changeMacroKnob(paramId, std::move(name), bipolar);
+    };
+    wireMacroPanel(*panel, paramId, std::move(writes));
     panel->onLabel = [self, paramId](const juce::String& text) {
         auto* e = self.getComponent();
         if (e == nullptr || e->panel_ == nullptr)
@@ -68,26 +78,6 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
         e->editControl(paramId, [paramId, name, text](CardLayout l, std::optional<int> section) {
             return withControlLabel(std::move(l), paramId, name, text, section);
         });
-    };
-    panel->onMacroName = [self, paramId](const juce::String& text) {
-        if (auto* e = self.getComponent())
-            e->changeMacroKnob(paramId, text, std::nullopt);
-    };
-    panel->onMacroPolarity = [self, paramId](bool bipolar) {
-        if (auto* e = self.getComponent())
-            e->changeMacroKnob(paramId, std::nullopt, bipolar);
-    };
-    panel->onXYPartner = [self, paramId](const juce::String& yParamId) {
-        if (auto* e = self.getComponent())
-            e->editControl(paramId, [paramId, yParamId](CardLayout l, std::optional<int> section) {
-                return withXYPartner(std::move(l), paramId, yParamId, section);
-            });
-    };
-    panel->onButtonMode = [self, paramId](bool momentary) {
-        if (auto* e = self.getComponent())
-            e->editControl(paramId, [paramId, momentary](CardLayout l, std::optional<int> section) {
-                return withButtonMomentary(std::move(l), paramId, momentary, section);
-            });
     };
     panel->onRange = [self, paramId](std::optional<juce::Range<double>> range) {
         if (auto* e = self.getComponent())
@@ -123,29 +113,6 @@ void CardLayoutOnCardEditor::openControlPanel(const juce::String& paramId) {
     launchPanel(std::move(panel), screenAreaOf(*outline));
 }
 
-void CardLayoutOnCardEditor::addMacroKnobOptions(ControlOptions& options) const {
-    const auto knob = source_->macroKnob(options.paramId);
-    if (!knob.has_value())
-        return;
-    const auto* macros = knob->module;
-    const int index = knob->index;
-    options.macroKnob = ControlOptions::MacroKnob{index, macros->getMacroName(index), macros->isBipolar(index)};
-    if (options.widget != CardWidget::XYPad)
-        return;
-    // The Y axis can be any other macro the bank shows; the one the layout names is selected.
-    ControlOptions::XYPartner partner;
-    for (int i = 0; i < macros->getMacroCount(); ++i) {
-        if (i == index)
-            continue;
-        const auto id = "macro" + juce::String(i + 1);
-        if (options.yParamId == id)
-            partner.selected = (int)partner.ids.size();
-        partner.ids.push_back(id);
-        partner.names.add(macros->getMacroName(i));
-    }
-    options.xyPartner = std::move(partner);
-}
-
 // A Macros knob's name or polarity is the module's own state, so it is written to the module (not the layout) as one
 // undo step; the card's caption and the outline's follow, and the panel takes the knob's new state.
 void CardLayoutOnCardEditor::changeMacroKnob(const juce::String& paramId, std::optional<juce::String> name,
@@ -172,19 +139,8 @@ void CardLayoutOnCardEditor::launchPanel(std::unique_ptr<juce::Component> panel,
         // The side the call-out opened on is the side it keeps: a control that changes size (a knob shown as a
         // fader) must not carry the panel to another side of it, where the pointer would have to chase it.
         panelSide_ = oncard::panelSideOf(box->getBounds(), screenArea);
-        placePanel(*box, screenArea, std::nullopt);
+        placePanelBox(*box, panelSide_, screenArea);
     }
-}
-
-void CardLayoutOnCardEditor::placePanel(juce::CallOutBox& box, juce::Rectangle<int> screenArea,
-                                        std::optional<juce::Rectangle<int>> fitIn) {
-    if (!fitIn.has_value()) {
-        if (const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(screenArea))
-            fitIn = display->userArea;
-        else
-            fitIn = screenArea.expanded(4000);
-    }
-    box.updatePosition(panelSide_.has_value() ? oncard::areaKeepingSide(*panelSide_, screenArea) : screenArea, *fitIn);
 }
 
 // The call-out deletes its content once it has gone; the editor lets go of it at once, so nothing it
@@ -228,10 +184,10 @@ void CardLayoutOnCardEditor::refreshPanel() {
                                       visibleLayoutSection(*body, layout, panelParamId_));
     if (!options.has_value())
         return closePanel();
-    addMacroKnobOptions(*options);
+    addMacroKnobOptions(*options, *source_);
     panel->setOptions(*options);
     if (auto* box = panel->findParentComponentOfClass<juce::CallOutBox>())
-        placePanel(*box, screenAreaOf(*outline), std::nullopt);
+        placePanelBox(*box, panelSide_, screenAreaOf(*outline));
 }
 
 // A field's change: written at once, from the layout the card draws now, changing only that control, in the

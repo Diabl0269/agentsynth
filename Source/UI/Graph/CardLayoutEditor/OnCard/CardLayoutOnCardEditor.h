@@ -486,11 +486,7 @@ private:
 
     // ---- The per-control panel (CardLayoutOnCardEditorPanel.cpp) ---------------------------------
     void launchPanel(std::unique_ptr<juce::Component> panel, juce::Rectangle<int> screenArea);
-    /** Points the open panel's call-out at `screenArea`, on the side it first opened on. */
-    void placePanel(juce::CallOutBox& box, juce::Rectangle<int> screenArea, std::optional<juce::Rectangle<int>> fitIn);
     void openControlPanel(const juce::String& paramId);
-    /** `options` with a Macros knob's own name and polarity (read off the module, not the layout). */
-    void addMacroKnobOptions(ControlOptions& options) const;
     /** A Macros knob's Name or Polarity field: one undo step, then the card, outlines and panel follow. */
     void changeMacroKnob(const juce::String& paramId, std::optional<juce::String> name, std::optional<bool> bipolar);
     void closePanel();

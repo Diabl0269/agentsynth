@@ -23,6 +23,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Chrome/ColourPickerPopupShow.cpp", {"ColourPickerPopup"}},
         {"Source/UI/DrumMachine/DrumMachineIdeas.cpp", {"DrumIdeasPanel"}},
         {"Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp", {"CardLayoutControlPanel"}},
+        {"Source/UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.cpp",
+         {"CardLayoutControlPanel"}},
         {"Source/UI/Graph/ControlStyle/ControlStyleMenu.cpp", {"ControlStylePanel"}},
         {"Source/UI/Graph/GraphEditor/GraphEditorMacroPrompts.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Graph/HostedOutputs/HostedOutputsStrip.h", {"HostedOutputsPanel"}},

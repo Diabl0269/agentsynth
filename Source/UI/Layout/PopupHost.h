@@ -25,6 +25,8 @@ struct PopoverOptions {
     /** Takes the keys back on Escape when there is no `trigger`: a press on it is an ordinary press outside. Without
      *  it the keys return only if the OS hands the window back. */
     juce::Component* escapeFocus = nullptr;
+    /** Asked when the popover has gone, instead of `escapeFocus`: for content whose edits can replace that control. */
+    std::function<juce::Component*()> findEscapeFocus;
     /** While this says true (a press that opened the popover, a long press, is still down) a press outside is not a
      *  dismissal: the release that ends the opening press must not close it. */
     std::function<bool()> holdGestureDown;

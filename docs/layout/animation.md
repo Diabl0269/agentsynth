@@ -452,7 +452,7 @@ list grows out of the row or button that opened it and shrinks back into it on E
 and scale, then the box is gone). `PopupMotion` scales only the body, but a call-out paints its own background, arrow and
 shadow, so `PopoverBox::paint` applies the content's transform to the box's painting and repaints the whole box while the
 content is transformed; it also ignores the child-bounds change a transform raises, which would otherwise re-place the window
-around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A popover
+around the scaled content on every frame. Reduce Motion is the 80 ms fade with no scale, Animations: Off is instant. A Macros controller's settings grow out of their control the same way ([160 ms in, 110 ms out](macro-controller-settings.md)). A popover
 whose content does not grow keeps the 8 px rise. Tests: `PopupDismissPaths` (`APickerGrowsOutOfWhatOpenedItAndItsBoxBackgroundGrowsWithIt`,
 `APickerShrinksBackIntoItsOpenerOnEscapeAndLeavesOnce`). The Edit Layout bar and its glow take the same grow out of the card's top edge (230 ms in, 170 ms out, every close; `CardLayoutOnCardEditor::fadeTo`, `OnCardEditTab.*`).
 
@@ -494,7 +494,7 @@ earliest look-and-feel call that receives it, before it is first shown
 
 `attach` installs one self-deleting listener per window. It starts the slide the moment the window
 becomes visible (frame 0 is applied before the first VBlank, a watchdog timer finishes the move if
-no VBlank ever comes, so a window can never stay invisible) and never delays input: the window is
+the VBlanks stop coming, so a window can never stay invisible) and never delays input: the window is
 fully clickable from its first frame, only its opacity and a few pixels move. It does nothing for a
 window without a native peer (every headless test, a call-out given a parent component) or while
 `PopupMotion::setEnabled(false)`.

@@ -63,6 +63,21 @@ void PolarityChip::activate() {
         flip_();
 }
 
+void PolarityChip::mouseDown(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu())
+        juce::ToggleButton::mouseDown(e);
+}
+
+void PolarityChip::mouseDrag(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu())
+        juce::ToggleButton::mouseDrag(e);
+}
+
+void PolarityChip::mouseUp(const juce::MouseEvent& e) {
+    if (!e.mods.isPopupMenu())
+        juce::ToggleButton::mouseUp(e);
+}
+
 juce::String PolarityChip::getTooltip() {
     const auto* shortcuts = synth::ui::shortcutsReachableFrom(this);
     const auto fallback = isPadY() ? juce::KeyPress('u', juce::ModifierKeys::shiftModifier, 0) : juce::KeyPress('u');

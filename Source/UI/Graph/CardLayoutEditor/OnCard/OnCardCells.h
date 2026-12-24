@@ -9,6 +9,7 @@
 #include "OnCardSurface.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -93,5 +94,10 @@ void placeCell(const OnCardCell& cell, juce::Point<int> topLeft);
  *  `contentX`, y from `top`. */
 CardLayout withCellPositions(CardLayout layout, const std::vector<OnCardCell>& cells,
                              const std::vector<OnCardView>& views, int contentX, int top);
+
+/** `layout` with `key`'s row packed again after the control changed size from `before` (oncard::repackRow), from
+ * `cells` as the card draws them now; nullopt when nothing moves: the same size, or a section the card flows itself. */
+std::optional<CardLayout> repackedAfterResize(const OnCardSurface& card, const std::vector<OnCardCell>& cells,
+                                              CardLayout layout, const juce::String& key, juce::Rectangle<int> before);
 
 } // namespace synth::ui
