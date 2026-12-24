@@ -21,6 +21,8 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: detectButton}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
   - midiInject: {source: test-detect, bytes: [0xB0, 20, 30]}
   - wait: {settleMs: 200}
   - midiInject: {source: test-detect, bytes: [0xB0, 40, 127]}
@@ -38,6 +40,7 @@ steps:
   - key: {keys: left, target: detectTypeSwitch}
   - glide: {name: follow, frames: 12, do: {midiInject: {source: test-detect, bytes: [0xB0, 50, 50]}}}
   - wait: {settleMs: 600}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Fader 1:"}, within_ms: 2000}
   - mark: {check: 1, name: view-follows}
   - screenshot: {name: follow-obsidian}
   - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
@@ -50,8 +53,10 @@ steps:
   - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 600}
   - screenshot: {name: follow-warm}
-  - resizeWindow: {id: toggleBottomPanel, width: 900, height: 800}
+  - resizeWindow: {id: toggleBottomPanel, width: 820, height: 800}
   - wait: {settleMs: 800}
-  - expect: {id: detectTypeMenuButton, exists: true}
+  - hover: {id: window, x: 600, y: 788}
+  - wait: {settleMs: 600}
+  - expect: {id: detectTypeMenuButton, visible: true}
   - mark: {check: 3, name: narrow-folded}
   - screenshot: {name: narrow}

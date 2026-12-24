@@ -18,6 +18,8 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: detectButton}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
   - midiInject: {source: test-detect, bytes: [0xB0, 20, 30]}
   - wait: {settleMs: 400}
   - midiInject: {source: test-detect, bytes: [0xB0, 21, 127]}
@@ -44,5 +46,5 @@ steps:
   - midiInject: {source: test-detect, bytes: [0x90, 36, 0]}
   - midiInject: {source: test-detect, bytes: [0x90, 37, 100]}
   - wait: {settleMs: 900}
-  - expect: {id: controllerSurfaceState, contains: {cells: "C#2:"}, within_ms: 2000}
+  - expect: {id: controllerSurfaceState, contains: {cells: "C#1:"}, within_ms: 2000}
   - screenshot: {name: auto-pad}

@@ -21,6 +21,11 @@ steps:
   - wait: {settleMs: 600}
   - click: {id: detectButton}
   - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
+  - drag: {from: window, fromX: 800, fromY: 758, to: window, toX: 800, toY: 640, steps: 8}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
   - screenshot: {name: chooser-auto}
   - key: {keys: right, target: detectTypeSwitch}
   - key: {keys: right, target: detectTypeSwitch}
@@ -85,11 +90,12 @@ steps:
   - wait: {settleMs: 100}
   - mark: {check: 3, name: fader-lights}
   - expect: {id: controllerSurfaceState, contains: {cells: "Fader 1:0,0"}, within_ms: 2000}
-  - click: {id: undoButton}
+  - key: {keys: cmd+z, target: detectButton}
   - wait: {settleMs: 800}
+  - expect: {id: controllerSurfaceState, cells: "", within_ms: 2000}
   - mark: {check: 4, name: one-undo-empties}
   - screenshot: {name: undone}
-  - click: {id: redoButton}
+  - key: {keys: cmd+shift+z, target: detectButton}
   - wait: {settleMs: 800}
   - expect: {id: controllerSurfaceState, contains: {cells: "Button 8:7,1"}, within_ms: 2000}
   - screenshot: {name: redone}
