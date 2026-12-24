@@ -4,6 +4,7 @@
 #include "UI/Assistant/AIChatComponent/PlaceRow.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/ReducedMotion.h"
 #include <gtest/gtest.h>
 
 using synth::PlaceRow;
@@ -63,6 +64,27 @@ struct AnimateOffScreen {
         synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
     }
 };
+
+struct ReduceMotion {
+    ReduceMotion() { synth::ui::setReducedMotionForTest(true); }
+    ~ReduceMotion() { synth::ui::setReducedMotionForTest(std::nullopt); }
+};
+
+// How many pixels of the highlight's strong colour the row paints inside `area` (its words and bases are greys).
+int highlightPixels(PlaceRow& row, juce::Rectangle<int> area) {
+    juce::Image image(juce::Image::ARGB, row.getWidth(), row.getHeight(), true);
+    juce::Graphics g(image);
+    row.paint(g);
+    int count = 0;
+    const auto in = area.getIntersection(image.getBounds());
+    for (int y = in.getY(); y < in.getBottom(); ++y)
+        for (int x = in.getX(); x < in.getRight(); ++x) {
+            const auto p = image.getPixelAt(x, y);
+            if (p.getAlpha() > 40 && p.getSaturation() > 0.7f)
+                ++count;
+        }
+    return count;
+}
 
 juce::String valueOf(juce::Component& c) {
     auto handler = c.createAccessibilityHandler();
@@ -160,6 +182,48 @@ TEST(PlaceRow, AfterApplyOnlyTheLineIsLeft) {
     r.press(juce::KeyPress::leftKey);
     r.click(Choice::newTrack);
     EXPECT_EQ(r.picks, 0) << "what was done is not picked again";
+}
+
+TEST(PlaceRow, TheLineNeverCrossesTheSegmentsAsTheyLeave) {
+    Rig r(asking());
+    const int asked = r.row.heightNow(360);
+    const int line = asked - r.row.segmentBounds(Choice::newTrack).getBottom();
+    ASSERT_GT(highlightPixels(r.row, r.row.segmentBounds(Choice::newTrack)), 0);
+
+    const AnimateOffScreen animate;
+    r.state.resting = "Added as Drums 2";
+    r.row.show(&r.state, true);
+    synth::ui::FadeAmount::stepAllForTest(0.4f);
+    const int now = r.row.heightNow(360);
+    ASSERT_LT(now, asked);
+    const int lineTop = now - line;
+    EXPECT_GT(highlightPixels(r.row, {0, 0, 360, lineTop}), 0) << "the segments are still leaving";
+    EXPECT_EQ(highlightPixels(r.row, {0, lineTop + 3, 360, asked}), 0) << "nothing of them is under the line";
+    synth::ui::FadeAmount::stepAllForTest(1.0f);
+    r.row.stepSlideForTest(1.0f);
+}
+
+TEST(PlaceRow, ReduceMotionFadesAndMovesNothing) {
+    Rig r(asking());
+    const int full = r.row.heightNow(360);
+    const auto between = r.row.segmentBounds(Choice::replace).reduced(6, 2);
+    r.row.show(nullptr, false);
+    const AnimateOffScreen animate;
+    {
+        const ReduceMotion still;
+        r.row.show(&r.state, true);
+        EXPECT_EQ(r.row.heightNow(360), full) << "the room is there at once, only the fade runs";
+        EXPECT_FLOAT_EQ(r.row.getAlpha(), 0.0f);
+        synth::ui::FadeVisibility::stepAllForTest(1.0f);
+        r.click(Choice::merge);
+        r.row.stepSlideForTest(0.5f);
+        EXPECT_EQ(highlightPixels(r.row, between), 0) << "the highlight fades across, it does not pass over Replace";
+        r.row.stepSlideForTest(1.0f);
+    }
+    r.click(Choice::newTrack);
+    r.row.stepSlideForTest(0.5f);
+    EXPECT_GT(highlightPixels(r.row, between), 0) << "with motion on it slides over Replace";
+    r.row.stepSlideForTest(1.0f);
 }
 
 TEST(PlaceRow, NothingToAskTakesNoRoom) {

@@ -208,7 +208,14 @@ void PlaceRow::paint(juce::Graphics& g) {
     const auto& c = synth::theme::themeOf(*this).colors;
     const auto s = segments(getWidth());
     const float shown = controls_.value();
+    const bool still = synth::ui::prefersReducedMotion();
+    const float controls = still ? (controls_.isShown() ? 1.0f : 0.0f) : shown;
+    const float top = (float)(s.height + kLineGap) * controls;
     if (shown > 0.0f) {
+        juce::Graphics::ScopedSaveState clip(g);
+        // The line moves up as the segments leave: they are cut off above it, so words never cross words.
+        if (shown < 1.0f && !still)
+            g.reduceClipRegion(0, 0, getWidth(), (int)top);
         g.beginTransparencyLayer(shown * (pickable_ ? 1.0f : 0.5f));
         g.setFont(juce::Font(segments::kFontSize));
         g.setColour(c.textPrimary);
@@ -216,7 +223,6 @@ void PlaceRow::paint(juce::Graphics& g) {
         for (size_t i = 0; i < 3; ++i)
             segments::paintBase(g, s.at[i].toFloat(), c, options_[i].available() ? hover_[i]->value() : 0.0f);
         // Under Reduce Motion the highlight fades from one segment to the other instead of sliding.
-        const bool still = synth::ui::prefersReducedMotion();
         if (still && slide_ < 1.0f)
             segments::paintChosen(g, s.at[(size_t)previousChoice_].toFloat(), c, 1.0f - slide_);
         segments::paintChosen(g, pillNow(s), c, still ? slide_ : 1.0f);
@@ -230,9 +236,6 @@ void PlaceRow::paint(juce::Graphics& g) {
         synth::ui::paintFocusRing(g, whole.toFloat(), *this, segments::kCorner);
         g.endTransparencyLayer();
     }
-    const bool still = synth::ui::prefersReducedMotion();
-    const float controls = still ? (controls_.isShown() ? 1.0f : 0.0f) : shown;
-    const float top = (float)(s.height + kLineGap) * controls;
     const auto draw = [&](const juce::String& text, float alpha) {
         if (text.isNotEmpty() && alpha > 0.0f)
             layoutLine(text, c.textMuted.withMultipliedAlpha(alpha), getWidth())

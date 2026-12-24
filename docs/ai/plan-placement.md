@@ -24,7 +24,8 @@ buttons, with a line under it that names the tracks.
   are. One Tab stop, Left and Right, value and line for a screen reader. In a narrow chat the name goes above and Merge
   takes a row of its own; a long track name is cut with "...", whole in the tooltip. It grows in over 160 ms, the
   highlight slides and the line cross-fades; Reduce Motion fades only.
-- After Apply only the line stays, saying what was done ("Merged into Drums"); the exported chat carries it too. The
+- After Apply only the line stays, saying what was done ("Merged into Drums"): it moves up as the segments fade, cut off
+  above it so no words cross. The exported chat carries it too. The
   choice is saved in the chat as a `<!-- place:... -->` marker, taken out before the turns go to the model.
 - An outside agent's request does not wait: it takes the starting choice.
 
