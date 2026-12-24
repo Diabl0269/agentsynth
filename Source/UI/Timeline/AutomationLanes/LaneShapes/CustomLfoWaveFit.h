@@ -23,6 +23,7 @@ struct RangeCurve {
     double endHeight = 0.0;
     std::vector<LaneBreak> breaks;               // in beat order
     std::function<double(double beat)> heightAt; // the curve itself
+    bool freehand = false;                       // no breakpoint is a point of its own, however few there are
 };
 
 struct WavePoint {
