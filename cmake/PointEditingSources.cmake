@@ -49,6 +49,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLaneEditorBendDrag.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorBoxSelect.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorScale.cpp
+    Source/UI/ModuleViews/CurveEditor/CurveEditorShown.cpp
     Source/UI/ModuleViews/CurveEditor/CurveEditorStateProbe.h
     Source/UI/ModuleViews/CurveEditor/CurveEditorStateProbe.cpp
     Source/UI/Layout/PointEditing/PointClipboard.h

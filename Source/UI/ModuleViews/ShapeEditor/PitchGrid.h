@@ -6,8 +6,9 @@
 // component, so the tests check the line positions against note frequencies directly.
 #include "Music/MusicalScale.h"
 #include "UI/Chrome/ToolbarButton/SnapMode.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include <juce_core/juce_core.h>
 #include <optional>
+#include <vector>
 
 namespace synth::ui::pitchgrid {
 
@@ -58,8 +59,5 @@ struct Context {
     std::optional<MusicalScale> key;
     double rootHz = 110.0;
 };
-
-/** The curve grid for a choice; nullopt when it is free on both axes (kind Off and Level Off). */
-std::optional<CurveEditorComponent::CurveGrid> gridFor(const Choice& choice, const Context& context);
 
 } // namespace synth::ui::pitchgrid

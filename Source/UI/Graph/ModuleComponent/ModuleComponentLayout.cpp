@@ -25,6 +25,7 @@
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumKitPadsSection.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/DrumKitChrome.h"
 #include "UI/Layout/LayoutUtil.h"
+#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
 
 using namespace detail;

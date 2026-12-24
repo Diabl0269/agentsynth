@@ -352,7 +352,7 @@ TEST_F(ModuleComponentTest, OwnDragDoesNotTriggerGenerationResync) {
 
     auto* curve = findLfoCurveEditor(moduleComponent);
     ASSERT_NE(curve, nullptr);
-    moduleComponent.applyLfoWavePreset(3); // Square -- own write, updates lfoLastSeenWaveGeneration
+    moduleComponent.applyLfoWavePreset(3); // Square -- own write, already on screen
 
     const auto modelBeforeTick = curve->getModel();
     moduleComponent.timerCallback(); // must NOT rebuild the model (no generation mismatch)

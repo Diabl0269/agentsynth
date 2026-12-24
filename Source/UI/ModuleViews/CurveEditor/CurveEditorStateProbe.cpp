@@ -44,6 +44,11 @@ public:
             alphas.add(juce::String(handle.alpha, 2));
         into.setProperty("bendHandles", alphas.size());
         into.setProperty("handleAlphas", alphas.joinIntoString(" "));
+        into.setProperty("readOnly", editor_.isReadOnly());
+        into.setProperty("hintAlpha", juce::String(editor_.getReadOnlyHintAlpha(), 2));
+        into.setProperty("blendLineAlpha", juce::String(editor_.getReferenceLineAlpha(), 2));
+        into.setProperty("curveColour", editor_.getDrawnCurveColour().toDisplayString(false));
+        into.setProperty("markerDotAlpha", juce::String(editor_.getMarkerDotAlpha(), 2));
     }
 
 private:

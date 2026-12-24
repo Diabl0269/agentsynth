@@ -255,14 +255,15 @@ TEST_F(ModuleComponentTest, EditButtonDoubleClickOnADotAndOnTheResponseViewOpenT
     EXPECT_EQ(opened.back()->getSelected(), 1);
     EXPECT_EQ(opened.back()->getWindowTitle(), "Filter shapes: " + rig.card->cardTitle());
 
-    // The cursor starts at the middle, nearest the third shape (0.5, 0.8)?  No: nearest is the one by distance.
+    // Nothing is selected, so the card shows the blend and the window opens on the cursor.
     rig.custom().getEditButton().onClick();
     ASSERT_EQ(opened.size(), 2u);
-    EXPECT_EQ(opened.back()->getSelected(), rig.custom().nearestShapeToCursor());
+    EXPECT_EQ(opened.back()->getSelected(), -1);
 
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.filter, "morphX")) = 0.8f;
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.filter, "morphY")) = 0.25f;
-    EXPECT_EQ(rig.custom().nearestShapeToCursor(), 1);
+    map.select(2);
+    rig.custom().getEditButton().onClick();
+    ASSERT_EQ(opened.size(), 3u);
+    EXPECT_EQ(opened.back()->getSelected(), 2);
     test_hooks::shapeEditorWindowHookForTest() = nullptr;
 }
 

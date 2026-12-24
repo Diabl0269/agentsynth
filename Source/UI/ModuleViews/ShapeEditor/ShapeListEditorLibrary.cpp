@@ -89,7 +89,7 @@ void ShapeListEditor::noteStartFromUsed(const juce::String& name, const LfoCusto
 }
 
 void ShapeListEditor::stampCurveOnSelected(const LfoCustomWave& curve) {
-    if (shapes_.empty())
+    if (refuseWithoutShape())
         return;
     edit([&](std::vector<ShapeItem>& shapes) { shapes[(size_t)selected_].curve = curve; });
 }
@@ -118,7 +118,7 @@ void ShapeListEditor::dropLibraryShape(const LibraryShape& shape, int dot, juce:
 }
 
 void ShapeListEditor::saveSelectedShape() {
-    if (shapes_.empty() || !libraryKind().has_value())
+    if (!libraryKind().has_value() || refuseWithoutShape())
         return;
     juce::Component::SafePointer<ShapeListEditor> safe(this);
     const auto curve = shapes_[(size_t)selected_].curve;

@@ -25,6 +25,14 @@ public:
 
     /** Pushes the adapter's shapes and cursor into the map; what an undo or redo moved glides. */
     void refresh();
+    /** refresh() when the list changed since the last one, whoever changed it. */
+    void refreshIfStale();
+    /** What the curve beside this map shows, the one rule every shape view follows: the selected dot's shape wherever
+     *  the cursor is, the only shape of a list of one, or -1 for the blend (read only) while the cursor is the
+     *  selection. A list with no cursor has no blend and shows its selected shape. */
+    int shownShape() const;
+    /** The cursor is on shape `index`, so close that what plays is that shape. */
+    bool ringSitsOn(int index) const;
     /** Pushes only the cursor (a glide after an undo or redo, otherwise at once); true when it moved. */
     bool syncCursor();
     /** The owner's gated tick: pushes the cursor and, once it moves, follows it on display-rate frames until it rests
@@ -59,6 +67,7 @@ private:
 
     MorphMap& map_;
     ShapeListAdapter& adapter_;
+    std::optional<int> refreshedGeneration_;
     RestoreWatch shapesWatch_;
     RestoreWatch cursorWatch_;
     MotionFramePump followPump_;

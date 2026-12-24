@@ -2,6 +2,7 @@
 // and the played note.
 #include "PitchGridRows.h"
 #include "Music/SongKey.h"
+#include "PitchGridCurve.h"
 #include "ShapeWindowPrefs.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>

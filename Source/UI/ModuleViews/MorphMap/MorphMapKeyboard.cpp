@@ -141,14 +141,14 @@ bool MorphMap::stepStop(Stop& stop, float dx, float dy) {
     return true;
 }
 
-/** The owner refreshed the dots at once, so dot `index` is the one that followed (or the new last). */
+/** The owner refreshed the dots at once, so the selection has settled: the cursor when the selected dot went. */
 void MorphMap::deleteDotAndRefocus(int index) {
     if (!onDeleteDot)
         return;
     juce::Component::SafePointer<MorphMap> safe(this);
     onDeleteDot(index);
-    if (safe != nullptr && !safe->dotStops_.empty())
-        safe->takeFocus(*safe->dotStops_[(size_t)juce::jmin(index, (int)safe->dotStops_.size() - 1)]);
+    if (safe != nullptr)
+        safe->takeFocus(safe->selectionStop());
 }
 
 /** Ctrl+T: the new dot is the owner's to make (halfway to the next one, or somewhere free after the last), and takes

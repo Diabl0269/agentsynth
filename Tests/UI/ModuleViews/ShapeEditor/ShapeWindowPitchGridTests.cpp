@@ -16,7 +16,7 @@
 #include "ShapeEditorTestHelpers.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/ModuleViews/ShapeEditor/LfoShapesAdapter.h"
-#include "UI/ModuleViews/ShapeEditor/PitchGrid.h"
+#include "UI/ModuleViews/ShapeEditor/PitchGridCurve.h"
 #include "UI/ModuleViews/ShapeEditor/PitchGridRows.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeDrawing.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeListEditor.h"

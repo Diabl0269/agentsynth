@@ -301,6 +301,7 @@ const std::vector<Entry>& surfaces() {
         {"Section move: clips", true, [] { return makeSectionMoveClips(); }},
         {"Section strip block", false, [] { return makeSectionStripBlock(); }},
         {"LFO card curve point", true, [] { return makeLfoCardPoint(); }},
+        {"LFO card curve point of a chosen shape", true, [] { return makeLfoCardChosenShapePoint(); }},
         {"EQ card curve band", true, [] { return makeEqCardCurve(); }},
         {"EQ window curve band", true, [] { return makeEqWindowCurve(); }},
         {"EQ mixer thumbnail curve", true, [] { return makeEqMixerThumbnail(); }},

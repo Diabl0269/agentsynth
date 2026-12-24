@@ -1,6 +1,7 @@
 // ShapeMapController.cpp -- map gestures as undoable shape-list edits.
 #include "ShapeMapController.h"
 #include "Modules/Shapes/MorphShapes.h"
+#include <array>
 #include <cmath>
 
 namespace synth::ui {
@@ -8,6 +9,8 @@ namespace synth::ui {
 namespace {
 constexpr float kDuplicateOffset = 0.07f;
 constexpr int kNameLimit = 64;
+/** The share of the blend a shape has when the cursor is on its dot; a close neighbour keeps a few percent. */
+constexpr float kSitsOnWeight = 0.95f;
 
 float clamp01(float v) { return juce::jlimit(0.0f, 1.0f, v); }
 
@@ -73,6 +76,7 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
             return;
         setPosition(shapes[(size_t)index], x, y);
         adapter_.setShapes(shapes);
+        refreshedGeneration_ = adapter_.getGeneration(); // the map moved the dot itself
         if (onChanged)
             onChanged();
     };
@@ -83,6 +87,7 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
             return;
         setDepthOf(shapes[(size_t)index], z);
         adapter_.setShapes(shapes);
+        refreshedGeneration_ = adapter_.getGeneration();
         if (onChanged)
             onChanged();
     };
@@ -120,6 +125,7 @@ bool ShapeMapController::restoreSince(RestoreWatch& watch) const {
 }
 
 void ShapeMapController::refresh() {
+    refreshedGeneration_ = adapter_.getGeneration(); // first: setDots may call back into a listener that asks again
     std::vector<MorphMap::Dot> dots;
     for (const auto& shape : adapter_.getShapes())
         dots.push_back({shape.name, positionOf(shape, 0), positionOf(shape, 1), shape.colour, shape.colourIndex,
@@ -128,6 +134,41 @@ void ShapeMapController::refresh() {
     map_.setDots(std::move(dots), restoreSince(shapesWatch_));
     map_.setCursorVisible(adapter_.hasCursor());
     syncCursor();
+}
+
+void ShapeMapController::refreshIfStale() {
+    if (refreshedGeneration_ != adapter_.getGeneration())
+        refresh();
+}
+
+int ShapeMapController::shownShape() const {
+    const int count = (int)map_.getDots().size();
+    if (count <= 1)
+        return count - 1;
+    const int selected = map_.getSelected();
+    if (!adapter_.hasCursor())
+        return juce::jlimit(0, count - 1, selected);
+    return !map_.isCursorSelected() && selected >= 0 && selected < count ? selected : -1;
+}
+
+bool ShapeMapController::ringSitsOn(int index) const {
+    const auto& dots = map_.getDots();
+    const int count = juce::jmin((int)dots.size(), synth::morph::kMaxShapes);
+    if (index < 0 || index >= count || !adapter_.hasCursor())
+        return false;
+    std::array<float, synth::morph::kMaxShapes> xs{}, ys{}, zs{}, weights{};
+    for (int i = 0; i < count; ++i) {
+        xs[(size_t)i] = dots[(size_t)i].x;
+        ys[(size_t)i] = dots[(size_t)i].y;
+        zs[(size_t)i] = dots[(size_t)i].z;
+    }
+    const auto at = adapter_.getCursor();
+    if (adapter_.is3D())
+        synth::morph::blendWeights3D(xs.data(), ys.data(), zs.data(), count, at.x, at.y, adapter_.getCursorDepth(),
+                                     weights.data());
+    else
+        synth::morph::blendWeights(xs.data(), ys.data(), count, at.x, at.y, weights.data());
+    return weights[(size_t)index] >= kSitsOnWeight;
 }
 
 namespace {
@@ -237,8 +278,10 @@ int ShapeMapController::addShapeAtIndex(float x, float y, int listIndex,
     insertWithFreshSlot(shapes, index, std::move(shape));
     adapter_.setShapes(shapes);
     adapter_.endEdit();
-    changed();
-    map_.setSelected(index);
+    refresh();
+    map_.setSelected(index); // before onChanged: a listener reads the list and the selection together
+    if (onChanged)
+        onChanged();
     if (onSelect)
         onSelect(index);
     return index;
@@ -275,8 +318,10 @@ int ShapeMapController::duplicateShape(int index) {
     insertWithFreshSlot(shapes, index + 1, std::move(copy));
     adapter_.setShapes(shapes);
     adapter_.endEdit();
-    changed();
+    refresh();
     map_.setSelected(index + 1);
+    if (onChanged)
+        onChanged();
     if (onSelect)
         onSelect(index + 1);
     return index + 1;
@@ -298,7 +343,8 @@ int ShapeMapController::insertShapeAfter(int index) {
                            (positionOf(from, 1) + positionOf(to, 1)) * 0.5f, index + 1, halfwayDepth);
 }
 
-/** At least one shape always stays. */
+/** At least one shape always stays. The map settles the selection from the new list (the cursor when the selected
+    shape went), so no neighbour is chosen for the user; a list with no cursor stands on the neighbour. */
 bool ShapeMapController::deleteShape(int index) {
     auto shapes = adapter_.getShapes();
     if (shapes.size() <= 1 || index < 0 || index >= (int)shapes.size())
@@ -309,10 +355,12 @@ bool ShapeMapController::deleteShape(int index) {
     adapter_.setShapes(shapes);
     adapter_.endEdit();
     changed();
-    const int next = juce::jmin(index, (int)shapes.size() - 1);
-    map_.setSelected(next);
-    if (onSelect)
-        onSelect(next);
+    if (!adapter_.hasCursor()) {
+        const int next = juce::jmin(index, (int)shapes.size() - 1);
+        map_.setSelected(next);
+        if (onSelect)
+            onSelect(next);
+    }
     return true;
 }
 

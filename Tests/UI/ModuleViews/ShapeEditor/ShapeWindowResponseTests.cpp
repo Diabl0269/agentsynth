@@ -77,7 +77,8 @@ TEST(ShapeWindowResponse, TheToggleShowsTheResponseWhicheverDotOrTheCursorIsSele
 
     map.getCursorStop()->focusGained(juce::Component::focusChangedDirectly);
     ASSERT_TRUE(map.isCursorSelected());
-    EXPECT_TRUE(sameImage(off, render(curve))) << "selecting the cursor no longer shows the response";
+    EXPECT_LE(countPixelsOf(render(curve), accent), countPixelsOf(off, accent) + 100)
+        << "selecting the cursor shows the blend, not the response";
 
     editor.getResponseToggle()->setToggleState(true, juce::dontSendNotification);
     editor.getResponseToggle()->onClick();

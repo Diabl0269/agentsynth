@@ -623,12 +623,7 @@ private:
     std::unique_ptr<synth::ui::NoteLengthBox> lfoGridCombo;          // the snap grid of the custom wave editor
     std::unique_ptr<juce::TextButton> lfoShapesButton;
     std::unique_ptr<juce::TextButton> lfoToolsButton;
-    synth::CardBlockFade lfoFade_;      // editor + toolbar, fading with their height
-    bool lfoCurveGestureActive = false; // mirrors envelopeCurveGestureActive, for the wave graph
-    juce::var lfoWaveBefore;            // getExtraState() at onGestureStart, for the undo bracket
-    int lfoLastSeenWaveGeneration = 0;  // last generation this card wrote or resynced from
-    synth::ui::RestoreWatch lfoRestoreWatch_;
-    int lfoEditedShape_ = 0; // the shape the curve editor shows: the one nearest the morph cursor
+    synth::CardBlockFade lfoFade_; // editor + toolbar, fading with their height
 
     std::unique_ptr<WavetableDisplayComponent> wavetableDisplay;
     std::unique_ptr<juce::TextButton> loadWavetableButton;
@@ -956,12 +951,10 @@ private:
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
     void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
-    void wireLfoGestureCallbacks();        // undo bracket, mirrors wireEnvelopeGestureCallbacks
-    void writeLfoWaveFromCurve();          // forward sync: graph -> module
-    void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
+    bool lfoShowsBlend() const;            // the curve is the read-only blend, not one shape
+    void syncLfoShapeButtons();            // greys Shapes and Tools on the blend
     void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
     void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.

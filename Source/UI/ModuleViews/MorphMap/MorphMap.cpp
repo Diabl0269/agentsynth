@@ -157,23 +157,51 @@ void MorphMap::setDots(std::vector<Dot> dots, bool glideMoved) {
     keepStack(before);
     startMoveGlide(before, glideMoved);
     startDotMotion(before);
-    selected_ = dots_.empty() ? -1 : juce::jmin(selected_, (int)dots_.size() - 1);
-    // An undo that brings a dot back stands on it, as Delete leaves its neighbour selected; names are unique.
-    if (glideMoved && !before.empty() && dots_.size() > before.size())
-        for (int i = 0; i < (int)dots_.size(); ++i)
-            if (std::none_of(before.begin(), before.end(),
-                             [&](const Dot& d) { return d.name == dots_[(size_t)i].name; })) {
-                selected_ = i;
-                raise(i);
-                if (cursorSelected_)
-                    setCursorSelected(false);
-                break;
-            }
+    const bool wasOnCursor = cursorSelected_;
+    keepSelection(before, glideMoved);
     if (renameEditor_ != nullptr)
         endRename(false);
     startModFade();
     rebuildStops();
     repaint();
+    if (wasOnCursor != cursorSelected_ && onCursorSelected)
+        onCursorSelected(cursorSelected_);
+}
+
+// The selection is a shape, not a place in the list: another dot coming or going never changes which shape is
+// selected, and a rename keeps it. When the selected shape itself goes, the cursor is selected (a map without one
+// takes the neighbour). An undo that brings a dot back stands on it. Names are unique.
+void MorphMap::keepSelection(const std::vector<Dot>& before, bool restored) {
+    const auto indexIn = [](const std::vector<Dot>& list, const juce::String& name) {
+        const auto at = std::find_if(list.begin(), list.end(), [&](const Dot& d) { return d.name == name; });
+        return at == list.end() ? -1 : (int)(at - list.begin());
+    };
+    if (restored && !before.empty() && dots_.size() > before.size())
+        for (int i = 0; i < (int)dots_.size(); ++i)
+            if (indexIn(before, dots_[(size_t)i].name) < 0) {
+                selected_ = i;
+                cursorSelected_ = false;
+                raise(i);
+                return;
+            }
+    if (selected_ < 0)
+        return;
+    const int last = (int)dots_.size() - 1;
+    if (selected_ >= (int)before.size()) {
+        selected_ = juce::jmin(selected_, last);
+        return;
+    }
+    const auto& name = before[(size_t)selected_].name;
+    if (selected_ <= last && dots_[(size_t)selected_].name == name)
+        return;
+    if (const int moved = indexIn(dots_, name); moved >= 0) {
+        selected_ = moved;
+        return;
+    }
+    if (before.size() == dots_.size() && indexIn(before, dots_[(size_t)selected_].name) < 0)
+        return; // renamed in place
+    selected_ = cursorVisible_ ? -1 : juce::jmin(selected_, last);
+    cursorSelected_ = cursorVisible_ && !dots_.empty();
 }
 
 void MorphMap::setCursor(float x, float y, bool glide) {
@@ -221,12 +249,27 @@ void MorphMap::setCursorVisible(bool visible) {
 void MorphMap::setSelected(int index) {
     index = juce::jlimit(-1, (int)dots_.size() - 1, index);
     raise(index); // also when unchanged: picking it again brings it back on top
-    if (index == selected_)
+    if (index == selected_ && !(index >= 0 && cursorSelected_))
         return;
     selected_ = index;
+    if (index >= 0)
+        cursorSelected_ = false;
     startModFade();
     refreshStopNames();
     repaint();
+}
+
+void MorphMap::selectCursor() {
+    if (cursorSelected_ && selected_ < 0)
+        return;
+    selected_ = -1;
+    const bool changed = !cursorSelected_;
+    cursorSelected_ = true;
+    startModFade();
+    refreshStopNames();
+    repaint();
+    if (changed && onCursorSelected)
+        onCursorSelected(true);
 }
 
 void MorphMap::setShowLabels(bool show) {
@@ -237,7 +280,8 @@ void MorphMap::setShowLabels(bool show) {
 /** One stop per dot, in dot order (their explicit focus orders put them before the cursor's). The stops that are
     already there are kept: a key step refreshes the map, and replacing the focused stop would drop keyboard focus
     after every step. Only the missing ones are created and the surplus ones removed from the end; if the focused
-    stop is one of those, focus moves to the nearest dot that remains (or the map when none does). */
+    stop is one of those, or its dot is no longer the selected one, focus follows the selection: the dot, else the
+    cursor (or the map when there is neither). Landing on a neighbour would select a shape nobody chose. */
 void MorphMap::rebuildStops() {
     int focusedIndex = -1;
     for (int i = 0; i < (int)dotStops_.size(); ++i)
@@ -256,8 +300,14 @@ void MorphMap::rebuildStops() {
     }
     layoutStops();
     refreshStopNames();
-    if (focusedIndex >= wanted)
-        takeFocus(wanted > 0 ? *dotStops_.back() : static_cast<juce::Component&>(*this));
+    if (focusedIndex >= 0 && focusedIndex != selected_)
+        takeFocus(selectionStop());
+}
+
+juce::Component& MorphMap::selectionStop() {
+    if (selected_ >= 0 && selected_ < (int)dotStops_.size())
+        return *dotStops_[(size_t)selected_];
+    return cursorVisible_ ? static_cast<juce::Component&>(*cursorStop_) : *this;
 }
 
 // Each stop sits where its dot or the cursor is drawn, so the focus ring is on the dot while an undo glide runs. A
@@ -367,28 +417,14 @@ const std::vector<MorphMap::StripModulation>& MorphMap::getStripModulation(Axis 
 // Pointer
 // ---------------------------------------------------------------------------------------------------------------
 
-void MorphMap::setCursorSelected(bool on) {
-    if (on == cursorSelected_)
-        return;
-    cursorSelected_ = on;
-    startModFade();
-    refreshStopNames();
-    repaint();
-    if (onCursorSelected)
-        onCursorSelected(on);
-}
-
+// Both halves of the selection are final before anyone is told, so a listener never reads a state in between.
 void MorphMap::select(int index) {
-    if (index >= 0)
-        setCursorSelected(false);
-    raise(index);
-    if (index == selected_)
-        return;
-    selected_ = index;
-    startModFade();
-    refreshStopNames();
-    repaint();
-    if (onSelect && index >= 0)
+    const bool wasOnCursor = cursorSelected_;
+    const int previous = selected_;
+    setSelected(index);
+    if (wasOnCursor && !cursorSelected_ && onCursorSelected)
+        onCursorSelected(false);
+    if (selected_ != previous && selected_ == index && index >= 0 && onSelect)
         onSelect(index);
 }
 
@@ -435,7 +471,7 @@ void MorphMap::mouseDown(const juce::MouseEvent& e) {
         drag_ = Drag::Cursor;
         grabOffset_ = getCursorCentre() - e.position;
         takeFocus(*cursorStop_);
-        setCursorSelected(true);
+        selectCursor();
         showReadout(ReadoutFor::Cursor);
     } else if (dot >= 0) {
         drag_ = Drag::Dot;

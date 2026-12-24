@@ -32,6 +32,17 @@ TEST(CardViewStateTest, MorphMapChoiceRoundTripsAndUnsetSavesNothing) {
     EXPECT_FALSE(CardViewState::fromVar(juce::JSON::parse("{\"morphMap\": 3}")).showMorphMap.has_value());
 }
 
+TEST(CardViewStateTest, BlendLineChoiceRoundTripsAndOffSavesNothing) {
+    CardViewState state;
+    EXPECT_FALSE(state.showBlendLine);
+    state.showBlendLine = true;
+    EXPECT_FALSE(state.isDefault());
+    EXPECT_TRUE(CardViewState::fromVar(juce::JSON::parse(juce::JSON::toString(state.toVar()))).showBlendLine);
+    state.showBlendLine = false;
+    EXPECT_TRUE(state.toVar().isVoid());
+    EXPECT_FALSE(CardViewState::fromVar(juce::JSON::parse("{\"blendLine\": 1}")).showBlendLine) << "not a bool";
+}
+
 TEST(CardViewStateTest, DefaultSavesNothing) {
     EXPECT_TRUE(CardViewState{}.isDefault());
     EXPECT_TRUE(CardViewState{}.toVar().isVoid());

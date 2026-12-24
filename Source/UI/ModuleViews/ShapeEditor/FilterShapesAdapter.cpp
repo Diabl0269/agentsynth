@@ -1,7 +1,7 @@
 // FilterShapesAdapter.cpp -- the Filter's Custom shapes behind the generic shape list interface.
 #include "FilterShapesAdapter.h"
 #include "Modules/Filter/CustomFilterBlend.h"
-#include "PitchGrid.h"
+#include "PitchGridCurve.h"
 #include <cmath>
 
 namespace synth::ui {
