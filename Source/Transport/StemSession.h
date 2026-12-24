@@ -7,6 +7,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -106,7 +107,10 @@ private:
         juce::AudioBuffer<float> tapBuffer;
         std::unique_ptr<juce::TemporaryFile> temporary;
         std::unique_ptr<juce::AudioFormatWriter> writer;
+        int skipRemaining = 0;         // frames still to drop: the strip's own path latency
+        juce::int64 framesWritten = 0; // up to fileLength_
     };
+    bool writeStems(int numSamples);
 
     AudioEngine& engine_;
     juce::File destinationFolder_;
@@ -135,7 +139,9 @@ private:
     bool deviceWasAttached_ = false;
 
     juce::int64 expectedTotalSamples_ = 0;
-    juce::int64 samplesWritten_ = 0; // per stem - every stem writer receives the same block count
+    juce::int64 samplesWritten_ = 0;                                   // per stem - every stem file ends up this long
+    juce::int64 fileLength_ = std::numeric_limits<juce::int64>::max(); // known once the range is done
+    int flushBlocks_ = 0; // rendered after the tail, so a latent strip's last frames come out
     int streamDropouts_ = 0;
     bool cancelled_ = false;
     bool writeFailed_ = false;

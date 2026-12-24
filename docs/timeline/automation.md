@@ -404,11 +404,10 @@ an Attenuverter just as for an LFO. A direct cable with no
 attenuverter has no amount: no readout, and its band is a decoration.
 
 Every edit goes through `TrackHeaderHost::setNodeParameter(uuid, paramId, value, ParameterEditPhase)`, which
-`MainComponent` implements with the canvas knobs' own undo idiom: `captureBeforeState` at `Begin`,
-`setValueNotifyingHost` per `Change` (the card follows live), `pushSnapshotFromCapture` at `End`; a combo
-pick, a toggle click or a key press is `Once` (all three). It does not call begin/endChangeGesture: the
-card's `ModuleComponent` captures into the same single undo slot on a gesture, and two owners of that slot
-would interleave. The rows read their values back (`getNodeParameter`) on the panel's existing transport
+`MainComponent` implements with the canvas knobs' own undo idiom: `beginGesture` at `Begin`,
+`setValueNotifyingHost` per `Change` (the card follows live), `endGesture` at `End`; a combo
+pick, a toggle click or a key press is `Once` (capture, set, push). It does not call begin/endChangeGesture: the
+card's `ModuleComponent` opens an undo gesture of its own on one. The rows read their values back (`getNodeParameter`) on the panel's existing transport
 poll, only for rows on screen, writing a control only when its value moved and never the one mid-drag.
 
 **Macro ports in the chain.** A row names the real modulator and the real parameter, not the macro ports

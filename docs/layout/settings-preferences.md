@@ -197,7 +197,9 @@ section shows the same warning line. "The user's own pick" is what was last chos
 saved with the input layout (`AudioInputLayoutStore::pickedInput`): a name merely present in the device setup does not
 count, since JUCE fills in defaults. At launch, a saved device state with inputs on and an unpicked Bluetooth input is
 rewritten to the preferred wired input before the device manager opens it (`synth::preferWiredInput`), with the
-channel mask kept within that device's inputs. The plugin is untouched: its host owns the inputs.
+channel mask kept within that device's inputs. When the device in use is unplugged and the system's fallback is a
+Bluetooth microphone nobody picked, the engine opens the preferred wired input instead, or turns inputs off when only
+Bluetooth ones are left; the saved state keeps naming the unplugged device. The plugin is untouched: its host owns the inputs.
 
 **Render cores.** The last Advanced row, a drop-down like Sample rate and Buffer size (same `name()` helper: caption,
 `setTitle` "Render cores", tooltip, Tab stop with the combo focus ring): how many CPU cores play the tracks, "Auto (N

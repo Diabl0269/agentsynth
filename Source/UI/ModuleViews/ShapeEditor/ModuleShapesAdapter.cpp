@@ -64,7 +64,7 @@ void ModuleShapesAdapter::beginCursorGesture() {
         return;
     cursorGestureOpen_ = true;
     if (undo_ != nullptr)
-        undo_->captureBeforeState(graph_);
+        cursorUndo_ = undo_->beginGesture(graph_);
     for (const char* id : kCursorIds)
         if (auto* p = findParameterByID(&module_, id))
             p->beginChangeGesture();
@@ -78,7 +78,7 @@ void ModuleShapesAdapter::endCursorGesture() {
         if (auto* p = findParameterByID(&module_, id))
             p->endChangeGesture();
     if (undo_ != nullptr)
-        undo_->pushSnapshotFromCapture(graph_);
+        undo_->endGesture(graph_, cursorUndo_);
 }
 
 bool ModuleShapesAdapter::is3D() const {
@@ -118,7 +118,7 @@ void ModuleShapesAdapter::beginDepthGesture() {
         return;
     depthGestureOpen_ = true;
     if (undo_ != nullptr)
-        undo_->captureBeforeState(graph_);
+        depthUndo_ = undo_->beginGesture(graph_);
     if (auto* z = findParameterByID(&module_, "morphZ"))
         z->beginChangeGesture();
 }
@@ -130,7 +130,7 @@ void ModuleShapesAdapter::endDepthGesture() {
     if (auto* z = findParameterByID(&module_, "morphZ"))
         z->endChangeGesture();
     if (undo_ != nullptr)
-        undo_->pushSnapshotFromCapture(graph_);
+        undo_->endGesture(graph_, depthUndo_);
 }
 
 } // namespace synth::ui

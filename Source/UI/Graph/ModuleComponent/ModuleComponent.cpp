@@ -853,7 +853,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
     if (phase == 0) {
         modAmountGestureAttenuverterId_ = firstAttenuverterForChannel(destChannelForKnob(param, knob));
         modAmountGestureLastPos_ = e.getPosition();
-        owner.beginModAmountGesture();
+        if (undoManager != nullptr && modAmountGestureAttenuverterId_.uid != 0)
+            modAmountUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
         return;
     }
     if (modAmountGestureAttenuverterId_.uid == 0)
@@ -865,7 +866,8 @@ void ModuleComponent::handleModAmountGesture(juce::RangedAudioParameter* param, 
         owner.adjustModAmount(modAmountGestureAttenuverterId_, delta);
         return;
     }
-    owner.commitModAmountGesture(); // phase 2
+    if (undoManager != nullptr) // phase 2
+        undoManager->endGesture(owner.getAudioEngine().getGraph(), modAmountUndo_);
     modAmountGestureAttenuverterId_ = {};
 }
 

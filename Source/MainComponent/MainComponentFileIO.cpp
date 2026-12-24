@@ -57,11 +57,16 @@ bool MainComponent::saveToFile(const juce::File& file) {
         // history (see synth::AssetManager::adoptRecordingsAssets's own comment). Safe to call
         // every save, including a resave with nothing left to adopt (a no-op — see that method).
         const auto recordingsRoot = synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName);
-        synth::AssetManager::adoptRecordingsAssets(timelineDoc, recordingsRoot, file);
+        // A take still rolling writes into the old bundle, so it ends here and its file comes along with the rest.
+        if (isRecordingActive() && currentBundleDir_ != juce::File() && file != currentBundleDir_)
+            handleRecordToggle(false);
+        const auto timelineBeforeSave = timelineDoc.toVar();
+        const auto revisionBeforeSave = timelineDoc.getRevision();
         // Save As to a different bundle: bring the clips' Audio/ + Peaks/ along, or the new project
-        // would point at files that only exist in the old one. Old files are never deleted.
-        if (synth::ProjectBundle::isBundle(currentBundleDir_))
-            synth::AssetManager::carryAssetsToBundle(timelineDoc, currentBundleDir_, file);
+        // would point at files that only exist in the old one. Old files are never deleted. BEFORE the
+        // adoption: an adopted take has an "Audio/" ref too, and must not be looked up in the old bundle.
+        synth::AssetManager::carryAssetsToBundle(timelineDoc, assetBundleDir(), file);
+        synth::AssetManager::adoptRecordingsAssets(timelineDoc, recordingsRoot, file);
 
         // The bundle carries the graph, timeline AND macros; PatchDocument comes from the graph
         // editor so the unknown-top-level-key stash a plain preset load filled is re-merged here too.
@@ -72,12 +77,16 @@ bool MainComponent::saveToFile(const juce::File& file) {
             midiRemoteDoc, audioEngine.getMixerPanLaw(), &bottomDock.getMixerPanel().getViewDoc(),
             &audioEngine.getTransport().getDocumentState(), &canvasView, &knowledgeDoc);
         if (!result.ok) {
+            // The document did not become this bundle, so its refs go back to the files they still play from.
+            if (timelineDoc.getRevision() != revisionBeforeSave && timelineDoc.fromVar(timelineBeforeSave))
+                reconcileTimelineAfterGraphChange();
             statusBar.showMessage("Save failed: " + result.message);
             return false;
         }
         // From here on this document IS a bundle, so the next take is written into it
         // (Audio/ + Peaks/) rather than into app data.
         currentBundleDir_ = file;
+        assetSourceDir_ = juce::File();
         refreshAssetRoots(); // Clip playback resolves against the bundle we just became
         // A fresh explicit save supersedes any pending autosave sidecar — project.json now carries
         // everything the sidecar would have offered to recover.
@@ -94,7 +103,10 @@ bool MainComponent::saveToFile(const juce::File& file) {
     }
 
     // Plain preset save — byte-identical to what it has always written.
-    graphEditor.savePreset(file);
+    if (!graphEditor.savePreset(file)) {
+        statusBar.showMessage("Save failed: could not write " + file.getFileName());
+        return false;
+    }
     markDocumentClean();
     setCurrentPatchName(file.getFileNameWithoutExtension());
     statusBar.showMessage("Saved: " + file.getFileNameWithoutExtension());
@@ -119,7 +131,8 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
         // don't pre-seed a sidecar, so this branch changes nothing about any existing synchronous
         // assertion — new autosave-recovery tests drive autosaveRecoveryPrompt directly instead, the
         // same idiom promptUnsavedChanges's own tests already use.
-        if (synth::ProjectBundle::hasAutosave(file)) {
+        // A bundle whose unsaved work was just discarded is not asked about again: loading it deletes that autosave.
+        if (synth::ProjectBundle::hasAutosave(file) && file != discardedAutosaveDir_) {
             juce::Component::SafePointer<MainComponent> safeThis(this);
             promptAutosaveRecovery([safeThis, file](AutosaveRecoveryChoice choice) {
                 if (auto* self = safeThis.getComponent())
@@ -152,7 +165,10 @@ bool MainComponent::openFromFile(const juce::File& file, bool append) {
     // A legacy patch is not a bundle, so the document that is now open has no bundle to resave to;
     // leaving the previous bundle's path installed would make the next Cmd+S overwrite a project
     // this patch was never part of, timeline included. (The .agsproj branch above already sets
-    // currentBundleDir_ = file, so only this plain-preset tail needs the reset.)
+    // currentBundleDir_ = file, so only this plain-preset tail needs the reset.) The timeline stays,
+    // so its audio files are still in that bundle.
+    if (currentBundleDir_ != juce::File())
+        assetSourceDir_ = currentBundleDir_;
     currentBundleDir_ = juce::File();
     refreshAssetRoots();
     startFreshUndoHistory(); // opening replaces the document
@@ -223,6 +239,7 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
         projectLoad_->graphBuilt(false);
         return false;
     }
+    assetSourceDir_ = juce::File(); // the timeline came from this bundle too
     // The engine's own pan law follows the just-loaded bundle -- absent means Balance
     // (an existing project's mix is never changed underfoot), never left at whatever the
     // previously open document happened to have.
@@ -315,6 +332,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
         projectLoad_->graphBuilt(false);
         return false;
     }
+    assetSourceDir_ = juce::File();
     // Same "follows the just-loaded state" rule as loadBundleFromFile.
     audioEngine.setMixerPanLaw(loadedPanLaw);
     bottomDock.getMixerPanel().getViewDoc() = std::move(loadedMixerView);
@@ -338,7 +356,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     // rather than through the usual recompute-from-serial path.
     isDirty_ = true;
     // Rebase both autosave baselines to this instant: the in-memory state now exactly matches what
-    // the (about to be discarded) sidecar held, so nothing "new" exists to autosave yet — the next
+    // the sidecar holds, so nothing "new" exists to autosave yet — the next
     // autosave should only fire once the user edits further, same as right after an explicit save.
     lastAutosavedEditSerial_ = undoManager.getEditSerial();
     lastAutosaveMs_ = juce::Time::getMillisecondCounter();
@@ -361,19 +379,17 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
 // async autosaveRecoveryPrompt's answer.
 void MainComponent::applyAutosaveRecoveryAnswer(AutosaveRecoveryChoice choice, const juce::File& bundleDir) {
     if (choice == AutosaveRecoveryChoice::Restore) {
-        // A corrupt/invalid sidecar must not strand the user on whatever was open before, nor
-        // silently destroy the only copy of the data it held: on failure, fall back to the normal
-        // load and keep the sidecar so the user isn't left with neither the restore nor the file.
-        if (loadAutosaveFromFile(bundleDir))
-            synth::ProjectBundle::discardAutosave(bundleDir);
-        else
+        // The sidecar stays: until the next save it is the only copy on disk of the work just
+        // recovered. A corrupt/invalid one must not strand the user on whatever was open before, so
+        // that falls back to the normal load.
+        if (!loadAutosaveFromFile(bundleDir))
             loadBundleFromFile(bundleDir);
         return;
     }
-    // Discard: the sidecar is stale/unwanted either way, so it goes before the normal load runs —
-    // a load failure here must not leave a discarded-but-still-on-disk sidecar behind.
-    synth::ProjectBundle::discardAutosave(bundleDir);
-    loadBundleFromFile(bundleDir);
+    // Discard: the sidecar goes once the saved project is really open. If that load fails, the
+    // sidecar may be the only readable copy left, and the next open offers it again.
+    if (loadBundleFromFile(bundleDir))
+        synth::ProjectBundle::discardAutosave(bundleDir);
 }
 
 // The real dialog behind the has-autosave branch of openFromFile, same async/test-hook shape as
@@ -571,6 +587,12 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
         return;
     }
 
+    // A running take is unsaved work of THIS document: it ends and becomes a clip before anything asks or
+    // replaces, or it would be lost, or land in the document that opens next.
+    if (isRecordingActive())
+        handleRecordToggle(false);
+    discardedAutosaveDir_ = juce::File(); // an earlier Discard whose action never went ahead
+
     // Wrapped ONCE here so every arm below that actually goes ahead (not-dirty,
     // Discard, Save-succeeded) bumps documentGeneration_ right before replacing the document — never
     // on Cancel, a failed Save, or a cancelled Save chooser, all of which return without calling
@@ -581,7 +603,8 @@ void MainComponent::guardUnsavedChanges(const juce::String& actionLabel, std::fu
         proceed();
     };
 
-    if (!isDirty_) {
+    // isDirty_ follows an async broadcast, so an edit made just now (the take above) shows in the serial first.
+    if (!isDirty_ && undoManager.getEditSerial() == savedEditSerial_) {
         proceedAndBumpGeneration();
         return;
     }
@@ -641,11 +664,10 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
     case UnsavedChangesChoice::Cancel:
         return;
     case UnsavedChangesChoice::Discard:
-        // The user just explicitly said to throw these changes away — a pending autosave sidecar
-        // holds exactly that same discarded content, so leaving it behind would prompt to "recover"
-        // it again next time this bundle is opened. discardAutosave() is a safe no-op when
-        // currentBundleDir_ is empty (never-yet-saved project) or has no sidecar.
-        synth::ProjectBundle::discardAutosave(currentBundleDir_);
+        // The autosave sidecar holds the discarded content, so it must go or the next open would offer
+        // it again. Not yet, though: `proceed` may only open a chooser, and cancelling that keeps this
+        // document. dropDiscardedAutosave() runs once the document is replaced.
+        discardedAutosaveDir_ = currentBundleDir_;
         proceed();
         return;
     case UnsavedChangesChoice::Save:
@@ -657,6 +679,13 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
         });
         return;
     }
+}
+
+void MainComponent::dropDiscardedAutosave() {
+    if (discardedAutosaveDir_ == juce::File())
+        return;
+    synth::ProjectBundle::discardAutosave(discardedAutosaveDir_);
+    discardedAutosaveDir_ = juce::File();
 }
 
 // ---- Project templates: Save as Template and New from Template (the list is in MainComponentAddList.cpp) ----
@@ -680,7 +709,7 @@ synth::TemplateSaveResult MainComponentProjectTemplates::saveNow(MainComponent& 
                                        &mc.audioEngine.getTransport().getDocumentState(),
                                        &canvasView,
                                        &knowledgeDoc,
-                                       mc.currentBundleDir_,
+                                       mc.assetBundleDir(),
                                        synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName)};
     return synth::ProjectTemplates::save(dir, name, keepClips, replace, source);
 }

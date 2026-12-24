@@ -40,6 +40,9 @@ AgentSynthAudioProcessor::AgentSynthAudioProcessor()
     if (auto* backend = dynamic_cast<DefaultHostedPluginBackend*>(&HostedPluginBackend::getDefault()))
         backend->setScanService(&pluginScanService);
 
+    // What an editor of ours uses, whichever service is installed when it opens.
+    engine.setPluginScanService(&pluginScanService);
+
     // Builds the default patch. In HostMode::Hosted this touches no audio device and opens no
     // MIDI input — see AudioEngine::initialise().
     engine.initialise();

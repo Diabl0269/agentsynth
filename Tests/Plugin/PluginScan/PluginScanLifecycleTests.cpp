@@ -279,3 +279,51 @@ TEST(PluginScanTest, EnsureScannedNeverRelaunchesAnAlreadyKnownPluginOnAWarmCach
     EXPECT_EQ(scanToCompletion(service).added, 0) << "no NEW plugin, but the launcher must still run";
     EXPECT_EQ(launcher.launchCountFor(kAlpha), 1) << "the manual rescan path must still re-probe Alpha";
 }
+
+TEST(PluginScanTest, CancellingAScanStopsTheCandidateInFlightAndDoesNotBlacklistIt) {
+    std::atomic<bool> launched{false};
+    PluginScanService service;
+    service.setCandidateSource(candidates({kAlpha, kBeta}));
+    service.setChildLauncher([&](const juce::String&, const juce::String&, int, juce::String&,
+                                 const PluginScanService::CancelCheck& isCancelled) {
+        launched = true;
+        const auto giveUp = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (!isCancelled() && std::chrono::steady_clock::now() < giveUp)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return false;
+    });
+
+    PluginScanService::Result result;
+    bool completed = false;
+    service.scanAsync(juce::StringArray("VST3"), {}, [&](const PluginScanService::Result& r) {
+        result = r;
+        completed = true;
+    });
+    ASSERT_TRUE(pumpUntil([&] { return launched.load(); }));
+
+    const auto before = std::chrono::steady_clock::now();
+    service.cancelScan();
+    EXPECT_LT(std::chrono::steady_clock::now() - before, std::chrono::seconds(5));
+
+    ASSERT_TRUE(pumpUntil([&] { return completed; }));
+    EXPECT_TRUE(result.cancelled);
+    EXPECT_EQ(result.failed, 0);
+    EXPECT_TRUE(service.getBlacklist().isEmpty()) << "a plugin we stopped waiting for did not fail";
+}
+
+#if !JUCE_WINDOWS
+// The real launcher and a real child (Tests/TestMain.cpp, "TestHeldPipe") that hangs and leaves its stdout open in a
+// process of its own: killing the child alone does not end the read.
+TEST(PluginScanTest, CancellingAScanDoesNotWaitForAProcessThePluginLeftBehind) {
+    const juce::TemporaryFile loading(".loading");
+    PluginScanService service;
+    service.setCandidateSource(candidates({loading.getFile().getFullPathName()}));
+    service.scanAsync(juce::StringArray("TestHeldPipe"), {}, {});
+    ASSERT_TRUE(pumpUntil([&] { return loading.getFile().existsAsFile(); }, 10000)) << "the scan child never started";
+
+    const auto before = std::chrono::steady_clock::now();
+    service.cancelScan();
+    EXPECT_LT(std::chrono::steady_clock::now() - before, std::chrono::seconds(4));
+    EXPECT_TRUE(service.getBlacklist().isEmpty());
+}
+#endif

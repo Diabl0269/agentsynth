@@ -83,9 +83,9 @@ public:
     // Called once per callback (see AudioEngine::renderNextBlock). A no-op unless armed-and-
     // recording AND the transport is playing. For every NoteOn/NoteOff in `midi`, computes its
     // absolute beat from `info` (wrap-aware: a sample at or after info.loopWrapSample uses the
-    // post-wrap range); an event whose beat is BEFORE `punchInBeat` (a count-in pre-roll) is
-    // dropped rather than pushed — the pre-roll bars a performer plays along with the click must
-    // never land in the committed take. Never allocates, never blocks, never logs.
+    // post-wrap range); an event played before the take first reached `punchInBeat` (a count-in
+    // pre-roll) is dropped rather than pushed; after that every note counts, so a later loop pass
+    // records from the loop start. Never allocates, never blocks, never logs.
     // `sourced` feeds the targets filtered to one device; the merged `midi` feeds the others.
     void captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info, const SourcedNotes& sourced) noexcept;
     void captureBlock(const juce::MidiBuffer& midi, const BlockTimeInfo& info) noexcept {
@@ -95,7 +95,7 @@ public:
     // -- Message thread --------------------------------------------------------
     // Clears the ring and any prior take's state, arms recording onto `armedTrack`. `punchInBeat` is
     // BOTH the caller's own bookkeeping value (e.g. UI punch-in display) AND the audio thread's
-    // filter threshold: captureBlock() drops any event before it, which is what makes a
+    // filter threshold: until the take reaches it, captureBlock() drops every event, which is what makes a
     // count-in's pre-roll bars silent in the committed take even though the transport (and the
     // recorder's armed-and-recording flag) are already live through them. Pass the CURRENT position
     // for "no pre-roll" (record engaged while already playing, or count-in off) — nothing before
@@ -152,8 +152,7 @@ private:
     // synth::SpscRing, pre-allocated: TSan-clean, unlike juce::AbstractFifo.
     SpscRing<Event> ring{kRingCapacity};
 
-    void captureNote(int source, const std::uint8_t* bytes, int samplePosition, const BlockTimeInfo& info,
-                     double punchInBeat) noexcept;
+    void captureNote(int source, const std::uint8_t* bytes, int samplePosition, const BlockTimeInfo& info) noexcept;
     void pushEvent(const Event& event) noexcept;
 
     // Message-thread-only: each target's track, set by startRecording and read by stopAndCommit.
@@ -166,6 +165,7 @@ private:
     std::unique_ptr<PunchWindow> punch_; // message thread only: the punch range this take records into (inactive: none)
     bool clipForTarget(int target, const TakePosition& stopAt, TakeClip& out) const;
     std::atomic<int> pass_{0}; // audio thread: loop wraps seen since startRecording
+    std::atomic<bool> punchReached_{false}; // audio thread: an earlier block of this take reached the punch
     void pushPosition(const BlockTimeInfo& info) noexcept;
 
     // Written by startRecording() (message thread), read by BOTH stopAndCommit() (message

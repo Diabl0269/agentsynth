@@ -51,6 +51,9 @@ private:
     bool editOpen_ = false;
     bool cursorGestureOpen_ = false;
     bool depthGestureOpen_ = false;
+    // AppUndoManager::Gesture each, while that gesture is open
+    std::shared_ptr<void> cursorUndo_;
+    std::shared_ptr<void> depthUndo_;
 };
 
 } // namespace synth::ui

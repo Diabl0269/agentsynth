@@ -3,6 +3,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "BounceGuards.h"
 #include "OfflineTransportDriver.h"
+#include "PathLatency.h"
 #include <cmath>
 
 namespace synth {
@@ -63,8 +64,8 @@ BounceSession::BounceSession(AudioEngine& engine, const juce::File& outFile, con
     previousInputChannels_ = graph.getTotalNumInputChannels();
     previousOutputChannels_ = graph.getTotalNumOutputChannels();
 
-    // Take the graph off the device (Standalone with a live device); a Hosted engine reports false
-    // and is used as-is.
+    // Take the graph off its clock: the device, or the host in a plugin. False when it had none, or is already
+    // suspended.
     deviceWasAttached_ = engine_.suspendDeviceCallback();
 
     // A no-op in Hosted mode (nothing ever opens hardware MIDI there) and cheap regardless — see
@@ -77,6 +78,11 @@ BounceSession::BounceSession(AudioEngine& engine, const juce::File& outFile, con
     // Constructing the driver re-prepares the whole graph at the render format.
     driver_ = std::make_unique<OfflineTransportDriver>(engine_, options_.sampleRate, options_.blockSize,
                                                        options_.numChannels);
+
+    // The mix comes out of the graph late by its longest latent path. The file starts where the music does, and the
+    // end that is still inside the graph is rendered after the tail.
+    skipRemaining_ = PathLatency(graph).atAudioOutput();
+    flushBlocks_ = (skipRemaining_ + options_.blockSize - 1) / options_.blockSize;
 
     // ---- The writer, on a temp file beside the target ----
     temporary_ = std::make_unique<juce::TemporaryFile>(outFile_);
@@ -145,34 +151,42 @@ void BounceSession::restoreTransportAndEngine() {
     if (deviceWasAttached_)
         engine_.resumeDeviceCallback(); // re-prepares at the DEVICE's rate; see AudioEngine.h
     else if (previousSampleRate_ > 0.0 && previousBlockSize_ > 0)
-        engine_.prepareForHost(previousSampleRate_, previousBlockSize_, previousInputChannels_,
+        engine_.prepareOffline(previousSampleRate_, previousBlockSize_, previousInputChannels_,
                                previousOutputChannels_);
 }
 
+// One rendered block into the file, less what is still to drop at the start and past the file's length.
 bool BounceSession::writeBlock(const juce::AudioBuffer<float>& block) {
-    if (!writer_->writeFromAudioSampleBuffer(block, 0, block.getNumSamples())) {
+    const int numSamples = block.getNumSamples();
+    const int skipped = juce::jmin(skipRemaining_, numSamples);
+    skipRemaining_ -= skipped;
+    samplesRendered_ += numSamples;
+    const int frames = (int)juce::jmin((juce::int64)(numSamples - skipped), fileLength_ - samplesWritten_);
+    if (frames <= 0)
+        return true;
+    if (!writer_->writeFromAudioSampleBuffer(block, skipped, frames)) {
         writeFailed_ = true;
         return false;
     }
-    samplesWritten_ += block.getNumSamples();
-    measureWritten(block);
+    samplesWritten_ += frames;
+    measureWritten(block, skipped, frames);
     return true;
 }
 
 // The loudness of what landed in the file: every format but 32-bit float cuts a sample past full scale off at it.
-void BounceSession::measureWritten(const juce::AudioBuffer<float>& block) {
+void BounceSession::measureWritten(const juce::AudioBuffer<float>& block, int start, int frames) {
     const bool holdsOvers = options_.format == BounceFormat::Wav && options_.bitDepth == 32;
     const auto* measured = &block;
     if (!holdsOvers) {
-        clippedBlock_.makeCopyOf(block, true);
+        clippedBlock_.setSize(block.getNumChannels(), frames, false, false, true);
         for (int channel = 0; channel < clippedBlock_.getNumChannels(); ++channel)
-            juce::FloatVectorOperations::clip(clippedBlock_.getWritePointer(channel), block.getReadPointer(channel),
-                                              -1.0f, 1.0f, block.getNumSamples());
+            juce::FloatVectorOperations::clip(clippedBlock_.getWritePointer(channel),
+                                              block.getReadPointer(channel, start), -1.0f, 1.0f, frames);
         measured = &clippedBlock_;
+        start = 0;
     }
-    fileLoudness_->process(measured->getReadPointer(0),
-                           measured->getNumChannels() > 1 ? measured->getReadPointer(1) : nullptr,
-                           measured->getNumSamples());
+    fileLoudness_->process(measured->getReadPointer(0, start),
+                           measured->getNumChannels() > 1 ? measured->getReadPointer(1, start) : nullptr, frames);
 }
 
 bool BounceSession::stepRange(int maxBlocks) {
@@ -270,6 +284,8 @@ bool BounceSession::stepTail(int maxBlocks) {
 
     if (!tailSetupDone_) {
         tailSetupDone_ = true;
+        fileLength_ = samplesRendered_ + (juce::int64)tailBlocksRemaining_ * options_.blockSize;
+        tailBlocksRemaining_ += flushBlocks_;
         if (cancelled_ || writeFailed_)
             tailBlocksRemaining_ = 0;
         else if (tailBlocksRemaining_ > 0)

@@ -255,6 +255,8 @@ public:
 
     /** Asynchronous: `proceed` runs only if the user Saves/Discards, never on Cancel or a failed save. */
     void guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed);
+    /** Deletes the autosave the user gave up by answering Discard; only once its document is replaced or gone. */
+    void dropDiscardedAutosave();
 
     void openPresetFromFile();
     void openProjectFromFile();
@@ -653,6 +655,7 @@ private:
     juce::String createTrackInNode();
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
+    juce::File assetBundleDir() const; // where "Audio/" refs live; invalid while nothing was saved
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
@@ -708,9 +711,7 @@ private:
     void newPatch();
     void launchOpenPresetChooser();
     void launchOpenProjectChooser();
-
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
-
     void globalFocusChanged(juce::Component* focusedComponent) override;
 
     /** The Settings dialog; `initialiseTabName` empty = the last-used tab. */
@@ -804,7 +805,7 @@ private:
     synth::MidiRecorder midiRecorder;
 
     AppUndoManager undoManager;
-
+    AppUndoManager::Gesture nodeParameterGesture_; // setNodeParameter's drag, from its Begin to its End
     std::unique_ptr<AudioEngine> ownedAudioEngine; // standalone paths only
     AudioEngine& audioEngine;                      // the single access point either way
     mutable synth::NodeUuidCache nodeUuidCache;    // findNodeByUuid's lookups
@@ -876,8 +877,9 @@ private:
     bool wasTransportPlaying_ = false;          // playing->stopped edge for the MIDI recorder's auto-commit
     synth::TransportNudgeState transportNudge_; // message-thread memory of the last cursor-move request
 
-    std::vector<AudioTake> audioTakes_; // every take rolling now, one per recording Audio track
-    juce::File currentBundleDir_;       // invalid File = never saved; decides where a take is written
+    std::vector<AudioTake> audioTakes_;                // every take rolling now, one per recording Audio track
+    juce::File currentBundleDir_;                      // invalid File = never saved; decides where a take is written
+    juce::File assetSourceDir_, discardedAutosaveDir_; // both usually invalid; see MainComponent.cpp
 
     std::vector<std::unique_ptr<ProgrammaticApplyScope>> programmaticApplyScopes; // stack: undo/redo restore span
     std::unique_ptr<ProgrammaticApplyScope> aiApplyScope; // AI apply span; own slot, the pair may be unbalanced
