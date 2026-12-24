@@ -301,6 +301,8 @@ bool ModuleComponent::showFocusedControlMenu() {
         auto* focused = currentKeyboardFocus();
         if (focused == nullptr || !isParentOf(focused))
             return false;
+        if (showCurveMenuFor(*focused))
+            return true;
         const auto area = focused->getScreenBounds();
         if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
             const auto* entry = midiLearnableRegistry_->find(focused);

@@ -40,7 +40,8 @@ CurveEditorComponent::ThemeColours CurveEditorComponent::resolveThemeColours() c
                 colors.textMuted.withAlpha(kLandmarkAlpha),
                 grid.withMultipliedAlpha(kOutOfKeyAlphaScale),
                 colors.accent,
-                colors.warning};
+                colors.warning,
+                colors.textPrimary};
     }
     return {juce::Colour(0xff1a1a2e),
             juce::Colour(0xff2a2a3e),
@@ -49,7 +50,8 @@ CurveEditorComponent::ThemeColours CurveEditorComponent::resolveThemeColours() c
             juce::Colour(0xff6a6a7e).withAlpha(kLandmarkAlpha),
             juce::Colour(0xff2a2a3e).withMultipliedAlpha(kOutOfKeyAlphaScale),
             juce::Colour(0xff00b4d8),
-            juce::Colour(0xffe0a33d)};
+            juce::Colour(0xffe0a33d),
+            juce::Colours::white};
 }
 
 // The grid's own lines, unlabelled: the vertical cells (or the explicit lines) and the horizontal levels, one level a
@@ -321,17 +323,6 @@ void CurveEditorComponent::paintHandles(juce::Graphics& g, const CurveEditorGeom
     }
 }
 
-void CurveEditorComponent::paintPlayheadMarker(juce::Graphics& g, const CurveEditorGeometry& geometry,
-                                               const ThemeColours& colours) const {
-    if (!playhead_.has_value())
-        return;
-    const juce::Point<float> pos = geometry.playheadPosition(*playhead_);
-    g.setColour(colours.mutedText.withAlpha(0.5f));
-    g.drawVerticalLine((int)pos.x, plotBounds().getY(), plotBounds().getBottom());
-    g.setColour(juce::Colours::white);
-    g.fillEllipse(pos.x - 4.0f, pos.y - 4.0f, 8.0f, 8.0f);
-}
-
 void CurveEditorComponent::paint(juce::Graphics& g) {
     const float w = (float)getWidth();
     const float h = (float)getHeight();
@@ -356,6 +347,29 @@ void CurveEditorComponent::paint(juce::Graphics& g) {
         boxSelect_.paintMarquee(g);
     }
     paintFocusRing(g, getLocalBounds().toFloat(), *this);
+}
+
+namespace {
+constexpr float kMarkerLineAlpha = 0.5f;
+constexpr float kMarkerLineWidth = 1.0f;
+} // namespace
+
+// Both marks sit at sub-pixel positions, so the marker glides instead of stepping from pixel to pixel.
+void CurveEditorComponent::paintPlayheadMarker(juce::Graphics& g, const CurveEditorGeometry& geometry,
+                                               const ThemeColours& colours) const {
+    if (!playhead_.has_value())
+        return;
+    const juce::Point<float> pos = geometry.playheadPosition(*playhead_);
+    if (const float line = markerLineFade_.alpha(); line > 0.0f) {
+        g.setColour(colours.mutedText.withAlpha(kMarkerLineAlpha * line));
+        g.fillRect(juce::Rectangle<float>(pos.x - kMarkerLineWidth * 0.5f, plotBounds().getY(), kMarkerLineWidth,
+                                          plotBounds().getHeight()));
+    }
+    if (const float dot = markerDotFade_.alpha(); dot > 0.0f) {
+        g.setColour(colours.markerDot.withAlpha(dot));
+        g.fillEllipse(pos.x - kMarkerDotRadius, pos.y - kMarkerDotRadius, 2.0f * kMarkerDotRadius,
+                      2.0f * kMarkerDotRadius);
+    }
 }
 
 } // namespace synth::ui

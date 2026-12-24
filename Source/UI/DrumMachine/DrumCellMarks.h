@@ -8,10 +8,9 @@ namespace synth::ui {
 /**
  * What a grid cell shows about its hit beyond the loudness fill, as plain state a test can read and a painter can
  * draw (`DrumMachineComponent::paintCellMarks`). Chance below 100 dims the fill and adds a "%" mark; repeat above 1
- * draws that many ticks across the part of the cell the repeats fill; a flam draws a grace tick at the left; a
- * condition other than always writes "2/4" (a dot when the cell is too narrow); a hit that plays off its cell start (an
- * odd step under swing, or a nudge) gets a tick where it plays; a cell holding more than one note (a coarser grid than
- * the notes were made on) shows how many in a corner. docs/timeline/drum-machine.md#grid-marks.
+ * cuts the hit's block into that many (`DrumHitBlocks.h`, not a mark); a flam draws a grace tick at the left; a
+ * condition other than always writes "2/4" (a dot when the cell is too narrow); a hit that plays off its start (an odd
+ * step under swing, or a nudge) gets a tick where it plays. docs/timeline/drum-machine.md#grid-marks.
  */
 struct DrumCellMarks {
     bool dimmed = false;
@@ -21,11 +20,12 @@ struct DrumCellMarks {
     bool flam = false;
     juce::String condition; ///< "2/4", empty for always
     bool playsOffStart = false;
-    int stacked = 0;         ///< how many notes the cell holds when that is more than one, else 0
-    double playOffset = 0.0; ///< where the hit plays, in cells from the cell's start (swing and nudge included)
+    int stacked = 0;               ///< how many notes the cell holds when that is more than one, else 0
+    double playOffset = 0.0;       ///< where the hit plays, in cells from the cell's start (swing and nudge included)
+    std::vector<double> playTicks; ///< the same for every hit of the cell that plays off its start
 
     bool any() const noexcept {
-        return dimmed || repeatTicks > 1 || flam || condition.isNotEmpty() || playsOffStart || stacked > 1;
+        return dimmed || flam || condition.isNotEmpty() || playsOffStart || !playTicks.empty();
     }
 };
 
@@ -45,6 +45,8 @@ inline DrumCellMarks describeCellMarks(const drumgrid::CellHits& hits, double sw
     const double moved = swungCells + hits.nudge * hits.nudgeCells;
     marks.playsOffStart = std::abs(moved) > 1.0e-9;
     marks.playOffset = marks.playsOffStart ? hits.offset + moved : 0.0;
+    if (marks.playsOffStart)
+        marks.playTicks.push_back(marks.playOffset);
     return marks;
 }
 

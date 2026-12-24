@@ -11,12 +11,15 @@
 #include "Modules/ADSRModule.h"
 #include "Modules/Envelope/EnvelopeGenerator.h"
 #include "Modules/Envelope/EnvelopeTempoSync.h"
+#include "Modules/LFOModule.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/MotionFramePump.h"
+#include "UI/Layout/ScrolledOutOfView.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include <array>
 #include <cmath>
 #include <limits>
@@ -25,7 +28,6 @@ using namespace detail;
 using synth::ui::CurveMode;
 using synth::ui::CurveModel;
 using synth::ui::CurveNode;
-using synth::ui::CurvePlayhead;
 
 namespace {
 
@@ -167,28 +169,6 @@ CurveModel buildEnvelopeCurveModel(juce::AudioProcessor& processor, const Envelo
     return model;
 }
 
-// EnvelopeStage -> the curve's (segment, progress-in-segment). Sustain parks exactly on node 3
-// (segment 2's end), which IS the sustain node's own position, so it needs no special geometry --
-// just a fixed progress of 1.0 rather than the generator's own free-running sustain progress.
-std::optional<CurvePlayhead> envelopePlayheadFor(synth::EnvelopeStage stage, float progress) {
-    using synth::EnvelopeStage;
-    switch (stage) {
-    case EnvelopeStage::Attack:
-        return CurvePlayhead{0, progress};
-    case EnvelopeStage::Hold:
-        return CurvePlayhead{1, progress};
-    case EnvelopeStage::Decay:
-        return CurvePlayhead{2, progress};
-    case EnvelopeStage::Sustain:
-        return CurvePlayhead{2, 1.0f};
-    case EnvelopeStage::Release:
-        return CurvePlayhead{3, progress};
-    case EnvelopeStage::Idle:
-    default:
-        return std::nullopt;
-    }
-}
-
 } // namespace
 
 void ModuleComponent::createEnvelopeCardControls() {
@@ -202,8 +182,9 @@ void ModuleComponent::createEnvelopeCardControls() {
         return;
 
     wireEnvelopeGestureCallbacks();
-    envelopePump = std::make_unique<synth::ui::MotionFramePump>(*this);
-    envelopePump->onFrame = [this] { return syncEnvelopeCurveFromParams(true, false); };
+    envelopeCurveEditor->onContextMenu = [this](const juce::MouseEvent&, synth::ui::CurveHitResult) {
+        showEnvelopeMarkerMenu(); // the editor is owned by this card, so it never outlives it
+    };
     envelopeCurveEditor->setZeroSegmentPx(0.0f); // a zero-knob stage gets its width from the model instead
     // `this` outlives envelopeCurveEditor (owned by cardBody_, a member unique_ptr destroyed as part of this
     // component's own teardown before the outer object finishes destructing).
@@ -378,14 +359,112 @@ bool ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation, bool co
     return true;
 }
 
-void ModuleComponent::updateEnvelopePlayhead() {
-    if (envelopeCurveEditor == nullptr || !envelopeCurveEditor->isVisible() || module == nullptr)
-        return;
+// --- The moving curve marker, LFO and envelope cards -----------------------------------------------------
+// The card's gated tick notices the marker move and starts display-rate frames, which follow the position the module
+// publishes once per block and draw it until it rests. docs/layout/animation.md.
+
+using synth::ui::CurvePlayhead;
+using synth::ui::PlayheadFollower;
+
+namespace {
+
+// EnvelopeStage -> the curve's (segment, progress-in-segment). Sustain parks exactly on node 3
+// (segment 2's end), which IS the sustain node's own position, so it needs no special geometry --
+// just a fixed progress of 1.0 rather than the generator's own free-running sustain progress.
+std::optional<CurvePlayhead> envelopePlayheadFor(synth::EnvelopeStage stage, float progress) {
+    using synth::EnvelopeStage;
+    switch (stage) {
+    case EnvelopeStage::Attack:
+        return CurvePlayhead{0, progress};
+    case EnvelopeStage::Hold:
+        return CurvePlayhead{1, progress};
+    case EnvelopeStage::Decay:
+        return CurvePlayhead{2, progress};
+    case EnvelopeStage::Sustain:
+        return CurvePlayhead{2, 1.0f};
+    case EnvelopeStage::Release:
+        return CurvePlayhead{3, progress};
+    case EnvelopeStage::Idle:
+    default:
+        return std::nullopt;
+    }
+}
+
+} // namespace
+
+synth::ui::CurveEditorComponent* ModuleComponent::markerEditor() const {
+    return envelopeCurveEditor != nullptr ? envelopeCurveEditor : lfoCurveEditor.get();
+}
+
+// Draws the marker where the module is now. True while it moves (or has just moved), so the frames keep running.
+bool ModuleComponent::stepCurveMarker() {
+    auto* editor = markerEditor();
+    if (editor == nullptr || module == nullptr)
+        return false;
+    auto* lfo = dynamic_cast<LFOModule*>(module);
     auto* adsr = dynamic_cast<ADSRModule*>(module);
-    if (adsr == nullptr)
+    if ((lfo == nullptr && adsr == nullptr) || !editor->isVisible() || synth::ui::isScrolledOutOfView(*editor)) {
+        if (markerFollower != nullptr)
+            markerFollower->reset(); // off screen: land on the published position when it comes back
+        return false;
+    }
+    if (markerFollower == nullptr)
+        markerFollower = std::make_unique<PlayheadFollower>(lfo != nullptr ? PlayheadFollower::Wrap::cycle
+                                                                           : PlayheadFollower::Wrap::clamp);
+    const auto sample = lfo != nullptr ? lfo->getPlayheadForUI() : adsr->getPlayheadForUI();
+    const float position = markerFollower->advance(sample, juce::Time::getMillisecondCounterHiRes());
+
+    const auto before = editor->getPlayhead();
+    editor->setPlayhead(lfo != nullptr ? std::optional(editor->getModel().playheadForX(position))
+                                       : envelopePlayheadFor((synth::EnvelopeStage)sample.stage, position));
+    return markerFollower->isMoving() || !(before == editor->getPlayhead());
+}
+
+// The 15 Hz tick's part: while the frames run they are the marker's only writer.
+void ModuleComponent::pollCurveMarker(bool curveMoved) {
+    if (markerPump != nullptr && markerPump->isRunning())
         return;
-    // The tick notices a moving stage and starts the display-rate frames, which draw it until it rests.
-    if (syncEnvelopeCurveFromParams(true) && envelopePump != nullptr && !envelopePump->isRunning())
-        envelopePump->start();
-    envelopeCurveEditor->setPlayhead(envelopePlayheadFor(adsr->getPlayheadStage(), adsr->getPlayheadProgress()));
+    if (!stepCurveMarker() && !curveMoved)
+        return;
+    if (markerPump == nullptr) {
+        markerPump = std::make_unique<synth::ui::MotionFramePump>(*this);
+        markerPump->onFrame = [this] {
+            const bool curve = syncEnvelopeCurveFromParams(true, false); // false on an LFO card
+            const bool marker = stepCurveMarker();
+            return curve || marker;
+        };
+    }
+    markerPump->start();
+}
+
+void ModuleComponent::updateEnvelopePlayhead() {
+    if (envelopeCurveEditor == nullptr || !envelopeCurveEditor->isVisible() ||
+        dynamic_cast<ADSRModule*>(module) == nullptr)
+        return;
+    pollCurveMarker(syncEnvelopeCurveFromParams(true));
+}
+
+juce::PropertiesFile* ModuleComponent::markerStyleSettings() const {
+    return owner.drumKit.userSettings ? owner.drumKit.userSettings() : nullptr;
+}
+
+void ModuleComponent::showEnvelopeMarkerMenu() {
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Marker");
+    synth::ui::addCurveMarkerStyleItems(menu, markerStyleSettings());
+    showContextMenuHook_(menu);
+}
+
+// Shift+F10 on a focused curve: the menu its right-click opens, beside the curve.
+bool ModuleComponent::showCurveMenuFor(juce::Component& focused) {
+    auto* editor = markerEditor();
+    if (editor == nullptr || &focused != editor)
+        return false;
+    menuAnchor_ = editor->getScreenBounds();
+    if (editor == envelopeCurveEditor)
+        showEnvelopeMarkerMenu();
+    else
+        showLfoWaveContextMenu({});
+    menuAnchor_.reset();
+    return true;
 }

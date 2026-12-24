@@ -164,6 +164,9 @@ public:
      */
     bool recordTimelineChange(synth::TimelineDoc& doc, const std::function<void()>& mutation);
 
+    /** A refused part of a timeline edit (a frozen song), reported once per edit. */
+    std::function<void(const juce::String&)> onTimelineEditRefused;
+
     /**
      * @brief Records a project-level MIDI Remote assignment change (create via Learn, edit,
      *        delete, re-link) as an undoable snapshot, on the SAME shared undo stack as the
