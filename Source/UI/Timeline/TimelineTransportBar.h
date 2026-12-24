@@ -1,10 +1,11 @@
 #pragma once
 
 #include "Transport/TransportService.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Graph/PickTargetOverlay/PickCandidate.h"
 #include "UI/Layout/ContextMenuPlacement.h"
-#include "UI/Layout/IconButton.h"
 #include "UI/Layout/NonModalLabel.h"
+#include "UI/Layout/SpaceClaimingButton.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Timeline/SongKeyField.h"
 #include <functional>
@@ -98,11 +99,6 @@ public:
     // a theme token. Every other lit glyph still uses theme.colors.accent.
     static constexpr juce::uint32 kRecordRedArgb = 0xFFE53935;
 
-    // The colour the record glyph is painting in right now — red when engaged, a neutral text
-    // colour when idle. The same accessor paintButton() itself uses, so this is the drawn state,
-    // not a parallel guess at it.
-    juce::Colour getRecordGlyphColourForTest() const { return recordButton_.glyphColour(false, false); }
-
     // Metronome + count-in. Non-owning; may be null (tests, or before MainComponent finishes
     // wiring) — the button click is then inert, matching setTransport's null contract. Whichever of
     // setMetronome()/setApplicationProperties() runs SECOND is what makes the persisted enabled
@@ -148,6 +144,9 @@ public:
     /** The Follow playhead button, borrowed from the panel (which owns its state and wiring) and shown right after the
      *  metronome, with the playback buttons. It is a child of the bar from here on. */
     void setFollowButton(juce::Component& button);
+    int getWidthToTimeSignature() const;
+    /** The width of the playback buttons and the gaps between them. */
+    int getButtonsWidth() const;
 
     // ---- test accessors ----
     juce::Button& getReturnToStartButton() noexcept { return returnToStartButton_; }
@@ -228,16 +227,18 @@ public:
     void mouseDown(const juce::MouseEvent& event) override;
 
 private:
-    // One of the five transport buttons: a synth::ui::IconButton (Framed) whose Glyph names the action
-    // it triggers and picks the drawn glyph. getToggleState() selects the visual: play vs stop for
-    // PlayStop, outline vs filled-red for Record, dim vs lit-accent for Loop and Metronome.
+    // One of the five transport buttons: a neutral ToolbarButton that draws its own Path glyph, picked by the action it
+    // triggers and by getToggleState() (play or stop, an outlined or a filled record dot). Lit it is the accent, the
+    // record button always kRecordRedArgb.
     // Right-click-safe (synth::ui::midilearn::RightClickSafeButton, Source/UI/MidiRemote/MidiLearnMenu.h)
     // so a MIDI Learn menu can open on any of them without also toggling playback/record/loop/metronome.
-    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<synth::ui::IconButton> {
+    class GlyphButton : public synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>> {
     public:
         enum class Glyph { PlayStop, Record, Loop, Metronome, ReturnToStart };
         GlyphButton(const juce::String& name, Glyph glyph);
         Glyph getGlyph() const noexcept { return glyph_; }
+        bool paintsOwnGlyph() const override { return true; }
+        void paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink, bool lit) const override;
 
     private:
         Glyph glyph_;
@@ -255,7 +256,7 @@ private:
         SideMenuGesture& getMenuGesture() noexcept { return *gesture_; }
         /** True from a hold that opened the options until that press is released. */
         bool isHoldGestureDown() const noexcept;
-        void paintUnderBorder(juce::Graphics& g, juce::Rectangle<float> chip, float radius) const override;
+        void paintMarkUnderBorder(juce::Graphics& g) const override;
         void mouseDown(const juce::MouseEvent& e) override;
         void mouseDrag(const juce::MouseEvent& e) override;
         void mouseUp(const juce::MouseEvent& e) override;

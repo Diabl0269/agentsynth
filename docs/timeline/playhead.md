@@ -96,15 +96,13 @@ restricts; asking for a repaint is.
 
 A toggle button sits with the playback buttons, right after the metronome
 (`followPlayheadButton_`, owned by the panel and lent to the bar with `TimelineTransportBar::setFollowButton`; tinted via `Icon::FollowPlayhead` — see
-[`layout/icons.md`](../layout/icons.md)). The button is the Snap chip's size and rows: a 30 x 24 chip with 7 px corners and one outline of its own (`FollowPlayheadButton`, an `ImageFitted` button painted by `AppLookAndFeel::drawDrawableButton`; JUCE's `ImageOnButtonBackground` style would put its own pill under it), in a box as tall as the bar and `kFollowButtonWidth` (41 px) wide, so its gap to the panel's top edge and its focus ring room are Snap's. The panel paints nothing behind it, so a lit button has one border; guard `FollowChip` in `Tests/UI/Timeline/SideMenuMarkSweepTests.cpp`. The snap
-toggle is an inline `ToolbarButton` ([inline buttons](../layout/chrome.md#inline-buttons)): a 30 x 24 amber chip with the
-word `"Snap"` beside it (the chip alone when "Show button labels" is off), as wide as `getPreferredWidth()` plus a 4 px
-margin, lit while snapping is on.
-The glyph is the playhead with two chevrons chasing it. Off, it is muted ink; on, it is the
-theme's dark `iconInk`, because a toggled-on `DrawableButton` is filled solid accent and `iconInk`
-is the glyph colour for a light fill (the same rule the toolbar buttons' lit state follows). The
-glyph is never the accent itself: it vanished on the accent fill (FRO618). A paint test checks the
-glyph/fill contrast (>= 3:1) in every built-in theme, on and off.
+[`layout/icons.md`](../layout/icons.md)). The button is a [neutral chip](../layout/chrome.md#neutral-chips) like its neighbours (`FollowPlayheadButton`); the
+panel paints nothing behind it (guard `FollowChip` in `Tests/UI/Timeline/SideMenuMarkSweepTests.cpp`). The snap toggle
+is a neutral chip too, with the word `"Snap"` in it (the icon alone when "Show button labels" is off), lit while snapping
+is on.
+The glyph is the playhead with two chevrons chasing it: the text ink at rest, and on the lit accent chip the ink that
+reads on it. It is never the accent itself, which would vanish on that fill. A paint test checks the glyph/fill contrast
+(>= 3:1) in every built-in theme, on and off.
 
 **The button is labelled with the VERB, not with its key.** A button that spells its own letter
 goes stale the moment a user rebinds it, so the live key is in the tooltip, resolved through

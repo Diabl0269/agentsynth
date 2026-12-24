@@ -1,5 +1,5 @@
-// The Timeline bar's clip sizing control: a ToolbarButton like the Add Track and Snap buttons beside it, so it takes
-// the bar's chip, caption, hover and focus ring. The icon is the state: the chip looks the same in every mode (never
+// The Timeline bar's clip sizing control: a neutral ToolbarButton like Snap beside it, so it takes the bar's chip,
+// caption, hover and focus ring. The icon is the state: the chip looks the same in every mode (never
 // lit), so no mode looks switched off, and the width is fixed from the widest caption, so stepping the mode never
 // shifts the strip. A small notch in the chip's lower-right corner marks that a click opens a menu. Like the snap
 // toggle it is a Tab stop but a click never takes focus: Cut/Copy route by real focus, and the control must not pull it
@@ -35,6 +35,7 @@ ClipSizingButton::~ClipSizingButton() = default;
 ClipSizingButton::ClipSizingButton()
     : ToolbarButton("Clip sizing") {
     setComponentID("timelineClipSizing");
+    setLook(ToolbarButtonLook::Neutral);
     setLayout(ToolbarButtonLayout::Inline);
     setClickingTogglesState(false);
     setMouseClickGrabsKeyboardFocus(false);
@@ -82,7 +83,7 @@ juce::String ClipSizingButton::captionFor(synth::ClipSizingMode mode) {
 void ClipSizingButton::show(synth::ClipSizingMode mode) {
     mode_ = mode;
     setIcon(iconFor(mode), ToolbarGroup::Edit);
-    setButtonText(captionShown_ ? captionFor(mode) : juce::String());
+    setCaption(captionShown_ ? captionFor(mode) : juce::String());
     setTitle("Clip sizing");
     setDescription(synth::clipSizingModeName(mode));
     refreshTooltip();
@@ -96,8 +97,14 @@ void ClipSizingButton::setCaptionShown(bool shown) {
 
 // The widest caption any mode can show, so the width never depends on the mode; just the chip with labels off.
 int ClipSizingButton::getFixedWidth() const {
-    if (!captionShown_)
-        return getPreferredWidthFor({});
+    return captionShown_ ? getWidestCaptionWidth() : getPreferredWidthFor({});
+}
+
+int ClipSizingButton::getSlidingWidth() const {
+    return getEasedWidth(getPreferredWidthFor({}), getWidestCaptionWidth());
+}
+
+int ClipSizingButton::getWidestCaptionWidth() const {
     int widest = 0;
     for (const auto mode : kModes)
         widest = std::max(widest, getPreferredWidthFor(captionFor(mode)));

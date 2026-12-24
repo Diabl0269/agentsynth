@@ -190,22 +190,24 @@ screen reader and a hover still name each button. Tests: `Tests/UI/Chrome/Canvas
 ### Inline buttons
 
 The Timeline and Mixer toolbars have no room for a caption under the chip, so their buttons are `ToolbarButton`s in an
-inline layout (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
-no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's 35 px transport bar and its Add Track
-strip, the pitch grid's and mod curve window's rows) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`: the Mixer's 32 px bar). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused; the bars above are sized to it (the chip rows of the pitch grid and the mod curve window are 35 px). The look-and-feel paints them
+inline layout. The buttons of the bar above the timeline, the Mixer's bar and the curve windows' grid rows also wear the
+[neutral look](#neutral-chips), which has its own sizes and colours; the rest of this section is the group-coloured one
+(Add Track, Tempo, the canvas strip). Layouts (`ToolbarButtonLayout`, `toolbarChipSpec()`): the chip, then the caption to its right, in one row, so
+no bar grows. The chip is the top bar's 30 x 24 with a 19 px glyph (`Inline`: the Timeline's Add Track
+strip) or a 24 x 20 chip with a 15 px glyph (`InlineCompact`). Every inline chip, captioned or not, stands in a button `kChipRingPad` (11 px) larger than it both ways, so its focus ring has permanent room (`kChipRingRoom` 4.5 px plus the ring's 1 px inset on every side) and a lit chip's fill is the same box focused after a click, focused by key and unfocused. The look-and-feel paints them
 with the same chip, glyph roles, hover, press and lit tweens as the top bar; a lit toggle with a caption also sits on a
 faint pill of its group colour. A captioned inline button's pill and hover ground are exactly as tall as its chip, with the
 chip's corners, from the chip to the end of the caption (`toolbarBackdrop`); only its focus ring takes the body box, with corners no rounder than the chip's. `ToolbarButton::setLabel(name, captionShown)` sets the screen-reader title (always the
 full name) and the caption (the name, or empty when labels are off); `getPreferredWidth()` is the width the caption
 needs, and `setContentCentred(true)` (Add Track) centres chip and caption in a wider button.
 
-| Button | Glyph (`Icon`) | Group colour | Lit |
+| Button | Glyph (`Icon`) | Look | Lit |
 |---|---|---|---|
 | Timeline "Add Track" | `ToolbarAddTrack` | amber | no |
-| Timeline "Snap" | `ToolbarSnap` | amber | while snapping is on |
-| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | accent | while the section is shown |
-| Mixer "Reset Meters" | `MixerResetMeters` | violet | no |
-| Mixer "Add Bus" | `MixerAddBus` | amber | no |
+| Timeline "Snap" | `ToolbarSnap` | neutral | while snapping is on |
+| Mixer "Inserts" / "Sends" / "EQ" | `MixerInserts` / `MixerSends` / `MixerEq` | neutral | while the section is shown |
+| Mixer "Reset Meters" | `MixerResetMeters` | neutral | no |
+| Mixer "Add Bus" | `MixerAddBus` | neutral | no |
 
 The glyphs are multi-role SVGs ([icons](icons.md#multi-role-icons)). `MainComponent::applyToolbarLabels` pushes the
 preference to `TimelinePanelComponent::setToolbarLabelsShown` and `MixerPanelComponent::setToolbarLabelsShown`; the
@@ -214,11 +216,44 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 `Tests/UI/Chrome/ToolbarButton/ToolbarButtonPaintTests.cpp`, `TimelinePanelResizeTests.cpp`,
 `MixerSectionPanelTests.cpp`.
 
+### Neutral chips
+
+`ToolbarButton::setLook(ToolbarButtonLook::Neutral)` is the look of the bar above the timeline and its siblings: the
+Mixer's bar, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
+toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.cpp`, the painter is
+`AppLookAndFeelNeutralButton.cpp`.
+
+- **One chip** holds glyph and caption (`neutralChipSpec`): 24 px high with 7 px corners, 28 px wide with no caption
+  (`Inline`), or 20 px high, 6 px corners and 24 px wide (`InlineCompact`, the Mixer's bar). Icons draw at 18 px (14
+  compact), which keeps their ink under 15 px. A button may be taller than its chip; the chip sits in the middle.
+- **Spacing**: 4 px between two chips of a group, 12 px between groups.
+- **Narrow**: the timeline's bar drops its captions, with the same slide, when it has no room for them, before it cuts a
+  playback button, the tempo or the time signature (`TimelinePanelComponent::barCaptionsFit`).
+  Narrower still, the snap value's field gives up width so the playback buttons stay (never less than its
+  longest value needs), and a control that no longer fits goes as a whole: none is ever cut.
+  A detached panel's window opens 960 px wide, room for the whole bar.
+- **Colours**: the ground is the theme's text colour at 10% (9% on a light theme), hovered 19% (17%), pressed 26%
+  (24%). Lit is the accent with the ink that reads best on it (`bestInkOn`), whatever the button's group; hovering a lit
+  chip leans its fill towards that ink. Only Record has a lit colour of its own (`setLitColour`).
+- **The focus ring runs inside the chip**, along its edge, and a lit fill steps in from it (`focusSteppedFill`), so
+  nothing is ever painted outside the chip. A [key ring](../development/accessibility.md#key-rings) marks the button
+  (`KeyRingStop`) and the button draws the ring.
+- **Motion**: colours only, no lift or squash. Hover 110 ms in, 90 ms out; press 80 ms; lit 160 ms in, 110 ms out; the
+  ring fades like a hover. Turning Show button labels off or on slides each chip's width over 160 ms while the caption
+  fades (`getEasedWidth`, `onWidthChanged`); under Reduce Motion the width changes at once and only the colours fade.
+- **A joined strip** (the [edit tools](../timeline/edit-tools.md#the-tool-strip)) sets `setStripCell` on its buttons and
+  paints the ground and dividers itself.
+- **Own glyphs**: a button whose glyph is a `Path` (play, record, the side-pane window, the Draw pen's shape) overrides
+  `paintsOwnGlyph` and `paintOwnGlyph`.
+
+Tests: `TimelineBarPaintTests.cpp` (every control and its ring inside the bar, sizes, gaps, the strip), the mixer's in
+`MixerTopBarRingTests.cpp`.
+
 ### Snap mode picker
 
 `SnapModeButton` (`Source/UI/Chrome/ToolbarButton/SnapModeButton.h`) sits immediately right of the Snap button in the
 modulation curve window (`modCurveSnapMode`) and the Filter shape editor's grid row (`shapeSnapMode`). It is a
-menu button in the Sizing field's pattern: an icon-only `Inline` chip (Edit group) whose glyph is the mode
+menu button in the Sizing field's pattern: an icon-only [neutral](#neutral-chips) chip whose glyph is the mode
 (`Icon::SnapModeBoth`, `SnapModeTime` with vertical lines, `SnapModeLevel` with horizontal lines), the corner notch that
 marks a menu (`paintToolbarMenuNotch`, the 12 px side-menu notch shared with `ClipSizingButton`, in the theme's `menuNotch` ink, set against the toolbar, no chevron), never lit. A click, a right-click, a press in the corner or a held press, or Enter while
 it has focus, opens a menu of **Time and level** (the default), **Time only** and **Level only** with the current one

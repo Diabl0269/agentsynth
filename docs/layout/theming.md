@@ -166,7 +166,7 @@ rather than repeating it.
 | `iconSize` | `16` | Icon render size in library and status-bar contexts (px) |
 | `timelinePanelHeight` | `220` | Timeline panel **default** height and minimum drag height (px) — the live height is the user's, persisted under the `timelinePanelHeight` setting key (see [timeline](../timeline/timeline.md#panel-height)) |
 | `timelineTrackHeaderWidth` | `240` | Timeline track-header column width (px) — wide enough that the M/S/R/Monitor toggle row and the fold arrow still leave a name like "AI Pad A" whole, so tracks named alike (an A/B pair) stay distinguishable |
-| `timelineTransportBarHeight` | `35` | Timeline transport-bar strip height (px) — sized so `TimelineTransportBar`'s 26 px glyph buttons are not clamped back down by the strip |
+| `timelineTransportBarHeight` | `35` | Timeline transport-bar strip height (px) — the bar's 24 px [chips](chrome.md#neutral-chips) sit in its middle |
 | `timelineRulerHeight` | `35` | Timeline ruler strip height, top of the lanes region (px) — the strip carries TWO tiled rows, the bar/beat numbers (17 px) and the marker band (13 px); at 24 the marker flag was squeezed to 9 px |
 | `timelineSectionStripHeight` | `24` | The Sections strip above the timeline ruler (px); 0 when the strip is hidden. Code-only, not in the theme JSON ([sections](../timeline/sections.md)) |
 | `timelineTrackRowHeight` | `56` | The row height BOTH the track-header column and the clip-lane area lay their rows out at — the single source keeping header rows and clip rows aligned. `TimelineTrackHeaderComponent::kRowHeight` is only the headless literal fallback and is kept equal to this default. |
@@ -550,10 +550,10 @@ implemented in `AppLookAndFeel`:
   bar's button: a group-coloured chip, a multi-role glyph and a caption, painted by
   `AppLookAndFeel::drawToolbarButton` (free function `paintToolbarButton` outside any
   `AppLookAndFeel`). See [toolbar buttons](chrome.md#toolbar-buttons).
-- **Side-pane toggle** — `SidePaneToggleButton` is a `Bare` `IconButton` whose glyph is
+- **Side-pane toggle** — `SidePaneToggleButton` is a [neutral](chrome.md#neutral-chips) `ToolbarButton` whose glyph is
   `Glyph::SidePane` (a window with a divider after its left strip) while the pane is closed and
-  `Glyph::SidePaneOpen` (the strip filled) while it is open, via `setGlyphWhenOn`. It keeps its tooltip,
-  title, description and its binding to the pane; colours and the focus ring come from `drawIconButton`.
+  `Glyph::SidePaneOpen` (the strip filled) while it is open. It keeps its tooltip, title, description and its binding
+  to the pane.
 - **Chip** — `AppLookAndFeel::drawChip(g, bounds, ChipState)` (free function `synth::theme::paintChip`,
   which a control outside any `AppLookAndFeel` calls with a default `Theme`) paints the chip surface and
   nothing else: `surface` fill (`surfaceHi` when `raised`, `toolActive` when `active`), brighter on hover

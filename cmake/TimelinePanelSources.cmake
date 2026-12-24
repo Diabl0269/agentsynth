@@ -17,6 +17,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackHeaders.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackDrag.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelFolders.cpp
+    Source/UI/Timeline/EditToolStrip.h
+    Source/UI/Timeline/EditToolStrip.cpp
     Source/UI/Timeline/TrackFolderFold.h
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTakes.cpp
     Source/UI/Timeline/TakeLanes/TakeLaneParts.cpp
