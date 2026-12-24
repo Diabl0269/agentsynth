@@ -13,5 +13,7 @@ inline constexpr const char* kClipEdgeHeldBySectionToast = "To make this clip lo
 inline constexpr const char* kSectionLimitEdgeHint = "Make the section longer first";
 // A plain clip move that the drop would trim.
 inline constexpr const char* kSectionLimitMoveHint = "Hold Option to grow the section";
+// Hint while a drag is held at the start of the timeline (clips and sections).
+inline constexpr const char* kTimelineStartLimitHint = "Starts at bar 1";
 
 } // namespace synth::ui

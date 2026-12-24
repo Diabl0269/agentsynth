@@ -164,17 +164,19 @@ cable cannot end on it. A target that also has a gutter jack (a stored tabbed la
 (`knobAnchorForVisibleInputJack` never binds a tabbed knob's jack, so the jack column is the same on every tab), and
 its cable ends on the knob while the knob's tab is shown and on the jack otherwise. A knob-only target (every Pluck and
 Mallet knob, the Wavetable's Unison, a Drum Kit pad knob) has no jack to fall back on: its cable parks at the card's
-the control that brings its knob back, as a folded More row's does: the left edge of the tab button holding the knob
-(`kParkedEdgeMargin`, 10 px from the button's outer edge to the dot's left edge, so the dot's centre is 13.5 px in; level with its
-middle; a tab that holds a dot keeps its title clear of it), or the right edge of the pad's tile in the Drum Kit's pad grid
-(same margin from the tile's right edge; level with the tile's middle, on a tall tile and a short one; the pad's name is trimmed on
-the right to clear it; a pad hidden
-from the card falls back to 10 px in from the card's left edge, level with the top of the pad panel). Several parked
-cables on one tab button or tile each take their own place, 6 px apart in channel order and kept inside it
-(`ModuleComponent::parkedCableEnd`, ranked per button in `GraphEditor::reanchorCablesToKnobTargets`), so they never
-meet at one point. A parked end draws the landing dot, in the cable's colour over the card like a knob's, and the dot is
-a pickup point: a press on it (the tab strip and the pad grid let it through) starts the same connection drag a jack
-does, and the card's tab or pad is not picked. A knob-only target of a folded More row ends at the left edge of the More
+the control that brings its knob back, as a folded More row's does: the right edge of the tab button holding the knob,
+or of the pad's tile in the Drum Kit's pad grid (`kParkedEdgeMargin`, 10 px from that edge to the dot's right edge, so
+the dot's centre is 13.5 px in, level with the middle). A tab's title stays centred and glides aside only where the dot
+would touch it; the pad's name is trimmed on the right to clear it; a pad hidden from the card falls back to 10 px in
+from the card's left edge, level with the top of the pad panel. **Every cable parked on one tab or tile ends at its one
+dot** (`ModuleComponent::parkedCableEnd`); only the hidden pad's fallback spot, which has no dot to share, steps them
+6 px apart. A parked end draws the landing dot, in the cable's colour over the card like a knob's. The tab strip and the
+pad grid let a press on the dot through to the card, so it never picks the tab or pad: a release under 3 px away
+(`ModDotController::kClickThresholdPx`) is a **click** and opens the dot's
+[modulation list](#the-dot-on-a-closed-tab); past that it is a **drag**, which picks up the
+cable connected last by its input jack, as a drag from that jack does. Each dot also carries a focusable button
+(`ModuleComponent::syncParkedDotButtons`), after the strip in the Tab order. A knob-only target of a folded More row ends
+at the left edge of the More
 button instead (`moreRowButtonForKnobOnlyJack`), never on a gutter row that belongs to the next real jack.
 
 **The landing dot.** `paint()` draws cables BEFORE module cards paint as children, so a cable
@@ -201,6 +203,24 @@ layout editor) through `ModuleComponent::childBoundsChanged`. A tab-page switch
 changes which knob is visible without moving or resizing the card, so it explicitly calls
 `GraphEditor::notifyModuleContentChanged()` (a public wrapper around the otherwise-private
 `repaintCanvas()`) to invalidate the memo too.
+
+## The dot on a closed tab
+
+A card tab that is not shown, and a Drum Kit pad that is not picked, keeps one dot for all the cables waiting on it
+([above](#knob-landing)). A click on it, or Return or Space on its button, opens `ModDotTabPanel`: the list of
+what modulates the knobs there, titled like "String: 3 modulations", in the knob menu's frame beside the dot.
+
+* **Rows.** One group per knob, each the knob menu's own rows (`ModDotSourcesPage::useAsGroup`: amount, curve, timeline,
+  remove) under a heading with the knob's name, bypassed routings included. There is no Add source and no Pick on canvas.
+  The list scrolls past the room on screen.
+* **Headings.** A click or Return on a heading shows the knob's tab, or picks its pad, and gives the knob the keys.
+* **Keys.** Up and Down walk headings and rows, Left and Right set an amount, Delete removes, Esc closes and returns to
+  the dot.
+* **Following the graph.** The editor's tick re-reads it, so an undo brings a row back and no row stays on a routing that
+  is gone. Removing the last row closes the panel and takes the dot away.
+
+A drag on the dot picks up the last-connected cable and opens nothing. Tests:
+`Tests/UI/Graph/ModDot/ModDotTabPanelTests.cpp`.
 
 ## The end glides when the More row toggles
 
@@ -265,6 +285,33 @@ and highlights that knob's ring. The same state runs the other way: hovering the
 checks. Only the cable under the pointer is drawn hovered: of several cables into one knob, hovering one lights that
 cable and the knob's ring, not its siblings (the knob's own hover lights every cable into it). See [modulation rings on knobs](../modules/modulation.md#modulation-rings-on-knobs) for the
 ring-side treatment and the hover chip.
+
+### Cable scope
+
+Resting the pointer on a cable for 350 ms fades in a small box beside it (`CableScopePopup`, 168 x 84 px, in the
+editor's space so the zoom never scales it) with the source's name and a live waveform of what **that cable** carries:
+its own output channel, never the source card's one scope feed, which for a Math or a Comparator shows another output.
+A modulation cable is read after its attenuverter, so the picture is the modulation that arrives. The waveform is the
+card scope's own component (`ScopeComponent`) on the engine's one [cable probe](../architecture/audio-engine.md#cable-probe).
+
+- **Which cable.** `CableScopeController` (owned by `CanvasMemo`, stepped by the editor's 30 Hz tick, no timer of its own)
+  takes the cable the [port connections panel](#port-connections-panel) highlights, else the hovered one. The panel's
+  highlight follows the row that holds the keyboard focus (its remove button, or a modulation row's amount), so that is
+  the keyboard path. The box then stands beside the nearest spot to the wire's middle that is in view and not behind the
+  panel; a wire wholly behind the panel puts it past the panel's edge, where the caption says which cable it is.
+- **What it shows.** An audio cable (`VisibleCable::signal`) shows the last 1,024 samples; every other signal shows the
+  last 2 seconds, so an LFO has a shape (the box opens mostly empty and fills over those 2 seconds). A MIDI cable shows nothing.
+- **A cable that carries several channels** (a poly bus, a summed voice fan, a joined stereo pair) shows one channel at a
+  time: it starts on the first, stays while that one sounds and, once it has been silent for 50 ms, moves to the
+  loudest. The picture is always a signal that exists, and a note on voice 5 or a sound panned hard right still draws.
+- **When it goes.** The pointer leaving the cable, a press on the canvas (a pan, a drag, a menu), a pan or zoom, an open
+  menu or dialog, the cable or its module going. After a press, pan or zoom it waits for the next mouse move, since the
+  pointer may stand on another cable by then.
+- **Tooltips.** Over a cable with a scope the canvas' general hint gives way (it would lie over the box). A poly badge
+  or curve chip keeps its own tooltip, and the scope stays away there.
+- **The box never takes the mouse**, or the canvas would see the pointer leave the cable and hide it again.
+- **Cost.** Nothing runs while no cable is looked at: the scope's 60 Hz timer lives only while the box is visible, and
+  the probe is aimed one tick after the pointer comes to rest, so a sweep over many cables aims at none.
 
 ## Shaped outputs
 

@@ -601,6 +601,49 @@ TEST_F(AIChatComponentTest, EscapeClosesTheListBeforeTheCardQuoteAndTheNextEscap
     EXPECT_EQ(reply.quoted(), 0) << "the next one is the quote's";
 }
 
+// Regression test for FRO3097: the rows rebuilt for a longer word were never laid out when the list kept its row count
+// and width, so the box showed empty.
+TEST_F(AIChatComponentTest, EveryRowKeepsItsSizeWhileTheTypedWordGrowsAndAfterReopening) {
+    FadeAnimateGuard off(synth::ui::AnimationMode::off);
+    AtRig rig;
+    rig.list().find = [](const juce::String&) {
+        return std::vector<synth::ChatAtNames::Choice>{{"Sequencer", "card", {}}, {"Sequence", "clip", {}}};
+    };
+    const auto expectLaidOut = [&rig](const char* step) {
+        SCOPED_TRACE(step);
+        ASSERT_TRUE(rig.list().isOpen());
+        ASSERT_NE(rig.list().rowComponent(1), nullptr);
+        for (int i = 0; rig.list().rowComponent(i) != nullptr; ++i)
+            EXPECT_FALSE(rig.list().rowComponent(i)->getBounds().isEmpty()) << "row " << i;
+    };
+    for (const char* typed : {"@s", "e", "q"}) {
+        rig.typeText(typed);
+        rig.list().update();
+        expectLaidOut(typed);
+    }
+    rig.list().close();
+    rig.list().update();
+    expectLaidOut("reopened");
+}
+
+TEST_F(AIChatComponentTest, AListThatNarrowsWhileItSlidesInLandsAtItsNewSize) {
+    FadeAnimateGuard full;
+    AtRig rig;
+    rig.list().find = [](const juce::String& query) {
+        std::vector<synth::ChatAtNames::Choice> rows{{"Sequencer", "card", {}}};
+        if (query.length() < 2)
+            rows.push_back({"Saw", "card", {}});
+        return rows;
+    };
+    rig.typeText("@s");
+    rig.list().update();
+    ASSERT_TRUE(rig.list().isSlideRunningForTest());
+    rig.typeText("e");
+    rig.list().update();
+    rig.list().completeSlideForTest();
+    EXPECT_EQ(rig.list().getHeight(), synth::ChatAtNames::kRowHeight + 8) << "one row and the list's padding";
+}
+
 TEST_F(AIChatComponentTest, ClickingARowPicksItAndAHoverLightsIt) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     AtRig rig;

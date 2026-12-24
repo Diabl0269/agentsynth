@@ -1,0 +1,140 @@
+# A toast's action reads as a button before the pointer reaches it, in every theme: an accent pill, not a line of text.
+#
+# What a user does, in Obsidian, Neon, Warm and Daylight in turn: presses L with the timeline closed (the toast offers
+# Show timeline, check 1), then deletes all Knowledge in Settings (the toast offers Undo, check 2) and undoes it.
+record: true
+motion: true
+pop_check: {undo: false, ignore: [statusBarStrip]}
+save_project: toast-action-button
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  preferencesCategory: Knowledge
+steps:
+  - copyFixture: {name: Knowledge}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  # obsidian
+  - click: {id: window, x: 700, y: 200, instant: "the canvas takes the keys"}
+  - key: {keys: l}
+  - expect: {id: "Show timeline", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: show-timeline-obsidian}
+  - screenshot: {name: show-timeline-obsidian}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - click: {id: "No thanks", instant: "the usage-stats card closes"}
+  - wheel: {id: window, x: 800, y: 600, dx: 0, dy: -3}
+  - wait: {settleMs: 400}
+  - click: {id: "Delete all Knowledge"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - expect: {id: "Undo", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-obsidian}
+  - screenshot: {name: undo-obsidian}
+  - click: {id: "Undo"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 4200}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # neon
+  - click: {id: window, x: 700, y: 200, instant: "the canvas takes the keys"}
+  - key: {keys: l}
+  - expect: {id: "Show timeline", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: show-timeline-neon}
+  - screenshot: {name: show-timeline-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - wheel: {id: window, x: 800, y: 600, dx: 0, dy: -3}
+  - wait: {settleMs: 400}
+  - click: {id: "Delete all Knowledge"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - expect: {id: "Undo", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-neon}
+  - screenshot: {name: undo-neon}
+  - click: {id: "Undo"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 4200}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # warm
+  - click: {id: window, x: 700, y: 200, instant: "the canvas takes the keys"}
+  - key: {keys: l}
+  - expect: {id: "Show timeline", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: show-timeline-warm}
+  - screenshot: {name: show-timeline-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - wheel: {id: window, x: 800, y: 600, dx: 0, dy: -3}
+  - wait: {settleMs: 400}
+  - click: {id: "Delete all Knowledge"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - expect: {id: "Undo", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-warm}
+  - screenshot: {name: undo-warm}
+  - click: {id: "Undo"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 4200}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme change repaints every colour at once by design"}
+  - key: {keys: down}
+  - key: {keys: return, instant: "a theme change repaints every colour at once by design"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {}
+  # daylight
+  - click: {id: window, x: 700, y: 200, instant: "the canvas takes the keys"}
+  - key: {keys: l}
+  - expect: {id: "Show timeline", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 1, name: show-timeline-daylight}
+  - screenshot: {name: show-timeline-daylight}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Preferences"}
+  - wait: {settleMs: 600}
+  - wheel: {id: window, x: 800, y: 600, dx: 0, dy: -3}
+  - wait: {settleMs: 400}
+  - click: {id: "Delete all Knowledge"}
+  - wait: {settleMs: 600}
+  - key: {keys: return}
+  - expect: {id: "Undo", showing: true, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-daylight}
+  - screenshot: {name: undo-daylight}
+  - click: {id: "Undo"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 4200}

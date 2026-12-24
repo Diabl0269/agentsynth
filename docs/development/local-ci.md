@@ -41,6 +41,9 @@ Fast checks first, so a lint failure does not wait on a full build.
    fixed time and then assert; see [`testing.md`](testing.md#waiting-for-async-work).
 5c2. `bash scripts/check-block-loops.sh` against the real tree: DSP tests that step a signal in whole
    blocks without clamping the last one; see [`testing.md`](testing.md#block-loops).
+5c3. `bash scripts/check-child-mouse-listeners.sh` against the real tree: a mouse handler that reads a
+   child's event in a class never added as its listener; see
+   [`testing.md`](testing.md#child-mouse-listeners).
 5d. `bash scripts/check-header-reach.sh` against the real tree — how many `.cpp` files reach each
    header; see [Header reach guard](#header-reach-guard) below.
 5e. The four whole-tree ratchets (file sizes, function sizes, header comments, header reach) again on a

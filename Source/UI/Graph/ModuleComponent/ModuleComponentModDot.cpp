@@ -20,6 +20,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
+#include "UI/MidiRemote/NodeParamMenu.h"
 #include <set>
 
 // Wires the third card-control claim: a plain press on the landing dot of a knob that has at least one
@@ -287,7 +288,8 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
     auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
-    appendModulateItem(menu, ModControl{control, param, channel, {}, {}}, param->getName(100));
+    appendModulateItem(menu, ModControl{control, param, channel, {}, {}},
+                       synth::ui::midilearn::paramMenuName(module, *param));
 }
 
 // Shift+F10 with a knob (or its dot) focused: that knob's right-click menu beside it, not the card's. A Macros card's
@@ -299,6 +301,8 @@ bool ModuleComponent::showFocusedControlMenu() {
         auto* focused = currentKeyboardFocus();
         if (focused == nullptr || !isParentOf(focused))
             return false;
+        if (showCurveMenuFor(*focused))
+            return true;
         const auto area = focused->getScreenBounds();
         if (dynamic_cast<synth::ui::CardButton*>(focused) != nullptr) {
             const auto* entry = midiLearnableRegistry_->find(focused);

@@ -5,6 +5,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "MainComponent/MainComponentUndoHistory.h"
+#include "MainComponentMidiImport.h"
 #include "MainComponentProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
@@ -436,6 +437,17 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildGeneralCommandRows()
              m.promptExportMidi();
              return true;
          }},
+        // Rebindable, unbound by default.
+        {AppCommands::importMidi,
+         "Import MIDI...",
+         "Bring a Standard MIDI File (.mid) onto the timeline as clips",
+         "General",
+         "importMidi",
+         {},
+         [](MainComponent& m) {
+             MainComponentMidiImport::prompt(m);
+             return true;
+         }},
         // Menu-only; greyed out while a collect/zip or a render is running.
         {AppCommands::collectAndArchive, "Collect & Archive...",
          "Copy every sample and wavetable the project uses into it, optionally as one zip file", "General", nullptr,
@@ -689,10 +701,10 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildEditAndGraphCommandR
          {},
          [](MainComponent& m) {
              // Reuses the transport bar's own play/stop choke point (reads the transport's CURRENT
-             // playing state at click time) rather than re-deciding play-vs-stop here, so the bar's
-             // button visual and a Space-bar toggle can never disagree -- same triggerClick() idiom
-             // as toggleModMatrix/toggleMinimap/toggleAiPanel above.
-             m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
+             // playing state at click time), so the bar's button visual and a Space-bar toggle can
+             // never disagree -- same triggerClick() idiom as toggleModMatrix/toggleAiPanel above.
+             if (!m.timelinePanel.stopClipLoopIfRunning()) // a clip editor's loop ends first
+                 m.timelinePanel.getTransportBar().getPlayStopButton().triggerClick();
              return true;
          }},
     };

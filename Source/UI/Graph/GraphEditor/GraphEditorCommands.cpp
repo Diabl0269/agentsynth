@@ -892,6 +892,9 @@ void GraphEditor::timerCallback() {
             if (card != nullptr)
                 card->syncModDotButtons();
     }
+    for (auto* card : content.getModules())
+        if (card != nullptr)
+            card->syncParkedDotButtons(); // a tab pick or a cable moves the parked dots
     modDot_->tickPopover();
     // A modulated plugin knob shows its resting value, which the audio thread moves without telling anyone.
     for (auto* card : content.getModules())

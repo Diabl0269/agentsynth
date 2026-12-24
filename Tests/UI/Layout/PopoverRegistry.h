@@ -23,6 +23,8 @@ inline const std::vector<PopoverUser>& popoverUsers() {
         {"Source/UI/Chrome/ColourPickerPopupShow.cpp", {"ColourPickerPopup"}},
         {"Source/UI/DrumMachine/DrumMachineIdeas.cpp", {"DrumIdeasPanel"}},
         {"Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp", {"CardLayoutControlPanel"}},
+        {"Source/UI/Graph/CardLayoutEditor/OnCard/ControllerPanel/MacroControllerPanel.cpp",
+         {"CardLayoutControlPanel"}},
         {"Source/UI/Graph/ControlStyle/ControlStyleMenu.cpp", {"ControlStylePanel"}},
         {"Source/UI/Graph/GraphEditor/GraphEditorMacroPrompts.cpp", {"ColourPickerPopup"}},
         {"Source/UI/Graph/HostedOutputs/HostedOutputsStrip.h", {"HostedOutputsPanel"}},
@@ -91,6 +93,8 @@ inline const std::vector<HoverLabelPainter>& hoverLabelPainters() {
         {"Source/UI/Graph/ModuleComponent/ModuleComponentModChip.cpp", "ModChipFade"},
         // The box every drag readout draws (the morph map's value, the Draw pen's count beside the pointer).
         {"Source/UI/Layout/PointerChip/DragReadout.cpp", "ShownFade"},
+        // The live scope beside a cable: a child of the canvas, faded by its FadeVisibility.
+        {"Source/UI/Graph/CableScope/CableScopePopup.cpp", "fade_.setShown"},
         // The tooltip window: its own window, faded by PopupMotion.
         {"Source/UI/Layout/AppTooltipWindow.cpp", "beginFadeIn"},
     };

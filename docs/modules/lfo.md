@@ -46,11 +46,10 @@ the module reference is in [`modules.md`](modules.md).
   landed. Reverse sync (undo/redo, a preset load, automation) polls `LFOModule::
   getCustomWaveGeneration()` against the card's own last-seen value on the existing gated 15 Hz
   timer and rebuilds the graph from the module when they differ — never while a gesture the card
-  itself started is still open. The playhead is `LFOModule::getPhaseForUI()` (a lock-free
-  `std::atomic<float>`, written once per block, the same pattern as `ADSRModule::
-  playheadProgress`) mapped through `CurveModel::playheadForX`, polled from the same 15 Hz timer
-  only while the section is visible, and pixel-quantised so `CurveEditorComponent::setPlayhead`'s
-  unchanged-value early return skips redundant repaints.
+  itself started is still open. The moving marker follows
+  `LFOModule::getPlayheadForUI()` (phase, rate and retrigger count, written once per block) on display-rate frames, mapped
+  through `CurveModel::playheadForX`, only while the section is visible; its style (dot, line or both) is chosen in the
+  curve's right-click menu ([rendering](../layout/rendering.md)).
 - **Rate modes**:
     - **Hz mode**: Free-running, 0.01–20.0 Hz (default 1.0 Hz, skewed range). Rate CV (ch0) applies here.
     - **Sync mode**: Tempo-locked to host BPM (falls back to 120 BPM if no PlayHead). The LFO has its own rate list (`synth::lfoRateDivisions()`, `Source/Modules/LfoRateDivisions.h`), shortest first: 1/128, 1/64, 1/32, 1/16, 1/8, 1/4 (default), 1/2, 1/1, then 2/1, 4/1, 8/1 (cycles of 2, 4 and 8 bars of 4/4), then the same eight values as triplets (1/128T .. 1/1T, two thirds as long) and as dotted values (1/128D .. 1/1D, one and a half times as long). ADSR and Delay share the 24 note values and leave out the bar lengths. Names and beats come from one helper (`Source/Modules/Envelope/NoteLength.h`), so any index gives the right length. The closed box and the card, the modulator row and the grid all open the shared [note-length menu](../layout/note-length-menu.md). **Transport-locked phase**: with Sync on, Retrig off and the transport playing, the phase at the start of each block is the song position inside one cycle (`frac(ppq / cycleBeats)`), so a 1-bar LFO starts its cycle on every bar line and a 4/1 LFO on every fourth; the Phase offset still adds on top. Stopped transport, Free (Hz) mode or Retrig on keep the free-running phase. The rate is the tempo division, not the `rateHz` knob, so Rate CV is deliberately ignored in this mode.

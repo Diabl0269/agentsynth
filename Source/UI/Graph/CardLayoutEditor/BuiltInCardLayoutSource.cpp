@@ -13,6 +13,7 @@
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
 #include "UI/Graph/CardBody/CardLayoutOverride.h"
 #include "UI/Graph/CardBody/DefaultCardLayouts.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutBinding.h"
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"

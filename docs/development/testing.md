@@ -211,6 +211,25 @@ fails, a clamped one is stale until `--update` drops it, and `--update` never ad
 tests are `scripts/tests/check-block-loops.test.sh`; it runs in the Lint job, the pre-commit hook and
 `ci-local.sh`.
 
+## Child mouse listeners
+
+JUCE calls a parent's `mouseDown` / `mouseUp` / `mouseDrag` for a press on a child only when the parent is
+registered on that child with `addMouseListener`. A test that calls the handler by hand passes without the
+registration, so the feature (a right-click menu, say) can be dead in the app with every test green.
+
+`scripts/check-child-mouse-listeners.sh` flags a class in `Source/` whose handler reads `e.eventComponent` or
+`e.originalComponent` as something other than plain `this` (compared to a component, `dynamic_cast`, passed to
+a function; a null check and a `getLocalPoint` conversion do not count) when nothing registers it: no
+`addMouseListener(this)` / `addGlobalMouseListener(this)` in any of its units, and no registration of an object
+declared with that class. The baseline `scripts/child-mouse-listeners-baseline.txt` (one reason per class) is
+shrink-only: a new class fails, a fixed one is stale until `--update` drops it, and `--update` never adds an
+entry. The checker's tests are `scripts/tests/check-child-mouse-listeners.test.sh`; it runs in the Lint job,
+the pre-commit hook and `ci-local.sh`.
+
+**Limit:** it catches a class that never listens, not one button missing from a registration list, and not a
+handler that hands the whole event to a helper. A control's own right-click behaviour still needs a test that
+goes through the registration.
+
 ## Known flaky patterns
 
 - **A test Rig whose `RemoteEngine` outlives its `AudioEngine`/graph segfaults at teardown if a MIDI

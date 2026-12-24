@@ -30,11 +30,15 @@ void DrumMachineComponent::setupLanes() {
         mapping.stepRange = [this](int step) { return stepXRange(step); };
         mapping.stepAt = [this](int x) { return stepAtX(x); };
         auto* lane = band.lane.get();
+        mapping.glideOf = [this](synth::NoteId id) {
+            return DrumHitLane::BlockGlide{blockTween_.offsetFor(id.value), blockTween_.alphaFor(id.value)};
+        };
         mapping.onDragAt = [this, lane](juce::Point<int> pointer, juce::Point<int> press) {
             trackLaneDrag(*lane, pointer, press);
         };
         mapping.onDragEnd = [this] { stopEdgeScroll(); };
         band.lane->setMapping(std::move(mapping));
+        band.lane->onPreviewChanged = [this] { showLanePreview(); };
         band.lane->onCommit = [this, kind](const std::vector<DrumHitLane::Hit>& changed) { commitLane(kind, changed); };
     }
     labels_.onRowClicked = [this](int pitch) { setSelectedPitch(pitch); };
@@ -65,25 +69,30 @@ void DrumMachineComponent::refreshLane() {
         const auto kind = static_cast<DrumLaneKind>(i);
         std::vector<DrumHitLane::Hit> hits;
         for (const auto& [step, cell] : cells)
-            hits.push_back({step, drumLaneValueOf(kind, *cell)});
-        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glideRestore_);
+            hits.push_back({step, drumLaneValueOf(kind, *cell), *cell});
+        // Loudness follows each note; the other lanes follow a step, which is another place on another grid.
+        const bool glide = glideRestore_ && (kind == DrumLaneKind::Loudness || !gridChanged_);
+        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glide,
+                                        !gridChanged_);
     }
+    linkGridDragToLane();
     repaint(forBounds_);
 }
 
-// One lane gesture as ONE undo step: every changed hit's notes get the lane's value.
+// One lane gesture as ONE undo step: every changed cell's notes get the lane's value (Loudness: its loudest hit does,
+// and the others move with it).
 void DrumMachineComponent::commitLane(DrumLaneKind kind, const std::vector<DrumHitLane::Hit>& changed) {
-    std::vector<std::pair<std::vector<synth::NoteId>, int>> edits;
+    std::vector<std::pair<drumgrid::CellHits, int>> edits;
     for (const auto& hit : changed) {
         const auto it = cells_.find(drumgrid::cellKey(selectedPitch_, hit.step));
         if (it != cells_.end() && drumLaneValueOf(kind, it->second) != hit.value)
-            edits.emplace_back(it->second.ids, hit.value);
+            edits.emplace_back(it->second, hit.value);
     }
     if (edits.empty() || clip() == nullptr)
         return;
     record([this, kind, edits] {
-        for (const auto& [ids, value] : edits)
-            applyDrumLaneValue(*doc_, kind, ids, value);
+        for (const auto& [hits, value] : edits)
+            applyDrumLaneValue(*doc_, kind, hits, value);
     });
     refreshFromDoc();
 }
@@ -99,8 +108,8 @@ juce::Range<int> DrumMachineComponent::stepXRange(int step) const {
 }
 
 //==============================================================================
-// Each shown lane is `laneUnitHeight()` tall (72 px, less when the panel is short so the rows keep a little room) times
-// its reveal. The band under the rows is the stack of lanes, then the chips row.
+// Each shown lane is `laneUnitHeight()` tall (`kLaneHeight`, less when the panel is short so the rows keep a little
+// room) times its reveal. The band under the rows is the stack of lanes, then the chips row.
 int DrumMachineComponent::laneUnitHeight() const noexcept {
     float shown = 0.0f;
     for (const auto& band : bands_)

@@ -14,6 +14,7 @@
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyGlide/RestoredColourGlide.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "Transport/TransportService.h"
 #include "UI/Layout/FadeVisibility.h"
@@ -55,7 +56,8 @@ DrumMachineComponent::DrumMachineComponent()
     setComponentID("drumMachineComponent");
     setTitle("Drum machine grid");
     attachStateProbe();
-    edgeScroll_.onTick = [this] { edgeScrollTick(); };
+    edgeScroll_ = std::make_unique<EdgeScrollTimer>(*this);
+    edgeScroll_->onTick = [this] { edgeScrollTick(); };
     setTooltip("Drum grid: click a step to add a hit, press and drag across steps to add several.\n"
                "Click a hit to remove it, drag a hit sideways to remove several\n"
                "or up or down to change how loud it is.\n"
@@ -255,6 +257,8 @@ void DrumMachineComponent::closeGrid() {
     stopClipPreview();
     wheel_.stop();
     endGesture(false);
+    velocityTween_.clear();
+    blockTween_.clear();
     motionAnim_.stop(vblank_);
     rowAnim_.stop(vblank_);
     hitMotions_.clear();

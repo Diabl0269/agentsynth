@@ -19,6 +19,9 @@ using StillThere = std::function<bool()>;
 /** True while `source`, the component that built the menu, is alive. */
 StillThere whileAlive(juce::Component& source);
 
+/** What a control's menu calls `param`: the name the user gave a Macros controller, else the parameter's own. */
+juce::String paramMenuName(const juce::AudioProcessor* module, const juce::RangedAudioParameter& param);
+
 /** Appends "Automate '<displayName>'". */
 void appendAutomateItem(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioProcessorGraph::NodeID node,
                         const juce::String& paramId, const juce::String& displayName, StillThere stillThere);

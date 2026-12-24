@@ -222,6 +222,9 @@ void AutomationLaneEditor::focusLost(juce::Component::FocusChangeType) {
 //==============================================================================
 double AutomationLaneEditor::currentBeatsPerBar() const { return beatsPerBarFor(transport_); }
 
+// A stroke that runs left of the timeline's start is drawn, and written, at beat 0.
+double AutomationLaneEditor::beatOnTimeline(int x) const { return std::max(0.0, viewState_.xToBeat((double)x)); }
+
 double AutomationLaneEditor::snappedBeatAt(double rawBeat) const {
     return viewState_.snapBeat(rawBeat, currentBeatsPerBar());
 }
@@ -640,11 +643,11 @@ void AutomationLaneEditor::mouseDown(const juce::MouseEvent& e) {
     case Tool::Pencil:
         dragMode_ = DragMode::Pencil;
         pencilSamples_.clear();
-        pencilSamples_.push_back({viewState_.xToBeat((double)pos.x), clampValue(yToValue(pos.y))});
+        pencilSamples_.push_back({beatOnTimeline(pos.x), clampValue(yToValue(pos.y))});
         break;
     case Tool::Line:
         dragMode_ = DragMode::Line;
-        lineStartBeat_ = viewState_.xToBeat((double)pos.x);
+        lineStartBeat_ = beatOnTimeline(pos.x);
         lineStartValue_ = clampValue(yToValue(pos.y));
         lineEndBeat_ = lineStartBeat_;
         lineEndValue_ = lineStartValue_;
@@ -690,10 +693,10 @@ void AutomationLaneEditor::mouseDrag(const juce::MouseEvent& e) {
         dragBend(e);
         break;
     case DragMode::Pencil:
-        pencilSamples_.push_back({viewState_.xToBeat((double)pos.x), clampValue(yToValue(pos.y))});
+        pencilSamples_.push_back({beatOnTimeline(pos.x), clampValue(yToValue(pos.y))});
         break;
     case DragMode::Line:
-        lineEndBeat_ = viewState_.xToBeat((double)pos.x);
+        lineEndBeat_ = beatOnTimeline(pos.x);
         lineEndValue_ = clampValue(yToValue(pos.y));
         break;
     case DragMode::Eraser:

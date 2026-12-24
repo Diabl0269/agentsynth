@@ -3,7 +3,9 @@
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // The drum machine's cell arithmetic, free of any component: a cell is one step of one row, and a note belongs to the
@@ -41,11 +43,22 @@ inline int cellOf(double startBeat, double stepLengthBeats) noexcept {
     return static_cast<int>(std::floor(startBeat / stepLengthBeats + kBeatEpsilon));
 }
 
+/** One note of a cell, in cells of the grid on screen. */
+struct HitBlock {
+    synth::NoteId id;
+    double start = 0.0; ///< where the note starts inside its cell, 0..1
+    int velocity = 0;
+    int repeat = 1;
+    double repeatCells = 1.0; ///< how long one step of the repeat's own grid is
+    double nudged = 0.0;      ///< how far its nudge moves it
+};
+
 /** The notes of `pitch` that start in cell `step`. */
 struct CellHits {
     std::vector<synth::NoteId> ids;
-    int velocity = 0;   ///< the loudest of them; 0 when the cell is empty
-    bool muted = false; ///< every one of them carries the note-level mute from the piano roll
+    std::vector<HitBlock> blocks; ///< the same notes, earliest first
+    int velocity = 0;             ///< the loudest of them; 0 when the cell is empty
+    bool muted = false;           ///< every one of them carries the note-level mute from the piano roll
     /** The per-hit settings of the cell's FIRST note (the lanes and marks show that one and write them to every note).
      */
     int chance = 100;
@@ -64,14 +77,42 @@ struct CellHits {
     bool accent() const noexcept { return isAccent(velocity); }
 };
 
+/** A lone hit at the start of its cell that no note stands for yet (a stroke's preview). */
+inline CellHits previewHit(int velocity) {
+    CellHits hits;
+    hits.velocity = velocity;
+    hits.blocks.push_back({{}, 0.0, velocity});
+    return hits;
+}
+
+/** The nearest loudness to `loudest` the cell's loudest hit can take when every hit moves by the same amount and none
+ *  leaves 1..127. */
+inline int reachableLoudest(const CellHits& hits, int loudest) {
+    int quietest = hits.velocity;
+    for (const auto& block : hits.blocks)
+        quietest = std::min(quietest, block.velocity);
+    return std::clamp(loudest, 1 + hits.velocity - quietest, 127);
+}
+
+/** Moves every hit by the amount that brings the loudest to `loudest`, or as near as reachableLoudest() allows. */
+inline void shiftLoudness(CellHits& hits, int loudest) {
+    const int delta = reachableLoudest(hits, loudest) - hits.velocity;
+    hits.velocity += delta;
+    for (auto& block : hits.blocks)
+        block.velocity += delta;
+}
+
 inline void addNoteToHits(CellHits& hits, const synth::MidiNote& note, double stepLengthBeats, double beatsPerBar) {
+    const auto cells = [&](const synth::OwnStep& own) {
+        return own.isSet() ? own.beats(beatsPerBar) / stepLengthBeats : 1.0;
+    };
+    const double start = note.startBeat / stepLengthBeats - cellOf(note.startBeat, stepLengthBeats);
+    hits.blocks.push_back({note.id, std::clamp(start, 0.0, 1.0), note.velocity, note.repeat, cells(note.repeatStep),
+                           note.nudge * cells(note.nudgeStep)});
     if (hits.ids.empty()) {
-        const auto cells = [&](const synth::OwnStep& own) {
-            return own.isSet() ? own.beats(beatsPerBar) / stepLengthBeats : 1.0;
-        };
         hits.repeatCells = cells(note.repeatStep);
         hits.nudgeCells = cells(note.nudgeStep);
-        hits.offset = note.startBeat / stepLengthBeats - cellOf(note.startBeat, stepLengthBeats);
+        hits.offset = start;
         hits.chance = note.chance;
         hits.repeat = note.repeat;
         hits.flam = note.flam;
@@ -95,6 +136,19 @@ inline std::unordered_map<CellKey, CellHits> buildCellIndex(const synth::Clip& c
         addNoteToHits(index[cellKey(note.pitch, cellOf(note.startBeat, stepLengthBeats))], note, stepLengthBeats,
                       beatsPerBar);
     return index;
+}
+
+/** The ids of every note in `index`. */
+inline std::unordered_set<std::int64_t> noteIds(const std::unordered_map<CellKey, CellHits>& index) {
+    std::unordered_set<std::int64_t> ids;
+    for (const auto& [key, hits] : index)
+        for (const auto id : hits.ids)
+            ids.insert(id.value);
+    return ids;
+}
+
+inline bool holdsAny(const CellHits& hits, const std::unordered_set<std::int64_t>& ids) {
+    return std::any_of(hits.ids.begin(), hits.ids.end(), [&](synth::NoteId id) { return ids.count(id.value) > 0; });
 }
 
 } // namespace synth::ui::drumgrid

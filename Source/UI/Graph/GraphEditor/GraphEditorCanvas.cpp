@@ -12,6 +12,7 @@
 #include "GraphEditorInternal.h"
 #include "GraphEditorPaintMemo.h"
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Graph/CableScope/CableScopeController.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardStack.h"
 #include "UI/Layout/ContextMenuPlacement.h"
@@ -705,6 +706,7 @@ void GraphEditor::mouseMove(const juce::MouseEvent& e) {
     std::optional<VisibleCable> newCable = getCableAt(localPos.toFloat());
     if (newCable)
         newId = newCable->id;
+    canvasMemo_->cableScope().pointerMoved(e.getPosition(), newCable);
 
     // Repaint only when the hovered cable actually CHANGES, not on every mouse move. (The canvas
     // already repaints at 30Hz for the wire animation, so this just marks the next frame dirty
@@ -741,6 +743,7 @@ void GraphEditor::mouseExit(const juce::MouseEvent&) {
 }
 
 void GraphEditor::mouseDown(const juce::MouseEvent& e) {
+    canvasMemo_->cableScope().pressed();
     edgeScroll_->notePointer(e); // the global listener hears the press only after this handler arms a drag
     // Clicking away from an inline title editor commits it. Done explicitly and FIRST rather than
     // leaning on the grabKeyboardFocus() below to fire onFocusLost: that ordering happens to work
