@@ -255,3 +255,72 @@ TEST(SnapshotStorageTest, AKnobEditGoesToTheSelectedSnapshotElseTheNearest) {
     rig.snapshots().setSelected(99);
     EXPECT_EQ(rig.snapshots().selected(), -1);
 }
+
+// "Save where the knobs are now, change them, then save again": the change belongs to the second snapshot. One alone
+// drives nothing and takes no edit, or both would hold the same values and the ring would do nothing.
+TEST(SnapshotStorageTest, OneSnapshotLeavesTheKnobsFreeSoASecondCanDiffer) {
+    auto patch = juce::JSON::parse(patchJson(false));
+    delayNode(patch).getDynamicObject()->removeProperty("snapshots");
+    Rig rig(patch);
+    auto& snapshots = rig.snapshots();
+    auto& mix = rig.param("mix");
+    const auto turnTo = [&](float to) {
+        mix.beginChangeGesture();
+        mix.setValueNotifyingHost(to);
+        rig.driver->renderBlocks(4);
+        mix.endChangeGesture();
+        rig.driver->renderBlocks(100); // past the wait and the glide back
+    };
+    turnTo(0.2f);
+    snapshots.setList({snapshots.capture("Snapshot 1")});
+    snapshots.setSelected(0);
+    turnTo(0.8f);
+    EXPECT_FLOAT_EQ(mix.getValue(), 0.8f) << "the lone snapshot pulled the knob back";
+    EXPECT_FLOAT_EQ(synth::restingValueOf(mix), 0.8f);
+    EXPECT_FLOAT_EQ(snapshots.list()[0].values[2], 0.2f) << "the turn was written into the first snapshot";
+    EXPECT_EQ(snapshots.editTarget(), -1);
+
+    auto list = snapshots.list();
+    list.push_back(snapshots.capture("Snapshot 2"));
+    list[0].position = {0.0f, 0.5f, 0.5f};
+    list[1].position = {1.0f, 0.5f, 0.5f};
+    snapshots.setList(list);
+    EXPECT_FLOAT_EQ(snapshots.list()[1].values[2], 0.8f);
+    rig.param("snapX").setValueNotifyingHost(0.0f);
+    rig.driver->renderBlocks(4);
+    EXPECT_NEAR(mix.getValue(), 0.2f, 1e-3f);
+
+    // Back to one: the knobs stay where the blend rested and are free again.
+    list = snapshots.list();
+    list.erase(list.begin());
+    snapshots.setList(list);
+    rig.driver->renderBlocks(4);
+    EXPECT_NEAR(mix.getValue(), 0.2f, 1e-3f);
+    turnTo(0.6f);
+    EXPECT_FLOAT_EQ(mix.getValue(), 0.6f);
+    EXPECT_FLOAT_EQ(snapshots.list()[0].values[2], 0.8f);
+}
+
+TEST(SnapshotStorageTest, TheSelectionFollowsItsSnapshotAndAPickedColourIsKept) {
+    Rig rig(false);
+    auto& snapshots = rig.snapshots();
+    auto list = snapshots.list();
+    list.push_back(snapshots.capture("Third"));
+    list[2].colour = 0xff336699u;
+    snapshots.setList(list);
+    snapshots.setSelected(2);
+    list = snapshots.list();
+    list.erase(list.begin());
+    snapshots.setList(list);
+    EXPECT_EQ(snapshots.selected(), 1) << "deleting an earlier snapshot moved the selection";
+
+    snapshots.fromVar(juce::JSON::parse(juce::JSON::toString(snapshots.toVar())));
+    EXPECT_EQ(snapshots.selected(), 1) << "an undo restore lost the selection";
+    EXPECT_EQ(snapshots.list()[1].colour, 0xff336699u);
+    EXPECT_FALSE(snapshots.list()[0].colour.has_value());
+
+    list = snapshots.list();
+    list.pop_back();
+    snapshots.setList(list);
+    EXPECT_EQ(snapshots.selected(), -1);
+}

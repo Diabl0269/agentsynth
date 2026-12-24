@@ -29,8 +29,13 @@ struct ModuleSnapshot {
     int colourIndex = -1;                                    // palette slot; -1 is given the first free one
     std::array<float, kSnapAxes> position{0.5f, 0.5f, 0.5f}; // each 0..1
     std::vector<float> values;                               // normalised, in ModuleSnapshots::params() order
+    std::optional<juce::uint32> colour;                      // the ARGB the user picked; empty wears the slot's
+    int id = 0; // names it in this session while others come and go; 0 is given a free one. Not saved, not compared
 
-    bool operator==(const ModuleSnapshot&) const = default;
+    bool operator==(const ModuleSnapshot& o) const {
+        return name == o.name && colour == o.colour && colourIndex == o.colourIndex && position == o.position &&
+               values == o.values;
+    }
 };
 
 class ModuleSnapshots : private juce::AudioProcessorParameter::Listener {
@@ -46,6 +51,9 @@ public:
     const std::vector<ModuleSnapshot>& list() const noexcept { return list_; }
     /** Any thread. */
     bool isEmpty() const noexcept { return count_.load(std::memory_order_relaxed) == 0; }
+    /** True with two snapshots or more: only then do they drive the parameters. A single one is a stored setting the
+        knobs are free to leave, so that a second can be made from it. Any thread. */
+    bool isBlending() const noexcept { return count_.load(std::memory_order_relaxed) >= 2; }
     /** Sanitised and published. An empty list also forgets the kept-out ids and centres the ring; from an edit, clear
         with removeAllSnapshots (SnapshotRemoval.h), which takes the cables and lanes on the Snap controls along. */
     void setList(std::vector<ModuleSnapshot> list);
@@ -54,9 +62,13 @@ public:
     /** Rises on every change of the list or the kept-out ids. */
     int generation() const noexcept { return generation_; }
 
-    /** The snapshot a knob edit goes to; -1 sends it to the nearest one. Not saved. */
+    /** The snapshot a knob edit goes to; -1 sends it to the nearest one. Follows its snapshot when the list changes.
+        Not saved. */
     int selected() const noexcept { return selected_; }
     void setSelected(int index) noexcept;
+    /** The snapshot a knob edit goes to now: the selected one, else the nearest to the resting ring; -1 while they do
+        not blend (a knob is then just a knob). */
+    int editTarget() const noexcept;
 
     /** Parameter ids that stay on their own knob. */
     juce::StringArray keptOut() const;
@@ -113,7 +125,7 @@ private:
     int indexOf(const juce::AudioProcessorParameter& param) const noexcept;
     std::vector<float> restingValues() const;
     void putBackResting(const std::vector<float>& resting);
-    void sanitise(std::vector<ModuleSnapshot>& list) const;
+    void sanitise(std::vector<ModuleSnapshot>& list);
     void publish();
     void markActive(bool active);
 
@@ -128,6 +140,7 @@ private:
     std::atomic<int> count_{0};
     int generation_ = 0;
     int selected_ = -1;
+    int nextId_ = 1;
     int restoring_ = 0;
 };
 

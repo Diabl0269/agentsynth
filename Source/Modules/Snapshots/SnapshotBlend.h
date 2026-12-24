@@ -59,6 +59,7 @@ public:
     void dropHolds() noexcept { dropHolds_.store(true, std::memory_order_release); }
     /** How long a released knob keeps its value before it glides back; every module shares it. */
     static void setHandWaitSeconds(double seconds) noexcept;
+    static double getHandWaitSeconds() noexcept { return handWaitSec_.load(std::memory_order_relaxed); }
 
     /** Not while the audio thread runs: forgets holds and glides. */
     void prepare(double sampleRate) noexcept;

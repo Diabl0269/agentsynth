@@ -4,6 +4,7 @@
 #include "Modules/Shapes/MorphShapes.h"
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace synth {
 
@@ -130,7 +131,9 @@ void ModuleSnapshots::markActive(bool active) {
     all.count.store((int)all.owners.size(), std::memory_order_relaxed);
 }
 
-void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) const {
+// A list read back from storage has no ids: a snapshot with the name of one it replaces is that one again, so an undo
+// keeps the selection.
+void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) {
     if ((int)list.size() > morph::kMaxShapes)
         list.resize((size_t)morph::kMaxShapes);
     for (auto& s : list) {
@@ -143,27 +146,49 @@ void ModuleSnapshots::sanitise(std::vector<ModuleSnapshot>& list) const {
                                                                             : params_[p]->getDefaultValue();
     }
     morph::assignColourSlots(list);
+    std::set<int> taken;
+    for (auto& s : list)
+        if (s.id != 0 && !taken.insert(s.id).second)
+            s.id = 0;
+    for (auto& s : list) {
+        if (s.id != 0)
+            continue;
+        for (const auto& old : list_)
+            if (old.name == s.name && taken.count(old.id) == 0) {
+                s.id = old.id;
+                break;
+            }
+        if (s.id == 0)
+            s.id = nextId_++;
+        taken.insert(s.id);
+    }
 }
 
 void ModuleSnapshots::setList(std::vector<ModuleSnapshot> list) {
     sanitise(list);
     if (list == list_)
         return;
-    const bool wasEmpty = list_.empty();
-    const auto resting = wasEmpty ? std::vector<float>() : restingValues();
+    const bool wasBlending = isBlending();
+    const auto resting = wasBlending ? restingValues() : std::vector<float>();
+    const int selectedId = selected_ >= 0 ? list_[(size_t)selected_].id : 0;
     list_ = std::move(list);
-    selected_ = selected_ < (int)list_.size() ? selected_ : -1;
+    selected_ = -1;
+    for (int i = 0; i < (int)list_.size(); ++i)
+        if (list_[(size_t)i].id == selectedId)
+            selected_ = i;
     count_.store((int)list_.size(), std::memory_order_relaxed);
-    if (list_.empty()) {
+    if (wasBlending && !isBlending()) {
         putBackResting(resting);
+        markActive(false);
+    } else if (!wasBlending && isBlending()) {
+        markActive(true);
+    }
+    if (list_.empty()) {
         keptOut_.assign(params_.size(), 0);
         // Through the base class: juce::AudioParameterFloat hides getDefaultValue().
         for (juce::RangedAudioParameter* control : std::initializer_list<juce::RangedAudioParameter*>{
                  controls_.x, controls_.y, controls_.z, controls_.threeD})
             control->setValueNotifyingHost(control->getDefaultValue());
-        markActive(false);
-    } else if (wasEmpty) {
-        markActive(true);
     }
     if (restoring_ > 0)
         blend_.dropHolds();
@@ -189,6 +214,12 @@ ModuleSnapshot ModuleSnapshots::capture(const juce::String& name) const {
 
 void ModuleSnapshots::setSelected(int index) noexcept {
     selected_ = index >= 0 && index < (int)list_.size() ? index : -1;
+}
+
+int ModuleSnapshots::editTarget() const noexcept {
+    if (!isBlending())
+        return -1;
+    return selected_ >= 0 ? selected_ : nearestSnapshot(table_, restingRing(), is3D());
 }
 
 juce::StringArray ModuleSnapshots::keptOut() const {
@@ -221,21 +252,24 @@ std::array<float, kSnapAxes> ModuleSnapshots::restingRing() const {
 }
 
 std::array<float, kSnapAxes> ModuleSnapshots::currentRing() const {
-    return blend_.isActive() ? blend_.currentRing() : restingRing();
+    return isBlending() && blend_.isActive() ? blend_.currentRing() : restingRing();
 }
 
 bool ModuleSnapshots::is3D() const { return controls_.threeD->get(); }
 
 std::vector<float> ModuleSnapshots::restingValues() const {
     std::vector<float> out(params_.size(), 0.0f);
-    if (!list_.empty())
+    if (isBlending())
         blendSnapshots(table_, restingRing(), is3D(), out.data());
+    else
+        for (size_t p = 0; p < params_.size(); ++p)
+            out[p] = params_[p]->getValue();
     return out;
 }
 
 std::optional<float> ModuleSnapshots::restingValue(const juce::AudioProcessorParameter& param) const {
     const int p = indexOf(param);
-    if (p < 0 || list_.empty() || keptOut_[(size_t)p] != 0)
+    if (p < 0 || !isBlending() || keptOut_[(size_t)p] != 0)
         return {};
     return restingValues()[(size_t)p];
 }
@@ -255,14 +289,19 @@ std::atomic<bool>* ModuleSnapshots::laneStampFor(const juce::AudioProcessorParam
     return p >= 0 ? blend_.laneStamp(p) : nullptr;
 }
 
+// A list that does not blend goes over as an empty table, and only to take back one that did.
 void ModuleSnapshots::publish() {
     ++generation_;
+    if (!isBlending() && table_.count() == 0)
+        return;
     SnapshotTable table;
     table.generation = generation_;
     table.keptOut = keptOut_;
     for (auto* param : params_)
         table.stepped.push_back(dynamic_cast<juce::AudioParameterFloat*>(param) == nullptr ? 1 : 0);
     for (const auto& s : list_) {
+        if (!isBlending())
+            break;
         table.xs.push_back(s.position[0]);
         table.ys.push_back(s.position[1]);
         table.zs.push_back(s.position[2]);
@@ -280,10 +319,9 @@ void ModuleSnapshots::parameterValueChanged(int parameterIndex, float newValue) 
     if (p < 0)
         return;
     blend_.noteValue(p, newValue);
-    if (restoring_ > 0 || list_.empty() || keptOut_[(size_t)p] != 0)
+    if (restoring_ > 0 || !isBlending() || keptOut_[(size_t)p] != 0)
         return;
-    const int target = selected_ >= 0 ? selected_ : nearestSnapshot(table_, restingRing(), is3D());
-    auto& value = list_[(size_t)target].values[(size_t)p];
+    auto& value = list_[(size_t)editTarget()].values[(size_t)p];
     const float edited = juce::jlimit(0.0f, 1.0f, newValue);
     if (value == edited)
         return;
@@ -304,7 +342,7 @@ void ModuleSnapshots::parameterGestureChanged(int parameterIndex, bool gestureIs
 
 void ModuleSnapshots::prepare(double sampleRate) {
     blend_.prepare(sampleRate);
-    if (list_.empty())
+    if (!isBlending())
         return;
     const auto resting = restingValues();
     for (size_t p = 0; p < params_.size(); ++p)
@@ -320,6 +358,8 @@ juce::var ModuleSnapshots::toVar() const {
         auto* item = new juce::DynamicObject();
         item->setProperty("name", s.name);
         item->setProperty("colourIndex", s.colourIndex);
+        if (s.colour.has_value())
+            item->setProperty("colour", (juce::int64)*s.colour);
         juce::Array<juce::var> position;
         for (const float c : s.position)
             position.add((double)c);
@@ -351,6 +391,9 @@ void ModuleSnapshots::fromVar(const juce::var& v) {
             if (const auto slot = item.getProperty("colourIndex", {}); morph::isFiniteNumber(slot))
                 if (const double n = (double)slot; n >= 0.0 && n < (double)morph::kMaxShapes)
                     s.colourIndex = (int)n;
+            if (const auto colour = item.getProperty("colour", {}); morph::isFiniteNumber(colour))
+                if (const double argb = (double)colour; argb >= 0.0 && argb <= 4294967295.0)
+                    s.colour = (juce::uint32)(juce::int64)argb;
             if (const auto* position = item.getProperty("position", {}).getArray())
                 for (int a = 0; a < juce::jmin(kSnapAxes, position->size()); ++a)
                     s.position[(size_t)a] = unitOr((*position)[a], 0.5f);
