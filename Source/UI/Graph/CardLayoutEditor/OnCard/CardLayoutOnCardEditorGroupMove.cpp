@@ -376,8 +376,7 @@ void CardLayoutOnCardEditor::rememberGroupShapes() {
         for (const auto& view : collectViews(*surface(), i))
             groupShapes_[kViewKey + juce::String((int)view.view)] = view.rect;
     }
-    if (isLaneCard())
-        readLaneShapes(groupShapes_);
+    readLaneShapes(groupShapes_); // the card's edge and the parts no cell holds, on every card
 }
 
 // ---- Moving what is drawn ----------------------------------------------------------------------------------
@@ -408,8 +407,8 @@ void CardLayoutOnCardEditor::moveKeyTo(const juce::String& key, juce::Rectangle<
         if (section < 0)
             return;
         auto* header = body->getPlan().sections[(size_t)section].header;
-        header->setTopLeftPosition(header->getX(), rect.getY());
-        groupShapes_[key] = header->getBounds();
+        header->setBounds(rect);
+        groupShapes_[key] = rect;
         if (auto* handle = getGroupHandleForTest(id))
             handle->setTopLeftPosition(handle->getX(), rect.getY() - CardLayoutGroupHandle::kPad + kTabRoom);
     } else if (key.startsWith(kViewKey)) {
@@ -484,6 +483,18 @@ std::vector<std::tuple<juce::String, juce::Component*, int>> CardLayoutOnCardEdi
     for (auto* toggle : surface()->footerChromeToggles(/*visibleOnly*/ true))
         if (!toggle->getBounds().isEmpty() && body->getPlan().hasFooter())
             out.emplace_back(kItemKey + "t" + juce::String(toggleIndex++), toggle, footerSection);
+    for (auto* extra : surface()->footerExtras())
+        out.emplace_back(kItemKey + "e" + juce::String(toggleIndex++), extra, footerSection);
+    // A row section's title and the line left of its column.
+    for (int i = 0; i < (int)body->getPlan().sections.size(); ++i) {
+        const auto& s = body->getPlan().sections[(size_t)i];
+        if (!s.row || s.lane || s.id.isEmpty())
+            continue;
+        if (s.header != nullptr && s.header->isVisible() && !s.header->getBounds().isEmpty())
+            out.emplace_back(kRowTitleKey + s.id, s.header, i);
+        if (s.divider != nullptr && s.divider->isVisible() && !s.divider->getBounds().isEmpty())
+            out.emplace_back(kLineKey + s.id, s.divider, i);
+    }
     if (auto* more = body->getMoreButton(); more != nullptr && more->isVisible())
         out.emplace_back(kMoreKey, more, -1);
     return out;

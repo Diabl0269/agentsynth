@@ -59,6 +59,9 @@ public:
     bool offersScopes() const override { return false; }
     std::optional<std::vector<AddableControl>> ownAddableControls() const override;
     std::optional<CardLayout> layoutWithAdded(const juce::String& key) override;
+    bool offersArrangements() const override;
+    std::optional<FaceArrangement> arrangement() const override;
+    CardLayout arrangedAs(FaceArrangement wanted) const override;
     std::optional<juce::String> addOwnControl(const juce::String& key) override;
     juce::String moduleOf(const juce::String& key) const override;
     void sessionDone() override;
@@ -72,6 +75,7 @@ private:
     std::optional<MacroFace> shownFace() const;
     /** `layout` (keyed) as a face; nullopt when MacroFaceValidator refuses it. */
     std::optional<MacroFace> faceFrom(const CardLayout& layout) const;
+    static CardLayout keyedLayout(CardLayout layout, double widthStep);
     bool write(const MacroFace& face);
     /** Runs `mutation` as one undo step over the graph and the macros (inside a grouped write: as part of it). */
     void recorded(const std::function<void()>& mutation);

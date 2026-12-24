@@ -31,6 +31,8 @@ public:
     int getSelectedIndex() const noexcept { return selected_; }
     /** Out-of-range indices are ignored. */
     void setSelectedIndex(int index, juce::NotificationType notification);
+    /** No segment is lit: the values are not any of these. Tells nobody. */
+    void clearSelection();
     /** Default true: arrows and Home/End move the selection. False for a switch that changes the view (a mode,
      *  not a value): the arrows are left to the bar of controls it sits in, and Return picks the next
      *  segment (the last wraps to the first). */

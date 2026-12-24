@@ -144,6 +144,8 @@ void CardLayoutOnCardEditor::nudge(const juce::String& key, int dx, int dy) {
     int cell = indexOfCell(key);
     if (cell < 0 || cells_[(size_t)cell].panelOnly || cells_[(size_t)cell].lane)
         return; // a lane control moves by slot and nudges by Shift+Alt (CardLayoutOnCardEditorLaneKeyboard.cpp)
+    if (isFlowSection(cells_[(size_t)cell].section))
+        return moveFlowByKey(key, dx + dy < 0 ? -1 : 1);
     if (nudgeKey_ != key) {
         flushNudge();
         cell = indexOfCell(key);

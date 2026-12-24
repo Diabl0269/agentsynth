@@ -64,6 +64,8 @@ juce::Rectangle<int> CardLayoutOnCardEditor::sectionArea(int section) const {
     const auto& sections = body->getPlan().sections;
     if (sections[(size_t)section].lane)
         return laneAreaOf(section);
+    if (sections[(size_t)section].flows())
+        return flowAreaOf(section);
     const auto topOf = [&sections](int i) {
         const auto& s = sections[(size_t)i];
         return s.cellTop - (s.hasHeader() ? cardbody::kSectionHeaderHeight : 0);
@@ -231,6 +233,12 @@ void CardLayoutOnCardEditor::dragTo(const juce::MouseEvent& e) {
         repaint();
         return;
     }
+    if (isFlowSection(cells_[(size_t)drag_.cell].section)) { // a group that arranges itself gives places, not spots
+        dragFlowTo(pointer);
+        updateDropSlot();
+        repaint();
+        return;
+    }
     // The control may leave its group for another one: the group under the pointer is the one it would land in.
     const int own = cells_[(size_t)drag_.cell].section;
     const int under = cardArea().contains(pointer) ? dropSectionAt(pointer.y) : -1;
@@ -325,7 +333,9 @@ void CardLayoutOnCardEditor::restoreBaseline() {
     for (int i = 0; i < (int)cells_.size() && i < (int)drag_.baseline.size(); ++i)
         if (i != drag_.cell)
             glideNeighbourTo(i, drag_.baseline[(size_t)i]);
-    glideRoomKeys({});
+    for (const auto& [key, stood] : drag_.keyBaseline)
+        glideKeyTo(key, stood);
+    drag_.flow = {};
 }
 
 // A neighbour of the dragged control is to be at `want`: it glides there from where it is drawn now (reduced motion,
@@ -436,6 +446,14 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
             return;
         }
     }
+    const auto flow = drag_.flow;
+    const bool flowCell = cell >= 0 && cell < (int)cells_.size() && isFlowSection(cells_[(size_t)cell].section);
+    const auto flowLayout = moved && !hide && flowCell ? withFlowMove(cell, flow) : std::nullopt;
+    if (moved && !hide && flowCell && !flowLayout) { // back in its own place: nothing is written
+        drag_.baseline = baseline;
+        cancelDrag();
+        return;
+    }
     endDrag();
     if (moved && hide)
         hideDragged(cell, zoneFrom);
@@ -443,10 +461,14 @@ void CardLayoutOnCardEditor::releaseOn(const juce::MouseEvent&) {
         commitLaneNudge(cell, start, lane.nudge, true);
     else if (laneLayout)
         commitLaneDrop(cell, *laneLayout, lane);
+    else if (flowLayout)
+        commitFlowMove(cell, *flowLayout, flow);
     else if (moved && !dropped.isEmpty() && target >= 0 && target != cells_[(size_t)cell].section)
         commitMoveToSection(cell, dropped, target, placed);
     else if (moved && !dropped.isEmpty())
         commitRowDrop(cell, start, placed, baseline, dropped);
+    if (neighbours_.isActive()) // nothing was written
+        settleNeighbours();
 }
 
 // A control let go below the card goes the way Backspace takes it: shrinking away from where it was let go, to
@@ -531,6 +553,8 @@ void CardLayoutOnCardEditor::cancelDrag() {
                 moves.push_back({groupKey, keyRectOf(groupKey), home, kPushMs, false});
         }
     endDrag();
+    if (neighbours_.isActive() && !closing_ && !closed_)
+        settleNeighbours();
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion()) // no glide will run: home at once
         for (int i = 0; i < (int)cells_.size() && i < (int)baseline.size(); ++i)
             if (i != cell)
@@ -687,10 +711,11 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     const auto cellsBefore = cells_;
     const auto shapesBefore = groupShapes_;
     const auto imageBefore = cardImage_;
-    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
-    std::optional<CardGlideAnimator::Scope> scope;
+    std::optional<CardGlideAnimator::Scope> scope; // opened first: it glides each neighbour from where it is drawn
     if (auto* graph = graphEditor_.getComponent())
         scope.emplace(graph->getCardGlide(), /*restore=*/true);
+    neighbours_.putBack();
+    settleCard(); // the write sees the card as laid out; the glide starts from what was drawn, remembered above
     writing_ = true;
     source_->apply(fitWidthStep(layout), applyToAll_);
     writing_ = false;

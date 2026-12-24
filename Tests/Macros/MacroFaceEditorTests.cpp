@@ -12,6 +12,7 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MacroFace.h"
+#include "MacroFaceRig.h"
 #include "Modules/MacroControlModule.h"
 #include "Modules/ModCurve.h"
 #include "ProjectBundle.h"
@@ -33,117 +34,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <gtest/gtest.h>
 
-namespace {
-
-using NodeID = juce::AudioProcessorGraph::NodeID;
-using synth::ui::CardLayoutOnCardEditor;
-
-const juce::String kOsc = "aaaaaaaa-0000-4000-8000-000000000001";
-const juce::String kFilter = "aaaaaaaa-0000-4000-8000-000000000002";
-const juce::String kLfo = "aaaaaaaa-0000-4000-8000-000000000004";
-
-struct FaceRig {
-    AudioEngine engine;
-    AppUndoManager undo;
-    GraphEditor editor{engine, &undo};
-    synth::TimelineDoc timeline;
-    synth::MidiRemoteProjectDoc midiRemote;
-    juce::String macroId;
-    std::unique_ptr<juce::Component> panel;
-
-    explicit FaceRig(bool faced = false) {
-        synth::ui::setReducedMotionForTest(true);
-        CardLayoutOnCardEditor::setControlPanelLauncherForTest(
-            [this](std::unique_ptr<juce::Component> launched) { panel = std::move(launched); });
-        editor.setSize(1600, 1200);
-        editor.setVisible(true);
-        const auto bundle = juce::File(juce::String(UI_VERIFY_FIXTURES_DIR)).getChildFile("faced-macro.agsproj");
-        const auto result =
-            synth::ProjectBundle::load(bundle, engine.getGraph(), timeline, editor.getPatchDocument(),
-                                       editor.getMacros(), midiRemote, nullptr, nullptr, nullptr, nullptr);
-        EXPECT_TRUE(result.ok);
-        editor.updateComponents();
-        macroId = editor.getMacros().getAll().front().id;
-        if (!faced) {
-            editor.getMacros().setFace(macroId, std::nullopt);
-            editor.updateComponents();
-        }
-    }
-    ~FaceRig() {
-        if (auto* open = onCard())
-            open->cancel();
-        panel.reset();
-        CardLayoutOnCardEditor::setControlPanelLauncherForTest(nullptr);
-        synth::ui::setReducedMotionForTest(std::nullopt);
-        editor.detachAllModuleComponents();
-    }
-
-    const synth::Macro& macro() { return *editor.getMacros().find(macroId); }
-    bool hasFace() { return macro().face.has_value(); }
-    MacroCardComponent* card() { return editor.getMacroController().getMacroCard(macroId); }
-
-    CardLayoutOnCardEditor* onCard() {
-        for (auto* child : editor.getChildren())
-            if (auto* found = dynamic_cast<CardLayoutOnCardEditor*>(child); found != nullptr && found->isVisible())
-                return found;
-        return nullptr;
-    }
-
-    /** Picks "Edit Layout..." from the folded card's menu. */
-    CardLayoutOnCardEditor* open() {
-        const auto menu = editor.buildMacroMenu(macroId);
-        const auto* item = cardbody_test::menuItem(menu, "Edit Layout...");
-        if (item == nullptr || !item->action)
-            return nullptr;
-        item->action();
-        return onCard();
-    }
-
-    static juce::String key(const juce::String& node, const juce::String& param) {
-        return synth::cardItemKey(node, param);
-    }
-
-    /** The keys on the face the card draws now, in order. */
-    juce::StringArray drawn() {
-        juce::StringArray keys;
-        if (auto* c = card(); c != nullptr && c->getCardBody() != nullptr)
-            for (const auto& item : c->getCardBody()->getPlan().items)
-                if (item.param != nullptr)
-                    keys.add(item.key());
-        return keys;
-    }
-
-    bool press(const juce::String& itemKey, int keyCode) {
-        auto* open = onCard();
-        auto* outline =
-            open != nullptr ? reinterpret_cast<juce::Component*>(open->getOutlineForTest(itemKey)) : nullptr;
-        return outline != nullptr && outline->keyPressed(juce::KeyPress(keyCode));
-    }
-    bool remove(const juce::String& itemKey) { return press(itemKey, juce::KeyPress::deleteKey); }
-
-    synth::ui::CardLayoutAddPanel* addPanel() {
-        auto* open = onCard();
-        if (open == nullptr || !open->getAddButtonForTest().onClick)
-            return nullptr;
-        open->getAddButtonForTest().onClick();
-        return open->getAddPanelForTest();
-    }
-
-    MacroControlModule* bank() {
-        for (auto* node : engine.getGraph().getNodes())
-            if (auto* found = dynamic_cast<MacroControlModule*>(node->getProcessor()))
-                return found;
-        return nullptr;
-    }
-    bool undoOnce() {
-        const bool done = undo.undo();
-        if (auto* open = onCard())
-            open->runQueuedSyncForTest();
-        return done;
-    }
-};
-
-} // namespace
+using namespace macro_face_test;
 
 TEST(MacroFaceEditor, TheMenuOffersEditLayoutOnAFoldedMacroOnly) {
     FaceRig rig;
@@ -164,8 +55,9 @@ TEST(MacroFaceEditor, AFacelessMacroOpensOnASuggestionAndWritesNothing) {
     EXPECT_TRUE(rig.card()->isShowingFace());
     const auto keys = rig.drawn();
     EXPECT_GT(keys.size(), 3);
-    EXPECT_LE(keys.size(), synth::ui::kSuggestedControls);
-    EXPECT_EQ(open->getOutlineCountForTest(), keys.size());
+    // The Rate's other half and its Sync button are on the face too, with no outline of their own.
+    EXPECT_GT(open->getOutlineCountForTest(), 3);
+    EXPECT_LE(open->getOutlineCountForTest(), synth::ui::kSuggestedControls);
     for (const auto& uuid : {kOsc, kFilter, kLfo}) {
         bool any = false;
         for (const auto& key : keys)
@@ -178,6 +70,7 @@ TEST(MacroFaceEditor, TheFirstEditWritesSuggestionAndChangeAsOneStep) {
     FaceRig rig;
     ASSERT_NE(rig.open(), nullptr);
     const auto suggested = rig.drawn();
+    const int outlines = rig.onCard()->getOutlineCountForTest();
     const auto gone = suggested[0];
     ASSERT_TRUE(rig.remove(gone));
     ASSERT_TRUE(rig.hasFace());
@@ -189,7 +82,7 @@ TEST(MacroFaceEditor, TheFirstEditWritesSuggestionAndChangeAsOneStep) {
     EXPECT_FALSE(rig.undo.canUndo()) << "one step held the suggestion and the change";
     ASSERT_NE(rig.onCard(), nullptr) << "the editor stays, over the suggestion again";
     EXPECT_EQ(rig.drawn(), suggested);
-    EXPECT_EQ(rig.onCard()->getOutlineCountForTest(), suggested.size());
+    EXPECT_EQ(rig.onCard()->getOutlineCountForTest(), outlines);
 }
 
 TEST(MacroFaceEditor, DoneWithNoEditsWritesTheSuggestionAsOneStep) {
@@ -444,14 +337,14 @@ TEST(MacroFaceEditor, TheWidthHandleStepsTheFaceAndDoneKeepsIt) {
     FaceRig rig;
     auto* open = rig.open();
     ASSERT_NE(open, nullptr);
-    ASSERT_EQ(rig.card()->getWidth(), 280);
+    ASSERT_EQ(rig.card()->getWidth(), 560) << "three modules side by side";
     auto* handle = reinterpret_cast<juce::Component*>(open->getWidthHandleForTest());
     ASSERT_NE(handle, nullptr);
     ASSERT_TRUE(handle->keyPressed(juce::KeyPress(juce::KeyPress::rightKey)));
-    EXPECT_EQ(rig.card()->getWidth(), 420);
+    EXPECT_EQ(rig.card()->getWidth(), 700);
     rig.onCard()->done();
-    EXPECT_EQ(rig.card()->getWidth(), 420);
-    EXPECT_EQ(rig.macro().face->widthStep, 1.5);
+    EXPECT_EQ(rig.card()->getWidth(), 700);
+    EXPECT_EQ(rig.macro().face->widthStep, 2.5);
 }
 
 // Arrows select a folded card; the menu key must then open that card's menu, or Edit Layout is mouse only.

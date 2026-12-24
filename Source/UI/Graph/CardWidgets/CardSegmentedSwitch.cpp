@@ -188,6 +188,12 @@ void CardSegmentedSwitch::setSelectedIndex(int index, juce::NotificationType not
         onChange(index);
 }
 
+void CardSegmentedSwitch::clearSelection() {
+    selected_ = -1;
+    for (auto* segment : segments_)
+        segment->setToggleState(false, juce::dontSendNotification);
+}
+
 bool CardSegmentedSwitch::hitTest(int x, int y) {
     return !(declinesPress && declinesPress({x, y})) && juce::Component::hitTest(x, y);
 }
