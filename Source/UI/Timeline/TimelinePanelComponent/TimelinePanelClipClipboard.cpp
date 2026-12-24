@@ -153,6 +153,8 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
                     spans.emplace_back(start, start + clipClipboard_[i].lengthBeats);
                 }
             grown = doc_->growSectionsToFit(spans, currentBeatsPerBarForPaste(), clipLaneArea_.secondsPerBeat());
+            if (grown.empty() && doc_->hasRefusal())
+                return; // the section cannot grow now: the whole paste is refused
         }
         for (std::size_t i = 0; i < clipClipboard_.size(); ++i) {
             const auto& entry = clipClipboard_[i];

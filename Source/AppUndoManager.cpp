@@ -677,7 +677,10 @@ bool AppUndoManager::recordTimelineChange(synth::TimelineDoc& doc, const std::fu
 
     const juce::var beforeState = doc.toVar();
 
+    doc.takeRefusal(); // drop one left by an edit made outside this seam
     mutation();
+    if (const auto refusal = doc.takeRefusal(); refusal.isNotEmpty() && onTimelineEditRefused)
+        onTimelineEditRefused(refusal);
 
     const juce::var afterState = doc.toVar();
 

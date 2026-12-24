@@ -60,11 +60,14 @@ int LfoShapesAdapter::getMaxShapes() const { return LfoCustomShapes::kMaxShapes;
 
 /** A copy of the blend the cursor is on, kept to the points it needs, so the new shape plays as the LFO does now. */
 ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
+    const std::optional<float> z = lfo_.isMorph3D() ? std::optional(lfo_.getCurrentMorphZ()) : std::nullopt;
     const auto table =
-        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(), lfo_.getCurrentMorphY());
+        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(), lfo_.getCurrentMorphY(), z);
     ShapeItem item;
     item.curve = curveFromTable(table);
     item.position = {x, y};
+    if (z)
+        item.position.push_back(*z); // it sits where its sound was heard
     return item;
 }
 
