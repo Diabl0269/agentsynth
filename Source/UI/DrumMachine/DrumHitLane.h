@@ -4,6 +4,7 @@
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -13,9 +14,10 @@ namespace synth::ui {
  * One lane under the drum machine's grid (Loudness, Chance, Repeat, Nudge or Condition, all this one class driven by a
  * `DrumLaneSpec`): one bar per hit of the selected row, as tall as the hit's value, drawn under the grid's columns
  * (from the centre line for a bipolar lane). Pressing and dragging across it sets each hit it crosses to the pointer's
- * height (a straight ramp between two pointer samples), previewed here and reported once on release. The lane is one
- * Tab stop: Left and Right move between the row's hits, Up and Down change the value by the spec's key step (Shift: its
- * larger step). docs/timeline/drum-machine.md.
+ * height (a straight ramp between two pointer samples), previewed here and reported once on release. In the Loudness
+ * lane a step of several hits shows one bar part per hit; its value is the loudest's, and the others move with it. The
+ * lane is one Tab stop: Left and Right move between the row's hits, Up and Down change the value by the spec's key step
+ * (Shift: its larger step). docs/timeline/drum-machine.md.
  */
 class DrumHitLane
     : public juce::Component
@@ -26,7 +28,14 @@ public:
     struct Hit {
         int step = 0;
         int value = 0;
+        drumgrid::CellHits cell{}; ///< the step's notes; may be left empty (one plain bar)
         bool operator==(const Hit& other) const noexcept { return step == other.step && value == other.value; }
+    };
+
+    /** How far a note's block is from its place in the grid right now, and how opaque: its bar moves with it. */
+    struct BlockGlide {
+        juce::Rectangle<float> offset;
+        float alpha = 1.0f;
     };
 
     /** Where the lane's columns are: the component's x range of a step, and the step under an x (-1 for none). */
@@ -38,6 +47,7 @@ public:
          *  scroll, which measures its edge intent from the press. */
         std::function<void(juce::Point<int> pointer, juce::Point<int> press)> onDragAt;
         std::function<void()> onDragEnd;
+        std::function<BlockGlide(synth::NoteId id)> glideOf; ///< may be left empty (nothing glides)
     };
 
     explicit DrumHitLane(DrumLaneKind kind);
@@ -100,6 +110,12 @@ public:
 private:
     juce::Rectangle<int> barsArea() const;
     juce::Rectangle<int> barFor(int index, double value) const;
+    using ValueKey = KeyedPointTween::Key;
+    std::map<ValueKey, int> valuesOf(const Hit& hit) const;
+    BlockGlide glideOf(synth::NoteId id) const;
+    bool hasLiveValue(int index) const;
+    int reachable(const Hit& hit, int value) const;
+    void paintBlocks(juce::Graphics& g, int index);
     int valueAtY(int y) const;
     void applyPoint(int x, int y);
     void endGesture(bool commit);
@@ -118,7 +134,8 @@ private:
     std::optional<Hit> linked_; ///< the bar showLinked() holds
     int lastX_ = 0;
     int lastY_ = 0;
-    /** The drawn value of each hit (x), keyed by step: an undo or redo eases a bar instead of popping it. */
+    /** The drawn value of each bar (x), keyed by step, or by note where a hit has a bar part of its own: an undo or
+     * redo eases it instead of popping. */
     KeyedPointTween valueTween_{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumHitLane)
