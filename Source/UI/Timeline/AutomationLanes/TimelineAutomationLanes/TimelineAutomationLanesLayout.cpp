@@ -4,6 +4,7 @@
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
+#include "UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
 #include <cmath>
@@ -301,6 +302,18 @@ void TimelineAutomationLanes::tickReadouts(double beat, int visibleTop, int visi
         const auto b = header->getBounds();
         if (b.getBottom() > visibleTop && b.getY() < visibleBottom)
             header->setReadoutBeat(beat);
+    }
+}
+
+void TimelineAutomationLanes::tickHands() {
+    if (!handProbe)
+        return;
+    for (auto& [id, header] : headers_) {
+        synth::HandOnLane hand;
+        const bool marked = handProbe(id, hand);
+        const auto& mark = header->getHandMark();
+        if (marked || mark.phase() != synth::HandOnLane::Phase::None || mark.amount() > 0.0f)
+            header->setHand(hand, editorFor(id));
     }
 }
 

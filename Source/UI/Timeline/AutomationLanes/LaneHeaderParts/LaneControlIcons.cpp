@@ -1,5 +1,6 @@
 // Concern: the pictures on the lane header's control chips, drawn as paths on a 14 px grid (so they look the same in
 // the headless test build and at any chip size).
+#include "UI/Theme/ReadableText.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControls.h"
 
 #include "UI/Layout/ActionGlyphs.h"
@@ -162,6 +163,21 @@ void paintLaneControlIcon(juce::Graphics& g, LaneControl control, juce::Rectangl
         paintRemove(g, grid);
         break;
     }
+}
+
+juce::Colour laneHandColour(const synth::theme::Theme& theme) {
+    return synth::theme::nudgeToReadable(theme.colors.warning, {theme.colors.surface, theme.colors.bg1});
+}
+
+void paintLaneHandIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour) {
+    static const auto hand = juce::Drawable::parseSVGPath(
+        "M4 7.5V3.4a1 1 0 0 1 2 0V6.5V2.4a1 1 0 0 1 2 0V6.5V3.2a1 1 0 0 1 2 0V8.6C10 11.3 8.8 12.6 6.9 12.6S4 11.6 "
+        "2.6 9.2C2 8 3 7.2 4 8Z");
+    const Grid grid(area);
+    auto path = hand;
+    path.applyTransform(juce::AffineTransform::scale(grid.scale).translated(grid.origin));
+    g.setColour(colour);
+    stroke(g, grid, path, 1.1f);
 }
 
 void paintLanePlusIcon(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour) {

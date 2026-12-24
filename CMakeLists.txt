@@ -341,6 +341,7 @@ add_library(Core STATIC
     Source/Timeline/AutomationRecorder.cpp
     Source/Timeline/AutomationRecorder.h
     Source/Timeline/EpochExchange.h
+    Source/Timeline/HandOnLane.h
     Source/Timeline/MidiClipFile.cpp
     Source/Timeline/MidiClipFile.h
     Source/Timeline/PeaksFile.cpp

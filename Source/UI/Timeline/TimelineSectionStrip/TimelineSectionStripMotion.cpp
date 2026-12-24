@@ -7,6 +7,7 @@
 #include "AppUndoManager.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionDropHintLook.h"
@@ -107,7 +108,7 @@ void matchRestoredBlocks(const BlockLooks& was, const BlockLooks& now, std::vect
 // own time, so a shrinking copy's far edge and the neighbour coming back stay one line.
 juce::Colour TimelineSectionStrip::getDrawnSectionColour(synth::SectionId id) const {
     const auto* section = doc_ != nullptr ? doc_->getSection(id) : nullptr;
-    return section != nullptr ? colourGlide_.drawn(id.value, juce::Colour(section->colourArgb)) : juce::Colour();
+    return section != nullptr ? colourGlide_->drawn(id.value, juce::Colour(section->colourArgb)) : juce::Colour();
 }
 
 // An undo or redo eases a section's colour (blocks and lane edge lines) from the one drawn to the restored one; a
@@ -118,12 +119,12 @@ void TimelineSectionStrip::syncColourGlide(bool restored) {
         const juce::Colour colour(section.colourArgb);
         const auto known = knownColours_.find(section.id.value);
         if (known != knownColours_.end())
-            colourGlide_.note(section.id.value, known->second, colour, restored);
+            colourGlide_->note(section.id.value, known->second, colour, restored);
         now[section.id.value] = colour;
     }
     for (const auto& [id, colour] : knownColours_)
         if (now.find(id) == now.end())
-            colourGlide_.forget(id);
+            colourGlide_->forget(id);
     knownColours_ = std::move(now);
 }
 
@@ -147,7 +148,7 @@ void TimelineSectionStrip::trackChangesForMotion() {
     } else if (undoManager_ != nullptr) {
         restored = restoreWatch_.take(undoManager_->isRestoring(), undoManager_->getRestoreSerial());
     }
-    syncColourGlide(colourGlide_.takeRestore());
+    syncColourGlide(colourGlide_->takeRestore());
     const auto stampRevision = doc_->getSectionStampRevision();
     std::map<std::int64_t, double> now;
     for (const auto& placement : doc_->getPlacements())

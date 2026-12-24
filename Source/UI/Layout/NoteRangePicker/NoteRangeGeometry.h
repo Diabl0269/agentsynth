@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Music/MusicalScale.h"
+#include "UI/Layout/PianoKeyShape.h"
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -23,10 +24,7 @@ constexpr float kScrollBaseKeysPerSecond = 4.0f;
 constexpr float kScrollRampKeysPerSecond = 9.0f; ///< Added for every key the pointer is past the edge zone.
 constexpr float kScrollMaxKeysPerSecond = 70.0f;
 
-inline bool isBlackKey(int pitch) noexcept {
-    const int pc = pitch % 12;
-    return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
-}
+inline bool isBlackKey(int pitch) noexcept { return pianokeys::isBlackPitchClass(pitch % 12); }
 
 /** How many white keys lie left of the white key at or below `pitchClass` (0..11): C 0, D 1, E 2, F 3, G 4, A 5, B 6.
  */

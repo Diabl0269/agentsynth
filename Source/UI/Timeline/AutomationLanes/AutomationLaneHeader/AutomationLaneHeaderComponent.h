@@ -18,6 +18,10 @@
 
 class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
+namespace synth {
+struct HandOnLane;
+}
+
 namespace synth::ui {
 
 struct TrackHeaderHost;
@@ -35,6 +39,8 @@ struct TrackHeaderHost;
 // Message thread only. A Delete or Move from the menu destroys this component before the call
 // returns (the owning panel prunes it on the doc notification).
 class RestoredColourGlide;
+class AutomationLaneEditor;
+class LaneHandMark;
 
 class AutomationLaneHeaderComponent
     : public juce::Component
@@ -76,6 +82,10 @@ public:
      *  value again. Cheap to call repeatedly: nothing repaints unless the text or the mode changed. */
     void setSelectedPointValue(const std::optional<juce::String>& text);
     LaneValueReadout& getReadout() noexcept { return readout_; }
+    /** A hand on the lane's knob while the lane plays in Read: the readout, the Read chip and a line across `editor`
+     *  (the lane's band, may be null) show it. Called on the playhead's frames. */
+    void setHand(const synth::HandOnLane& hand, AutomationLaneEditor* editor);
+    LaneHandMark& getHandMark() noexcept { return *hand_; }
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -170,6 +180,10 @@ private:
     void showMoveMenu(juce::Component& anchor);
     void toggleMute();
     juce::PopupMenu::Item createCustomLfoItem() const;
+    // The hand on the lane's knob (AutomationLaneHeaderHand.cpp).
+    void showHandAmount();
+    juce::String handWords() const;
+    juce::String spokenDescription() const;
 
     synth::TimelineDoc& doc_;
     synth::LaneId laneId_;
@@ -183,6 +197,7 @@ private:
     juce::Rectangle<int> sharedArea_;
     juce::Colour trackColour_{juce::Colours::grey};
     std::unique_ptr<RestoredColourGlide> colourGlide_; // the stripe eases on an undo or redo
+    std::unique_ptr<LaneHandMark> hand_;
     LaneValueReadout readout_;
     std::vector<synth::TrackId> moveTargets_; // what buildMenu() last listed under "Move to track"
 

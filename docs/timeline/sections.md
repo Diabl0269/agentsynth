@@ -294,7 +294,8 @@ anything changes, so a copy that covers another member's original still places i
 section only when its span has the same length and identical content, otherwise it becomes "Chorus 2").
 `insertTime` and `deleteTime` edit the whole song: clips, lane points, markers and placements all move; a
 placement that strictly contains an insert point stops being a placement and keeps its music. Every op
-validates first and changes nothing when it rejects. Ops that may split or trim audio take `secondsPerBeat`.
+validates first and changes nothing when it rejects. While any track is frozen, every op that moves time or sections is
+refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio take `secondsPerBeat`.
 
 ## Motion
 

@@ -4,6 +4,7 @@
 // (docs/layout/module-card-layout.md#lane-presentation): lanes by role, Mix, Pan and the output control in the Out
 // lane, and the picture on top (the Filter's response view is card chrome, the dynamics cards' gain-reduction meter is
 // a view). docs/layout/module-card-layout.md#default-layouts.
+#include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsFamilies.h"
 
 namespace synth {
@@ -31,7 +32,8 @@ CardLayout filterLayout() {
               underColumns(showWhen(param("resonanceMode"), "filterType", {"Custom"}))}),
         smallKnobs(lane("motion", "Motion",
                         {param("keyTrack"), showWhen(param("morphX"), "filterType", {"Custom"}),
-                         showWhen(param("morphY"), "filterType", {"Custom"})})),
+                         showWhen(param("morphY"), "filterType", {"Custom"}),
+                         showWhen(param("morphZ"), "morph3d", {"true"})})),
         outLane({param("mix"), param("pan"), labelled(param("outputLevel"), "Output")}),
     };
     return layout;
@@ -94,10 +96,24 @@ CardLayout multibandCompressorLayout() {
     return layout;
 }
 
+// Morph Z belongs to the map's 3D switch on the Custom type. A rule, so a saved layout hides it too. It reads the
+// parameters by id: including the module header here would widen its reach for two values.
+CardDimRule filterDepthRule() {
+    CardDimRule rule{"morphZ", {"morph3d", "filterType"}, [](juce::AudioProcessor& module) {
+                         auto* depth = findParameterByID(&module, "morph3d");
+                         auto* type = findParameterByID(&module, "filterType");
+                         return depth != nullptr && type != nullptr &&
+                                (depth->getValue() < 0.5f || type->getText(type->getValue(), 64) != "Custom");
+                     }};
+    rule.hides = true;
+    rule.collapses = true;
+    return rule;
+}
+
 } // namespace
 
 void registerFilterDynamicsCardLayouts(DefaultCardLayouts& defaults) {
-    defaults.add("Filter", filterLayout(), 9);
+    defaults.add("Filter", filterLayout(), 10, {filterDepthRule()});
     defaults.add("Compressor", compressorLayout(), 3);
     defaults.add("Limiter", limiterLayout(), 3);
     defaults.add("Gate", gateLayout(), 3);

@@ -57,6 +57,11 @@ void AudioEngine::processHostBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         }
     }
 
+    // The track headers' activity dots. Only three-byte messages are built, so nothing here allocates.
+    for (const auto metadata : midiMessages)
+        if (metadata.numBytes == 3)
+            midiInputSources_.noteReachedTracks({}, metadata.getMessage());
+
     renderNextBlock(buffer, midiMessages);
 }
 
