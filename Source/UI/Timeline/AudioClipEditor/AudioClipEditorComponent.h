@@ -103,6 +103,7 @@ private:
     std::vector<synth::ClipId> clipsWithHandles() const override;
     juce::Rectangle<int> clipRect(synth::ClipId id) const override;
     synth::ClipId keyTarget() const override { return clipId_; }
+    synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override;
     bool keyMatches(const juce::KeyPress& key, const char* action, const juce::KeyPress& fallback) const override;
     double keyStepBeats() const override;
 

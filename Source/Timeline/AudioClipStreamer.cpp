@@ -211,6 +211,13 @@ double AudioClipStreamer::readFileSampleRate(const juce::File& file) {
     return reader != nullptr ? reader->sampleRate : 0.0;
 }
 
+double AudioClipStreamer::readFileSeconds(const juce::File& file) {
+    juce::AudioFormatManager manager;
+    manager.registerBasicFormats();
+    const std::unique_ptr<juce::AudioFormatReader> reader(manager.createReaderFor(file));
+    return reader != nullptr && reader->sampleRate > 0.0 ? (double)reader->lengthInSamples / reader->sampleRate : 0.0;
+}
+
 void AudioClipStreamer::startPrefetchThreadIfNeeded() {
     if (prefetchPaused_.load(std::memory_order_relaxed))
         return;

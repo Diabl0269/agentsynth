@@ -397,6 +397,11 @@ void MainComponent::wireTimelineClipLaneCallbacks() {
         const auto file = audioEngine.getAudioClipStreamer().resolveAssetRef(assetRef);
         return file == juce::File() ? 0.0 : synth::AudioClipStreamer::readFileSampleRate(file);
     });
+    // The file's length, for drawing the edge ramp of a clip that ends inside it.
+    timelinePanel.getClipLaneArea().setAssetSecondsResolver([this](const juce::String& assetRef) -> double {
+        const auto file = audioEngine.getAudioClipStreamer().resolveAssetRef(assetRef);
+        return file == juce::File() ? 0.0 : synth::AudioClipStreamer::readFileSeconds(file);
+    });
     // The raw samples of a finished asset, read from the same file playback uses: what the waveform draws when a clip
     // is zoomed in past one peak bucket per pixel.
     timelinePanel.getClipLaneArea().setAssetSamplesResolver([this](const juce::String& assetRef,

@@ -351,6 +351,7 @@ add_library(Core STATIC
     Source/Timeline/TimelineReconciler.cpp
     Source/Timeline/TimelineReconciler.h
     Source/Timeline/TimelineSnapshot.cpp
+    Source/Timeline/AudioClipEdgeDeclick.h
     Source/Timeline/TimelineSnapshot.h
     Source/Timeline/TimelineSnapshotExchange.h
     Source/Timeline/TrackOwnership.cpp
