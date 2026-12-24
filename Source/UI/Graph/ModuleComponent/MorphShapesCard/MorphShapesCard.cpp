@@ -136,8 +136,12 @@ void MorphShapesCard::syncDepthToggle() {
                      usable ? "Give the map a third direction, Morph Z" : "3D needs two or more shapes: add one first");
 }
 
-void MorphShapesCard::detach() {
-    depthAttachment_.reset();
+void MorphShapesCard::detach(bool processorAlive) {
+    // A removed node has already freed the parameter, so the attachment is given up, not detached.
+    if (processorAlive)
+        depthAttachment_.reset();
+    else
+        (void)depthAttachment_.release();
     if (window_ != nullptr)
         delete window_.getComponent();
     window_ = nullptr;

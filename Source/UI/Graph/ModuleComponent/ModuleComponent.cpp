@@ -394,7 +394,7 @@ void ModuleComponent::detachFromProcessor() {
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
-        morphCard_->detach();
+        morphCard_->detach(processorAlive);
     morphCard_.reset();
     responseFade_.reset();
     lfoFade_.reset();

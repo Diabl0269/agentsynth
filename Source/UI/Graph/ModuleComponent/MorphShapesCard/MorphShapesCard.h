@@ -75,7 +75,7 @@ public:
     /** Paints the full drop highlight and the label saying what the drop does, over the card's `bounds`. */
     void paintShapeDropHint(juce::Graphics& g, juce::Rectangle<float> bounds) const;
     /** Closes the editor window and drops everything that references the module. */
-    void detach();
+    void detach(bool processorAlive = true);
 
     /** One window per card; asking again raises it and selects the shape. Null when a test hook took the window. */
     juce::DialogWindow* openEditor(int shapeIndex);
