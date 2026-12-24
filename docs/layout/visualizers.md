@@ -215,10 +215,11 @@ never shown on hover; the title and description still reach a screen reader.
 "Open EQ Window" button. It is a content-only `juce::Component`, the same pattern as
 `SettingsWindow`; the caller wraps it in a `juce::DialogWindow` via `LaunchOptions::launchAsync()`.
 It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
-toolbar of the spectrum toggle and the Compare button, with room kept beside it for a Suggest button
-(`kReservedToolbarSlotWidth`), and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else closes it. The curve in this window edits with the same keys as the
+toolbar of the spectrum toggle, the Compare button and the Suggest button (`kReservedToolbarSlotWidth` is their room),
+and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else stops a
+Suggest or drops its suggestion, else closes the window. The curve in this window edits with the same keys as the
 card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, the band chips (the selected one's power
-and headphones), the spectrum toggle and Compare, with the clash labels of a comparison and the hint line's link
+and headphones), the spectrum toggle, Compare, Suggest and a suggestion's row, with the clash labels of a comparison and the hint line's link
 between the curve and the chips.
 
 `ModuleComponent` holds the dialog as a `Component::SafePointer` and **deletes it in
@@ -270,6 +271,42 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 - **In the plugin** only this project's tracks can be heard, and the list says so.
 
 Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*`.
+
+### Suggesting bands
+
+The window's Suggest button listens to 8 seconds of what the EQ puts out and offers up to a few broad bands that even it
+out. They show as a dashed curve with hollow dots over the user's own and are heard at once; nothing is written until
+Apply. How the bands are found: [Suggesting bands](../modules/fx-modules.md#suggesting-bands); how they are heard without
+being saved or printed: [Trying a suggestion](../modules/fx-modules.md#trying-a-suggestion).
+
+The code is in `Source/UI/ModuleViews/EQSuggest/`. `EQSuggest` owns the parts and is made by `EQWindow::compareWith`:
+
+| Part | Does |
+|---|---|
+| `EQSuggestModel` | the states (idle, waiting for sound, listening, showing), the preview in the module, Apply |
+| `EQSuggestMeasure` | what was heard: one mean power per band over 8 s of sound, then frozen by value |
+| `EQSuggestGhost` | the dashed curve and hollow dots, eased. Drawn from the curve's hook `paintOverCurve` |
+| `EQSuggestButton`, `EQSuggestBar` | the button; the row under the toolbar with Amount, Before and After, Dismiss, Apply |
+| `EQSuggestText` | every word of it |
+
+- **What it hears**: the balance comes from the EQ's own output, before the fader, so a fader never changes the answer.
+  With tracks ticked in Compare it also hears the edited channel and the ticked ones after their faders, and only
+  compares those two with each other. It works with nothing ticked.
+- **What counts**: only sounding time. Before it counts it waits until the spectrum's window and release hold nothing
+  from before (a preview, a solo). An edit of the EQ, a solo or a changed tick starts the count again; automation of a
+  band does not, its curve is averaged instead.
+- **Free bands**: only slots the EQ does not show are used. Bands the user adds while a suggestion shows push out its
+  weakest at once, so Apply writes exactly what was heard.
+- **Apply** is one undo step for all bands and selects them. Amount scales the gains; at 0 % Apply is off.
+- **It ends** with Apply, Dismiss, Escape, an undo or redo, closing the window, or when no slot is left.
+- **Nothing pops**: the row slides in and the curve gives it the height; the dashed curve grows out of the user's own,
+  and goes back into it, or stands still while the real bands arrive under it. Under Reduce Motion it only fades.
+- **When there is none** the hint line says why: already even, all 24 bands in use, muted, bypassed, a frozen track, or
+  another window trying one. The button is dimmed then but still answers.
+- **Keys**: Return presses the button; Tab goes Compare, Suggest, Amount, Before/After, Dismiss, Apply. Amount: arrows
+  5 %, with Shift 1 %. Return turns Before/After over. Space stays play and stop.
+
+Guards: `EQSuggest*` in `Tests/UI/ModuleViews/EQSuggest/`.
 
 ## ScopeComponent
 

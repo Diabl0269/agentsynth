@@ -235,4 +235,6 @@ private:
     std::array<std::atomic<bool>, kMaxBands> freqCVActive{};
     std::array<std::atomic<bool>, kMaxBands> gainCVActive{};
     std::array<std::atomic<bool>, kMaxBands> qCVActive{};
+
+    JUCE_DECLARE_WEAK_REFERENCEABLE(ParametricEQModule)
 };
