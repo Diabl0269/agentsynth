@@ -1,0 +1,37 @@
+# An undo while a suggestion shows, and one that takes the EQ itself away, on the song of eq-suggest-mouse.
+#
+# What a user does: adds a band, asks for a suggestion and presses Cmd+Z: the band and the suggestion leave together.
+# Asks again, applies it, undoes and redoes it.
+motion: true
+record: true
+save_project: eq-suggest-undo
+steps:
+  - copyFixture: {name: eq-compare-band.agsproj}
+  - openProject: {path: "${SCRATCH}/eq-compare-band.agsproj"}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
+  - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
+  - wait: {settleMs: 500}
+  - click: {id: eqWindowCurve, x: 640, y: 60, clicks: 2}
+  - key: {keys: space, target: eqWindowCurve}
+  - wait: {settleMs: 1200}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - mark: {check: 1, name: suggested-over-your-band}
+  - glide: {name: undo-drops-it, frames: 14, do: {key: {keys: cmd+z, target: eqWindowCurve}}}
+  - expect: {id: eqSuggest, state: idle, preview: false, barShown: false, within_ms: 2000}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: undo-drops-the-suggestion-too}
+  - click: {id: eqSuggest}
+  - expect: {id: eqSuggest, state: showing, preview: true, within_ms: 15000}
+  - expect: {id: eqSuggest, settled: true, within_ms: 2000}
+  - click: {id: eqSuggestApply}
+  - expect: {id: eqSuggest, state: idle, within_ms: 1500}
+  - wait: {settleMs: 500}
+  - key: {keys: cmd+z, target: eqWindowCurve}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: applied-and-undone}
+  - glide: {name: redo-brings-them-back, frames: 14, do: {key: {keys: "cmd+shift+z", target: eqWindowCurve}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 4, name: redone}
