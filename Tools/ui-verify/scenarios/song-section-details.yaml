@@ -60,20 +60,20 @@ steps:
   - wait: {settleMs: 1500}
   - glide: {name: finished-details-open, frames: 14, do: {click: {id: songSummarySection2}}}
   - wait: {settleMs: 600}
-  - expect: {id: songSummarySectionDetails, open: true, sectionName: Break}
-  - expect: {id: songSummarySectionDetails, contains: {lines: "Chords: Am F C G"}}
+  - expect: {id: songSummaryDetails, open: true, sectionName: Break}
+  - expect: {id: songSummaryDetails, contains: {lines: "Chords: Am F C G"}}
   - mark: {check: 4, name: finished-card-same-details}
   - look: {theme: neon, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 600}
-  - expect: {id: songSummarySectionDetails, open: true, sectionName: Break}
+  - expect: {id: songSummaryDetails, open: true, sectionName: Break}
   - mark: {check: 4, name: finished-card-same-details-neon}
   - look: {theme: warm, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 600}
-  - expect: {id: songSummarySectionDetails, open: true, sectionName: Break}
+  - expect: {id: songSummaryDetails, open: true, sectionName: Break}
   - mark: {check: 4, name: finished-card-same-details-warm}
   - look: {theme: daylight, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 600}
-  - expect: {id: songSummarySectionDetails, open: true, sectionName: Break}
+  - expect: {id: songSummaryDetails, open: true, sectionName: Break}
   - mark: {check: 4, name: finished-card-same-details-daylight}
   - look: {theme: obsidian, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 600}

@@ -185,7 +185,7 @@ strip on either card; another block switches them, the same block or Escape clos
 along, and Space is left to the transport. The lines, in order, are Bars, Feel (`EnergyWords`, no number), Key (the
 section's own, else the song's), Chords, Plays and What; a line without data is left out. In a plan where no section has
 chords, key, note or tracks (an old saved chat) a click only moves the ring and the tip stays. `SongSectionStrip` owns which section is open,
-`SongSectionDetails` (one component for both cards, ids `songPlanSectionDetails` and `songSummarySectionDetails`) draws
+`SongSectionDetails` (one component for both cards, ids `songPlanSectionDetails` and `songSummaryDetails`) draws
 it, and `SongSession::openSection` keeps it through a chat redraw; Build song closes it. The open block is outlined and
 has no tooltip; the outline and the hover wash ease (`FadeAmount`). The area grows down from the strip and folds back in 160 ms, the card's height following; a switch
 cross-fades the lines while the height glides. Under Reduce Motion only the fade moves. A new Length or Detail that

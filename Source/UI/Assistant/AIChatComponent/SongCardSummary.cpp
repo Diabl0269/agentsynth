@@ -16,7 +16,7 @@ SongCardSummary::SongCardSummary() {
     setInterceptsMouseClicks(false, true);
     setTitle("Song summary");
     addAndMakeVisible(strip_);
-    details_.setComponentID("songSummarySectionDetails");
+    details_.setComponentID("songSummaryDetails");
     addChildComponent(details_);
     addAndMakeVisible(trackDots_);
     details_.onHeightChanged = [this] {
