@@ -107,15 +107,19 @@ the same card (the engine treats it as a plan with no ops).
   preset** outlined, **Apply** filled with the accent in the right corner. Apply calls
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
   reported as an assistant bubble, never swallowed, Apply stays enabled, and there is no retry loop
-  (the plan was checked against the live project when it arrived). A refused plan's card reads "This plan was rejected and
-  was not applied: <reason>" and has no Apply; the bubble above it says why in plain words ("I couldn't produce changes
-  that apply to this project: <reason>."; a cable or modulation naming a module the project does not hold reads "it named
-  a module that isn't in this project", any other reason is the engine's message without its "Patch: " label);
+  (the plan was checked against the live project when it arrived). A refused plan's bubble reads "I couldn't make changes
+  that fit this project." and its card "This plan was not applied: <reason>. Nothing changed.", with Apply and Save as
+  preset off. The reason is one of a fixed set of plain sentences (`planrejection::plainReason`,
+  `AI/PlanRejectionReasons.h`): it is chosen by the engine's message and never quotes it, so no module number, field name
+  or file position reaches the chat, and an unknown message reads "the changes did not fit this project". Every other
+  line that reports a failed Apply, Undo or song (`planrejection::couldNot`) goes the same way. The engine's own words
+  stay in `PlanEdits::rejection`: for the retry, the exported chat (the turn's `error`) and a project saved for review;
 - **A refused hosted plan is retried once** (`AIChatComponent::PlanRetry`): the refused answer stays in the chat, and the same
   request goes out again at once on the same turn (no new request bubble, no second count in the usage statistics, the same
   card, word and selection context), with the engine's own reason added after the text for the model. While it waits the
   chat shows its usual spinner and Cancel and the status line reads "Trying again with the reason...". A second refusal ends
-  the turn as before. The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
+  the turn as before. A plan refused because of the user's own edit is not retried: its card offers Recalculate instead
+  ([edit-while-thinking.md](edit-while-thinking.md)). The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
   model's history holds both attempts; the saved chat and the export show one request and both answers;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
@@ -684,6 +688,9 @@ left.
 - **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
   a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
   those, a late answer is shown as before but never applied for the agent.
+
+- **The person's own edit got in the way.** An answer whose card offers Recalculate is never applied for the agent: the
+  job ends as failed and says what was changed. The offer stays in the chat for the person.
 
 ## Response timing marker
 

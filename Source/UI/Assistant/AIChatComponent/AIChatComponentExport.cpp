@@ -1,4 +1,5 @@
 #include "AIChatComponent.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatTitleBar.h"
 #include "SelectionContext.h"
 #include "WordReplyContext.h"
@@ -56,7 +57,8 @@ void AIChatComponent::recordAnswer(size_t turn, const juce::String& content, con
         t.envelope = plan;
         t.appliedOk = false;
         t.notes = answer.planNotes;
-        t.error = answer.planOk ? juce::String("Not applied yet.") : answer.planPreviewLines.joinIntoString(" ");
+        t.error = answer.planOk || answer.planEdits == nullptr ? juce::String("Not applied yet.")
+                                                               : answer.planEdits->rejection;
     });
 }
 
@@ -155,7 +157,9 @@ std::vector<ChatTurn> AIChatComponent::collectExportTurns() const {
             turn.appliedOk = answer->planApplied;
             turn.notes = answer->planNotes;
             if (!answer->planApplied)
-                turn.error = "Not applied.";
+                turn.error = answer->planEdits != nullptr && answer->planEdits->rejection.isNotEmpty()
+                                 ? answer->planEdits->rejection
+                                 : juce::String("Not applied.");
         } else if (answer->text.startsWith("Error: ")) {
             turn.error = answer->text;
         } else {

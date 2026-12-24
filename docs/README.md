@@ -158,6 +158,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/ai/engine.md`](ai/engine.md) — AIIntegrationService/AIStateMapper architecture, request flow, the AI patch undo contract
 - [`docs/ai/patch-format.md`](ai/patch-format.md) — the JSON patch dialect: nodes/connections/params, `state`/`uuid`/`displayName`, reserved keys and forward compatibility
 - [`docs/ai/patch-safety.md`](ai/patch-safety.md) — `validatePatch`, the non-authorable module set, constrained decoding/retry/repair, worked examples, the harnesses
+- [`docs/ai/edit-while-thinking.md`](ai/edit-while-thinking.md) — an edit made while a request is out: the note, the Recalculate offer and its price
 - [`docs/ai/patch-preview.md`](ai/patch-preview.md) — the edit-plan card's patch preview and `PatchDiff`'s snapshot-based diff
 - [`docs/ai/plan-preset.md`](ai/plan-preset.md) — Save as preset on the edit-plan card: the patch part only, checked untrusted, written without applying
 - [`docs/ai/timeline-safety.md`](ai/timeline-safety.md) — `validateTimeline`, the two-door model, the checks, and the agentic security model

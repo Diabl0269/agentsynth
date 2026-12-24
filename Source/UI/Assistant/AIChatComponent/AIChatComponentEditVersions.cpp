@@ -1,4 +1,5 @@
 #include "AIChatComponentEditVersions.h"
+#include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentSelection.h"
@@ -351,9 +352,7 @@ void AIChatComponent::EditVersions::resend(std::int64_t id, const juce::String& 
     if (restoreBefore && before != nullptr) {
         const auto result = chat.aiService.restorePlanSnapshot(*before);
         if (!result.ok) {
-            chat.messages.push_back(
-                {"assistant", "Could not go back: " + (result.message.isNotEmpty() ? result.message : "unknown error"),
-                 ""});
+            chat.messages.push_back({"assistant", planrejection::couldNot("Could not go back", result.message), ""});
             rebuild();
             return;
         }
@@ -447,10 +446,9 @@ void AIChatComponent::EditVersions::switchTo(std::int64_t id, int target, bool r
     if (restoreProject && !entry.projectless && arriving.endState != nullptr) {
         const auto result = chat.aiService.restorePlanSnapshot(*arriving.endState);
         if (!result.ok)
-            chat.messages.push_back({"assistant",
-                                     "Could not put the project back to this version: " +
-                                         (result.message.isNotEmpty() ? result.message : juce::String("unknown error")),
-                                     ""});
+            chat.messages.push_back(
+                {"assistant", planrejection::couldNot("Could not put the project back to this version", result.message),
+                 ""});
     }
     entry.shownAt = entry.projectless ? nullptr : arriving.endState;
 

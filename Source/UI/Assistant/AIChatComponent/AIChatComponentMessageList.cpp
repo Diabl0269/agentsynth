@@ -2,6 +2,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -55,7 +56,7 @@ public:
         // The bubble itself is the list item and speaks the whole message (see
         // createAccessibilityHandler); the text view inside is a Tab stop for selecting and copying.
         setTitle(synth::ui::describeChatMessageForAccessibility(
-            role, text, data.planOk && data.planJson.isNotEmpty() && !data.song));
+            role, text, EditWatch::showsPlan(data) && data.planJson.isNotEmpty() && !data.song));
         // The text is a read-only editor (SelectableChatText): the mouse selects it, Cmd+C copies, Cmd+A selects all,
         // and a right click offers Copy. It always holds the whole text at full height; textClip shows the first six
         // lines of it while the message is folded, so nothing is ever cut with an ellipsis.
@@ -687,6 +688,8 @@ void AIChatComponent::layoutMessageList(int listWidth) {
             h = bubble->getRequiredHeight(w);
         } else if (child == followUps_.get()) {
             continue; // placed with the reply it belongs to
+        } else if (editWatch_->placeNote(child, listWidth, y)) {
+            continue;
         } else if (child == waitingSpinner) {
             continue; // sits inside the waiting label's row below
         } else if (dynamic_cast<juce::Label*>(child)) {
@@ -791,6 +794,7 @@ AIChatComponent::MessageBubble* AIChatComponent::makeBubbleAt(size_t i) {
 void AIChatComponent::updateChatDisplay() {
     dropWaitingRow();
     messageList.removeChildComponent(followUps_.get()); // kept across redraws, so it can fade out
+    editWatch_->detachNote();
     messageList.deleteAllChildren();
 
     if (firstBuiltMessage_ > messages.size())
@@ -799,7 +803,7 @@ void AIChatComponent::updateChatDisplay() {
         messageList.addAndMakeVisible(makeBubbleAt(i));
     messageList.addChildComponent(*followUps_); // after every bubble: a bubble's child index is its message index
 
-    if (isWaitingForResponse && songBuildIndex < 0) {
+    if (isWaitingForResponse && songBuildIndex < 0 && !editWatch_->cardShowsWait()) {
         // The thinking row: a pulsing dot and the elapsed-time line, in the chat itself. The first time a wait starts
         // it fades in; a rebuild during the same wait keeps it showing.
         waitingSpinner = new ThinkingDots();
@@ -820,6 +824,7 @@ void AIChatComponent::updateChatDisplay() {
             waitingRowShown_ = true;
         }
     }
+    editWatch_->attachNote();
 
     updateExportButton();
     updateEmptyState();

@@ -1,8 +1,10 @@
+#include "AI/PlanRejectionReasons.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AI/PlanRevert/PlanTrackRename.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "CardActionRow.h"
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -98,10 +100,8 @@ bool AIChatComponent::restoreCard(size_t index, bool putBack, bool keepMine) {
                              (result.ok ? juce::String("done") : result.message));
     if (result.ok)
         return true;
-    messages.push_back({"assistant",
-                        juce::String("Could not ") + (putBack ? "apply this change again: " : "undo this change: ") +
-                            (result.message.isNotEmpty() ? result.message : juce::String("unknown error")),
-                        ""});
+    const auto* leadIn = putBack ? "Could not apply this change again" : "Could not undo this change";
+    messages.push_back({"assistant", planrejection::couldNot(leadIn, result.message), ""});
     juce::Component::SafePointer<AIChatComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis] {
         if (auto* self = safeThis.getComponent())
@@ -128,8 +128,7 @@ bool AIChatComponent::applyEditPlanAgain(size_t index) {
         rememberApplied(messages[index], result);
         text = planrevert::addedOnTopNotice(renamed);
     } else {
-        text = "Could not apply this edit plan again: " +
-               (result.message.isNotEmpty() ? result.message : juce::String("unknown error"));
+        text = planrejection::couldNot("Could not apply this edit plan again", result.message);
     }
     if (text.isNotEmpty()) {
         messages.push_back({"assistant", text, ""});
@@ -170,6 +169,7 @@ void AIChatComponent::refreshCardPhases() {
 
 void AIChatComponent::dropCardSnapshots() {
     editVersions_->dropSnapshots();
+    editWatch_->dropSnapshots();
     for (size_t i = 0; i < messages.size(); ++i) {
         if (messages[i].cardUndo == nullptr)
             continue;

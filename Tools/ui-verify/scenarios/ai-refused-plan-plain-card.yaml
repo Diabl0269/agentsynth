@@ -1,0 +1,20 @@
+# Check 4: a refused card says why in plain words. The plan wires two modules this project does not have; the engine's
+# own message names their numbers and lists every valid one. The card and the bubble carry none of that, and Apply and
+# Save as preset are drawn off.
+record: true
+motion: true
+pop_check: {off: "the bubble and the card are built whole by the chat redraw; the proof is their words, not a motion"}
+save_project: fro2994 refused card in plain words
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiAnswer: {text: '{"mode":"merge","nodes":[],"connections":[{"src":9001,"srcPort":0,"dst":9002,"dstPort":0}]}'}
+  - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 3000}
+  - expect: {id: "Apply is off", showing: true, enabled: false}
+  - expect: {id: recalculateNote, showing: false}
+  - wait: {settleMs: 800}
+  - mark: {check: 4, name: refused-plain-words}

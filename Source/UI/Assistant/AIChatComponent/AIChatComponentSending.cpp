@@ -3,6 +3,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -125,6 +126,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // below reads. The quotes join it only in modelText.
     wordReplies_->beginRequest();
     planRetry_->beginRequest();
+    editWatch_->beginRequest();
     selection_->beginRequest();
     lastRequestText_ = text;
     cardReply_->setAnchor(replyTo);
@@ -217,8 +219,9 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
-    const auto requestId = projectPlan
-                               ? aiService.sendProjectMessage(modelText, std::move(completion), planRetry_->isRetry())
+    const bool marked = planRetry_->isRetry() || editWatch_->isMarked(); // it repeats an answer that could not be used
+    editWatch_->dispatching(projectPlan, marked);
+    const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion), marked)
                            : !wantsPlan && chatquestion::isQuestion(text)
                                ? aiService.sendQuestion(modelText, std::move(completion))
                                : aiService.sendMessage(modelText, std::move(completion), editRequest);
@@ -251,7 +254,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     activeTurn_ = kNoTurn;
 
     // A retried request's notice leaves as its outcome arrives, whatever that is.
-    const auto retried = takeRetriedNotice();
+    auto retried = takeRetriedNotice();
     std::optional<juce::String> retryReason; // set when the answer's plan was refused and the request may go out again
     std::optional<size_t> answerIndex;       // the answer this added, for an agent's job
     // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
@@ -268,6 +271,8 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         juce::String prose;
         juce::var plan = extractEditPlan(aiResponse.content, wantsPlan, prose);
         auto followUps = takeFollowUps(plan);
+        if (const auto was = editWatch_->takeRecalculated(); was.isValid())
+            retried = was;
         messages.push_back({"assistant", prose.trim(), ""});
         messages.back().responseMs = elapsed;
         cardReply_->stamp(messages.back());
@@ -280,6 +285,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         presentPlan(messages.back(), plan, /*live=*/true);
         messages.back().turnIndex = turn == kNoTurn ? -1 : (int)turn;
         const bool inWords = structured && plan.isVoid();
+        editWatch_->landed(messages.back(), plan);
         recordAnswer(turn, inWords ? messages.back().text : aiResponse.content, plan, messages.back());
         transcript.updateTurn(turn, [elapsed](ChatTurn& t) { t.durationMs = elapsed; });
         if (inWords)
@@ -324,20 +330,6 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         planRetry_->retry(turn, *retryReason);
 }
 
-namespace {
-// Why a plan was refused, in the words a person reads under the bubble: the engine's message without its "Patch: "
-// label, and a cable or modulation naming a module the project does not hold said plainly.
-juce::String plainRejectionReason(const juce::String& message) {
-    if (message.contains("unknown source node id") || message.contains("unknown destination node id"))
-        return "it named a module that isn't in this project";
-    auto reason = message.startsWith("Patch: ") ? message.substring(7) : message;
-    reason = reason.trim();
-    while (reason.endsWithChar('.'))
-        reason = reason.dropLastCharacters(1);
-    return reason;
-}
-} // namespace
-
 // Called when a message carrying a plan is created (a live answer or a history replay), through
 // AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
 // build a scratch graph and doc per plan each time.
@@ -347,14 +339,20 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
 
     const auto preview = aiService.previewProjectEdit(plan);
     data.planOk = preview.ok;
+    data.planEdits = std::make_shared<PlanEdits>();
+    data.planEdits->merge = preview.merge;
     if (!preview.ok) {
-        data.planPreviewLines = {"This plan was rejected and was not applied: " + preview.message};
-        const auto reason = plainRejectionReason(preview.message);
-        if (data.text.isEmpty())
-            data.text = "I couldn't produce changes that apply to this project" +
-                        (reason.isEmpty() ? juce::String() : ": " + reason) + ".";
+        // Shown in plain words; the engine's own message is kept for the retry and the export.
+        data.planEdits->rejection = preview.message;
+        data.planPreviewLines = {EditWatch::refusedLine(preview.message)};
+        data.text = data.text.isEmpty() ? juce::String(EditWatch::kRefusedText) : EditWatch::plainBubble(data.text);
         return false;
     }
+    EditWatch::fillCard(data, preview);
+    return preview.changesNothing;
+}
+
+void AIChatComponent::EditWatch::fillCard(MessageData& data, const ProjectEditResult& preview) {
     data.planPreviewLines = preview.previewLines;
     data.planRows = preview.changeRows;
     data.planPatchLines = preview.patchLineCount;
@@ -366,7 +364,7 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     // sentence counts (PatchDiff.h): a merge as one line per change, a replace as what the new patch
     // holds, since a replace has no stable node identity to diff against.
     if (preview.patchBefore.isVoid())
-        return preview.changesNothing;
+        return;
     juce::StringArray lines;
     if (preview.merge) {
         for (const auto& group : groupChangesByKind(computeDiff(preview.patchBefore, preview.patchAfter)))
@@ -382,7 +380,6 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
                       (summary.connectionCount == 1 ? " connection" : " connections"));
     }
     data.planDetails = lines.joinIntoString("\n");
-    return preview.changesNothing;
 }
 
 } // namespace synth

@@ -1,3 +1,4 @@
+#include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentAgentAsk.h"
@@ -434,7 +435,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
     case Kind::rejected:
         messages[index].text = kSongNotBuiltLine;
         session->phase = SongSession::Phase::failed;
-        session->failureText = "The song was built but could not be applied to the project: " + outcome.message;
+        session->failureText =
+            planrejection::couldNot("The song was built but could not be applied to the project", outcome.message);
         session->model.markFailed(session->failureText, false);
         break;
     case Kind::failed:

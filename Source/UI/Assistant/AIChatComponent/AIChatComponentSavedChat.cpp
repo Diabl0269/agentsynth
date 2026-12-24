@@ -2,6 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "MacroSet.h"
 #include "Project/ModuleFileRefs.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -149,6 +150,8 @@ std::optional<reviewchat::Contents> AIChatComponent::SavedChat::forReview(const 
         card->setProperty("text", m.text);
         card->setProperty("ok", m.planOk);
         card->setProperty("lines", linesToVar(m.planPreviewLines));
+        if (m.planEdits != nullptr && m.planEdits->rejection.isNotEmpty())
+            card->setProperty("reason", m.planEdits->rejection);
         card->setProperty("details", m.planDetails);
         card->setProperty("notes", linesToVar(m.planNotes));
         card->setProperty("skipped", m.planSkippedCount);
@@ -214,6 +217,8 @@ void AIChatComponent::SavedChat::showForReview(AIChatComponent& chat, const revi
             m.planRows = rowsFromVar(card.getProperty("rows", {}));
             m.planPatchLines = juce::jlimit(0, m.planPreviewLines.size(), (int)card.getProperty("patchLines", 0));
             m.planPlayed = card.getProperty("played", {});
+            if (!m.planOk)
+                EditWatch::restoreRefused(m, card.getProperty("reason", {}).toString());
             if (!current.has_value() || !m.planApplied)
                 continue;
             const auto before = readState(card.getProperty("before", {}), live, currentVar, bundleDir, graph);

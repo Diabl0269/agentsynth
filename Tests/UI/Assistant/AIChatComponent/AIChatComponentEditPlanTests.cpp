@@ -207,9 +207,7 @@ TEST_F(AIChatComponentTest, ARefusedPlanShowsTheReasonAndNoApply) {
 
     EXPECT_EQ(rig.findTitled("Edit plan").size(), 2u) << "the refused answer and its one retry";
     EXPECT_EQ(rig.applyButton(), nullptr);
-    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "))
-        << rig.chat->getLastPlanPreviewForTesting();
-    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().contains("Theremin"))
+    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was not applied: "))
         << rig.chat->getLastPlanPreviewForTesting();
 }
 
@@ -221,20 +219,19 @@ TEST_F(AIChatComponentTest, ARefusedPlansBubbleSaysWhyInPlainWords) {
     rig.send("add reverb");
 
     EXPECT_EQ(rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1),
-              "I couldn't produce changes that apply to this project: it named a module that isn't in this project.");
-    EXPECT_TRUE(rig.chat->getLastPlanPreviewForTesting().startsWith("This plan was rejected and was not applied: "));
+              "I couldn't make changes that fit this project.");
+    EXPECT_EQ(rig.chat->getLastPlanPreviewForTesting(),
+              "This plan was not applied: it named a module that isn't in this project. Nothing changed.");
 }
 
-TEST_F(AIChatComponentTest, ARefusedPlansBubbleDropsThePatchLabelOfOtherReasons) {
+TEST_F(AIChatComponentTest, TheEnginesOwnReasonIsInTheExportAndNotInTheChat) {
     PlanRig rig;
     rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
         "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
     rig.send("add a bass track");
 
-    const auto text = rig.chat->getMessageTextForTesting(rig.chat->getMessageCountForTesting() - 1);
-    EXPECT_TRUE(text.startsWith("I couldn't produce changes that apply to this project: ")) << text;
-    EXPECT_TRUE(text.contains("Theremin")) << text;
-    EXPECT_FALSE(text.contains("Patch: ")) << text;
+    EXPECT_FALSE(rig.chat->getLastPlanPreviewForTesting().contains("Theremin"));
+    EXPECT_TRUE(juce::JSON::toString(rig.chat->buildChatExportForTesting()).contains("Theremin"));
 }
 
 TEST_F(AIChatComponentTest, APatchOnlyAnswerIsTheSameCardAndApplies) {
@@ -935,7 +932,7 @@ TEST_F(AIChatComponentTest, ARefusedHostedPlanIsAskedForOnceMoreWithTheReason) {
     // One request bubble, the refused answer and the retried answer's card.
     EXPECT_EQ(t.rig.chat->getMessageCountForTesting(), 3u);
     EXPECT_EQ(t.rig.chat->getMessageTextForTesting(0), "add a bass track");
-    EXPECT_TRUE(t.rig.chat->getMessageTextForTesting(1).startsWith("I couldn't produce changes that apply"));
+    EXPECT_TRUE(t.rig.chat->getMessageTextForTesting(1).startsWith("I couldn't make changes that fit"));
     EXPECT_EQ(t.turns(), 1u);
     EXPECT_FALSE(t.rig.chat->isWaiting());
 }
@@ -949,7 +946,7 @@ TEST_F(AIChatComponentTest, ASecondRefusalEndsTheTurnWithoutAThirdRequest) {
     EXPECT_EQ(t.provider->requests.size(), 2u);
     EXPECT_EQ(t.rig.applyButton(), nullptr);
     const auto last = t.rig.chat->getMessageTextForTesting(t.rig.chat->getMessageCountForTesting() - 1);
-    EXPECT_TRUE(last.startsWith("I couldn't produce changes that apply to this project: ")) << last;
+    EXPECT_EQ(last, "I couldn't make changes that fit this project.");
     EXPECT_EQ(t.sent, 1);
 }
 

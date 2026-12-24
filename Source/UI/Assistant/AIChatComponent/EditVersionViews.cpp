@@ -5,21 +5,9 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/ButtonStyles.h"
 #include "UI/Theme/ReadableText.h"
+#include "WrappedTextHeight.h"
 
 namespace synth {
-
-namespace {
-
-// The same measure as AIChatComponent::computeWrappedTextHeight, so an editor wraps where the bubble's text does.
-int wrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    if (text.isEmpty())
-        return (int)std::ceil(font.getHeight());
-    juce::GlyphArrangement ga;
-    ga.addJustifiedText(font, text, 0.0f, 0.0f, (float)juce::jmax(20, width), juce::Justification::left);
-    return juce::jmax((int)std::ceil(font.getHeight()), (int)std::ceil(ga.getBoundingBox(0, -1, true).getHeight())) + 2;
-}
-
-} // namespace
 
 // Concern: the views of editing a sent message inside its user bubble: the pencil in the corner, the version switcher,
 // the in-place editor and the question about the work done after the message.

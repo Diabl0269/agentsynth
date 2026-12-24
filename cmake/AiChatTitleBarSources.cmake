@@ -21,6 +21,11 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChatQuestion.h
     Source/UI/Assistant/AIChatComponent/ChatQuestion.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentAnswer.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditWatch.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditWatch.cpp
+    Source/UI/Assistant/AIChatComponent/RecalculateNote.h
+    Source/UI/Assistant/AIChatComponent/RecalculateNote.cpp
+    Source/UI/Assistant/AIChatComponent/FreeRetryCount.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentFollowUps.cpp

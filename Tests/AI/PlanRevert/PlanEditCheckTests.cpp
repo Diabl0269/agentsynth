@@ -1,0 +1,147 @@
+// Which of the user's edits an edit plan depends on (AI/PlanRevert/PlanEditCheck.h), over plain JSON snapshots.
+#include "AI/PlanRevert/PlanEditCheck.h"
+#include <gtest/gtest.h>
+
+namespace synth::planedits {
+
+namespace {
+
+using planrevert::PlanSnapshot;
+
+juce::var parse(const juce::String& json) {
+    const auto value = juce::JSON::parse(json);
+    EXPECT_FALSE(value.isVoid()) << json;
+    return value;
+}
+
+struct Project {
+    juce::String cutoff = "2000", x = "0", level = "0.5";
+    bool filter = true, reverb = false, cable = true;
+    juce::String tracks =
+        R"([{"id":1,"kind":0,"name":"Bass","bindingUuid":"o2","clips":[{"id":5,"startBeat":0}],"lanes":[]}])";
+    juce::String sections = "[]";
+    double tempo = 120.0;
+
+    PlanSnapshot snapshot() const {
+        PlanSnapshot result;
+        juce::StringArray nodes{R"({"id":2,"uuid":"o2","type":"Oscillator","params":{"level":)" + level + "}}"};
+        if (filter)
+            nodes.add(R"({"id":1,"uuid":"f1","type":"Filter","position":{"x":)" + x + R"(,"y":0},"params":{"cutoff":)" +
+                      cutoff + "}}");
+        if (reverb)
+            nodes.add(R"({"id":3,"uuid":"r3","type":"Reverb","params":{"mix":0.3}})");
+        result.graph = parse(R"({"nodes":[)" + nodes.joinIntoString(",") + R"(],"connections":[)" +
+                             (filter && cable ? R"({"src":2,"srcPort":0,"dst":1,"dstPort":0})" : "") + "]}");
+        result.timeline = parse(R"({"tracks":)" + tracks + R"(,"sections":)" + sections + "}");
+        result.tempo = tempo;
+        return result;
+    }
+};
+
+const char* const kFilterPlan =
+    R"({"mode":"merge","nodes":[{"id":1,"type":"Filter","params":{"cutoff":800}}],"connections":[]})";
+const char* const kNotesPlan = R"({"mode":"merge","nodes":[],"timelineOps":[{"op":"placeClips","track":"Bass"}]})";
+
+std::vector<Edit> matter(const Project& was, const Project& is, const juce::String& plan, bool merge = true) {
+    return editsThatMatter(was.snapshot(), is.snapshot(), parse(plan), merge);
+}
+
+} // namespace
+
+TEST(PlanEditCheckTests, OnlyWhatThePlanNamesMatters) {
+    Project was, is;
+    is.cutoff = "5000";
+    const auto edits = matter(was, is, kFilterPlan);
+    ASSERT_EQ(edits.size(), 1u);
+    EXPECT_EQ(edits[0].name, "Filter");
+    EXPECT_EQ(edits[0].how, Edit::How::changed);
+    EXPECT_FALSE(edits[0].lost);
+    EXPECT_TRUE(matter(was, is, kNotesPlan).empty()) << "the notes do not use the Filter";
+
+    Project other;
+    other.level = "0.1";
+    EXPECT_TRUE(matter(was, other, kFilterPlan).empty());
+    EXPECT_EQ(editsBetween(was.snapshot(), other.snapshot()).size(), 1u) << "still an edit of the project";
+}
+
+TEST(PlanEditCheckTests, AMovedCardAndAChangePutBackAreNoEdits) {
+    Project was, moved;
+    moved.x = "640";
+    EXPECT_TRUE(editsBetween(was.snapshot(), moved.snapshot()).empty());
+    EXPECT_TRUE(editsBetween(was.snapshot(), Project().snapshot()).empty());
+}
+
+TEST(PlanEditCheckTests, ADeletedModuleThePlanChangesIsLost) {
+    Project was, is;
+    is.filter = false;
+    const auto edits = matter(was, is, kFilterPlan);
+    ASSERT_EQ(edits.size(), 1u) << "its cable went with it and is not a second change";
+    EXPECT_EQ(edits[0].how, Edit::How::deleted);
+    EXPECT_TRUE(edits[0].lost);
+    EXPECT_TRUE(onlyDeleted(edits));
+    EXPECT_FALSE(matter(was, is, kFilterPlan, /*merge=*/false)[0].lost) << "a plan that replaces the patch still fits";
+}
+
+TEST(PlanEditCheckTests, ACableCountsOnlyWhereThePlanWires) {
+    Project was, is;
+    is.cable = false;
+    EXPECT_TRUE(matter(was, is, kFilterPlan).empty()) << "the plan only turns a knob";
+    EXPECT_EQ(matter(was, is, R"({"mode":"merge","nodes":[],"connections":[{"src":2,"dst":1}]})").size(), 1u);
+}
+
+TEST(PlanEditCheckTests, AnAddedModuleCountsWhenItTookTheIdThePlanPicked) {
+    Project was, is;
+    is.reverb = true;
+    EXPECT_TRUE(matter(was, is, kFilterPlan).empty());
+    const auto edits = matter(was, is, R"({"mode":"merge","nodes":[{"id":3,"type":"Delay"}],"connections":[]})");
+    ASSERT_EQ(edits.size(), 1u);
+    EXPECT_EQ(edits[0].how, Edit::How::added);
+    EXPECT_EQ(edits[0].name, "Reverb");
+}
+
+TEST(PlanEditCheckTests, TracksCountByTheNameThePlanUses) {
+    Project was, renamed, gone, notes;
+    renamed.tracks = was.tracks.replace("Bass", "Low");
+    gone.tracks = "[]";
+    notes.tracks = was.tracks.replace(R"("startBeat":0)", R"("startBeat":8)");
+    for (const auto* is : {&renamed, &gone, &notes}) {
+        const auto edits = matter(was, *is, kNotesPlan);
+        ASSERT_EQ(edits.size(), 1u);
+        EXPECT_EQ(edits[0].name, "Bass");
+        EXPECT_TRUE(matter(was, *is, kFilterPlan).empty());
+    }
+    EXPECT_EQ(matter(was, gone, kNotesPlan)[0].how, Edit::How::deleted);
+}
+
+TEST(PlanEditCheckTests, AValueALaneDrivesIsNotTheUsersEdit) {
+    const juce::String lane = R"("lanes":[{"nodeUuid":"f1","paramId":"cutoff","recordMode":1,"points":[]}])";
+    Project was, is;
+    was.tracks = is.tracks = was.tracks.replace(R"("lanes":[])", lane);
+    is.cutoff = "731"; // playback left it here
+    EXPECT_TRUE(matter(was, is, kFilterPlan).empty());
+    was.tracks = is.tracks = was.tracks.replace(R"("recordMode":1)", R"("recordMode":0)");
+    EXPECT_EQ(matter(was, is, kFilterPlan).size(), 1u) << "a lane that is off drives nothing";
+}
+
+TEST(PlanEditCheckTests, TempoCountsForAPlanThatSetsIt) {
+    Project was, is;
+    is.tempo = 140.0;
+    EXPECT_TRUE(matter(was, is, kFilterPlan).empty());
+    const auto edits = matter(was, is, R"({"nodes":[],"timelineOps":[{"op":"setTempo","bpm":90}]})");
+    ASSERT_EQ(edits.size(), 1u);
+    EXPECT_EQ(edits[0].name, "the tempo");
+}
+
+TEST(PlanEditCheckTests, NamesAreCountedAndDeletionsComeFirst) {
+    Project was, is;
+    is.level = "0.1";
+    is.filter = false;
+    const auto edits = editsBetween(was.snapshot(), is.snapshot());
+    ASSERT_EQ(edits.size(), 2u);
+    EXPECT_EQ(nameList(edits), "Filter and 1 more");
+    EXPECT_FALSE(onlyDeleted(edits));
+    EXPECT_EQ(nameList({{"Filter"}}), "Filter");
+    EXPECT_EQ(nameList({{"A"}, {"B"}, {"C"}}), "A and 2 more");
+}
+
+} // namespace synth::planedits

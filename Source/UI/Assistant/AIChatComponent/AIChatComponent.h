@@ -653,6 +653,7 @@ private:
         std::vector<PlanChangeRow> planRows;
         int planPatchLines = 0;
         std::shared_ptr<CardUndoState> cardUndo;
+        std::shared_ptr<struct PlanEdits> planEdits; // why it was refused, and an edit made meanwhile (EditWatch)
 
         // The follow-up suggestions this reply carries; session-only like the rating state.
         std::vector<juce::String> followUps;
@@ -712,8 +713,7 @@ private:
     void updateExportButton();
 
     // -- Song steps (AIChatComponentSong.cpp)
-    // -------------------------------------------------------------------------- Sends `text` as a hosted song plan;
-    // the user bubble and waiting state are already set up by the caller.
+    // Sends `text` as a hosted song plan; the caller has set up the user bubble and the waiting state.
     void startSongPlan(const juce::String& text, size_t pendingPlanIndex);
     void handleSongPlan(const juce::String& text, const std::shared_ptr<SongSession>& previous,
                         const AIIntegrationService::SongPlanOutcome& outcome);
@@ -795,6 +795,8 @@ private:
     std::unique_ptr<EditVersions> editVersions_;
     struct PlanRetry; // a refused hosted plan asked for once more with the reason (AIChatComponentPlanRetry.h)
     std::unique_ptr<PlanRetry> planRetry_;
+    struct EditWatch; // edits the user makes while the AI is working (AIChatComponentEditWatch.h)
+    std::unique_ptr<EditWatch> editWatch_;
     struct AgentAsks; // an outside agent's requests, sent as chat messages (AIChatComponentAgentAsk.h)
     std::unique_ptr<AgentAsks> agentAsks_;
     juce::String lastRequestText_;

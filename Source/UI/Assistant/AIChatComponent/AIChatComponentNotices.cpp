@@ -2,6 +2,7 @@
 #include "AI/AccountUsage.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -228,6 +229,7 @@ void AIChatComponent::accountChanged() {
         }
     if (redraw)
         updateChatDisplay();
+    editWatch_->refreshPrices();
 
     for (size_t i = 0; i < messages.size(); ++i) {
         auto& session = messages[i].song;

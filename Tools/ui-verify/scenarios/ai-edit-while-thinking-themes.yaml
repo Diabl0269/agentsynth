@@ -1,0 +1,52 @@
+# Check 1 in the four themes: the offer after a deleted module, one still per theme on the same card.
+record: true
+motion: true
+test_account: true
+save_project: fro2994 offer in four themes
+settings: {themeId: obsidian, themeMode: Dark}
+steps:
+  - copyFixture: {name: "fro1919-gap-opens.agsproj"}
+  - openProject: {path: "${SCRATCH}/fro1919-gap-opens.agsproj"}
+  - wait: {settleMs: 1500}
+  - click: {id: "Show AI"}
+  - wait: {settleMs: 600}
+  - aiServer: {delayMs: 4000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "make the filter darker"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - key: {keys: return}
+  - wait: {settleMs: 300}
+  - click: {id: "card:Filter", x: 20, y: 10}
+  - key: {keys: delete}
+  - expect: {id: recalculateButton, showing: true, within_ms: 12000}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: themes-obsidian}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 72, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-neon}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-warm}
+  - key: {keys: "cmd+,"}
+  - wait: {}
+  - click: {id: "settingsTab:Appearance"}
+  - wait: {}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme switch repaints the whole window; not what this scenario proves"}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: themes-daylight}

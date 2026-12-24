@@ -207,8 +207,9 @@ public:
 
     // -- Edit plans (AIIntegrationServiceProjectEdit.cpp) ---------------------------------------
 
-    /** Checks a plan on scratch copies, mutating nothing live. */
-    ProjectEditResult previewProjectEdit(const juce::var& root) const;
+    /** Checks a plan on scratch copies, mutating nothing live. With `asOf`, against that earlier state of the project
+     *  instead of the live one: whether the plan fitted the project its request saw. */
+    ProjectEditResult previewProjectEdit(const juce::var& root, const planrevert::PlanSnapshot* asOf = nullptr) const;
 
     /** Previews, then applies the whole plan as ONE undo step through the host; all or nothing.
      *  With no host installed (a plugin build or a test without a timeline), a plan that carries no
