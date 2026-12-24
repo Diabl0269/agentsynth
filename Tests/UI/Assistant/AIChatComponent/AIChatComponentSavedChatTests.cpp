@@ -164,6 +164,7 @@ TEST_F(AIChatComponentTest, ShowingAReviewChatTouchesNoHistoryAndTheNextMessageC
     EXPECT_EQ(r.rig.chat->getMessageCountForTesting(), 4u) << "replaced, not added to";
 
     r.rig.provider->answer = "Sure.";
+    r.rig.provider->hosted = false; // a local model is sent the turns themselves, so they can be read here
     r.rig.send("and now?");
     EXPECT_EQ(r.rig.chat->getMessageCountForTesting(), 6u);
     EXPECT_GE(r.rig.provider->lastConversation.size(), 5u) << "the model has the earlier turns";

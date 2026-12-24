@@ -78,12 +78,14 @@ void dropAskingForWords(Words& words) {
 std::vector<Words> clausesOf(const juce::String& text) {
     auto clean = text.toLowerCase()
                      .replace(juce::String::fromUTF8("\xE2\x80\x99"), "'")
-                     .replace(juce::String::fromUTF8("\xE2\x80\x94"), ".")
-                     .replace(juce::String::fromUTF8("\xE2\x80\x93"), ".")
                      .replace(" - ", ".")
                      .replace("\r", ".")
                      .replace("\n", ".");
     clean = clean.replaceCharacters("?!,;:()", ".......");
+    // A long dash of any kind, spaced or not, parts two clauses as a full stop does.
+    constexpr juce::juce_wchar firstLongDash = 0x2012, lastLongDash = 0x2015;
+    for (auto dash = firstLongDash; dash <= lastLongDash; ++dash)
+        clean = clean.replaceCharacter(dash, '.');
     std::vector<Words> clauses;
     for (const auto& piece : juce::StringArray::fromTokens(clean, ".", "")) {
         Words words = juce::StringArray::fromTokens(piece, " \t", "");

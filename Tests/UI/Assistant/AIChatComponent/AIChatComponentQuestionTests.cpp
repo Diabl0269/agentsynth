@@ -63,6 +63,8 @@ TEST(ChatQuestion, QuestionsAreToldFromRequests) {
                              "when does the bass come in"})
         EXPECT_TRUE(isQuestion(text)) << text;
     EXPECT_TRUE(isQuestion(juce::String::fromUTF8("what\xE2\x80\x99s in this patch")));
+    for (const auto dash : {juce::juce_wchar(0x2013), juce::juce_wchar(0x2015)}) // a long dash parts two clauses
+        EXPECT_FALSE(isQuestion("why is it dry" + juce::String::charToString(dash) + "sidechain it to the kick"));
     for (const char* text : {"",
                              "hello",
                              "can you add reverb?",
