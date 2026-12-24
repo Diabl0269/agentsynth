@@ -7,6 +7,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 
 #include <algorithm>
 #include <cmath>
@@ -120,10 +121,12 @@ GraphSnapshotCache::Entry GraphSnapshotCache::readNode(juce::AudioProcessorGraph
     const auto& params = processor->getParameters();
     e.params.reserve((size_t)params.size());
     for (auto* param : params)
-        e.params.emplace_back(param, param->getValue());
+        e.params.emplace_back(param, restingValueOf(*param));
     if (auto* mb = dynamic_cast<ModuleBase*>(processor)) {
         e.extraState = mb->getExtraState();
         e.cardView = mb->getCardViewState().toVar();
+        if (const auto* snapshots = mb->getSnapshots())
+            e.snapshots = snapshots->toVar();
     }
     return e;
 }
@@ -132,7 +135,7 @@ bool GraphSnapshotCache::Entry::sameAs(const Entry& o) const {
     return processor == o.processor && id == o.id && type == o.type && displayName == o.displayName &&
            params == o.params && sameJson(x, o.x) && sameJson(y, o.y) && sameJson(cardLayout, o.cardLayout) &&
            sameJson(controlStyle, o.controlStyle) && sameJson(extraState, o.extraState) &&
-           sameJson(cardView, o.cardView);
+           sameJson(cardView, o.cardView) && sameJson(snapshots, o.snapshots);
 }
 
 // A node's object is reused only when every field nodeToJSON would write for it reads the same as when that object

@@ -7,6 +7,7 @@
 #include "ModuleComponent.h"
 #include "ModuleComponentInternal.h"
 #include "ModuleComponentModBand.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardOutline.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
@@ -250,7 +251,7 @@ void ModuleComponent::paintModulationRings(juce::Graphics& g, ModuleBase* mod, j
         const AlphaLayer panelLayer(g, padAlpha);
 
         const auto* param = target != nullptr ? mod->parameterForModTarget(*target) : nullptr;
-        float baseNorm = param != nullptr ? param->getValue() : 0.5f;
+        float baseNorm = param != nullptr ? synth::restingValueOf(*param) : 0.5f;
         if (baseFromKnob)
             baseNorm = (float)ringKnob->valueToProportionOfLength(ringKnob->getValue());
         else if (const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);

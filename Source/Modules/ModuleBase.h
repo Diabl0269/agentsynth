@@ -15,7 +15,15 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_core/juce_core.h>
+#include <memory>
+#include <optional>
 #include <vector>
+
+namespace synth {
+class ModuleSnapshots;
+/** Constructor tag: the module opts in to snapshots, so its input bus gets the three Snap channels on top. */
+struct WithSnapshots {};
+} // namespace synth
 
 /** One CV jack that modulates a parameter. `name` is the jack label the mod matrix, the AI schema
     and the port tooltip show; `channelIndex` the raw input channel the jack owns. `paramId`, when
@@ -191,6 +199,8 @@ public:
     }
 
     ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo = StereoAudio::Auto);
+    /** For a type in synth::snapshotChannelsFor: `numInputs` is what it has without the Snap channels. */
+    ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots);
 
     void addMuteParameter() {
         if (!mutedParam)
@@ -805,7 +815,7 @@ public:
 
     /** True for an input channel kept free for a cable a later version adds (the Drum Kit's pad slots): it is no
         signal input and no target yet. */
-    virtual bool isReservedInputChannel(int /*rawChannel*/) const { return false; }
+    virtual bool isReservedInputChannel(int rawChannel) const { return isHiddenSnapChannel(rawChannel); }
 
     // Non-parameter state that must survive a graph rebuild (undo/redo, preset save/load), e.g. the
     // Sampler's loaded file path. AIStateMapper::graphToJSON writes whatever this returns as the
@@ -836,7 +846,16 @@ public:
         return false;
     }
     // False for a parameter it keeps (saved, loaded, played) but no surface may offer yet: card, automation, AI, diff.
-    virtual bool isParameterExposed(const juce::String&) const { return true; }
+    virtual bool isParameterExposed(const juce::String& id) const { return hasSnapshots() || !isSnapParam(id); }
+
+    // -- Snapshots (docs/modules/snapshots.md): null for a type that did not opt in ------------------------------
+    synth::ModuleSnapshots* getSnapshots() noexcept { return snapshots_.get(); }
+    const synth::ModuleSnapshots* getSnapshots() const noexcept { return snapshots_.get(); }
+    bool hasSnapshots() const noexcept;
+    /** One of this module's own Snap parameters. */
+    bool isSnapParam(const juce::String& id) const;
+    /** A Snap channel while the module has no snapshots: nothing may be cabled to it. */
+    bool isHiddenSnapChannel(int rawChannel) const noexcept;
 
     // Which optional panels this module's card has open (scope / response / spectrum). Message thread
     // only; never read by audio. Saved as the node's "cardView" key and, like "state", restored on the
@@ -853,6 +872,16 @@ public:
     }
 
 protected:
+    /** The last step of an opted-in module's constructor: adds Snap X/Y/Z and 3D after every other parameter. */
+    void addSnapshotParameters();
+    /** The first line of an opted-in module's prepareToPlay, before it reads any parameter. */
+    void prepareSnapshots(double sampleRate);
+    // Each port override of an opted-in module asks these first; `firstJack` is its own visible input count.
+    int snapJackCount() const noexcept;
+    std::optional<LogicalPort> snapInputPort(int raw, int firstJack) const;
+    std::optional<juce::String> snapInputLabel(int visibleJack, int firstJack) const;
+    std::vector<ModulationTarget> withSnapTargets(std::vector<ModulationTarget> targets) const;
+
     /** Call from prepareToPlay() when the module uses addOutputLevelParameter(); also prepares the output stage. */
     void prepareOutputLevel(double sampleRate);
 
@@ -873,6 +902,7 @@ protected:
     juce::AudioParameterFloat* outputLevelParam = nullptr;
 
 private:
+    void playSnapshots(const juce::AudioBuffer<float>& buffer) noexcept;
     void renderThroughOutputStage(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
     void buildOutputLegs(synth::OutputLegs& legs, int bufferChannels) const;
     void latchOutputStageCv(const juce::AudioBuffer<float>& buffer) noexcept;
@@ -894,6 +924,7 @@ private:
     synth::NoteInbox::Ptr noteInboxOwner_;
     std::atomic<synth::NoteInbox*> noteInbox_{nullptr};
     synth::CardViewState cardViewState_;
+    std::unique_ptr<synth::ModuleSnapshots> snapshots_;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedOutputLevel;
     int outputLevelCvChannel_ = -1;
     float outputLevelCv_ = 0.0f; // this block's Level CV, render thread only

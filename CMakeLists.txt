@@ -365,6 +365,10 @@ add_library(Core STATIC
     Source/Modules/ModuleOutputStage.cpp
     Source/Modules/NoteInbox.h
     Source/Modules/NoteInbox.cpp
+    Source/Modules/ModuleBaseSnapshots.cpp
+    Source/Modules/Snapshots/ModuleSnapshots.cpp
+    Source/Modules/Snapshots/SnapshotBlend.cpp
+    Source/Modules/Snapshots/SnapshotRemoval.cpp
     Source/Modules/ModuleFileStateKeys.h
     Source/Modules/PortRole.h
     Source/Modules/AudioInputModule.h

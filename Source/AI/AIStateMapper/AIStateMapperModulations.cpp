@@ -152,7 +152,7 @@ void applyModulationEntries(const juce::Array<juce::var>& modulations, juce::Aud
 
         auto* destNode = graph.getNodeForId(mappedDest);
         const auto destPort = modulationDestPort(*modObj, destNode != nullptr ? destNode->getProcessor() : nullptr);
-        if (!destPort.has_value())
+        if (!destPort.has_value() || (destNode != nullptr && isHiddenSnapInput(destNode->getProcessor(), *destPort)))
             continue;
 
         const RoutingKey key{mappedSource.uid, sourcePort, mappedDest.uid, *destPort};

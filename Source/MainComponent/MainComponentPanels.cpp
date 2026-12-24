@@ -7,6 +7,7 @@
 #include "MainComponent.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MidiRemote/MidiRemotePreferences.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
 #include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
@@ -871,6 +872,7 @@ void MainComponent::applyTimelineTransportPreferences() {
         synth::ui::setDuplicatePlacement(synth::ui::duplicatePlacementFromString(
             settings->getValue(synth::ui::kDuplicatePlacementKey, "afterLast")));
         automationRecorder.setHandLingerMs(synth::ui::handWaitSeconds(settings) * 1000.0);
+        synth::SnapshotBlend::setHandWaitSeconds(synth::ui::handWaitSeconds(settings)); // the same wait, off a lane
     }
 }
 

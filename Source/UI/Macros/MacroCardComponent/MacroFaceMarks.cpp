@@ -6,6 +6,7 @@
 #include "MacroCardComponent.h"
 #include "MacroFaceBodyHost.h"
 #include "Modules/ModuleBase.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModRingPaint.h"
@@ -92,7 +93,7 @@ void MacroFaceBodyHost::paintRings(juce::Graphics& g) {
                 continue;
             const ::detail::AlphaLayer layer(g, ring.alpha);
             auto& slider = *static_cast<juce::Slider*>(control->widget);
-            const float base = control->param->getValue();
+            const float base = restingValueOf(*control->param);
             const bool isHovered =
                 hovered.has_value() && hovered->nodeId == m.node && hovered->channel == info.destChannelIndex;
             if (auto* fader = dynamic_cast<ui::CardFader*>(control->widget))

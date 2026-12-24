@@ -59,6 +59,7 @@
 #include "../../Modules/VoiceMixerModule.h"
 #include "../../Modules/WavetableOscillatorModule/WavetableOscillatorModule.h"
 #include "../../Plugin/Hosting/HostedPluginModule.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include <cmath>
 #include <functional> // For std::function
 #include <limits>
@@ -232,6 +233,25 @@ inline bool isUnexposedParam(juce::AudioProcessor& processor, const juce::String
     return module != nullptr && !module->isParameterExposed(paramId);
 }
 
+// The snapshots a trusted node carries, applied before its params: those are the values the snapshots rest at. A node
+// without the key keeps what the live module has, unless `absentClears` (an undo snapshot says what it holds, not what
+// changed). Returns the snapshots whose edits must be held off while the params are written, or null.
+inline ModuleSnapshots* restoreSnapshots(juce::AudioProcessor* processor, const juce::DynamicObject* nodeObj,
+                                         bool trusted, bool absentClears) {
+    auto* snapshots = snapshotsOf(processor);
+    if (snapshots == nullptr || !trusted || (!absentClears && !nodeObj->hasProperty(kSnapshotsNodeKey)))
+        return nullptr;
+    snapshots->fromVar(nodeObj->getProperty(kSnapshotsNodeKey));
+    return snapshots;
+}
+
+// True for a cable a patch may not make: into a Snap channel of a module that has no snapshots (left over from a
+// snippet whose snapshots were dropped, or a model's guess).
+inline bool isHiddenSnapInput(juce::AudioProcessor* processor, int channel) {
+    const auto* module = dynamic_cast<const ModuleBase*>(processor);
+    return module != nullptr && module->isHiddenSnapChannel(channel);
+}
+
 // One of a Parametric EQ band's six parameters (bandNOn/Freq/Gain/Q/Type/Slope) while that band is off and every one
 // of the six is at its default: nothing the band says is worth showing the model, and a patch that leaves it out
 // leaves it exactly so. The model's compact view of a node (nodeToJSON's forModel) skips these.
@@ -265,7 +285,7 @@ inline juce::RangedAudioParameter* modelVisibleParam(juce::AudioProcessor& proce
     if (ranged != nullptr && dynamic_cast<DrumKitModule*>(&processor) != nullptr &&
         DrumKitModule::isPadParamId(ranged->paramID))
         return nullptr;
-    if (ranged != nullptr && isUnexposedParam(processor, ranged->paramID))
+    if (ranged != nullptr && (isUnexposedParam(processor, ranged->paramID) || isSnapParamId(ranged->paramID)))
         return nullptr;
     return ranged;
 }

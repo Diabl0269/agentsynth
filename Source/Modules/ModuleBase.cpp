@@ -2,6 +2,7 @@
 
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/RealtimeScope.h"
+#include "Modules/Snapshots/ModuleSnapshots.h"
 #include "RenderShortcuts.h"
 
 ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, StereoAudio stereo)
@@ -29,17 +30,24 @@ ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, 
         addParameter(dualIOParam = new juce::AudioParameterBool("dualIO", "Dual I/O", declared));
 }
 
+ModuleBase::ModuleBase(const juce::String& name, int numInputs, int numOutputs, synth::WithSnapshots)
+    : ModuleBase(name, numInputs + synth::kSnapAxes, numOutputs) {}
+
 ModuleBase::~ModuleBase() = default;
 
 void ModuleBase::getStateInformation(juce::MemoryBlock& destData) {
     juce::ValueTree state("ModuleState");
     for (auto* param : getParameters()) {
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
-            state.setProperty(p->paramID, p->getValue(), nullptr);
+            if (isSnapParam(p->paramID) && !hasSnapshots())
+                continue; // unchanged blobs for a module without snapshots
+            state.setProperty(p->paramID, synth::restingValueOf(*p), nullptr);
             if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p))
-                synth::saveChoiceName(state, *c);
+                synth::saveChoiceName(state, *c, synth::restingValueOf(*p));
         }
     }
+    if (hasSnapshots())
+        state.setProperty(synth::kSnapshotsNodeKey, juce::JSON::toString(snapshots_->toVar(), true), nullptr);
     copyXmlToBinary(*state.createXml(), destData);
 }
 
@@ -48,6 +56,9 @@ void ModuleBase::setStateInformation(const void* data, int sizeInBytes) {
     if (xmlState != nullptr) {
         if (xmlState->hasTagName("ModuleState")) {
             juce::ValueTree state = juce::ValueTree::fromXml(*xmlState);
+            const synth::ModuleSnapshots::ScopedRestore restore(snapshots_.get());
+            if (snapshots_ != nullptr)
+                snapshots_->fromVar(juce::JSON::parse(state.getProperty(synth::kSnapshotsNodeKey).toString()));
             for (auto* param : getParameters()) {
                 if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param)) {
                     if (auto* c = dynamic_cast<juce::AudioParameterChoice*>(p)) {
@@ -114,6 +125,7 @@ void ModuleBase::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer
     if (auto* inbox = noteInbox_.load(std::memory_order_acquire))
         inbox->drainInto(midiMessages, buffer.getNumSamples());
     applyInputDownMix(buffer);
+    playSnapshots(buffer);
     latchOutputStageCv(buffer);
     const bool paramBypass = bypassedParam->get();
     const bool paramMute = mutedParam != nullptr && mutedParam->get();
