@@ -212,6 +212,11 @@ cleared. `~MainComponent()` does this before `audioEngine.shutdown()`. Without i
 *Interaction with the automation-record claim:* `AutomationRecorder::isClaimed(param)` /
 `ScopedProgrammaticApply` treat the parameter as "hand on the knob" for the gesture's duration,
 identically to a mouse. Nothing new to design; the point of B is that there is nothing new.
+The engine yields only to a gesture that is open now (`AutomationRecorder::isGestureActiveOn`,
+wired in `HandOnLaneWiring.cpp`), not to the claim: the claim also covers the wait after a gesture,
+so yielding to it dropped the next message of a knob turned slowly against a playing lane. Before it
+ends an idle gesture the engine reports how long the knob was still (`setStillGestureHook`), which the
+recorder counts towards that wait ([timeline](../architecture/timeline.md)).
 
 ### Are mapped messages consumed, or also forwarded to the graph?
 

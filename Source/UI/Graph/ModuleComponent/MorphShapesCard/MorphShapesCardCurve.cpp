@@ -14,13 +14,16 @@ namespace {
 /** How close the cursor is to a dot, in map units, for the view to edit that dot's shape. */
 constexpr float kNearDot = 0.06f;
 
-int nearestShape(const std::vector<ShapeItem>& shapes, juce::Point<float> cursor, float& distance) {
+int nearestShape(const std::vector<ShapeItem>& shapes, juce::Point<float> cursor, std::optional<float> depth,
+                 float& distance) {
     int best = 0;
     distance = std::numeric_limits<float>::max();
     for (size_t i = 0; i < shapes.size(); ++i) {
         if (shapes[i].position.size() < 2)
             continue;
-        const float d = cursor.getDistanceFrom({shapes[i].position[0], shapes[i].position[1]});
+        float d = cursor.getDistanceFrom({shapes[i].position[0], shapes[i].position[1]});
+        if (depth.has_value())
+            d = std::hypot(d, (shapes[i].position.size() > 2 ? shapes[i].position[2] : 0.5f) - *depth);
         if (d < distance) {
             distance = d;
             best = (int)i;
@@ -127,8 +130,11 @@ void MorphShapesCard::syncCurveView(bool force) {
     const auto cursor = adapter_->getCursor();
     const int generation = adapter_->getGeneration();
     const int pinned = selectedDotForCurve();
-    if (!force && generation == lastCurveGeneration_ && cursor == lastCurveCursor_ && pinned == lastCurvePinned_)
+    const auto depth = adapter_->is3D() ? std::optional(adapter_->getCursorDepth()) : std::nullopt;
+    if (!force && generation == lastCurveGeneration_ && cursor == lastCurveCursor_ && pinned == lastCurvePinned_ &&
+        depth == lastCurveDepth_)
         return;
+    lastCurveDepth_ = depth;
     const bool selectionChanged = pinned != lastCurvePinned_ && lastCurvePinned_ != -2;
     lastCurveGeneration_ = generation;
     lastCurveCursor_ = cursor;
@@ -138,7 +144,7 @@ void MorphShapesCard::syncCurveView(bool force) {
     if (shapes.empty())
         return;
     float distance = 0.0f;
-    const int nearest = pinned >= 0 ? pinned : nearestShape(shapes, cursor, distance);
+    const int nearest = pinned >= 0 ? pinned : nearestShape(shapes, cursor, depth, distance);
     const bool onDot = pinned >= 0 || shapes.size() == 1 || distance <= kNearDot;
     const bool restored = curveWatch_.take(adapter_->isRestoring(), adapter_->restoreSerial());
     curveShape_ = onDot ? nearest : -1;

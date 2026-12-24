@@ -4,8 +4,10 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+#include <utility>
 #include <vector>
 
 class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
@@ -15,6 +17,7 @@ namespace synth {
 class TimelineDoc;
 
 class TransportService; // Forward declaration (Source/Transport/TransportService.h)
+struct HandOnLane;      // Forward declaration (Source/Timeline/HandOnLane.h)
 
 // The set of parameters a user's hand is currently on, published to the audio thread.
 //
@@ -44,6 +47,32 @@ struct GestureClaims {
     }
 };
 
+// What the applier is really doing with each parameter a hand took from its lane. The other direction
+// to GestureClaims: written ONLY by AutomationApplier on the audio thread, read by the message thread.
+// It lives here and not in the binding table, so a publish mid-hold or mid-glide loses nothing. With
+// no free slot the lane takes over without a glide or a mark. Details: AutomationApplier.cpp.
+struct HandSlots {
+    enum class Phase : int { Idle, Held, Gliding };
+    struct Slot {
+        std::atomic<const juce::AudioProcessorParameter*> param{nullptr}; // compared, never dereferenced
+        std::atomic<Phase> phase{Phase::Idle};
+        std::atomic<float> glideLeft{0.0f}; // 1 at the start of the glide back, 0 at its end
+        // Audio thread only.
+        float heldNormalized = 0.0f;
+        double glideLeftSec = 0.0;
+        bool seenThisBlock = false;
+    };
+    std::array<Slot, 2 * GestureClaims::kMaxSimultaneous> slots;
+
+    /** The slot tracking `param`, or null. Any thread. */
+    const Slot* find(const juce::AudioProcessorParameter* param) const noexcept {
+        for (const auto& slot : slots)
+            if (param != nullptr && slot.param.load(std::memory_order_acquire) == param)
+                return &slot;
+        return nullptr;
+    }
+};
+
 // The whole of AutomationRecorder the audio thread is allowed to see. Handed to the applier by
 // pointer (see AudioEngine::setAutomationRecorder) so the applier never touches the recorder's
 // message-thread state — the doc, the undo manager, the capture buffers — at all.
@@ -52,6 +81,8 @@ struct AutomationRecordState {
     // The global R/W arm. Off means the recorder captures nothing AND every Write lane plays back
     // like a Read lane, which is what makes "disarm" a complete off switch rather than a half one.
     std::atomic<bool> globalRecordEnable{false};
+    // `mutable`: the applier gets this struct by const pointer, and the slots are the one part it writes.
+    mutable HandSlots hands;
 };
 
 /**
@@ -125,9 +156,28 @@ public:
 
     // How long the hand keeps a parameter after it lets go (a mouse release or a key step), before
     // the lane takes it back. Cubase's Touch mode has the same idea as an automation return time.
-    static constexpr double kHandLingerMs = 600.0;
-    // Tests drive time by hand; 0 releases the claim at the gesture end.
-    void setHandLingerMs(double ms) noexcept { handLingerMs_ = ms; }
+    static constexpr double kHandLingerMs = 250.0;
+    // The shortest hold, from the moment the hand lands. A key step and a button press begin and end in
+    // one call, so with no wait the lane would overwrite each one; a real drag is always longer.
+    static constexpr double kMinHandHoldMs = 120.0;
+    // 0 gives a drag back at once. A new wait applies from the next release. Tests pass minHoldMs 0.
+    void setHandLingerMs(double ms, double minHoldMs = kMinHandHoldMs) noexcept {
+        handLingerMs_ = ms;
+        minHandHoldMs_ = minHoldMs;
+    }
+    // Milliseconds, monotonic. Tests inject one; null goes back to the real clock.
+    void setClock(std::function<double()> clock) { clock_ = std::move(clock); }
+    // Answers true while a step key is physically down: a step's hold then stays up, so the keyboard's
+    // own delay before it repeats does not hand the knob back.
+    void setStepKeyDownPredicate(std::function<bool()> pred) { stepKeyDown_ = std::move(pred); }
+    // A source with no release event (a MIDI knob) is about to end its gesture on `param` because it has
+    // been still for `ms`: that time counts towards the wait.
+    void creditStillness(const juce::AudioProcessorParameter* param, double ms) noexcept;
+    // True while a gesture is open on `param` (the wait after it does not count).
+    bool isGestureActiveOn(const juce::AudioProcessorParameter* param) const noexcept;
+    // What the hand is doing to a Read lane that is playing; false (and Phase::None) for any other lane. The
+    // parameter's present value comes with either answer.
+    bool handOnLane(LaneId laneId, HandOnLane& out) const;
 
     // -- Wiring ----------------------------------------------------------------
     // Borrowed references, all three. They must outlive this recorder (or detach() must run first).
@@ -285,14 +335,15 @@ private:
     };
 
     // A hand on a lane's parameter, whatever the lane's record mode and whether or not record is
-    // armed: the applier yields the parameter for as long as the hold's claim is up. The claim
-    // outlives the gesture by `handLingerMs` (a key step is a begin/set/end in one call, far shorter
-    // than a block, so without the linger the lane would overwrite it on the next block).
+    // armed: the applier yields the parameter for as long as the hold's claim is up, which is longer
+    // than the gesture (see endHold).
     struct Hold {
         std::int64_t laneId = 0;
         int claimSlot = -1;
         bool gestureActive = false;
-        double releaseAtMs = 0.0; // juce::Time::getMillisecondCounterHiRes() when the claim lets go
+        bool step = false; // the gesture began and ended at once: a key, a wheel notch, a button
+        double landedAtMs = 0.0;
+        double releaseAtMs = 0.0; // on the recorder's clock, when the claim lets go
     };
 
     // Slots a value event refuses to eat into, so a gesture edge always fits. A dropped value only
@@ -353,6 +404,8 @@ private:
     void takeHold(std::int64_t laneId, juce::AudioProcessorParameter* param);
     void endHold(std::int64_t laneId);
     void expireHolds();
+    void scheduleExpiry();
+    double nowMs() const;
     int claimSlotFor(const juce::AudioProcessorParameter* param) noexcept;
     void releaseSlot(int slot) noexcept;
 
@@ -368,6 +421,13 @@ private:
     std::vector<Span> spans;
     std::vector<Hold> holds;
     double handLingerMs_ = kHandLingerMs;
+    double minHandHoldMs_ = kMinHandHoldMs;
+    std::function<double()> clock_;
+    std::function<bool()> stepKeyDown_;
+    const juce::AudioProcessorParameter* stillParam_ = nullptr; // creditStillness, used by the next endHold
+    double stillMs_ = 0.0;
+    struct ExpiryTimer; // one shot, at the earliest releaseAtMs; update() is the backstop
+    std::unique_ptr<ExpiryTimer> expiryTimer_;
     // Detached-but-not-yet-destroyed ParamListeners; drained only when callbackDepth == 0. Atomic
     // because a callback on a foreign thread bumps it; a graveyard entry has already been through
     // removeListener(), which juce serialises against dispatch, so a nonzero depth can only mean a

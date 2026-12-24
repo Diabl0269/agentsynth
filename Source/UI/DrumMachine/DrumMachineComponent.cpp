@@ -257,6 +257,8 @@ void DrumMachineComponent::closeGrid() {
     stopClipPreview();
     wheel_.stop();
     endGesture(false);
+    velocityTween_.clear();
+    blockTween_.clear();
     motionAnim_.stop(vblank_);
     rowAnim_.stop(vblank_);
     hitMotions_.clear();

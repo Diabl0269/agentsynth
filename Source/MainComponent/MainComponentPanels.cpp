@@ -17,6 +17,7 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "WhatsNewData.h"
 #include <algorithm>
 
@@ -869,6 +870,7 @@ void MainComponent::applyTimelineTransportPreferences() {
         // Where Cmd+D puts copies of points (Preferences > Timeline), applied at launch and on every change.
         synth::ui::setDuplicatePlacement(synth::ui::duplicatePlacementFromString(
             settings->getValue(synth::ui::kDuplicatePlacementKey, "afterLast")));
+        automationRecorder.setHandLingerMs(synth::ui::handWaitSeconds(settings) * 1000.0);
     }
 }
 

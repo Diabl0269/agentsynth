@@ -4,6 +4,7 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -23,6 +24,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -49,6 +51,14 @@ void wireKeyAuditionDefaultSound(AudioEngine& engine, synth::ui::TimelinePanelCo
 } // namespace
 
 void MainComponent::wireTimelinePanel() {
+    // A refused time or section edit (a frozen track) says why over the timeline, whichever gesture asked for it.
+    undoManager.onTimelineEditRefused = [this](const juce::String& reason) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, reason, {}, {}, {},
+                         synth::ui::ToastComponent::Severity::warning);
+        else
+            statusBar.showMessage(reason);
+    };
     wireTimelinePanelServicesAndShortcuts();
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
@@ -99,6 +109,8 @@ void MainComponent::wireTimelinePanel() {
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
         appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
+    synth::ui::setCurveMarkerStyle(synth::ui::curveMarkerStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
@@ -634,8 +646,11 @@ std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTarge
     for (const auto& track : timelineDoc.getTracks()) {
         if (!track.armed || track.kind != synth::TrackKind::Midi || track.recordsEveryMidiInput())
             continue;
-        const int source = track.midiInputId.isEmpty() ? synth::MidiRecorder::kAnySource
-                                                       : audioEngine.getMidiInputSources().sourceFor(track.midiInputId);
+        // A replugged device can come back under a new identifier: the saved name finds it again.
+        const auto inputId =
+            synth::resolveMidiInputId(track.midiInputId, track.midiInputName, audioEngine.getAvailableMidiInputs());
+        const int source =
+            inputId.isEmpty() ? synth::MidiRecorder::kAnySource : audioEngine.getMidiInputSources().sourceFor(inputId);
         targets.push_back({track.id, source, track.midiInputChannel});
     }
     return targets;

@@ -100,7 +100,8 @@ juce::String AutomationLaneHeaderComponent::controlDetail(LaneControl control) c
     if (lane == nullptr)
         return {};
     if (control == LaneControl::ReadWrite)
-        return juce::String(" (") + kModeNames[juce::jlimit(0, 4, lane->recordMode)] + ")";
+        return juce::String(" (") + kModeNames[juce::jlimit(0, 4, lane->recordMode)] + ")" +
+               (handWords().isEmpty() ? juce::String() : ". " + handWords());
     if (controlEnabled(control))
         return {};
     switch (control) {

@@ -1,0 +1,134 @@
+# The marker on an LFO or envelope curve glides while the sound runs, and one choice (Dot and line, Dot only, Line
+# only) sets how it looks on every curve, from the curve's right-click menu.
+#
+# What a user does: opens a patch with an LFO on a custom wave and an envelope a running sequencer retriggers, watches
+# both markers move, picks Dot only and Line only from a curve's menu, looks at it in the other themes and restarts. A
+# test-mode launch renders on a silent device (`audioPump`), so the values move as they do with sound.
+record: true
+pop_check: {off: "the sound runs: markers, cables and activity lights move all the time, which the check reads as pops"}
+motion: true
+save_project: fro3205 curve markers
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  # An LFO on a custom wave, and an envelope a running sequencer keeps retriggering, so both markers move.
+  - openProject: {path: "${FIXTURES}/curve-marker.agsproj"}
+  - wait: {settleMs: 900}
+  - audioPump: {run: true}
+  - glide: {name: markers-move, frames: 24, do: {getState: {id: "card:LFO"}}}
+  - mark: {check: 1, name: dot-and-line-obsidian}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: menu-lists-the-three-styles}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: dot-only-both-curves}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - mark: {check: 2, name: line-only-both-curves}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-and-line-neon}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-only-neon}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: line-only-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-and-line-warm}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-only-warm}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: line-only-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-and-line-daylight}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: dot-only-daylight}
+  - click: {id: "card:LFO > LFO custom wave", x: 30, y: 30, button: right}
+  - wait: {settleMs: 400}
+  - key: {keys: up}
+  - key: {keys: right}
+  - wait: {settleMs: 400}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: down, instant: "setup or menu highlight, not the marker"}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: line-only-daylight}
+  # The choice is kept in the app's preferences: a new launch draws the line only.
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/curve-marker.agsproj"}
+  - wait: {settleMs: 900}
+  - audioPump: {run: true}
+  - wait: {settleMs: 700}
+  - mark: {check: 2, name: line-only-after-restart}
