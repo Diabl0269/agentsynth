@@ -95,7 +95,7 @@ TEST(ModDotTabPanel, EachHiddenTabHasOneNamedDotOnItsRightEdge) {
     EXPECT_EQ(rig.dot(rig.decay)->getTitle(), "String, 2 modulations");
     EXPECT_EQ(rig.dot(rig.pick)->getTitle(), "Pick, 1 modulation");
     EXPECT_EQ(rig.dot(rig.decay)->getTooltip(),
-              "2 modulations under String. Click to see them, drag to move the cable.");
+              "2 modulations under String. Click to see them, drag to connect another source.");
     auto* tab = rig.strip->getSegment(0); // String
     ASSERT_NE(tab, nullptr);
     const auto area = rig.card->getLocalArea(tab, tab->getLocalBounds()).toFloat();
