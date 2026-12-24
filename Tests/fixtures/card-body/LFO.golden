@@ -6,7 +6,7 @@ type LFO size 316x315
   child 4 drawableButton id="" at 281,0 28x28 visible=1 title="Delete" tip="Delete module" focusOrder=0 wantsFocus=1
   child 5 combo id="Shape" at 101,73 72x24 visible=1 title="Shape" tip="Shape" focusOrder=0 wantsFocus=1
   child 6 label id="" at 61,73 40x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 7 toggle id="Sync" at 53,163 36x24 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
+  child 7 toggle id="Sync" at 53,163 36x24 visible=1 title="Sync" tip="Sync: the speed follows the song tempo" focusOrder=0 wantsFocus=1
   child 8 toggle id="Bipolar" at 188,73 53x24 visible=1 title="Bipolar" tip="Bipolar" focusOrder=0 wantsFocus=1
   child 9 knob id="Rate" at 12,188 77x80 visible=0 title="Rate" tip="Rate" focusOrder=0 wantsFocus=1
   child 10 label id="" at 12,167 39x15 visible=0 title="" tip="Rate" focusOrder=0 wantsFocus=0

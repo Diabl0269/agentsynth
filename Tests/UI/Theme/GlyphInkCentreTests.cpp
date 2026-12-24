@@ -67,7 +67,7 @@ TEST(GlyphInkCentre, TheMetronomeNoteIsCentredInItsSquare) {
 // Every glyph of the set, swept: off centre by more than half a pixel across or down fails, unless it is listed above;
 // a listed glyph that is centred now fails too, so the list only shrinks.
 TEST(GlyphInkCentre, EveryGlyphIsCentredInItsSquareOrListedWithAReason) {
-    for (int i = (int)Glyph::Play; i <= (int)Glyph::Edit; ++i) {
+    for (int i = (int)Glyph::Play; i <= (int)Glyph::Sync; ++i) {
         const auto glyph = (Glyph)i;
         const auto ink = inkOf(glyph);
         if (!ink.any)

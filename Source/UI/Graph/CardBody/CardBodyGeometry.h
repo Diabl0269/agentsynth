@@ -70,9 +70,6 @@ inline constexpr int kFooterMinStretch = 72; // the narrowest a footer fader or 
 inline constexpr const char* kShowEnvelopeText = "Show Envelope Graph";
 inline constexpr const char* kShowResponseText = "Show Response";
 
-// A lane's Sync button: the one small button with the word Sync at the end of the caption of the control it syncs.
-inline constexpr const char* kSyncTooltip = "Sync to tempo";
-
 // The tooltip every Out lane output control carries (Level, Output, Makeup, Gain, Ceiling): one sentence, so the four
 // names read as the one job they are (docs: module-card-layout.md#lane-presentation).
 inline constexpr const char* kOutputControlTip =

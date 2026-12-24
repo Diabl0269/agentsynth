@@ -475,6 +475,25 @@ void paintEdit(juce::Graphics& g, juce::Rectangle<float> area) {
     g.strokePath(path, f.stroke());
 }
 
+// One note standing between two beat lines, on a 14 x 14 grid.
+void paintSync(juce::Graphics& g, juce::Rectangle<float> area) {
+    const auto square = centredSquare(area);
+    const float scale = square.getWidth() / 14.0f;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(square.getX() + x * scale, square.getY() + y * scale);
+    };
+    juce::Path lines;
+    for (const float x : {1.5f, 12.5f}) {
+        lines.startNewSubPath(at(x, 2.0f));
+        lines.lineTo(at(x, 12.0f));
+    }
+    lines.startNewSubPath(at(8.4f, 9.2f));
+    lines.lineTo(at(8.4f, 2.6f));
+    g.strokePath(lines,
+                 juce::PathStrokeType(1.3f * scale, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.fillEllipse(juce::Rectangle<float>(3.6f * scale, 2.7f * scale).withCentre(at(6.8f, 9.6f)));
+}
+
 // Two beamed eighth notes: filled heads, a stem up from each and a beam across the tops.
 void paintNote(juce::Graphics& g, juce::Rectangle<float> area) {
     const auto f = lineFrame(area);
@@ -690,6 +709,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
     case Glyph::Edit:
         paintEdit(g, area);
         break;
+    case Glyph::Sync:
+        paintSync(g, area);
+        break;
     case Glyph::SocialDiscord:
     case Glyph::SocialYouTube:
     case Glyph::SocialGitHub:
@@ -699,5 +721,9 @@ void paintGlyph(juce::Graphics& g, Glyph glyph, juce::Rectangle<float> area, juc
         break;
     }
 }
+
+// Named for the Sync pills, which need this one glyph and not the whole list.
+extern const Glyph kSyncGlyph;
+const Glyph kSyncGlyph = Glyph::Sync;
 
 } // namespace synth::theme
