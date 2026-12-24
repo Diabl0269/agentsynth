@@ -76,8 +76,10 @@ void dropAskingForWords(Words& words) {
 }
 
 std::vector<Words> clausesOf(const juce::String& text) {
+    // replaceCharacter, not replace: that one also takes a long dash for the curly apostrophe.
+    constexpr juce::juce_wchar curlyApostrophe = 0x2019;
     auto clean = text.toLowerCase()
-                     .replace(juce::String::fromUTF8("\xE2\x80\x99"), "'")
+                     .replaceCharacter(curlyApostrophe, '\'')
                      .replace(" - ", ".")
                      .replace("\r", ".")
                      .replace("\n", ".");
