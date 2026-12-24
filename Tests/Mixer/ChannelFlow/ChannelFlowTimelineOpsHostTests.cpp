@@ -8,6 +8,7 @@
 // Tests/Timeline/TimelineOpsInstrumentTrackTests.cpp.
 
 #include "AI/AIStateMapper/AIStateMapper.h"
+#include "AI/PlanRevert/PlanRevert.h"
 #include "AudioEngine/AudioEngine.h"
 #include "ChannelFlowTestFixture.h"
 #include "MacroSet.h"
@@ -485,4 +486,37 @@ TEST_F(ChannelFlowTest, ABuildUndoneWhileTheLevelsAreMeasuredComesBackTrimmedOnR
     EXPECT_EQ(gs::channelStripIds(graph).size(), before.size());
     mc.getUndoManager().redo();
     EXPECT_LT(gainOf(graph, strip), 0.0);
+}
+
+// A second edit applied while the first build is still measuring must not take over the first build's snapshot: the
+// reply card's Undo compares that snapshot with the project, so it has to get the trimmed fader.
+TEST_F(ChannelFlowTest, ASecondEditAppliedWhileMeasuringLeavesTheFirstBuildsSnapshotToGetTheTrim) {
+    MainComponent mc(std::make_unique<MockProviderCFT>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& graph = mc.getAudioEngine().getGraph();
+    const auto before = gs::channelStripIds(graph);
+    const auto first = mc.getAiService().applyProjectEdit(hotLeadPlan());
+    ASSERT_TRUE(first.ok) << first.message;
+    ASSERT_NE(first.liveAfter, nullptr);
+    NodeID strip;
+    for (const auto id : gs::channelStripIds(graph))
+        if (before.count(id) == 0)
+            strip = id;
+    const auto gainIn = [strip](const juce::var& snapshot) {
+        for (const auto& node : *snapshot.getProperty("nodes", {}).getArray())
+            if ((juce::int64)node.getProperty("id", -1) == (juce::int64)strip.uid)
+                return node.getProperty("params", {}).getProperty("gain", {});
+        return juce::var();
+    };
+    const auto untrimmed = gainIn(first.liveAfter->graph);
+
+    const auto second =
+        mc.getAiService().applyProjectEdit(juce::JSON::parse(R"({"timelineOps": [{"op": "setTempo", "bpm": 101}]})"));
+    ASSERT_TRUE(second.ok) << second.message;
+    mc.getTimelineOpsHostForTest().finishGainStaging();
+
+    ASSERT_LT(gainOf(graph, strip), 0.0);
+    EXPECT_NE(gainIn(first.liveAfter->graph), untrimmed);
+    EXPECT_EQ(gainIn(first.liveAfter->graph), gainIn(synth::AIStateMapper::graphToJSON(graph)));
 }

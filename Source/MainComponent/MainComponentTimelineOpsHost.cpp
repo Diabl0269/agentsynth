@@ -64,7 +64,7 @@ void MainComponentTimelineOpsHost::stageNewChannels(const std::set<juce::AudioPr
     for (const auto id : synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph()))
         if (before.count(id) == 0)
             added.insert(id);
-    if (added.empty())
+    if (staging_ == nullptr && added.empty())
         return;
     if (staging_ == nullptr)
         staging_ = std::make_unique<synth::gainstaging::ChannelStagingController>(

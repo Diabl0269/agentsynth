@@ -4,6 +4,7 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include <algorithm>
+#include <utility>
 
 namespace synth::gainstaging {
 
@@ -86,21 +87,22 @@ ChannelStagingController::ChannelStagingController(AudioEngine& engine, AppUndoM
 ChannelStagingController::~ChannelStagingController() { stopTimer(); }
 
 void ChannelStagingController::stage(const TimelineDoc& doc, const std::set<NodeID>& added) {
+    awaitingSnapshot_.reset();
     if (added.empty() || planWindows(doc).empty())
         return;
     auto build = std::make_shared<Build>(Build{engine_.getGraph(), {}, true, {}, 0, {}, {}});
     undo_.recordUiAction(std::make_unique<StagedTrimAction>(build));
     if (const auto history = undo_.getHistory(); !history.done.empty())
         build->stepId = history.done.back().id;
+    awaitingSnapshot_ = build;
     jobs_.push_back({std::make_unique<ChannelStagingRun>(engine_, doc, added), build});
     if (jobs_.size() == 1)
         startNext();
 }
 
 void ChannelStagingController::noteBuildSnapshot(const juce::var& graph) {
-    if (!jobs_.empty())
-        if (auto build = jobs_.back().build.lock())
-            build->snapshot = graph;
+    if (auto build = std::exchange(awaitingSnapshot_, {}).lock())
+        build->snapshot = graph;
 }
 
 void ChannelStagingController::startNext() {

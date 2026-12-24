@@ -17,9 +17,10 @@ public:
                              std::function<void(const juce::String&)> status);
     ~ChannelStagingController() override;
 
-    /** Call inside the build's undo group: queues the measurement of `added` and joins its fader step to the group. */
+    /** Call inside every build's undo group: queues the measurement of `added` and joins its fader step to the group.
+     *  Empty `added` queues nothing, but the next noteBuildSnapshot() is then not an earlier build's. */
     void stage(const TimelineDoc& doc, const std::set<NodeID>& added);
-    /** A graph snapshot (graphToJSON) taken of the last staged build; its faders are corrected when they land. */
+    /** A graph snapshot (graphToJSON) of the build stage() was just called for; its faders are corrected on landing. */
     void noteBuildSnapshot(const juce::var& graph);
     /** Runs everything queued to completion now (a caller with no message loop). */
     void finishNow();
@@ -41,6 +42,7 @@ private:
     AppUndoManager& undo_;
     std::function<void(const juce::String&)> status_;
     std::vector<Job> jobs_;
+    std::weak_ptr<Build> awaitingSnapshot_; // the build whose batch is being applied
     std::vector<std::weak_ptr<Build>> landed_;
     std::shared_ptr<void> restoreHook_;
 
