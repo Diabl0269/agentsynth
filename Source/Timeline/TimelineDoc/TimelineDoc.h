@@ -388,6 +388,11 @@ public:
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
     bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes
     bool hasFrozenTrack() const noexcept;                       // true while any track plays frozen
+    // Why time and sections cannot move now ("Unfreeze <track> to ..."), or empty. Every op that would move them
+    // refuses then and keeps this line until takeRefusal() reads it.
+    juce::String timeEditRefusal() const;
+    juce::String takeRefusal();
+    bool hasRefusal() const noexcept { return pendingRefusal.isNotEmpty(); }
     // Copies `source` directly below it with fresh ids; `uuidRemap` rebinds the copy (see the definition).
     TrackId duplicateTrack(TrackId source, const juce::String& name, juce::uint32 colourArgb,
                            const std::map<juce::String, juce::String>& uuidRemap);
@@ -921,6 +926,7 @@ private:
     void finishSectionEdit() noexcept;
     // Section variations (TimelineDocSectionVariations.cpp).
     void refreshStoredVariations(Section& section);
+    bool refuseTimeEdit(); // true, keeping the reason for takeRefusal(), while a track is frozen
     PlacementContent variationContent(const Section& section, int letter) const;
     bool switchPlacementVariation(PlacementId placement, int letter);
     int newVariation(const SectionPlacement& placement, const std::set<std::int64_t>& ownTracks);
@@ -953,6 +959,7 @@ private:
     int sectionSyncSuspended = 0;
     std::int64_t sectionStampCount = 0;
     std::vector<PlacementId> lastStampedPlacements;
+    juce::String pendingRefusal; // runtime only
     std::int64_t sectionEditCount = 0;
     bool sectionEditOpen = false;
     std::set<std::int64_t> storedStale; // runtime only: sections whose variations' stored music needs a refresh

@@ -207,6 +207,7 @@ const std::map<juce::String, juce::String>& unheardJacks() {
         {"Filter/keyTrack", kSettings},
         {"Filter/morphX", kSettings},
         {"Filter/morphY", kSettings},
+        {"Filter/morphZ", kSettings},
         {"Filter/shift", kSettings},
         {"Filter/depth", kSettings},
         {"Macros/*", kSettings},

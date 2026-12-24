@@ -35,6 +35,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/FrozenTrackLook.h
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentFolder.cpp
     Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentTakes.cpp
+    Source/UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponentActivity.cpp
+    Source/UI/Timeline/TrackActivityDot.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackListMotion.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelTrackHeight.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelWheelScroll.cpp

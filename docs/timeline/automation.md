@@ -62,7 +62,7 @@ empty row is left under the lanes ([below](#adding-a-lane-from-the-timeline)).
   inside one doc notification (a move) changes nothing. The colour cross-fades in 130 ms with an
   `AnimationDriver` and lands at once under Reduce Motion or off screen; nothing repaints once settled.
   Its accessible name says which value it is ("Cutoff value at playhead" / "Cutoff selected point value"),
-  with the text as its description, and its tooltip likewise;
+  with the text as its description, and its tooltip likewise. While a hand has the knob it shows [the hand's value](hand-on-a-lane.md);
 - a strip of **control chips** on the bottom line, ending in a "+" button ([below](#the-control-chips)). The record mode
   is its Read / Write chip: a menu of Off/Read/Touch/Latch/Write (ids = `LaneRecordMode` + 1, Write's chip in the error
   colour) writing `TimelineDoc::setLaneRecordMode` as one undo step — a pick IS a user gesture, unlike

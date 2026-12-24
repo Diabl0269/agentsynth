@@ -87,6 +87,10 @@ bool KitRows::operator==(const KitRows& other) const {
 KitRows kitRowsFor(const DrumKitModule& kit) {
     KitRows rows;
     rows.total = kit.padCount();
+    rows.hitSource = &kit;
+    rows.padHits = [weak = juce::WeakReference<DrumKitModule>(const_cast<DrumKitModule*>(&kit))](int index) {
+        return weak != nullptr ? weak->padHitWord(index) : 0u;
+    };
     std::set<int> shownNotes;
     std::set<int> laneNotes;
     for (int i = 0; i < synth::drums::kMaxPads; ++i) {

@@ -2,6 +2,7 @@
 
 #include "DrumKitPadVoice.h"
 #include "DrumKitPads.h"
+#include "DrumPadHits.h"
 #include "DrumVoices.h"
 #include "Modules/ModSlotHost.h"
 #include "Modules/ModTargetList.h"
@@ -170,6 +171,11 @@ public:
     void auditionPad(int index) noexcept;
     /** Any thread. The pad the audio thread last struck, or -1. */
     int lastPlayedPad() const noexcept { return lastPlayedPad_.load(std::memory_order_relaxed); }
+    /** Any thread. Pad `index`'s hit count and last velocity (DrumPadHits.h); 0 until it is first struck. */
+    std::uint32_t padHitWord(int index) const noexcept {
+        return index >= 0 && index < synth::drums::kMaxPads ? padHits_[(size_t)index].load(std::memory_order_relaxed)
+                                                            : 0u;
+    }
     /** Pad `index` plays its slot's kit sound again (name and kind too); its note and knobs stay. */
     void resetPad(int index);
     /** True when the loaded kit has a region for `sound`. */
@@ -303,9 +309,10 @@ private:
     synth::drums::PadSnapshot::Ptr heldPads_;      // audio thread
     std::atomic<std::uint32_t> auditionMask_{0};
     std::atomic<int> lastPlayedPad_{-1};
-    std::array<synth::NoteInbox::Ptr, synth::drums::kMaxPads> padInboxes_; // message thread
-    std::array<juce::String, synth::drums::kMaxPads> padLinkUuid_;         // the uuid padInboxes_ was found for
-    std::array<synth::NoteInbox*, synth::drums::kMaxPads> heldInbox_{};    // audio thread: a note is held there
+    std::array<std::atomic<std::uint32_t>, synth::drums::kMaxPads> padHits_{}; // written by the audio thread only
+    std::array<synth::NoteInbox::Ptr, synth::drums::kMaxPads> padInboxes_;     // message thread
+    std::array<juce::String, synth::drums::kMaxPads> padLinkUuid_;             // the uuid padInboxes_ was found for
+    std::array<synth::NoteInbox*, synth::drums::kMaxPads> heldInbox_{};        // audio thread: a note is held there
     std::array<int, synth::drums::kMaxPads> heldPitch_{};
     std::array<int, synth::drums::kMaxPads> releaseIn_{}; // audio thread: samples to an auditioned note's end, 0 none
     int eventOffset_ = 0;                                 // audio thread: where in the block the hit lands

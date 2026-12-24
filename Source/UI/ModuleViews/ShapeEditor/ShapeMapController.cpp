@@ -11,10 +11,18 @@ constexpr int kNameLimit = 64;
 
 float clamp01(float v) { return juce::jlimit(0.0f, 1.0f, v); }
 
+/** Moving a dot on the map keeps any depth it has: the list only grows. */
 void setPosition(ShapeItem& shape, float x, float y) {
-    shape.position.resize(2, 0.5f);
+    if (shape.position.size() < 2)
+        shape.position.resize(2, 0.5f);
     shape.position[0] = clamp01(x);
     shape.position[1] = clamp01(y);
+}
+
+void setDepthOf(ShapeItem& shape, float z) {
+    if (shape.position.size() < 3)
+        shape.position.resize(3, 0.5f);
+    shape.position[2] = clamp01(z);
 }
 
 float positionOf(const ShapeItem& shape, int axis) {
@@ -45,12 +53,16 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
     map_.onGestureStart = [this](MorphMap::Gesture g) {
         if (g == MorphMap::Gesture::Cursor)
             adapter_.beginCursorGesture();
+        else if (g == MorphMap::Gesture::Depth)
+            adapter_.beginDepthGesture();
         else
             adapter_.beginEdit();
     };
     map_.onGestureEnd = [this](MorphMap::Gesture g) {
         if (g == MorphMap::Gesture::Cursor)
             adapter_.endCursorGesture();
+        else if (g == MorphMap::Gesture::Depth)
+            adapter_.endDepthGesture();
         else
             adapter_.endEdit();
     };
@@ -60,6 +72,16 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
         if (index < 0 || index >= (int)shapes.size())
             return;
         setPosition(shapes[(size_t)index], x, y);
+        adapter_.setShapes(shapes);
+        if (onChanged)
+            onChanged();
+    };
+    map_.onDepthMoved = [this](float z) { adapter_.setCursorDepth(z); };
+    map_.onDotDepthMoved = [this](int index, float z) {
+        auto shapes = adapter_.getShapes();
+        if (index < 0 || index >= (int)shapes.size())
+            return;
+        setDepthOf(shapes[(size_t)index], z);
         adapter_.setShapes(shapes);
         if (onChanged)
             onChanged();
@@ -100,7 +122,9 @@ bool ShapeMapController::restoreSince(RestoreWatch& watch) const {
 void ShapeMapController::refresh() {
     std::vector<MorphMap::Dot> dots;
     for (const auto& shape : adapter_.getShapes())
-        dots.push_back({shape.name, positionOf(shape, 0), positionOf(shape, 1), shape.colour, shape.colourIndex});
+        dots.push_back({shape.name, positionOf(shape, 0), positionOf(shape, 1), shape.colour, shape.colourIndex,
+                        positionOf(shape, 2)});
+    map_.set3D(adapter_.is3D());
     map_.setDots(std::move(dots), restoreSince(shapesWatch_));
     map_.setCursorVisible(adapter_.hasCursor());
     syncCursor();
@@ -117,10 +141,23 @@ bool ShapeMapController::syncCursor() {
         return false;
     const auto cursor = adapter_.getCursor();
     const bool restored = restoreSince(cursorWatch_);
+    const bool depth = syncDepth(restored);
     if (!cursorDiffers(map_.getCursor(), cursor))
-        return false;
+        return depth;
     map_.setCursor(cursor.x, cursor.y, restored);
     return true;
+}
+
+/** The 3D switch (undo, a preset or the card's pill can flip it) and the ring's depth; true when either moved. */
+bool ShapeMapController::syncDepth(bool glide) {
+    const bool on = adapter_.is3D();
+    bool moved = on != map_.is3D();
+    map_.set3D(on);
+    if (on && std::abs(map_.getDepth() - adapter_.getCursorDepth()) > 1.0e-4f) {
+        map_.setDepth(adapter_.getCursorDepth(), glide);
+        moved = true;
+    }
+    return moved;
 }
 
 // The tick only notices the motion; while the frames run they do the following, and the tick leaves the cursor to
@@ -138,8 +175,10 @@ bool ShapeMapController::followFrame() {
     bool moved = false;
     if (adapter_.hasCursor()) {
         const auto cursor = adapter_.getCursor();
+        const bool restored = restoreSince(cursorWatch_);
+        moved = syncDepth(restored);
         if (cursorDiffers(map_.getCursor(), cursor)) {
-            if (restoreSince(cursorWatch_))
+            if (restored)
                 map_.setCursor(cursor.x, cursor.y, true);
             else
                 map_.followCursor(cursor.x, cursor.y);
@@ -252,8 +291,11 @@ int ShapeMapController::insertShapeAfter(int index) {
         return addShapeInFreeSpot();
     const auto& from = shapes[(size_t)index];
     const auto& to = shapes[(size_t)index + 1];
+    std::function<void(ShapeItem&)> halfwayDepth;
+    if (from.position.size() > 2 || to.position.size() > 2)
+        halfwayDepth = [z = (positionOf(from, 2) + positionOf(to, 2)) * 0.5f](ShapeItem& s) { setDepthOf(s, z); };
     return addShapeAtIndex((positionOf(from, 0) + positionOf(to, 0)) * 0.5f,
-                           (positionOf(from, 1) + positionOf(to, 1)) * 0.5f, index + 1);
+                           (positionOf(from, 1) + positionOf(to, 1)) * 0.5f, index + 1, halfwayDepth);
 }
 
 /** At least one shape always stays. */

@@ -107,6 +107,7 @@ TEST(SectionMotionOrigins, AMakeDragGrowsFromItsAnchorAndAMenuMakeFromTheMiddle)
     EXPECT_EQ(grewFrom(origins.diff(before, after, false), 30), MotionOrigin::Centre) << "a new section has no source";
 }
 
+// The same pair on every other surface: Tests/UI/Layout/MotionOriginPairTests.cpp.
 TEST(SectionMotionOrigins, EveryGrowOriginIsTheOriginItsReverseShrinksTo) {
     struct Pair {
         const char* name;

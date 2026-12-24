@@ -87,7 +87,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - The picked pad has an accent ring that slides 120 ms to a new pick. A sound dropped on a pad does not slide it: the
     drop target's outline (same rectangle and 2 px stroke as the ring) becomes the ring in place.
 - **Mouse and keys.**
-  - A click plays the pad (a 120 ms flash) and picks it.
+  - A click plays the pad (it [lights](#hit-light)) and picks it.
   - Shift+click and the arrow keys pick it without a sound. The caption then says "Closed hat picked (no sound)" for
     about two seconds.
   - Home/End go to the first and last pad. Space and Return play the picked pad.
@@ -148,8 +148,35 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - Shift+F10 (or the context-menu key) on the grid opens the picked pad's menu.
 - **Test mode.** The grid (`drumPads`) reports `padCount`, `pickedPad`, `lastPlayedPad` (1-based, 0 for none),
   `pickedName`, `pickedKind`, `pickedSound`, `visiblePads` (the shown ones), `soundOutline` (a sound drag is over the card) and `dropTargetPad`.
+  `padHits` ("1:4,3:1": pad and how often it has been struck) and `litPads` follow the [hit light](#hit-light); the
+  drum machine's `drumRowLights` reports `rowHits` and `litRows` by note.
   The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Plays pitch is `drumPadPitch`, Plays on is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
   The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`.
+
+## Hit light
+
+A pad that is struck lights in its dot colour, and so does its row name in the drum machine. Every way of striking a
+pad counts: a clip, a keyboard or controller, a click, and pads that play a built-in drum, a file, a recording or an
+instrument module.
+
+- **Brightness** follows velocity (a soft hit still shows). The light is full at once and fades over 200 ms. It follows
+  the hit, not the sound: a long cymbal does not stay lit, and nothing is lit after Stop.
+- **Settings.** Reduce Motion: held 60 ms, faded over 80 ms. Animations Off: flat for 150 ms, no fade (the light is
+  information, so it is not switched off).
+- **A click** lights at once; the sound's own hit a moment later keeps the brighter level, so there is no second blink.
+- **Readability.** The fill goes only as far toward the pad's colour as keeps the name readable; a rim in the pad's
+  colour carries the rest, and a band of the pad's surface keeps the picked ring apart from the light.
+- **Hidden pads** light the caption softly while it speaks of them ("4 hidden pads keep their sounds", "2 hidden").
+- **The drum machine** lights the row name of every shown pad on the struck note. The Sampler has no pads and no light.
+- **Counters.** The audio thread publishes one lock-free word per pad, hit count and velocity together
+  (`DrumPadHits.h`), written where every strike passes (`DrumKitModule::triggerPad`). A muted or bypassed kit counts
+  nothing.
+- **UI.** `HitLights` (`UI/Layout/HitLight.h`) reads those words once per display frame while its component is on
+  screen, takes what it finds first as already seen (opening a project lights nothing) and repaints only the pad or row
+  whose light changed. Tests: `DrumKitPadHitTests.cpp`, `DrumKitPadLightTests.cpp`; scenarios `drum-hit-light*.yaml`.
+
+The grid stands 6 px out of its pads on every side (`DrumPadGrid::kRingRoom`), so its keyboard focus ring goes round
+the pads instead of over them.
 
 ## Mod cables
 

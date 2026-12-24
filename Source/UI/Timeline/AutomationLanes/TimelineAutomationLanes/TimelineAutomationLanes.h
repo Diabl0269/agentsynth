@@ -27,7 +27,8 @@ class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutMa
 
 namespace synth {
 class TransportService;
-}
+struct HandOnLane;
+} // namespace synth
 
 namespace synth::ui {
 
@@ -154,6 +155,10 @@ public:
 
     /** Re-evaluates readouts of headers inside content rows [visibleTop, visibleBottom) at `beat`. */
     void tickReadouts(double beat, int visibleTop, int visibleBottom);
+    /** What a hand is doing to a lane now (false: nothing to mark); the app answers from the recorder. May be null. */
+    std::function<bool(synth::LaneId, synth::HandOnLane&)> handProbe;
+    /** Shows each lane's hand as handProbe reports it. Rides the playhead's frames and the transport poll. */
+    void tickHands();
 
     // ---- Modulator rows (derived from the graph through the host; TimelineAutomationLanesModulators.cpp) ----
     /** Re-derives every visible lane's modulator rows. Call after any graph change. */

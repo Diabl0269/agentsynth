@@ -25,28 +25,31 @@ type LFO size 316x315
   child 23 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
   child 24 knob id="Morph Y" at 0,0 0x0 visible=0 title="Morph Y" tip="Morph Y" focusOrder=0 wantsFocus=1
   child 25 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 26 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 27 component id="" at 12,126 78x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 28 label id="cardSectionHeader" at 12,110 78x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 29 component id="" at 96,110 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 30 component id="" at 103,126 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 31 label id="cardSectionHeader" at 103,110 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 32 component id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 33 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 34 label id="cardSectionHeader" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
-  child 35 component id="" at 245,110 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 36 component id="" at 252,126 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 37 label id="cardSectionHeader" at 252,110 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 38 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
-  child 39 component id="" at 296,52 12x12 visible=1 title="CV output, bipolar, -1 to +1" tip="" focusOrder=0 wantsFocus=1
-  child 40 component id="" at 0,0 0x0 visible=0 title="LFO custom wave" tip="Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)" focusOrder=0 wantsFocus=1
-  child 41 combo id="" at 0,0 0x0 visible=0 title="LFO custom wave grid" tip="Grid: the snap grid of the custom wave editor" focusOrder=0 wantsFocus=1
-  child 42 textButton id="" at 0,0 0x0 visible=0 title="Shapes" tip="Shapes" focusOrder=0 wantsFocus=1
-  child 43 textButton id="" at 0,0 0x0 visible=0 title="Tools" tip="Tools" focusOrder=0 wantsFocus=1
-  child 44 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
-  child 45 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
-  child 46 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
-  child 47 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes" focusOrder=0 wantsFocus=1
+  child 26 knob id="Morph Z" at 0,0 0x0 visible=0 title="Morph Z" tip="Morph Z" focusOrder=0 wantsFocus=1
+  child 27 label id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 28 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 29 component id="" at 12,126 78x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 30 label id="cardSectionHeader" at 12,110 78x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 31 component id="" at 96,110 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 32 component id="" at 103,126 136x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 33 label id="cardSectionHeader" at 103,110 136x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 34 component id="" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 35 component id="" at 0,0 0x0 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 36 label id="cardSectionHeader" at 0,0 0x0 visible=0 title="" tip="" focusOrder=0 wantsFocus=0
+  child 37 component id="" at 245,110 1x193 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 38 component id="" at 252,126 52x1 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 39 label id="cardSectionHeader" at 252,110 52x16 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
+  child 40 component id="" at 8,32 12x12 visible=1 title="Midi input" tip="" focusOrder=0 wantsFocus=1
+  child 41 component id="" at 296,52 12x12 visible=1 title="CV output, bipolar, -1 to +1" tip="" focusOrder=0 wantsFocus=1
+  child 42 component id="" at 0,0 0x0 visible=0 title="LFO custom wave" tip="Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)" focusOrder=0 wantsFocus=1
+  child 43 combo id="" at 0,0 0x0 visible=0 title="LFO custom wave grid" tip="Grid: the snap grid of the custom wave editor" focusOrder=0 wantsFocus=1
+  child 44 textButton id="" at 0,0 0x0 visible=0 title="Shapes" tip="Shapes" focusOrder=0 wantsFocus=1
+  child 45 textButton id="" at 0,0 0x0 visible=0 title="Tools" tip="Tools" focusOrder=0 wantsFocus=1
+  child 46 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
+  child 47 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
+  child 48 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
+  child 49 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes" focusOrder=0 wantsFocus=1
+  child 50 toggle id="" at 0,0 0x0 visible=0 title="3D" tip="3D needs two or more shapes: add one first" focusOrder=0 wantsFocus=0
   in 0 26, 243
   in 1 263, 235
   in 2 191, 235
@@ -54,4 +57,5 @@ type LFO size 316x315
   in 4 116, 281
   in 5 14, 58
   in 6 14, 58
+  in 7 14, 58
   out 0 302, 58
