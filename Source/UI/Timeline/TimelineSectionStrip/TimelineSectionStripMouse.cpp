@@ -467,6 +467,17 @@ void TimelineSectionStrip::commitBlockDrop(synth::SectionDropMode mode) {
     std::vector<synth::PlacementId> ids;
     for (const auto& member : dragMembers_)
         ids.push_back(member.block.id);
+    // Refused (a frozen track): the edit still runs so the doc says why, then the drag settles back as on Esc.
+    if (doc_->timeEditRefusal().isNotEmpty()) {
+        performEdit([this, &ids, target, mode] {
+            if (dragCopy_)
+                doc_->placeSectionsTogether(ids, target, mode, secondsPerBeat());
+            else
+                doc_->movePlacementsTogether(ids, target, mode, secondsPerBeat());
+        });
+        cancelBlockDrag();
+        return;
+    }
     for (std::size_t i = 0; i < dragMembers_.size() && i < dragPlan_.group.size(); ++i)
         dragMembers_[i].settleX = (float)xAtBeat(dragPlan_.group[i].second);
     dragSettleX_ = (float)xAtBeat(target + dragLeadBeats_);

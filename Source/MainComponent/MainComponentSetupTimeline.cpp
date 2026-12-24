@@ -49,6 +49,14 @@ void wireKeyAuditionDefaultSound(AudioEngine& engine, synth::ui::TimelinePanelCo
 } // namespace
 
 void MainComponent::wireTimelinePanel() {
+    // A refused time or section edit (a frozen track) says why over the timeline, whichever gesture asked for it.
+    undoManager.onTimelineEditRefused = [this](const juce::String& reason) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, reason, {}, {}, {},
+                         synth::ui::ToastComponent::Severity::warning);
+        else
+            statusBar.showMessage(reason);
+    };
     wireTimelinePanelServicesAndShortcuts();
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
