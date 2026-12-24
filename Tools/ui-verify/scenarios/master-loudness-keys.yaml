@@ -1,0 +1,55 @@
+# Feature: Master's whole-song loudness (LUFS) from the keyboard, with the mixer open and closed.
+#
+# What a keyboard user does:
+#   1. Plays the project and stops it, so "Whole song" holds a number.
+#   2. On the mixer, walks Right to Master and Down past its inserts: a ring lands on "Last 3 s", then on "Whole song".
+#   3. Presses Return: the number starts over ("-inf LUFS") and the ring stays.
+#   4. Plays and stops again, closes the bottom panel, clicks the canvas and presses Ctrl+U: a toast says "Whole-song
+#      loudness reset", and the mixer, opened again, shows it.
+motion: true
+record: true
+save_project: master-loudness-keys
+skip_reopen_check: "the numbers are live, not project state"
+steps:
+  - openProject: {path: "${FIXTURES}/macros-osc-track.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - key: {keys: space}
+  - expect: {id: masterLoudness, above: {integratedLufs: -40}, within_ms: 6000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - expect: {id: masterLoudness, shortTermLufs: -70, within_ms: 6000}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: right, target: mixerPanel}
+  - key: {keys: down, target: mixerPanel}
+  - key: {keys: down, target: mixerPanel}
+  - key: {keys: down, target: mixerPanel}
+  - key: {keys: down, target: mixerPanel}
+  - key: {keys: down, target: mixerPanel}
+  - key: {keys: up, target: mixerPanel}
+  - mark: {check: 5, name: loudness-row-last-3-s}
+  - key: {keys: down, target: mixerPanel}
+  - wait: {}
+  - mark: {check: 5, name: loudness-row-whole-song}
+  - key: {keys: return, target: mixerPanel, instant: "a reset number lands at once"}
+  - expect: {id: masterLoudness, integratedLufs: -70, within_ms: 1000}
+  - mark: {check: 5, name: loudness-row-return}
+  - key: {keys: space}
+  - expect: {id: masterLoudness, above: {integratedLufs: -40}, within_ms: 6000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: false, within_ms: 2000}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: window, x: 700, y: 120, instant: "the canvas takes the keys"}
+  - key: {keys: ctrl+u}
+  - expect: {id: "Whole-song loudness reset", showing: true, within_ms: 1500}
+  - mark: {check: 6, name: loudness-reset-toast}
+  - key: {keys: cmd+2}
+  - wait: {}
+  - expect: {id: masterLoudness, integratedLufs: -70, within_ms: 1500}
+  - mark: {check: 6, name: loudness-reset-shown}

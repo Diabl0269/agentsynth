@@ -715,6 +715,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerToggleSends"] =
         juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 's' : 'd', mixerSectionMods, 0);
     bindings["mixerToggleEq"] = juce::KeyPress('e', mixerSectionMods, 0);
+    // The "u" of loudness: L is the take lanes'.
+    bindings["mixerResetLoudness"] = juce::KeyPress('u', mixerSectionMods, 0);
 
     // Down moves from the focused column into its insert, send and EQ rows (Tab is the app-wide region cycle, so it
     // stays free); bare E opens the focused column's EQ. Return is not free for the EQ: it already selects the focused

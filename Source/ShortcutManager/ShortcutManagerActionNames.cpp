@@ -137,8 +137,10 @@ juce::String mixerActionName(const juce::String& actionId) {
         return "Show or Hide Mixer Sends";
     if (actionId == "mixerToggleEq")
         return "Show or Hide Mixer EQ";
+    if (actionId == "mixerResetLoudness")
+        return "Reset Whole-Song Loudness";
     if (actionId == "mixerEnterRows")
-        return "Enter Mixer Insert, Send and EQ Rows";
+        return "Enter Mixer Insert, Send, EQ and Loudness Rows";
     if (actionId == "mixerOpenEq")
         return "Open Mixer EQ";
     if (actionId == "mixerOpenColour")

@@ -3,6 +3,7 @@
 #include <functional>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_core/juce_core.h>
+#include <optional>
 
 class AudioEngine;
 
@@ -75,6 +76,10 @@ struct BounceResult {
     // waits for the prefetch thread rather than racing it — and non-zero only when that wait timed
     // out. Reported rather than swallowed: a short bounce is visible, a dropped clip is not.
     int streamDropouts = 0;
+
+    // The whole file's integrated loudness in LUFS, measured on the samples that went into it. Empty when the render
+    // failed, or when there was nothing to measure (silence, or under 400 ms).
+    std::optional<float> integratedLufs;
 };
 
 class BounceExporter {

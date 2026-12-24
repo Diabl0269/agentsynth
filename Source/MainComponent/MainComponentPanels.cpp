@@ -892,8 +892,10 @@ void MainComponent::applyMidiRemotePreferences() {
 namespace synth::ui {
 juce::Component& asComponent(MixerPanelComponent& mixer) { return mixer; } // for MainComponentCommands.cpp
 
-// What a section toggle key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
+// What a mixer key left, for the toast a closed mixer gets ("Inserts shown"); empty for any other action.
 juce::String sectionStateWord(MixerPanelComponent& mixer, const juce::String& actionId) {
+    if (actionId == "mixerResetLoudness")
+        return "Whole-song loudness reset";
     const bool inserts = actionId == "mixerToggleInserts";
     const bool sends = actionId == "mixerToggleSends";
     if (!inserts && !sends && actionId != "mixerToggleEq")
