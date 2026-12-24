@@ -151,6 +151,10 @@ void ModDotPanelFrame::mouseDown(const juce::MouseEvent& e) {
     }
     if (e.eventComponent->getTopLevelComponent() == getTopLevelComponent())
         return;
+    // A question a row raised ("Remove LFO 2?") is answered without losing the list it came from.
+    if (auto* modal = juce::Component::getCurrentlyModalComponent();
+        modal != nullptr && (e.eventComponent == modal || modal->isParentOf(e.eventComponent)))
+        return;
     if (keepOpenOnOutsideClick && keepOpenOnOutsideClick())
         return;
     if (keepOpenOnPressAt && keepOpenOnPressAt(e.getScreenPosition()))

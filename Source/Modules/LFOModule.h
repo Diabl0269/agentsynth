@@ -156,6 +156,7 @@ public:
                     fadeSamplesElapsed = 0.0;
                     fading = true;
                     snapPhaseOffset = true;
+                    ++restartCount_;
                 }
             }
         }
@@ -304,6 +305,7 @@ public:
         // The playhead shows where the wave is actually being read, i.e. including the Phase offset.
         const float shownPhase = phase + smoothedPhase.getCurrentValue();
         uiPhase_.store(shownPhase - std::floor(shownPhase), std::memory_order_relaxed);
+        uiPlayhead_.store({shownPhase - std::floor(shownPhase), rate, ++publishCount_, restartCount_, 0});
     }
 
     bool acceptsMidi() const override { return true; }
@@ -410,6 +412,8 @@ public:
     /** Written once per block by processBlock (audio thread); read by the card's gated 15 Hz
      *  playhead poll. */
     float getPhaseForUI() const noexcept { return uiPhase_.load(std::memory_order_relaxed); }
+    /** The same phase with what the card needs to move its marker between blocks (any thread). */
+    synth::PlayheadSnapshot getPlayheadForUI() const noexcept { return uiPlayhead_.load(); }
 
     /** `{}` while the shapes are still the one Triangle default (regardless of the current shape index --
      *  a Custom wave sculpted while on another shape must not be lost when the user switches back
@@ -480,6 +484,9 @@ private:
 
     synth::LfoShapeBlender shapes_; // the Custom wave: shape list (message thread) and blended table (audio thread)
     std::atomic<float> uiPhase_{0.0f};
+    synth::AtomicPlayhead uiPlayhead_;
+    std::uint8_t publishCount_ = 0; // audio thread only
+    std::uint8_t restartCount_ = 0; // audio thread only
 
     juce::AudioParameterChoice* shapeParam;
     juce::AudioParameterBool* modeParam; // Sync (true)
