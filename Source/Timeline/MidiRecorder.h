@@ -164,7 +164,7 @@ private:
     std::unique_ptr<MidiTakeLog> take_;  // message thread only: the take's events so far
     std::unique_ptr<PunchWindow> punch_; // message thread only: the punch range this take records into (inactive: none)
     bool clipForTarget(int target, const TakePosition& stopAt, TakeClip& out) const;
-    std::atomic<int> pass_{0}; // audio thread: loop wraps seen since startRecording
+    std::atomic<int> pass_{0};              // audio thread: loop wraps seen since startRecording
     std::atomic<bool> punchReached_{false}; // audio thread: an earlier block of this take reached the punch
     void pushPosition(const BlockTimeInfo& info) noexcept;
 
