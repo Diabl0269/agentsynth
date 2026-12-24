@@ -562,7 +562,8 @@ track, the clip and its notes are one undo step, and the new clip is selected. T
 **The take's tuning.** A hum that is flat or sharp all the way through is corrected with one offset for the whole take:
 the duration-weighted circular mean of the notes' fractions of a semitone (`synth::melody::tuningOffset`), subtracted
 before any rounding, in both modes and in key detection. It is 0 with fewer than `kMinTuningNotes` notes, or when the
-fractions agree less than `kMinTuningAgreement`. Drift inside a take is not corrected.
+fractions agree less than `kMinTuningAgreement` or less than a take of that length could by chance
+(`sqrt(kTuningChanceBound / notes)`). Drift inside a take is not corrected.
 
 **The clip keeps the take.** `Clip::humTake` holds the cut notes (seconds, fractional pitch as sung, level), the tempo,
 the take length and the fix settings. It is saved as an optional `"humTake": {"secondsPerBeat", "lengthBeats",

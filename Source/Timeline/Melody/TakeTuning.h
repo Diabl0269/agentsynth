@@ -13,6 +13,9 @@ namespace synth::melody {
 inline constexpr int kMinTuningNotes = 4;
 /** How well the notes' fractions of a semitone must agree (the resultant length of their circular mean, 0..1). */
 inline constexpr double kMinTuningAgreement = 0.3;
+/** A short take must agree more: random fractions of `n` notes reach an agreement of about 1/sqrt(n) by chance, so it
+ *  must also be at least sqrt(this / n). */
+inline constexpr double kTuningChanceBound = 2.0;
 
 /** How far the take sits from the semitone grid, in -0.5..0.5 semitones, weighted by note length; 0 when there are
  *  too few notes or they disagree. Subtract it from a note's pitch before rounding. */

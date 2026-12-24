@@ -20,7 +20,10 @@ float tuningOffset(const std::vector<CutNote>& notes) {
         total += weight;
         ++count;
     }
-    if (count < kMinTuningNotes || std::hypot(x, y) < kMinTuningAgreement * total)
+    if (count < kMinTuningNotes)
+        return 0.0f;
+    const double needed = std::max(kMinTuningAgreement, std::sqrt(kTuningChanceBound / count));
+    if (std::hypot(x, y) < needed * total)
         return 0.0f;
     return (float)(std::atan2(y, x) / kTwoPi);
 }

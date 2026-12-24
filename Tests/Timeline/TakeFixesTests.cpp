@@ -90,6 +90,12 @@ TEST(TakeTuning, ADisagreeingOrShortTakeGetsNoOffset) {
     EXPECT_NEAR(tuningOffset(sung({60.3f, 62.3f, 64.3f, 65.3f})), 0.3f, 1.0e-4f);
 }
 
+TEST(TakeTuning, AShortTakeOfScatteredNotesGetsNoOffset) {
+    // Each note off on its own by up to 45 cents: they lean one way only as much as chance does.
+    const auto notes = sung({59.55f, 62.06f, 63.73f, 65.02f, 67.05f, 65.30f, 64.20f, 62.16f});
+    EXPECT_EQ(tuningOffset(notes), 0.0f);
+}
+
 // Regression test for FRO3230: snapping went through the nearest semitone first, so 61.3 in C major gave 60.
 TEST(TakeTuning, APitchBetweenTwoKeyNotesGoesToTheNearerOne) {
     EXPECT_EQ(nearestKeyPitch(kCMajor, 61.3f), 62);
