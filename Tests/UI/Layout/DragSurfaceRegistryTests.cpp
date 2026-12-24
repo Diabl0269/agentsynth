@@ -152,6 +152,7 @@ const std::vector<Registered> kRegistered = {
     {"MixerColourDot", {"exempt: forwards the drag to MixerColumnHeader (guarded there)"}},
     {"SwatchButton", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
     {"ContextMenuForwardingLabel", {"exempt: forwards the drag to TimelineTrackHeaderComponent (guarded there)"}},
+    {"DrumLaneScrollBar", {"exempt: a scroll bar; the drag scrolls the lanes, nothing to commit"}},
 };
 
 // A real preview/commit split with no guard that compares the two. Each needs one; the list may only shrink.
@@ -273,6 +274,7 @@ const std::vector<Follows> kFollow = {
     {"CardLayoutAddRow",
      "follow:OnCardEditorEdgeScroll.ARowFromTheAddPanelHeldAtTheViewEdgeScrollsAndItsGhostFollowsDownTheCard"},
     {"CardLayoutGroupHandle", "follow:OnCardEditorEdgeScroll.AGroupHeldAtTheViewEdgeScrollsTheCanvasAndEscapeStopsIt"},
+    {"DrumLaneScrollBar", "follow-exempt: it is the scroll bar, the drag itself moves the view"},
 };
 
 // A drag that can carry something out of a view that scrolls and does not follow yet. The list may only shrink: each
