@@ -335,6 +335,30 @@ TEST(CablesAfterTheirCard, TheDeleteKeyRunsTheCablesTogetherBeforeTheCardShrinks
     }
 }
 
+// The origin rule (docs/layout/animation.md "Origin"): a card grows from the point its reverse shrinks to.
+TEST(CablesAfterTheirCard, ADeletedCardShrinksToThePointItsUndoGrowsItFrom) {
+    InsertRig w(false);
+    auto& cards = w.c.editor.getCardGlideForTest();
+    w.c.editor.setSelectedNodes({w.row[1]});
+    ASSERT_TRUE(w.c.editor.keyPressed(juce::KeyPress(juce::KeyPress::deleteKey)));
+    at(w.c.editor, cards.timeline().leadMs + cards.timeline().exitMs() * 0.5);
+    const auto leaving = cards.ghostRectFor(w.row[1].uid);
+    w.land();
+    ASSERT_TRUE(w.c.undo.undo());
+    at(w.c.editor, cards.timeline().beforeGrowMs() + cards.timeline().growMs() * 0.5);
+    ASSERT_EQ(cards.enterGhostCount(), 1);
+    juce::Rectangle<float> coming;
+    for (auto* card : w.c.editor.getModuleComponents())
+        if (card != nullptr && !cards.ghostRectFor(card->getNodeId().uid).isEmpty())
+            coming = cards.ghostRectFor(card->getNodeId().uid);
+    ASSERT_FALSE(leaving.isEmpty());
+    ASSERT_FALSE(coming.isEmpty());
+    EXPECT_NEAR(coming.getCentreX(), leaving.getCentreX(), 1);
+    EXPECT_NEAR(coming.getCentreY(), leaving.getCentreY(), 1);
+    w.land();
+    synth::ui::setReducedMotionForTest(std::nullopt);
+}
+
 // Held on purpose: a module taken out of a macro slides from the first frame on undo and redo
 // (CardGlideMacroTakeOutUndo). Cables that leave still go first, but only the port cards' shrink waits for them; the
 // module's slide never does, and no arriving cable waits for a port card.
