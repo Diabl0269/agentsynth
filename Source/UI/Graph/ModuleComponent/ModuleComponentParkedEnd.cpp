@@ -202,7 +202,7 @@ void ModuleComponent::syncParkedDotButtons() {
         const auto title = name + ", " + count;
         if (button->getTitle() != title) {
             button->setTitle(title);
-            button->setTooltip(count + " under " + name + ". Click to see them, drag to move the cable.");
+            button->setTooltip(count + " under " + name + ". Click to see them, drag to connect another source.");
         }
         const auto centre = dot.centre.roundToInt();
         const auto bounds =
