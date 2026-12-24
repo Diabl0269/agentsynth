@@ -186,7 +186,7 @@ TEST(MidiRemoteEngineReconcileTest, ReaddingANodeWithTheSameUuidResolvesAgain) {
 // A node that goes while a knob is being turned takes the open gesture with it
 // ============================================================================
 
-// Regression test for FRO0000: deleting a module mid-turn left a gesture open on its freed parameter.
+// Regression test for FRO3281: deleting a module mid-turn left a gesture open on its freed parameter.
 TEST(MidiRemoteEngineReconcileTest, DeletingTheNodeMidGestureDropsTheGesture) {
     juce::AudioProcessorGraph::Node::Ptr node; // outlives the engine, so a gesture left open stays safe to end
     juce::AudioProcessorGraph graph;
@@ -209,7 +209,7 @@ TEST(MidiRemoteEngineReconcileTest, DeletingTheNodeMidGestureDropsTheGesture) {
     EXPECT_EQ(engine.activeGestureCount(), 0) << "the gesture still points at the deleted module's parameter";
 }
 
-// Regression test for FRO0000: a module rebuilt under the same uuid kept the gesture on the old parameter.
+// Regression test for FRO3281: a module rebuilt under the same uuid kept the gesture on the old parameter.
 TEST(MidiRemoteEngineReconcileTest, ReplacingTheNodeUnderTheSameUuidMidGestureDropsTheGesture) {
     juce::AudioProcessorGraph::Node::Ptr node;
     juce::AudioProcessorGraph graph;

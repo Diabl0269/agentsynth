@@ -157,7 +157,7 @@ TEST(BounceRunnerTest, CancelStopsTheRenderAndLeavesNoFile) {
     EXPECT_FALSE(out.file.existsAsFile());
 }
 
-// Regression test for FRO0000: in a plugin build the host went on rendering the live graph during an export.
+// Regression test for FRO3282: in a plugin build the host went on rendering the live graph during an export.
 TEST(BounceRunnerTest, TheHostRendersSilenceAndMovesNothingWhileAnExportIsRunning) {
     Fixture f;
     f.build();

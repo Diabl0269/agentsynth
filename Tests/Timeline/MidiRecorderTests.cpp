@@ -328,7 +328,7 @@ TEST(MidiRecorderTest, PunchInFiltersPreRoll) {
     EXPECT_TRUE(hasPitch(63)) << "a note well after the punch-in must be recorded";
 }
 
-// Regression test for FRO0000: loop recording dropped, on every later pass, what was played before the punch point.
+// Regression test for FRO3291: loop recording dropped, on every later pass, what was played before the punch point.
 TEST(MidiRecorderTest, LaterLoopPassesRecordNotesBeforeThePunchPoint) {
     Harness h;
     TimelineDoc doc;

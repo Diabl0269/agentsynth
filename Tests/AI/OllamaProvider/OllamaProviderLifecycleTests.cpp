@@ -199,7 +199,7 @@ TEST_F(OllamaProviderTest, SendPromptTimeoutFails) {
     ASSERT_TRUE(result.content.isEmpty());
 }
 
-// Regression test for FRO0000: destroying the provider left the request in flight reading, then killed its thread.
+// Regression test for FRO3283: destroying the provider left the request in flight reading, then killed its thread.
 TEST_F(OllamaProviderTest, DestructionCancelsTheStreamOfTheRequestInFlight) {
     auto gate = std::make_shared<SelfOpeningGate>();
     auto answered = std::make_shared<CallbackLatch>();

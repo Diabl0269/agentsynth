@@ -56,7 +56,7 @@ struct FillableStream : juce::FileOutputStream {
 
 } // namespace
 
-// Regression test for FRO0000: a take that ran out of disk space was committed at its full length with no warning.
+// Regression test for FRO3297: a take that ran out of disk space was committed at its full length with no warning.
 TEST(TakeCaptureWriterTest, AFullDiskKeepsWhatWasWrittenAndSaysSo) {
     juce::TimeSliceThread thread("test writer");
     ScopedTakeFile wav("agentsynth_capture_full_disk.wav");

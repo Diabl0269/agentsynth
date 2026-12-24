@@ -783,7 +783,7 @@ TEST_F(RecordFlowTest, RecordFlowCreatesAudioClip) {
         << "undo removes the clip, not the recording — a separate clean pass owns orphaned files";
 }
 
-// Regression test for FRO0000: undo during an audio take threw the take away without a word.
+// Regression test for FRO3286: undo during an audio take threw the take away without a word.
 TEST_F(RecordFlowTest, UndoDuringAnAudioTakeDoesNotLoseIt) {
     MainComponent mc(std::make_unique<MockProviderRT>());
     mc.setSize(1600, 900);
@@ -818,7 +818,7 @@ TEST_F(RecordFlowTest, UndoDuringAnAudioTakeDoesNotLoseIt) {
     EXPECT_EQ(recorded->clips.size(), 1u) << "the recorded audio must still be in the project";
 }
 
-// Regression test for FRO0000: undo during a MIDI take removed its track and the notes were lost.
+// Regression test for FRO3286: undo during a MIDI take removed its track and the notes were lost.
 TEST_F(RecordFlowTest, UndoDuringAMidiTakeDoesNotLoseIt) {
     MainComponent mc(std::make_unique<MockProviderRT>());
     mc.setSize(1600, 900);

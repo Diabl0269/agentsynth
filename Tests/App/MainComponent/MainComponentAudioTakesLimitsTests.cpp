@@ -36,7 +36,7 @@ protected:
     juce::int64 pushed = 0;
 };
 
-// Regression test for FRO0000: a take whose waveform file could not be written got no clip, though its audio was fine.
+// Regression test for FRO3297: a take whose waveform file could not be written got no clip, though its audio was fine.
 TEST_F(AudioTakesLimitsTest, ATakeWhoseWaveformCannotBeWrittenStillGetsItsClip) {
     const auto vox = readyToRecord();
 
@@ -58,7 +58,7 @@ TEST_F(AudioTakesLimitsTest, ATakeWhoseWaveformCannotBeWrittenStillGetsItsClip) 
     EXPECT_EQ(wav.audio.getSample(0, 100), levelOf(0));
 }
 
-// Regression test for FRO0000: after the loop was turned off mid-take, the rest of the take was cut back into the loop.
+// Regression test for FRO3295: after the loop was turned off mid-take, the rest of the take was cut back into the loop.
 TEST_F(AudioTakesLimitsTest, TurningTheLoopOffMidTakeKeepsWhatWasPlayedPastIt) {
     const auto vox = readyToRecord();
     auto& transport = mc->getAudioEngine().getTransport();
@@ -90,7 +90,7 @@ TEST_F(AudioTakesLimitsTest, TurningTheLoopOffMidTakeKeepsWhatWasPlayedPastIt) {
             << "no clip covers beat " << beat << ", which was recorded";
 }
 
-// Regression test for FRO0000: the 65th loop pass dropped every take and laid one long clip over the song.
+// Regression test for FRO3294: the 65th loop pass dropped every take and laid one long clip over the song.
 TEST_F(AudioTakesLimitsTest, MoreLoopPassesThanASetHoldsKeepTheNewestAsTakes) {
     const auto vox = readyToRecord();
     auto& transport = mc->getAudioEngine().getTransport();

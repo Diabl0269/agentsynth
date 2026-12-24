@@ -466,6 +466,7 @@ TEST(HostedPluginLaneTest, InstanceUnloadOrphansLanesAndReloadRebinds) {
 }
 
 // The app itself, with no hand-made reconcile or publish between the sleep and the wake.
+// Regression test for FRO3281: automation kept the parameter of a plugin that sleep had freed.
 TEST(HostedPluginLaneTest, SleepUnbindsAHostedPluginsLaneAndWakeRebindsItToTheNewInstance) {
     StubBackend backend([] {
         return std::make_unique<StubPluginInstance>(2, 2, "Stub Plugin", 0x5754424, "VST3",

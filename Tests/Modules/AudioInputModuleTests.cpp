@@ -448,6 +448,7 @@ TEST(AudioInputModuleTest, DeviceShrinkDropsHiddenRoutings) {
     engine.audioDeviceStopped();
 }
 
+// Regression test for FRO3278: a device change with no input open deleted the cables of every input but the first.
 TEST(AudioInputModuleTest, AStoppedDeviceKeepsTheCablesOnEveryInput) {
     AudioEngine engine(AudioEngine::HostMode::Standalone);
     auto& graph = engine.getGraph();

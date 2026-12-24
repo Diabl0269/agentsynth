@@ -129,6 +129,7 @@ TEST(BluetoothInputTest, OnlyTheChooserPicksADefaultInput) {
 }
 
 // Unplugging the interface in use must not let the fallback open the headphones' microphone.
+// Regression test for FRO3279: unplugging the interface opened the headphones' microphone.
 TEST(BluetoothInputTest, UnpluggingTheInterfaceDoesNotOpenTheBluetoothMicrophone) {
     AudioEngine engine;
     engine.initialise();

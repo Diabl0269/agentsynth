@@ -280,6 +280,7 @@ TEST(PluginScanTest, EnsureScannedNeverRelaunchesAnAlreadyKnownPluginOnAWarmCach
     EXPECT_EQ(launcher.launchCountFor(kAlpha), 1) << "the manual rescan path must still re-probe Alpha";
 }
 
+// Regression test for FRO3298: quitting during a scan waited for the plugin being probed.
 TEST(PluginScanTest, CancellingAScanStopsTheCandidateInFlightAndDoesNotBlacklistIt) {
     std::atomic<bool> launched{false};
     PluginScanService service;
@@ -314,6 +315,7 @@ TEST(PluginScanTest, CancellingAScanStopsTheCandidateInFlightAndDoesNotBlacklist
 #if !JUCE_WINDOWS
 // The real launcher and a real child (Tests/TestMain.cpp, "TestHeldPipe") that hangs and leaves its stdout open in a
 // process of its own: killing the child alone does not end the read.
+// Regression test for FRO3298: a process a probed plugin left behind kept the scan, and quitting, waiting.
 TEST(PluginScanTest, CancellingAScanDoesNotWaitForAProcessThePluginLeftBehind) {
     const juce::TemporaryFile loading(".loading");
     PluginScanService service;

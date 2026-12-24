@@ -3,6 +3,7 @@
 
 #include "../App/MainComponent/MainComponentTestFixture.h"
 #include "../TestWait.h"
+#include "AudioEngine/AudioEngine.h"
 #include "Modules/RecordTapModule.h"
 #include "Timeline/MidiClipFile.h"
 #include "Timeline/TakePlacement.h"
@@ -92,21 +93,21 @@ void expectWholePasses(const std::vector<synth::Take>& takes, std::size_t count,
 }
 } // namespace
 
-// Regression test for FRO0000: a slower tempo after the loop lost the last pass of a loop recording.
+// Regression test for FRO3292: a slower tempo after the loop lost the last pass of a loop recording.
 TEST_F(MainComponentTest, ASlowerTempoAfterTheLoopKeepsEveryRecordedPass) {
     std::vector<synth::Take> takes;
     recordLoopTakes(tempRoot.getChildFile("Slow.agsproj"), 4.0, changesOf({{2, 60.0, 0, 0}}), 8.0, takes);
     expectWholePasses(takes, 4, 2.0, 4.0);
 }
 
-// Regression test for FRO0000: a faster tempo after the loop cut takes past the end of the recording.
+// Regression test for FRO3292: a faster tempo after the loop cut takes past the end of the recording.
 TEST_F(MainComponentTest, AFasterTempoAfterTheLoopAddsNoTakesPastTheRecording) {
     std::vector<synth::Take> takes;
     recordLoopTakes(tempRoot.getChildFile("Fast.agsproj"), 4.0, changesOf({{2, 240.0, 0, 0}}), 8.0, takes);
     expectWholePasses(takes, 4, 2.0, 4.0);
 }
 
-// Regression test for FRO0000: a tempo change inside the loop cut the last pass short.
+// Regression test for FRO3292: a tempo change inside the loop cut the last pass short.
 TEST_F(MainComponentTest, ATempoChangeInsideTheLoopCutsWholePasses) {
     std::vector<synth::Take> takes;
     recordLoopTakes(tempRoot.getChildFile("Inside.agsproj"), 8.0, changesOf({{1, 60.0, 0, 0}}), 12.0, takes);

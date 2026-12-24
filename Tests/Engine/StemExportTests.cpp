@@ -534,7 +534,7 @@ TEST(StemExportTest, EachStemCarriesItsOwnStripsGainAndPanPostFader) {
     }
 }
 
-// Regression test for FRO0000: a stem came out late by the latency of its own track's effects.
+// Regression test for FRO3293: a stem came out late by the latency of its own track's effects.
 TEST(StemExportTest, StemsStayInTimeWhenOneTrackHasALatentEffect) {
     StemRig rig;
     ASSERT_TRUE(rig.build(std::make_unique<ImpulseSource>(256), std::make_unique<ImpulseSource>(0)));

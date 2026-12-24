@@ -122,7 +122,7 @@ TEST(MixerMasterColumnPanLawTests, UndoRestoresThePreviousLaw) {
     EXPECT_EQ(fixture.engine.getMixerPanLaw(), synth::MixerPanLaw::Balance);
 }
 
-// Regression test for FRO0000: the pan-law change joined the previous undo step, so one undo took back both.
+// Regression test for FRO3288: the pan-law change joined the previous undo step, so one undo took back both.
 TEST(MixerMasterColumnPanLawTests, UndoingThePanLawLeavesTheEditBeforeItInPlace) {
     synth::TimelineDoc doc; // outlives the fixture's undo history
     MasterColumnPanLawFixture fixture;

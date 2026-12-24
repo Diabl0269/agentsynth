@@ -89,6 +89,7 @@ struct InstrumentRig {
 
 } // namespace
 
+// Regression test for FRO3290: a note released while the plugin was muted hung when it was unmuted.
 TEST(HostedPluginMidiTest, ANoteOffWhileMutedIsNotLeftHeld) {
     InstrumentRig rig;
     ASSERT_TRUE(rig.load());
@@ -105,6 +106,7 @@ TEST(HostedPluginMidiTest, ANoteOffWhileMutedIsNotLeftHeld) {
     EXPECT_TRUE(rig.instance->held.empty()) << "the note ended while muted: the plugin must be told";
 }
 
+// Regression test for FRO3290: a note released while the plugin was bypassed hung when bypass ended.
 TEST(HostedPluginMidiTest, ANoteOffWhileBypassedIsNotLeftHeld) {
     InstrumentRig rig;
     ASSERT_TRUE(rig.load());

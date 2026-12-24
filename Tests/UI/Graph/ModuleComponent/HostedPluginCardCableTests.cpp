@@ -25,7 +25,7 @@ juce::String stateOf(HostedPluginModule& hosted) {
 
 } // namespace
 
-// Regression test for FRO0000: putting a plugin to sleep deleted the cables on its right and extra output channels.
+// Regression test for FRO3278: putting a plugin to sleep deleted the cables on its right and extra output channels.
 TEST(HostedPluginCardCableTest, SleepAndWakeKeepBothCablesOfAStereoPlugin) {
     PluginCanvas canvas;
     const auto filterId = canvas.add(std::make_unique<FilterModule>(), 1200, 0);
@@ -44,7 +44,7 @@ TEST(HostedPluginCardCableTest, SleepAndWakeKeepBothCablesOfAStereoPlugin) {
     EXPECT_TRUE(graph.isConnected(rightCable(canvas.pluginId, filterId))) << "the right leg is gone after wake";
 }
 
-// Regression test for FRO0000: a plugin that failed to load lost the cables already on its right channel.
+// Regression test for FRO3278: a plugin that failed to load lost the cables already on its right channel.
 TEST(HostedPluginCardCableTest, AFailedLoadKeepsTheCablesAlreadyOnThePlugin) {
     StubBackend backend;
     backend.failWith = "not installed";
@@ -68,7 +68,7 @@ TEST(HostedPluginCardCableTest, AFailedLoadKeepsTheCablesAlreadyOnThePlugin) {
     EXPECT_TRUE(graph.isConnected(rightCable(pluginId, filterId))) << "the right leg is gone after the failed load";
 }
 
-// Regression test for FRO0000: undoing a cable rewound what had been changed inside the plugin since.
+// Regression test for FRO3284: undoing a cable rewound what had been changed inside the plugin since.
 TEST(HostedPluginCardCableTest, UndoAndRedoOfACableKeepThePluginsOwnLaterChanges) {
     PluginCanvas canvas;
     // A plugin that restores the state it saved, unlike the rig's own stub.

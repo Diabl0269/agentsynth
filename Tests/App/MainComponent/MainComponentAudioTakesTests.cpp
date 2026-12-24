@@ -11,6 +11,7 @@
 #include "Modules/RecordTapModule.h"
 #include "ProjectBundle.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/MidiTakeLog.h"
 #include "Transport/StemExporter.h"
 #include "UI/Chrome/StatusBarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -348,6 +349,7 @@ TEST_F(AudioTakesFlowTest, SaveAsDuringAnAudioTakeGivesAProjectThatHasTheTakesFi
 }
 
 // An export started during a take renders offline blocks into the take and commits it into the exported timeline.
+// Regression test for FRO3280: an export could start during a take and damaged both.
 TEST_F(AudioTakesFlowTest, ExportIsUnavailableWhileATakeIsRecording) {
     if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
         GTEST_SKIP() << "needs a display";

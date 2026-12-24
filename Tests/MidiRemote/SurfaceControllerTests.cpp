@@ -287,7 +287,7 @@ TEST(MidiRemoteSurfaceController, AGestureOnADeletedStripIsDroppedOnReconcile) {
     h.touch(0, false); // releasing now touches nothing freed
 }
 
-// Regression test for FRO0000: releasing one untouched fader dropped the undo step of the other one's move.
+// Regression test for FRO3285: releasing one untouched fader dropped the undo step of the other one's move.
 TEST(MidiRemoteSurfaceController, AFaderMovedAfterAnotherIsReleasedStillUndoes) {
     Harness h(2);
     TwoFaders faders(h);
@@ -305,7 +305,7 @@ TEST(MidiRemoteSurfaceController, AFaderMovedAfterAnotherIsReleasedStillUndoes) 
     EXPECT_NEAR(faders.b.getValue(), startB, 1.0e-4f);
 }
 
-// Regression test for FRO0000: touching a second fader overwrote the first one's starting level.
+// Regression test for FRO3285: touching a second fader overwrote the first one's starting level.
 TEST(MidiRemoteSurfaceController, UndoAfterTwoOverlappingTouchesReturnsTheFirstFaderToItsStart) {
     Harness h(2);
     TwoFaders faders(h);
@@ -323,7 +323,7 @@ TEST(MidiRemoteSurfaceController, UndoAfterTwoOverlappingTouchesReturnsTheFirstF
     EXPECT_NEAR(faders.a.getValue(), startA, 1.0e-4f) << "undo stops at the level the fader had half way";
 }
 
-// Regression test for FRO0000: the last movement of the fader released second was in no undo step.
+// Regression test for FRO3285: the last movement of the fader released second was in no undo step.
 TEST(MidiRemoteSurfaceController, UndoThenRedoKeepsTheFinalLevelOfTheFaderReleasedLast) {
     Harness h(2);
     TwoFaders faders(h);
@@ -344,7 +344,7 @@ TEST(MidiRemoteSurfaceController, UndoThenRedoKeepsTheFinalLevelOfTheFaderReleas
     EXPECT_NEAR(faders.b.getValue(), finalB, 1.0e-4f) << "redo stops where the second fader was half way";
 }
 
-// Regression test for FRO0000: a mute pressed while a fader was held dropped the fader's later movement.
+// Regression test for FRO3285: a mute pressed while a fader was held dropped the fader's later movement.
 TEST(MidiRemoteSurfaceController, AMutePressedDuringAHeldFaderKeepsTheFadersLaterMovement) {
     Harness h(2);
     TwoFaders faders(h);

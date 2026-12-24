@@ -1,11 +1,12 @@
 // A factory preset replaces the canvas and keeps the timeline, so the timeline's audio files must still follow the
 // project to wherever it is saved next.
 
+#include "AudioEngine/AudioEngine.h"
 #include "MainComponentTestFixture.h"
 #include "ProjectBundle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 
-// Regression test for FRO0000: saving elsewhere after loading a factory preset left the clips' audio behind.
+// Regression test for FRO3287: saving elsewhere after loading a factory preset left the clips' audio behind.
 TEST_F(MainComponentTest, SavingElsewhereAfterAFactoryPresetBringsTheClipAudio) {
     MainComponent mc(std::make_unique<MockProvider>());
     mc.setSize(1600, 900);
