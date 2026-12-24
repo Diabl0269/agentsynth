@@ -540,7 +540,7 @@ public:
     bool setClipStretchOrigin(ClipId id, const std::optional<Clip::StretchOrigin>& origin);
     // The tempo the clip's asset was made at (0 = plays at its own speed); rejects what Clip::isValidSourceBpm does.
     bool setClipSourceBpm(ClipId id, double sourceBpm);
-    // Keeps (or, with nullopt, forgets) a MIDI clip's hummed take; rejects one the saved form would not load.
+    // Keeps (or, with nullptr, forgets) a MIDI clip's hummed take; rejects one the saved form would not load.
     bool setClipHumTake(ClipId id, std::shared_ptr<const melody::HumTake> take);
     // Playback gain in dB. Rejects a non-finite value; otherwise unbounded (see Clip::gainDb).
     bool setClipGainDb(ClipId id, double gainDb);
