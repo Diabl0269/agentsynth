@@ -1,0 +1,165 @@
+#pragma once
+
+// SnapshotsCardRig.h -- a playing Noise -> Delay -> Audio Output patch on a real canvas, the Delay's card open to its
+// Snapshots button and panel, and helpers that send mouse events to whatever the canvas finds under a point.
+#include "../../../Modules/Snapshots/SnapshotTestRig.h"
+#include "../CardBody/CardCanvas.h"
+#include "AppUndoManager.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModDot/ModDotButton.h"
+#include "UI/Graph/ModDot/ModDotController.h"
+#include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/Snapshots/SnapshotKnobDisplay.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
+#include "UI/Graph/Snapshots/SnapshotsCardTestHooks.h"
+#include "UI/Graph/Snapshots/SnapshotsPanel.h"
+
+namespace snapshot_test {
+
+using NodeID = juce::AudioProcessorGraph::NodeID;
+
+/** The rig's patch with an LFO that is not connected, and without snapshots when `bare`. */
+inline juce::var cardPatch(bool bare, bool withLfo) {
+    auto patch = juce::JSON::parse(patchJson(true));
+    if (!withLfo)
+        patch.getDynamicObject()->removeProperty("modulations");
+    if (bare)
+        for (auto& node : *patch.getProperty("nodes", {}).getArray())
+            node.getDynamicObject()->removeProperty("snapshots");
+    return patch;
+}
+
+struct CardRig : Rig {
+    AppUndoManager undo;
+    std::unique_ptr<GraphEditor> editor;
+
+    explicit CardRig(bool bare = false, bool withLfo = false)
+        : CardRig(cardPatch(bare, withLfo)) {}
+    explicit CardRig(const juce::var& patch)
+        : Rig(patch) {
+        editor = std::make_unique<GraphEditor>(engine, &undo);
+        undo.setGraphEditor(editor.get());
+        editor->setSize(2400, 1800);
+        const char* const uuids[] = {"b0510000-0000-0000-0000-000000000001", kDelayUuid,
+                                     "b0510000-0000-0000-0000-000000000003", kLfoUuid};
+        const juce::Point<int> places[] = {{40, 40}, {700, 40}, {1700, 40}, {40, 700}};
+        for (int i = 0; i < 4; ++i)
+            if (auto* n = node(uuids[i])) {
+                n->properties.set("x", places[i].x);
+                n->properties.set("y", places[i].y);
+            }
+        editor->updateComponents();
+        tick();
+    }
+    ~CardRig() {
+        synth::ui::test_hooks::snapTargetPickerHookForTest() = nullptr;
+        editor.reset();
+    }
+
+    ModuleComponent* cardOf(const char* uuid) {
+        auto* n = node(uuid);
+        for (auto* card : editor->getModuleComponents())
+            if (n != nullptr && card->getNodeId() == n->nodeID)
+                return card;
+        return nullptr;
+    }
+    ModuleComponent& card() { return *cardOf(kDelayUuid); }
+    synth::ui::SnapshotsCard& feature() { return *card().getSnapshotsCard(); }
+    synth::ui::SnapshotsPanel& panel() { return *feature().panel(); }
+    synth::ui::SnapshotPanels& panels() { return *synth::ui::SnapshotPanels::of(*editor); }
+    juce::Component& canvas() { return *card().getParentComponent(); }
+
+    /** The canvas' tick and the cards' own, as a running app interleaves them. */
+    void tick() {
+        editor->timerCallback();
+        for (auto* c : editor->getModuleComponents())
+            if (auto* s = c->getSnapshotsCard())
+                s->poll();
+    }
+    /** Plays and ticks for `ms` of audio; the display's own clock runs in real time beside it. */
+    void playFor(int ms) {
+        const auto end = juce::Time::getMillisecondCounterHiRes() + ms;
+        while (juce::Time::getMillisecondCounterHiRes() < end) {
+            driver->renderBlocks(1);
+            tick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(5);
+        }
+    }
+    void click(juce::Button& button) {
+        button.triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        tick();
+    }
+    void openPanel() { click(feature().button()); }
+
+    juce::Slider& knob(const juce::String& paramId) {
+        juce::Slider* found = nullptr;
+        for (auto* child : card().getChildren())
+            if (auto* slider = dynamic_cast<juce::Slider*>(child);
+                slider != nullptr && card().findMidiLearnableParamForTest(slider) == &param(paramId))
+                found = slider;
+        return *found;
+    }
+    double shown(const juce::String& paramId) { return param(paramId).convertTo0to1((float)knob(paramId).getValue()); }
+    /** One knob gesture through the slider's own handlers. */
+    void turnKnob(juce::Slider& slider, int dy, const std::function<void()>& whileHeld = {}) {
+        drag(slider, slider.getLocalBounds().toFloat().getCentre().translated(0.0f, -8.0f), {0.0f, (float)dy},
+             whileHeld);
+    }
+
+    /** Presses `target` at `from`, moves by `by` in eight steps, calls `whileHeld` and lets go. */
+    void drag(juce::Component& target, juce::Point<float> from, juce::Point<float> by,
+              const std::function<void()>& whileHeld = {},
+              juce::ModifierKeys mods = juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)) {
+        const auto now = juce::Time::getCurrentTime();
+        const auto event = [&](juce::Point<float> at, bool dragged) {
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, mods, 0.0f, 0.0f, 0.0f, 0.0f,
+                                    0.0f, &target, &target, now, from, now, 1, dragged);
+        };
+        target.mouseDown(event(from, false));
+        const bool moves = !by.isOrigin();
+        for (int step = 1; moves && step <= 8; ++step)
+            target.mouseDrag(event(from + by * ((float)step / 8.0f), true));
+        if (whileHeld)
+            whileHeld();
+        target.mouseUp(event(from + by, moves));
+    }
+
+    /** The canvas point `local` on `component`. */
+    juce::Point<int> onCanvas(juce::Component& component, juce::Point<float> local) {
+        return canvas().getLocalPoint(&component, local).roundToInt();
+    }
+    void dropCable(const char* fromUuid, juce::Point<int> canvasPoint) {
+        const auto screen = canvas().localPointToGlobal(canvasPoint);
+        editor->beginConnectionDrag(cardOf(fromUuid), 0, /*isInput*/ false, /*isMidi*/ false, {0, 0});
+        editor->dragConnection(screen);
+        editor->endConnectionDrag(screen);
+    }
+    juce::Point<int> buttonPoint() {
+        auto& button = feature().button();
+        return onCanvas(button, button.getLocalBounds().toFloat().getCentre());
+    }
+    std::unique_ptr<synth::ui::ModMatrixPicker> dropOnButton(const char* fromUuid = kLfoUuid) {
+        std::unique_ptr<synth::ui::ModMatrixPicker> picker;
+        synth::ui::test_hooks::snapTargetPickerHookForTest() = [&](auto p) { picker = std::move(p); };
+        dropCable(fromUuid, buttonPoint());
+        synth::ui::test_hooks::snapTargetPickerHookForTest() = nullptr;
+        return picker;
+    }
+    int cablesOn(int channel) { return editor->getModDot().knobSourceCount(node(kDelayUuid)->nodeID, channel); }
+    std::optional<graph_editor_types::VisibleCable> snapCable() {
+        for (const auto& cable : editor->buildVisibleCables())
+            if (cable.destNodeId == node(kDelayUuid)->nodeID.uid && feature().isSnapChannel(cable.destChannel))
+                return cable;
+        return {};
+    }
+    juce::StringArray names() {
+        juce::StringArray out;
+        for (const auto& s : snapshots().list())
+            out.add(s.name);
+        return out;
+    }
+};
+
+} // namespace snapshot_test

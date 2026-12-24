@@ -37,6 +37,7 @@
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
@@ -342,6 +343,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (getType(module) == ModuleType::LFO)
         createLfoCardControls();
     createMorphShapesCard();
+    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this);
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();
@@ -393,6 +395,9 @@ void ModuleComponent::detachFromProcessor() {
     // while the instance is still alive (the module frees it once its node goes).
     releaseHostedPluginCard();
 
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->detach(processorAlive);
+    snapshotsCard_.reset();
     // The panels' fades hold a VBlank updater on their first panel, so they go before the panels do.
     scopeFade_.reset();
     if (morphCard_ != nullptr)
@@ -619,6 +624,8 @@ void ModuleComponent::timerCallback() {
         repaint();
     if (morphCard_ != nullptr)
         morphCard_->poll();
+    if (snapshotsCard_ != nullptr)
+        snapshotsCard_->poll();
     if (instrumentChrome_ != nullptr)
         instrumentChrome_->poll();
 

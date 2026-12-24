@@ -22,6 +22,7 @@ namespace ui {
 class CanvasStaticLayer;
 class CableFlowDots;
 class CableScopeController;
+class SnapshotPanels;
 } // namespace ui
 } // namespace synth
 
@@ -69,6 +70,8 @@ public:
     synth::ui::CableFlowDots& flowDots() noexcept { return *dots_; }
     /** The live scope beside the cable being looked at (CableScopeController.h). */
     synth::ui::CableScopeController& cableScope() noexcept { return *scope_; }
+    /** The cards' snapshot panels (SnapshotPanels.h). */
+    synth::ui::SnapshotPanels& snapshotPanels() noexcept { return *snapshotPanels_; }
     /** Which part of each cable GraphContentComponent::paintCables draws: the wire, its flow dots or both. */
     enum class CablePass { WiresAndDots, WiresOnly, DotsOnly };
     CablePass cablePass = CablePass::WiresAndDots;
@@ -95,6 +98,7 @@ private:
     std::unique_ptr<synth::ui::CanvasStaticLayer> layer_;
     std::unique_ptr<synth::ui::CableFlowDots> dots_;
     std::unique_ptr<synth::ui::CableScopeController> scope_;
+    std::unique_ptr<synth::ui::SnapshotPanels> snapshotPanels_;
 };
 
 /** Message thread only. While alive, MacroGroupController::macroHullBounds for `host` measures every border against

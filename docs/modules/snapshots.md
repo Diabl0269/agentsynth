@@ -4,7 +4,8 @@ A module can store several of its settings ("snapshots") on a small map and blen
 the ring, by hand, by a lane or by a cable, moves every blended knob at once. The map is the LFO's morph map again:
 the same weights (`synth::morph::blendWeights`, `blendWeights3D`), the same caps, the same colour slots.
 
-This page covers the engine: `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`. No card control exists yet.
+The engine is `Source/Modules/Snapshots/` and `ModuleBaseSnapshots.cpp`; the card's button and panel are
+`Source/UI/Graph/Snapshots/` ([on the card](#on-the-card)).
 
 ## Which modules
 
@@ -23,7 +24,12 @@ To opt a module in:
 
 ## What a snapshot holds
 
-A name, a colour slot, a place on the map (x, y, z, each 0 to 1) and one normalised value per stored parameter.
+A name, a colour slot, a place on the map (x, y, z, each 0 to 1) and one normalised value per stored parameter. A
+colour picked by hand is kept beside the slot and wins over it.
+
+**The blend starts at two snapshots.** One alone neither drives the knobs nor takes their edits: a user saves, turns the
+knobs and saves again, and the first save must keep what it was saved with. With one stored the Snap jacks exist, and
+the ring does nothing.
 
 - A float parameter blends in its normalised range. The weights have a distance floor, so with the ring exactly on a
   snapshot the others still count a little: about 0.006 % a map-width away, 2 % a tenth of the map away. A switch, a choice or a whole number takes the nearest snapshot's
@@ -82,6 +88,7 @@ A parameter change on the message thread goes to the selected snapshot, or with 
 That covers knobs, MIDI, resets and an applied patch. The value is the one passed to the listener, never read back. A
 restore, a load and an undo hold a `ModuleSnapshots::ScopedRestore`, under which a change is not an edit.
 
+A selection belongs to its snapshot, not to its place in the list, so deleting an earlier one leaves it alone.
 Selection is not saved.
 
 `removeAllSnapshots` (`SnapshotRemoval.h`) takes the last snapshots away together with the cables into the Snap jacks
@@ -93,3 +100,39 @@ resting values.
 The node key `"snapshots"`, next to `"cardView"`: see [patch-format](../ai/patch-format.md#per-node-snapshots) for the
 shape and the trust rules. The undo restore for a kept node clears the snapshots when the key is absent. Copy, paste
 and snippet files carry them.
+
+## On the card
+
+A card whose module holds snapshots has a Snapshots button at the left of its header chips; its three dots are hollow
+with nothing saved and filled otherwise. It opens a floating panel beside the card. The parts:
+
+| Part | Owns |
+| --- | --- |
+| `SnapshotsCard` | the button, the panel's life and place, what the card asks (cable ends, rings, keys) |
+| `SnapshotsPanel` | Add snapshot, the map, the ring's knobs, their marks and dots |
+| `SnapshotPanels` | one per canvas: which panel is open, what it covers, the dot on a button, a drop on it |
+| `SnapshotKnobDisplay` | what the card's knobs show |
+| `SnapshotListAdapter` | the list as the shared morph map and `ShapeMapController` edit it |
+
+**The panel** is a child of the canvas, not a popover: it stays open while the card's knobs are turned, takes cables and
+moves with its card. The button, Esc and Cmd+W close it. One is open at a time. A module that goes takes its panel with
+it; a card rebuilt for the same node (an undo, a load of the same project) shows it again. It lets go of its parameter
+attachments in `SnapshotsCard::detach`, before the card's processor can be freed.
+
+**Adding** always saves the knobs as they are now, and the ring goes to the new dot, so the sound never changes. The
+second dot lands across from the first; later ones land under the ring, or in a free spot while the ring sits on a dot.
+
+**Which snapshot a knob edits** is written beside Add snapshot. Clicking a dot selects it for editing and leaves the
+ring where it is. With none selected the nearest dot lights while a knob is turned.
+
+**What the knobs show.** The blend writes live values without telling anyone, so `SnapshotKnobDisplay` is the one writer
+of a driven control. It leaves a held knob alone, keeps a released one for the engine's own wait and then eases it back
+in the engine's 0.3 s, follows a playing lane, and glides every knob in 160 ms when the ring is moved by hand. Under a
+cable on the ring the knobs rest and each one's modulation ring shows how far the sound is from rest
+(`SnapshotsCard::ringInfos`: live minus shown). No depth band is drawn: how far a knob can travel depends on the whole
+map.
+
+**Cables** on Snap X, Y and Z end on the panel's knob while it shows and on the button's corner otherwise
+([where a cable parks](../layout/cables.md#on-the-snapshots-button)).
+
+Folded macros, plugin cards and the other built-ins have no button.

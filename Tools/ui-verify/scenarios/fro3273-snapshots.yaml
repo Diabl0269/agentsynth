@@ -1,0 +1,50 @@
+# Module snapshots on a card: the Snapshots button, its panel, the ring that blends the knobs, and a cable on the ring.
+#
+# What a user does:
+#   1. Adds a Noise, a Filter and an LFO, and opens the Noise card's Snapshots panel. It says how to start.
+#   2. Saves a snapshot, turns Color, saves again: two dots, the ring on the second, Snap X and Snap Y appear.
+#   3. Moves the ring to the first dot: Color turns back by itself.
+#   4. Drags the LFO's cable onto the Snapshots button and picks Snap X: the ring moves by itself, Color rests and its
+#      ring moves. Closing the panel parks the cable on the button's corner.
+#   5. Undoes the cable, one step.
+motion: true
+record: true
+save_project: fro3273 snapshots
+steps:
+  - look: {motion: full, theme: obsidian}
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: noise}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - expect: {count: {prefix: "card:Noise", equals: 1}, within_ms: 1500}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: filter}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {}
+  - key: {keys: cmd+f}
+  - wait: {}
+  - key: {keys: cmd+a}
+  - type: {text: lfo}
+  - wait: {}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: return}
+  - wait: {settleMs: 900}
+  - click: {id: Hide Panel}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: start}
+  - screenshot: {id: "card:Noise", name: button-none}

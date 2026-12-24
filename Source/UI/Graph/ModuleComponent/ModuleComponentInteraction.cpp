@@ -26,6 +26,7 @@
 #include "UI/Graph/ControlStyle/ControlStyleMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/DragCursor.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -44,6 +45,9 @@ using namespace detail;
 void ModuleComponent::reflectParameterValue(const juce::AudioProcessorParameter* param, float normalized) {
     if (param == nullptr || module == nullptr)
         return; // nothing to reflect into, or this component is mid-teardown (detachFromProcessor)
+
+    if (snapshotsCard_ != nullptr && snapshotsCard_->reflect(param, normalized))
+        return;
 
     // Hosted Plugin card: its widgets have null entries in sliderParams/comboParams, so they are
     // matched by the attachment that owns each one instead. Automation writes a hosted parameter with a plain setValue,
@@ -878,7 +882,7 @@ void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
-    if (e.eventComponent == this && releaseParkedDot())
+    if (e.eventComponent == this && releaseParkedDot(e))
         return;
     // A release heard as a control's listener is in that control's space, never a jack click.
     const auto port = e.eventComponent == this ? getPortForPoint(e.getMouseDownPosition()) : std::nullopt;

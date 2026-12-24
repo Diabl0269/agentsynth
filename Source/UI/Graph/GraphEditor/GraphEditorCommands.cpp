@@ -26,6 +26,7 @@
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UI/Macros/MacroCardComponent/MacroFaceMeasure.h"
 #include <algorithm>
@@ -346,6 +347,8 @@ bool GraphEditor::keyPressed(const juce::KeyPress& key) {
         endConnectionDrag({-100000, -100000});
         return true;
     }
+    if (auto* panels = synth::ui::SnapshotPanels::of(*this); panels != nullptr && panels->handleKey(key))
+        return true;
     if (cardKeyboard_->keyPressed(key))
         return true;
 

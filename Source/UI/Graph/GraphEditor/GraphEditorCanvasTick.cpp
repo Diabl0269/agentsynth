@@ -15,6 +15,7 @@
 #include "UI/Graph/CanvasLayer/CanvasStaticLayer.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/CableCurve.h"
 #include "UI/Layout/ReducedMotion.h"
 
@@ -31,7 +32,8 @@ CanvasMemo::CanvasMemo(GraphEditor& editor)
           [&editor] { editor.repaintCanvas(); }))
     , layer_(std::make_unique<synth::ui::CanvasStaticLayer>(editor, editor.content))
     , dots_(std::make_unique<synth::ui::CableFlowDots>(&GraphEditor::buildCablePath))
-    , scope_(std::make_unique<synth::ui::CableScopeController>(editor, editor.content, editor.audioEngine)) {
+    , scope_(std::make_unique<synth::ui::CableScopeController>(editor, editor.content, editor.audioEngine))
+    , snapshotPanels_(std::make_unique<synth::ui::SnapshotPanels>(editor, editor.content)) {
     editor_.audioEngine.getGraph().addChangeListener(this);
 }
 

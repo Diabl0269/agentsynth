@@ -20,6 +20,8 @@
 #include "UI/Graph/PluginKnobPicker/HostedModTargetPicker.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/PortPanel/PortConnector.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 #include "UserSettings.h"
 
@@ -205,8 +207,11 @@ juce::Component::SafePointer<juce::Component>& focusBeforeCableDrag();
 // Whether a release at `screenPos` lands on a module card before any macro card: endConnectionDrag walks the cards'
 // jacks and knobs first, then a plugin card's body. Hit tests only (no modulation slot claimed, no picker opened), so
 // the drag tick can ask it every move.
-bool moduleCardTakesCable(const juce::OwnedArray<ModuleComponent>& cards, const ModuleComponent* source,
-                          juce::Point<int> screenPos, bool fromInput, bool isMidi) {
+bool moduleCardTakesCable(GraphEditor& editor, const ModuleComponent* source, juce::Point<int> screenPos,
+                          bool fromInput, bool isMidi) {
+    const auto& cards = editor.getModuleComponents();
+    if (const auto* panels = synth::ui::SnapshotPanels::of(editor); panels != nullptr && panels->covers(screenPos))
+        return true;
     for (auto* comp : cards) {
         if (comp == nullptr || !comp->isVisible() || comp == source)
             continue;
@@ -222,6 +227,9 @@ bool moduleCardTakesCable(const juce::OwnedArray<ModuleComponent>& cards, const 
     for (auto* comp : synth::ui::cardsTopDown(cards)) // offerHostedModTarget: the top card under the point decides
         if (comp != nullptr && comp->isVisible() && comp != source &&
             comp->getLocalBounds().contains(comp->getLocalPoint(nullptr, screenPos))) {
+            if (const auto* snapshots = comp->getSnapshotsCard();
+                snapshots != nullptr && snapshots->isOverButton(comp->getLocalPoint(nullptr, screenPos)))
+                return true;
             auto* hosted = dynamic_cast<synth::HostedPluginModule*>(comp->getModule());
             return hosted != nullptr && hosted->hasInstance();
         }
@@ -299,9 +307,11 @@ void GraphEditor::dragConnection(juce::Point<int> screenPos) {
     // Ring whichever knob the cable would land on, so a Serum-style mod drop is aimed rather
     // than guessed at. Only a cable dragged FROM an output can land on a knob. A folded More row
     // under the cable opens first, so a hidden parameter's knob can take it too.
+    const auto* panels = synth::ui::SnapshotPanels::of(*this);
     for (auto* comp : content.getModules()) {
         int target = -1;
-        if (!dragSourceIsInput && !dragSourceIsMidi && comp != dragSourceModule) {
+        if (!dragSourceIsInput && !dragSourceIsMidi && comp != dragSourceModule &&
+            (panels == nullptr || !panels->covers(screenPos, comp))) { // a card under an open panel takes nothing
             const auto localPos = comp->getLocalPoint(nullptr, screenPos);
             comp->unfoldMoreRowForCableDrag(localPos);
             if (auto* body = comp->getCardBody())
@@ -309,6 +319,9 @@ void GraphEditor::dragConnection(juce::Point<int> screenPos) {
             if (!comp->getPortForPoint(localPos)) {
                 if (auto port = comp->getModTargetPortForPoint(localPos))
                     target = port->index;
+                else if (const auto* snapshots = comp->getSnapshotsCard();
+                         snapshots != nullptr && snapshots->isOverButton(localPos))
+                    target = ModuleComponent::kSnapshotsButtonDropChannel;
                 else if (auto* hosted = dynamic_cast<synth::HostedPluginModule*>(comp->getModule());
                          hosted != nullptr && hosted->hasInstance() && comp->getLocalBounds().contains(localPos))
                     target = ModuleComponent::kHostedCardBodyDropChannel;
@@ -320,7 +333,7 @@ void GraphEditor::dragConnection(juce::Point<int> screenPos) {
     // A folded macro's card under the cable shows where the drop would land, from the drop's own answer.
     std::optional<MacroGroupController::CardCableDrop> macroDrop;
     if (dragSourceModule != nullptr &&
-        !moduleCardTakesCable(content.getModules(), dragSourceModule, screenPos, dragSourceIsInput, dragSourceIsMidi))
+        !moduleCardTakesCable(*this, dragSourceModule, screenPos, dragSourceIsInput, dragSourceIsMidi))
         macroDrop = macroController_.cardCableDropAt(screenPos, dragSourceModule->getNodeId(), dragSourceChannel,
                                                      dragSourceIsInput, dragSourceIsMidi);
     showMacroCardDropHints(content.getMacroCards(), macroDrop);
@@ -522,6 +535,7 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
         if (auto* card = dynamic_cast<ModuleComponent*>(content.getChildComponent(i)))
             candidates.emplace_back(card);
     const juce::Component::SafePointer<ModuleComponent> sourceCard(dragSourceModule);
+    auto* const panels = synth::ui::SnapshotPanels::of(*this);
 
     for (const auto& candidate : candidates) {
         auto* comp = candidate.getComponent();
@@ -531,7 +545,7 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
         // groupSelectionIntoMacro) sit directly underneath the card, including its own jacks at
         // the same left/right inset a card jack now uses. Without this guard a release on
         // a card jack could hit-test straight through to the hidden member's real jack instead.
-        if (comp == nullptr || !comp->isVisible())
+        if (comp == nullptr || !comp->isVisible() || (panels != nullptr && panels->covers(screenPos, comp)))
             continue;
         auto localPos = comp->getLocalPoint(nullptr, screenPos);
         auto port = comp->getPortForPoint(localPos);
@@ -596,6 +610,11 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
     }
     if (sourceCard == nullptr)
         dragSourceModule = nullptr; // the connection rebuilt the card the drag started on
+
+    // On a Snapshots button or the open panel: pick which of the ring's inputs it moves.
+    if (!connectedToAModule && dragSourceModule != nullptr && panels != nullptr)
+        connectedToAModule =
+            panels->offerDrop(*dragSourceModule, dragSourceChannel, !dragSourceIsInput && !dragSourceIsMidi, screenPos);
 
     // A modulation cable released on a plugin card's body, not on a knob: pick any of the plugin's parameters.
     if (!connectedToAModule && dragSourceModule != nullptr && !dragSourceIsInput && !dragSourceIsMidi)

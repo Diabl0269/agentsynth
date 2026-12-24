@@ -79,7 +79,7 @@ juce::String MorphMap::readoutTextFor() const {
         if (target < 0)
             return number(ringDepth_);
         const auto& dot = dots_[(size_t)target];
-        return (dot.name.isEmpty() ? "Shape " + juce::String(target + 1) : dot.name) + ": depth " + number(dot.z);
+        return dotName(target) + ": depth " + number(dot.z);
     }
     case ReadoutFor::Cursor:
         return "X: " + number(cursor_.x) + ", Y: " + number(cursor_.y);

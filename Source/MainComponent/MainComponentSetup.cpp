@@ -16,6 +16,7 @@
 #include "MainComponentSnippetShareSeams.h"
 #include "Mixer/MasterSplice.h"
 #include "Modules/MasterModule.h"
+#include "Modules/Snapshots/SnapshotRemoval.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ToastHost.h"
@@ -24,6 +25,7 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PolyChain/PolyChainController.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -397,6 +399,12 @@ void MainComponent::wireGraphEditorCallbacks() {
     graphEditor.getModDot().host.appProperties = &appProperties;
     graphEditor.getModDot().host.revealModulator = [this](const synth::ui::ModulatorInfo& modulator) {
         revealModulatorInTimeline(modulator);
+    };
+    // Removing a module's last snapshot takes the cables and lanes on its ring along, in one step.
+    synth::ui::SnapshotPanels::of(graphEditor)->removeAll = [this](juce::AudioProcessorGraph::NodeID nodeId) {
+        auto& graph = audioEngine.getGraph();
+        undoManager.recordCombinedChange(graph, timelineDoc,
+                                         [&] { synth::removeAllSnapshots(graph, timelineDoc, nodeId); });
     };
     // Hosted-plugin cards resolve their layout against this store; the member outlives graphEditor.
     graphEditor.setPluginCardLayoutStore(&pluginCardLayoutStore);

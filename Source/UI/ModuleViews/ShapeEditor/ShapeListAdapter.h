@@ -25,10 +25,12 @@ struct ShapeItem {
     /** The palette slot its dot and chip wear without a picked colour; kept when other shapes come and go. -1 wears
      *  the slot of its list index. */
     int colourIndex = -1;
+    /** The adapter's own name for what this item stands for, carried through every edit untouched; 0 for none. */
+    int payload = 0;
 
     bool operator==(const ShapeItem& other) const {
         return name == other.name && curve == other.curve && position == other.position && colour == other.colour &&
-               colourIndex == other.colourIndex;
+               colourIndex == other.colourIndex && payload == other.payload;
     }
 };
 
@@ -79,6 +81,8 @@ public:
     virtual void beginEdit() = 0;
     virtual void endEdit() = 0;
     virtual int getMaxShapes() const = 0;
+    /** Whether the last item may be deleted. */
+    virtual bool canBeEmpty() const { return false; }
     /** A new shape for map position (x, y), e.g. a copy of the blend there. */
     virtual ShapeItem makeShapeAt(float x, float y) const = 0;
 

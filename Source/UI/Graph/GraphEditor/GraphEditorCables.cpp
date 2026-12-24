@@ -22,6 +22,7 @@
 #include "UI/Graph/MacroGroupController/MacroNesting.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/PortPanel/PortPanelController.h"
+#include "UI/Graph/Snapshots/SnapshotPanels.h"
 #include "UI/Layout/CableCurve.h"
 
 #include "Modules/AttenuverterModule.h"
@@ -807,10 +808,13 @@ void GraphEditor::GraphContentComponent::paintCables(juce::Graphics& g) {
 void GraphEditor::GraphContentComponent::resized() {}
 
 void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
-    // Gliding card snapshots first, so the dots and the drag ghost stay on top of them.
-    editor.cardGlide_.paint(g);
+    editor.cardGlide_.paint(g);              // first, so the dots and the drag ghost stay on top of the gliding cards
     editor.getLoadReveal().paintOutlines(g); // cards still waiting for their assets as a project opens
 
+    auto* const panels = synth::ui::SnapshotPanels::of(editor);
+    g.saveState(); // an open snapshots panel stands over all but the wire being dragged
+    if (panels != nullptr)
+        panels->excludeFromClip(g);
     // Cables over the cards when the preference asks; the same pass paint() runs for the default (behind) layer.
     if (editor.cablesOnTop)
         paintCables(g);
@@ -823,6 +827,8 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
     for (const auto& cable : editor.buildVisibleCables()) {
         if (!(cable.landsOnKnob || cable.parkedEnd) ||
             editor.getLoadReveal().cableProgress(cable.id.srcUid, cable.id.dstUid) < 1.0f)
+            continue;
+        if (panels != nullptr && panels->paintButtonDot(g, cable))
             continue;
         const auto& focusedCable = editor.getPortPanel().highlightedCable();
         const bool dimmed = focusedCable.has_value() && *focusedCable != cable.id; // as the wire itself is
@@ -858,6 +864,7 @@ void GraphEditor::GraphContentComponent::paintOverChildren(juce::Graphics& g) {
         }
     }
 
+    g.restoreState();
     // The wire being dragged out of a jack is in front of every card, whatever the preference.
     auto paintDragWire = [&] {
         auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());

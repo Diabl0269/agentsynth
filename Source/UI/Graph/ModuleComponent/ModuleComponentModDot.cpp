@@ -19,6 +19,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPopover.h"
+#include "UI/Graph/Snapshots/SnapshotsCard.h"
 #include "UI/MidiRemote/MidiLearnableRegistry.h"
 #include "UI/MidiRemote/NodeParamMenu.h"
 #include <set>
@@ -46,7 +47,7 @@ synth::ui::ModDotButton* ModuleComponent::getModDotButton(int destChannel) const
     for (auto* button : modDotButtons_)
         if (button->getDestChannel() == destChannel && button->isVisible())
             return button;
-    return nullptr;
+    return snapshotsCard_ != nullptr ? snapshotsCard_->modDotButton(destChannel) : nullptr;
 }
 
 // A routing change re-syncs every card on the canvas, and most cards have no modulated knob: those only hide what
@@ -67,6 +68,8 @@ void ModuleComponent::syncModDotButtons() {
     std::vector<int> chipBadges; // an EQ band's channels whose cables land on its chip (its knobs are not shown)
     std::vector<ModulationTarget> fresh;
     for (const auto& target : modulationTargetsForPass(fresh)) {
+        if (synth::ui::SnapshotsCard::isSnapTarget(target))
+            continue; // the ring's dots are the snapshots panel's own, or the one on its button
         // The control the dot belongs to: the knob or fader.
         const int si = sliderIndexForModTarget(target);
         if (si < 0 && eqBand_ != nullptr && owner.getModDot().knobSourceCount(nodeId, target.channelIndex) > 0 &&
@@ -166,6 +169,9 @@ bool shownOn(const juce::Component& card, const juce::Component& control) {
 
 // The knob the slot channel of `target` rings: the registry entry of its parameter, when a pad knob shows it now.
 ModuleComponent::PadKnob ModuleComponent::padKnobForTarget(const ModulationTarget& target) const {
+    if (snapshotsCard_ != nullptr)
+        if (auto* knob = snapshotsCard_->knobForChannel(target.channelIndex))
+            return {knob, snapshotsCard_->knobBoundsOnCard(*knob)};
     auto* host = dynamic_cast<const synth::ModSlotHost*>(module);
     if (host == nullptr || target.paramId.isEmpty() ||
         host->modChannelForParam(target.paramId) != target.channelIndex ||
@@ -219,6 +225,8 @@ constexpr const char* kStepInAction = "canvasEnterCard";
 ModuleComponent::ModControl ModuleComponent::modControlFor(juce::Component* component) {
     if (auto* dot = dynamic_cast<synth::ui::ModDotButton*>(component))
         component = dot->getKnob();
+    if (const int snap = snapshotsCard_ != nullptr ? snapshotsCard_->channelOfControl(component) : -1; snap >= 0)
+        return {snapshotsCard_->knobForChannel(snap), snapshotsCard_->paramForChannel(snap), snap, {}, {}};
     if (component == nullptr || !isParentOf(component))
         return {};
     auto* slider = dynamic_cast<juce::Slider*>(component);
@@ -287,7 +295,9 @@ void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, const ModControl
 // The control a parameter's menu stands for: its knob or fader.
 void ModuleComponent::appendModulateItem(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     const int channel = destChannelForBoundParam(param);
-    auto* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
+    juce::Slider* control = sliders[sliderParams.indexOf(param)]; // null when no slider shows it
+    if (control == nullptr && snapshotsCard_ != nullptr)
+        control = snapshotsCard_->knobForChannel(channel);
     appendModulateItem(menu, ModControl{control, param, channel, {}, {}},
                        synth::ui::midilearn::paramMenuName(module, *param));
 }
