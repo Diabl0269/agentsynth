@@ -62,6 +62,16 @@ TEST(ChannelListener, FindsTheChannelThatClashesAndNotTheOther) {
     ASSERT_EQ(frame->compared[0].clashes.size(), 1u);
     EXPECT_NEAR(frame->compared[0].clashes[0].frequencyHz, 1005.0f, 100.0f);
     EXPECT_TRUE(frame->compared[1].clashes.empty());
+
+    const auto& strength = frame->compared[0].clashStrength;
+    EXPECT_EQ(*std::max_element(strength.begin(), strength.end()), frame->compared[0].clashes[0].strength);
+    for (size_t band = 0; band < strength.size(); ++band) {
+        const bool atTheTones = std::abs(std::log2(synth::ListenBand::centreHz((int)band) / 1005.0f)) < 0.34f;
+        if (!atTheTones)
+            EXPECT_LT(strength[band], 0.01f) << "band " << band;
+        EXPECT_LT(frame->compared[1].clashStrength[band], 0.01f) << "band " << band;
+        EXPECT_EQ(frame->edited.clashStrength[band], 0.0f);
+    }
     const auto serial = frame->serial;
     rig.play(1);
     EXPECT_GT(listener.latest()->serial, serial);
@@ -96,6 +106,7 @@ TEST(ChannelListener, ChangingTheSetKeepsWhatStaysInIt) {
     rig.play(60);
     const auto before = listener.latest();
     listener.setChannels({"edited", rig.edited.tap}, {{"kick", rig.kick.tap}, {"vocal", rig.vocal.tap}});
+    EXPECT_EQ(listener.latest(), nullptr) << "the old frame is about the old set";
     rig.play(1);
     const auto after = listener.latest();
     ASSERT_EQ(after->compared.size(), 2u);

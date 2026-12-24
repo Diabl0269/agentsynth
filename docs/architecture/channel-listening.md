@@ -10,11 +10,13 @@ A view owns one `synth::ChannelListener` and works on the message thread only:
 const auto point = synth::findEditedListenPoint(graph, connectionIndex, eqNodeId);
 listener.setChannels({"this EQ", point.tap}, {{stripUuid, synth::listenTapOf(graph, stripNodeId)}, ...});
 if (const auto frame = listener.latest()) // every timer tick; frame->serial says whether it is new
-    ...                                   // edited and compared: pointsDb, bands, sounding, closed, clashes
+    ...                                   // per channel: pointsDb, bands, sounding, closed, clashes, clashStrength
 ```
 
-`setChannels` may be called on every change of the ticks: a channel that stays keeps its levels and its marks. There is
-no limit on the number of channels. `stop()`, an empty edited channel or the destructor ends the listening.
+Call `setChannels` when the set changes, never on every tick. A channel that stays keeps its levels and its marks, but
+`latest()` is null until the first pass over the new set, so a view keeps drawing the frame it has. `clashes` are the
+merged ranges to draw; `clashStrength` is the strength of all 60 bands, for a measurement that adds them up. There is no
+limit on the number of channels. `stop()`, an empty edited channel or the destructor ends the listening.
 
 ## Where a channel is heard
 
@@ -49,9 +51,10 @@ comes last) calls `listenPoint().captureInsideRender()` in its constructor and c
 
 ## Lifetime
 
-The module and its readers share the tap. Deleting the module closes it: a reader keeps a valid, silent tap and the frame
-says `closed`. An undo makes a new module with a new tap, so a view that sees `closed` looks the channel up again. A
-listener may outlive the engine.
+The module and its readers share the tap. Deleting the module closes it: a reader keeps a valid, silent tap and the
+frame says `closed`. The graph frees a removed module up to half a second after the edit, so `closed` comes late (the
+sound stops at once): a view also looks its channels up again on every graph change. An undo makes a new module with a
+new tap, so a view that sees `closed` looks the channel up again. A listener may outlive the engine.
 
 A new sample rate starts a new window. The render only notes the rate; the reader allocates the ring for it, and old
 rings stay until the tap dies, so the render never holds a freed one. A ring takes about 128 KB at 48 kHz.
@@ -70,9 +73,16 @@ away. Silence is not transformed.
 ## Clashes
 
 `stepClashes` is pure: the state before, both tracks' bands and the time step in; the new state and the marked clashes
-out. A band clashes when both tracks are above -54 dB, within 24 dB of their own recent peak and within 24 dB of each
-other. Its strength is smoothed (0.15 s up, 0.6 s down) and marked at 0.3, unmarked only below 0.12, so a mark does not
-flicker. Neighbouring marked bands make one clash with its strongest frequency, its range and a strength from 0 to 1.
+out. A band clashes when both tracks are above -54 dB, within 24 dB of their own recent peak, within 24 dB of each other,
+and it stands out of each track's own sound: no more than 2 dB under that track's average over an octave either way, and
+fully from 4 dB over it. Its strength is smoothed (0.3 s up, 1 s down) and marked at 0.3, unmarked only below 0.12, so a
+mark does not flicker. Neighbouring marked bands make one clash per hill, with its strongest frequency, its range and a
+strength from 0 to 1: a dip under 80% of the peaks on both its sides parts two clashes.
+
+**Standing out is what keeps the marks few.** Loudness alone marks up to half the plot on a real song, because two rich
+sounds are loud together nearly everywhere, and one mark could cover four octaves. On three songs of 9 or 10 channels,
+with every other channel compared, the merged marks now cover at most a third of the plot nine tenths of the time and no
+mark is wider than 1.5 octaves.
 
 **Leakage is not sound.** At the low end the window spreads a tone over the bands beside it, so a band more than 12 dB
 under a neighbour within three bins does not count. Without this rule 60 Hz and 80 Hz read as a clash.

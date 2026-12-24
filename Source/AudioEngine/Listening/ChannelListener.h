@@ -2,6 +2,7 @@
 
 #include "ClashDetector.h"
 #include "ListenTap.h"
+#include <array>
 #include <cstdint>
 #include <juce_core/juce_core.h>
 #include <memory>
@@ -25,6 +26,8 @@ struct ListenedChannel {
     bool sounding = false;
     bool closed = false;        // its module is gone: look it up again and call setChannels()
     std::vector<Clash> clashes; // against the edited channel, strongest first; empty for the edited one
+    /** How strongly each band clashes with the edited channel, 0 to 1, marked or not; all 0 for the edited one. */
+    std::array<float, kNumListenBands> clashStrength{};
 };
 
 struct ListenFrame {
@@ -44,11 +47,13 @@ public:
     ChannelListener& operator=(const ChannelListener&) = delete;
 
     /** Replaces the whole set; a channel in both sets keeps its levels and clashes without a break. A channel with no
-        tap, or the edited one's own tap among `compared`, is left out. No limit on how many are compared. */
+        tap, or the edited one's own tap among `compared`, is left out. No limit on how many are compared. Call it when
+        the set changes, not on every tick: latest() is null again until the next pass. */
     void setChannels(ListenChannel edited, std::vector<ListenChannel> compared);
     void stop();
 
-    /** The newest frame of the current set, null until there is one. Poll it from the view's own timer. */
+    /** The newest frame of the current set, null until the first pass after setChannels(): keep drawing the frame you
+        have. Poll it from the view's own timer. */
     std::shared_ptr<const ListenFrame> latest() const;
 
 private:

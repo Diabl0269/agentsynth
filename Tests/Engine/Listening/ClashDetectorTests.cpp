@@ -4,6 +4,7 @@
 #include "AudioEngine/Listening/ChannelSpectrum.h"
 #include "ListenSignals.h"
 
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <random>
 
@@ -78,6 +79,34 @@ TEST(ClashDetector, NeighbouringBandsMakeOneClashAndTheStrongestComesFirst) {
     EXPECT_FLOAT_EQ(clashes[0].lowHz, synth::ListenBand::lowHz(40));
     EXPECT_FLOAT_EQ(clashes[0].highHz, synth::ListenBand::highHz(42));
     EXPECT_GT(clashes[0].strength, clashes[1].strength);
+}
+
+// Two full sounds are loud together nearly everywhere. Only what stands out of both is worth a mark.
+TEST(ClashDetector, TwoFullSoundsClashOnlyWhereBothStandOut) {
+    BandLevels edited, other;
+    edited.binHz = other.binHz = 5.86;
+    edited.db.fill(-24.0f);
+    other.db.fill(-24.0f);
+    for (const int band : {25, 45})
+        edited.db[(size_t)band] = other.db[(size_t)band] = -10.0f;
+    edited.db[35] = -10.0f; // stands out of one track only
+    const auto clashes = settled(edited, other);
+    ASSERT_GE(clashes.size(), 2u);
+    for (const int band : {25, 45})
+        EXPECT_TRUE(std::any_of(clashes.begin(), clashes.begin() + 2, [&](const Clash& c) {
+            return c.lowHz < synth::ListenBand::centreHz(band) && c.highHz > synth::ListenBand::centreHz(band) &&
+                   c.highHz / c.lowHz < 1.5f;
+        })) << band;
+    for (const auto& clash : clashes)
+        EXPECT_FALSE(clash.lowHz < synth::ListenBand::centreHz(35) && clash.highHz > synth::ListenBand::centreHz(35));
+}
+
+TEST(ClashDetector, ADipBetweenTwoPeaksPartsThem) {
+    const auto edited = levelsWith({{40, -10.0f}, {41, -14.0f}, {42, -28.0f}, {43, -14.0f}, {44, -10.0f}});
+    const auto clashes = settled(edited, edited);
+    ASSERT_EQ(clashes.size(), 2u);
+    EXPECT_LE(std::min(clashes[0].highHz, clashes[1].highHz), synth::ListenBand::lowHz(42) * 1.001f);
+    EXPECT_GE(std::max(clashes[0].lowHz, clashes[1].lowHz), synth::ListenBand::highHz(42) * 0.999f);
 }
 
 TEST(ClashDetector, AQuietTrackAndAFarQuieterOneNeverClash) {

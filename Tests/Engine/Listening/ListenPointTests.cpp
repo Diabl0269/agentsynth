@@ -4,6 +4,7 @@
 
 #include "../../FakeAudioIODevice.h"
 #include "../../Modules/Filter/AllocationCounter.h"
+#include "../../TestWait.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ConnectionIndex.h"
 #include "AudioEngine/Listening/ChannelListener.h"
@@ -186,6 +187,7 @@ TEST(ListenPoint, AnEqsOwnOutputIsHeardBypassedAndNotWhenMuted) {
     eq.setBypassed(true);
     rig.render(20);
     EXPECT_NEAR(loudestBand(listener.latest()->edited), open, 0.5f);
+    eq.setBypassed(false); // a bypassed module passes its dry signal even while muted
     eq.setMuted(true);
     rig.render(20);
     EXPECT_FALSE(listener.latest()->edited.sounding);
@@ -201,14 +203,19 @@ TEST(ListenPoint, DeletingWhatIsListenedToIsSafeAndReported) {
     synth::ChannelListener listener(rig.hub);
     listener.setChannels({"kept", synth::listenTapOf(graph, strip)}, {{"gone", synth::listenTapOf(graph, other)}});
     rig.render(20);
+    // The graph frees a removed module a moment later, on the message thread, once a render has let go of it.
+    const auto closesSoon = [&](const auto& closed) {
+        return synth::test::waitUntil([&] {
+            rig.render(1);
+            return closed(*listener.latest());
+        });
+    };
     graph.removeNode(other);
-    rig.render(2);
-    EXPECT_TRUE(listener.latest()->compared[0].closed);
+    EXPECT_TRUE(closesSoon([](const synth::ListenFrame& f) { return f.compared[0].closed; }));
     EXPECT_FALSE(listener.latest()->edited.closed);
     EXPECT_EQ(synth::listenTapOf(graph, other), nullptr);
     graph.clear(); // the project goes
-    rig.render(2);
-    EXPECT_TRUE(listener.latest()->edited.closed);
+    EXPECT_TRUE(closesSoon([](const synth::ListenFrame& f) { return f.edited.closed; }));
 }
 
 TEST(ListenPoint, AListenerMayOutliveTheEngine) {

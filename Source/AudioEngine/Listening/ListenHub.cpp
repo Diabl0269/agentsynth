@@ -173,6 +173,7 @@ void ListenHub::publish(Session& session, double dtSeconds) {
         if (plan->edited.tap != nullptr) {
             auto step = stepClashes(session.clashStates[channel.tap.get()], frame->edited.bands, out.bands, dtSeconds);
             out.clashes = std::move(step.clashes);
+            out.clashStrength = step.state.strength;
             states[channel.tap.get()] = step.state;
         }
         frame->compared.push_back(std::move(out));

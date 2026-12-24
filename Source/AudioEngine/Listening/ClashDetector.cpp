@@ -1,9 +1,10 @@
 // ClashDetector.cpp -- where two tracks fight for the same frequencies. docs/architecture/channel-listening.md.
 //
-// A band clashes when both tracks are loud in it. "Loud" is judged against each track's own recent peak, so a quiet
-// track's presence range still counts, with an absolute floor so noise never does. Every limit is a ramp, not a step:
-// a level that hovers around one moves the strength a little, and the smoothing plus the two mark thresholds then keep
-// the mark still.
+// A band clashes when both tracks are loud in it and it stands out of each track's own sound: two full mixes of
+// harmonics are loud together nearly everywhere, and marking all of it would say nothing. "Loud" is judged against each
+// track's own recent peak, so a quiet track's presence range still counts, with an absolute floor so noise never does.
+// Every limit is a ramp, not a step: a level that hovers around one moves the strength a little, and the smoothing plus
+// the two mark thresholds then keep the mark still.
 #include "ClashDetector.h"
 
 #include <algorithm>
@@ -38,11 +39,24 @@ bool isLeakage(const BandLevels& levels, int band, float leakageDb) noexcept {
     return louderWithin(-1) || louderWithin(1);
 }
 
-/** 0 where the track is not loud in the band, 1 where it clearly is. */
+/** 0 where the band sits in a dip of the track's own sound, 1 where it is clearly a peak of it. */
+float standingOut(const BandLevels& levels, int band, float limitDb, const ClashSettings& s) noexcept {
+    const int first = std::max(0, band - kListenBandsPerOctave);
+    const int last = std::min(kNumListenBands - 1, band + kListenBandsPerOctave);
+    float sum = 0.0f;
+    for (int other = first; other <= last; ++other)
+        sum += std::max(levels.db[(size_t)other], limitDb - s.rampDb); // silence around a peak counts only so far
+    const float over = levels.db[(size_t)band] - sum / (float)(last - first + 1);
+    return std::clamp((over - s.standsOutFromDb) / s.standsOutRampDb, 0.0f, 1.0f);
+}
+
+/** 0 where the track is not loud in the band or does not stand out there, 1 where it clearly does both. */
 float loudness(const BandLevels& levels, int band, float peakDb, const ClashSettings& s) noexcept {
     const float limit = std::max(s.floorDb, peakDb - s.underOwnPeakDb);
     const float amount = std::clamp((levels.db[(size_t)band] - limit) / s.rampDb, 0.0f, 1.0f);
-    return amount > 0.0f && isLeakage(levels, band, s.leakageDb) ? 0.0f : amount;
+    if (amount <= 0.0f || isLeakage(levels, band, s.leakageDb))
+        return 0.0f;
+    return amount * standingOut(levels, band, limit, s);
 }
 
 Clash clashOver(const Bands& strength, int first, int last) {
@@ -55,6 +69,33 @@ Clash clashOver(const Bands& strength, int first, int last) {
             position += w * ((float)b + 0.5f);
         }
     return {edgeHz(position / weight), ListenBand::lowHz(first), ListenBand::highHz(last), *top};
+}
+
+/** The deepest dip between two peaks of the stretch, or -1 where it is one hill. */
+int deepestDip(const Bands& strength, int first, int last, float splitBelow) noexcept {
+    int dip = -1;
+    float deepest = splitBelow, peakBefore = 0.0f;
+    for (int b = first; b <= last; ++b) {
+        const float here = strength[(size_t)b];
+        peakBefore = std::max(peakBefore, here);
+        const float peakAfter = *std::max_element(strength.begin() + b, strength.begin() + last + 1);
+        if (const float share = here / std::min(peakBefore, peakAfter); share < deepest) {
+            deepest = share;
+            dip = b;
+        }
+    }
+    return dip;
+}
+
+/** One clash per hill of the stretch; the band at the bottom of a dip belongs to neither side. */
+void addClashes(std::vector<Clash>& clashes, const Bands& strength, int first, int last, float splitBelow) {
+    const int dip = deepestDip(strength, first, last, splitBelow);
+    if (dip < 0) {
+        clashes.push_back(clashOver(strength, first, last));
+        return;
+    }
+    addClashes(clashes, strength, first, dip - 1, splitBelow);
+    addClashes(clashes, strength, dip + 1, last, splitBelow);
 }
 } // namespace
 
@@ -91,7 +132,7 @@ ClashStep stepClashes(const ClashState& before, const BandLevels& edited, const 
         int last = first;
         while (last + 1 < kNumListenBands && state.marked[(size_t)last + 1])
             ++last;
-        step.clashes.push_back(clashOver(state.strength, first, last));
+        addClashes(step.clashes, state.strength, first, last, s.splitBelow);
         first = last;
     }
     std::stable_sort(step.clashes.begin(), step.clashes.end(),

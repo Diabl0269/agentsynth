@@ -24,7 +24,7 @@ struct BandLevels {
     double binHz = 0.0;
 };
 
-/** A stretch of the spectrum where two tracks are both loud. */
+/** A stretch of the spectrum where two tracks are both loud and both stand out. */
 struct Clash {
     float frequencyHz = 0.0f; // where it is strongest
     float lowHz = 0.0f, highHz = 0.0f;
@@ -32,13 +32,16 @@ struct Clash {
 };
 
 struct ClashSettings {
-    float floorDb = -54.0f;       // quieter than this is never loud
-    float underOwnPeakDb = 24.0f; // loud: at most this far under the track's own recent loudest band
-    float apartDb = 24.0f;        // the quieter of the two is masked, not clashing, beyond this
-    float rampDb = 12.0f;         // strength rises from 0 to 1 over this much past each limit
-    float leakageDb = 12.0f;      // a band this far under a neighbour within the window's main lobe is leakage
+    float floorDb = -54.0f;        // quieter than this is never loud
+    float underOwnPeakDb = 24.0f;  // loud: at most this far under the track's own recent loudest band
+    float apartDb = 24.0f;         // the quieter of the two is masked, not clashing, beyond this
+    float rampDb = 12.0f;          // strength rises from 0 to 1 over this much past each limit
+    float leakageDb = 12.0f;       // a band this far under a neighbour within the window's main lobe is leakage
+    float standsOutFromDb = -2.0f; // against the track's own average an octave either way; under this never counts
+    float standsOutRampDb = 6.0f;
     float peakFallDbPerSecond = 3.0f;
-    double riseSeconds = 0.15, fallSeconds = 0.6;
+    double riseSeconds = 0.3, fallSeconds = 1.0;
+    float splitBelow = 0.8f; // a dip under this share of the peaks on both its sides parts two clashes
     float markAt = 0.3f, unmarkAt = 0.12f;
 };
 
