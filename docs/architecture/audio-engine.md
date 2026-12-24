@@ -491,6 +491,16 @@ default, so the app defaults to Auto. If a JUCE update stops re-parenting I/O no
 
 A non-finite sample (NaN/Inf) must never reach the device or the host. `AudioEngine::renderNextBlock` scrubs one to `0.0f` in place as its very last step (FRO161), scoped to `mainProcessorGraph.getTotalNumOutputChannels()`. It is deliberately NOT in `MasterModule`: Master is spliced in only once a channel exists (it is absent from the default patch entirely) and is not last on the signal path even when present (the Rec Tap, and the metronome's post-graph click, both sit after it). On the canvas Master, Rec Tap and Audio Output form the derived-position output dock ([layout.md](../layout/layout.md#output-dock); Audio Output can never be deleted, nor Master while a channel exists, `synth::outputDockDeleteRefusal`); `renderNextBlock` is the one place both host modes actually funnel through. The test is a branchless IEEE-754 bit test, not `std::isfinite` (fast-math-proof, though this repo does not build with it today); `-0.0` and every denormal are finite and pass through untouched.
 
+### Cable probe
+
+`synth::CableProbe` (`CableProbe.h`) holds what one cable carries for its [live scope](../layout/cables.md#cable-scope). The engine owns the one probe; `AudioEngine::watchCable(CableTap)` (node, first raw output channel, channel count and stride, slow or not) aims it and `unwatchCable()` lets go.
+
+- **The tap is in `ModuleBase::processBlock`**, on every way out of it (bypass, mute, frozen, asleep), so it reads the finished output of the module the cable leaves, on the single-thread graph and on the track workers alike. An unprobed module pays one atomic load a block.
+- **One writer, no lock.** The armed module is named by its instance serial in one atomic. Aiming elsewhere stores 0, waits out the running passes (`drainAudioCallbacks`), and only then clears the ring and sets the plain fields. The audio thread never waits, locks or allocates.
+- **Nothing dangles.** The probe holds no pointer into the graph, and it is declared before the graph, so the address a module keeps outlives the module. `watchCable` looks the node up on every UI tick: a deleted node is let go, and a processor an undo put under the same id is aimed at again.
+- **A watched module stays awake**: each `watchCable` marks the module's own `VisualBuffer` watched, as its card's scope does ([oscillator sleep](#oscillator-sleep)).
+- A slow tap keeps, for each stretch of 2 s / 1,024, the sample furthest from zero, so a short trigger is never skipped.
+
 ### Shutdown and onBeforeShutdown
 
 `AudioEngine::shutdown()` always fires `onBeforeShutdown` as its very first statement, before `mainProcessorGraph.clear()` frees any node's `AudioProcessorParameters`. Any UI owner holding live parameter attachments into the graph (e.g. `GraphEditor`'s `ModuleComponents`) must wire this hook to detach them, or a caller that invokes `shutdown()` directly, not only through that owner's own destructor, hits a heap-use-after-free (FRO87). `MainComponent` wires and clears it unconditionally in both Standalone and Hosted mode; `AudioEngine.h`'s doc comment on the member itself repeats the contract.

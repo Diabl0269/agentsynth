@@ -3,6 +3,7 @@
 
 #include "AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/CableProbe.h"
 #include "AudioEngine/DirectOutBus.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
@@ -28,6 +29,8 @@
 
 AudioEngine::AudioEngine(HostMode mode)
     : hostMode_(mode)
+    , cableProbe_(std::make_unique<synth::CableProbe>())
+    , watchedTap_(std::make_unique<synth::CableTap>())
     , directOuts_(std::make_unique<synth::DirectOutBus>()) {
     // Install the transport as the graph's playhead exactly once, here. JUCE's
     // AudioProcessorGraph re-applies graph.getPlayHead() to every node processor on every render

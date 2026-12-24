@@ -25,6 +25,8 @@ struct PopoverOptions {
     /** Takes the keys back on Escape when there is no `trigger`: a press on it is an ordinary press outside. Without
      *  it the keys return only if the OS hands the window back. */
     juce::Component* escapeFocus = nullptr;
+    /** Asked when the popover has gone, instead of `escapeFocus`: for content whose edits can replace that control. */
+    std::function<juce::Component*()> findEscapeFocus;
     /** While this says true (a press that opened the popover, a long press, is still down) a press outside is not a
      *  dismissal: the release that ends the opening press must not close it. */
     std::function<bool()> holdGestureDown;
@@ -35,6 +37,12 @@ struct PopoverOptions {
         return s;
     }();
 };
+
+/** `area` grown to at least 1x1. A control squeezed to nothing has an empty rectangle, which overlaps no display, so
+ *  JUCE's display lookup would answer with the last one and the popup would open on another screen. */
+inline juce::Rectangle<int> popupAnchorArea(juce::Rectangle<int> area) {
+    return area.withSize(juce::jmax(1, area.getWidth()), juce::jmax(1, area.getHeight()));
+}
 
 /** Opens `content` in a CallOutBox pointing at `area` (screen coordinates) and relays app shortcuts to the main window
  *  that holds `anchor` (a card or any component on it, or any panel of the main window: timeline, mixer, MIDI

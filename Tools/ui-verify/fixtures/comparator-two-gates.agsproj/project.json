@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LFO",
+      "uuid": "f2665000-0000-4000-8000-000000000001",
+      "params": {
+        "bypassed": false,
+        "shape": "Sine",
+        "mode": true,
+        "bipolar": true,
+        "rateHz": 2.0,
+        "rateSync": "1/4",
+        "retrig": false,
+        "level": 1.0,
+        "glide": 0.0,
+        "phase": 0.0,
+        "fadeIn": 0.0,
+        "morphX": 0.5,
+        "morphY": 0.5,
+        "muted": false
+      },
+      "position": {
+        "x": 60,
+        "y": 60
+      }
+    },
+    {
+      "id": 2,
+      "type": "Comparator",
+      "uuid": "f2665000-0000-4000-8000-000000000002",
+      "params": {
+        "bypassed": false,
+        "trigThreshold": 0.5,
+        "muted": false
+      },
+      "position": {
+        "x": 420,
+        "y": 60
+      }
+    },
+    {
+      "id": 3,
+      "type": "Oscillator",
+      "uuid": "f2665000-0000-4000-8000-000000000003",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "waveform": "Saw",
+        "octave": 0.0,
+        "coarse": 0.0,
+        "fine": 0.0,
+        "level": 0.5,
+        "poly": false,
+        "unison": 1.0,
+        "detune": 35.000003814697266,
+        "pan": 0.0,
+        "pulseWidth": 50.0,
+        "glide": 0.0,
+        "muted": false,
+        "phase": 0.0,
+        "randomPhase": 100.0,
+        "blend": 0.75,
+        "width": 1.0,
+        "glideMode": "Always",
+        "glideCurve": "Linear",
+        "legato": false,
+        "rateMode": "Fixed",
+        "fixedRate": 110.0
+      },
+      "position": {
+        "x": 60,
+        "y": 520
+      }
+    },
+    {
+      "id": 4,
+      "type": "VCA",
+      "uuid": "f2665000-0000-4000-8000-000000000004",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "gain": 0.5,
+        "poly": false,
+        "muted": false
+      },
+      "position": {
+        "x": 900,
+        "y": 60
+      }
+    },
+    {
+      "id": 5,
+      "type": "VCA",
+      "uuid": "f2665000-0000-4000-8000-000000000005",
+      "params": {
+        "bypassed": false,
+        "dualIO": false,
+        "gain": 0.5,
+        "poly": false,
+        "muted": false
+      },
+      "position": {
+        "x": 900,
+        "y": 480
+      }
+    },
+    {
+      "id": 6,
+      "type": "Audio Output",
+      "uuid": "f2665000-0000-4000-8000-000000000006",
+      "params": {},
+      "position": {
+        "x": 1300,
+        "y": 60
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": 1,
+      "srcPort": 0,
+      "dst": 2,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 2,
+      "srcPort": 0,
+      "dst": 4,
+      "dstPort": 1,
+      "isMidi": false
+    },
+    {
+      "src": 2,
+      "srcPort": 1,
+      "dst": 5,
+      "dstPort": 1,
+      "isMidi": false
+    },
+    {
+      "src": 3,
+      "srcPort": 0,
+      "dst": 4,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 3,
+      "srcPort": 0,
+      "dst": 5,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 4,
+      "srcPort": 0,
+      "dst": 6,
+      "dstPort": 0,
+      "isMidi": false
+    },
+    {
+      "src": 5,
+      "srcPort": 0,
+      "dst": 6,
+      "dstPort": 1,
+      "isMidi": false
+    }
+  ],
+  "modulations": [],
+  "timeline": {
+    "version": 1,
+    "nextTrackId": 1,
+    "nextClipId": 1,
+    "nextLaneId": 1,
+    "nextNoteId": 1,
+    "nextMarkerId": 1,
+    "tracks": [],
+    "markers": []
+  },
+  "macros": [],
+  "midiRemote": {
+    "version": 1,
+    "assignments": [],
+    "controllers": []
+  },
+  "mixerPanLaw": "compensated",
+  "mixerView": {
+    "zones": {
+      "master": "right"
+    },
+    "hidden": []
+  },
+  "transport": {
+    "bpm": 120.0,
+    "timeSigNum": 4,
+    "timeSigDen": 4,
+    "loopStartBeat": 0.0,
+    "loopEndBeat": 4.0,
+    "loopEnabled": false
+  },
+  "view": {
+    "zoom": 1.0,
+    "panX": 0.0,
+    "panY": 0.0
+  },
+  "knowledge": {
+    "songOn": true,
+    "notes": []
+  }
+}

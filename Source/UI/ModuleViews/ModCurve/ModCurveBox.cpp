@@ -84,6 +84,10 @@ ModCurveBox::ModCurveBox(std::shared_ptr<ModCurveEditTarget> target, ModCurvePre
 }
 
 void ModCurveBox::refresh() {
+    if (const auto title = target_->title(); title.isNotEmpty() && title != title_) {
+        title_ = title; // the knob or its card was renamed while the box is open
+        repaint();
+    }
     const auto curve = target_->read();
     if (!curve)
         return;

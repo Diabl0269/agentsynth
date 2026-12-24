@@ -25,6 +25,7 @@ const std::vector<juce::CommandID> kExpectedOrder = {
     AppCommands::exportAudio,
     AppCommands::exportStems,
     AppCommands::exportMidi,
+    AppCommands::importMidi,
     AppCommands::collectAndArchive,
     AppCommands::openPreset,
     AppCommands::openProject,
