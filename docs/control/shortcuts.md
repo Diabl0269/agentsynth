@@ -27,6 +27,7 @@ Not every action reaches the settings tab's rows the same way it reaches a keypr
 | Cmd+Shift+S | Save Project As — always prompts for a new `.agsproj` location |
 | Cmd+Shift+E | Export Audio — opens the Export Audio dialog (bounce the arrangement or the current loop range to WAV/AIFF/FLAC/MP3, see [`architecture/audio-engine.md`](../architecture/audio-engine.md#bounceexport)). Greyed out while a bounce is already running |
 | (menu only) | Export Stems — opens the same dialog in its stems mode, rendering each mixer channel to its own file in a folder (see [`architecture/audio-engine.md`](../architecture/audio-engine.md#stem-export)). A menu-only `AppCommands::exportStems` (File menu, immediately after Export Audio), with no default shortcut, like `openPreset`. Also greyed out while a render is already running |
+| (unbound) | Import MIDI... — brings a `.mid` in as clips at the playhead ([Import MIDI](../timeline/clips.md#importing-a-midi-file)). Rebindable `importMidi`; File menu after Export MIDI, and the command bar |
 | (menu only) | Collect & Archive... — copies every sample and wavetable the project uses from elsewhere on disk into the project folder and saves, optionally zipping the project for sending (see [`architecture/app-wiring.md`](../architecture/app-wiring.md#collect--archive)). A menu-only `AppCommands::collectAndArchive` (File menu, after Export MIDI), with no default shortcut. Greyed out while a collect, zip or render is running |
 | Cmd+Shift+P | Export Patch Only — saves just the patch (a legacy `.json` via `GraphEditor::savePreset`) without the timeline or bundle, never touching the window title. Rebindable |
 | Cmd+O | Open Project - a `.agsproj` bundle (patch + timeline). This was split from the former combined "Load from file..." chooser; it took Cmd+O from the old combined open, which is now the menu-only "Open Patch" |
@@ -992,8 +993,7 @@ Mod Matrix, AI Panel and Show/Hide Panel buttons; the dock tabs; the timeline tr
 play/stop, record, loop (`transportToggleLoop`, bare L) and metronome buttons; the timeline's seven edit-tool buttons, Snap and Follow
 playhead (`TimelinePanelComponent::getShortcutHintTargets()` is the one list, so a new shortcut button there is
 labelled by adding it to it; the per-row M/S/R buttons act on the focused row and are not labelled, and neither are the mixer's per-row bypass buttons, whose tooltips name B instead); the status bar's play/stop; the mixer toolbar's
-Inserts, Sends and EQ toggles; and, while a clip is open, the piano roll's Quantise, Quantise length,
-Quantise pitches, Scale, Scale filter and Velocity chips.
+Inserts, Sends and EQ toggles; and, while a clip is open, the piano roll's Quantise, Quantise length, Quantise pitches, Scale, Scale filter and Velocity chips.
 
 ## Canvas mouse gestures
 

@@ -67,6 +67,29 @@ double TimelineClipLaneArea::getDrawnNoteXForTest(synth::ClipId id, int index) c
     return 0.0;
 }
 
+// An edit that is not a restore lands at once, so the clips an import or a paste adds are grown here, on the same tween
+// an undo's returning clips use (Reduce Motion: a fade; Animations Off: at once).
+void TimelineClipLaneArea::showArrivedClips(const std::vector<synth::ClipId>& added,
+                                            const std::vector<synth::ClipId>& growing) {
+    if (doc_ == nullptr)
+        return;
+    refreshFromDoc();
+    const auto layout = getRowLayout();
+    const auto& tracks = doc_->getTracks();
+    for (int row = 0; row < (int)tracks.size(); ++row)
+        for (const auto& clip : tracks[(size_t)row].clips) {
+            if ((int)growing.size() > ClipLaneEnterExit::kMaxEnterExit ||
+                std::find(growing.begin(), growing.end(), clip.id) == growing.end())
+                continue;
+            const auto to = computeClipRect(viewState_, layout, row, clip.startBeat, clip.lengthBeats).toFloat();
+            noteGlide_[clip.id.value] = synth::ClipNoteGlide::Scale;
+            clipGlide_->retarget(clip.id.value, to.withWidth(0.0f), to, true, KeyedRectTween::kMs);
+        }
+    clearRange(); // a selection never coexists with a range
+    selection_.setSelection(added);
+    repaint();
+}
+
 // Runs at the end of every refresh from the doc. A restore (see RestoreWatch), a finished section edit (move, place,
 // delete with its bars) and a repeat stamp move the clips they changed: glideChangedClips. Any other change lands at
 // once. A refresh between the steps of a section edit keeps the last sync, so the edit's last step is compared with
