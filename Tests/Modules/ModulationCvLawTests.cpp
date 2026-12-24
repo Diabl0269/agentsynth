@@ -9,6 +9,8 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
+#include <set>
 
 namespace {
 
@@ -99,12 +101,40 @@ TEST(ModulationCvLaw, TheEqBellBandsReachTheWantedFrequencyAndGain) {
 
 namespace {
 
-// The last blocks a fresh `type` renders with `paramId` set to `knob` and `cv` on the jack at `channel`, with a tone on
-// its first two inputs and one held note.
+// The note that makes `paramId` heard: a Drum Kit group knob strikes its own group's pad, everything else holds C2.
+int noteFor(const juce::String& type, const juce::String& paramId) {
+    if (type == "Drum Kit")
+        for (const auto& [prefix, note] : {std::pair{"kick", 36},
+                                           {"snare", 38},
+                                           {"clap", 39},
+                                           {"hat", 42},
+                                           {"closed", 42},
+                                           {"open", 46},
+                                           {"tom", 45},
+                                           {"cymbal", 49},
+                                           {"cowbell", 56}})
+            if (paramId.startsWith(prefix))
+                return note;
+    return 48;
+}
+
+// The settings without which a knob changes nothing that can be heard.
+void makeAudible(juce::AudioProcessor& module, const juce::String& type, const juce::String& paramId) {
+    if (auto* unison = parameter(module, "unison"); unison != nullptr && paramId == "detune")
+        set(*unison, 4.0f);
+    if (type == "Sample & Hold") {
+        set(*parameter(module, "source"), 0.0f); // the input, not its random generator
+        set(*parameter(module, "clock"), paramId == "trigThreshold" ? 1.0f : 0.0f);
+    }
+}
+
+// The blocks a fresh `type` renders with `paramId` set to `knob` and `cv` on the jack at `channel`, with a tone on its
+// first two inputs and one note.
 std::vector<float> render(const juce::String& type, const juce::String& paramId, float knob, int channel, float cv) {
     auto processor = synth::AIStateMapper::createModule(type);
     auto* module = dynamic_cast<ModuleBase*>(processor.get());
     set(*parameter(*module, paramId), knob);
+    makeAudible(*module, type, paramId);
     module->prepareToPlay(kRate, kBlock);
     const int channels = juce::jmax(module->getTotalNumInputChannels(), module->getTotalNumOutputChannels(), 1);
     juce::AudioBuffer<float> buffer(channels, kBlock);
@@ -113,14 +143,14 @@ std::vector<float> render(const juce::String& type, const juce::String& paramId,
     for (int block = 0; block < kBlocks; ++block) {
         juce::MidiBuffer midi;
         if (block == 1) // after the CV has been read once: a hit takes the values of the block before
-            midi.addEvent(juce::MidiMessage::noteOn(1, 48, 0.8f), 0);
+            midi.addEvent(juce::MidiMessage::noteOn(1, noteFor(type, paramId), 0.8f), 0);
         buffer.clear();
         for (int ch = 0; ch < juce::jmin(2, channels); ++ch)
             for (int i = 0; i < kBlock; ++i)
                 buffer.setSample(ch, i, 0.6f * std::sin((float)(block * kBlock + i) * 0.031f));
         juce::FloatVectorOperations::fill(buffer.getWritePointer(channel), cv, kBlock);
         module->processBlock(buffer, midi);
-        if (block >= kBlocks - 4)
+        if (block >= kBlocks - 4 || type == "Drum Kit") // a short drum is over long before the end
             for (int ch = 0; ch < module->getTotalNumOutputChannels(); ++ch)
                 out.insert(out.end(), buffer.getReadPointer(ch), buffer.getReadPointer(ch) + kBlock);
     }
@@ -134,6 +164,66 @@ double distance(const std::vector<float>& a, const std::vector<float>& b) {
     return std::sqrt(sum / (double)juce::jmax((size_t)1, a.size()));
 }
 
+// The jacks the renders below cannot compare, each with why. A trailing * stands for the rest of the name.
+const std::map<juce::String, juce::String>& unheardJacks() {
+    const char* const kEnvelope = "shapes a gate or a note-off the held note here never gives";
+    const char* const kRandom = "its output is random";
+    const char* const kSample = "silent without a loaded sample";
+    const char* const kQuiet = "moves nothing within this short render of a tone and one note (default law)";
+    const char* const kSettings = "needs settings or signals this render does not set up (default law)";
+    const char* const kEq =
+        "bands are off; the bell bands are read back in TheEqBellBandsReachTheWantedFrequencyAndGain";
+    static const std::map<juce::String, juce::String> jacks = {
+        {"ADSR/*", kEnvelope},
+        {"Amp Env/*", kEnvelope},
+        {"Filter Env/*", kEnvelope},
+        {"Mallet/release", kEnvelope},
+        {"Pluck/release", kEnvelope},
+        {"Limiter/release", kEnvelope},
+        {"Gate/*", kEnvelope},
+        {"Noise/color", kRandom},
+        {"Noise/level", kRandom},
+        {"Sampler/*", kSample},
+        {"Bitcrusher/dither", kQuiet},
+        {"Compressor/knee", kQuiet},
+        {"Delay/time", kQuiet},
+        {"Delay/feedback", kQuiet},
+        {"Distortion/mix", kQuiet},
+        {"Flanger/depth", kQuiet},
+        {"Flanger/centreDelay", kQuiet},
+        {"LFO/*", kQuiet},
+        {"Pitch Shifter/*", kQuiet},
+        {"Pluck/decayTrack", kQuiet},
+        {"Pluck/stiffness", kQuiet},
+        {"Oscillator/unison", kQuiet},
+        {"Oscillator/blend", kQuiet},
+        {"Oscillator/width", kQuiet},
+        {"Oscillator/fixedRate", kQuiet},
+        {"Wavetable/warpAmount", kQuiet},
+        {"Wavetable/spread", kQuiet},
+        {"Wavetable/width", kQuiet},
+        {"Wavetable/blend", kQuiet},
+        {"Wavetable/unison", kQuiet},
+        {"Filter/keyTrack", kSettings},
+        {"Filter/morphX", kSettings},
+        {"Filter/morphY", kSettings},
+        {"Filter/shift", kSettings},
+        {"Filter/depth", kSettings},
+        {"Macros/*", kSettings},
+        {"Poly Sequencer/*", kSettings},
+        {"Sequencer/*", kSettings},
+        {"Parametric EQ/*", kEq},
+    };
+    return jacks;
+}
+
+juce::String exemptionFor(const juce::String& name) {
+    for (const auto& [pattern, reason] : unheardJacks())
+        if (name.matchesWildcard(pattern, false))
+            return pattern;
+    return {};
+}
+
 } // namespace
 
 // Every parameter-bound jack of every factory module, by ear: the knob at `base` with the CV the module asks for must
@@ -141,7 +231,10 @@ double distance(const std::vector<float>& a, const std::vector<float>& b) {
 TEST(ModulationCvLaw, EveryFactoryJackRendersTheWantedValueFromTheReturnedCv) {
     int compared = 0;
     juce::StringArray unheard;
-    for (const auto& type : synth::AIStateMapper::authorableModuleTypes()) {
+    std::set<juce::String> usedExemptions;
+    auto types = synth::AIStateMapper::authorableModuleTypes();
+    types.addIfNotAlreadyThere("Attenuverter"); // internal to routing, but its Amount has a jack
+    for (const auto& type : types) {
         auto probe = synth::AIStateMapper::createModule(type);
         auto* module = dynamic_cast<ModuleBase*>(probe.get());
         if (module == nullptr)
@@ -163,13 +256,18 @@ TEST(ModulationCvLaw, EveryFactoryJackRendersTheWantedValueFromTheReturnedCv) {
             const double moved = distance(render(type, id, base, target.channelIndex, 0.0f), want);
             const double missed = distance(render(type, id, base, target.channelIndex, cv), want);
             if (moved < 1e-4 || distance(render(type, id, wanted, target.channelIndex, 0.0f), want) > 1e-6) {
-                unheard.add(name);
+                if (const auto pattern = exemptionFor(name); pattern.isNotEmpty())
+                    usedExemptions.insert(pattern);
+                else
+                    unheard.add(name);
                 continue;
             }
             ++compared;
             EXPECT_LT(missed, 0.1 * moved) << name << " base " << base << " wanted " << wanted << " cv " << cv;
         }
     }
-    std::printf("[ laws ] compared %d, not comparable: %s\n", compared, unheard.joinIntoString(", ").toRawUTF8());
-    EXPECT_GT(compared, 40);
+    EXPECT_EQ(unheard.joinIntoString(", "), "") << "could not be compared: make it audible here, or list why not";
+    for (const auto& [pattern, reason] : unheardJacks())
+        EXPECT_TRUE(usedExemptions.count(pattern) != 0) << "no longer needed: " << pattern << " (" << reason << ")";
+    EXPECT_GT(compared, 100);
 }
