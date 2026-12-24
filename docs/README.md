@@ -91,8 +91,9 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/mixer/output-pairs.md`](mixer/output-pairs.md) — the strip's Output chip: a channel on interface outputs 3/4, 5/6, ... straight past Master, the fallback to Main, app only
 - [`docs/mixer/channel-link.md`](mixer/channel-link.md) — linking strips so faders, mute and solo move together: the view-doc model, the one-undo-step follow, the G key, the link chip
 - [`docs/mixer/fader.md`](mixer/fader.md) — the mixer fader's own Cubase-like taper (FRO150): UI-only position mapping vs. the linear-dB parameter, Shift fine-drag, Cmd-click/double-click reset
-- [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level and peak numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
+- [`docs/mixer/value-fields.md`](mixer/value-fields.md) — the boxed pan, level, peak and loudness numbers of a strip and Master: one `MixerValueField`, the readout line, the pan group
 - [`docs/mixer/meters.md`](mixer/meters.md) — the per-reader peak latch, dB scale and taper, ballistics, colour zones, user-editable meter colours, the clip readout, the track header chip
+- [`docs/mixer/loudness.md`](mixer/loudness.md) — Master's LUFS readouts (last 3 s, whole song), the BS.1770-4 meter behind them, when the whole-song number restarts, the exported file's loudness
 - [`docs/mixer/panel.md`](mixer/panel.md) — what the mixer panel shows, placement and detachable windows, unbinding before a graph change, keyboard navigation and accessibility
 - [`docs/mixer/eq-thumbnail.md`](mixer/eq-thumbnail.md) — a strip's EQ response curve and the bypass button beside it
 - [`docs/mixer/plugin-off-badge.md`](mixer/plugin-off-badge.md) — the badge on a track header and mixer column when a plugin was switched off after a crash
