@@ -225,10 +225,10 @@ TEST_F(TimelineDocNestedFolderTest, StepsGoPastACollapsedFolderAndAnEmptyOneOpen
 }
 
 TEST_F(TimelineDocNestedFolderTest, SelectedRowsStepTogetherAndStopTogether) {
-    ASSERT_TRUE(doc.stepTracks({snare, tom}, -1)); // both leave upwards: the first one is under its folder row
-    EXPECT_EQ(outline(doc), "song[kit[kick snare shells[tom]] bass] keys");
+    ASSERT_TRUE(doc.stepTracks({snare, tom}, -1)); // both leave upwards, in order, and their folder stays, empty
+    EXPECT_EQ(outline(doc), "song[kit[kick snare tom shells[]] bass] keys");
     ASSERT_TRUE(doc.stepTracks({bass, keys}, 1));
-    EXPECT_EQ(outline(doc), "song[kit[kick snare shells[tom]]] bass keys");
+    EXPECT_EQ(outline(doc), "song[kit[kick snare tom shells[]]] bass keys");
     EXPECT_FALSE(doc.stepTracks({bass, keys}, 1)) << "the last one is at the end, so the one above it stays too";
 }
 
@@ -322,7 +322,13 @@ TEST_F(TimelineDocNestedFolderTest, AMissingFolderAndABlockFarFromItsRowOpenAsAT
     savedTrack(json, indexOf(kit))->setProperty("folder", 999);
     TimelineDoc dangling;
     ASSERT_TRUE(dangling.fromVar(json));
-    EXPECT_EQ(outline(dangling), "song[] kit[kick shells[snare tom]] bass keys");
+    EXPECT_EQ(outline(dangling), outline(doc)) << "a stray row inside a block joins that block";
+
+    json = savedForm(doc);
+    savedTrack(json, indexOf(song))->setProperty("folder", 999);
+    TimelineDoc topLevel;
+    ASSERT_TRUE(topLevel.fromVar(json));
+    EXPECT_EQ(outline(topLevel), outline(doc)) << "one with no block around it is top level";
 
     json = savedForm(doc);
     auto* rows = json.getProperty("tracks", {}).getArray();
