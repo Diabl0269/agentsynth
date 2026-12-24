@@ -315,6 +315,7 @@ private:
 
     double currentBeatsPerBar() const;
     double snappedBeatAt(double rawBeat) const;
+    double beatOnTimeline(int x) const; // never before beat 0, where no point can be written
     double clampValue(double value) const;
 
     // The beats of every EXISTING breakpoint in [loBeat, hiBeat] (inclusive) — a pure read, handed

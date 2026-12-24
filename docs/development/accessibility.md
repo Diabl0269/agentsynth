@@ -13,7 +13,7 @@ Every new or changed control:
    sits inside a focus region that moves between its items with the arrow keys (the mixer panel is
    one focusable leaf; its columns are reached with Left/Right, Down moves from a column into its insert, send
    and EQ rows and Up back, Shift+Up/Down nudges the fader; the small icon buttons that take no key of their
-   own -- a column's colour dot and sources badge, and each row's bypass button -- are Tab stops too). It acts on
+   own -- a column's colour dot and sources badge, and each row's bypass button and delete cross -- are Tab stops too). It acts on
    Space/Enter or the arrow keys the way a native control would, and every new key is a rebindable
    action (below). The exceptions are the arrow keys of a list of controls (below), the Settings window's
    Cmd+1..9 (a fixed positional key; see Switching tabs and Tab strips), and a key inside a focused editor that a native control would also
@@ -127,6 +127,18 @@ box. There is no keyboard cable creation: the panel's Add destination connects.
 | A whole panel or focus region | `paintFocusRegionOutline` (`Source/UI/Layout/FocusRegion.h`) - translucent, panel-weight outline |
 | A small control (button, toggle, knob, slider, custom widget) | `paintFocusRing` (`Source/UI/Layout/FocusRing.h`) - solid accent ring, 1.5x the theme border weight (2.5x on a light theme, where a thin ring vanishes against a white control) |
 
+### The ring is for the keyboard
+
+A mouse press moves keyboard focus as always but shows no ring; the next key shows it, on whatever the keys act on, and
+acts there at once (what `:focus-visible` does on the web). A text field or a combo box keeps its ring after a press,
+since typing goes there, and so do the thin region outlines: they say which panel has the keys. A modifier held alone is
+not a key. One app-wide watcher (`Source/UI/Layout/FocusVisible.h`, installed by `MainComponent`) holds the answer;
+`showsFocusRing` and `paintFocusRing` already ask it, and a painter that calls `paintFocusRingAlways` for a mark that
+stands for keyboard focus asks `showsFocusRing(*this)` or `focusMarksShown()` first, never `hasKeyboardFocus` alone and
+never a flag of its own. `ReachSweepShell.APressShowsNoFocusRingInAnyRegionAndTheNextKeyBringsIt` presses two controls
+of every class in every focus region of every scene and compares the window after the press and after the next key; a
+painter that skips the question, or a region no scene opens, fails it. `FocusVisibleTests.cpp` pins the rule itself.
+
 Every ring is that one stroke: a painter never sets its own width. A ring that stands off a control (a fader's cap,
 a ticked box, the active dock tab, the Morph Map's plot) sits `kFocusRingGap` (3 px, `FocusRing.h`) outside it, or for the
 dock tab `kTabFocusRingGap` (`BottomDockTabModel.h`) inside its edge, where a band of the strip's background colour keeps
@@ -135,7 +147,7 @@ ring against it, the tab's gap, and 4.5:1 for the icons on the active tab.
 `FocusRingSweepTests.cpp` measures every focusable control in every theme (thickness, flush or stood off, centred, clear of its text); a control that paints its ring in its own bounds is flush with them (the Library sidebar's Modules/Sounds switch is its own track, the sidebar leaves the air round it; an icon in a header button keeps `kHeaderIconEdgeIndent` clear of the ring). The gaps it still lists are controls whose selected or on state is filled with the accent to the edge, so a ring over it shows thin, and the pill search fields, whose ring stands off outside their bounds; the list only shrinks.
 
 A ring that follows a tracked item rather than the component's own focus (the piano roll's focused
-note) calls `paintFocusRingAlways`, which draws the same ring without the focus check.
+note) calls `paintFocusRingAlways`, which draws the same ring without the focus check (the painter makes the check above).
 
 A control that is only painted (no child component), such as the piano roll's header chips, gets a
 transparent child button over it: it is the Tab stop and carries the name, role and tooltip, while
@@ -431,7 +443,7 @@ switch's segments), and a joined edge stays flush. The bottom dock's tab draws i
 The sweep paints each control's at-rest image with `setFocusFillStepShownForTest(true)`, so the stepped band is part of
 the rest image and only the ring is the difference.
 
-A chip whose fill is the accent to its edge can instead be given permanent room for its ring, so nothing steps in: the card header chips and the chips over a picture (the Filter's and the Parametric EQ's icon toggles; `CardChipPaint.h`) stand in a component 5 px larger on every side and paint the ring at the chip plus `kFocusFillGap` plus the stroke, and every inline toolbar chip, captioned or not (the mixer bar's Inserts, Sends, EQ; the timeline's Add Track, Snap and Sizing; the pitch grid's and mod curve window's Snap and Snap mode; the dock strip's canvas chips), sits `kChipRingRoom` inside its button, which is `kChipRingPad` (11 px) larger than the chip both ways. The lit fill is then the same box with and without focus, so a mouse click, which gives the control keyboard focus, never shrinks it (`CardHeaderChipSweepTest`, `MixerChipSweepTest`, the latter also covering every inline site in `MixerPanelComponentTests.cpp`, whose scan fails a new `setLayout(ToolbarButtonLayout::Inline...)` call site that is not swept). Such a control does not set `kFocusFillHasOwnBandProperty`.
+The card header chips and the chips over a picture (the Filter's and the Parametric EQ's icon toggles; `CardChipPaint.h`) follow the same rule with the ring on the chip's own edge: no gap while unlit, the ring is the chip's box (so it never reaches the card's border or a neighbour), and a lit fill steps in from it by the stroke plus `kCardChipFillGap` (1 px, not the 2 px other filled controls use, so the lit surface of an 18 px chip stays large) through `focusSteppedFill` while the ring shows; the glyph stays centred and is drawn small enough to sit inside that fill in every theme. `CardHeaderChipSweepTest` measures the painted ring in every theme, at Soft and Rich, selected and not, by click and by key (at least 1 px clear of the card's border, the chip's own edge, the stepped fill). Every inline toolbar chip, captioned or not (the mixer bar's Inserts, Sends, EQ; the timeline's Add Track, Snap and Sizing; the pitch grid's and mod curve window's Snap and Snap mode; the dock strip's canvas chips), instead sits `kChipRingRoom` inside its button, which is `kChipRingPad` (11 px) larger than the chip both ways, so the lit fill is the same box with and without focus and a mouse click, which gives the control keyboard focus, never shrinks it (`MixerChipSweepTest`, also covering every inline site in `MixerPanelComponentTests.cpp`, whose scan fails a new `setLayout(ToolbarButtonLayout::Inline...)` call site that is not swept). Such a control does not set `kFocusFillHasOwnBandProperty`.
 
 The toggle pill (the footer row's Sync, Poly, Run) and a lit piano key step in the same way through
 one helper, `focusSteppedFill` (`FocusRing.h`): it limits a fill (and the rim drawn in the accent) to the ring's area less

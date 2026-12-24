@@ -192,7 +192,11 @@ enum CommandIDs {
     transportPunchToSelection,
     transportClearPunch,
     // Opens or folds the timeline's tempo lane; unbound by default.
-    toggleTempoLane
+    toggleTempoLane,
+    // Asks for a name and "Keep clips", then saves the open project as a template for new projects.
+    saveProjectAsTemplate,
+    // Opens the searchable template list; a pick starts a new untitled project from that template.
+    newFromTemplate
 };
 
 /** What getCommandForAction() answers for a SURFACE action — an id that is rebindable and appears

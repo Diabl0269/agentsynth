@@ -23,6 +23,7 @@
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Timeline/DrawnMuted.h"
@@ -168,11 +169,12 @@ public:
     void paintOverChildren(juce::Graphics& g) override {
         // The card a reply builds on stays lit: an accent edge of its own, never studioglow (which is off in Flat depth
         // and under Reduce Motion, where this state must still show).
-        if (cardLit && card() != nullptr) {
-            g.setColour(themeColors().accent);
+        const float edge = litFade_ != nullptr ? litFade_->alpha() : (cardLit ? 1.0f : 0.0f);
+        if (edge > 0.0f && card() != nullptr) {
+            g.setColour(themeColors().accent.withMultipliedAlpha(edge));
             g.drawRoundedRectangle(card()->getBounds().toFloat().expanded(2.0f), 8.0f, 2.0f);
         }
-        if (textView.focusedByKeyboard())
+        if (textView.focusedByKeyboard() && synth::ui::focusMarksShown())
             synth::ui::paintFocusRingAlways(g, getLocalBounds().reduced(2).toFloat(), *this, 10.0f);
     }
 
@@ -299,11 +301,20 @@ public:
     // Reply on a card (CardReplyViews.h): the corner button, the quote line of a reply, the "On top of" link of an
     // answer.
     std::int64_t replyMessageId() const override { return messageId; }
-    void setCardLit(bool lit) override {
-        if (lit != cardLit) {
-            cardLit = lit;
-            repaint();
+    void setCardLit(bool lit, bool animate) override {
+        if (lit == cardLit)
+            return;
+        cardLit = lit;
+        if (animate && litFade_ == nullptr) {
+            litFade_ = std::make_unique<synth::ui::ShownFade>(*this);
+            litFade_->onFrame = [this] { repaint(); };
+            litFade_->jumpTo(lit ? 0.0f : 1.0f);
         }
+        if (animate)
+            litFade_->fadeTo(lit ? 1.0f : 0.0f, lit ? 160.0 : 320.0, synth::ui::easeOutCubic);
+        else
+            litFade_.reset();
+        repaint();
     }
     int cardHeadY() const override { return card() != nullptr ? card()->getY() : 0; }
     void focusOfChildComponentChanged(FocusChangeType) override {
@@ -522,7 +533,8 @@ private:
     std::unique_ptr<AIChatNotice> notice;
     std::int64_t messageId = 0;
     bool cardLit = false;
-    std::unique_ptr<juce::Component> topRow; // a reply's quote line, or an answer's "On top of" row
+    std::unique_ptr<synth::ui::ShownFade> litFade_; // the accent edge fading in or out
+    std::unique_ptr<juce::Component> topRow;        // a reply's quote line, or an answer's "On top of" row
     std::unique_ptr<CardReplyCorner> corner;
     std::unique_ptr<AiCardDragSource> cardDrag;     // last: it leaves the card before the card goes
     std::unique_ptr<UserEditViews> edit;            // a user message's pencil, version switcher, editor and question

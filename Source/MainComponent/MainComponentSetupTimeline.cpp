@@ -4,6 +4,7 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
 #include "MainComponentConvertToMelody.h"
@@ -22,6 +23,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
+#include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineClipLaneArea/LiveMidiTakeLayer.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
@@ -331,6 +333,14 @@ void MainComponent::wireTimelineHookInventory() {
                 programmaticApplyScopes.pop_back();
             reconcileTimelineAfterGraphChange();
         });
+    // Lanes sit where their module sits: every graph or macro edit that changes a module's home moves its lanes in
+    // the same undo step.
+    laneHomes_ = std::make_unique<synth::LaneHomeModel>(audioEngine, timelineDoc, graphEditor.getMacros());
+    undoManager.setLaneRehomer(
+        &timelineDoc, [this](const juce::var& macrosBefore) { return laneHomes_->prepareRehome(macrosBefore); });
+    timelinePanel.getAutomationLanes().patchSectionsSource = [this] { return laneHomes_->patchSections(); };
+    timelinePanel.getAutomationLanes().sharedUsersSource = [this] { return laneHomes_->sharedLaneUsers(); };
+
     // 5. TRACK LIST MOTION: a track an undo/redo removes or brings back shrinks away or grows in, on the timeline and
     // in
     //    the mixer (the same two calls deleteTrack makes around its own removal).

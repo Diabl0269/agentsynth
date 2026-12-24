@@ -615,81 +615,66 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
         } else {
             // ---- Selection semantics + Ctrl insert-between -----------------
             //
-            // Ctrl+CLICK is an additive-select toggle and Ctrl+DRAG is an insert-between move, and
-            // at mouse-down those are indistinguishable — so we arm BOTH and let mouse-up decide,
-            // the same deferred classification the piano roll uses for Cmd on a note body
-            // (cmdToggleNote_). The drag has to win at press time because it needs state (dragger,
-            // undo capture, landing ghost) that cannot be conjured later; the toggle is the one that
-            // can be completed retroactively, so mouseUp finishes it only if nothing moved.
+            // Ctrl/Cmd+CLICK is an additive-select toggle; Ctrl+DRAG is an insert-between move and Cmd+DRAG a macro
+            // join/leave. At mouse-down click and drag are indistinguishable, so the press changes nothing on the
+            // canvas: mouseDrag turns it into a drag once the pointer has really moved (startBodyDrag), and mouseUp
+            // makes it the toggle if it never did.
             //
-            // The selection is COLLAPSED onto this module for the duration, not added to: a group
-            // drag suppresses smart connections entirely (shouldOfferSmartConnections) and moves
-            // every member, so a leftover multi-selection would silently disable insert. The
-            // pre-press selection is restored in mouseUp if the press turns out to be a click.
-            //
-            // Ctrl is tested BEFORE the additive modifiers and that ordering is load-bearing: on
-            // Windows/Linux JUCE defines commandModifier AS ctrlModifier, so isCommandDown() is true
-            // whenever Ctrl is down. Testing additive first would early-return there and a Ctrl+drag
-            // could never arm the dragger — insert would be macOS-only. Taking this branch keeps
-            // Ctrl+click toggling on those platforms anyway, via the deferred completion below. The
-            // SAME reasoning is why the Cmd branch just below can never fire on Windows/Linux either
-            // — this Ctrl branch already claimed the press there.
-            //
-            // reparentArmed is decided AFTER this chain (see computeReparentArmed), from Cmd or the
-            // drag-without-Cmd preference — deliberately NOT from "which branch fired"
-            // (ctrlTogglePending || cmdReparentPending), which is also true for a PLAIN macOS
-            // Ctrl+drag (Ctrl and Cmd are genuinely distinct keys there). Gating on that instead
-            // would silently compound the shipped insert-between gesture with a join/leave it was
-            // never designed to also do — exactly what this member exists to
-            // prevent. On Windows/Linux the two keys cannot be told apart at press time at all
-            // (isCommandDown() is true whenever Ctrl is), so reparentArmed is true there and mouseUp
-            // arbitrates by whether the drag actually crossed a hull (see mouseUp's own comment).
-
-            plainClickCollapsePending = !e.mods.isCtrlDown() && !e.mods.isCommandDown() && !e.mods.isShiftDown() &&
-                                        owner.isNodeSelected(nodeId) && owner.getSelectedNodes().size() > 1;
-
-            if (e.mods.isCtrlDown()) {
-                ctrlTogglePending = true;
-                ctrlPressSelection = owner.getSelectedNodes();
-                owner.selectModule(nodeId, false);
-            } else if (e.mods.isCommandDown()) {
-                // Cmd+drag across an expanded macro's hull JOINS/LEAVES that macro; Cmd+CLICK
-                // (no movement) is still an additive-select toggle. Mirrors ctrlTogglePending exactly
-                // — arm BOTH the deferred toggle and the drag, collapse the selection onto this
-                // module, and fall through to the shared arming code below (never `return` here).
-                cmdReparentPending = true;
-                cmdPressSelection = owner.getSelectedNodes();
-                owner.selectModule(nodeId, false);
-            } else if (e.mods.isShiftDown()) {
+            // Ctrl and Cmd share this branch, tested BEFORE Shift, and must: on Windows/Linux JUCE defines
+            // commandModifier AS ctrlModifier, so the two keys cannot be told apart there. Which of the two gestures a
+            // drag then is comes from the live modifiers (computeReparentArmed, isInsertModifierDown), never from here.
+            dragStartPosition = getPosition();
+            bodyDragStarted = false;
+            // A press whose release never came leaves nothing behind.
+            togglePressSelection.reset();
+            plainClickCollapsePending = false;
+            if (e.mods.isCtrlDown() || e.mods.isCommandDown()) {
+                togglePressSelection = owner.getSelectedNodes();
+                bodyDragActive = true;
+                return;
+            }
+            if (e.mods.isShiftDown()) {
                 // Shift-click toggles membership and does NOT begin a drag: a modifier-click is
                 // an edit to the selection, not a move.
                 owner.selectModule(nodeId, true);
                 return;
-            } else if (!owner.isNodeSelected(nodeId)) {
-                // A plain click on an already-selected module keeps the whole group intact so it can
-                // be dragged; clicking anything else collapses the selection onto it.
-                owner.selectModule(nodeId, false);
             }
-
-            // After the selection handling above, so the preference's single-module gate sees the
-            // selection this press actually leaves behind.
-            reparentArmed = computeReparentArmed(e.mods);
-
-            dragStartPosition = getPosition();
+            plainClickCollapsePending = owner.isNodeSelected(nodeId) && owner.getSelectedNodes().size() > 1;
+            // A plain click on an already-selected module keeps the whole group intact so it can
+            // be dragged; clicking anything else collapses the selection onto it.
+            if (!owner.isNodeSelected(nodeId))
+                owner.selectModule(nodeId, false);
             bodyDragActive = true;
-            // The macro borders as they are at press, before the card moves; kept even when reparent is not
-            // armed yet, since Cmd can arm it mid-drag.
-            owner.beginMacroDragFreeze(nodeId);
-            if (undoManager)
-                undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
-            dragger.startDraggingComponent(this, e);
-            owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getPosition());
-            // Record every selected module's origin so they can all follow this one.
-            owner.beginSelectionDrag(nodeId);
-            // Show grid + ghost for this module-body drag.
-            owner.getDragDropController().beginDragPreview(getWidth(), getHeight(), getNodeId());
+            startBodyDrag(e);
         }
     }
+}
+
+// Arms everything a body drag needs, before the card has moved: at once for a plain press, on the first real movement
+// for a Ctrl/Cmd one. That one is always a SINGLE-card drag, so it collapses the selection onto this card first: a
+// group drag suppresses smart connections entirely (shouldOfferSmartConnections) and moves every member, so a leftover
+// multi-selection would silently disable insert.
+void ModuleComponent::startBodyDrag(const juce::MouseEvent& e) {
+    bodyDragStarted = true;
+    if (togglePressSelection.has_value())
+        owner.selectModule(nodeId, false);
+    // After the selection handling above, so the preference's single-module gate sees the selection this drag has.
+    // Deliberately NOT "a modifier press is pending", which is also true for a plain macOS Ctrl+drag: that would
+    // silently compound the shipped insert-between gesture with a join/leave it was never designed to also do. On
+    // Windows/Linux the keys are one, so it is true for both there and mouseUp arbitrates by whether the drag actually
+    // crossed a hull (see mouseUp's own comment).
+    reparentArmed = computeReparentArmed(e.mods);
+    // The macro borders as they are at press, before the card moves; kept even when reparent is not
+    // armed yet, since Cmd can arm it mid-drag.
+    owner.beginMacroDragFreeze(nodeId);
+    if (undoManager)
+        undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
+    dragger.startDraggingComponent(this, e);
+    owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
+    // Record every selected module's origin so they can all follow this one.
+    owner.beginSelectionDrag(nodeId);
+    // Show grid + ghost for this module-body drag.
+    owner.getDragDropController().beginDragPreview(getWidth(), getHeight(), getNodeId());
 }
 
 juce::String ModuleComponent::cardTitle() const { return owner.getModuleTitle(nodeId, module); }
@@ -784,7 +769,7 @@ void ModuleComponent::moved() {
 //    multi-selection keeps the whole group (mouseDown), and a latched reparentArmed would then
 //    reparent just the grabbed module in mouseUp and skip finalizeSelectionDrag, leaving the
 //    group's drag state armed and the other members unresolved. Cmd cannot hit this, because a
-//    Cmd press collapses the selection onto the module first.
+//    Cmd drag collapses the selection onto the module first (startBodyDrag).
 bool ModuleComponent::computeReparentArmed(const juce::ModifierKeys& mods) const {
     if (owner.isOutputDockNode(nodeId))
         return false; // the output dock never joins or leaves a macro
@@ -794,6 +779,12 @@ bool ModuleComponent::computeReparentArmed(const juce::ModifierKeys& mods) const
 }
 
 void ModuleComponent::mouseDrag(const juce::MouseEvent& e) {
+    if (bodyDragActive && !bodyDragStarted) {
+        // A held Ctrl/Cmd press: a trackpad click wobbles by a pixel or two, and that is still a click.
+        if (e.getScreenPosition().getDistanceFrom(e.getMouseDownScreenPosition()) < kModifierDragThreshold)
+            return;
+        startBodyDrag(e);
+    }
     owner.getEdgeScroll().notePointer(e); // before the card moves under the event
     // A cable first: the press point is re-read against the card's current spot, so one a row pushed misses its jack.
     if (owner.isCableDragFrom(*this) || getPortForPoint(e.getMouseDownPosition())) {
@@ -826,7 +817,7 @@ void ModuleComponent::mouseDrag(const juce::MouseEvent& e) {
         if (!owner.isSelectionDragActive())
             reparentArmed = computeReparentArmed(e.mods);
 
-        // Gated on reparentArmed, NOT on ctrlTogglePending || cmdReparentPending — the latter is also true for a plain
+        // Gated on reparentArmed, NOT on togglePressSelection — that is also set for a plain
         // macOS Ctrl+drag, which must never highlight or act on a hull crossing (see reparentArmed's own comment on
         // ModuleComponent.h). The CENTRE, not the top-left, is what macroDragJoinOrLeaveTarget tests against
         // (docs/macros/ports.md). A group drag outlines its own target (updateGroupDropCandidate): left alone here.
@@ -903,30 +894,19 @@ void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
 
     // Captured into a local BEFORE clearing the member below — mouseUp's own reparent-vs-plain-finalize choice further
     // down still needs it, and this is the ONE gate for that choice (see reparentArmed's own comment on
-    // ModuleComponent.h for why it is NOT `ctrlTogglePending || cmdReparentPending`).
+    // ModuleComponent.h for why it is NOT "a modifier press is pending").
     const bool wasReparentArmed = reparentArmed;
     reparentArmed = false;
 
-    // Ctrl/Cmd-press armed a drag AND a pending selection toggle at once; the press turning out to be a click is what
-    // decides it was really the toggle. Restore the selection the press collapsed and flip this module's membership. A
-    // Ctrl/Cmd+DRAG leaves the collapsed single selection alone, exactly like a plain drag does.
-    if (ctrlTogglePending) {
-        if (!moved) {
-            owner.setSelectedNodes(ctrlPressSelection);
-            owner.selectModule(nodeId, true); // additive: toggles membership
-        }
-        ctrlTogglePending = false;
-        ctrlPressSelection.clear();
+    // A Ctrl/Cmd press that never became a move is the toggle. One dragged out and back had collapsed the selection:
+    // put that back first. A Ctrl/Cmd+DRAG leaves the collapsed single selection alone, exactly like a plain drag does.
+    if (const auto pressSelection = std::exchange(togglePressSelection, std::nullopt); pressSelection && !moved) {
+        if (bodyDragStarted)
+            owner.setSelectedNodes(*pressSelection);
+        owner.selectModule(nodeId, true); // additive: toggles membership
     }
-    if (cmdReparentPending) {
-        // Cmd+CLICK (no movement) mirrors Ctrl's deferred toggle exactly.
-        if (!moved) {
-            owner.setSelectedNodes(cmdPressSelection);
-            owner.selectModule(nodeId, true);
-        }
-        cmdReparentPending = false;
-        cmdPressSelection.clear();
-    }
+    if (!bodyDragStarted)
+        return; // nothing was armed
 
     if (!moved) {
         // Click without movement: drop the recorded origins without re-resolving positions.

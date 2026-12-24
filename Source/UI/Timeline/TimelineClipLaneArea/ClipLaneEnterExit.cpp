@@ -83,8 +83,45 @@ const ClipLaneEnterExit::Ghost* ClipLaneEnterExit::remembered(std::int64_t id) c
     return it != clips_.end() ? &it->second : nullptr;
 }
 
+void ClipLaneEnterExit::keepTrimmedNotes(const synth::Clip& now) {
+    constexpr double kEps = 1e-6;
+    trimmed_.erase(now.id.value);
+    const auto* was = remembered(now.id.value);
+    if (was == nullptr || now.lengthBeats > was->clip.lengthBeats - kEps)
+        return;
+    const double shift = was->clip.startBeat - now.startBeat;
+    auto old = was->clip.notes;
+    for (auto& note : old)
+        note.startBeat += shift; // on the beat it was on
+    const auto holds = [&](const synth::MidiNote& outer, const synth::MidiNote& inner) {
+        return outer.pitch == inner.pitch && outer.startBeat <= inner.startBeat + kEps &&
+               outer.startBeat + outer.lengthBeats >= inner.startBeat + inner.lengthBeats - kEps;
+    };
+    auto kept = now; // the clip's own notes first, each drawn as it was, then what the cut took whole
+    std::vector<bool> matched(old.size(), false);
+    for (auto& note : kept.notes) {
+        const auto it = std::find_if(old.begin(), old.end(), [&](const synth::MidiNote& o) { return holds(o, note); });
+        if (it == old.end())
+            return; // more than a cut changed
+        matched[(size_t)(it - old.begin())] = true;
+        note = *it;
+    }
+    for (size_t i = 0; i < old.size(); ++i)
+        if (!matched[i])
+            kept.notes.push_back(old[i]);
+    trimmed_[now.id.value] = std::move(kept);
+}
+
+const std::vector<synth::MidiNote>& ClipLaneEnterExit::notesToDraw(const synth::Clip& clip, bool gliding) const {
+    const auto it = gliding ? trimmed_.find(clip.id.value) : trimmed_.end();
+    const bool same =
+        it != trimmed_.end() && it->second.startBeat == clip.startBeat && it->second.lengthBeats == clip.lengthBeats;
+    return same ? it->second.notes : clip.notes;
+}
+
 void ClipLaneEnterExit::clear() {
     driver_.stop();
+    trimmed_.clear();
     if (!ghosts_.empty())
         repaintGhosts();
     ghosts_.clear();
@@ -123,7 +160,7 @@ void ClipLaneEnterExit::startExits(std::vector<Ghost> leaving) {
     if (leaving.empty() || !canAnimate())
         return; // nothing to show: the clips are simply gone
     ghosts_ = std::move(leaving);
-    fade_ = prefersReducedMotion();
+    fade_ = prefersReducedMotion() || ghosts_.front().cover;
     t_ = 0.0f;
     repaintGhosts();
     // Linear time: each picture eases it by its origin (scaleOf), like the strip's block above it.
@@ -137,6 +174,35 @@ void ClipLaneEnterExit::startExits(std::vector<Ghost> leaving) {
             repaintGhosts();
             ghosts_.clear();
         });
+}
+
+void ClipLaneEnterExit::coverSplitClips(
+    const synth::TimelineDoc& doc, const std::function<juce::Rectangle<int>(const synth::Clip&, int row)>& rectOf) {
+    constexpr double kSameBeat = 1.0e-6;
+    std::vector<Ghost> covering;
+    for (const auto& track : doc.getTracks())
+        for (const auto& left : track.clips) {
+            const auto was = clips_.find(left.id.value);
+            if (was == clips_.end())
+                continue;
+            const auto& old = was->second.clip;
+            const double end = old.startBeat + old.lengthBeats;
+            const double cut = left.startBeat + left.lengthBeats;
+            if (was->second.track != track.id || std::abs(left.startBeat - old.startBeat) > kSameBeat ||
+                cut > end - kSameBeat)
+                continue;
+            const bool rest = std::any_of(track.clips.begin(), track.clips.end(), [&](const synth::Clip& right) {
+                return clips_.count(right.id.value) == 0 && std::abs(right.startBeat - cut) <= kSameBeat &&
+                       std::abs(right.startBeat + right.lengthBeats - end) <= kSameBeat;
+            });
+            if (!rest)
+                continue;
+            covering.push_back(was->second);
+            covering.back().rect = rectOf(old, was->second.row);
+            covering.back().cover = true;
+        }
+    if (!covering.empty() && (int)covering.size() <= kMaxEnterExit)
+        startExits(std::move(covering));
 }
 
 } // namespace synth::ui

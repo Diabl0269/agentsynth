@@ -42,4 +42,13 @@ std::vector<ModMatrixPicker::Item> buildAddListItems(std::vector<ModMatrixPicker
 /** The index into the library rows a picked id names, or nothing for a Timeline menu id. */
 std::optional<int> libraryIndexForAddListId(int id);
 
+/** One saved template as its row needs it: the name and a line on what it holds. */
+struct TemplateRow {
+    juce::String name;
+    juce::String summary;
+};
+
+/** The New from Template list: one row per template (ids from 1), or one greyed row saying how to make one. */
+std::vector<ModMatrixPicker::Item> buildTemplateItems(const std::vector<TemplateRow>& rows);
+
 } // namespace synth::ui

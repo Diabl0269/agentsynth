@@ -5,6 +5,7 @@
 
 #include "Music/MusicalScale.h"
 #include <array>
+#include <cstdint>
 #include <juce_core/juce_core.h>
 #include <optional>
 
@@ -32,14 +33,16 @@ struct Pad {
     juce::String file;           // PadKind::File: absolute path
     juce::String instrumentUuid; // PadKind::Instrument: the module it plays
     int instrumentPitch = 60;
+    /** An opaque ARGB the person picked; 0: the colour of the slot's own drum, whatever the pad plays now. */
+    std::uint32_t colour = 0;
     bool shown = true;
     /** Shown again by Show all, whose second press hides exactly these pads again; saved only when true. */
     bool revealed = false;
 
     bool operator==(const Pad& o) const {
         return kind == o.kind && sound == o.sound && note == o.note && name == o.name && file == o.file &&
-               instrumentUuid == o.instrumentUuid && instrumentPitch == o.instrumentPitch && shown == o.shown &&
-               revealed == o.revealed;
+               instrumentUuid == o.instrumentUuid && instrumentPitch == o.instrumentPitch && colour == o.colour &&
+               shown == o.shown && revealed == o.revealed;
     }
     bool operator!=(const Pad& o) const { return !(*this == o); }
 };

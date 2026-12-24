@@ -287,7 +287,7 @@ On a source column a compact `MixerSendList` sits under the insert list: one row
 target-bus button, a rotary level knob attached straight onto `sendNLevel`, a rotary **pan knob**
 (FRO294) attached straight onto `sendNPan`, a **bypass icon toggle** (see
 [Bypassing a send](#bypassing-a-send)), an **"M" mute toggle** (FRO295), a `Pre`/`Post` toggle and
-an `x` — plus a `+ Send` row while a slot is free. The bypass button's width came out of the row's other parts (the
+a delete cross (the icons hide at rest, [icons at rest](edit-on-canvas.md#icons-at-rest)) — plus a `+ Send` row while a slot is free. The bypass button's width came out of the row's other parts (the
 knobs, M and Pre/Post each gave up a few pixels), so a target name keeps about 28 px of a 140 px column and ellipsises. **FRO301: a screen reader names each level knob by
 its target** — "Send to Bus 1", or "Send 2 (no target)" once its cable is cut — and speaks its value
 the same "-6.0 dB" format as the fader and pan knob
@@ -334,7 +334,7 @@ just before committing, the list reports `{final row, y it was drawn at}` (`onSe
 `columnReorder_` does for columns); at the end of `rebuild()` it calls `startSettleFrom()` on the new
 column of that strip, and the dropped row glides from the drop y into its slot (140 ms `easeOutCubic`,
 `ReorderDragSession::settleInto`; its neighbours already sit in their final places). The pending settle
-is cleared whether or not a column is found, and by a refused move. Not showing, it lands at once. The knobs, M button, Pre/Post and `x` all keep working exactly as before: only a press that
+is cleared whether or not a column is found, and by a refused move. Not showing, it lands at once. The knobs, M button, Pre/Post and the delete cross all keep working exactly as before: only a press that
 lands on the name area itself, past the menu-vs-drag threshold, is claimed by the drag.
 
 **FRO292: an active send's level can carry its own automation lane.** Right-click the send knob

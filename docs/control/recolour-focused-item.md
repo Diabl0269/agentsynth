@@ -13,6 +13,8 @@ window from it.
 | Timeline track row (or its name label / chip) | The track's colour swatch picker, beside the swatch |
 | Mixer strip | The strip's colour dot picker (the bare **C** key does the same inside the mixer); nothing on Master or a strip with no track or macro |
 | Graph canvas | The picker of the single selected macro (its card, or every member of an open one); nothing with none or several |
+| Drum Kit pads, or the picked pad's controls | That pad's colour |
+| Drum machine row (name or grid), with a Drum Kit | The row's pad colour; without a kit the key goes on upwards |
 | Morph map dot | The dot's own colour: live on the dot, its chip and the key strip, one undo step on close |
 
 Bare Alt+C is free (no other binding uses Alt with C); a text field takes the key first.

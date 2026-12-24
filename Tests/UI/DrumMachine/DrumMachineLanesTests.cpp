@@ -251,7 +251,7 @@ TEST(DrumMachineLanesTest, DrawingAcrossFourHatsInTheLoudnessLaneSetsAStraightRa
     EXPECT_LT(v[2], v[3]);
     EXPECT_NEAR(v[0], 13, 3);
     EXPECT_NEAR(v[3], 114, 3);
-    EXPECT_NEAR(v[1] - v[0], v[2] - v[1], 3) << "a straight ramp";
+    EXPECT_NEAR(v[1] - v[0], v[2] - v[1], 4) << "a straight ramp"; // a 48 px lane: 1 px is 3 steps
 }
 
 TEST(DrumMachineLanesTest, TheLoudnessKeyboardMovesBetweenHitsAndChangesLoudnessByFive) {
@@ -449,35 +449,38 @@ TEST(DrumMachineMarksTest, EachSettingDescribesItsOwnMark) {
     synth::ui::drumgrid::CellHits plain;
     plain.ids.push_back(synth::NoteId{});
     plain.velocity = 100;
-    EXPECT_FALSE(describeCellMarks(plain, 0.5, 0).any());
-    EXPECT_FALSE(describeCellMarks({}, 0.5, 0).any()) << "an empty cell has no marks";
+    EXPECT_FALSE(describeCellMarks(plain, 0.0).any());
+    EXPECT_FALSE(describeCellMarks({}, 0.0).any()) << "an empty cell has no marks";
 
     auto chance = plain;
     chance.chance = 40;
-    EXPECT_TRUE(describeCellMarks(chance, 0.5, 0).dimmed);
+    EXPECT_TRUE(describeCellMarks(chance, 0.0).dimmed);
 
     auto repeat = plain;
     repeat.repeat = 3;
-    EXPECT_EQ(describeCellMarks(repeat, 0.5, 0).repeatTicks, 3);
+    EXPECT_EQ(describeCellMarks(repeat, 0.0).repeatTicks, 3);
 
     auto flam = plain;
     flam.flam = true;
-    EXPECT_TRUE(describeCellMarks(flam, 0.5, 0).flam);
+    EXPECT_TRUE(describeCellMarks(flam, 0.0).flam);
 
     auto cond = plain;
     cond.condHit = 2;
     cond.condOf = 4;
-    EXPECT_EQ(describeCellMarks(cond, 0.5, 0).condition, "2/4");
+    EXPECT_EQ(describeCellMarks(cond, 0.0).condition, "2/4");
 
     auto nudge = plain;
     nudge.nudge = -0.25;
-    const auto early = describeCellMarks(nudge, 0.5, 0);
+    const auto early = describeCellMarks(nudge, 0.0);
     EXPECT_TRUE(early.playsOffStart);
     EXPECT_DOUBLE_EQ(early.playOffset, -0.25);
 
-    EXPECT_DOUBLE_EQ(describeCellMarks(nudge, 0.75, 1).playOffset, 0.25) << "swing and nudge add up on an odd step";
-    EXPECT_FALSE(describeCellMarks(plain, 0.75, 2).playsOffStart) << "an even step does not swing";
-    EXPECT_TRUE(describeCellMarks(plain, 0.75, 3).playsOffStart);
+    EXPECT_DOUBLE_EQ(describeCellMarks(nudge, 0.5).playOffset, 0.25) << "swing and nudge add up on an odd step";
+    EXPECT_TRUE(describeCellMarks(plain, 0.5).playsOffStart);
+    nudge.nudgeCells = 0.5;
+    EXPECT_DOUBLE_EQ(describeCellMarks(nudge, 0.0).playOffset, -0.125) << "a nudge of a step half a cell long";
+    repeat.repeatCells = 0.5;
+    EXPECT_FLOAT_EQ(describeCellMarks(repeat, 0.0).repeatSpan, 0.5f);
 }
 
 TEST(DrumMachineMarksTest, TheGridReportsTheMarksOfAHitAfterALaneEdit) {

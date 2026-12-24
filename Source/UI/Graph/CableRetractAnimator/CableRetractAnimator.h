@@ -63,11 +63,21 @@ public:
      *  its first frame (a growing one not yet drawn, a split still the old cable). arm() clears it. */
     void setHoldMs(double ms) noexcept { holdMs_ = ms > 0.0 ? ms : 0.0; }
     double holdMs() const noexcept { return holdMs_; }
-    /** The hold and the motion after it. */
-    double totalMs() const noexcept { return holdMs_ + durationMs(); }
+    /** A step that swaps cards: the leaving cables go at once and the arriving ones (grows and splits) wait `ms`, until
+     *  the new card has grown, then take their own length. 0: all move together. arm() clears it. */
+    void setArrivalHoldMs(double ms) noexcept { arrivalHoldMs_ = ms > 0.0 ? ms : 0.0; }
+    double arrivalHoldMs() const noexcept { return arrivalHoldMs_; }
+    double arrivalMs() const noexcept { return arrivalHoldMs_ <= 0.0 ? durationMs() : reduced_ ? kReducedMs : kFullMs; }
+    /** The holds and the motion after them. */
+    double totalMs() const noexcept {
+        return arrivalHoldMs_ <= 0.0 ? holdMs_ + durationMs()
+                                     : juce::jmax(holdMs_ + durationMs(), arrivalHoldMs_ + arrivalMs());
+    }
     /** `elapsedMs` since the motion was armed, the hold included: what the driver and the tests step. */
     void applyAtMs(double elapsedMs) noexcept {
         applyTweenAt(static_cast<float>((elapsedMs - holdMs_) / durationMs()));
+        if (arrivalHoldMs_ > 0.0)
+            arrivalProgress_ = juce::jlimit(0.0f, 1.0f, static_cast<float>((elapsedMs - arrivalHoldMs_) / arrivalMs()));
     }
     /** Whether anything leaves: a retracting cable or the halves of a join. */
     bool hasDepartures() const noexcept { return !ghosts_.empty() || !joinHalves_.empty(); }
@@ -106,15 +116,16 @@ private:
     };
     std::vector<graph_editor_types::CableId> armChains(const std::vector<VisibleCable>& before,
                                                        const std::vector<VisibleCable>& after);
-    float chainProgress() const noexcept;
 
     std::vector<Run> splitFrom_;
     std::vector<Run> joinHalves_;
     std::vector<graph_editor_types::CableId> joinHidden_;
     std::vector<VisibleCable> ghosts_;
     std::vector<VisibleCable> growing_; // as drawn when armed
-    float progress_ = 1.0f;
+    float progress_ = 1.0f;             // the cables that leave
+    float arrivalProgress_ = 1.0f;      // the cables that arrive: the same, unless they wait for their card
     double holdMs_ = 0.0;
+    double arrivalHoldMs_ = 0.0;
     bool forceMotion_ = false;
     bool reduced_ = false;
 };

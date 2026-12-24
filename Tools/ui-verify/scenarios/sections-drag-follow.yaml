@@ -21,17 +21,17 @@ steps:
   # Three sections: bar 1 (x 0..96), bar 2 (96..192), bars 3 and 4 (192..384); each opens its name, Return keeps it.
   - mouseDown: {id: timelineSectionStrip, x: 5, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 90, y: 12}
-  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 90, y: 12, instant: "the section is kept where it was drawn, its name field opens and takes the focus"}
   - wait: {}
   - key: {keys: return}
   - mouseDown: {id: timelineSectionStrip, x: 101, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 186, y: 12}
-  - mouseUp: {id: timelineSectionStrip, x: 186, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 186, y: 12, instant: "the section is kept where it was drawn, its name field opens and takes the focus"}
   - wait: {}
   - key: {keys: return}
   - mouseDown: {id: timelineSectionStrip, x: 197, y: 12}
   - mouseMoveHeld: {id: timelineSectionStrip, x: 378, y: 12}
-  - mouseUp: {id: timelineSectionStrip, x: 378, y: 12}
+  - mouseUp: {id: timelineSectionStrip, x: 378, y: 12, instant: "the section is kept where it was drawn, its name field opens and takes the focus"}
   - wait: {}
   - key: {keys: return}
   - wait: {}
@@ -65,7 +65,7 @@ steps:
   - wait: {settleMs: 1500}
   # The Range drag is filmed step by step so the clip shows the bars being picked, then the key making the section.
   - drag: {from: timelineClipLaneArea, to: timelineClipLaneArea, fromX: 484, fromY: 28, toX: 670, toY: 28, steps: 14}
-  - glide: {name: strip-focused, do: {click: {id: timelineSectionStrip, x: 1000, y: 12}}, frames: 4}
+  - glide: {name: strip-focused, do: {click: {id: timelineSectionStrip, x: 1000, y: 12}}, frames: 4, instant: "the focus ring moves to the section strip"}
   - expect: {id: timelineSectionStrip, contains: {tooltip: "to make one from the selected bars"}, within_ms: 3000}
   - glide: {name: key-makes-section, do: {key: {keys: cmd+shift+j}}, frames: 6}
   - mark: {check: 4, name: made-from-the-range}

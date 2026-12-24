@@ -29,6 +29,7 @@ struct MixerRowLook {
     float y = 0.0f;
     float dim = 0.0f;
     juce::String name;
+    float reveal = 0.0f; // how far the row's icons are out (MixerRowReveal)
 };
 
 /** The insert and send rows added to one column. The panel keeps it: the column and its lists are rebuilt on edits. */

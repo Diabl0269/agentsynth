@@ -2,6 +2,7 @@
 #include "AI/AIProviderRegistry.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Branding.h"
+#include "LaneHomeModel.h"
 #include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentCommandPalette.h"          // commandPalette_ is destroyed here
 #include "MainComponentNameLinks.h"               // nameLinks_ is destroyed here
@@ -18,6 +19,7 @@
 #include "UI/Graph/ProjectLoad/ProjectLoadPipeline.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
 #include "UI/Layout/DialogTooltip.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/TextFieldKeys.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Settings/PreferencesSettingsTab/PreferencesSettingsTab.h"
@@ -220,6 +222,7 @@ void MainComponent::setControllerProfileTestDirectory(const juce::File& dir) {
 // Shared initialisation body called from both constructors after appProperties is set up.
 void MainComponent::initialiseCommon(std::unique_ptr<synth::AIProvider> provider, synth::AIProviderRegistry registry) {
     setOpaque(true); // paint() fills every pixel with the theme's page colour; nothing behind it may show through
+    synth::ui::installFocusVisible();    // focus rings show for the keyboard, not after a mouse press
     synth::ui::TextFieldKeys::install(); // Cmd+Backspace clears to line start in every text field
     synth::ui::dialog_tooltip::setAppProperties(&appProperties); // every dialog's tooltip window reads the preference
     // Overlay the meter-colours override (if any) onto the AppLookAndFeel's already- theme-derived

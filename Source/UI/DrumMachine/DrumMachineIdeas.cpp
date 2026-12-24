@@ -5,6 +5,7 @@
 #include "DrumMachineComponent.h"
 
 #include "AppUndoManager.h"
+#include "Modules/Envelope/NoteLength.h"
 #include "UI/Layout/PopupHost.h"
 #include "UI/Layout/ReducedMotion.h"
 #include <algorithm>
@@ -97,20 +98,17 @@ void DrumMachineComponent::announce(const juce::String& text) {
 }
 
 //==============================================================================
-// Replaces the clip's notes with `notes` (and lifts the grid to `requiredSteps` per bar when it is finer than the
-// clip's) in one undo step; a starter also stores its genre on the clip in that same step.
-void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes, int requiredSteps,
+// Replaces the clip's notes with `notes` in one undo step, running `setGrid` (when given) first in it; a starter also
+// stores its genre on the clip in that same step.
+void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes, const std::function<void()>& setGrid,
                                           const juce::String& announcement, int drumStyle) {
-    const auto* c = clip();
-    if (c == nullptr)
+    if (clip() == nullptr)
         return;
     const auto id = clipId_;
-    const int steps = std::max(c->stepsPerBar, requiredSteps);
     record(
-        [this, id, steps, drumStyle, notes = std::move(notes)] {
-            const auto* target = doc_->getClip(id);
-            if (target != nullptr && target->stepsPerBar != steps)
-                doc_->setClipStepsPerBar(id, steps);
+        [this, id, setGrid, drumStyle, notes = std::move(notes)] {
+            if (setGrid)
+                setGrid();
             doc_->clearNotes(id);
             for (const auto& note : notes)
                 doc_->addNote(id, note);
@@ -124,15 +122,17 @@ void DrumMachineComponent::applyIdeaNotes(std::vector<synth::MidiNote> notes, in
     announce(announcement);
 }
 
+// A starter cuts each bar into 16 (or 32) cells, so a grid that cannot hold those, a triplet or dotted one included,
+// becomes that straight division of the bar.
 void DrumMachineComponent::fillWithStarter(drumideas::Style style) {
-    const auto* c = clip();
-    if (c == nullptr)
+    if (clip() == nullptr)
         return;
-    const int steps = std::max(c->stepsPerBar, drumideas::requiredStepsPerBar(style));
-    drumideas::Grid grid = ideaGrid();
-    grid.stepBeats = drumgrid::stepBeats(steps, beatsPerBar());
-    applyIdeaNotes(drumideas::starter(style, grid), steps, "Filled with " + drumideas::styleName(style) + " starter",
-                   static_cast<int>(style));
+    const int steps = drumideas::requiredStepsPerBar(style);
+    std::function<void()> setGrid;
+    if (!drumgrid::gridHolds(getStepBeats(), beatsPerBar() / steps))
+        setGrid = [this, id = clipId_, steps] { doc_->setClipStepsPerBar(id, steps); };
+    applyIdeaNotes(drumideas::starter(style, ideaGrid()), setGrid,
+                   "Filled with " + drumideas::styleName(style) + " starter", static_cast<int>(style));
 }
 
 void DrumMachineComponent::randomizePattern(double density, bool keepKickAndSnare, int seed) {
@@ -140,27 +140,30 @@ void DrumMachineComponent::randomizePattern(double density, bool keepKickAndSnar
     if (c == nullptr)
         return;
     auto result = drumideas::randomize(c->notes, ideaGrid(), density, keepKickAndSnare, seed);
-    applyIdeaNotes(std::move(result.notes), 0,
+    applyIdeaNotes(std::move(result.notes), nullptr,
                    keepKickAndSnare ? "Randomized the other drums" : "Randomized the pattern");
 }
 
-// A fill is a pattern edit like the others: ONE undo step, the changed-cell outline, an announcement. It needs 16
-// steps per bar so its sixteenths land on cells; the grid is lifted to that when it is coarser.
+// A fill is a pattern edit like the others: ONE undo step, the changed-cell outline, an announcement. Its hits
+// are sixteenth notes, so a grid that cannot hold those becomes 1/16.
 void DrumMachineComponent::addFill(drumideas::Fill fill, bool everyFourthBar) {
     const auto* c = clip();
     if (c == nullptr)
         return;
-    const int steps = std::max(c->stepsPerBar, drumideas::kFillStepsPerBar);
+    const synth::DrumStep sixteenth{synth::NoteKind::straight, drumideas::kFillDenominator};
+    std::function<void()> setGrid;
+    if (!drumgrid::gridHolds(getStepBeats(), sixteenth.beats()))
+        setGrid = [this, id = clipId_, sixteenth] { doc_->setClipDrumStep(id, sixteenth); };
     auto result = drumideas::addFill(c->notes, ideaGrid(), fill, everyFourthBar);
-    applyIdeaNotes(std::move(result), drumideas::kFillStepsPerBar,
+    applyIdeaNotes(std::move(result), setGrid,
                    "Added a " + drumideas::fillName(fill).toLowerCase() + (everyFourthBar ? " every 4th bar" : "") +
-                       (steps != c->stepsPerBar ? ", grid set to 16 steps per bar" : ""));
+                       (setGrid ? ", grid set to " + sixteenth.name() : juce::String()));
 }
 
 // A take always replaces this clip's pattern, through the path starters and randomize use: the clip stays open (so a
 // playing loop is not stopped by a reopen), the grid and the drums' own length and swing stay, one undo step.
 void DrumMachineComponent::pickTake(const std::vector<synth::MidiNote>& notes) {
-    applyIdeaNotes(notes, 0, "Replaced this clip with the take");
+    applyIdeaNotes(notes, nullptr, "Replaced this clip with the take");
 }
 
 //==============================================================================

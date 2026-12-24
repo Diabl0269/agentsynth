@@ -9,6 +9,7 @@
 #include "TimelineTrackHeaderInternal.h"
 
 #include "UI/Layout/FocusRegion.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/TrackFreezeButton.h"
@@ -124,7 +125,7 @@ void TimelineTrackHeaderComponent::resized() {
         layoutFolderRow();
         return;
     }
-    if (isSectionHeader()) { // one short row: arrow, "Unassigned automation", lane badge
+    if (isSectionHeader()) { // one short row: arrow, "Patch", count badge
         auto row = getLocalBounds().reduced(kRowPadding, 0).withTrimmedLeft(kRowPadding);
         layoutFoldArrowAndBadges(row);
         nameLabel_.setBounds(row);
@@ -172,7 +173,8 @@ void TimelineTrackHeaderComponent::resized() {
                                        juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
         bottomRow.removeFromRight(kRowPadding);
     }
-    if (const float p = drumButtonFade_.progress(); p > 0.0f) { // the Drum Kit track's Drum machine button
+    detail::layoutTakesButton(takesButton_.get(), bottomRow, kRowPadding); // an audio track with takes: left of Freeze
+    if (const float p = drumButtonFade_.progress(); p > 0.0f) {            // the Drum Kit track's Drum machine button
         const int width = juce::roundToInt(static_cast<float>(TrackShowModuleButton::kSize) * p);
         drumButton_.setBounds(bottomRow.removeFromRight(width).withSizeKeepingCentre(
             width, juce::jmin(TrackShowModuleButton::kSize, bottomRow.getHeight())));
@@ -223,7 +225,7 @@ void TimelineTrackHeaderComponent::layoutFoldArrowAndBadges(juce::Rectangle<int>
     kindBadgeBounds_ = isSectionHeader() ? juce::Rectangle<int>() : row.removeFromLeft(kKindBadgeWidth);
     laneBadgeBounds_ = {};
     if (laneCount > 0 && isSectionHeader()) {
-        const int width = laneCountBadgeWidth(laneCount);
+        const int width = countBadgeWidth(patchCountText(patchVoiceCount_, laneCount));
         laneBadgeBounds_ = row.removeFromRight(width).withSizeKeepingCentre(width, kLaneBadgeHeight);
     }
 }
@@ -236,7 +238,7 @@ void TimelineTrackHeaderComponent::paint(juce::Graphics& g) {
         g.setColour(colours.border);
         g.drawHorizontalLine(getHeight() - 1, 0.0f, (float)getWidth());
         if (const auto* t = track())
-            paintLaneCountBadge(g, laneBadgeBounds_, shownLaneCount(), *this);
+            paintCountBadge(g, laneBadgeBounds_, patchCountText(patchVoiceCount_, shownLaneCount()), *this);
         return;
     }
 
@@ -311,7 +313,9 @@ void TimelineTrackHeaderComponent::paintOverChildren(juce::Graphics& g) {
     // Reuses the region-root outline verbatim (same colour/alpha/thickness) rather than a
     // bespoke treatment — a track header row is now a real focusable leaf exactly the way a region
     // root is, just nested one level deeper (see docs/timeline/tracks.md#focus-outline).
-    synth::ui::paintFocusRegionOutline(*this, g);
+    // It marks one row, not a panel, so unlike a region root's it goes with the rings after a mouse press.
+    if (focusMarksShown() || regionOutlinesShownForTest())
+        synth::ui::paintFocusRegionOutline(*this, g);
 }
 
 } // namespace synth::ui

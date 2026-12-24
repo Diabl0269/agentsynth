@@ -32,7 +32,7 @@ void DrumMachineComponent::rebuildCells(bool animate) {
     const auto* c = clip();
     const double stepLen = getStepBeats();
     if (c != nullptr)
-        cells_ = drumgrid::buildCellIndex(*c, stepLen);
+        cells_ = drumgrid::buildCellIndex(*c, stepLen, beatsPerBar());
     const bool sameGrid = std::abs(cellsStepBeats_ - stepLen) < 1.0e-12;
     cellsStepBeats_ = stepLen;
     const bool stagger = staggerNext_ && !prefersReducedMotion();
@@ -142,11 +142,12 @@ void DrumMachineComponent::toggleHit(int pitch, int step, bool accent) {
         removeHits(pitch, step);
 }
 
-void DrumMachineComponent::setStepsPerBar(int stepsPerBarValue) {
-    if (clip() == nullptr || !synth::Clip::isValidStepsPerBar(stepsPerBarValue))
+void DrumMachineComponent::setDrumStep(const juce::String& name) {
+    synth::DrumStep step;
+    if (clip() == nullptr || !synth::DrumStep::fromName(name, step))
         return;
     const auto id = clipId_;
-    record([this, id, stepsPerBarValue] { doc_->setClipStepsPerBar(id, stepsPerBarValue); });
+    record([this, id, step] { doc_->setClipDrumStep(id, step); });
     refreshFromDoc();
 }
 

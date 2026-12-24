@@ -22,10 +22,9 @@ struct Grid {
     double lengthBeats = 4.0;
     double beatsPerBar = 4.0;
     double stepBeats = 0.25;
-    int stepsPerBar() const noexcept;
 };
 
-/** The grid resolution a style needs: 16 steps per bar, 32 for Trap's hat rolls. */
+/** The cells a style cuts a bar into: 16, or 32 for Trap's hat rolls. */
 int requiredStepsPerBar(Style style) noexcept;
 
 /** The style's one-bar pattern repeated across the clip (a partial last bar is cut). Sorted by start. */
@@ -35,8 +34,8 @@ std::vector<synth::MidiNote> starter(Style style, const Grid& grid);
 enum class Fill { SnareRoll, TomFill };
 
 juce::String fillName(Fill fill);
-/** The grid resolution a fill needs: 16 steps per bar, so its sixteenths land on cells. */
-constexpr int kFillStepsPerBar = 16;
+/** The note a fill is written in: its hits need a grid that holds sixteenths. */
+constexpr int kFillDenominator = 16;
 
 /**
  * `notes` with a fill added. The bars that get one are the clip's last bar, or with `everyFourthBar` bars 4, 8, 12...

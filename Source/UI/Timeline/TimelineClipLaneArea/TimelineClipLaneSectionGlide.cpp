@@ -69,6 +69,8 @@ void TimelineClipLaneArea::glideChangedClips(const ClipLaneChange& change, const
         ++survivors;
         if (was->second == place || !change.covers(place.start) || fromDrop(id, place, false))
             continue;
+        if (const auto* clip = doc_->getClip(synth::ClipId{id}))
+            enterExit_->keepTrimmedNotes(*clip);
         const auto starts = noteStartsNow.find(id);
         noteGlide_[id] = synth::classifyClipNoteGlide(
             was->second.length, place.length, clipNoteStarts_[id],

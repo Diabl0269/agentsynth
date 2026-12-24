@@ -89,6 +89,10 @@ public:
 
     static int carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBundleRoot, const juce::File& newBundleRoot);
 
+    /** Copies the clips' `Audio/` assets into `recordingsRoot` and points the clips at them; the files stay. */
+    static int carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bundleRoot,
+                                       const juce::File& recordingsRoot);
+
 private:
     AssetManager() = delete;
 };

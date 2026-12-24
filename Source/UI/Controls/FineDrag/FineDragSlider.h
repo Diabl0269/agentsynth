@@ -7,15 +7,16 @@
 // FineDragEveryControl in Tests/UI/Controls/FineDragTests.cpp fails on a juce::Slider that does not.
 
 #include "UI/Controls/FineDrag/FineDrag.h"
+#include "UI/Layout/KeyGlide/RestoreGlidingSlider.h"
 #include <memory>
 
 namespace synth::ui {
 
-class FineDragSlider : public juce::Slider {
+class FineDragSlider : public RestoreGlidingSlider {
 public:
     FineDragSlider() { noModifierSwapsDragMode(); }
     FineDragSlider(SliderStyle style, TextEntryBoxPosition textBox)
-        : juce::Slider(style, textBox) {
+        : RestoreGlidingSlider(style, textBox) {
         noModifierSwapsDragMode();
     }
 

@@ -20,6 +20,8 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/Hosting/SwitchedOffPlugins.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -361,6 +363,7 @@ void MixerColumnComponent::rebindControls() {
         return;
 
     if (auto* gainParam = findFloatParam(*processor, "gain"); gainParam != nullptr && undoManager_ != nullptr) {
+        fader_.setRestoreGlideKey(synth::ui::restoreGlideKey(*processor, *gainParam));
         fader_.bind(*graph_, *undoManager_, *gainParam);
         registerMidiLearnable(fader_.getSlider(), gainParam);
     }
@@ -372,6 +375,8 @@ void MixerColumnComponent::rebindControls() {
         panAttachment_ = std::make_unique<juce::SliderParameterAttachment>(*panParam, *panSlider_);
         applyPanAccessibilityText(*panSlider_); // see this file's own comment on applyPanAccessibilityText
         panValueText_.setPan(panSlider_->getValue());
+        synth::ui::glideOnRestore(*panSlider_, synth::ui::restoreGlideKey(*processor, *panParam),
+                                  [this](double pan) { panValueText_.setPan(pan); });
         registerMidiLearnable(*panSlider_, panParam);
     }
     if (auto* muteParam = findBoolParam(*processor, "muted"))
@@ -548,6 +553,8 @@ bool MixerColumnComponent::partHandlesPress(const juce::Component& part, juce::P
     return false;
 }
 
+bool MixerColumnComponent::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
+
 void MixerColumnComponent::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
         return;
@@ -622,7 +629,7 @@ void MixerColumnComponent::paintOverChildren(juce::Graphics& g) {
     // The one key-focus mark: the shared ring, shown while the panel holds the keys on this column (the panel holds
     // the focus, not the column, so the flag comes from MixerPanelComponent::syncFocusVisuals, which reads real focus).
     // The selection is the wash in paint(); a strip shows each at most once.
-    if (keyboardFocused_)
+    if (isKeyboardFocusRingShown())
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

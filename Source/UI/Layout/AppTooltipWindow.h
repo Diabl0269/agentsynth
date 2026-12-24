@@ -15,6 +15,7 @@
 //   * keeps the tip off a row whose component sets tooltip_anchor::kKeepClearProperty (TooltipAnchor.h): just below it
 //   at the
 //     pointer's x, above it near the bottom of the window; every other component keeps juce's placement.
+// A pop-up menu has no app window to hold a tip, so the menu switch rows own a parentless one.
 // The window is a child of its app window, so it cannot use PopupMotion::attach (desktop windows only): it drives its
 // own alpha. juce hides a tip synchronously, so the fade-out runs on a click-through ghost sibling.
 namespace synth::ui {
@@ -83,9 +84,16 @@ public:
     /** Stands in for the window the tip lives in being on screen, while the tip itself is hidden: the state a tip is
      *  in when juce has just hidden it and the fade-out has to start. */
     void setHostShowingForTest(bool showing) noexcept { hostShowingForTest_ = showing; }
+    /** Stands in for the app being in front: juce hands out no tip otherwise, and a headless Linux test process never
+     *  is. */
+    void setAppInFrontForTest(bool inFront) noexcept { appInFrontForTest_ = inFront; }
     void applyFadeInFrameForTest(float eased);
     bool hasLeavingGhostForTest() const noexcept;
-    /** Stands in for the tip getTipFor last returned, which is the text the leaving ghost paints. */
+    /** The text the leaving ghost paints, empty with none. */
+    juce::String leavingTipTextForTest() const;
+    /** Where the leaving ghost stands, empty with none. */
+    juce::Rectangle<int> leavingTipBoundsForTest() const;
+    /** Stands in for the tip getTipFor last returned (the leaving ghost paints it when no frame was painted). */
     void setLastTipForTest(const juce::String& tip) { lastTip_ = tip; }
     /** Stands in for the component under the pointer that getTipFor last asked about (the one whose anchor places the
      *  tip). */
@@ -95,6 +103,7 @@ private:
     class Ghost;
     class StateChild;
 
+    void paintOverChildren(juce::Graphics& g) override; // juce's paint() is private: this runs right after it
     void visibilityChanged() override;
     void moved() override;
     void placeAtSyntheticPointer();
@@ -105,9 +114,12 @@ private:
 
     juce::ApplicationProperties* appProperties_ = nullptr;
     juce::Component::SafePointer<juce::Component> tipComponent_; // the component the last getTipFor asked about
-    juce::String lastTip_; // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String lastTip_;  // what juce is (or was last) showing: the ghost paints it, since juce clears its own copy
+    juce::String shownTip_; // the text of the last painted frame: juce asks for the next tip before it hides this one
+    juce::Rectangle<int> shownBounds_; // and where that frame was: juce has moved the window for the next tip by then
     bool animateOffScreen_ = false;
     bool hostShowingForTest_ = false;
+    bool appInFrontForTest_ = false;
     bool fadingIn_ = false;
     bool destroying_ = false;
     bool replacing_ = false;

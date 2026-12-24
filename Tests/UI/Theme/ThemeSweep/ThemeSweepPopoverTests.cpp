@@ -13,6 +13,7 @@
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
 #include "UI/ModuleViews/EQKeyList.h"
+#include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
@@ -98,6 +99,15 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
                         },
                         {}});
         list.push_back({"EQKeyList", [] { return std::make_unique<synth::ui::EQKeyList>(nullptr); }, {}});
+        list.push_back({"GrooveFeelPanel",
+                        [] {
+                            return std::make_unique<synth::ui::GrooveFeelPanel>(
+                                std::vector<synth::ui::GrooveFeelPanel::Source>{
+                                    {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                                    {"Bass", "Notes snap to its 1/4 grid"}},
+                                0, 100);
+                        },
+                        {}});
         list.push_back({"MetronomeOptionsPanel",
                         [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});

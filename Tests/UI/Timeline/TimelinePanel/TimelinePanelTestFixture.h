@@ -5,6 +5,7 @@
 // Shared fixtures for the TimelinePanel test suite (Tests/UI/Timeline/TimelinePanel/TimelinePanel*Tests.cpp).
 // Header-only; not compiled on its own and not registered in Tests/CMakeLists.txt.
 
+#include "../../Layout/BottomDockActiveTabResetGuard.h"
 #include "AI/AIProvider.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
@@ -76,6 +77,10 @@ protected:
     // panel-visibility keys are reset to their documented defaults before AND after every test to
     // keep persistence tests hermetic regardless of execution order.
     void resetPanelKeys() {
+        // Which tab the dock opens on is persisted too: a test that leaves it on the Mixer would open this one's dock
+        // there, with the timeline hidden and its shortcuts inactive.
+        BottomDockActiveTabResetGuardMDT::resetKey();
+
         juce::PropertiesFile::Options opts = synth::userSettingsOptions();
 
         juce::ApplicationProperties props;

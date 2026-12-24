@@ -6,6 +6,10 @@ name: Agent Synth TSAN
 # protection (docs/development/ci-pipeline.md, "Required status checks"). It is its own workflow
 # only because ci.yml sits at the 1000-line file cap (scripts/check-file-sizes.sh). It never runs
 # on push:main, so nothing here seeds a main-scoped cache; see the Restore ccache step.
+#
+# One job builds, three run the tests. In a single job a cold build (about 2 h) plus the eight shards
+# (3 to 5 h) ran past GitHub's 6-hour job limit. The shards cannot share a runner: one peaks at about
+# 14 GB of memory on a 16 GB machine.
 
 on:
   pull_request:
@@ -23,16 +27,15 @@ env:
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CACHE_CHECK_ENFORCE: ${{ vars.CI_CACHE_CHECK_ENFORCE || 'false' }}
 
+  # halt_on_error=0 collects every report of a shard in one run instead of dying at the first; the
+  # suppressions file keeps only JUCE-internal reports (each entry says why).
+  TSAN_OPTIONS: halt_on_error=0:second_deadlock_stack=1:die_after_fork=0:suppressions=${{ github.workspace }}/scripts/tsan.supp
+
 jobs:
-  build-and-test-tsan:
-    name: Build and Test (TSAN)
+  build-tsan:
+    name: Build (TSAN)
     if: contains(github.event.pull_request.labels.*.name, 'run-tsan')
     runs-on: ubuntu-latest
-    # Job-wide so gtest_discover_tests (Build step) gets it too. halt_on_error=0 collects every
-    # report of a shard in one run instead of dying at the first; the suppressions file keeps only
-    # JUCE-internal reports (each entry says why).
-    env:
-      TSAN_OPTIONS: halt_on_error=0:second_deadlock_stack=1:die_after_fork=0:suppressions=${{ github.workspace }}/scripts/tsan.supp
     # actions: write only for the Prune step below (gh cache delete), same as the ASAN job.
     permissions:
       contents: read
@@ -45,12 +48,6 @@ jobs:
     - name: Install Dependencies
       timeout-minutes: 15
       run: bash scripts/ci-install-linux-deps.sh
-
-    # ThreadSanitizer maps shadow memory at fixed addresses; on runner kernels with
-    # vm.mmap_rnd_bits=32 the binary dies at start with "unexpected memory mapping". 28 is the
-    # value LLVM's own CI uses.
-    - name: Lower ASLR entropy for ThreadSanitizer
-      run: sudo sysctl vm.mmap_rnd_bits=28
 
     # Restore-only deps cache, same key as build-and-test (see the ASAN job's comment).
     - name: Restore FetchContent Dependencies
@@ -150,5 +147,67 @@ jobs:
             if gh cache delete "$id"; then echo "prune: deleted superseded $key"; else echo "prune: could not delete $key (id $id), continuing"; fi
           done
 
+    # tar keeps the execute bit, which upload-artifact drops.
+    - name: Pack the Tests binary
+      run: |
+        ls -l build/Tests/Tests
+        tar -C build/Tests -c Tests | zstd -T0 -3 -o tsan-tests.tar.zst
+        ls -l tsan-tests.tar.zst
+
+    - name: Upload the Tests binary
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      with:
+        name: tsan-tests
+        path: tsan-tests.tar.zst
+        compression-level: 0
+        retention-days: 1
+
+  # Skipped with the build when the label is missing (needs:).
+  test-tsan:
+    name: Tests (TSAN, ${{ matrix.part }} of 3)
+    needs: build-tsan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every shard 0-7 exactly once (scripts/tests/ci-sanitizer-run-tests.test.sh checks it).
+        include:
+        - part: 1
+          shards: "0 3 6"
+        - part: 2
+          shards: "1 4 7"
+        - part: 3
+          shards: "2 5"
+
+    steps:
+    # The tests read fixtures from the checkout by absolute path, so it must be the same path as the build's.
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Install Dependencies
+      timeout-minutes: 15
+      run: bash scripts/ci-install-linux-deps.sh
+
+    # ThreadSanitizer maps shadow memory at fixed addresses; on runner kernels with
+    # vm.mmap_rnd_bits=32 the binary dies at start with "unexpected memory mapping". 28 is the
+    # value LLVM's own CI uses.
+    - name: Lower ASLR entropy for ThreadSanitizer
+      run: sudo sysctl vm.mmap_rnd_bits=28
+
+    - name: Download the Tests binary
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: tsan-tests
+
+    - name: Unpack the Tests binary
+      run: |
+        mkdir -p build/Tests
+        zstd -dc tsan-tests.tar.zst | tar -C build/Tests -x
+        rm tsan-tests.tar.zst
+
     - name: Run Tests
-      run: SANITIZER_LABEL=TSAN bash scripts/ci-asan-run-tests.sh # same sequential shards, no xvfb
+      env:
+        SANITIZER_LABEL: TSAN
+        SANITIZER_SHARDS: ${{ matrix.shards }}
+      run: bash scripts/ci-asan-run-tests.sh # no xvfb

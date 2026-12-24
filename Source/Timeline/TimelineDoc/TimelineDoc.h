@@ -15,38 +15,6 @@
 
 namespace synth {
 
-// One note inside a clip. startBeat is CLIP-RELATIVE (offset from the clip's own startBeat),
-// so moving a clip moves its notes with it and never rewrites them. `id` is a stable,
-// doc-assigned handle — never reused, and it survives a toVar/fromVar round trip the
-// same way Track/Clip/Lane ids do.
-struct MidiNote {
-    NoteId id;
-    double startBeat = 0.0;
-    double lengthBeats = 1.0;
-    int pitch = 60;
-    int velocity = 100;
-    int channel = 1;
-
-    // Skipped when the clip is flattened; keeps its id and fields. Additive: absent in a file loads as false.
-    bool muted = false;
-
-    // Per-hit drum settings, named and ranged like the Poly Sequencer's step settings. Applied only when the
-    // snapshot is built (and by Track In), never written into the notes' timing. Additive; each is saved only
-    // when not its default.
-    static constexpr bool isValidChance(int chance) noexcept { return chance >= 0 && chance <= 100; }
-    static constexpr bool isValidRepeat(int repeat) noexcept { return repeat >= 1 && repeat <= 8; }
-    static constexpr bool isValidNudge(double nudge) noexcept { return nudge >= -0.5 && nudge <= 0.5; }
-    static constexpr bool isValidCondition(int hit, int of) noexcept {
-        return of >= 1 && of <= 8 && hit >= 1 && hit <= of;
-    }
-    int chance = 100;   // percent chance the hit plays, rolled per pass
-    int repeat = 1;     // hits spread evenly over one grid step (a roll / ratchet)
-    bool flam = false;  // a softer grace hit just before the hit
-    double nudge = 0.0; // of the clip's grid step; negative = early
-    int condHit = 1;    // plays on pass condHit of every condOf passes; 1/1 = always
-    int condOf = 1;
-};
-
 // Notes stay sorted by (startBeat, pitch, id). A new field must be added to sameClipContent
 // (TimelineDocSectionSync.cpp), or sections will not notice it changed. One Clip type covers MIDI and audio; the
 // track's TrackKind says which half a player reads. Audio fields are additive.
@@ -87,22 +55,26 @@ struct Clip {
     // A muted clip contributes nothing to TimelineSnapshot. Independent of Track::muted. Additive.
     bool muted = false;
 
-    // Drum-machine view of the clip: grid resolution and per-pitch mute/solo. Mute/solo is applied
-    // when the snapshot is built and never touches MidiNote::muted. Additive; written only when
-    // non-default.
+    // Drum-machine view of the clip: grid and per-pitch mute/solo (applied when the snapshot is built, never written to
+    // MidiNote::muted). Additive; written only when non-default.
     static constexpr int kDefaultStepsPerBar = 16;
     static constexpr bool isValidStepsPerBar(int steps) noexcept {
         return steps == 8 || steps == 16 || steps == 32 || steps == 64;
     }
-    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64
-    // Swing: every second step of the grid (the odd ones, counting from 0) starts later. 0.5 is straight, 0.75 a
-    // shuffle; applied in TimelineSnapshot::buildFrom, never written into the notes.
+    int stepsPerBar = kDefaultStepsPerBar; // 8, 16, 32 or 64; ignored while drumStep is set
+    DrumStep drumStep;                     // the cell as a note length; read the grid through stepBeats()
+    double stepBeats(double beatsPerBar) const noexcept;
+    OwnStep gridStep() const noexcept; // the grid as the own step a setting written now takes
+    // Swing: every second step of swingStep's grid (the odd ones, counting from 0) starts later. 0.5 is straight, 0.75
+    // a shuffle; applied in TimelineSnapshot::buildFrom, never written into the notes.
     static constexpr double kStraightSwing = 0.5;
     static constexpr double kMaxSwing = 0.75;
     static constexpr bool isValidSwing(double swing) noexcept { return swing >= kStraightSwing && swing <= kMaxSwing; }
     double swing = kStraightSwing;
+    OwnStep swingStep;
     // Humanise: small deterministic random loudness and timing per hit, applied in the snapshot only.
     double humanise = 0.0; // 0..1
+    OwnStep humaniseStep;
     // The genre the Ideas popover last filled this clip with (an index of the Ideas styles); -1 = none. Shown nowhere
     // on the clip or timeline; it only keeps the popover's chip lit and leans the popover's takes. Never played.
     static constexpr int kNoDrumStyle = -1;
@@ -118,6 +90,9 @@ struct Clip {
         int pitch = 0;
         int lengthSteps = 0; // 0 = the clip's length
         double swing = -1.0; // < 0 = the clip's swing
+        OwnStep lengthStep;
+        OwnStep swingStep;
+        bool operator==(const DrumRow&) const = default;
     };
     static constexpr bool isValidHumanise(double amount) noexcept { return amount >= 0.0 && amount <= 1.0; }
     static constexpr bool isValidRowLength(int steps) noexcept { return steps >= 0 && steps <= kMaxRowLengthSteps; }
@@ -459,26 +434,26 @@ public:
     // muted flag and every audio field. One mutation.
     bool moveClipToTrack(ClipId id, TrackId destTrack, double newStartBeat);
     bool resizeClip(ClipId id, double newLengthBeats);
-    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is
-    // REJECTED (no mutation) rather than stored — a blank clip title is indistinguishable from a
-    // rendering bug in the lane, and the rename UI's cancel path is a cancel, not an erase. No
-    // length cap and no other sanitisation, matching setTrackName exactly. Setting the name the
-    // clip already has (post-trim) is a no-op, like every other setter here.
+    // Renames the clip. The name is TRIMMED first and a name that is empty after trimming is REJECTED (no mutation)
+    // rather than stored: a blank title looks like a rendering bug in the lane. No length cap and no other
+    // sanitisation, matching setTrackName. Setting the name the clip already has (post-trim) is a no-op.
     bool setClipName(ClipId id, const juce::String& name);
     // Mutes / un-mutes the clip: a muted clip is excluded WHOLESALE from TimelineSnapshot (see
     // Clip::muted). Setting the flag it already has is a no-op — no revision bump, no notification.
     bool setClipMuted(ClipId id, bool muted);
-    // Drum-machine settings. stepsPerBar must be 8/16/32/64 and pitch 0..127, else false; a no-op change returns true.
+    // Drum-machine settings; a no-op change returns true, a value out of range false. The two grids replace each other
+    // and are a view: every setting below keeps the grid it was written on, `step` or, when unset, the clip's now.
     bool setClipStepsPerBar(ClipId id, int stepsPerBar);
+    bool setClipDrumStep(ClipId id, DrumStep step);
     // Swing must be 0.5 to 0.75, else false.
-    bool setClipSwing(ClipId id, double swing);
+    bool setClipSwing(ClipId id, double swing, OwnStep step = {});
     // Humanise 0..1.
-    bool setClipHumanise(ClipId id, double amount);
+    bool setClipHumanise(ClipId id, double amount, OwnStep step = {});
     // The Ideas genre (-1 clears, else 0..Clip::kMaxDrumStyle).
     bool setClipDrumStyle(ClipId id, int style);
     // A drum's own length (0 clears, else 1..kMaxRowLengthSteps) and swing (< 0 clears, else isValidSwing).
-    bool setClipRowLength(ClipId id, int pitch, int lengthSteps);
-    bool setClipRowSwing(ClipId id, int pitch, double swing);
+    bool setClipRowLength(ClipId id, int pitch, int lengthSteps, OwnStep step = {});
+    bool setClipRowSwing(ClipId id, int pitch, double swing, OwnStep step = {});
     bool setClipScale(ClipId id, std::optional<synth::MusicalScale> scale, bool visible);
     bool setClipNoteRange(ClipId id, std::optional<std::pair<int, int>> range);
     bool setClipControllerLane(ClipId id, int controller, std::vector<CcPoint> points); // empty points remove it

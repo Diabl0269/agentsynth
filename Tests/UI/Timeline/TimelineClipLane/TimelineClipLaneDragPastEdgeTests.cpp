@@ -1,6 +1,9 @@
 // A clip dragged to the lane's edge with a coarse snap stays inside the view: the dragged edge never rounds to a grid
 // line past the edge, on every held tick and at the release, with the pointer at the edge and far past it.
 #include "TimelineClipLaneTestFixture.h"
+#include "UI/Timeline/SectionLimitHint.h"
+#include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -109,3 +112,106 @@ TEST(TimelineClipLaneDragPastEdge, ZoomedInWithNoBarLineInViewTheClipStillStaysI
     EXPECT_GE(shown->first + grab, f.state.xToBeat(0.0));
     f.lane.mouseUp(leftDrag(f.lane, {1199.0f, anchor.y}, anchor));
 }
+
+// The start of the timeline is the other limit: a drag left past beat 0 is drawn standing there.
+namespace {
+
+constexpr const char* kHint = "Starts at bar 1";
+
+struct StartRig : ClipLaneFixture {
+    ClipId first, second;
+    juce::Point<float> down;
+
+    StartRig() {
+        const auto track = doc.addTrack(TrackKind::Midi, "Lead");
+        first = doc.addClip(track, 2.0, 4.0, "A");
+        second = doc.addClip(track, 8.0, 4.0, "B");
+    }
+    void press(ClipId id, float intoClip, int flags = 0) {
+        const auto rect = lane.getClipRect(id);
+        down = {(float)rect.getX() + intoClip, (float)rect.getCentreY()};
+        lane.mouseDown(leftClick(lane, down, flags));
+    }
+    void dragTo(float x, int flags = 0) { lane.mouseDrag(leftDrag(lane, {x, down.y}, down, flags)); }
+    void release(float x, int flags = 0) { lane.mouseUp(leftDrag(lane, {x, down.y}, down, flags)); }
+    // The drawn left edges of the dragged clips (their ghosts in a copy drag), leftmost first.
+    std::vector<ClipId> dragged;
+    std::vector<int> drawnLefts() const {
+        std::vector<int> lefts;
+        for (const auto& rect : lane.getDragGhostRectsForTest())
+            lefts.push_back(rect.getX());
+        if (lefts.empty())
+            for (const auto id : dragged)
+                lefts.push_back(lane.getDrawnClipRectForTest(id).getX());
+        std::sort(lefts.begin(), lefts.end());
+        return lefts;
+    }
+    juce::String hint() const { return lane.getLimitHint().getShownText(); }
+    double startOf(ClipId id) const { return doc.getClip(id)->startBeat; }
+};
+
+// Regression test for FRO2779: a drag left of beat 0 gave no sign that the timeline ends there.
+TEST(TimelineStartLimit, AClipDraggedPastTheStartStandsAtBeatZeroAndSaysWhy) {
+    StartRig f;
+    f.dragged = {f.first};
+    f.press(f.first, 60.0f);
+    f.dragTo(60.0f + 120.0f);
+    const auto rest = f.drawnLefts();
+    ASSERT_EQ(rest.size(), 1u);
+    f.dragTo(-300.0f);
+    EXPECT_GE(f.drawnLefts().front(), (int)f.state.beatToX(0.0));
+    EXPECT_EQ(f.hint(), kHint);
+    f.dragTo(60.0f + 120.0f);
+    EXPECT_EQ(f.drawnLefts(), rest) << "dragging back is exact";
+    EXPECT_TRUE(f.hint().isEmpty());
+    f.dragTo(-300.0f);
+    f.release(-300.0f);
+    EXPECT_DOUBLE_EQ(f.startOf(f.first), 0.0);
+    EXPECT_TRUE(f.hint().isEmpty());
+}
+
+// The hint is told by where the clip would start, not by the pointer: grabbed near its end, a clip runs out of room
+// while the pointer is still well inside the lane.
+TEST(TimelineStartLimit, TheHintFollowsTheClipsStartNotThePointer) {
+    StartRig f;
+    f.press(f.second, 150.0f); // B starts at x 320, grabbed 150 px in
+    f.dragTo(170.0f);
+    EXPECT_TRUE(f.hint().isEmpty()) << "it would start at beat 0.5";
+    f.dragTo(100.0f);
+    EXPECT_EQ(f.hint(), kHint);
+}
+
+TEST(TimelineStartLimit, AGroupKeepsItsSpacingAgainstTheStartAndComesBackExactly) {
+    for (const int flags : {0, (int)juce::ModifierKeys::altModifier}) {
+        SCOPED_TRACE(flags != 0 ? "Option-drag copy" : "move");
+        StartRig f;
+        f.selection.setSelection({f.first, f.second});
+        f.dragged = {f.first, f.second};
+        f.press(f.second, 100.0f, flags); // grabbed by the one that is NOT leftmost
+        f.dragTo(420.0f + 40.0f, flags);
+        const auto rest = f.drawnLefts();
+        ASSERT_EQ(rest.size(), 2u);
+        f.dragTo(-500.0f, flags);
+        const auto pinned = f.drawnLefts();
+        EXPECT_GE(pinned[0], (int)f.state.beatToX(0.0));
+        EXPECT_EQ(pinned[1] - pinned[0], rest[1] - rest[0]) << "the group moves as one";
+        EXPECT_EQ(f.hint(), kHint);
+        f.dragTo(420.0f + 40.0f, flags);
+        EXPECT_EQ(f.drawnLefts(), rest);
+        f.lane.cancelDrag();
+        EXPECT_TRUE(f.hint().isEmpty());
+        EXPECT_DOUBLE_EQ(f.startOf(f.first), 2.0);
+    }
+}
+
+TEST(TimelineStartLimit, AScrolledLaneClampsAtBeatZeroNotAtItsLeftEdge) {
+    StartRig f;
+    f.state.firstVisibleBeat = 1.0;
+    f.dragged = {f.first};
+    f.press(f.first, 100.0f); // far enough in that the clip runs out of room before the pointer does
+    f.dragTo(-500.0f);
+    EXPECT_GE(f.drawnLefts().front(), (int)std::floor(f.state.beatToX(0.0)));
+    EXPECT_EQ(f.hint(), kHint);
+}
+
+} // namespace

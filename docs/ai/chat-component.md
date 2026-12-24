@@ -90,6 +90,8 @@ the same card (the engine treats it as a plan with no ops).
 - the preview, one line per phase, measured with `computeWrappedTextHeight()` so it never clips;
 - the preview, header and repair notes are `SelectableChatText` (see "Selecting and copying message text"), so any
   part of the card's text can be drag-selected and copied; they are not Tab stops;
+- the repair notes name every adjusted item when there are up to three (`EditPlanCard::buildNotesLine`); above three,
+  the first two and a count, and **Show details** (a Tab stop) lists them all;
 - one action row, by the rule every AI card follows (below): **Show details** as a text link at the far left, **Save as
   preset** outlined, **Apply** filled with the accent in the right corner. Apply calls
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
@@ -102,7 +104,7 @@ the same card (the engine treats it as a plan with no ops).
   request goes out again at once on the same turn (no new request bubble, no second count in the usage statistics, the same
   card, word and selection context), with the engine's own reason added after the text for the model. While it waits the
   chat shows its usual spinner and Cancel and the status line reads "Trying again with the reason...". A second refusal ends
-  the turn as before. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
+  the turn as before. The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
   model's history holds both attempts; the saved chat and the export show one request and both answers;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
@@ -276,7 +278,9 @@ right of its title, so the button never covers it.
 - **In the chat.** The user's bubble shows a dim first line "reply glyph + card title" above the typed words
   (`MessageData::replyTitle`); the answer, whatever it is, shows "On top of: <title>" with the title as a link
   (Tab stop, "Show the card this builds on"): hovering it lights the quoted card, pressing it scrolls the chat so the
-  card's head is 12 px under the top of the view (`CardReply::showCard`).
+  card's head is 12 px under the top of the view (`CardReply::showCard`). The chat glides there (240 ms; a scroll of
+  the user's own wins, and Reduce Motion or Off jumps) and the card stays lit for 2 s after it lands, pointer or
+  not. The accent edge fades in and out.
 - **History.** The Pro server stores what it was sent, so the replay (`replayMessagesFrom`) reads the block with
   `cardreply::parse` and turns it back into the quote line and the user's own words; a local save writes the block's
   header (title only) for the same reason. An answer replayed has no anchor, so it shows no "On top of" link.
@@ -296,11 +300,13 @@ copies the quoted words.
 - **Chips.** Each added reply is a chip above the request field, flowing after the card quote strip with the selection
   chips (`WordReplies::placeRow`, `ChatChipFlow`): each chip is as wide as its own words, never wider than the panel, and
   they wrap over at most two rows. When they do not fit, the longest give way, down to `ChatChipRow::kMinLabelWidth` (72
-  px) of words; past that the last ones are counted by one "+n". A chip that has to be cut shows its content, not its
+  px) of words; past that the last ones are counted by one "+n". A point chip (`ChatChipRow::Entry::always`) is never
+  counted there, since its number is drawn on the project: the line grows by as many rows as the points need (nine take
+  five rows in a 300 px panel) and another chip gives way first. A chip that has to be cut shows its content, not its
   type prefix: `ChatChipRow::Entry::shortText` ("Filter, Reverb" for "Selected: Filter, Reverb", from
   `selectionctx::chipShortText`; the card quote chip shows the card title for "Replying to <title>") replaces the whole
   words only when they do not fit, while the width a chip asks for is still measured on the whole words. The tooltip
-  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the second row in and out
+  holds the whole words (the card quote's: "Replying to <title>: your next message builds on this card"). `slotHeight(width)` eases the rows past the first in and out
   (160 ms, 80 ms under Reduce Motion), so the message list never jumps. `ChatChipRow`: the follow-up chip style (`synth::theme::applyChipStyle`),
   24 px, a note glyph and the reply cut with an ellipsis, an x inside the right end (one button for every chip family,
   `makeWordReplyButton(Remove)` at `chipRemoveBounds`: muted at rest, bright while its chip is hovered or keyed onto, a
@@ -344,7 +350,7 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; s
 
 What is selected in the project shows as chips above the request field and goes with the next typed message, so what
 the assistant reads is visible. One chip per kind, flowing after the card quote and the word-reply chips over at most
-two rows (see [Chips](#reply-on-words)):
+two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 
 | Kind | Read from | Chip |
 |------|-----------|------|
@@ -357,11 +363,15 @@ two rows (see [Chips](#reply-on-words)):
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
-  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them.
+  with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
+  the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
-  chat shows everything again. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
+  chat shows everything again. The Ask About Selection key and the + menu's Selection item are one toggle
+  (`SelectionChips::toggle`, `toggleSelection`): when every selected part already has its chip they take them all off,
+  and they stay off through the 5 Hz read until the selection changes; otherwise they put them back. A press that had to
+  open the panel, or that comes before the read has shown a new selection, always adds. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
   do not. The send rule is unchanged: an empty field with no word chips sends nothing.
 - **What is sent.** Routing reads the typed words only (a card named "Make a song" starts no song). The block from
   `SelectionContext.h` joins the text only where it goes to the model, inside the quotes block (`WordReplies::modelText`,
@@ -385,7 +395,7 @@ two rows (see [Chips](#reply-on-words)):
   Delete on any chip of the line (selection, word reply or the card quote's x) removes it and puts the keys on the next
   chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes the cards it names). Opt+Cmd+A
   (`aiAskAboutSelection`, [shortcuts](../control/shortcuts-ai-panel.md)) opens the panel, shows every kind again and
-  puts the caret in the field.
+  puts the caret in the field, or takes the chips off again (taking off leaves the keys where they are).
 - **Ask about one part.** "Ask Synthy about this" ends the right-click menu of a clip, a bar range, a track row, a
   card, a knob or other control (on a card, in the mixer, on the transport bar and on a macro's face), a mixer strip
   and a piano-roll note. One shared item (`UI/Assistant/AskSynthyMenu.h`; the app wires its one handler, so a build
@@ -395,17 +405,21 @@ two rows (see [Chips](#reply-on-words)):
   pinned chip, "About: Cutoff on Filter" (`Kind::pinned`, block head `About: `). Pins join in one chip, sit after the
   live parts, survive the 5 Hz read, and leave with an x or a Send (the sent line and the block carry them). Opt+Cmd+A
   with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
-  focus before the panel takes it); anywhere else it brings the selection back as before. The piano roll's note menu
+  focus before the panel takes it), and a second press takes that one chip off, also from the request field, where the
+  first press left the keys, until the selection changes. The menu item only ever adds. The piano roll's note menu
   also opens from the keyboard (Shift+F10 on the focused note).
 - **Add context (+).** The + at the left end of the request field (`AddContextButton`, id `aiAddContext`, "Add context", a
   Tab stop before the field) opens a menu of seven items: Selection, Point at something, Track or clip, Preset, Sound or
   sample, Earlier AI card and Whole project; see [Context from anywhere](#context-from-anywhere). Selection and Point show
   their live keys, so a rebound key shows at once; the tooltip names the Point key.
-- **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 3) in the selection group, after
-  the other chips; unlike the other kinds a message holds up to three, kept in number order. The block, `chipText`,
+- **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 9) in the selection group, after
+  the other chips; unlike the other kinds a message holds up to nine, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
 - **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
-  Reduce Motion), like the word chips.
+  Reduce Motion), like the word chips. A chip whose words change glides to the new width over 160 ms while
+  `ChipWordsButton` fades the old words out and the new ones in; what both begin with ("Selected: LFO 1") stays at full
+  strength, and the words are fitted once, for the width the chip is heading for. The card quote chip does the same when
+  the reply moves to another card. Reduce Motion fades the chip over in place (80 ms); Animations Off is instant.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
@@ -444,7 +458,7 @@ in the accent; the user's own messages and notices have none. Matching is on thi
   the project: only that text takes the mouse and the rest of the row stays click-through; it is mouse only (the card's
   Tab order is its buttons). The pointer anywhere on the row (the setting, the values) lights the part too, heard through
   a mouse listener on the row's parent, so the row never takes the mouse for it.
-- **Numbers of points.** While the outlines of [Point](#point) are up, a lone digit 1 to 3 that names one of them is a link
+- **Numbers of points.** While the outlines of [Point](#point) are up, a lone digit 1 to 9 that names one of them is a link
   of `PartKind::point` (`ChatPointLinks.cpp`, not `find`, which drops names under two characters), as are "Point 2" and
   "box 3" whole. The digit must have no letter, digit, hyphen, slash, colon or percent sign right next to it and no dot
   with a digit beyond it ("bars 1-48", "1/4", "1.5", "1%" never link; "1." at a sentence end and "(1)" do), and one right
@@ -476,7 +490,8 @@ travels as a `Point N:` line of the selection block, no request field, route or 
   whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
   ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
-  point at" for 1.5 s (no beep, no dialog). A fourth point is refused ("Up to three per message"), replacing nothing.
+  point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
+  All nine chips stay on show, each with its x and Tab stop (see [Chips](#reply-on-words)).
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
   follows scroll and zoom on a 10 Hz timer that runs only while an outline exists and repaints only when an area changed;
   a control keeps the box it was pointed at) and a 20 px accent badge with its number on the top-right corner. An outline
@@ -513,7 +528,7 @@ result: a chip above the request field and a line in the block that goes with th
 
 | Item | Does |
 |------|------|
-| Selection | Ask About Selection (shows its key) |
+| Selection | the same toggle as the Ask About Selection key (shows its key); ticked while the selection goes with the message, greyed as "Selection (nothing selected)" when there is none |
 | Point at something | starts [Point](#point) (shows its key) |
 | Track or clip | submenu of the project's tracks, then clips (a separator between), at most 30 of each; a pick pins it ("About: Bass"); "No tracks or clips yet" when empty |
 | Preset | submenu of categories, each a submenu of its presets (a preset's category, "Other" when none); a pick adds a preset chip; "No presets" when empty |

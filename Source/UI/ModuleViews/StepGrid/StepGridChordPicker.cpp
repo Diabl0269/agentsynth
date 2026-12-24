@@ -128,7 +128,7 @@ void StepGridChordPicker::paint(juce::Graphics& g) {
     }
 
     g.setFont(theme::AppLookAndFeel::uiFont(kFont));
-    const bool focused = hasKeyboardFocus(false);
+    const bool focused = showsFocusRing(*this);
     for (const auto& p : placed_) {
         const auto& chip = content_.rows[(size_t)p.row].chips[(size_t)p.chip];
         const bool isCurrent = chip.chord == current_;

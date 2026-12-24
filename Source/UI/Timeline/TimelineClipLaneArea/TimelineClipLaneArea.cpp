@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "Timeline/TakeComp.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Timeline/FrozenTrackLook.h"
@@ -590,7 +591,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         // During an edge drag the notes are the ones the drop will leave (the sizing rule), never the stored ones.
         const auto preview = resizePreviewFor(clip);
         const auto kitRows = noteRowsFor(track, clip); // a Drum Kit track draws its shown pads, not the pitch scale
-        for (const auto& note : preview ? preview->notes : clip.notes) {
+        for (const auto& note : preview ? preview->notes : enterExit_->notesToDraw(clip, clipGlide_->isAnimating())) {
             const double noteStartBeat = geometry.start + note.startBeat; // notes are clip-relative
             const double x0 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat), restingRect);
             const double x1 = glidedNoteX(clip.id, viewState_.beatToX(noteStartBeat + note.lengthBeats), restingRect);
@@ -625,7 +626,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
-        g.drawText(clip.name, nameArea, juce::Justification::topLeft, true);
+        g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
         paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));

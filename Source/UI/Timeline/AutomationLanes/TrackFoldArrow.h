@@ -38,7 +38,12 @@ private:
 juce::String laneCountBadgeText(int laneCount);
 /** The badge's width for `laneCount` at the badge font, px. */
 int laneCountBadgeWidth(int laneCount);
-/** The muted, outlined "N lanes" pill on the Unassigned automation section header. */
+/** "2 voices, 8 lanes", or the lane count alone while no voice heads them. */
+juce::String patchCountText(int voiceCount, int laneCount);
+int countBadgeWidth(const juce::String& text);
+void paintCountBadge(juce::Graphics& g, juce::Rectangle<int> area, const juce::String& text,
+                     const juce::Component& owner);
+/** The muted, outlined "N lanes" pill on a Patch heading. */
 void paintLaneCountBadge(juce::Graphics& g, juce::Rectangle<int> area, int laneCount, const juce::Component& owner);
 
 } // namespace synth::ui

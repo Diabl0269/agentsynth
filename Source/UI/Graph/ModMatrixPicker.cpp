@@ -54,8 +54,11 @@ ModMatrixPicker::ModMatrixPicker(juce::String what, std::vector<Item> items, int
             return selectAction(false);
         if (handleRowKey(key))
             return true;
-        if (key == juce::KeyPress::escapeKey) { // the command palette hosts this picker in a window of its own
-            dismiss();
+        if (key == juce::KeyPress::escapeKey) {
+            // The box's own Escape hands the keys back to where they were; dismissing it from here would not.
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                return box->keyPressed(key);
+            dismiss(); // the command palette hosts this picker in a window of its own
             return true;
         }
         return false;

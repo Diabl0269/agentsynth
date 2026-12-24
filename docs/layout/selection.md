@@ -35,8 +35,9 @@ Two details that are easy to get wrong:
   `ModuleComponent::bodyDragActive` still gates `mouseDrag` / `mouseUp` for Shift, because
   `juce::ComponentDragger::dragComponent` must not run when `startDraggingComponent` was never
   called. Ctrl (insert-between, see [smart-connections](smart-connections.md)) and Cmd (macro
-  reparent) each arm a DEFERRED click-versus-drag classification instead, resolved at `mouseUp` by
-  whether the press moved.
+  reparent) each arm a DEFERRED click-versus-drag classification instead: a held press leaves the selection as it
+  was, the first real movement (4 px) collapses it onto the card and starts the drag, and a release before that
+  toggles the card.
 
 ## Keyboard
 

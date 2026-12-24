@@ -7,3 +7,4 @@ target_sources(AppUI PRIVATE
     Source/UI/Chrome/UndoHistory/UndoHistoryRows.cpp
     Source/MainComponent/MainComponentUndoHistory.h
 )
+include(cmake/ProjectTemplateSources.cmake) # project templates, chained for the same reason

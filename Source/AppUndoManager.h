@@ -17,6 +17,9 @@ class MidiRemoteProjectDoc; // Forward declaration (Source/MidiRemote/RemoteMode
 class MixerViewDoc;         // Forward declaration (Source/Mixer/MixerViewDoc.h)
 struct TransportDoc;        // Forward declaration (Source/Transport/TransportDoc.h)
 } // namespace synth
+namespace synth::ui {
+class SliderGlideBracket; // Source/UI/Layout/KeyGlide/SliderValueGlide.h
+}
 namespace undo_label {
 struct StepLabel; // AppUndoManagerStepLabels.h
 }
@@ -290,6 +293,15 @@ public:
     bool undo();
     bool redo();
 
+    /** What a node an edit adds is: one that was here before, or a new module. */
+    enum class NewNodes { comeBack, areNew };
+    /** Runs `edit`, a new edit that records its own undo step, with the motion of an undo: cards, cables, borders and
+     *  control values travel to where it leaves them. isRestoring() is true inside; `edit` refreshes the canvas itself.
+     */
+    void runAsRestore(NewNodes newNodes, const std::function<void()>& edit);
+    /** Inside a restore or runAsRestore(): names the nodes that appeared and brings the cards in step, now. */
+    void refreshCanvasInRestore();
+
     /** One step as the Undo History lists it: `id` stays the same for as long as the step is in the history. */
     struct HistoryStep {
         int id = 0;
@@ -345,16 +357,47 @@ public:
 
     int getRestoreSerial() const noexcept { return restoreSerial_; }
 
+    /** Moves automation lanes with their modules, in the same undo step as the edit that moved them: called before a
+     *  graph or macro edit with the macros as they were (void: as they are), it returns what to run after the edit.
+     *  `doc` must outlive this manager's history. */
+    using LaneRehomer = std::function<std::function<void()>(const juce::var& macrosBefore)>;
+    void setLaneRehomer(synth::TimelineDoc* doc, LaneRehomer rehomer);
+
     void fireBeforeRestore(); // called by the undoable actions this manager creates, never by anything else
     void fireAfterRestore();
 
     void setTrackListHooks(std::function<void()> tracksLeaving, std::function<void()> trackListSettled);
-    void fireTracksLeaving(); // called by the timeline snapshot action only
+    /** Before a restore that changes the track set (timelineRestoreChangesTracks); once per bracket. */
+    void fireTracksLeaving();
     /** Runs `hook` after every undo()/redo() step, once all of it is restored (isRestoring() is false again), for as
      *  long as the returned handle lives. */
     [[nodiscard]] std::shared_ptr<void> addRestoreSettledHook(std::function<void()> hook);
 
 private:
+    // Brackets one record call's mutation with the lane rehomer. A record made inside another's mutation does
+    // nothing: the outer one covers it, and two timeline snapshots nested that way would undo in the wrong order.
+    class LaneRehome {
+    public:
+        explicit LaneRehome(AppUndoManager& manager, const juce::var& macrosBefore = {});
+        // With the homes already read: an edit recorded from a capture had changed the graph before this.
+        LaneRehome(AppUndoManager& manager, std::function<void()> prepared);
+        ~LaneRehome() { --manager_.laneRehomeDepth_; }
+        void apply(); // for a call that records the timeline itself
+        void push();  // for one that does not: apply(), then record what moved
+    private:
+        AppUndoManager& manager_;
+        std::function<void()> move_;
+    };
+    // The rehomer for the graph as it is now, or nothing inside another record or a restore.
+    std::function<void()> prepareLaneRehome(const juce::var& macrosBefore);
+    LaneRehomer laneRehomer_;
+    // Read with capturedBeforeState and replaced with it; takeCapturedGraphBeforeState moves both to taken*, for the
+    // record call that is handed that same capture.
+    std::function<void()> capturedRehome_, takenRehome_;
+    juce::var takenCapture_;
+    synth::TimelineDoc* laneDoc_ = nullptr;
+    int laneRehomeDepth_ = 0;
+
     // Undo (count < 0) or redo `count` steps as one restore, retracting the cables they take away; returns the steps.
     int applyHistorySteps(int count);
     // THE one push: nothing else calls undoManager.perform(). `label` names the step it opens (see the .cpp).
@@ -382,10 +425,14 @@ private:
     }
     bool restoring_ = false;
     std::set<juce::AudioProcessorGraph::NodeID> idsBeforeRestore_;
+    NewNodes newNodes_ = NewNodes::comeBack;                       // of the running bracket
     bool stepHooksOpen_ = false, stepAfterRestorePending_ = false; // see fireBeforeRestore()
     std::shared_ptr<void> glideScope_;                             // a CardGlideAnimator::Scope, see beginRestore()
     void beginRestore();
     void endRestore(bool did);
+    void settleRestore();
+    struct RestoreMotion;
+    std::shared_ptr<synth::ui::SliderGlideBracket> sliderGlides_; // live between beginRestore() and endRestore()
 
     // See setRestoreHooks(). Safe for an action to hold `this` and call through these: every action
     // lives inside `undoManager`, which is a member destroyed with this object.

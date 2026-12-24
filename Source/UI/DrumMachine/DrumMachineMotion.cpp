@@ -231,7 +231,7 @@ float DrumMachineComponent::drawnVelocityForTest(int row, int step) const {
         return 0.0f;
     const auto key = drumgrid::cellKey(slots_[static_cast<size_t>(row)].lane.pitch, step);
     const auto found = cells_.find(key);
-    return found == cells_.end() ? 0.0f : drawnHit(key, found->second.velocity).x;
+    return found == cells_.end() ? 0.0f : drawnHit(key, shownHits(key).velocity).x;
 }
 
 float DrumMachineComponent::velocityAlphaForTest(int row, int step) const {
@@ -245,7 +245,7 @@ float DrumMachineComponent::accentTickForTest(int row, int step) const {
         return 0.0f;
     const auto key = drumgrid::cellKey(slots_[static_cast<size_t>(row)].lane.pitch, step);
     const auto found = cells_.find(key);
-    return found == cells_.end() ? 0.0f : drawnHit(key, found->second.velocity).y;
+    return found == cells_.end() ? 0.0f : drawnHit(key, shownHits(key).velocity).y;
 }
 
 } // namespace synth::ui

@@ -125,8 +125,7 @@ public:
 
     void setMetronome(synth::Metronome* metronome); // Non-owning; may be null.
 
-    // Called from MainComponent's existing 10 Hz timer (only while this panel is visible); adds no
-    // timer of its own. See its definition in TimelinePanelComponent.cpp for what it does with the snapshot.
+    // Called from MainComponent's 10 Hz timer, only while this panel is visible; adds no timer of its own.
     void updateFromTransport(const synth::TransportService::PositionSnapshot& snapshot, double outputLatencySeconds);
 
     // Non-owning. Restores/persists the snap-selector choice, forwards to the transport bar and the
@@ -395,6 +394,7 @@ public:
     SnapToggleButton& getSnapToggleButton() noexcept { return snapToggleButton_; }
     // play/stop/record/loop + BPM/time-sig editors + the bar:beat readout.
     TimelineTransportBar& getTransportBar() noexcept { return transportBar_; }
+    bool stopClipLoopIfRunning(); // Play / Stop ends a clip editor's loop first; true when that was the whole job
 
     // ---- Follow playhead ----
     // "Keep the playhead on screen while it plays" (default OFF, TimelinePanelFollowMode.cpp); mode and point apart.

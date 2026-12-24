@@ -49,14 +49,15 @@ open in the piano roll, and by the Settings toggle below.
   Every beat in the plan is in the layout after the drop, so the line, the ghost's left edge and the block's final
   start are one number, which `movePlacement` / `placeSection` take as the start the block gets.
   - **Make room** (the default): a moved block's own place is hidden and the gap closes; the other blocks glide
-    (a `KeyedPointTween` keyed by placement id, 140 ms) to where they will be. With the ghost's left edge over
-    another block, it goes before that block until the ghost's centre passes the block's centre (where it was
-    drawn before the drag), then after it; otherwise the landing snaps to a neighbour's start or end within 12 px,
-    else to the nearest line of the Snap unit (free with Snap Off). It never lands inside a block. Shift in a block drag already
+    (a `KeyedPointTween` keyed by placement id, 140 ms) to where they will be. The block lands on the
+    place nearest to the ghost's left edge (`sectionstrip::dropBeat`): a line of the Snap unit, another block's start or
+    end, or its own start, never inside a block. In what is drawn, a block dragged right passes a neighbour when its
+    right edge passes the neighbour's middle, and dragged left when its left edge does. With Snap Off it lands where
+    it is held, unless a block's edge is within 12 px or it is over a block. Shift in a block drag already
     switches make-room and cover, so a block's landing uses the same Snap grid with no modifier override.
   - **Cover:** the blocks stay put; the original (on a move) and every block the drop would remove are dimmed.
-    The landing is `sectionstrip::dropBeat` against the blocks as they are (the Snap unit, a neighbour's start or end
-    or the dragged block's far edge against one within 12 px, a result inside a block goes to its nearer edge).
+    The landing follows the same nearest-place rule against the blocks as they are, and the dragged block's far edge
+    also snaps to a block's edge within 12 px.
   Holding Option when the drag starts makes it a copy (copy cursor; the original stays and the drop calls
   `placeSection`), otherwise it moves (`movePlacement`). The mode is make-room unless the cover setting is on;
   Shift flips it, and the preview changes the moment Shift goes down or up (`modifierKeysChanged`, and the drag's
@@ -146,6 +147,8 @@ open in the piano roll, and by the Settings toggle below.
   moves later)" by default, or "Replace the sections under it"; a hint under it says Shift does the other one, that time only).
   The words for both ways of landing (insert = make room, replace = cover) are one struct, `SectionDropWords`
   (`SectionDropWords.h`), read by the drop hint, the block menu item and this row so they cannot drift.
+- **Start of the timeline:** a block dragged before bar 1 is drawn standing at it (a group by its first block) and the
+  drop hint reads "Starts at bar 1" meanwhile.
 - **Drop hint:** while a block is dragged, a small pill says what a release does, from the same mode the release
   commits (the setting, flipped while Shift is held): "Release to insert here" or "Release to replace the sections
   under it"; with Option (a copy) "Release to insert a copy here" or "Release to replace them with a copy". It sits in
@@ -331,7 +334,10 @@ A section edit moves the music with the blocks instead of popping it, in the cli
   reverse from the size it is drawn at. Reduce Motion: a plain 80 ms fade; Animations Off: at once.
 - **Strip.** `trackChangesForMotion` is the one place a block leaves: every menu delete, Delete key, cover drop, undo
   and redo shrinks each removed block exactly once, from its picture cached at the last change, gated like the grow
-  (nothing for a load, a replace its `RestoreWatch` does not see as an undo or redo, nor for more than 8 at once). A block whose start changed glides there.
+  (nothing for a load, a replace its `RestoreWatch` does not see as an undo or redo, nor for more than 8 at once, 64 inside a restore).
+  A restore (undo, redo, AI version step) that swaps every block still shrinks and grows them; a block that looks the
+  same under a new id stays still, and an id reused by another section (another name at another place or colour)
+  shrinks the old block and grows the new one. A block whose start changed glides there.
   Leaving blocks are painted under the blocks that stay, so a cover drop's incoming block always lands on top of the one
   it covers, and that one's exit starts at the dimmed opacity the drag showed it with (`Ghost::alpha`), never at full.
 - **Settle.** A dropped block is drawn by its ghost until the lift reaches 0, then by the real block. The ghost hands

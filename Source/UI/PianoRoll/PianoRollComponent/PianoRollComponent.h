@@ -26,6 +26,9 @@
 #include <utility>
 #include <vector>
 
+namespace synth::ui {
+struct GrooveState;
+}
 class AppUndoManager;  // Forward declaration (Source/AppUndoManager.h)
 class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutManager.h)
 namespace synth {
@@ -399,37 +402,31 @@ public:
     std::vector<pianoroll::NoteGeometry> getCopyGhostsForTest() const;
     pianoroll::NoteGeometry getShownGeometryForTest(synth::NoteId id) const;
     bool isAutoScrollTimerRunningForTest() const noexcept;
-
     const std::vector<int>& getVisiblePitchesForTest() const noexcept;
     int blackKeyInsetForTest() const noexcept;
-
     synth::ui::NotePaint notePaintFor(const synth::MidiNote& note) const;
-
     double getGridDivisionForTest() const noexcept;
     double getDrawnGridDivisionForTest() const noexcept;
     int getGridLineCountForTest(double spacingBeats) const noexcept;
-
     bool isQuantiseFlashingForTest() const noexcept;
     bool isQuantiseEnabled() const;
     juce::String getNoteStartsText() const;
     /** Snap, then swing / drift (percent) or copy a clip's feel; selected notes or all; one undo step. */
-    bool performGroove(double swingPercent, double driftPercent, synth::ClipId feelFrom = {});
+    bool performGroove(double swing, double drift, synth::ClipId feelFrom = {}, double amountPercent = 100.0);
+    bool showFeelPanel(); // the Feel panel under the Groove chip; false when there is nothing to copy from
+    synth::ui::GrooveState* getGrooveStateForTest() const noexcept { return groove_.get(); }
     /** A Functions-menu verb on the selected notes, or every note when none is selected; one undo step, the notes
      *  glide. False when no note changes. */
     bool performMidiFunction(const synth::midifn::Request& request);
     pianoroll::NoteGlide& noteGlideForTest() noexcept { return *noteGlide_; }
-
     juce::Rectangle<int> getNoteRect(synth::NoteId id) const;
-
     int yForPitch(int pitch) const noexcept;
     int pitchForY(int y) const noexcept;
-
     bool hasSplitPreviewForTest() const noexcept;
     double getSplitPreviewBeatForTest() const noexcept;
     synth::NoteId getSplitPreviewNoteForTest() const noexcept;
     int getClipboardSizeForTest() const noexcept;
     double getDrawPreviewLengthForTest() const noexcept;
-
     void setScalePanelOpenProgressForTest(float progress);
     float getScalePanelOpenProgressForTest() const noexcept;
     float getScalePanelAnimFromForTest() const noexcept;
@@ -437,7 +434,6 @@ public:
     bool isScalePanelTargetVisibleForTest() const noexcept;
     synth::ui::VelocityLaneSlide& velocityLaneSlideForTest() noexcept;
     void setVelocityLaneSlideProgressForTest(float progress);
-
     int getAuditionPitchForTest() const noexcept;
     bool isAuditionActiveForTest() const noexcept;
     int getPressedKeyForTest() const noexcept;
@@ -646,6 +642,9 @@ private:
     void performQuantise();
     void performQuantiseLength();
     void showGrooveMenu();
+    std::vector<std::pair<synth::NoteId, double>> grooveMoves(double sw, double dr, synth::ClipId from, double a,
+                                                              bool x);
+    void paintGrooveGhosts(juce::Graphics& g);
     void showFunctionsMenu(); // PianoRollMidiFunctions.cpp
     juce::String functionsTooltipText() const;
     std::optional<synth::midifn::Request> functionRequestForKey(const juce::KeyPress& key) const;
@@ -981,6 +980,7 @@ private:
     juce::Rectangle<int> velocityGroupBounds_, velocityCaptionBounds_;
     synth::ui::VelocityLaneSlide velocityLaneSlide_; // the strip's open fraction + tween
     juce::Random humanizeRandom_;
+    std::unique_ptr<synth::ui::GrooveState> groove_; // the Feel panel and its ghosts (PianoRollGroove.cpp)
 
     // Which header chip (if any) the pointer is currently over — see updateHeaderButtonHover.
     HeaderButtonId hoveredHeaderButton_ = HeaderButtonId::None;

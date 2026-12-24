@@ -150,8 +150,8 @@ std::optional<juce::Point<int>> measureSize(ModuleBase& module, const DefaultCar
     const int jackClear = y;
     if (macros)
         y = ModuleComponent::kPortGutterHeaderHeight;    // the body sits beside its jacks, under the header
-    if (dynamic_cast<FilterModule*>(&module) != nullptr) // the response picture (or its strip), then the block gap
-        y += (view.responseShown() ? kFilterPictureHeight : kFilterPictureStripHeight) + kBlockGap;
+    if (dynamic_cast<FilterModule*>(&module) != nullptr) // the icon row and the response picture, then the block gap
+        y += kFilterPictureStripHeight + (view.responseShown() ? kFilterPictureHeight : 0) + kBlockGap;
     if (dynamic_cast<SamplerModule*>(&module) != nullptr)
         y += kWaveformHeight + 8 + kRowHeight + 8;
     if (auto* kit = dynamic_cast<DrumKitModule*>(&module)) // the picker row, then the pads above the body

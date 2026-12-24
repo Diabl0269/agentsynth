@@ -1,4 +1,5 @@
 #include "WordReplyButtons.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/IconButton.h"
 
 namespace synth {
@@ -12,7 +13,7 @@ public:
         setOnTone(OnTone::Plain); // lit by its chip: the glyph brightens, with no wash of its own
     }
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override {
-        const bool keyed = forceFocusRingForTest || hasKeyboardFocus(false);
+        const bool keyed = forceFocusRingForTest || (hasKeyboardFocus(false) && synth::ui::focusMarksShown());
         IconButton::paintButton(g, highlighted || keyed, down);
     }
 };

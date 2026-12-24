@@ -6,6 +6,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "GraphEditor.h"
+#include "GraphEditorCableDropMenu.h"
 #include "GraphEditorInternal.h"
 #include "UI/Graph/CardOrder.h"
 
@@ -651,6 +652,13 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
         }
     }
 
+    // A cable released on empty canvas offers the likely next modules (GraphEditorCableDropMenu.cpp). Captured here,
+    // before the drag state goes.
+    std::optional<synth::ui::CableDropRequest> dropMenu;
+    if (!connectedToAModule && refusal.isEmpty() && dragSourceModule != nullptr)
+        dropMenu = synth::ui::cableDropOnEmptyCanvas(*this, content, content.getMacroCards(), *dragSourceModule,
+                                                     dragSourceChannel, dragSourceIsInput, dragSourceIsMidi, screenPos);
+
     // A drop on a jack that cannot take this cable is not silent: a toast says why.
     if (!connectedToAModule && refusal.isNotEmpty())
         onDropRefused(refusal);
@@ -672,4 +680,7 @@ void GraphEditor::endConnectionDrag(juce::Point<int> screenPos) {
     dragSourceModule = nullptr;
     clearModDropTargets();
     repaintCanvas();
+    undoGroup.reset(); // the pick is its own undo step
+    if (dropMenu)
+        synth::ui::showCableDropMenu(*this, *dropMenu, showCanvasContextMenuHook_);
 }

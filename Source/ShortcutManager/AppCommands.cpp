@@ -165,6 +165,10 @@ static juce::CommandID getLaterCommandForAction(const juce::String& actionId) {
         return transportClearPunch;
     if (actionId == "transportToggleTempoLane")
         return toggleTempoLane;
+    if (actionId == "saveProjectAsTemplate")
+        return saveProjectAsTemplate;
+    if (actionId == "newFromTemplate")
+        return newFromTemplate;
     return kNoCommand;
 }
 
