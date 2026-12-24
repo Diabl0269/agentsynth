@@ -4,6 +4,7 @@
 // single MainComponent.cpp -- see MainComponent::initialiseCommon in MainComponent.cpp.
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/AuditionMonitor.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "LaneHomeModel.h"
 #include "MainComponent.h"
 #include "MainComponentAudioImport.h"
@@ -634,8 +635,11 @@ std::vector<synth::MidiRecorder::TakeTarget> MainComponent::collectMidiTakeTarge
     for (const auto& track : timelineDoc.getTracks()) {
         if (!track.armed || track.kind != synth::TrackKind::Midi || track.recordsEveryMidiInput())
             continue;
-        const int source = track.midiInputId.isEmpty() ? synth::MidiRecorder::kAnySource
-                                                       : audioEngine.getMidiInputSources().sourceFor(track.midiInputId);
+        // A replugged device can come back under a new identifier: the saved name finds it again.
+        const auto inputId =
+            synth::resolveMidiInputId(track.midiInputId, track.midiInputName, audioEngine.getAvailableMidiInputs());
+        const int source =
+            inputId.isEmpty() ? synth::MidiRecorder::kAnySource : audioEngine.getMidiInputSources().sourceFor(inputId);
         targets.push_back({track.id, source, track.midiInputChannel});
     }
     return targets;

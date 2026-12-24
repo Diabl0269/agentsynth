@@ -83,8 +83,10 @@ void TimelinePanelComponent::timerCallback() {
     if (!isVisible())
         return;
     for (auto* header : trackHeaderList_.headers)
-        if (header != nullptr)
+        if (header != nullptr) {
             header->tickChannelMeter();
+            header->tickInputActivity();
+        }
     tickRoutingPane();
     clipLaneArea_.refreshKitRows();
     if (drum_ != nullptr && drum_->grid.isOpen())

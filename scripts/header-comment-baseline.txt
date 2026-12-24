@@ -10,7 +10,7 @@
 30 Source/AI/PatchDiff.h
 9 Source/AI/RemoteProvider.h
 59 Source/AppUndoManager.h
-34 Source/AudioEngine/AudioEngine.h
+28 Source/AudioEngine/AudioEngine.h
 21 Source/MacroSet.h
 82 Source/Mixer/ChannelFlows/ChannelFlows.h
 21 Source/Mixer/MixerModel/MixerModel.h
