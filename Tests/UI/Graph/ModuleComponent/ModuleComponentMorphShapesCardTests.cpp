@@ -902,6 +902,9 @@ TEST_F(ModuleComponentTest, The3DPillsWiderCardKeepsItsControlsUpAndMakesRoomBes
 
     card->getCardBody()->setForceAnimateForTest(true);
     card->getMorphCard()->get3DToggle().triggerClick();
+    // The click is a posted message.
+    ASSERT_TRUE(
+        synth::test::waitUntil([&] { return canvas.card(id)->getMorphCard()->get3DToggle().getToggleState(); }));
     synth::test::flushMessageQueue();
     card = canvas.card(id);
 
