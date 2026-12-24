@@ -3,6 +3,7 @@
 // saved project that comes back with the file and the Sampler's mode, the shortcut and the clip menu's entry. Then New
 // audio clip and Cut into slices: the new track sounds like what it was made from, is one undo step and comes back with
 // the project.
+#include "../../UI/Layout/RealKeyDelivery.h"
 #include "MainComponent/MakeASoundSlices.h"
 #include "MakeASoundTestFixture.h"
 
@@ -238,6 +239,29 @@ TEST_F(MakeASoundTest, TheShortcutIsRebindableAndDefaultsToCmdAltM) {
     EXPECT_EQ(manager.getBinding("timelineMakeSound"),
               juce::KeyPress('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0));
     EXPECT_EQ(ShortcutManager::getActionDescription("timelineMakeSound"), "Make a Sound");
+}
+
+// Off the Mac Cmd is Ctrl, so two chords that differ only in those are one key there, whatever this host is.
+TEST(MakeASoundShortcut, NoOtherActionHoldsItsDefaultOnEitherPlatform) {
+    using Platform = ShortcutManager::DefaultsPlatform;
+    for (const auto platform : {Platform::Mac, Platform::Other}) {
+        ShortcutManager manager;
+        manager.setDefaultsPlatform(platform);
+        manager.resetToDefaults();
+        const auto pressedAs = [platform](const juce::KeyPress& key) {
+            int flags = key.getModifiers().getRawFlags();
+            if (platform == Platform::Other && (flags & juce::ModifierKeys::commandModifier) != 0)
+                flags = (flags & ~juce::ModifierKeys::commandModifier) | juce::ModifierKeys::ctrlModifier;
+            return juce::KeyPress(key.getKeyCode(), juce::ModifierKeys(flags), 0);
+        };
+        const auto mine = pressedAs(manager.getBinding("timelineMakeSound"));
+        ASSERT_TRUE(mine.isValid());
+        juce::StringArray holders;
+        for (const auto& id : manager.getActionIds())
+            if (manager.getBinding(id).isValid() && pressedAs(manager.getBinding(id)) == mine)
+                holders.add(id);
+        EXPECT_EQ(holders.joinIntoString(", "), "timelineMakeSound") << (platform == Platform::Mac ? "Mac" : "other");
+    }
 }
 
 TEST_F(MakeASoundTest, TheHeaderMenuTheClipMenuAndTheKeyOpenTheSamePanelOnAPlainTrack) {
@@ -698,4 +722,83 @@ TEST_F(MakeASoundTest, ThePanelsSlicesTileListensAndCreatesFromTheKeyboardAndLea
     kept.content.reset();
     mc.reset();
     EXPECT_FALSE(flat.existsAsFile()) << "nothing plays the flattened file, only its slices";
+}
+
+namespace real_keys = synth::test::real_keys;
+
+// The panel and the keys around it, in real windows: focus only exists on the desktop.
+class MakeASoundKeysTest : public MakeASoundTest {
+protected:
+    void SetUp() override {
+        MakeASoundTest::SetUp();
+        if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+            GTEST_SKIP() << "no display";
+        mc->addToDesktop(juce::ComponentPeer::windowIsTemporary);
+        mc->setVisible(true);
+        EXPECT_TRUE(mc->saveProjectForTest(bundle));
+        mc->simulateAddAudioTrackClick();
+        track = mc->getTimelineDoc().getTracks().back().id;
+        clip = addPlainClip(mc->getTimelineDoc(), track, bundle, 0.0, 4.0);
+        mc->showBottomDockTab(synth::ui::BottomDockComponent::Tab::Timeline);
+    }
+    void TearDown() override {
+        if (mc != nullptr) {
+            MainComponentMakeASound::close(*mc);
+            synth::test::waitUntil([this] { return panel() == nullptr; }, 2000, 20);
+        }
+        MakeASoundTest::TearDown();
+    }
+
+    synth::ui::MakeASoundPanel* panel() { return MainComponentMakeASound::panelForTest(*mc); }
+
+    // Presses `key` where the keyboard is and waits for the panel it opens to be ready.
+    bool pressOpensPanel() {
+        auto* focused = juce::Component::getCurrentlyFocusedComponent();
+        if (focused == nullptr)
+            return false;
+        real_keys::deliver(*focused, kMakeSoundKey);
+        return synth::test::waitUntil([this] { return panel() != nullptr && panel()->isReady(); }, 60000, 20);
+    }
+
+    // Return on the focused tile, then the panel is gone.
+    bool createFromTheFocusedTile() {
+        auto* tile = panel()->tile(Kind::Grains);
+        if (!real_keys::takeFocus(*tile))
+            return false;
+        real_keys::deliver(*tile, real_keys::kReturn);
+        return synth::test::waitUntil([this] { return panel() == nullptr; }, 5000, 20);
+    }
+
+    const juce::KeyPress kMakeSoundKey{'m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 0};
+    synth::TrackId track;
+    synth::ClipId clip;
+};
+
+TEST_F(MakeASoundKeysTest, ThePanelTakesTheKeyboardWhenItOpens) {
+    auto* header = findHeader(mc->getTimelinePanel(), track);
+    ASSERT_NE(header, nullptr);
+    ASSERT_TRUE(real_keys::takeFocus(*header));
+    ASSERT_TRUE(pressOpensPanel());
+    auto* first = panel()->tile(Kind::Grains);
+    EXPECT_TRUE(synth::test::waitUntil([first] { return first->hasKeyboardFocus(false); }, 2000, 20))
+        << "arrows and Enter would reach nothing";
+}
+
+TEST_F(MakeASoundKeysTest, AfterCreateFromATrackHeaderTheKeyOpensThePanelAgain) {
+    auto* header = findHeader(mc->getTimelinePanel(), track);
+    ASSERT_NE(header, nullptr);
+    ASSERT_TRUE(real_keys::takeFocus(*header));
+    ASSERT_TRUE(pressOpensPanel());
+    ASSERT_TRUE(createFromTheFocusedTile());
+    ASSERT_EQ(samplerCount(*mc), 1);
+    EXPECT_TRUE(pressOpensPanel()) << "the keys did not come back to the source track";
+}
+
+TEST_F(MakeASoundKeysTest, AfterCreateFromAClipTheKeyOpensThePanelAgain) {
+    auto& lanes = mc->getTimelinePanel().getClipLaneArea();
+    lanes.setKeyboardClip(clip);
+    ASSERT_TRUE(real_keys::takeFocus(lanes));
+    ASSERT_TRUE(pressOpensPanel());
+    ASSERT_TRUE(createFromTheFocusedTile());
+    EXPECT_TRUE(pressOpensPanel()) << "the keys did not come back to the clip lanes";
 }

@@ -366,8 +366,8 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
 // Takes button in the track header does the same; off the Mac Cmd is Ctrl, where Ctrl+L is Auto Arrange, so the chord
 // adds Alt), Cmd+Alt+Up / Down moves between the track's lanes, Cmd+Alt+Return swipes the bar under the playhead from
 // the active lane into the composite, Cmd+Alt+Shift+K keeps the composite and plain T solos the focused lane's take
-// (Ableton's audition key); Cmd+Alt+M opens Make a sound for the focused track or clip. Plain Up / Down / Left / Right
-// / Enter work inside a lane as well.
+// (Ableton's audition key); Cmd+Alt+M (Ctrl+Alt+U off the Mac) opens Make a sound for the focused track or clip. Plain
+// Up / Down / Left / Right / Enter work inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool isMac) {
     addMetronomeOptionsBinding(bindings);
     addZoomFitBindings(bindings);
@@ -379,7 +379,8 @@ void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool 
     bindings["timelineTakeLaneUp"] = juce::KeyPress(juce::KeyPress::upKey, takeChord, 0);
     bindings["timelineTakeLaneDown"] = juce::KeyPress(juce::KeyPress::downKey, takeChord, 0);
     bindings["timelineSoloTake"] = juce::KeyPress('t', juce::ModifierKeys(), 0);
-    bindings["timelineMakeSound"] = juce::KeyPress('m', takeChord, 0);
+    // Off the Mac Cmd is Ctrl, where Ctrl+Alt+M is Toggle Mod Matrix, so the key is U there.
+    bindings["timelineMakeSound"] = juce::KeyPress(isMac ? 'm' : 'u', takeChord, 0);
     bindings["timelineCompBar"] = juce::KeyPress(juce::KeyPress::returnKey, takeChord, 0);
     bindings["timelineKeepComposite"] = juce::KeyPress('k', takeChord | juce::ModifierKeys::shiftModifier, 0);
 }

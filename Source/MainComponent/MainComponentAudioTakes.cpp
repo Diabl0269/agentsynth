@@ -409,6 +409,7 @@ struct Session {
         }
     }
     Span span;
+    juce::Component::SafePointer<juce::Component> returnFocus; // none: the source track's header
     juce::String sourceName;
     synth::maincomponent::AudioTake file;
     bool kept = false;
@@ -508,6 +509,7 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
         return false;
     auto session = std::make_shared<Session>();
     session->span = span;
+    session->returnFocus = returnFocus;
     session->sourceName = track->name;
     state.session = session;
 
@@ -831,6 +833,12 @@ bool MainComponentMakeASound::create(MainComponent& mc, Kind kind) {
         return false;
     session->kept = kind != Kind::Slices; // the slices are their own files
     state.slot.close();
+    // The keys go back where the panel was asked from, so the next one reaches the timeline. A header is looked up by
+    // track: the one that opened the panel may have been rebuilt.
+    if (session->returnFocus != nullptr)
+        session->returnFocus->grabKeyboardFocus();
+    else
+        mc.timelinePanel.focusTrackRow(session->span.track);
     return true;
 }
 
