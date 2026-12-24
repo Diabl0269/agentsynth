@@ -47,7 +47,9 @@ void MidiRemotePanelComponent::setDetectActive(bool active) {
     }
     if (!active)
         controllerSurface_.setDetectPulseControlId({});
-    resized(); // the hint row changes the toolbar's height
+    if (const auto* profile = findSelectedProfile(); profile != nullptr && profile->controls.empty())
+        refreshSurfaceForSelectedProfile(); // the empty message differs while Detect is on
+    resized();                              // the hint row changes the toolbar's height
 }
 
 // Detect's persistence and feedback, after the drain. The new controls are written with ONE

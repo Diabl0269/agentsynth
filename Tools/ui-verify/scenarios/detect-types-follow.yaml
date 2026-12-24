@@ -53,10 +53,11 @@ steps:
   - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
   - wait: {settleMs: 600}
   - screenshot: {name: follow-warm}
-  - resizeWindow: {id: toggleBottomPanel, width: 820, height: 800}
+  - resizeWindow: {id: toggleBottomPanel, width: 900, height: 800}
   - wait: {settleMs: 800}
-  - hover: {id: window, x: 600, y: 788}
+  - hover: {id: window, x: 660, y: 788}
   - wait: {settleMs: 600}
   - expect: {id: detectTypeMenuButton, visible: true}
+  - expect: {id: detectHintLabel, visible: true}
   - mark: {check: 3, name: narrow-folded}
   - screenshot: {name: narrow}

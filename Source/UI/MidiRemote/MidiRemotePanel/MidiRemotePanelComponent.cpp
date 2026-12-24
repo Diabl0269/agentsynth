@@ -553,7 +553,8 @@ void MidiRemotePanelComponent::refreshSurfaceForSelectedProfile() {
     }
     controllerSurface_.setControls(profile->id, cells);
     if (cells.empty()) // after setControls(), which restores the default text
-        controllerSurface_.setEmptyMessage("No controls yet. Press Detect to add them.");
+        controllerSurface_.setEmptyMessage(detect_.isActive() ? "Move a control to add it."
+                                                              : "No controls yet. Press Detect to add them.");
 }
 
 void MidiRemotePanelComponent::refreshInspectorForSelection() {

@@ -590,6 +590,17 @@ TEST_F(MidiRemoteDetectSessionTest, ControlsAfterAnUndoAreTheirOwnStep) {
     EXPECT_EQ(count(), 0u);
 }
 
+TEST_F(MidiRemoteDetectSessionTest, TheEmptyMessageSaysWhatToDoWithDetectOnAndOff) {
+    auto& surface = panel_.getSurfaceForTest();
+    EXPECT_EQ(surface.getEmptyMessage(), "Move a control to add it.");
+    move(20, 64);
+    ASSERT_TRUE(controller_->undoProfileEdit());
+    panel_.refreshActivity();
+    EXPECT_EQ(surface.getEmptyMessage(), "Move a control to add it.");
+    panel_.setDetectActive(false);
+    EXPECT_EQ(surface.getEmptyMessage(), "No controls yet. Press Detect to add them.");
+}
+
 TEST_F(MidiRemoteDetectSessionTest, ASecondSessionIsASecondStep) {
     move(20, 64);
     panel_.setDetectActive(false);
@@ -609,6 +620,13 @@ TEST(MidiRemoteDetectTypeRowTest, FoldsIntoAMenuButtonWhenNarrowAndEverySessionS
     auto& row = toolbar.getTypeRow();
     EXPECT_FALSE(row.isFolded());
     row.setType(ControlKind::fader);
+    auto* hint = findById(toolbar, "detectHintLabel");
+    ASSERT_NE(hint, nullptr);
+    for (int width : {460, 500, synth::ui::DetectTypeRow::kFoldWidth - 1, synth::ui::DetectTypeRow::kFoldWidth}) {
+        toolbar.setSize(width, 70);
+        EXPECT_TRUE(hint->isVisible()) << width;
+        EXPECT_GE(hint->getWidth(), synth::ui::DetectTypeRow::kMinTextWidth) << width;
+    }
     toolbar.setSize(320, 70);
     EXPECT_TRUE(row.isFolded());
     EXPECT_TRUE(row.getMenuButtonForTest().getButtonText().startsWith("Faders"));

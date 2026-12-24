@@ -20,6 +20,7 @@ steps:
   - wait: {settleMs: 600}
   - hover: {id: window, x: 700, y: 988}
   - wait: {settleMs: 600}
+  - screenshot: {name: detect-empty}
   - midiInject: {source: test-detect, bytes: [0xB0, 20, 30]}
   - wait: {settleMs: 400}
   - midiInject: {source: test-detect, bytes: [0xB0, 21, 127]}

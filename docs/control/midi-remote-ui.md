@@ -393,7 +393,9 @@ the patch's MIDI flow.
   Detect on, and the next control starts a new step. Detect's controls are profile edits, not project ones.
 - **View.** The surface slides to the newest or touched control until you pan or zoom by hand.
 - **Keyboard.** Tab goes from Detect to the chooser; Left/Right and Home/End change the type, Up/Down move
-  on through the panel. A row too narrow for six segments folds the chooser into a menu button.
+  on through the panel. A row too narrow for six segments and the hint folds the chooser into a menu button.
+- **Empty controller.** The surface reads *"No controls yet. Press Detect to add them."*, and with Detect on
+  *"Move a control to add it."*
 
 How it is built (`Source/UI/MidiRemote/Detect/`, `MidiRemotePanelDetect.cpp`): the panel's single
 `RemoteEngine::drainActivity` pass feeds `DetectModeController`, which decides per event on a copy of

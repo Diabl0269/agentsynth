@@ -9,10 +9,7 @@ namespace {
 
 constexpr int kControlHeight = 24;
 constexpr int kMenuButtonWidth = 110;
-constexpr int kTextGap = 10;
-constexpr int kTextRoom = 200;       // what the text is given before the segments narrow
-constexpr int kMinSegmentWidth = 66; // "Encoders" with its padding
-constexpr int kMinTextWidth = 60;    // less than this and the hint is left out
+constexpr int kTextRoom = 200; // what the text is given before the segments narrow
 constexpr auto kTouchHint = "Touch each knob, fader and button once. Rename or retype them afterwards.";
 constexpr auto kNoteHint = "That was a note. Try Buttons or Pads.";
 
@@ -111,7 +108,6 @@ void DetectTypeRow::resized() {
     juce::Component& control = folded ? static_cast<juce::Component&>(menuButton_) : *strip_;
     control.setBounds(chooser.withSizeKeepingCentre(chooser.getWidth(), kControlHeight));
     row.removeFromLeft(kTextGap);
-    hintLabel_.setVisible(row.getWidth() >= kMinTextWidth);
     hintLabel_.setBounds(row);
 }
 

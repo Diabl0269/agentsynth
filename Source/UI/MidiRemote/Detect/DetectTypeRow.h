@@ -36,8 +36,11 @@ public:
 
     static constexpr int kSegmentWidth = 74;
     static constexpr int kSideMargin = 8;
-    /** Below this width the six segments do not fit and the chooser is a menu button. */
-    static constexpr int kFoldWidth = 6 * kSegmentWidth + 2 * kSideMargin;
+    static constexpr int kMinSegmentWidth = 66; // "Encoders" with its padding
+    static constexpr int kTextGap = 10;
+    static constexpr int kMinTextWidth = 120; // the note hint on two lines
+    /** Below this width the six segments would squeeze the hint out, so the chooser is a menu button. */
+    static constexpr int kFoldWidth = 6 * kMinSegmentWidth + 2 * kSideMargin + kTextGap + kMinTextWidth;
 
 private:
     void choose(int index);

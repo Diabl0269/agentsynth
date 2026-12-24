@@ -62,6 +62,7 @@ public:
 
     /** Replaces the empty-grid text ("No controller selected"); the next setControls resets it. */
     void setEmptyMessage(const juce::String& text);
+    const juce::String& getEmptyMessage() const noexcept { return emptyMessage_; }
 
     const juce::String& getProfileId() const noexcept { return profileId_; }
 
