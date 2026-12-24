@@ -69,29 +69,32 @@ Cubase, and only the rows below move.
 - **The data.** The lane row is `AutomationLane::heightScale`; a modulator row is its entry in
   `AutomationLane::modulatorHeightScales`, keyed by the routing's `modulatorOrderKey` (the Attenuverter's uuid, like
   `modulatorOrder`), and a row with no entry uses `AutomationLane::modulatorHeightScale` (`modulatorRowScale(key)` reads
-  either). All are 0.5 to 4, default 1, saved with the project, and written through `TimelineDoc::setLaneHeightScale` /
+  either). A lane row goes from 0.5 to 4, a modulator row from 0.18 (`kMinModulatorHeightScale`: one line at every zoom;
+  any height drawn at 22 px is stored as this), default 1, saved with the project, and written through `TimelineDoc::setLaneHeightScale` /
   `setModulatorHeightScale` (one undo step each through `setLaneHeightScaleUndoable` /
   `setModulatorHeightScaleUndoable`). `TimelineAutomationLanes::laneRowHeight(lane)` and `modulatorRowHeight(lane, index)`
   read them (or the drag preview).
 - **Older projects.** Before rows had their own heights, a lane's `heightScale` scaled its modulator rows too. A file
   without `modulatorHeightScale` loads it as the lane's `heightScale`, so those rows look exactly as they did; it is
   written only when it differs from `heightScale`, and `modulatorHeightScales` only when not empty, so a project at the
-  defaults saves byte for byte as before.
+  defaults saves byte for byte as before. Modulator rows were 54 px at scale 1 before the two-line row; the scales load
+  unchanged, so 0.5 opens at 22 px and 2 at 80. The old fold was never saved, so there is nothing to convert.
 - **The strips.** One thin vertical-resize strip (`EdgeResizeHandle`, id `laneHeightHandle` for a lane row,
   `modulatorHeightHandle` for a modulator row) sits on the bottom edge of each row in the header column, past the row's
   edit tray where the next row starts. Drag it to resize just that row (the layout previews each step and the doc is
-  written once on release; a drag past 0.5 or 4 clamps), or double-click it for the default. Its hover tip stays away from a strip just dragged until the pointer has left it, so no tip comes up over the row below the lane that just changed. The lowest row of a track's
+  written once on release; a drag past the limits clamps), or double-click it for the default. Its hover tip stays away from a strip just dragged until the pointer has left it, so no tip comes up over the row below the lane that just changed. The lowest row of a track's
   last lane sits one strip above the track's own resize strip, which owns the exact seam above the next track: one row
   edge, then the track edge. Strips hide while a lane or modulator row is being dragged to a new place, and while a block
-  grows in.
+  grows in. Over a modulator row's controls a strip keeps only the row's bottom 4 px (`EdgeResizeHandle::yieldsTo`).
 - **Keys.** With a lane header focused, or a modulator row (or one of its controls, or its band), the track-height keys
   act on that row only: Option+= taller, Option+- shorter, Option+0 default (`timelineIncreaseTrackHeight`,
-  `timelineDecreaseTrackHeight`, `timelineResetTrackHeight`, x1.25 a step, one undo step each).
+  `timelineDecreaseTrackHeight`, `timelineResetTrackHeight`, x1.25 a step, one undo step each). Left and Right on the
+  modulator row itself go to its smallest height and back ([the row](automation.md#modulators)).
 - **Names.** A strip is named "Resize <parameter> lane" or "Resize <source> mod lane on <parameter>" (the row's own name)
   for screen readers, and its tooltip says it resizes that row only and lists the keys.
 - **Carries.** Duplicate copies every height; Change parameter, Change source and dragging a mod row onto another lane
   move a row's height to its routing's new key (`TimelineDoc::rekeyModulatorHeights`), in the same undo step.
-- Open edit trays keep their own fixed height and do not scale; a folded modulator row is a third of its own full height.
+- Open edit trays keep their own fixed height and do not scale.
 
 Tests: `AutomationLanesHeightTests.cpp` (real drags on each strip, previews equal commits, the other rows untouched, the
 strip positions, the keys on a header, a row and a band, an older project), `TimelineDocRowHeightTests.cpp` (setters,

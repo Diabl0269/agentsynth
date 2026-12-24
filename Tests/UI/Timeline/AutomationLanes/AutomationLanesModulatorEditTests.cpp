@@ -8,6 +8,7 @@
 #include "Modules/AttenuverterModule.h"
 #include "Modules/LfoRateDivisions.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 
 using namespace modulator_test;
 using namespace automation_lanes_test;
