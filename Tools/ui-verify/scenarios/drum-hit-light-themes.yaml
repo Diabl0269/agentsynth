@@ -1,0 +1,47 @@
+# Lit pads in every theme: a lit pad's name, the picked pad's ring and the grid's focus ring stay readable.
+#
+# What a user does: in obsidian, neon, warm and daylight, clicks a few pads, steps to the next with the arrow key and
+# plays it with Space. The light is slowed twenty times so each still shows it at full. Proof marks: one per theme.
+motion: true
+record: true
+save_project: drum hit light themes
+steps:
+  - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
+  - wait: {settleMs: 1500}
+  - slow_motion: {factor: 20}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 4500}
+  - click: {id: "card:Drum Kit > drumPads", x: 36, y: 28}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 72}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: obsidian}
+  - mark: {check: 1, name: lit-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 4500}
+  - click: {id: "card:Drum Kit > drumPads", x: 36, y: 28}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 72}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: neon}
+  - mark: {check: 2, name: lit-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 4500}
+  - click: {id: "card:Drum Kit > drumPads", x: 36, y: 28}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 72}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: warm}
+  - mark: {check: 3, name: lit-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 4500}
+  - click: {id: "card:Drum Kit > drumPads", x: 36, y: 28}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 72}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - screenshot: {id: "card:Drum Kit", name: daylight}
+  - mark: {check: 4, name: lit-daylight}

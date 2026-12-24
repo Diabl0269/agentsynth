@@ -3,6 +3,8 @@
 
 #include "DrumRowLabels.h"
 
+#include "Modules/DrumKit/DrumPadHits.h"
+#include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -52,7 +54,78 @@ public:
             paintFocusRing(g, getLocalBounds().toFloat(), *this, theme.metrics.cornerRadiusSmall);
     }
 };
+// A one-pixel, click-through child, so test mode can read the light without this header carrying its interface.
+class RowLightsState
+    : public juce::Component
+    , public synth::testmode::StateSource {
+public:
+    explicit RowLightsState(const DrumRowLabels& labels)
+        : labels_(labels) {
+        setComponentID("drumRowLights");
+        setInterceptsMouseClicks(false, false);
+        setAccessible(false);
+    }
+    void addTestModeState(juce::DynamicObject& into) const override { labels_.addTestModeState(into); }
+
+private:
+    const DrumRowLabels& labels_;
+};
+
 } // namespace
+
+DrumRowLabels::DrumRowLabels()
+    : testState_(std::make_unique<RowLightsState>(*this)) {
+    addAndMakeVisible(*testState_);
+    testState_->setBounds(0, 0, 1, 1);
+    lights_.read = [this](const HitLights::Emit& emit) {
+        for (const auto& [pad, note] : padNotes_)
+            emit(pad, padHits_ ? padHits_(pad) : 0u);
+    };
+    lights_.onChanged = [this](int pad) {
+        for (const auto& [index, note] : padNotes_)
+            if (index == pad)
+                for (const auto& row : rows_)
+                    if (row.lane.pitch == note)
+                        repaint(0, row.top, getWidth(), row.height);
+    };
+}
+
+// The rows are rebuilt on every kit read, so only another kit counts as new: its counters are old news.
+void DrumRowLabels::setKit(const KitRows* kit) {
+    const void* source = kit != nullptr ? kit->hitSource : nullptr;
+    const bool changed = source != hitSource_;
+    hitSource_ = source;
+    padHits_ = kit != nullptr ? kit->padHits : nullptr;
+    padNotes_.clear();
+    if (kit != nullptr)
+        for (const auto& pad : kit->pads)
+            if (pad.shown)
+                padNotes_.emplace_back(pad.index, pad.note);
+    if (changed) {
+        lights_.rebaseline();
+        repaint();
+    }
+}
+
+float DrumRowLabels::lightLevel(int pitch) const {
+    float level = 0.0f;
+    for (const auto& [pad, note] : padNotes_)
+        if (note == pitch)
+            level = std::max(level, lights_.level(pad));
+    return level;
+}
+
+void DrumRowLabels::addTestModeState(juce::DynamicObject& into) const {
+    juce::StringArray lit, hits;
+    for (const auto& row : rows_)
+        if (lightLevel(row.lane.pitch) > 0.0f)
+            lit.add(juce::String(row.lane.pitch));
+    for (const auto& [pad, note] : padNotes_)
+        if (const auto count = padHits_ ? synth::drums::padHitCount(padHits_(pad)) : 0u; count > 0)
+            hits.add(juce::String(note) + ":" + juce::String(count));
+    into.setProperty("litRows", lit.joinIntoString(","));
+    into.setProperty("rowHits", hits.joinIntoString(","));
+}
 
 void DrumRowLabels::nameToggles(Controls& controls, const juce::String& name) {
     controls.mute->setTitle("Mute " + name);
@@ -187,9 +260,18 @@ void DrumRowLabels::paint(juce::Graphics& g) {
             continue;
         const auto bounds = juce::Rectangle<int>(0, row.top, getWidth(), row.height);
         const float alpha = (row.dimmed ? kDimmedAlpha : 1.0f) * row.alpha;
+        const auto dot = juce::Rectangle<float>((float)kDotLeft, (float)bounds.getCentreY() - kDotDiameter * 0.5f,
+                                                (float)kDotDiameter, (float)kDotDiameter);
+        if (const float lit = lightLevel(row.lane.pitch) * alpha; lit > 0.0f) {
+            // The selected row's name is drawn in the accent, and its focus ring is accent too.
+            const auto words = row.selected ? theme.colors.accent : theme.colors.textPrimary;
+            paintHitLight(g, bounds.toFloat().reduced(1.0f), theme.metrics.cornerRadiusSmall, theme.colors.surface,
+                          row.lane.colour, {words, theme.colors.textPrimary}, lit);
+            g.setColour(theme.colors.surface);
+            g.fillEllipse(dot.expanded(1.5f));
+        }
         g.setColour(row.lane.colour.withAlpha(alpha));
-        g.fillEllipse(juce::Rectangle<float>((float)kDotLeft, (float)bounds.getCentreY() - kDotDiameter * 0.5f,
-                                             (float)kDotDiameter, (float)kDotDiameter));
+        g.fillEllipse(dot);
     }
     g.setColour(theme.colors.border);
     g.drawVerticalLine(getWidth() - 1, 0.0f, (float)getHeight());

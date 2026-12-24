@@ -165,7 +165,7 @@ void DrumKitModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce::M
     if (const auto audition = auditionMask_.exchange(0, std::memory_order_acq_rel); audition != 0)
         for (int i = 0; i < synth::drums::kMaxPads; ++i)
             if ((audition >> i) & 1u)
-                triggerPad(i, 0.8f, buffer, 0);
+                triggerPad(i, synth::drums::kAuditionVelocity, buffer, 0);
     auditioning_ = false;
     float* left = buffer.getWritePointer(0);
     float* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
