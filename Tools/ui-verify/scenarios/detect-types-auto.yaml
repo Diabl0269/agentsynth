@@ -1,0 +1,48 @@
+# Detect on Auto: a CC that only says 0 or 127 starts as a button and turns into a knob at its first middle value; a
+# fader's touch note adds nothing; under Knobs a note says why nothing appeared.
+record: true
+motion: true
+save_project: fro2958-detect-auto
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteDetect"}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/lane-edge.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleBottomPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Controllers}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 56, y: 804}
+  - wait: {settleMs: 600}
+  - click: {id: detectButton}
+  - wait: {settleMs: 600}
+  - midiInject: {source: test-detect, bytes: [0xB0, 20, 30]}
+  - wait: {settleMs: 400}
+  - midiInject: {source: test-detect, bytes: [0xB0, 21, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 21, 0]}
+  - wait: {settleMs: 400}
+  - expect: {id: controllerSurfaceState, contains: {cells: "CC 21:0,1"}, within_ms: 2000}
+  - mark: {check: 1, name: starts-as-button}
+  - glide: {name: turns-knob, frames: 10, do: {midiInject: {source: test-detect, bytes: [0xB0, 21, 64]}}}
+  - wait: {settleMs: 400}
+  - expect: {id: controllerSurfaceState, contains: {cells: "CC 21:1,0"}, within_ms: 2000}
+  - mark: {check: 1, name: moves-to-knob-row}
+  - midiInject: {source: test-detect, bytes: [0x90, 104, 127]}
+  - midiInject: {source: test-detect, bytes: [0xB0, 22, 50]}
+  - midiInject: {source: test-detect, bytes: [0x90, 104, 0]}
+  - wait: {settleMs: 800}
+  - expect: {id: controllerSurfaceState, contains: {cells: "CC 22:2,0"}, within_ms: 2000}
+  - mark: {check: 2, name: touch-note-ignored}
+  - key: {keys: right, target: detectTypeSwitch}
+  - midiInject: {source: test-detect, bytes: [0x90, 36, 100]}
+  - wait: {settleMs: 900}
+  - mark: {check: 3, name: note-hint}
+  - screenshot: {name: note-hint}
+  - key: {keys: home, target: detectTypeSwitch}
+  - midiInject: {source: test-detect, bytes: [0x90, 36, 0]}
+  - midiInject: {source: test-detect, bytes: [0x90, 37, 100]}
+  - wait: {settleMs: 900}
+  - expect: {id: controllerSurfaceState, contains: {cells: "C#2:"}, within_ms: 2000}
+  - screenshot: {name: auto-pad}

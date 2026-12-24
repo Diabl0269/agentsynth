@@ -5,14 +5,46 @@
 #include "MidiRemote/ControllerDetect.h"
 #include "MidiRemote/MidiLearnController.h"
 #include "MidiRemotePanelComponent.h"
+#include "UI/MidiRemote/Detect/DetectTypeRow.h"
+
+#include <algorithm>
 
 namespace synth::ui {
+
+namespace {
+
+// "Detect 8 faders, 8 buttons": what the session has added so far, by kind.
+juce::String detectUndoLabel(const synth::ControllerProfile& before, const synth::ControllerProfile& after) {
+    using Kind = synth::ControlKind;
+    static constexpr std::pair<Kind, const char*> kWords[] = {{Kind::knob, "knob"},       {Kind::fader, "fader"},
+                                                              {Kind::button, "button"},   {Kind::pad, "pad"},
+                                                              {Kind::encoder, "encoder"}, {Kind::wheel, "wheel"}};
+    juce::StringArray parts;
+    for (const auto& [kind, word] : kWords) {
+        int added = 0;
+        for (const auto& c : after.controls)
+            if (c.kind == kind && std::none_of(before.controls.begin(), before.controls.end(),
+                                               [&](const synth::Control& old) { return old.id == c.id; }))
+                ++added;
+        if (added > 0)
+            parts.add(juce::String(added) + " " + word + (added == 1 ? "" : "s"));
+    }
+    return parts.isEmpty() ? juce::String("Detect") : "Detect " + parts.joinIntoString(", ");
+}
+
+} // namespace
 
 void MidiRemotePanelComponent::setDetectActive(bool active) {
     if (active && !isSelectedProfileUsable())
         active = false; // nothing selected, or (in a host) a standalone-only controller that hears nothing
     detect_.setActive(active);
     toolbar_.setDetectOn(active);
+    toolbar_.getTypeRow().setNoteHint(false);
+    controllerSurface_.setViewFollow(active);
+    if (active && learnController_ != nullptr) {
+        detectRunKey_ = "detect-" + juce::Uuid().toString();
+        detectHistorySerial_ = learnController_->getProfileHistorySerial();
+    }
     if (!active)
         controllerSurface_.setDetectPulseControlId({});
     resized(); // the hint row changes the toolbar's height
@@ -27,7 +59,7 @@ void MidiRemotePanelComponent::commitDetectStep(const std::optional<synth::Contr
                                                 bool profileChanged, const std::vector<juce::String>& litControlIds,
                                                 const std::vector<synth::midi::RemoteEvent>& events) {
     if (profileChanged && working.has_value() && learnController_ != nullptr) {
-        learnController_->updateProfile(*working, "Detect");
+        learnController_->updateProfileInRun(*working, detectRunKey_, detectUndoLabel);
         refreshSurfaceForSelectedProfile();
         controllerSurface_.setSelectedControlId(selectedControlId_);
         for (const auto& event : events)
@@ -35,10 +67,33 @@ void MidiRemotePanelComponent::commitDetectStep(const std::optional<synth::Contr
                 controllerSurface_.noteActivity(control->id, event.kind, event.value);
     }
 
+    toolbar_.getTypeRow().setNoteHint(detect_.isNoteHintShown());
     controllerSurface_.setDetectPulseControlId(detect_.getPulsingControlId());
     for (const auto& id : litControlIds)
         controllerSurface_.flashControl(id);
     controllerSurface_.tickDetectHighlights();
+}
+
+void MidiRemotePanelComponent::syncDetectWithHistory() {
+    if (!detect_.isActive() || detectHistorySerial_ == learnController_->getProfileHistorySerial())
+        return;
+    detectHistorySerial_ = learnController_->getProfileHistorySerial();
+    detect_.resetSession();
+}
+
+void MidiRemotePanelComponent::tickDetect(std::optional<synth::ControllerProfile>& working, bool& profileChanged,
+                                          juce::String& shownControlId, std::uint16_t nowMs) {
+    if (!detect_.hasHeldNotes())
+        return;
+    const auto* selected = findSelectedProfile();
+    if (selected == nullptr)
+        return;
+    if (!working)
+        working = *selected;
+    const auto step = detect_.tick(*working, nowMs);
+    profileChanged = profileChanged || step.controlAdded;
+    if (step.shownControlId.isNotEmpty())
+        shownControlId = step.shownControlId;
 }
 
 // ---- Encoder auto-detect ---------------------------------------------------------------------------
