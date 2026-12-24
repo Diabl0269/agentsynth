@@ -8,6 +8,7 @@
 
 #include "DrumMachineComponent.h"
 #include "AppUndoManager.h"
+#include "DrumLaneScroller.h"
 #include "Modules/Envelope/NoteLength.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/ClipLoopPreview.h"

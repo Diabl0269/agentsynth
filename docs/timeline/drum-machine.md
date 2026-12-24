@@ -258,9 +258,22 @@ above the chips row.
 
 Turning a chip on grows its lane under the grid over 160 ms (`easeOutCubic`, 80 ms under Reduce Motion, at once with
 Animations Off or off screen) and turning it off folds it back; lanes moving together share one motion, and a chip
-pressed mid-motion carries on from where each lane is. Trackpad scrolling (rows and sideways) is paced once per display frame like the timeline ([animation](../layout/animation.md#motion-rules), "Scroll glide"). The grid area above the lanes scrolls when the panel is short:
-the lanes squeeze (down to 36 px each) before the rows lose their last two rows of room. The lanes edit the row picked
-by its name (Kick at first); the "for <row>" note says which.
+pressed mid-motion carries on from where each lane is. Trackpad scrolling (rows, lanes and sideways) is paced once per
+display frame like the timeline ([animation](../layout/animation.md#motion-rules), "Scroll glide"). The lanes edit the
+row picked by its name (Kick at first); the "for <row>" note says which.
+
+**A short panel** (`DrumLaneScroller`). The lanes squeeze, down to 36 px each, to leave the rows three rows of room
+(72 px). When they still do not fit, the lanes' area stops growing and scrolls; the chips row stays put. It always
+holds at least one whole lane while that leaves one drum row: at the bottom panel's default (and smallest) height that
+is one lane and about a row and a half, and the panel has to be taller for more. The rows and the header are never
+covered.
+
+- A scroll bar at the right edge of the lanes' name gutter, clear of every step, shows while there is more to see.
+- A plain wheel over the lanes scrolls them while they overflow (otherwise it scrolls the drum rows, as over the grid).
+  Cmd+wheel zooms and Shift+wheel or a sideways swipe scrolls the beats, over the lanes too.
+- Opening a lane scrolls it into view on the same frames as it grows. Giving a lane the keyboard scrolls to it, eased
+  over 160 ms (80 ms under Reduce Motion, at once with Animations Off). A mouse press on a part-hidden lane does not,
+  so the lane never moves under the pointer.
 
 All five are one class, `DrumHitLane` (`Source/UI/DrumMachine/DrumHitLane.h`), driven by a `DrumLaneSpec`
 (`DrumLaneSpec.h`: name, value range, key steps, bipolar or not, the options of a discrete lane, and how a value reads).

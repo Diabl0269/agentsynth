@@ -5,6 +5,7 @@
 // The velocity glide (an undo or redo easing a hit's fill and accent tick, 160 ms, on the shared KeyedPointTween) is at
 // the end of this file: a live edit never glides, Reduce Motion fades, Animations Off lands plain.
 
+#include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
 
 #include "UI/Layout/FadeVisibility.h"
@@ -160,6 +161,7 @@ void DrumMachineComponent::finishMotionsForTest() {
     changeAnim_.stop(vblank_);
     velocityTween_.completeForTest();
     laneAnim_.completeForTest();
+    laneScroller_->finishMotionForTest();
     rowAnim_.completeForTest();
     if (edgeAnim_.isRunning()) {
         edgeAnim_.completeForTest();

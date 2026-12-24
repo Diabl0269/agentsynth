@@ -29,6 +29,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/DrumMachine/DrumMachineGeometry.cpp
     Source/UI/DrumMachine/DrumMachineGroove.cpp
     Source/UI/DrumMachine/DrumMachineLanes.cpp
+    Source/UI/DrumMachine/DrumLaneScroller.h
+    Source/UI/DrumMachine/DrumLaneScroller.cpp
     Source/UI/DrumMachine/DrumMachineKit.cpp
     Source/UI/DrumMachine/DrumMachineMarks.cpp
     Source/UI/DrumMachine/DrumMachineIdeas.cpp
