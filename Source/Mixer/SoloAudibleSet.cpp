@@ -8,10 +8,9 @@
 #include "SoloAudibleSet.h"
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
+#include "Mixer/MixerGraphLookup.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Modules/ChannelStripModule.h"
-#include "Modules/MasterModule.h"
-#include "Modules/RecordTapModule.h"
 #include <algorithm>
 #include <set>
 #include <vector>
@@ -21,27 +20,6 @@ namespace synth {
 namespace {
 using NodeID = juce::AudioProcessorGraph::NodeID;
 using Connection = juce::AudioProcessorGraph::Connection;
-
-juce::AudioProcessor* processorAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? node->getProcessor() : nullptr;
-}
-
-ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    return dynamic_cast<ChannelStripModule*>(processorAt(graph, id));
-}
-
-// The three nodes a forward walk must never expand PAST -- the same terminals
-// findUnchanneledOutputFeeds and findStripFedByTrackSource stop at. None of them is a strip, so
-// reaching one can only ever end a branch, never answer it.
-bool isReachTerminal(const juce::AudioProcessor* processor) {
-    if (processor == nullptr)
-        return true;
-    if (dynamic_cast<const RecordTapModule*>(processor) != nullptr ||
-        dynamic_cast<const MasterModule*>(processor) != nullptr)
-        return true;
-    return dynamic_cast<const juce::AudioProcessorGraph::AudioGraphIOProcessor*>(processor) != nullptr;
-}
 
 /** Step 2 of the rule: grows `audible` with every strip reachable downstream of one already in it,
  *  expanding THROUGH strips (a bus feeding another bus stays audible too). Visited-set cycle
@@ -62,7 +40,7 @@ void collectDownstreamStrips(juce::AudioProcessorGraph& graph, const std::vector
             if (!visited.insert(destId).second)
                 continue;
 
-            auto* destProcessor = processorAt(graph, destId);
+            auto* destProcessor = processorFor(graph, destId);
             if (dynamic_cast<ChannelStripModule*>(destProcessor) != nullptr)
                 audible.insert(destId); // a bus fed by a soloed strip stays audible, and so do ITS buses
             else if (isReachTerminal(destProcessor))
@@ -90,12 +68,12 @@ bool legReachesAudibleStrip(juce::AudioProcessorGraph& graph, const std::vector<
         const auto destId = conn.destination.nodeID;
         if (!visited.insert(destId).second)
             continue;
-        if (dynamic_cast<ChannelStripModule*>(processorAt(graph, destId)) != nullptr) {
+        if (dynamic_cast<ChannelStripModule*>(processorFor(graph, destId)) != nullptr) {
             if (audible.count(destId) != 0)
                 return true;
             continue; // never expand past another strip
         }
-        if (isReachTerminal(processorAt(graph, destId)))
+        if (isReachTerminal(processorFor(graph, destId)))
             continue;
         queue.push_back(destId);
     }
@@ -110,12 +88,12 @@ bool legReachesAudibleStrip(juce::AudioProcessorGraph& graph, const std::vector<
             const auto destId = conn.destination.nodeID;
             if (!visited.insert(destId).second)
                 continue;
-            if (dynamic_cast<ChannelStripModule*>(processorAt(graph, destId)) != nullptr) {
+            if (dynamic_cast<ChannelStripModule*>(processorFor(graph, destId)) != nullptr) {
                 if (audible.count(destId) != 0)
                     return true;
                 continue;
             }
-            if (isReachTerminal(processorAt(graph, destId)))
+            if (isReachTerminal(processorFor(graph, destId)))
                 continue;
             queue.push_back(destId);
         }
