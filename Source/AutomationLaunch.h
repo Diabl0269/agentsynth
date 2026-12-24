@@ -23,6 +23,9 @@ inline constexpr const char* kAutomationMotionFlag = "--automation-motion";
 inline constexpr const char* kAutomationVisibleFlag = "--automation-visible";
 // `--automation-info <file>` also writes {"port":N,"pid":P} to that file once the server listens.
 inline constexpr const char* kAutomationInfoFlag = "--automation-info";
+// `--automation-parent <pid>`: the process that launched this one; the app quits once it is gone. Only a script passes
+// it, so a launch by hand or through `open` never watches anything.
+inline constexpr const char* kAutomationParentFlag = "--automation-parent";
 // `--settings-dir <absolute dir>` keeps every setting and user-data folder of this process under that directory.
 inline constexpr const char* kSettingsDirFlag = "--settings-dir";
 
@@ -37,6 +40,10 @@ bool isHiddenAutomationLaunch(const juce::StringArray& commandLineArgs);
 
 // The port after kAutomationFlag (0..65535), or nullopt when the flag is absent or not followed by such a number.
 std::optional<int> automationPortFromArgs(const juce::StringArray& commandLineArgs);
+
+// The pid after kAutomationParentFlag (above 1), or nullopt without kAutomationFlag or when the value is not such a
+// pid.
+std::optional<int> automationParentPidFromArgs(const juce::StringArray& commandLineArgs);
 
 // The value after `flag`, or an empty string when the flag is absent or last.
 juce::String flagValueFromArgs(const juce::StringArray& commandLineArgs, const juce::String& flag);

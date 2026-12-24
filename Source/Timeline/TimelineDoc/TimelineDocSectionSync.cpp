@@ -30,16 +30,7 @@ bool sameNote(const MidiNote& a, const MidiNote& b) noexcept {
     return nearlyEqual(a.startBeat, b.startBeat) && a.lengthBeats == b.lengthBeats && a.pitch == b.pitch &&
            a.velocity == b.velocity && a.channel == b.channel && a.muted == b.muted && a.chance == b.chance &&
            a.repeat == b.repeat && a.flam == b.flam && a.nudge == b.nudge && a.condHit == b.condHit &&
-           a.condOf == b.condOf;
-}
-
-bool sameDrumRows(const std::vector<Clip::DrumRow>& a, const std::vector<Clip::DrumRow>& b) noexcept {
-    if (a.size() != b.size())
-        return false;
-    for (size_t i = 0; i < a.size(); ++i)
-        if (a[i].pitch != b[i].pitch || a[i].lengthSteps != b[i].lengthSteps || a[i].swing != b[i].swing)
-            return false;
-    return true;
+           a.condOf == b.condOf && a.repeatStep == b.repeatStep && a.nudgeStep == b.nudgeStep;
 }
 
 bool samePoint(const AutomationLane::Breakpoint& a, const AutomationLane::Breakpoint& b) noexcept {
@@ -57,8 +48,9 @@ bool sameClipContent(const Clip& a, const Clip& b) {
     return nearlyEqual(a.startBeat, b.startBeat) && a.name == b.name && a.lengthBeats == b.lengthBeats &&
            a.assetRef == b.assetRef && a.gainDb == b.gainDb && a.fadeInBeats == b.fadeInBeats &&
            a.fadeOutBeats == b.fadeOutBeats && a.sourceStartSeconds == b.sourceStartSeconds && a.muted == b.muted &&
-           a.stepsPerBar == b.stepsPerBar && a.swing == b.swing && a.humanise == b.humanise &&
-           a.drumStyle == b.drumStyle && sameDrumRows(a.drumRows, b.drumRows) && a.mutedPitches == b.mutedPitches &&
+           a.stepsPerBar == b.stepsPerBar && a.drumStep == b.drumStep && a.swing == b.swing &&
+           a.humanise == b.humanise && a.drumStyle == b.drumStyle && a.drumRows == b.drumRows &&
+           a.swingStep == b.swingStep && a.humaniseStep == b.humaniseStep && a.mutedPitches == b.mutedPitches &&
            a.soloPitches == b.soloPitches && a.scale == b.scale && a.scaleVisible == b.scaleVisible &&
            a.noteRange == b.noteRange && a.stretchOrigin == b.stretchOrigin && a.sourceBpm == b.sourceBpm &&
            a.ccLanes == b.ccLanes;

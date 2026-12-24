@@ -1,5 +1,6 @@
 // Concern: the shared painters for actions drawn on several surfaces (see ActionGlyphs.h).
 #include "UI/Layout/ActionGlyphs.h"
+#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/IconTileDepth.h"
 
 #include <algorithm>
@@ -86,6 +87,29 @@ void paintHeadphonesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::
     g.strokePath(band, juce::PathStrokeType(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     for (const float x : {1.0f, 8.4f})
         g.fillRoundedRectangle({at(x, 6.2f), at(x + 2.6f, 10.8f)}, 1.1f * unit);
+}
+
+// The power symbol: a ring open at the top with a stem through the gap. It fills the same height as the headphones, so
+// the two sit as a matched pair (the EQ band chip shows them side by side).
+void paintPowerGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale) {
+    const auto glyph = squareIn(area);
+    const float unit = glyph.getWidth() / kGridSize;
+    const float thickness = kRingThickness * unit * strokeScale;
+    const auto at = [&](float x, float y) {
+        return juce::Point<float>(glyph.getX() + x * unit, glyph.getY() + y * unit);
+    };
+    g.setColour(ink);
+    juce::Path ring;
+    const auto centre = at(6.0f, 6.6f);
+    const float radius = 4.2f * unit;
+    constexpr float kGap = 0.7f; // radians either side of the top
+    ring.addCentredArc(centre.x, centre.y, radius, radius, 0.0f, kGap, juce::MathConstants<float>::twoPi - kGap, true);
+    const juce::PathStrokeType stroke(thickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.strokePath(ring, stroke);
+    juce::Path stem;
+    stem.startNewSubPath(at(6.0f, 1.6f));
+    stem.lineTo(at(6.0f, 6.4f));
+    g.strokePath(stem, stroke);
 }
 
 // A low-pass response: level, a small bump at the corner, then the roll-off, over a faint baseline.

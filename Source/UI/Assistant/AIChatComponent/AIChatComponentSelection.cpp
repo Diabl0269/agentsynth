@@ -103,6 +103,7 @@ void AIChatComponent::SelectionChips::poll() {
     if (now == live_)
         return;
     live_ = std::move(now);
+    keyPin_.clear(); // a new selection: the key is about it, not about the control it named before
     // A kind whose selection changed (or went) since it was sent or removed shows again.
     hidden_.erase(std::remove_if(hidden_.begin(), hidden_.end(),
                                  [this](const auto& part) {
@@ -134,24 +135,29 @@ void AIChatComponent::SelectionChips::sync() {
 
 std::vector<ChatChipRow::Entry> AIChatComponent::SelectionChips::entries() const {
     const auto key = chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String();
-    const juce::String back = key.isNotEmpty() ? " (" + key + " brings it back)" : juce::String();
+    const juce::String back = key.isNotEmpty() ? " (" + key + " takes it off or back)" : juce::String();
     std::vector<ChatChipRow::Entry> out;
     for (const auto& part : shown_.parts) {
         const auto named = part.kind == selectionctx::Kind::cards ? part.full : selectionctx::chipText(part);
         if (part.kind == selectionctx::Kind::point) {
-            out.push_back({part.full, "Point " + juce::String(part.number) + ": " + part.full,
+            out.push_back({part.full,
+                           "Point " + juce::String(part.number) + ": " + part.full,
                            selectionctx::fullText(part) +
                                ". Goes with your next message; Backspace removes it. Hover to light it in the project",
-                           part.number});
+                           part.number,
+                           {},
+                           /*always=*/true});
             continue;
         }
         if (selectionctx::isAdded(part.kind)) {
             out.push_back({selectionctx::chipText(part), "Added: " + named,
-                           selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it"});
+                           selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it", 0,
+                           selectionctx::chipShortText(part)});
             continue;
         }
         out.push_back({selectionctx::chipText(part), "Selection: " + named,
-                       selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back});
+                       selectionctx::fullText(part) + ". Goes with your next message; Backspace removes it" + back, 0,
+                       selectionctx::chipShortText(part)});
     }
     return out;
 }
@@ -171,9 +177,10 @@ void AIChatComponent::SelectionChips::remove(int index) {
     }
     if (selectionctx::isAdded(removed.kind))
         added_.erase(std::remove(added_.begin(), added_.end(), removed), added_.end());
-    else if (removed.kind == selectionctx::Kind::pinned)
+    else if (removed.kind == selectionctx::Kind::pinned) {
         pinned_.clear();
-    else
+        keyPin_.clear();
+    } else
         replaceKind(hidden_, shown_.parts[(size_t)index]);
     sync();
     if (hadKeys)
@@ -189,13 +196,67 @@ void AIChatComponent::SelectionChips::askAbout(const std::optional<selectionctx:
     live_ = {}; // read afresh, so the chips show whatever is selected now
     poll();
     sync();
+    focusField();
+}
+
+void AIChatComponent::SelectionChips::focusField() {
     ++chat.inputFocusRequests_;
     chat.inputField.grabKeyboardFocus();
+}
+
+bool AIChatComponent::SelectionChips::liveWasShown() const {
+    return (provider_ != nullptr ? provider_() : selectionctx::Snapshot{}) == live_;
+}
+
+bool AIChatComponent::SelectionChips::selectionOn() const {
+    return !live_.empty() && std::none_of(live_.parts.begin(), live_.parts.end(), [this](const auto& part) {
+        return std::find(hidden_.begin(), hidden_.end(), part) != hidden_.end();
+    });
+}
+
+// Taking off leaves the keys where they are (the knob or canvas the user is on), unless their chip just left.
+void AIChatComponent::SelectionChips::toggle(const std::optional<selectionctx::Part>& control, bool panelWasOpen) {
+    const bool named = control && control->kind == selectionctx::Kind::pinned && control->full.isNotEmpty();
+    const bool seen = panelWasOpen && liveWasShown(); // before the read below shows it
+    if (!named)
+        poll(); // drops the last named control if the selection has moved on since
+    const auto name = named ? control->full : keyPin_;
+    if (name.isEmpty() || !(named || seen)) {
+        toggleSelection(seen);
+        return;
+    }
+    poll();
+    ++asks_;
+    const bool off = panelWasOpen && pinned_.contains(name);
+    const bool hadKeys = chipRow->hasKeyboardFocus(true);
+    if (off)
+        pinned_.removeString(name);
+    else
+        pinned_.addIfNotAlreadyThere(name);
+    keyPin_ = name;
+    sync();
+    if (!off || hadKeys)
+        focusField();
+}
+
+void AIChatComponent::SelectionChips::toggleSelection(bool panelWasOpen) {
+    if (!(panelWasOpen && liveWasShown() && selectionOn())) {
+        askAbout();
+        return;
+    }
+    ++asks_;
+    const bool hadKeys = chipRow->hasKeyboardFocus(true);
+    for (const auto& part : live_.parts)
+        replaceKind(hidden_, part);
+    sync();
+    if (hadKeys)
+        focusField();
 }
 
 void AIChatComponent::SelectionChips::clear() {
     hidden_.clear();
     pinned_.clear();
+    keyPin_.clear();
     points_.clear();
     added_.clear();
     litPoint_ = 0;
@@ -214,7 +275,8 @@ void AIChatComponent::SelectionChips::armChips() {
             !selectionctx::isAdded(part.kind))
             replaceKind(hidden_, part);
     pinned_.clear(); // a sent pin travels in armed_
-    added_.clear();  // and so do the added presets, samples and project
+    keyPin_.clear();
+    added_.clear(); // and so do the added presets, samples and project
     const bool carriesPoints = !points_.empty();
     points_.clear(); // and so do the points: their outlines stay in the project, their chips leave
     sync();
@@ -449,7 +511,15 @@ void AIChatComponent::SelectionChips::installContextMenu() {
     addContext->setItems(
         {{"Selection",
           [this] { return chat.titleBar != nullptr ? chat.titleBar->askSelectionKeyText() : juce::String(); },
-          [this] { askAbout(); }},
+          [this] { toggleSelection(true); },
+          {},
+          true,
+          false,
+          [this] {
+              poll(); // the tick and the pick are about what is selected now
+              return live_.empty() ? juce::String("nothing selected") : juce::String();
+          },
+          [this] { return selectionOn(); }},
          {"Point at something",
           [this] { return chat.titleBar != nullptr ? chat.titleBar->pointKeyText() : juce::String(); },
           [this] {

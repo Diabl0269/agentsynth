@@ -315,6 +315,7 @@ const std::map<std::string, std::string> kNotAValue = {
     {"ModuleLibraryComponent", "starts a drag-and-drop"},
     {"SoundBrowserComponent", "starts a drag-and-drop"},
     {"DrawPenButton", "a drag only cancels the press-and-hold timer"},
+    {"MetronomeButton", "a drag only cancels the press-and-hold timer"},
     {"ShapeDrawPenButton", "a drag only cancels the press-and-hold timer"},
     {"SamplerKeyStrip", "plays the key under the pointer as the pointer slides, nothing carries a value"},
     {"SamplerMapBlocks", "plays the key under the pointer as the pointer slides, nothing carries a value"},
@@ -399,10 +400,13 @@ TEST(FineDragEveryControl, EveryClassThatOverridesMouseDragSaysWhetherShiftSlows
 TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
     // A juce::Slider declared, made or derived from anywhere in Source other than FineDragSlider itself. The three
     // faders that do their own drag maths (and never call juce::Slider's mouse handlers) are in kValueDrags above.
+    // RestoreGlidingSlider only draws: it is the base of FineDragSlider and of those faders, so it counts as plain too.
     static const std::regex made(
-        R"(make_unique<\s*juce::Slider\s*>|\bjuce::Slider\s+\w+\s*[;{(]|new\s+juce::Slider\b)");
-    static const std::regex derived(R"(class\s+(\w+)\s*(?:final\s*)?:\s*(?:public\s+)?juce::Slider\b)");
-    static const std::set<std::string> ownDrag = {"MixerFaderSlider", "CardFader", "ModDotAmountBar"};
+        R"(make_unique<\s*(?:juce::Slider|RestoreGlidingSlider)\s*>|\b(?:juce::Slider|RestoreGlidingSlider)\s+\w+\s*[;{(]|new\s+juce::Slider\b)");
+    static const std::regex derived(
+        R"(class\s+(\w+)\s*(?:final\s*)?:\s*(?:public\s+)?(?:juce::Slider|RestoreGlidingSlider)\b)");
+    static const std::set<std::string> ownDrag = {"MixerFaderSlider", "CardFader", "ModDotAmountBar",
+                                                  "RestoreGlidingSlider"};
     for (const auto& [file, text] : synth::test::source_scan::sourceTexts()) {
         if (file == "Source/UI/Controls/FineDrag/FineDragSlider.h")
             continue;
@@ -413,7 +417,7 @@ TEST(FineDragEveryControl, EveryJuceSliderIsAFineDragSlider) {
         for (std::sregex_iterator it(text.begin(), text.end(), derived), end; it != end; ++it)
             if (!ownDrag.count((*it)[1]))
                 ADD_FAILURE() << file << ": " << (*it)[1]
-                              << " derives from juce::Slider directly - derive from FineDragSlider";
+                              << " derives from a plain slider directly - derive from FineDragSlider";
     }
 }
 

@@ -1,0 +1,83 @@
+# The piano roll stacks several lanes under the notes: velocity in one, a MIDI controller curve in another, each with its
+# own chip, height and remove button, and a + under the last lane to add one.
+#
+# What a user does: opens a clip (fixture cc-lane.agsproj), clicks + under the velocity lane: a Mod wheel lane rises in
+# from the bottom while the velocity sticks stay; draws two points in the Mod wheel curve and drags a velocity stick;
+# switches the second lane to Expression with the lane key; opens the first lane's chip (Velocity, and Mod wheel offered
+# as a swap); drags the second lane's top edge taller; removes it with its x (it sinks away); then does it all again from
+# the keyboard: Shift+Tab from the velocity plot to +, Return adds a lane (its chip takes the keys), the lane key
+# switches it, Delete on its chip removes it.
+motion: true
+record: true
+save_project: piano-roll-stacked-lanes
+steps:
+  - openProject: {path: "${FIXTURES}/cc-lane.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: timelineClipLaneArea, x: 60, y: 30, clicks: 2}
+  - wait: {}
+  - expect: {id: pianoRollVelocityLane, showing: true, within_ms: 1500}
+  - screenshot: {name: 1-one-lane}
+  # Check 2: add a second lane; it shows Mod wheel while the first stays on Velocity.
+  - glide: {name: add-lane, frames: 14, crop: {x: 440, y: 380, w: 1160, h: 280}, do: {click: {id: pianoRollAddLane}}}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollControllerCurve2, showing: true, within_ms: 1500}
+  - mark: {check: 2, name: lane-added}
+  - click: {id: pianoRollControllerCurve2, x: 40, y: 50, clicks: 2}
+  - wait: {settleMs: 400}
+  - click: {id: pianoRollControllerCurve2, x: 900, y: 10, clicks: 2}
+  - wait: {settleMs: 400}
+  # The clip's one note starts at the plot's left edge: its velocity stick is pulled down to half.
+  - drag: {from: pianoRollVelocityLane, fromX: 46, fromY: 20, to: pianoRollVelocityLane, toX: 46, toY: 40, instant: "the velocity stick follows the pointer and the focus ring moves to the lane"}
+  - wait: {settleMs: 400}
+  - hover: {id: pianoRollAddLane}
+  - mark: {check: 2, name: both-lanes-edited}
+  # Check 3: each lane changes from its own chip or the lane key, resizes and is removed. The lane key acts on the lane
+  # the keys are in: a click in the Mod wheel curve puts them there.
+  - click: {id: pianoRollControllerCurve2, x: 500, y: 40}
+  - wait: {settleMs: 300}
+  - key: {keys: "ctrl+shift+v"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: second-lane-expression}
+  - click: {id: pianoRollLaneSelector}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: first-lane-chip-menu}
+  - key: {keys: escape}
+  - wait: {settleMs: 400}
+  # Ends on the first lane (fixed window points), not on the moving second lane: 30 px above the second lane's top edge.
+  - drag: {from: pianoRollControllerLane2, fromX: 600, fromY: 2, to: pianoRollControllerLane, toX: 600, toY: 34}
+  - wait: {settleMs: 400}
+  - mark: {check: 3, name: second-lane-taller}
+  - glide: {name: remove-lane, frames: 14, crop: {x: 440, y: 380, w: 1160, h: 280}, do: {click: {id: pianoRollRemoveLane2}}}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollControllerCurve2, showing: false, within_ms: 1500}
+  - mark: {check: 3, name: lane-removed}
+  # Check 3, keyboard: Tab to +, Return adds, the lane key on the new lane, Delete on its chip removes it.
+  - click: {id: pianoRollVelocityLane, x: 20, y: 30}
+  - wait: {settleMs: 300}
+  - expect: {id: pianoRollVelocityLane, hasFocus: true}
+  - key: {keys: shift+tab, instant: "the focus ring moves to the next stop"}
+  - wait: {settleMs: 300}
+  - expect: {id: pianoRollAddLane, hasFocus: true, within_ms: 1500}
+  - glide: {name: add-by-key, frames: 14, crop: {x: 440, y: 380, w: 1160, h: 280}, do: {key: {keys: return}}}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollLaneSelector2, hasFocus: true, within_ms: 1500}
+  - key: {keys: "ctrl+shift+v"}
+  - wait: {settleMs: 600}
+  - mark: {check: 3, name: keyboard-added-and-switched}
+  - glide: {name: remove-by-key, frames: 14, crop: {x: 440, y: 380, w: 1160, h: 280}, do: {key: {keys: backspace}}}
+  - wait: {settleMs: 500}
+  - expect: {id: pianoRollControllerCurve2, showing: false, within_ms: 1500}
+  - expect: {id: pianoRollLaneSelector, hasFocus: true}
+  - mark: {check: 3, name: keyboard-removed}
+  # Looks: the two-lane stack in the light theme.
+  - look: {theme: daylight}
+  - wait: {settleMs: 400}
+  - glide: {name: add-daylight, frames: 10, crop: {x: 440, y: 380, w: 1160, h: 280}, do: {click: {id: pianoRollAddLane}}}
+  - wait: {settleMs: 500}
+  - mark: {check: 2, name: two-lanes-daylight}
+  - look: {theme: neon}
+  - wait: {settleMs: 400}

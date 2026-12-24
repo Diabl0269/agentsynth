@@ -9,7 +9,7 @@
 namespace synth::selectionctx {
 
 /** The kinds of selection a message can carry (`pinned`: a part the user asked about by name, a knob or a strip;
- * `point`: a numbered box the user drew over the project, up to three, in number order; `preset`, `sample`: one the
+ * `point`: a numbered box the user drew over the project, up to nine, in number order; `preset`, `sample`: one the
  * user added from the + menu, in the order added; `project`: the whole project), in the order their chips and block
  * lines appear. */
 enum class Kind { cards, clips, bars, tracks, notes, pinned, point, preset, sample, project };
@@ -18,10 +18,10 @@ enum class Kind { cards, clips, bars, tracks, notes, pinned, point, preset, samp
 constexpr bool isAdded(Kind kind) { return kind == Kind::preset || kind == Kind::sample || kind == Kind::project; }
 
 /** How many points one message carries. */
-constexpr int kMaxPoints = 3;
+constexpr int kMaxPoints = 9; // one digit each: a reply links "7" to the seventh box
 
 /** One kind of selection: `full` is everything it names on one line ("Filter, Reverb", "9-16 on Bass, Lead");
- *  `number` is a point's 1..3 and 0 for every other kind; `detail` is the extra words only the block carries (a
+ *  `number` is a point's 1..9 and 0 for every other kind; `detail` is the extra words only the block carries (a
  *  preset's modules, a sample's length), empty for most kinds. */
 struct Part {
     Kind kind = Kind::cards;
@@ -168,7 +168,7 @@ inline std::optional<Part> pinnedPart(const juce::String& name) {
     return full.isEmpty() ? std::nullopt : std::optional<Part>(Part{Kind::pinned, full});
 }
 
-/** A point the user drew a box for: `number` 1..3, `name` on one line ("Filter, Reverb, cable"). None when it is empty
+/** A point the user drew a box for: `number` 1..9, `name` on one line ("Filter, Reverb, cable"). None when it is empty
  * or the number is out of range. */
 inline std::optional<Part> pointPart(int number, const juce::String& name) {
     const auto full = oneLine(name);
@@ -237,6 +237,26 @@ inline juce::String chipText(const Part& part) {
     return part.full;
 }
 
+/** The chip's words without their type prefix ("Filter, Reverb"), shown when the chip is cut; empty when the chip's
+ *  words are already only content ("Bars 9-16", "4 notes in Bass"). */
+inline juce::String chipShortText(const Part& part) {
+    switch (part.kind) {
+    case Kind::cards:
+    case Kind::clips:
+    case Kind::tracks:
+    case Kind::pinned:
+    case Kind::preset:
+    case Kind::sample:
+        return part.full;
+    case Kind::bars:
+    case Kind::notes:
+    case Kind::point:
+    case Kind::project:
+        return {};
+    }
+    return {};
+}
+
 /** Everything the part names, for its tooltip and screen-reader description. */
 inline juce::String fullText(const Part& part) {
     switch (part.kind) {
@@ -289,7 +309,7 @@ inline juce::String build(const Snapshot& snapshot, const juce::String& field) {
     return block + field;
 }
 
-/** One block line "Point 2: Bass, bars 33-48" as its part; none for any other line (or a number outside 1..3). */
+/** One block line "Point 2: Bass, bars 33-48" as its part; none for any other line (or a number outside 1..9). */
 inline std::optional<Part> parsePoint(const juce::String& line) {
     if (!line.startsWith(headOf(Kind::point)))
         return std::nullopt;

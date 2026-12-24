@@ -27,6 +27,7 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "WaveformSampleCache.h"
@@ -68,6 +69,7 @@ TimelineClipLaneArea::TimelineClipLaneArea(TimelineViewState& viewState, ClipSel
     , clipGlide_(std::make_unique<KeyedRectTween>(*this))
     , enterExit_(std::make_unique<ClipLaneEnterExit>(*this))
     , clipColours_(std::make_unique<ClipColourGlide>(*this))
+    , process_(std::make_unique<ClipProcess>(*this))
     , sampleCache_(std::make_unique<WaveformSampleCache>())
     , edgeScroll_(std::make_unique<EdgeScrollTimer>(*this)) {
     limitHint_ = std::make_unique<SectionLimitHint>(*this);
@@ -154,6 +156,8 @@ void TimelineClipLaneArea::refreshFromDoc() {
     assetExistsCache_.clear();
     sampleCache_->clear();
     glideRestoredClips();
+    if (doc_ != nullptr)
+        process_->sync();
     repaint();
 }
 
@@ -557,11 +561,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // is.
     const float frozen = TrackFreezeUi::amountOf(freezeUi_, track);
     const auto& themeColours = synth::theme::themeOf(*this).colors;
-    const juce::Colour base = frozenClipColour(
-        clipColours_->glide.drawn(clip.id.value,
-                                  synth::ui::resolveTrackColour(track.colourArgb, trackIndex,
-                                                                synth::isMutedWithFolder(*doc_, track) || clip.muted)),
-        themeColours.accent, frozen);
+    const juce::Colour base = frozenClipColour(drawnClipColour(track, trackIndex, clip), themeColours.accent, frozen);
     const juce::Colour fill = selected ? base.brighter(0.15f) : base; // "slight fill lift" when selected
 
     const auto bodyBounds = shown.toFloat().reduced(1.0f);
@@ -580,9 +580,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
     // currently resolve gets the missing-asset placeholder instead of an (impossible) waveform.
     if (!clip.assetRef.isEmpty()) {
         if (assetExists(clip.assetRef)) {
-            juce::Graphics::ScopedSaveState gainState(g); // the waveform is as tall as the clip's gain makes it
-            handles_->applyWaveformGain(g, clip, rect);
-            paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
+            process_->paintWaveform(g, clip, rect, synth::theme::themeOf(*this).colors.bg1.overlaidWith(bodyFill));
         } else
             paintMissingAssetPlaceholder(g, clip, shown);
     } else if (rect.getWidth() > kMinWidthForNotePreview) {
@@ -631,7 +629,7 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))
-        paintLinkMark(g, rect, synth::isMutedWithFolder(*doc_, track) || clip.muted);
+        paintLinkMark(g, rect, clipColours_->muteStates.clipMuted(track.id, clip));
     handles_->paintOver(g, clip, track, rect, selected);
     if (clip.id == activeClip_)
         paintSizingReadout(g, shown);

@@ -2,6 +2,7 @@
 #include "UI/Timeline/AutomationLanes/AddAutomation/AddAutomationRow.h"
 
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderComponent.h"
 
@@ -44,11 +45,35 @@ void AddAutomationRow::setTrackName(const juce::String& trackName) {
     setTooltip(text);
 }
 
-void AddAutomationRow::setCompact(bool compact) {
-    if (compact_ == compact)
+void AddAutomationRow::placeAs(bool compact, juce::Rectangle<int> bounds) {
+    if (compact == compact_) {
+        setBounds(bounds);
         return;
+    }
+    auto* parent = getParentComponent();
+    const bool fade = !getBounds().isEmpty() && FadeVisibility::canAnimateIn(parent);
+    oldLookFade_.reset();
+    oldLook_.reset();
+    if (fade) {
+        const float scale = juce::Component::getApproximateScaleFactorForComponent(this);
+        oldLook_ = std::make_unique<juce::ImageComponent>();
+        oldLook_->setImage(createComponentSnapshot(getLocalBounds(), true, scale));
+        oldLook_->setImagePlacement(juce::RectanglePlacement::stretchToFit);
+        oldLook_->setInterceptsMouseClicks(false, false);
+        oldLook_->setAccessible(false);
+        oldLook_->setBounds(getBounds());
+        parent->addAndMakeVisible(*oldLook_);
+    }
     compact_ = compact;
+    setBounds(bounds);
+    setAlpha(1.0f); // a fade cut short leaves the new look part faded otherwise
     repaint();
+    if (!fade)
+        return;
+    setAlpha(0.0f);
+    oldLookFade_ = std::make_unique<FadeVisibility>(std::initializer_list<juce::Component*>{oldLook_.get()});
+    oldLookFade_->onFrame = [this] { setAlpha(1.0f - oldLookFade_->progress()); };
+    oldLookFade_->setShown(false);
 }
 
 // The "+" is a circle outline and a cross, muted until hovered or focused like the row's text.
@@ -78,7 +103,7 @@ void AddAutomationRow::paintButton(juce::Graphics& g, bool highlighted, bool) {
     g.setColour(colours.border);
     g.drawHorizontalLine(getHeight() - 1, (float)AutomationLaneHeaderComponent::kIndent, (float)getWidth());
 
-    g.setColour(highlighted || hasKeyboardFocus(false) ? colours.text : colours.textMuted);
+    g.setColour(highlighted || (hasKeyboardFocus(false) && focusMarksShown()) ? colours.text : colours.textMuted);
     g.setFont(juce::Font(juce::FontOptions(kFontSize)));
     const int left =
         AutomationLaneHeaderComponent::kIndent + AutomationLaneHeaderComponent::kStripeWidth + kTextPadding;

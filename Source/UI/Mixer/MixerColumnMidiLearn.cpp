@@ -24,14 +24,22 @@
 // instead of GraphEditor's node-keyed parameter callbacks -- Solo has no graph parameter identity
 // for those to key on, so it needs its own small seam rather than sharing MidiLearnController::
 // arm()/forget()/queryMappings() (see MidiLearnController::armNodeCommand() and friends).
+//
+// Also the strip's own menus: the Stereo pan mode, and the Output chip -- the menu of the device's outputs, its named
+// undo step, the fallback shown when the chosen pair is not playing, and what its row reads out
+// (docs/mixer/output-pairs.md).
 
 #include "AppUndoManager.h"
+#include "AudioEngine/AudioEngine.h"
+#include "Mixer/OutputPair.h"
 #include "Mixer/StereoPanMode.h"
 #include "MixerColumnComponent.h"
 #include "Modules/ChannelStripModule.h"
 #include "UI/Assistant/AskSynthyControl.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/ContextMenuPlacement.h"
+#include "UI/Layout/MenuSwitchRow.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -495,6 +503,170 @@ void MixerColumnComponent::refreshPanTooltipIfModeChanged() {
     const int mode = strip != nullptr ? static_cast<int>(strip->getStereoPanMode()) : -1;
     if (mode != shownStereoPanMode_)
         refreshPanTooltip();
+}
+
+// ---- The Output chip ----
+
+namespace {
+// The chip is a third of the strip, so it names the pair alone ("Main", "3/4", "7"); the menu and tooltip say more.
+juce::String chipText(const synth::OutputPair& pair) {
+    return pair.isMain() ? juce::String("Main") : synth::outputPairLabel(pair);
+}
+
+bool listed(const std::vector<synth::OutputPair>& pairs, const synth::OutputPair& pair) {
+    return std::find(pairs.begin(), pairs.end(), pair) != pairs.end();
+}
+} // namespace
+
+// The same text button Master's pan-law chip is (the bottom row's sibling): clicking opens a menu, the panel keeps
+// the keys, so the chip itself takes no focus.
+void MixerColumnComponent::setUpOutputButton() {
+    addChildComponent(outputButton_);
+    outputButton_.setClickingTogglesState(false);
+    outputButton_.setWantsKeyboardFocus(false);
+    outputButton_.onClick = [this] { showOutputMenu(); };
+}
+
+ChannelStripModule* MixerColumnComponent::outputStrip() const {
+    if (graph_ == nullptr || audioEngine_ == nullptr || !audioEngine_->canRouteOutputPairs())
+        return nullptr;
+    auto* node = graph_->getNodeForId(nodeId_);
+    return node != nullptr ? dynamic_cast<ChannelStripModule*>(node->getProcessor()) : nullptr;
+}
+
+// Re-read on every bind and on the 10 Hz tick: an undo, a project load or a device that lost the pair changes what the
+// chip must say without this column choosing it. A pair that is not playing shows in the warning colour with the
+// reason in its tooltip, so a lost route is never silent.
+void MixerColumnComponent::refreshOutputButton() {
+    auto* strip = outputStrip();
+    const bool shown = strip != nullptr;
+    if (shown != outputButton_.isVisible()) {
+        outputButton_.setVisible(shown);
+        resized();
+    }
+    if (!shown) {
+        shownOutputKey_.clear();
+        return;
+    }
+    const auto pair = strip->getOutputPair();
+    const bool live = audioEngine_->isOutputPairLive(pair);
+    const auto key = synth::outputPairStateText(pair) + (live ? "" : "!") + header_.getDisplayName();
+    if (key == shownOutputKey_)
+        return;
+    shownOutputKey_ = key;
+    outputButton_.setButtonText(chipText(pair));
+    if (live)
+        outputButton_.removeColour(juce::TextButton::textColourOffId);
+    else
+        outputButton_.setColour(juce::TextButton::textColourOffId, synth::theme::themeOf(*this).colors.warning);
+    outputButton_.setTitle("Output");
+    outputButton_.setComponentID("mixerOutput:" + header_.getDisplayName()); // one id per strip, for test mode
+    outputButton_.setDescription(describeOutput());
+    outputButton_.setTooltip(live ? "Output: " + synth::outputPairLabel(pair) +
+                                        ". Click to choose where this channel plays"
+                                  : "Output: " + synth::outputPairLabel(pair) +
+                                        " is not available, so this channel plays on Main 1/2. Click to choose");
+}
+
+juce::String MixerColumnComponent::describeOutput() const {
+    auto* strip = outputStrip();
+    if (strip == nullptr)
+        return {};
+    const auto pair = strip->getOutputPair();
+    juce::String text = header_.getDisplayName() + " output, " + synth::outputPairLabel(pair);
+    if (!audioEngine_->isOutputPairLive(pair))
+        text << ", not available, playing on Main 1/2";
+    return text;
+}
+
+// Every pair the device has, the chosen one ticked. A chosen pair the device lacks stays listed (ticked, with the
+// reason) so the menu shows where the setting went; one that is only switched off in the Audio tab can be picked
+// again, which switches its outputs back on.
+// The switch beside an output pair: the device's outputs on or off. A device other than the one the menu listed makes
+// it unavailable.
+static synth::ui::MenuSwitch outputSwitch(AudioEngine& engine, const synth::OutputPair& pair) {
+    const auto deviceName = [&engine] {
+        auto* device = engine.getDeviceManager().getCurrentAudioDevice();
+        return device != nullptr ? device->getName() : juce::String();
+    };
+    MenuSwitch control;
+    control.read = [&engine, pair, deviceName, listedOn = deviceName()] {
+        MenuSwitchState state;
+        state.available = deviceName() == listedOn && listed(engine.availableOutputPairs(), pair);
+        state.on = state.available && engine.isDeviceOutputPairOn(pair);
+        state.canFlip = !state.on || engine.canTurnOffDeviceOutputPair(pair);
+        return state;
+    };
+    control.flip = [&engine, pair](bool on) { engine.setDeviceOutputPairOn(pair, on); };
+    control.tooltip = "Use this pair of outputs on your audio interface";
+    control.blockedTip = "The last output that is on cannot be turned off";
+    if (!pair.isMain()) // Main is where an off pair plays
+        control.offPickedTip = "Off in Audio settings: playing on Main 1/2";
+    return control;
+}
+
+void MixerColumnComponent::appendOutputItems(juce::PopupMenu& menu) {
+    auto* strip = outputStrip();
+    if (strip == nullptr)
+        return;
+    const auto wanted = strip->getOutputPair();
+    const auto pairs = audioEngine_->availableOutputPairs();
+    // No switches in the plugin (its host owns the outputs) or with no device open.
+    const bool switches =
+        audioEngine_->canRouteOutputPairs() && audioEngine_->getDeviceManager().getCurrentAudioDevice() != nullptr;
+    juce::Component::SafePointer<MixerColumnComponent> safeThis(this);
+    int itemId = 1;
+    for (const auto& pair : pairs) {
+        juce::String text = synth::outputPairLabel(pair);
+        const auto pick = [safeThis, pair] {
+            if (safeThis != nullptr)
+                safeThis->setOutputPair(pair);
+        };
+        if (switches) {
+            addMenuSwitchRow(menu, itemId++, text, pair == wanted, outputSwitch(*audioEngine_, pair), pick);
+            continue;
+        }
+        if (pair == wanted && !audioEngine_->isOutputPairLive(pair))
+            text << " (off in Audio settings: playing on Main 1/2)";
+        menu.addItem(text, true, pair == wanted, pick);
+    }
+    if (!listed(pairs, wanted))
+        menu.addItem(synth::outputPairLabel(wanted) + " (not on this device: playing on Main 1/2)", false, true,
+                     nullptr);
+}
+
+void MixerColumnComponent::showOutputMenu() {
+    if (outputStrip() == nullptr)
+        return;
+    juce::PopupMenu menu;
+    menu.addSectionHeader("Output");
+    appendOutputItems(menu);
+    if (showOutputMenuHook_) {
+        showOutputMenuHook_(menu);
+        return;
+    }
+    // Anchored to the chip itself, so a second click on the chip closes the menu instead of reopening it.
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&outputButton_));
+}
+
+// Recorded like the pan mode: the strip's extra state before and after, under a name the undo history shows. Picking
+// the pair already chosen records nothing but still asks the engine to open its outputs (the way back from "off in
+// Audio settings").
+bool MixerColumnComponent::setOutputPair(const synth::OutputPair& pair) {
+    auto* strip = outputStrip();
+    if (strip == nullptr || undoManager_ == nullptr)
+        return false;
+    const bool changed = !(strip->getOutputPair() == pair);
+    const auto before = strip->getExtraState();
+    audioEngine_->setStripOutputPair(nodeId_, pair);
+    if (changed)
+        undoManager_->recordNodeExtraStateChange(*graph_, nodeId_, before, strip->getExtraState(),
+                                                 "Set " + header_.getDisplayName() + " output to " +
+                                                     synth::outputPairLabel(pair));
+    refreshOutputButton();
+    if (changed && onMutated)
+        onMutated();
+    return changed;
 }
 
 } // namespace synth::ui

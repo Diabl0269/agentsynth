@@ -906,6 +906,10 @@ same way `GraphEditor` already does. The existing rule that an over-wide hosted 
 never truncated** (`Source/Modules/CLAUDE.md`) is unaffected — a channel strip does not change how a
 hosted plugin's channel count is checked.
 
+The one difference is a strip's **Output** chip: the app can send a channel to the interface's other outputs (3/4,
+5/6, ...) past Master, the plugin cannot (its bus layout is fixed), so the plugin hides the chip and never diverts a
+strip ([output-pairs](output-pairs.md)).
+
 ## AI authorability
 
 `ChannelStrip` and `Master` are internal-only and are in `kNonAuthorableModuleTypes`

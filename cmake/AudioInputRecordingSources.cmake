@@ -3,6 +3,10 @@
 target_sources(Core PRIVATE
     Source/Timeline/TakeCaptureWriter.cpp
     Source/Timeline/TakeCaptureWriter.h
+    Source/Timeline/RenderEdgeDeclick.cpp
+    Source/Timeline/RenderEdgeDeclick.h
+    Source/Transport/RenderPreRoll.cpp
+    Source/Transport/RenderPreRoll.h
     Source/AudioEngine/AudioEngineInputRecording.cpp
     Source/AudioEngine/InputTakeRecorder.cpp
     Source/AudioEngine/InputTakeRecorder.h

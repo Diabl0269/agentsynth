@@ -44,6 +44,11 @@ TempoChangeEditor::TempoChangeEditor(synth::TransportService& transport, int bar
             load(shownBar());
     };
 
+    rampToggle_.setTitle("Ramp into this tempo");
+    rampToggle_.setTooltip(
+        "Glide gradually from the tempo before to this one, arriving at this bar, instead of jumping");
+    addAndMakeVisible(rampToggle_);
+
     applyButton_.setTitle("Apply tempo and time signature");
     applyButton_.onClick = [this] {
         if (apply())
@@ -62,7 +67,7 @@ TempoChangeEditor::TempoChangeEditor(synth::TransportService& transport, int bar
     barField_.setText(juce::String(bar + 1), false);
     load(bar);
     setTitle("Tempo and time signature change");
-    setSize(kWidth, 2 * kPad + 5 * kRowHeight + 4 * kGap);
+    setSize(kWidth, 2 * kPad + 6 * kRowHeight + 5 * kGap);
 }
 
 int TempoChangeEditor::shownBar() const {
@@ -73,6 +78,9 @@ void TempoChangeEditor::load(int bar) {
     const auto& state = transport_.getDocumentState();
     const auto& map = transport_.getTempoMap();
     const auto& before = map.segmentAtBar(std::max(0, bar - 1));
+    // The tempo arriving at the bar, so a ramp before it shows where it has got to.
+    const double arriving = map.bpmAtBeat(std::max(0.0, map.beatOfBar(bar) - 1.0e-6));
+    bool ramp = false;
     juce::String tempo;
     juce::String signature;
     bool removable = false;
@@ -83,12 +91,15 @@ void TempoChangeEditor::load(int bar) {
         removable = true;
         if (change->bpm > 0.0)
             tempo = formatTempo(change->bpm);
+        ramp = change->ramp;
         if (change->numerator > 0)
             signature = juce::String(change->numerator) + "/" + juce::String(change->denominator);
     }
     tempoField_.setText(tempo, false);
     signatureField_.setText(signature, false);
-    tempoField_.setTextToShowWhenEmpty(formatTempo(before.bpm), juce::Colours::grey);
+    tempoField_.setTextToShowWhenEmpty(formatTempo(arriving), juce::Colours::grey);
+    rampToggle_.setToggleState(ramp, juce::dontSendNotification);
+    rampToggle_.setEnabled(bar > 0); // bar 1 has no tempo before it to glide from
     signatureField_.setTextToShowWhenEmpty(juce::String(before.numerator) + "/" + juce::String(before.denominator),
                                            juce::Colours::grey);
     removeButton_.setEnabled(removable);
@@ -120,6 +131,9 @@ bool TempoChangeEditor::apply() {
         if (change.numerator <= 0 || !synth::isValidTempoChangeList(probe))
             return fail("Use a signature like 3/4 or 6/8");
     }
+    change.ramp = rampToggle_.getToggleState() && change.bpm > 0.0;
+    if (bar > 0 && rampToggle_.getToggleState() && change.bpm <= 0.0)
+        return fail("A ramp needs a tempo to arrive at");
 
     if (bar == 0) {
         if (change.bpm > 0.0)
@@ -175,6 +189,7 @@ void TempoChangeEditor::resized() {
     place(barCaption_, barField_);
     place(tempoCaption_, tempoField_);
     place(signatureCaption_, signatureField_);
+    rampToggle_.setBounds(row());
     error_.setBounds(row());
     auto buttons = row();
     applyButton_.setBounds(buttons.removeFromRight((buttons.getWidth() - kGap) / 2));

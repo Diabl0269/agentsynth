@@ -21,8 +21,9 @@ steps:
   - wait: {}
   - expect: {id: clipHandleFadeIn, visible: true, within_ms: 2000}
   - screenshot: {name: 1-handles-shown}
-  # Fade in: the handle two beats to the right (x 48 is beat 2).
-  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 48, toY: 8}
+  # Fade in: the handle two beats to the right. The handle's centre sits 8 px in from the clip edge at fade 0 and the fade
+  # follows the move from there, so the drop is x 56 (beat 2 is x 48, plus those 8 px).
+  - drag: {from: clipHandleFadeIn, to: timelineClipLaneArea, toX: 56, toY: 8}
   - wait: {}
   - expect: {id: timelineClipPitches, clipMix: "Tone:fadeIn=2.000,fadeOut=0.000,gainDb=0.0", within_ms: 2000}
   - mark: {check: 1, name: fade-in-drag}

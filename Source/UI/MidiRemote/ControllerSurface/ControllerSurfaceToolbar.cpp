@@ -69,6 +69,16 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar() {
     portHintLabel_.setInterceptsMouseClicks(false, false);
     addChildComponent(portHintLabel_);
 
+    portFixButton_.setButtonText("Switch port");
+    portFixButton_.setComponentID("portFixButton");
+    portFixButton_.setTitle("Switch to the controller's DAW port");
+    portFixButton_.setTooltip("Listen on the port this controller's template needs");
+    portFixButton_.onClick = [this] {
+        if (onPortFixRequested)
+            onPortFixRequested();
+    };
+    addChildComponent(portFixButton_);
+
     detectHintFade_.onFrame = [this] { relayoutForHintFade(); };
     portFade_.onFrame = [this] { relayoutForHintFade(); };
 
@@ -143,10 +153,17 @@ void ControllerSurfaceToolbar::setPortHint(const juce::String& text) {
     if (text.isNotEmpty())
         portHintLabel_.setText(text, juce::dontSendNotification);
     portFade_.setShown(text.isNotEmpty());
+    portFixButton_.setVisible(portFixAvailable_ && text.isNotEmpty());
     if (text.isEmpty() && !portFade_.isFading())
         portHintLabel_.setText({}, juce::dontSendNotification);
     resized();
     repaint();
+}
+
+void ControllerSurfaceToolbar::setPortFixAvailable(bool available) {
+    portFixAvailable_ = available;
+    portFixButton_.setVisible(available && portFade_.isShown());
+    resized();
 }
 
 int ControllerSurfaceToolbar::getPreferredHeight() const noexcept {
@@ -172,7 +189,12 @@ void ControllerSurfaceToolbar::resized() {
     row.removeFromLeft(8);
     undoHintLabel_.setBounds(row);
     // The labels keep their full height; the toolbar's own bounds clip them while their row is still growing.
-    portHintLabel_.setBounds(bounds.getX() + 8, bounds.getY(), bounds.getWidth() - 16, kHintHeight);
+    auto hintRow = bounds.withHeight(kHintHeight).reduced(8, 0);
+    portFixButton_.setBounds(
+        hintRow.removeFromRight(kPortFixWidth).withSizeKeepingCentre(kPortFixWidth, kRowHeight - 6));
+    hintRow.removeFromRight(6);
+    portHintLabel_.setBounds(portFixButton_.isVisible() ? hintRow
+                                                        : hintRow.withWidth(hintRow.getWidth() + kPortFixWidth + 6));
     bounds.removeFromTop(juce::roundToInt((float)kHintHeight * portFade_.progress()));
     hintLabel_.setBounds(bounds.getX() + 8, bounds.getY(), bounds.getWidth() - 16, kHintHeight);
 }

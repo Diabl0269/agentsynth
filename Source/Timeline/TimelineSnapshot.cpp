@@ -55,8 +55,16 @@ constexpr double kFlamLeadSteps = 0.15; // the grace hit sits this far (in steps
 struct ClipGrid {
     const Clip& clip;
     double bar;
-    double step;
     int linkIndex; // this clip's place among the track's clips of its link group
+
+    // One step of the grid a setting was written on. The clip's own grid is a view and is read only for a setting that
+    // carries none, so changing it never moves a hit.
+    double stepOf(const OwnStep& own) const noexcept { return own.isSet() ? own.beats(bar) : clip.stepBeats(bar); }
+};
+
+struct Swing {
+    double amount;
+    double step; // beats
 };
 
 const Clip::DrumRow* findDrumRow(const Clip& clip, int pitch) noexcept {
@@ -69,15 +77,15 @@ const Clip::DrumRow* findDrumRow(const Clip& clip, int pitch) noexcept {
 // The events of one occurrence of a note: its hit (or `repeat` hits spread over a step) and an optional grace hit.
 // `occurrenceStart` is clip-relative and before swing, nudge and humanise.
 void appendOccurrence(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipGrid& grid, const MidiNote& note,
-                      double occurrenceStart, int repetition, double swing, int cycle, int cyclesPerPass) {
+                      double occurrenceStart, int repetition, const Swing& swing, int cycle, int cyclesPerPass) {
     const Clip& clip = grid.clip;
     const std::uint64_t hash =
         TimelineSnapshot::mixHash(static_cast<std::uint64_t>(note.id.value), static_cast<std::uint64_t>(repetition));
-    double start =
-        occurrenceStart + swingDelayBeats(swing, occurrenceStart, grid.step, clip.lengthBeats) + note.nudge * grid.step;
+    double start = occurrenceStart + swingDelayBeats(swing.amount, occurrenceStart, swing.step, clip.lengthBeats) +
+                   note.nudge * grid.stepOf(note.nudgeStep);
     int velocity = note.velocity;
     if (clip.humanise > 0.0) {
-        start += unitFromHash(hash, 0) * kHumaniseTimingSteps * clip.humanise * grid.step;
+        start += unitFromHash(hash, 0) * kHumaniseTimingSteps * clip.humanise * grid.stepOf(clip.humaniseStep);
         velocity = std::clamp(
             velocity + static_cast<int>(std::lround(unitFromHash(hash, 24) * kHumaniseVelocity * clip.humanise)), 1,
             127);
@@ -99,10 +107,11 @@ void appendOccurrence(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipG
     event.cyclesPerPass = cyclesPerPass;
 
     const int repeats = std::max(1, note.repeat);
-    const double slot = grid.step / static_cast<double>(repeats);
+    const double repeatStep = grid.stepOf(note.repeatStep);
+    const double slot = repeatStep / static_cast<double>(repeats);
     const double hitLength = repeats > 1 ? std::min(note.lengthBeats, slot) : note.lengthBeats;
     if (note.flam) {
-        const double lead = kFlamLeadSteps * grid.step;
+        const double lead = kFlamLeadSteps * repeatStep;
         if (start - lead >= 0.0) {
             auto grace = event;
             grace.velocity = std::max(1, static_cast<int>(std::lround(0.6 * velocity)));
@@ -124,9 +133,10 @@ void appendOccurrence(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipG
 // One note of a clip with a per-drum length shorter than the clip: only the cells inside the length play, and the
 // pattern repeats every length across the clip.
 void appendRowRepeats(std::vector<TimelineSnapshot::NoteEvent>& out, const ClipGrid& grid, const MidiNote& note,
-                      const Clip::DrumRow& row, double swing) {
-    const double rowLength = static_cast<double>(row.lengthSteps) * grid.step;
-    if (std::floor(note.startBeat / grid.step + kEps) >= static_cast<double>(row.lengthSteps))
+                      const Clip::DrumRow& row, const Swing& swing) {
+    const double step = grid.stepOf(row.lengthStep);
+    const double rowLength = static_cast<double>(row.lengthSteps) * step;
+    if (std::floor(note.startBeat / step + kEps) >= static_cast<double>(row.lengthSteps))
         return; // stored past the drum's length: kept in the clip, never played
     const int cyclesPerPass = std::max(1, static_cast<int>(std::ceil(grid.clip.lengthBeats / rowLength - kEps)));
     for (int r = 0;; ++r) {
@@ -191,7 +201,7 @@ void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& 
     const auto& mutedPitches = clip.mutedPitches;
     const auto& soloPitches = clip.soloPitches;
     const double bar = beatsPerBar > 0.0 ? beatsPerBar : 4.0;
-    const ClipGrid grid{clip, bar, bar / static_cast<double>(std::max(1, clip.stepsPerBar)), linkIndex};
+    const ClipGrid grid{clip, bar, linkIndex};
     const int barCycles = std::max(1, static_cast<int>(std::ceil(clip.lengthBeats / bar - kEps)));
 
     for (const auto& note : clip.notes) {
@@ -213,8 +223,10 @@ void appendClipNotes(std::vector<TimelineSnapshot::NoteEvent>& out, const Clip& 
             continue;
 
         const auto* row = findDrumRow(clip, note.pitch);
-        const double swing = (row != nullptr && row->swing >= 0.0) ? row->swing : clip.swing;
-        const double rowLength = row != nullptr ? static_cast<double>(row->lengthSteps) * grid.step : 0.0;
+        const Swing swing = (row != nullptr && row->swing >= 0.0) ? Swing{row->swing, grid.stepOf(row->swingStep)}
+                                                                  : Swing{clip.swing, grid.stepOf(clip.swingStep)};
+        const double rowLength =
+            row != nullptr ? static_cast<double>(row->lengthSteps) * grid.stepOf(row->lengthStep) : 0.0;
         if (row != nullptr && row->lengthSteps > 0 && rowLength < clip.lengthBeats - kEps)
             appendRowRepeats(out, grid, note, *row, swing);
         else

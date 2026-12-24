@@ -4,6 +4,8 @@
 // order below IS getAllCommands()'s order (menu order).
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
+#include "MainComponentProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "ShortcutManager/SnapNoteValueActions.h"
 #include "UI/DrumMachine/DrumMachineComponent.h"
@@ -879,6 +881,38 @@ const std::vector<MainComponent::CommandSpec>& MainComponent::commandTable() con
         append(buildTransportCommandRows());
         append(buildSelectionStepCommandRows());
         append(buildViewSwapCommandRows());
+        // Show Undo History follows Redo in the Edit rows (and so in the menu and the palette).
+        const auto redo =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::redo; });
+        t.insert(redo + 1, CommandSpec{AppCommands::toggleUndoHistory,
+                                       "Show Undo History",
+                                       "Show or hide the list of every step; click one to go back or forward to it",
+                                       "Edit",
+                                       "toggleUndoHistory",
+                                       {},
+                                       [](MainComponent& m) {
+                                           MainComponentUndoHistory::toggle(m);
+                                           return true;
+                                       }});
+        // New from Template and Save as Template follow New Patch (standalone app only).
+        const auto newPatchRow =
+            std::find_if(t.begin(), t.end(), [](const CommandSpec& row) { return row.id == AppCommands::newPatch; });
+        t.insert(newPatchRow + 1,
+                 {CommandSpec{AppCommands::newFromTemplate, "New from Template...",
+                              "Start a new project from a template", "General", "newFromTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::openPicker(m, m.newButton, true);
+                                  return true;
+                              }},
+                  CommandSpec{AppCommands::saveProjectAsTemplate, "Save as Template...",
+                              "Save the open project as a template that new projects can start from", "General",
+                              "saveProjectAsTemplate",
+                              [](const MainComponent& m) { return MainComponentProjectTemplates::available(m); },
+                              [](MainComponent& m) {
+                                  MainComponentProjectTemplates::saveAsTemplate(m);
+                                  return true;
+                              }}});
         return t;
     }();
     return table;

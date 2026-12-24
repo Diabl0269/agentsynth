@@ -8,6 +8,7 @@
 #include "TestWait.h"
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/FadeVisibility.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/PopupMotion.h"
 #include "UI/Layout/ReducedMotion.h"
@@ -30,6 +31,7 @@ class MessageQueueDrainer : public ::testing::EmptyTestEventListener {
         if (juce::MessageManager::getInstanceWithoutCreating() != nullptr)
             if (!synth::test::flushMessageQueue(kDrainLimitMs))
                 std::cout << "MessageQueueDrainer: the queue did not drain in " << kDrainLimitMs << " ms" << std::endl;
+        synth::ui::resetFocusVisibleForTest(); // a test that pressed the mouse last leaves every focus ring hidden
     }
     static constexpr int kDrainLimitMs = 300000;
 };

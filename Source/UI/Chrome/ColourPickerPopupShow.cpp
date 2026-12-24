@@ -98,4 +98,10 @@ void ColourPickerPopup::show(juce::Rectangle<int> screenArea, juce::Colour initi
     launchPopover(std::move(popup), screenArea, nullptr);
 }
 
+void ColourPickerPopup::show(std::unique_ptr<juce::Component> popup, juce::Rectangle<int> screenArea,
+                             juce::Component& anchor) {
+    if (popup != nullptr)
+        launchPopover(std::move(popup), screenArea, &anchor);
+}
+
 } // namespace synth::ui

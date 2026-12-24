@@ -198,8 +198,9 @@ TEST(MidiRecorderTest, DanglingNoteOnGetsStopLength) {
     ASSERT_NE(trackPtr, nullptr);
     ASSERT_EQ(trackPtr->clips.size(), 1u);
     ASSERT_EQ(trackPtr->clips[0].notes.size(), 1u);
-    EXPECT_NEAR(trackPtr->clips[0].notes[0].lengthBeats, MidiRecorder::kMinNoteLengthBeats, 1e-9)
-        << "a note with no matching off must be closed at the stop position, floored at 1/32 beat";
+    // Held from block 2 + 50 samples to the end of block 4, where the take stopped.
+    EXPECT_NEAR(trackPtr->clips[0].notes[0].lengthBeats, beatOfSample(5 * kBlock) - beatOfSample(2 * kBlock + 50), 1e-9)
+        << "a note with no matching off must be closed at the stop position";
 }
 
 // ============================================================================

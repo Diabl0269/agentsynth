@@ -8,6 +8,7 @@
 #include <juce_core/juce_core.h>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "Timeline/ArrangementContext.h"
@@ -21,6 +22,11 @@ struct PlanSnapshot;
 }
 
 namespace synth {
+
+namespace projectedit {
+struct Plan;
+struct RunResult;
+} // namespace projectedit
 
 class MacroSet;
 
@@ -216,15 +222,17 @@ public:
      *  before and after like for an apply. Refused while the project loads. */
     ProjectEditResult restorePlanSnapshot(const planrevert::PlanSnapshot& target);
 
-    /** Runs `hook` after every undo or redo step settles, while the returned handle lives (null without an undo
-     *  manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
+    /** Runs `hook` after every undo or redo step settles (not after this service's own applies and restores), while the
+     * returned handle lives (null without an undo manager): how a card follows Cmd+Z and Shift+Cmd+Z. */
     [[nodiscard]] std::shared_ptr<void> addUndoSettledHook(std::function<void()> hook);
 
     /** The undo manager's edit serial (it moves with every edit, undo and redo); 0 without an undo manager. */
     int undoEditSerial() const;
 
-    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. */
-    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback);
+    /** Asks for an edit plan: hosted `project.generate`, or the local model with the same fields. `refusedRetry`
+     *  marks the one retry of a refused plan (hosted only): the request carries `refusedRetry: true`. */
+    AIProvider::RequestId sendProjectMessage(const juce::String& text, AIProvider::CompletionCallback callback,
+                                             bool refusedRetry = false);
 
     // -- Song steps (AIIntegrationServiceSongSteps.cpp, docs/ai/song-steps.md)
     // ------------------------------------------ A whole song asked of the hosted service: a free, priced plan first,
@@ -311,6 +319,13 @@ public:
         // references into the graph's processors (e.g. detach module components so ScopeComponent timers
         // stop) before the old processors/VisualBuffers are freed. Default no-op for listeners that don't.
         virtual void aiPatchAboutToApply() {}
+        /** Before a restore writes anything (restorePlanSnapshot), whether or not it frees a module. */
+        virtual void aiRestoreAboutToStart() {}
+        /** Before a restore frees `nodes`, and only those: let go of them. */
+        virtual void aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+            juce::ignoreUnused(nodes);
+            aiPatchAboutToApply();
+        }
         virtual void aiPatchApplied() = 0;
     };
 
@@ -435,6 +450,13 @@ private:
     /** The project's song key as the requests carry it ("D Dorian (D E F G A B C)"); empty when it has none. */
     juce::String songKeyContext() const;
 
+    bool runPlanLive(const juce::var& root, projectedit::Plan& plan, TimelineDoc& doc,
+                     const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run);
+    bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);
+    void runWithRestoreMotion(bool nodesComeBack, const std::function<void()>& edit);
+    void noteTracksLeaving();
+    bool ownEditRunning_ = false; // see addUndoSettledHook()
+
     std::unique_ptr<AIProvider> provider;
     std::vector<AIProvider::Message> chatHistory;
     juce::AudioProcessorGraph& audioGraph;
@@ -474,6 +496,8 @@ private:
     int projectPromptVersionOverride = 0;
     std::function<juce::StringArray()> knowledgeSource;
     juce::StringArray knowledgeLines() const { return knowledgeSource ? knowledgeSource() : juce::StringArray(); }
+    // The Knowledge notes as a "tasteProfile" list for a request body; void (field omitted) when there are none.
+    juce::var tasteProfileVar() const;
     LocalPromptStyle localPromptStyle = LocalPromptStyle::minimal;
     bool localSongRequest = false;
 

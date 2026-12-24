@@ -1,0 +1,61 @@
+# Bug: the tempo lane's open and close did not come from its button, and the button and the Add area did not line up.
+#
+# What a user does, in each theme (Obsidian, Neon, Warm, Daylight): clicks the Tempo button left of Add: the lane grows
+# down from the bottom of the button's row, its top edge fixed under the ruler and the tracks sliding down with its
+# bottom edge; the button lights. Clicks it again: the lane folds back up into the row. The Tempo and Add chips share
+# one row and one height in every theme.
+record: true
+motion: true
+save_project: tempo lane fold themes
+steps:
+  - click: {id: New empty project}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {settleMs: 600}
+  - slowMotion: {factor: 6}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - glide: {name: open-obsidian, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: true}
+  - mark: {check: 5, name: open-obsidian}
+  - glide: {name: close-obsidian, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: false}
+  - mark: {check: 5, name: closed-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - glide: {name: open-neon, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: true}
+  - mark: {check: 5, name: open-neon}
+  - glide: {name: close-neon, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: false}
+  - mark: {check: 5, name: closed-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - glide: {name: open-warm, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: true}
+  - mark: {check: 5, name: open-warm}
+  - glide: {name: close-warm, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: false}
+  - mark: {check: 5, name: closed-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - glide: {name: open-daylight, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: true}
+  - mark: {check: 5, name: open-daylight}
+  - glide: {name: close-daylight, do: {click: {id: timelineTempoLaneButton}}}
+  - wait: {settleMs: 1200}
+  - expect: {id: timelineTempoLaneButton, toggleState: false}
+  - mark: {check: 5, name: closed-daylight}
+  - slowMotion: {factor: 1}
+  - look: {theme: obsidian}
+  - click: {id: timelineTempoLaneButton}
+  - wait: {settleMs: 600}

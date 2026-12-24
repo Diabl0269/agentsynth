@@ -1,9 +1,11 @@
 #pragma once
 
-#include "MixerFaderSlider.h"
+#include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class AppUndoManager;
 
@@ -31,6 +33,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class MixerFaderSlider;
 class MixerValueField;
 
 class MixerFader
@@ -49,6 +52,10 @@ public:
      *  without checking bind state first. */
     void unbind();
 
+    /** Names what the next bind() drives, so a fader the restore built again travels from its old level
+     * (RestoreGlideKey.h). */
+    void setRestoreGlideKey(const juce::String& key) { restoreGlideKey_ = key; }
+
     bool isBoundForTest() const noexcept { return param_ != nullptr; }
 
     /** Nudges the bound param by `deltaDb` (clamped to the param's own range), as exactly
@@ -58,6 +65,9 @@ public:
      *  keyboard path stays inert after unbindFromGraph() the same way the click handlers already
      *  are (MixerColumnComponent::unbindFromGraph nulls onClick). */
     bool nudge(float deltaDb);
+
+    /** The other linked strips' gain parameters, asked as each gesture starts (docs/mixer/channel-link.md). */
+    std::function<std::vector<juce::AudioParameterFloat*>()> linkedPeers;
 
     /** Counts only unbind() calls that actually detached a live parameter (param_ was non-null at
      *  entry) -- a defensive no-op unbind() on an already-unbound fader never bumps this. Lets a
@@ -74,8 +84,7 @@ public:
     /** Gives the level field its test-mode component id. */
     void setLevelFieldId(const juce::String& id);
 
-    juce::Slider& getSlider() noexcept { return slider_; }
-    const juce::Slider& getSlider() const noexcept { return slider_; }
+    juce::Slider& getSlider() const noexcept;
 
     /** "<channel name> fader" (e.g. "Lead 1 fader") -- the accessible name VoiceOver reads
      *  ahead of the slider's own value text below. */
@@ -104,8 +113,12 @@ private:
     void showLevel(float db);
     void parameterValueChanged(int parameterIndex, float newValue) override;
     void parameterGestureChanged(int parameterIndex, bool gestureIsStarting) override;
+    void beginLinkedGesture();
+    void endLinkedGesture();
+    void followPeers(float deltaDb);
 
-    MixerFaderSlider slider_;
+    std::unique_ptr<MixerFaderSlider> slider_;
+    juce::String restoreGlideKey_;
     juce::String nudgeShortcutText_ = defaultNudgeShortcutText();
     juce::String midiMappingLabel_;
     void refreshTooltip();
@@ -116,6 +129,17 @@ private:
     AppUndoManager* undoManager_ = nullptr;
     juce::AudioParameterFloat* param_ = nullptr;
     bool gestureActive_ = false;
+
+    struct LinkedPeer {
+        juce::AudioParameterFloat* param = nullptr;
+        float startDb = 0.0f;
+    };
+    std::vector<LinkedPeer> peers_;
+    float gestureStartDb_ = 0.0f;
+    std::optional<float> nudgeDeltaDb_;
+    /** Above zero while a peer is being moved: a peer's own fader then makes no undo bracket (the leader's covers it).
+     */
+    static int followDepth_;
 
     static int liveUnbindCallCountForTest_;
 

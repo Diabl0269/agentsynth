@@ -15,6 +15,7 @@
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include <array>
 #include <cmath>
@@ -201,6 +202,8 @@ void ModuleComponent::createEnvelopeCardControls() {
         return;
 
     wireEnvelopeGestureCallbacks();
+    envelopePump = std::make_unique<synth::ui::MotionFramePump>(*this);
+    envelopePump->onFrame = [this] { return syncEnvelopeCurveFromParams(true, false); };
     envelopeCurveEditor->setZeroSegmentPx(0.0f); // a zero-knob stage gets its width from the model instead
     // `this` outlives envelopeCurveEditor (owned by cardBody_, a member unique_ptr destroyed as part of this
     // component's own teardown before the outer object finishes destructing).
@@ -320,12 +323,12 @@ void ModuleComponent::writeEnvelopeParamsFromCurve() {
     writeParam("releaseCurve", model.getBend(3));
 }
 
-void ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation) {
+bool ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation, bool countsAsPoll) {
     // Message-thread only -- callers (parameterValueChanged, which can fire off the audio
     // thread) are responsible for marshalling, exactly like every other reverse-sync path in
     // ModuleComponentInteraction.cpp (applyPolyStateChange, applyDualIOLayoutChange, ...).
     if (envelopeCurveEditor == nullptr || module == nullptr || envelopeCurveGestureActive)
-        return;
+        return false;
     const auto stages = readEnvelopeStages(*module);
     const double knobAxis = knobFittedAxisSeconds(stages);
     auto model = buildEnvelopeCurveModel(*module, stages, knobAxis);
@@ -334,7 +337,12 @@ void ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation) {
     // The time axis fits the knobs and holds still while a cable moves a stage, so only the nodes slide. A modulated
     // envelope longer than that axis grows it once, past the furthest reach so far, and it stays grown until every
     // stage has rested on its knob for a moment (the cable gone or silent); then it fits the knobs again.
-    envelopeRestPolls = followModulation && stagesRestOnTheirKnobs(stages) ? envelopeRestPolls + 1 : 0;
+    // Only the 15 Hz poll counts toward letting the growth go: the display-rate frames run in between and would
+    // end it within a few milliseconds.
+    if (!followModulation || !stagesRestOnTheirKnobs(stages))
+        envelopeRestPolls = 0;
+    else if (countsAsPoll)
+        ++envelopeRestPolls;
     const double heldGrowth = envelopeRestPolls >= kRestPollsToLetGo ? 0.0 : envelopeAxisSeconds;
     const double grown = grownAxisSeconds(knobAxis, heldGrowth, model.getMaxX());
     const double axis = juce::jmax(knobAxis, grown);
@@ -348,11 +356,11 @@ void ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation) {
         for (size_t i = 0; i < shown.size(); ++i)
             moved = moved || std::abs(shown[i] - envelopeShown[i]) > 1.0e-4;
         if (!moved)
-            return;
+            return false;
         envelopeShown = shown;
         envelopeCurveEditor->setVisibleRangeOverride(axis);
         envelopeCurveEditor->setModel(std::move(model), !axisMoved);
-        return;
+        return true;
     }
     envelopeShown = shown;
     envelopeCurveEditor->setVisibleRangeOverride(axis);
@@ -367,6 +375,7 @@ void ModuleComponent::syncEnvelopeCurveFromParams(bool followModulation) {
     } else {
         envelopeCurveEditor->setTimeLabelFormatter(nullptr); // back to the default "0"/"250ms"/"1s" labels
     }
+    return true;
 }
 
 void ModuleComponent::updateEnvelopePlayhead() {
@@ -375,6 +384,8 @@ void ModuleComponent::updateEnvelopePlayhead() {
     auto* adsr = dynamic_cast<ADSRModule*>(module);
     if (adsr == nullptr)
         return;
-    syncEnvelopeCurveFromParams(true);
+    // The tick notices a moving stage and starts the display-rate frames, which draw it until it rests.
+    if (syncEnvelopeCurveFromParams(true) && envelopePump != nullptr && !envelopePump->isRunning())
+        envelopePump->start();
     envelopeCurveEditor->setPlayhead(envelopePlayheadFor(adsr->getPlayheadStage(), adsr->getPlayheadProgress()));
 }

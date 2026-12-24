@@ -13,8 +13,10 @@
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/TimelineAudioSourceModule.h"
 #include "Timeline/PeaksFile.h"
+#include "Timeline/RenderEdgeDeclick.h"
 #include "Timeline/TakeCaptureWriter.h"
 #include "Timeline/TrackFolders.h"
+#include "Transport/RenderPreRoll.h"
 #include "Transport/StemRunner.h"
 #include "UI/Chrome/RenderProgressDialog.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
@@ -160,8 +162,10 @@ bool MainComponentRenderToAudio::canTakeDrop(const synth::TimelineDoc& doc, synt
 bool MainComponentRenderToAudio::addRenderedClip(synth::TimelineDoc& doc, const Item& item, synth::TrackId track,
                                                  double startBeat) {
     const auto clip = doc.addClip(track, startBeat, item.endBeat - item.startBeat, item.sourceName);
-    if (clip.isValid())
+    if (clip.isValid()) {
         doc.setClipAsset(clip, item.file.assetRef, item.offsetSeconds);
+        doc.setClipFades(clip, item.fadeInBeats, item.fadeOutBeats);
+    }
     return clip.isValid();
 }
 
@@ -227,6 +231,24 @@ void MainComponentRenderToAudio::commitRender(Safe safe, std::shared_ptr<Plan> p
                                                       (added == 1 ? " track" : " tracks") + " to audio");
 }
 
+namespace {
+
+// Where a rendered clip cuts a sounding signal it gets a short fade, so a loop wrap or a cut does not click.
+void measureEdgeFades(Plan& plan) {
+    if (!synth::renderEdgeFadesEnabledForTest())
+        return;
+    for (auto& item : plan.items) {
+        const double endSeconds =
+            item.offsetSeconds + plan.tempo.secondsFromBeat(item.endBeat) - plan.tempo.secondsFromBeat(item.startBeat);
+        const auto fades = synth::measureRenderEdgeFades(item.file.wavFile, plan.tempo, item.startBeat, item.endBeat,
+                                                         item.offsetSeconds, endSeconds);
+        item.fadeInBeats = fades.fadeInBeats;
+        item.fadeOutBeats = fades.fadeOutBeats;
+    }
+}
+
+} // namespace
+
 // The runner's completion: closes the progress window, then either cleans up (cancel, failure) or places the files and
 // queues the commit.
 void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::shared_ptr<Plan> plan,
@@ -241,6 +263,8 @@ void MainComponentRenderToAudio::finishRender(Safe safe, Window window, std::sha
     mc->stemRunner_.reset();
 
     const bool placed = result.ok && placeRenderedFiles(*mc, *plan, result);
+    if (placed)
+        measureEdgeFades(*plan);
     plan->scratch.deleteRecursively();
     if (!placed) {
         mc->isBounceInProgress_ = false;
@@ -386,6 +410,8 @@ bool MainComponentRenderToAudio::startRender(MainComponent& mc, const std::vecto
         if (!freeze && !flattening)
             session.unmuteStrips.push_back(item.strip);
     }
+
+    synth::applyRenderPreRoll(session, mc.audioEngine.getTransport().getDocumentState(), plan->tempo, options);
 
     plan->scratch = makeScratchFolder();
 

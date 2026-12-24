@@ -375,22 +375,35 @@ once, as with the Delete key; a velocity change repaints at once (the velocity s
 
 ## Groove: swing, timing drift and another clip's feel
 
-The **Groove** chip (Shift+Q, `pianoRollQuantiseGroove`) opens a menu of three submenus: **Swing** (20 to 100%),
-**Timing drift** (25, 50, 100%) and **Feel of another clip** (every other clip that holds notes, as "track: clip";
-clips linked to the open one are left out because they share its notes). A pick snaps the selected notes (every note
-when none is selected) to the chosen grid and then applies the groove, as ONE undo step (`performGroove`, per-note
-`moveNote` in one `recordTimelineChange`; every new start is computed before the first move because a move syncs a
-linked clip).
+The **Groove** chip (Shift+Q, `pianoRollQuantiseGroove`) opens a menu directly under it: **Swing** (20 to 100%),
+**Timing drift** (25, 50, 100%) and **Feel of another clip...**. Swing and drift snap to the roll's grid first, so their
+submenus open with a line naming it ("On the 1/8 grid"). A pick snaps the selected notes (every note when none is
+selected) and then applies the groove, as ONE undo step (`performGroove` in `PianoRollGroove.cpp`, per-note `moveNote`
+in one `recordTimelineChange`; every new start is computed before the first move because a move syncs a linked clip).
 
 The maths is `Timeline/GrooveMath.h`, the same definitions the drum machine's playback uses: swing is the drum Swing
 field's scale (0% straight, 100% = stored 0.75, so 60% puts an off-beat at 65% of its pair), pushing every odd step of
-the grid later, so **swing needs the grid to be the off-beat's own division** (straight eighths want the 1/8 grid;
-on 1/16 they all sit on even steps and stay put). Timing drift moves a note by up to 8% of a grid step times the
-amount, drawn from the roll's seedable `humanizeRandom_` (so a second press draws new values; the drum machine's
-hash-per-note drift would give the same value after every re-snap). A clip's feel is, per grid slot, the mean distance
-of its notes from the grid line; it repeats over a longer clip. It carries timing only (no velocity). Unlike the drum
-machine's Swing and Humanise fields, which are applied at playback and never written into notes, this writes the
-notes because the user asked for it here; it never touches `Clip::swing` or `Clip::humanise`.
+the grid later, so **swing needs the grid to be the off-beat's own division** (straight eighths want the 1/8 grid; on
+1/16 they all sit on even steps and stay put). Timing drift moves a note by up to 8% of a grid step times the amount,
+drawn from the roll's seedable `humanizeRandom_` (so a second press draws new values).
+
+**Whatever the grid, notes are never merged or reordered** (`groovedStarts`): a note snaps to its nearest line only
+while it is the nearest note to that line; a second, different start that would land there stays where it is, notes
+sharing a start (a chord) move together, and a move that would carry a note onto or past its neighbour is cut short.
+
+**Feel of another clip** copies timing only (no velocity). Its grid is read from the source clip, never from the Snap
+setting (`feelGridOf`): the coarsest of 1/4, 1/8, 1/16, 1/32 (then 1/8T and 1/16T) on which its notes keep their own
+line and sit close to it, unless a finer grid fits at least 15% of a step better. The feel is, per grid slot, the mean
+distance of the source's notes from that line, repeating over a longer clip. Straight eighths take a shuffled clip's
+feel the same way on every roll grid. The menu item opens a small panel under the chip (`GrooveFeelPanel`, a popover
+that grows out of the chip): **From** (the source, "track: clip"; clips linked to the open one are left out), a line
+saying what copying it does ("Notes snap to its 1/8T triplet grid"), **Amount** (0 to 100%, steps of 5; the whole move,
+the snap included, is scaled, so 0% moves nothing) and **Cancel** / **Apply**. While it is open the roll draws a dashed
+ghost where each moving note will land (`grooveMoves`, the same function Apply uses, so the preview cannot disagree
+with the result). Return applies, Esc, Cancel and a click away close without changing anything. Apply is one undo step
+and the notes glide to their places. Unlike the drum machine's Swing and Humanise fields, which are applied at playback
+and never written into notes, this writes the notes because the user asked for it here; it never touches `Clip::swing`
+or `Clip::humanise`.
 
 ## Header chips
 
@@ -459,16 +472,17 @@ An undo or redo that changes velocities eases the sticks, and the notes' colour 
 values over 160 ms (`PianoRollVelocityLane::syncVelocities`; [undo glide](../layout/undo-glide.md)); an edit made with
 the strip lands at once.
 
-The same strip can show a MIDI controller curve instead of the sticks, picked from the chip in its gutter: see
-[controller lanes](controller-lanes.md).
+The strip is a stack of lanes: the one whose chip shows Velocity draws the sticks, the others draw MIDI controller
+curves, and lanes are added and removed from the gutter: see [controller lanes](controller-lanes.md).
 
-**Resizing.** Drag the strip's top edge (the shared `PanelResizeHandle`, a 5 px child of the lane
-that shows the up/down resize cursor) to make it taller or shorter. The height is at least 32 px
-(`PianoRollVelocityLane::kMinHeight`) and at most half of the editor's canvas band, re-clamped at
+**Resizing.** Drag a lane's top edge (the shared `PanelResizeHandle`, a 5 px child of each lane
+that shows the up/down resize cursor) to make that lane taller or shorter; the lanes below stay put and the ones above
+move up. A lane is at least 44 px (`PianoRollVelocityLane::kMinHeight`, room for its chip and buttons) and the whole
+strip at most half of the editor's canvas band (every lane scales by the same factor past it), re-clamped at
 every layout so a shorter roll never keeps a strip that swallows the grid; the grid, keys column
-and Scale Assist panel follow it live. It is remembered under `pianoRollVelocityLaneHeight` in the
-roll's properties file, written when the drag is released (a click that does not move writes
-nothing). The clamp is the pure `velocitylane::clampLaneHeight`. The plot keeps 8 px of padding
+and Scale Assist panel follow it live. The strip's height is remembered under `pianoRollVelocityLaneHeight` and each
+lane's under `pianoRollControllerLanes` in the roll's properties file, written when the drag is released (a click that
+does not move writes nothing). The clamp is the pure `velocitylane::clampLaneHeight`. The plot keeps 8 px of padding
 above the 127 line so a full-velocity head sits below the handle.
 
 **Cursor.** With the **Draw** tool active the strip shows the same pen cursor as the grid (a child

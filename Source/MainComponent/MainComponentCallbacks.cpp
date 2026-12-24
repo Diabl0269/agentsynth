@@ -5,12 +5,14 @@
 // next to this one.
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
+#include "MainComponent/MainComponentUndoHistory.h"
 #include "MainComponentInternal.h"
 #include "MainComponentShortcutHints.h"
 #include "PatchSaveLocation.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "ProjectBundle.h"
 #include "ToastHost.h"
+#include "UI/Chrome/UndoHistory/UndoHistoryPanel.h"
 #include "UI/Graph/ControlStyle/ControlStyleCards.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/CanvasWindow/CanvasWindowController.h"
@@ -122,6 +124,8 @@ void MainComponent::changeListenerCallback(juce::ChangeBroadcaster* source) {
         // and so do the mixer's inserts (a module patched into a track's chain shows at once).
         timelinePanel.refreshModulators();
         bottomDock.rebuildIfStaleMixerViews();
+        if (auto* history = MainComponentUndoHistory::panelOf(*this); history != nullptr && history->isVisible())
+            history->refresh(); // a new step grows in at the top; an undo dims the row it took back
         return;
     }
 
@@ -263,6 +267,9 @@ void MainComponent::timerCallback() {
     // unconditionally (cheap, lock-free) rather than only when the panel is visible: recording must
     // not depend on the timeline panel staying open.
     const auto position = audioEngine.getTransport().getPositionSnapshot();
+    // A MIDI take moves its ring into the take on every tick, panel shown or not, so the ring never fills.
+    if (midiRecorder.isRecording())
+        midiRecorder.drainLive();
     if (wasTransportPlaying_ && !position.playing && midiRecorder.isRecording())
         commitMidiRecording();
 
@@ -519,15 +526,30 @@ void MainComponent::aiPatchAboutToApply() {
     aiApplyScope = std::make_unique<ProgrammaticApplyScope>(*this);
 }
 
+// A version step, a card's Undo or Apply again: only the cards of the nodes it frees go, so the rest keep their
+// components and glide (AppUndoManager::runAsRestore).
+void MainComponent::aiRestoreAboutToStart() { aiApplyScope = std::make_unique<ProgrammaticApplyScope>(*this); }
+
+void MainComponent::aiNodesAboutToGo(const std::vector<juce::AudioProcessorGraph::NodeID>& nodes) {
+    graphEditor.detachModuleComponentsFor(nodes);
+}
+
 void MainComponent::aiPatchApplied() {
     aiApplyScope.reset();
     ensureCanvasShowing();
+    // Inside a restore bracket the cards must be there when it closes: that is when it looks at where everything went.
+    // One message later there would be a frame of empty canvas and nothing left to glide.
+    const bool inBracket = undoManager.isRestoring();
+    if (inBracket)
+        undoManager.refreshCanvasInRestore();
     // The graph is fully applied by the time this fires (on the initial apply AND on undo/redo,
     // which reuse this pair as their restore hooks), so bindings can be reconciled straight away —
     // no need to wait for the async updateComponents() below.
     reconcileTimelineAfterGraphChange();
     // No rename here: this pair also runs on undo and redo, and an AI edit must not rename the project;
     // a song build names an unnamed project via nameProjectIfUnnamed.
+    if (inBracket)
+        return;
     juce::Component::SafePointer<MainComponent> safeThis(this);
     juce::MessageManager::callAsync([safeThis]() {
         if (auto* self = safeThis.getComponent())

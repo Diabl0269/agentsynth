@@ -14,6 +14,7 @@
 #include "UI/Mixer/MixerHeader/PluginOffBadge.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/DeleteTrackKey.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/FolderMuteLook.h"
 #include "UI/Timeline/FrozenTrackLook.h"
 #include "UI/Timeline/MidiDestinationPicker.h"
@@ -384,20 +385,17 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // and what dims the row's colour. An unlinked track reads its own doc flags, exactly as before.
     const bool showMuted = channelInfo_.linked ? channelInfo_.channelMuted : t->muted;
     const bool showSoloed = channelInfo_.linked ? channelInfo_.channelSoloed : t->soloed;
-    // Silenced only by its folder: the M is lit, dimmer, and says so (the mixer strip's M reads the same way).
+    // Muted by its folder: the M is ringed and says so (the mixer strip's M reads the same way, FolderMuteLook.h).
     const auto* folder = synth::folderOf(doc_, *t);
-    const bool byFolder = !showMuted && synth::isMutedByFolderOnly(doc_, *t);
-
-    // An undo or redo eases the stripe and the swatch from the colour drawn now to the restored one; a picker preview
-    // or an ordinary edit lands at once (RestoredColourGlide).
-    const auto wasColour = resolvedColour_;
-    resolvedColour_ = resolveTrackColour(t->colourArgb, trackIndex(), showMuted || byFolder);
-    colourGlide_->note(0, wasColour, resolvedColour_, colourGlide_->takeRestore());
-    colourSwatch_.colour = getDrawnColour();
-
-    muteButton_.setToggleState(showMuted || byFolder, juce::dontSendNotification);
-    muteButton_.getProperties().set(mutedByFolderProperty(), byFolder);
+    const bool byFolder = showMuteState(muteButton_, showMuted, folder != nullptr && folder->muted ? folder->name : "");
     muteButton_.setTooltip(byFolder ? mutedByFolderTooltip(folder->name) : juce::String("Mute this track"));
+    // The stripe and swatch dim by the one drawn-muted rule. An undo or redo, or a change of that state, eases them
+    // from the colour drawn now; a picker preview or another edit lands at once (RestoredColourGlide, DrawnMuted.h).
+    const bool drawnMuted = DrawnMuteStates::read(doc_, linkSurface()).trackMuted(trackId_);
+    const auto wasColour = resolvedColour_;
+    resolvedColour_ = drawnTrackColour(*t, trackIndex(), drawnMuted);
+    noteTrackColour(*colourGlide_, 0, wasColour, resolvedColour_, colourGlide_->takeRestore());
+    colourSwatch_.colour = getDrawnColour();
     soloButton_.setToggleState(showSoloed, juce::dontSendNotification);
     armButton_.setToggleState(t->armed, juce::dontSendNotification);
     monitorButton_.setVisible(t->kind == synth::TrackKind::Audio);
@@ -445,11 +443,10 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
     // Every track has the arrow (open, an empty track shows just "+ Add automation..."); the Unassigned
     // section only while it holds lanes.
     setControlShown(foldArrowFade_, !isSectionHeader() || !t->lanes.empty(), arriving_);
-    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Unassigned") : t->name,
-                        shownLaneCount());
+    foldArrow_.setState(automationExpanded_, isSectionHeader() ? juce::String("Patch") : t->name, shownLaneCount());
 
-    // The Automation track is the "Unassigned automation" section header: it hosts lanes no single
-    // track owns, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
+    // The Automation track is the "Patch" section header: it hosts lanes no
+    // track plays, so a node binding, a colour, M/S/R and a rename all mean nothing for it.
     if (isSectionHeader()) {
         bindingChipFade_.setShown(false);
         for (juce::Component* hidden :
@@ -459,11 +456,11 @@ void TimelineTrackHeaderComponent::refreshFromDoc() {
               static_cast<juce::Component*>(&showModuleButton_), static_cast<juce::Component*>(&drumButton_),
               static_cast<juce::Component*>(freezeButton_.get()), static_cast<juce::Component*>(pluginOffBadge_.get())})
             hidden->setVisible(false);
-        nameLabel_.setText("Unassigned automation", juce::dontSendNotification);
-        setTitle("Unassigned automation");
+        nameLabel_.setText("Patch", juce::dontSendNotification);
+        setTitle("Patch");
         setTooltip("Right-click, Shift+F10 or Return for the menu");
         nameLabel_.setEditable(false, false, false);
-        nameLabel_.setTooltip("Automation lanes no single track plays");
+        nameLabel_.setTooltip("Automation of modules no track plays");
     } else {
         bindingChipFade_.setShown(true);
 
@@ -502,10 +499,11 @@ int TimelineTrackHeaderComponent::shownLaneCount() const {
     return t != nullptr ? std::max(0, (int)t->lanes.size() - hiddenLaneCount_) : 0;
 }
 
-void TimelineTrackHeaderComponent::setHiddenLaneCount(int count) {
-    if (hiddenLaneCount_ == count)
+void TimelineTrackHeaderComponent::setHiddenLaneCount(int count, int patchVoices) {
+    if (hiddenLaneCount_ == count && patchVoiceCount_ == patchVoices)
         return;
     hiddenLaneCount_ = count;
+    patchVoiceCount_ = patchVoices;
     refreshFromDoc();
 }
 

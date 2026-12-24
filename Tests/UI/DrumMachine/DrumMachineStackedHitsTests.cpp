@@ -1,4 +1,4 @@
-// Lowering Steps per bar keeps every note at its beat, so a cell can hold several: it draws their count, the tooltip
+// A coarser grid keeps every note at its beat, so a cell can hold several: it draws their count, the tooltip
 // and the screen-reader text say it, and going back to the finer grid restores the original look.
 
 #include "../PianoRoll/PianoRollTestHelpers.h"

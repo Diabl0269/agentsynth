@@ -5,6 +5,7 @@
 #include "Timeline/AutomationKernel.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorAmountLane.h"
 #include "UI/Timeline/AutomationLanes/PointReadout/PointValueField.h"
+#include "UI/Timeline/DrawnMuted.h"
 #include "UI/Timeline/TimelineTrackHeaderComponent/TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include <algorithm>
@@ -136,17 +137,24 @@ std::vector<synth::TrackId> laneMoveTargets(const synth::TimelineDoc& doc, synth
 }
 
 // The same fallbacks the lane picker always used: a node the graph can't name shows its uuid's
-// first 8 characters, a parameter it can't name (a hosted plugin's opaque id) shows the raw id.
+// first 8 characters, a parameter it can't name (a hosted plugin's opaque id) shows the raw id. A lane whose module
+// was deleted is kept (docs/timeline/tracks.md), so it says so instead.
 LaneLabels laneLabelsFor(const synth::AutomationLane& lane, TrackHeaderHost* host) {
     LaneLabels labels;
     if (host != nullptr) {
         labels.parameter = host->getParameterDisplayName(lane.nodeUuid, lane.paramId);
         labels.module = host->getNodeDisplayName(lane.nodeUuid);
     }
-    if (labels.parameter.isEmpty())
+    if (labels.parameter.isEmpty()) {
         labels.parameter = lane.paramId;
+        if (lane.orphaned && labels.parameter.isNotEmpty()) {
+            const auto first =
+                juce::CharacterFunctions::toUpperCase(labels.parameter[0]); // not-ui-text: first letter only
+            labels.parameter = juce::String::charToString(first) + labels.parameter.substring(1);
+        }
+    }
     if (labels.module.isEmpty())
-        labels.module = lane.nodeUuid.substring(0, 8);
+        labels.module = lane.orphaned ? juce::String("Missing module") : lane.nodeUuid.substring(0, 8);
     return labels;
 }
 
@@ -165,15 +173,17 @@ double laneValueAt(const synth::AutomationLane& lane, double beat) {
                                       (double)lane.range.defaultValue, cursor);
 }
 
-// The same resolveTrackColour the track's header swatch and clips use, mute dimming included, so a
-// lane reads as part of its track. The Automation track has no colour of its own to lend.
-juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned) {
+// The same colour the track's header swatch and clips use, by the same drawn-muted rule (DrawnMuted.h), so a lane
+// reads as part of its track. The Automation track has no colour of its own to lend.
+juce::Colour laneColourFor(const synth::TimelineDoc& doc, synth::LaneId lane, juce::Colour unassigned,
+                           TrackHeaderHost* host) {
     const auto* owner = doc.getTrackForLane(lane);
     if (owner == nullptr || owner->kind == synth::TrackKind::Automation)
         return unassigned;
     const auto& tracks = doc.getTracks();
     const int index = (int)(owner - tracks.data());
-    return resolveTrackColour(owner->colourArgb, index, owner->muted);
+    auto* link = host != nullptr ? host->getChannelLinkSurface() : nullptr;
+    return drawnTrackColour(*owner, index, DrawnMuteStates::read(doc, link).trackMuted(owner->id));
 }
 
 juce::String laneValueText(const synth::AutomationLane& lane, double value, TrackHeaderHost* host) {

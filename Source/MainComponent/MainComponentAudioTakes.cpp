@@ -529,7 +529,7 @@ bool MainComponentMakeASound::open(MainComponent& mc, const Span& span, juce::Re
 
     synth::ui::PopoverOptions options;
     options.trigger = trigger;
-    options.focusOnEscape = returnFocus;
+    options.escapeFocus = returnFocus;
     options.closeOnUndo = true;
     const auto sentence = whatCreateMakes(span, session->sourceName);
     state.slot.open(

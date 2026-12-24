@@ -174,6 +174,7 @@ private:
     void openMidiInputChannelMenu();
     void computeAudioInput(const synth::Track& track);
     std::vector<AudioInputTrackSource> audioInputTrackSources() const;
+    AudioInputSwitches audioInputSwitches();
     void applyAudioInputToChildren();
     void openAudioInputMenu();
     int layoutAudioInput(int y, int contentWidth);

@@ -204,7 +204,7 @@ void StepGridComponent::paintGutter(juce::Graphics& g, const StepGridLayout& lay
         const auto box = layout.visibleLane(lane);
         if (box.getHeight() < 10)
             continue;
-        g.setColour(lane == focusLane_ && hasKeyboardFocus(false) ? c.textPrimary : c.textMuted);
+        g.setColour(lane == focusLane_ && showsFocusRing(*this) ? c.textPrimary : c.textMuted);
         g.drawText(laneName(lane), box.withWidth(kGutterWidth - 4), juce::Justification::centredRight);
     }
     g.setColour(c.textMuted);

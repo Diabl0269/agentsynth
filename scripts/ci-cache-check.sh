@@ -179,6 +179,13 @@ printf 'build/_deps cache : %s\n' "$deps_state"
 printf 'ccache cache      : %s\n' "$ccache_state"
 printf 'ccache hit rate   : %s%% (%s hits / %s compiles)\n' "$hit_rate" "$hits" "$total"
 
+# AGE503: the verbose stats and compression ratio show how much one build stores (the one-line
+# summary above only says how full the cap is); both are informational, so never fail on them.
+if [ -z "$CCACHE_STATS_FILE" ] && command -v ccache >/dev/null 2>&1; then
+    ccache --show-stats -v 2>/dev/null || true
+    ccache --show-compression 2>/dev/null || true
+fi
+
 # --- verdict ------------------------------------------------------------------------------
 # Cross-validation, so this script fails SAFE. An empty matched-key alongside a high ccache hit
 # rate is self-contradictory: a genuinely cold build cannot hit ~100%, because on a cold cache the

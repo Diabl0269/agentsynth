@@ -101,6 +101,14 @@ Loading a `.json` patch (the "Open Patch..." leaf, and by extension its "Patches
 - **Pruned lazily, at menu-build time.** `pruneMissing()` drops entries whose directory no longer exists on disk and is called right before the Load menu is built, not on a timer or on startup — a bundle deleted or moved outside the app disappears from the list the next time the user opens the menu, and the pruned result is only re-persisted if something was actually dropped.
 - **Picking an entry goes through the same `guardUnsavedChanges` + `openFromFile` path** as "Open Project...", so an unsaved document still gets the discard/save/cancel prompt, and a successful open re-adds the same path (moving it back to the front) exactly like any other bundle open.
 
+### Project templates
+
+A template is an ordinary `.agsproj` bundle in `<user settings>/ProjectTemplates/<name>.agsproj` (`synth::ProjectTemplates`, `Source/Project/ProjectTemplates.h`), next to the track presets.
+
+- **Save as Template** (File menu, Cmd+K, rebindable `saveProjectAsTemplate`) asks for a name and a "Keep clips and recordings" switch (off). It writes a copy and never touches the open project: no bundle path, recents entry, clean flag or clip rewrite. A name is cut to 64 characters and made a legal folder name; a taken name asks Replace or Cancel, and the old template stays until the new one is fully written.
+- **Kept**: tracks and lane definitions, channels and buses, the graph, tempo, key, pan law, mixer view and the Knowledge notes. **Dropped**: clips, recordings, take sets, freeze, automation points, markers and sections. Solo and arm are always cleared. With "Keep clips" the clips and their audio are copied into the template; take sets are dropped either way.
+- **New from Template** (File menu, Cmd+K "New from template: <name>", rebindable `newFromTemplate`) opens the searchable list (rows say "3 tracks, 128 BPM, no clips"; a greyed row explains how to make one when none exist). A pick asks about unsaved changes (`guardUnsavedChanges`), then loads the template through the normal bundle load as an **untitled, clean** project with a fresh undo history. It is never `currentBundleDir_` and never in recents, so Save asks where to put it. Kept clip audio is staged into `Recordings/` until the first save, like a take of a never-saved project.
+
 ### Dirty state, and the unsaved-changes guard
 
 `MainComponent::isDirty_` is the app's one document-modified flag, and **the undo manager is its single funnel**. Every graph edit and every timeline edit already goes through `recordStructuralChange` / `recordTimelineChange` / `recordCombinedChange`, so one listener on `AppUndoManager`'s `juce::UndoManager` covers both domains without a listener web of its own. That broadcast is JUCE's **async** `sendChangeMessage()`, so the flag moves on the next message-loop pass, not inside the edit — which is why the tests pump `runDispatchLoopUntil` before asserting on it.

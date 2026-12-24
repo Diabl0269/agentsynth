@@ -216,8 +216,9 @@ bool TimelineAutomationLanes::moveModulatorToNeighbourLane(synth::LaneId lane, c
     std::vector<synth::LaneId> order;
     for (const auto& track : doc_->getTracks())
         if (isVisibleLane(track))
-            for (const auto id : shownLanesOf(track))
-                order.push_back(id);
+            for (const auto* shown : displayLanes(track))
+                if (!isAmountLane(shown->id) && headers_.count(shown->id) > 0)
+                    order.push_back(shown->id);
     const auto at = std::find(order.begin(), order.end(), lane);
     if (at == order.end())
         return false;

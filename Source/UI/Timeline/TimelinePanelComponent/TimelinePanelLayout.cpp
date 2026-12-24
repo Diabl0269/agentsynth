@@ -17,6 +17,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/ScrollPolicy.h"
+#include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
@@ -76,6 +77,7 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     automationLanes_.setApplicationProperties(props); // the chips every lane header shows
     // Closed until first opened (unlike the Mixer's pane): the routing view is opt-in.
     sidePane_.setPersistence(props != nullptr ? props->getUserSettings() : nullptr, "timeline", /*defaultOpen=*/false);
+    tempoLane_->setSettings(props != nullptr ? props->getUserSettings() : nullptr);
     // Forwarded even when there is no user-settings file: both of these degrade to "in-memory
     // only" / "read the default" rather than needing one, and the early return below would
     // otherwise leave them holding a stale pointer.
@@ -83,6 +85,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     clipSizingButton_->setApplicationProperties(props); // the clip edge sizing mode, kept across projects
     pianoRoll_.getHearNotes().setSettings(props);
     drum_->grid.getHearNotes().setSettings(props);
+    drum_->grid.getStepsCombo().setApplicationProperties(props);
+    snapCombo_.setApplicationProperties(props);
     if (appProperties_ == nullptr || appProperties_->getUserSettings() == nullptr) {
         ruler_.setPropertiesFile(nullptr);
         sectionStrip_->setPropertiesFile(nullptr);
@@ -206,6 +210,7 @@ void TimelinePanelComponent::setSnapEnabled(bool enabled) {
     snapToggleButton_.setToggleState(enabled, juce::dontSendNotification);
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 
@@ -355,7 +360,7 @@ void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX
     // The ceiling is a number of pixels per sample, so it follows the tempo under the anchor and the rate in force.
     synth::ConstantTempoMap tempo;
     if (transport_ != nullptr) {
-        const double bpm = transport_->getTempoMap().segmentAtBeat(viewState_.xToBeat(anchorX)).bpm;
+        const double bpm = transport_->getTempoMap().bpmAtBeat(viewState_.xToBeat(anchorX));
         if (const auto snap = transport_->getPositionSnapshot(); snap.sampleRate > 0.0)
             tempo = {bpm, snap.sampleRate};
     }
@@ -363,6 +368,7 @@ void TimelinePanelComponent::zoomHorizontalAroundX(double factor, double anchorX
     viewState_.zoomAroundX(factor, anchorX);
     ruler_.repaint();
     sectionStrip_->repaint();
+    tempoLane_->viewChanged();
     repaint();
 }
 
@@ -458,6 +464,12 @@ void TimelinePanelComponent::resized() {
     sectionStrip_->setBounds(lanes.removeFromTop(stripHeight));
     sectionStrip_->setVisible(stripHeight > 0);
     ruler_.setBounds(lanes.removeFromTop(rulerHeight));
+    // The tempo lane hangs from the ruler's bottom edge across the header column and the lanes; 0 px while a clip
+    // editor covers the lanes (it maps the ruler through its own zoom).
+    const int tempoHeight = rollOpen ? 0 : tempoLane_->drawnHeight();
+    tempoLane_->setHeaderWidth(trackHeaderWidth);
+    tempoLane_->setBounds(trackHeaderBounds_.getX(), lanes.getY(), trackHeaderWidth + lanes.getWidth(), tempoHeight);
+    lanes.removeFromTop(tempoHeight);
     gridLanesBounds_ = lanes;
     // The width handle runs down the column's right edge beside the track rows, inside the column and 1 px short of
     // the lanes, so it never overlaps the ruler, the lanes or the strip above them.
@@ -474,8 +486,17 @@ void TimelinePanelComponent::resized() {
         std::max(kAddTrackButtonHeight, gridLanesBounds_.getY() - trackHeaderBounds_.getY()));
     // The button is as tall as the ruler (35 px: its 24 px chip and the ring room, kChipRingPad); the strip itself does
     // not grow. ... and stops one pixel short of the width handle that runs down the column's right edge.
-    auto addArea = strip.withTrimmedTop(stripHeight).reduced(2, 0);
+    auto addArea = strip.withTrimmedTop(stripHeight).withTrimmedBottom(tempoHeight).reduced(2, 0);
     addArea.setRight(std::min(addArea.getRight(), trackHeaderWidthHandle_.getX() - 1));
+    // The Tempo button shares the Add row, left of Add, the same chip in the same row (both ToolbarButtons), so the two
+    // line up exactly; the lane grows from under this row. The two chips keep the row's 4 px apart so they never touch.
+    auto& tempoButton = tempoLane_->toggleButton();
+    tempoButton.setVisible(!rollOpen);
+    if (!rollOpen) {
+        tempoButton.setBounds(
+            addArea.removeFromLeft(std::min(tempoButton.getPreferredWidth(), addArea.getWidth() / 2)));
+        addArea.removeFromLeft(4);
+    }
     addTrackButton_.setBounds(addArea);
     trackHeaderViewport_.setBounds(headerColumn);
     layoutTrackHeaders();
@@ -546,6 +567,7 @@ void TimelinePanelComponent::setToolbarLabelsShown(bool shown) {
         button->setContentCentred(button == &addTrackButton_);
         button->setLabel(button->getName(), shown);
     }
+    tempoLane_->toggleButton().setLabel("Tempo", shown);
     clipSizingButton_->setCaptionShown(shown);
     layoutTransportRow();
 }

@@ -75,6 +75,8 @@ inline juce::KeyPress nextLaneKey() noexcept {
 inline const char* velocityLaneVisibleKey() noexcept { return "pianoRollVelocityLaneVisible"; }
 // ... and the height the user dragged it to (absent = PianoRollVelocityLane::kDefaultHeight).
 inline const char* velocityLaneHeightKey() noexcept { return "pianoRollVelocityLaneHeight"; }
+// ... and the stacked lanes, what each shows and its height (ControllerLaneSet::toString; absent = one Velocity lane).
+inline const char* controllerLanesKey() noexcept { return "pianoRollControllerLanes"; }
 
 inline bool isBlackKeyPitchClass(int pitchClass) noexcept {
     switch (pitchClass) {

@@ -8,6 +8,7 @@
 #include "ClipRenderDrop.h"
 #include "Timeline/TimelineDoc/SectionVariationLetter.h"
 #include "TimelineClipLaneArea.h"
+#include "TimelineClipLaneProcess.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
@@ -559,6 +560,8 @@ juce::PopupMenu TimelineClipLaneArea::buildClipContextMenu(synth::ClipId id, juc
         menu.addItem("Convert to melody (as sung)", [this, id] { onConvertToMelodyRequested(id, false); });
         menu.addItem("Convert to melody (snap to key and grid)", [this, id] { onConvertToMelodyRequested(id, true); });
     }
+    if (clip->assetRef.isNotEmpty())
+        process_->addMenuItems(menu, id);
     if (clip->assetRef.isNotEmpty() && onMakeSoundRequested) {
         juce::PopupMenu::Item makeSound("Make a sound");
         const auto bound = shortcuts_ != nullptr ? shortcuts_->getBinding("timelineMakeSound") : juce::KeyPress();

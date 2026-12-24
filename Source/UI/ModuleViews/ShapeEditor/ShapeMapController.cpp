@@ -39,7 +39,9 @@ ShapeMapController::ShapeMapController(MorphMap& map, ShapeListAdapter& adapter)
     : map_(map)
     , adapter_(adapter)
     , shapesWatch_(adapter.restoreSerial())
-    , cursorWatch_(adapter.restoreSerial()) {
+    , cursorWatch_(adapter.restoreSerial())
+    , followPump_(map) {
+    followPump_.onFrame = [this] { return followFrame(); };
     map_.onGestureStart = [this](MorphMap::Gesture g) {
         if (g == MorphMap::Gesture::Cursor)
             adapter_.beginCursorGesture();
@@ -104,14 +106,51 @@ void ShapeMapController::refresh() {
     syncCursor();
 }
 
-void ShapeMapController::syncCursor() {
+namespace {
+bool cursorDiffers(juce::Point<float> a, juce::Point<float> b) {
+    return std::abs(a.x - b.x) > 1.0e-4f || std::abs(a.y - b.y) > 1.0e-4f;
+}
+} // namespace
+
+bool ShapeMapController::syncCursor() {
     if (!adapter_.hasCursor())
-        return;
+        return false;
     const auto cursor = adapter_.getCursor();
     const bool restored = restoreSince(cursorWatch_);
-    const auto shown = map_.getCursor();
-    if (std::abs(shown.x - cursor.x) > 1.0e-4f || std::abs(shown.y - cursor.y) > 1.0e-4f)
-        map_.setCursor(cursor.x, cursor.y, restored);
+    if (!cursorDiffers(map_.getCursor(), cursor))
+        return false;
+    map_.setCursor(cursor.x, cursor.y, restored);
+    return true;
+}
+
+// The tick only notices the motion; while the frames run they do the following, and the tick leaves the cursor to
+// them. Reading the modulated cursor per display frame is smooth because automation and CV land per audio block.
+void ShapeMapController::pollCursor() {
+    if (followPump_.isRunning())
+        return;
+    if (syncCursor())
+        followPump_.start();
+}
+
+// An undo or redo still glides (setCursor with the restore flag); every other step moves the cursor at once and
+// leaves its spoken names to the first frame it rests on.
+bool ShapeMapController::followFrame() {
+    bool moved = false;
+    if (adapter_.hasCursor()) {
+        const auto cursor = adapter_.getCursor();
+        if (cursorDiffers(map_.getCursor(), cursor)) {
+            if (restoreSince(cursorWatch_))
+                map_.setCursor(cursor.x, cursor.y, true);
+            else
+                map_.followCursor(cursor.x, cursor.y);
+            moved = true;
+        }
+    }
+    if (onFollowFrame)
+        onFollowFrame();
+    if (!moved)
+        map_.flushCursorNames();
+    return moved;
 }
 
 void ShapeMapController::changed() {

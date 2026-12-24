@@ -30,10 +30,10 @@ juce::String stepsText(int steps) { return juce::String(steps) + (steps == 1 ? "
 // the clip's own step count is the same as "Clip length". Swing: "Clip swing" then 0% to 100% in tens.
 juce::PopupMenu DrumMachineComponent::buildRowMenu(int pitch) const {
     juce::PopupMenu menu, length, swing;
-    const int stored = storedRowLength(pitch);
-    length.addItem(kRowMenuClipLength, "Clip length", true, stored == 0);
+    const double stored = storedRowLength(pitch); // between two steps when the length was set on another grid
+    length.addItem(kRowMenuClipLength, "Clip length", true, stored <= 0.0);
     for (int n = 1; n <= std::min(getStepCount(), synth::Clip::kMaxRowLengthSteps); ++n)
-        length.addItem(kRowMenuLengthBase + n, stepsText(n), true, stored == n);
+        length.addItem(kRowMenuLengthBase + n, stepsText(n), true, std::abs(stored - n) < drumgrid::kBeatEpsilon);
 
     const bool own = hasRowSwing(pitch);
     const int ownPercent = juce::roundToInt(swingToPercent(getRowSwing(pitch)));
@@ -56,7 +56,17 @@ void DrumMachineComponent::addKitPadItems(juce::PopupMenu& menu, int pitch) cons
     if (!hasKit_)
         return;
     menu.addSeparator();
-    menu.addItem(kRowMenuHidePad, "Hide pad", !kitRows_.shownPadsOn(pitch).empty());
+    const auto pads = kitRows_.shownPadsOn(pitch);
+    bool ownColour = false;
+    for (const auto& pad : kitRows_.pads)
+        ownColour = ownColour || (pad.ownColour && std::find(pads.begin(), pads.end(), pad.index) != pads.end());
+    juce::PopupMenu::Item recolour("Change colour...");
+    recolour.itemID = kRowMenuColour;
+    recolour.isEnabled = !pads.empty() && kitRows_.makeColourPicker != nullptr;
+    recolour.shortcutKeyDescription = juce::String::fromUTF8("\xe2\x8c\xa5") + "C";
+    menu.addItem(recolour);
+    menu.addItem(kRowMenuDefaultColour, "Use the default colour", ownColour);
+    menu.addItem(kRowMenuHidePad, "Hide pad", !pads.empty());
     juce::PopupMenu show;
     for (const auto& pad : kitRows_.hiddenPads())
         show.addItem(kRowMenuShowPadBase + pad.index, pad.name);
@@ -68,6 +78,17 @@ void DrumMachineComponent::addKitPadItems(juce::PopupMenu& menu, int pitch) cons
 bool DrumMachineComponent::applyKitPadChoice(int pitch, int itemId) {
     std::vector<int> pads;
     bool shown = false;
+    if (itemId == kRowMenuColour) {
+        const auto* name = labels_.getNameButton(pitch);
+        openRowColourPicker(pitch, name != nullptr ? std::make_optional(name->getScreenBounds()) : std::nullopt);
+        return true;
+    }
+    if (itemId == kRowMenuDefaultColour) {
+        if (kitRows_.useDefaultColour)
+            kitRows_.useDefaultColour(kitRows_.shownPadsOn(pitch));
+        refreshKitRows();
+        return true;
+    }
     if (itemId == kRowMenuHidePad) {
         pads = kitRows_.shownPadsOn(pitch);
     } else if (itemId >= kRowMenuShowPadBase && itemId < kRowMenuShowPadBase + synth::drums::kMaxPads) {
@@ -78,7 +99,7 @@ bool DrumMachineComponent::applyKitPadChoice(int pitch, int itemId) {
     }
     if (!hasKit_ || pads.empty() || !onSetKitPadsShown)
         return true;
-    juce::String name = drumLaneForPitch(pitch).name;
+    juce::String name = drumLaneFor(kitRows(), pitch).name;
     for (const auto& pad : kitRows_.pads)
         if (pad.index == pads.front())
             name = pad.name;
@@ -93,7 +114,7 @@ bool DrumMachineComponent::applyKitPadChoice(int pitch, int itemId) {
 void DrumMachineComponent::applyRowMenuChoice(int pitch, int itemId) {
     if (clip() == nullptr || applyKitPadChoice(pitch, itemId))
         return;
-    const auto name = drumLaneForPitch(pitch).name;
+    const auto name = drumLaneFor(kitRows(), pitch).name;
     if (itemId == kRowMenuClipLength) {
         setRowLength(pitch, 0);
         announce(name + " follows the clip's length");
@@ -141,6 +162,16 @@ bool DrumMachineComponent::showContextMenuForKeyboardFocus() {
                             ? name->getScreenBounds()
                             : localAreaToGlobal(cellBounds(focus_.row, focus_.step));
     showRowMenu(pitch, anchor.isEmpty() ? getScreenBounds() : anchor);
+    return true;
+}
+
+// The recolour key: the row the keyboard means. Without a kit there is no pad to colour, so the key goes on upwards.
+bool DrumMachineComponent::openColourForKeyboardFocus() {
+    const int pitch = keyboardRowPitch();
+    if (!hasKit_ || !clipId_.isValid() || pitch < 0 || kitRows_.shownPadsOn(pitch).empty())
+        return openColourForFocusedComponent(getParentComponent());
+    const auto* name = labels_.getNameButton(pitch);
+    openRowColourPicker(pitch, name != nullptr ? std::make_optional(name->getScreenBounds()) : std::nullopt);
     return true;
 }
 

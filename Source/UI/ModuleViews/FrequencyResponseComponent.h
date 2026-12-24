@@ -1,15 +1,19 @@
 #pragma once
 
+#include "DrawnValueFollower.h"
 #include "FilterSpectrumAnalyser.h"
 #include "FrequencyGrid.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterDrive.h"
 #include "Modules/FilterModule.h"
 #include "Modules/VisualBuffer.h"
+#include "UI/Layout/MotionFramePump.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>
+#include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 namespace synth::ui {
 bool isScrolledOutOfView(const juce::Component& component); // ScrolledOutOfView.h; not included, this header is wide
@@ -29,6 +33,9 @@ public:
         // Timer starts only while showing — the Filter card hides this view by default, and a
         // free-running 30 Hz tick on every Filter instance would be wasted work (and a repaint
         // source) for a component the user has not opened.
+        // While the curve moves (an automated cutoff, Morph X/Y or Shift) it follows on display-rate frames, so it
+        // glides in a screen capture instead of stepping at 30 Hz; the frames stop once it rests.
+        curvePump.onFrame = [this] { return tick(); };
     }
 
     ~FrequencyResponseComponent() override { stopTimer(); }
@@ -36,9 +43,14 @@ public:
     void visibilityChanged() override {
         if (isVisible())
             startTimerHz(30);
-        else
+        else {
             stopTimer();
+            curvePump.stop();
+        }
     }
+
+    /** The display-rate frames the curve follows a moving value on (tests step them). */
+    synth::ui::MotionFramePump& getCurvePump() noexcept { return curvePump; }
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;
@@ -91,18 +103,35 @@ public:
     void timerCallback() override {
         if (synth::ui::isScrolledOutOfView(*this))
             return;
+        // The tick notices the motion and starts the frames, which follow the curve until it rests.
+        if (tick() && !curvePump.isRunning())
+            curvePump.start();
+
+        // Update spectrum from audio data
+        if (showSpectrum) {
+            spectrum.analyse(filterModule.getSpectrumBuffer(), filterModule.getLastSampleRate(),
+                             filterModule.isMuted() && !filterModule.isAuditionAudible());
+            repaint();
+        }
+    }
+
+    /** Recomputes and repaints the curve when what it plots moved; true when it did. */
+    bool tick() {
         // Every value is the modulated one (knob plus the last block's CV), so the curve shows what the filter does
         // now.
         float cutoff = filterModule.getCurrentCutoff();
         float resonance = filterModule.getModulatedResonance();
         float drive = filterModule.getModulatedDrive();
+        float shift = filterModule.getModulatedShift();
+        float depth = filterModule.getModulatedDepth();
         int filterType = filterModule.getCurrentFilterType();
+        const bool travelling = followDrawnControls(cutoff, resonance, drive, shift, depth);
 
         const bool custom = filterType == FilterModule::kCustomTypeIndex;
         const CustomState customNow{filterModule.getModulatedMorphX(),
                                     filterModule.getModulatedMorphY(),
-                                    filterModule.getModulatedShift(),
-                                    filterModule.getModulatedDepth(),
+                                    shift,
+                                    depth,
                                     cutoff,
                                     resonance,
                                     filterModule.getCustomShapesGeneration(),
@@ -117,15 +146,13 @@ public:
             recomputeMagnitudes();
             ++recomputeCount;
             repaint();
+            return true;
         }
-
-        // Update spectrum from audio data
-        if (showSpectrum) {
-            spectrum.analyse(filterModule.getSpectrumBuffer(), filterModule.getLastSampleRate(),
-                             filterModule.isMuted() && !filterModule.isAuditionAudible());
-            repaint();
-        }
+        return travelling;
     }
+
+    /** How the card draws the control of `paramId` while a restore glides it; the curve then travels with it. */
+    std::function<std::optional<synth::ui::DrawnControl>(const char* paramId)> drawnControl;
 
     /** Custom type only: a double-click on the view (the card opens the shape editor on the nearest shape). */
     std::function<void()> onCustomDoubleClick;
@@ -133,11 +160,13 @@ public:
         if (lastFilterType == FilterModule::kCustomTypeIndex && onCustomDoubleClick)
             onCustomDoubleClick();
     }
-    /** Test mode: the card's `filterSpectrumPeakDb` (-80 at the floor) and `filterSpectrumAtFloor`. */
+    /** Test mode: the card's `filterSpectrumPeakDb` (-80 at the floor), `filterSpectrumAtFloor` and
+     *  `responseFramesPerSecond` (the curve's display-rate frames that moved it in the last second). */
     void addSpectrumTestState(juce::DynamicObject& into) const {
         const float peak = getSpectrumPeakDbForTest();
         into.setProperty("filterSpectrumPeakDb", (double)peak);
         into.setProperty("filterSpectrumAtFloor", peak <= synth::ui::FilterSpectrumAnalyser::kMinDb + 0.01f);
+        into.setProperty("responseFramesPerSecond", curvePump.movedFramesPerSecond());
     }
     /** The loudest point of the spectrum, in dB (kMinDb at the floor), for tests and test mode. */
     float getSpectrumPeakDbForTest() const {
@@ -155,6 +184,8 @@ public:
     float getMagnitudeDbForTest(int index) const { return magnitudes[(size_t)index]; }
 
     void paint(juce::Graphics& g) override {
+        if (lastFilterType < 0)
+            tick(); // a view just built (a restore that made the card again) is painted before its first timer tick
         auto bounds = getLocalBounds().toFloat();
         float w = bounds.getWidth();
         float h = bounds.getHeight();
@@ -218,6 +249,9 @@ public:
         // of a resonant low-pass (and any other steep roll-off).
         juce::Path curvePath;
         juce::Path fillPath;
+        const bool fading = curveAlpha < 1.0f;
+        if (fading)
+            g.beginTransparencyLayer(curveAlpha);
 
         bool first = true;
         for (int i = 0; i < numPoints; ++i) {
@@ -279,6 +313,9 @@ public:
                 }
             }
         }
+
+        if (fading)
+            g.endTransparencyLayer();
 
         // Draw live spectrum (green) — uses its own dB range for visibility
         if (showSpectrum) {
@@ -344,10 +381,44 @@ private:
         bool operator==(const CustomState&) const = default;
     } lastCustom;
 
+    // Each value travels with its knob on a restore; the curve fades in place under Reduce Motion.
+    synth::ui::DrawnValueFollower cutoffFollower{/*logarithmic=*/true}, resonanceFollower, driveFollower, shiftFollower,
+        depthFollower;
+    float curveAlpha = 1.0f;
+
+    /** Moves each value back to where its knob is drawn; true while one of them travels or fades. */
+    bool followDrawnControls(float& cutoff, float& resonance, float& drive, float& shift, float& depth) {
+        if (!drawnControl)
+            return false;
+        bool travelling = false;
+        float alpha = 1.0f;
+        const auto follow = [&](const char* id, synth::ui::DrawnValueFollower& follower, float& value, float plotted,
+                                bool isPlotted) {
+            const auto control = drawnControl(id);
+            travelling = travelling || control.has_value();
+            alpha = juce::jmin(alpha, control.has_value() ? control->alpha : 1.0f);
+            value = follower.follow(value, isPlotted ? std::optional<float>(plotted) : std::nullopt, control);
+        };
+        const bool curvePlotted = lastFilterType >= 0;
+        const bool customPlotted = lastCustom.generation >= 0;
+        follow("cutoff", cutoffFollower, cutoff, lastCutoff, curvePlotted);
+        follow("resonance", resonanceFollower, resonance, lastResonance, curvePlotted);
+        follow("drive", driveFollower, drive, lastDrive, curvePlotted);
+        follow("shift", shiftFollower, shift, lastCustom.shift, customPlotted);
+        follow("depth", depthFollower, depth, lastCustom.depth, customPlotted);
+        if (alpha != curveAlpha) {
+            curveAlpha = alpha;
+            repaint();
+        }
+        return travelling;
+    }
+
     // Spectrum analyzer
     bool showSpectrum = false;
     synth::ui::FilterSpectrumAnalyser spectrum;
     static_assert(FilterModule::kSpectrumSamples == synth::ui::FilterSpectrumAnalyser::kFftSize);
+
+    synth::ui::MotionFramePump curvePump{*this};
 
     float indexToFreq(int i) const { return synth::ui::FrequencyGrid::indexToFreq(i, numPoints); }
 

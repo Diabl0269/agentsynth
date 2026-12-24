@@ -16,6 +16,8 @@ void spliceRenderRow(std::vector<Entry>& rows) {
         return std::string_view(row.id) == "timelineClipDuplicateLinked";
     });
     rows.insert(at + 1, {Entry{"timelineRenderToAudioTrack", ShortcutCategory::Timeline},
+                         Entry{"timelineClipReverse", ShortcutCategory::Timeline},
+                         Entry{"timelineClipNormalize", ShortcutCategory::Timeline},
                          Entry{"timelineMakeSection", ShortcutCategory::Timeline}}); // Shift+Cmd+J, with a live range
 }
 
@@ -132,7 +134,8 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs.
+// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs; Show / Hide Tempo Lane
+// follows the tempo change editor.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
@@ -140,6 +143,11 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
     const std::vector<Entry> added = {Entry{"setSongKey", ShortcutCategory::General},
                                       Entry{"transportMetronomeOptions", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
+    rows.insert(
+        std::find_if(rows.begin(), rows.end(),
+                     [](const Entry& row) { return std::string_view(row.id) == "transportEditTempoAtPlayhead"; }) +
+            1,
+        Entry{"transportToggleTempoLane", ShortcutCategory::General});
 }
 
 // Toggle Knowledge follows Toggle AI Panel: both belong to the assistant.
@@ -148,6 +156,23 @@ void spliceKnowledgeRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "toggleAiPanel"; });
     rows.insert(at + 1, Entry{"toggleKnowledge", ShortcutCategory::General});
+}
+
+// Show Undo History follows Redo, the key it shares.
+template <class Entry>
+void spliceUndoHistoryRow(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "redo"; });
+    rows.insert(at + 1, Entry{"toggleUndoHistory", ShortcutCategory::General});
+}
+
+// The two template actions follow New Patch, the other way a project starts.
+template <class Entry>
+void spliceTemplateRows(std::vector<Entry>& rows) {
+    const auto at =
+        std::find_if(rows.begin(), rows.end(), [](const Entry& row) { return std::string_view(row.id) == "newPatch"; });
+    rows.insert(at + 1, {Entry{"newFromTemplate", ShortcutCategory::General},
+                         Entry{"saveProjectAsTemplate", ShortcutCategory::General}});
 }
 
 // Focus Transport Bar follows Focus Timeline: the same "open it, then go there" key, one step further.
@@ -164,8 +189,9 @@ void spliceMixerColumnRows(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "mixerOpenEq"; });
     std::vector<Entry> columnRows;
-    for (const char* id : {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight",
-                           "mixerToggleChannelHidden", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
+    for (const char* id :
+         {"mixerToggleEqBypass", "mixerOpenColour", "mixerPanLeft", "mixerPanRight", "mixerToggleChannelHidden",
+          "mixerToggleChannelLink", "mixerNudgeFaderUp", "mixerNudgeFaderDown"})
         columnRows.push_back({id, ShortcutCategory::Mixer});
     rows.insert(at + 1, columnRows.begin(), columnRows.end());
 }
@@ -274,6 +300,8 @@ void spliceRows(std::vector<Entry>& rows) {
     appendAIChatRows(rows);
     appendShapeEditorRows(rows);
     spliceCardEditorRow(rows);
+    spliceUndoHistoryRow(rows);
+    spliceTemplateRows(rows);
 }
 
 } // namespace

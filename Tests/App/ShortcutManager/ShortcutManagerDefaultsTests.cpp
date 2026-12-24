@@ -83,6 +83,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerPanLeft",
         "mixerPanRight",
         "mixerToggleChannelHidden",
+        "mixerToggleChannelLink",
         "mixerToggleRowBypass",
         "mixerToggleEqBypass",
         "mixerMoveRowUp",
@@ -90,8 +91,7 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "mixerFocusTopBar",
         "mixerNudgeFaderUp",
         "mixerNudgeFaderDown",
-        // SoundBrowserComponent::handlePreviewKey (Shift+Space; plain Space stays the transport)
-        "soundPreviewToggle",
+        "soundPreviewToggle", // SoundBrowserComponent::handlePreviewKey (Shift+Space; plain Space stays the transport)
         // CardLayoutEditorComponent's row keys (CardLayoutEditorComponentKeyboard.cpp) and the on-card nudge keys
         "layoutEditorToggleShown",
         "layoutEditorMoveUp",
@@ -183,9 +183,10 @@ const juce::StringArray& surfaceResolvedActionIds() {
         "timelineClipDuplicateLinked",
         "timelineSplitAtPlayhead",
         "timelineRenderToAudioTrack",
+        "timelineClipReverse",
+        "timelineClipNormalize",
         "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
-        "timelineMoveLaneUp",
+        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
         // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
@@ -226,6 +227,8 @@ const juce::StringArray& surfaceResolvedActionIds() {
 const juce::StringArray& intentionallyUnboundActionIds() {
     static const juce::StringArray ids{
         // The Functions chip's verbs: rebindable, with no key until the user binds one.
+        "newFromTemplate",
+        "saveProjectAsTemplate",
         "pianoRollLegato",
         "pianoRollFixedLength",
         "pianoRollDeleteOverlaps",
@@ -257,6 +260,7 @@ const juce::StringArray& intentionallyUnboundActionIds() {
         "transportJumpToNextMarker",
         // The tempo change editor, also on the ruler and in the command palette.
         "transportEditTempoAtPlayhead",
+        "transportToggleTempoLane",
         "transportJumpToPreviousMarker",
         // Selection stepping.
         "selectNextModule",

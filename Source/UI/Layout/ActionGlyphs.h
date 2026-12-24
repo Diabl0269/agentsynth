@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
 #include "UI/Theme/Theme.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -27,6 +26,10 @@
 //   shelves, cuts, notch, band pass, tilt). Unlike the others it fills a 7:5 box (not a square) in `area`. Every
 //   surface that shows a band's type draws it (the strip chip, the readout, the type pill, the type menu); the name is
 //   for tooltips and screen readers.
+namespace synth::eq {
+enum class BandType; // ParametricEQBandTypes.h
+}
+
 namespace synth::ui {
 
 enum class VoiceGlyph { mono, poly, mixed };
@@ -38,6 +41,8 @@ void paintVoiceGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colou
                      float strokeScale = 1.0f);
 
 void paintHeadphonesGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
+
+void paintPowerGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 
 void paintResponseGlyph(juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float strokeScale = 1.0f);
 

@@ -255,6 +255,7 @@ public:
                                 bool growAdded = false) override;
     void
     morphCablesSince(const std::vector<graph_editor_types::VisibleCable>& before); // an insert's split, a delete's join
+    void noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids);
     /** The expanded macro borders as drawn now; hand it to glideHullsFrom() after a change that may move them. */
     MacroHullGlide::Hulls snapshotPaintedHulls() const;
     /** Glides every border that moved since `before` (a snapshotPaintedHulls()) to its live bounds. */
@@ -940,7 +941,6 @@ private:
     synth::ui::WheelScrollRouter wheelPan_;
     void panByWheel(int axis, float amountPx, bool eased);
     void configureCardGlide();
-    void noteCardExits(const std::vector<juce::AudioProcessorGraph::NodeID>& ids);
     void configureCanvasFrame();
     void applyContentBounds();
     void beginCanvasEdgeDrag();

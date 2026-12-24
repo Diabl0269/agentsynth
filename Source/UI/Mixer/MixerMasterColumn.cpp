@@ -12,7 +12,9 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Assistant/AskSynthyMenu.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/FocusVisible.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>
@@ -194,6 +196,7 @@ void MixerMasterColumn::setNodeId(juce::AudioProcessorGraph::NodeID nodeId) {
     if (processor == nullptr)
         return;
     if (auto* gainParam = findFloatParam(*processor, "gain")) {
+        fader_.setRestoreGlideKey(synth::ui::restoreGlideKey(*processor, *gainParam));
         fader_.bind(*graph_, *undoManager_, *gainParam);
         midiLearnableFaderParam_ = gainParam;
     }
@@ -231,7 +234,7 @@ void MixerMasterColumn::toggleMuted() {
 // menu pick (setPanLaw(), below), and from refreshLiveVisuals() when a sibling live view (the mixer
 // mirror, docs/mixer/panel.md) reports its own pan-law change via onLiveStateChanged. An undo/redo
 // of the setting still only reaches this button the next time refreshMeter()'s tick or a rebuild
-// calls it -- see MixerPanLawAction in AppUndoManager.cpp, which has no restore-notification hook
+// calls it -- see MixerPanLawAction in AppUndoManagerDeltaSteps.cpp, which has no restore-notification hook
 // at all (see docs/mixer/mixer.md#pan-law).
 void MixerMasterColumn::refreshPanLawButton() {
     if (audioEngine_ == nullptr)
@@ -289,6 +292,8 @@ void MixerMasterColumn::refreshLiveVisuals() {
     refreshMuteAccessibility();
     refreshPanLawButton();
 }
+
+bool MixerMasterColumn::isKeyboardFocusRingShown() const { return keyboardFocused_ && focusMarksShown(); }
 
 void MixerMasterColumn::setKeyboardFocused(bool focused) {
     if (keyboardFocused_ == focused)
@@ -449,7 +454,7 @@ void MixerMasterColumn::paintOverChildren(juce::Graphics& g) {
     paintMidiLearnOverlays(g);
     paintAutomatedMarkers(g);
 
-    if (keyboardFocused_) // the shared ring, as every strip draws it
+    if (isKeyboardFocusRingShown()) // the shared ring, as every strip draws it
         synth::ui::paintFocusRingAlways(g, getLocalBounds().toFloat(), *this);
 }
 

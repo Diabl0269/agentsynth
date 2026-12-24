@@ -64,8 +64,8 @@ shares -- [the colour dot](../mixer/panel.md#the-colour-dot)), a track-kind badg
 (double-click to edit), `M` / `S` / `R` toggles, on an audio track the [Monitor](#monitoring) speaker button right of
 `R` (every row keeps its slot, so M/S/R line up down the column), the binding chip and, for a track with a poly-capable voice chain, the
 [mono / poly voice toggle](#the-monopoly-switch). The Automation track is
-drawn differently, as the "Unassigned automation" section header
-([automation](automation.md#unassigned-automation)).
+drawn differently, as the "Patch" section header
+([automation](automation.md#the-patch-section)).
 
 `R` flips `Track::armed` in the document and nothing else — **arming is not recording**. The record
 button and `MidiRecorder::startRecording` live on the transport bar
@@ -291,7 +291,7 @@ threshold it is a plain click-to-select.
   with no drag auto-repeat). Each frame re-aims the lifted track row, lane header or modulator row at the resting pointer.
 - A slot is the track's whole span, its open automation lanes included, and the lane headers ride
   with their track's row while it is lifted (`TimelineAutomationLanes::placeHeadersFor`).
-- The "Unassigned automation" section is no slot: it can't be dragged, and no track can be dropped
+- The "Patch" section is no slot: it can't be dragged, and no track can be dropped
   below it (the doc enforces the same through `moveTrack`).
 - The clip lanes to the right are not animated: they follow the new order when the drop commits
   (`refreshFromDoc()`), and stay in the old order during the drag.
@@ -319,7 +319,7 @@ specifically to pin it.
 Each track has its own `Track::heightScale` (default 1, clamped to `[0.5, 4]`), saved with the project
 (`heightScale` in the track's JSON, left out at the default) and applied on top of the shared vertical
 zoom (a vertical zoom itself gives every track one height, see below): `TimelineClipLaneArea::getRowLayout()` makes it that track's row-height override, so the header,
-its clips, its lanes and the scroll all follow. A fixed override (the Unassigned section row) wins.
+its clips, its lanes and the scroll all follow. A fixed override (the Patch section row) wins.
 
 - **Drag:** an `EdgeResizeHandle` along the bottom 5 px of each header row (`UpDownResizeCursor`). The
   drag previews through `TimelineClipLaneArea::setTrackHeightPreview()` with no doc writes, and the
@@ -397,6 +397,24 @@ Colour resolves *only* through `synth::ui::resolveTrackColour`
 deterministic 8-entry palette indexed by the track's position. A muted track comes back desaturated
 and dimmed, same hue.
 
+### Muted looks
+
+Whether a surface draws a track muted is one rule, `DrawnMuteStates` in `Source/UI/Timeline/DrawnMuted.h`: a track is
+drawn muted when its own M is on (for a track linked to a channel strip, the strip's M), when its folder's M is on, or
+when another track is soloed and this one is not (it is silent the same way, so it reads the same way). A clip is also
+drawn muted by its own clip mute. Every surface that colours by mute asks this rule: the header's swatch and stripe, the
+clips and the audio clip editor, the takes rows, the automation lane's stripe, curve and modulator tag, the mixer strip's
+dot and the AI chat's track names.
+
+A change of the drawn-muted state always fades (160 ms, the restore glide's tween, `noteTrackColour`), forward and on
+undo; any other colour change keeps its own rule (lands at once, eases on undo). The guard is
+`MuteGlideSurfaces.EverySurfaceFadesAMuteForwardAndBackOnUndoForEveryCause`: a new surface that colours by mute joins
+it.
+
+The M itself has two looks. Solid (filled, the theme's `trackMuteOn`) is the track's own mute. **Ringed** (a 2 px edge
+and the M in the mute colour, the middle empty) is a track muted by its folder (`showMuteState`, `FolderMuteLook.h`,
+`ButtonStateEase::kRingProperty`). The fill and the ring each ease like the button's other states (110 ms in).
+
 **Why the palette is fixed rather than theme-derived.** The add-track flow *writes* the resolved
 colour into the document, so a theme-dependent value would mean a project opened under another
 theme came back recoloured. Unlike `CableColour.h` there is no persisted override layer: the doc
@@ -446,7 +464,7 @@ Three states, two of them amber (`theme.colors.warning`):
 
 An `Automation`-kind track shows **no chip at all** (`setVisible(false)`, decided in
 `refreshFromDoc()`): that track hosts lanes, and a node binding is meaningless for it (it is drawn as
-the one-row "Unassigned automation" section). `Midi` and `Audio` tracks are unaffected.
+the one-row "Patch" section). `Midi` and `Audio` tracks are unaffected.
 
 The chip always carries a tooltip explaining what it shows and, when amber, how to fix it. A bound
 name carries a `"#id"` suffix only in the re-bind menu, and only on an option whose display name
@@ -686,8 +704,11 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
 - **The combo** says "No input" (muted text), "In 2 (mono)", "In 3 + 4", "Whole mix" (the master, through the
   Rec Tap) or the name of another track. Its menu: "No input"; a "Mono · <device>" section with In 1 to In N; a
   "Stereo · <device>" section with In 1 + 2, In 3 + 4 and so on; an "Another track" submenu; "Whole mix"; "Audio settings..." (opens Settings on its Audio tab). An
-  input that is turned off is listed but disabled and says so ("In 3 (off)", "In 3 + 4 (off)": a pair is off when
-  either jack is), and "Turn on all its inputs" sits right under the "Mono" header, where the grey rows are. With
+  jack and pair row ends in an on/off switch ([menu switch rows](../layout/theming.md#menu-switch-rows)) that turns
+  the jacks on or off on the device, the same setting as Use in Settings > Audio; a pair's switch is on only when
+  both jacks are. An off row keeps its name, muted, and cannot be picked. Where there is no switch (the plugin, or a
+  jack past the eight the app can turn on) an off input is listed disabled and says so ("In 3 (off)"). "Turn on all
+  its inputs" sits right under the "Mono" header. With
   no other track to record, "Another track" is disabled and reads "Another track (no other tracks)". Every
   disabled row of the menu states why in its own words (`AudioInputMenuOffRowsTests.cpp`). A pick stores
   the input and the name of the device open now (`TimelineDoc::setTrackAudioInput`) through `performTrackEdit`:
@@ -707,9 +728,9 @@ without a menu. The pane reaches the app through ONE accessor, `TrackHeaderHost:
   `TimelineDoc::setTrackAudioInput` accepts a source only when it exists, is not the target itself and is not an
   Automation track; `synth::isTrackInputConnected` (`Source/Timeline/TrackAudioInput.h`) is the rule.
 - **Inputs off** (the device has inputs, none turned on, which is how the app starts: audio input is opt-in):
-  the jack items give way to a disabled "The inputs of <device> are turned off." and "Turn on its inputs", which
-  asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`). That lands as a device
-  change, which refreshes the pane. No device with inputs at all: a disabled "No audio input device found".
+  "Turn on its inputs" asks for microphone access and turns every input on (`AudioEngine::enableDeviceInputs`), and
+  the rows are listed below it with their switches off, so one can be turned on alone. That lands as a device change,
+  which refreshes the pane. In the plugin the jack items give way to the disabled "turned off" line. No device with inputs at all: a disabled "No audio input device found".
   A Bluetooth microphone is never chosen over a wired one
   ([settings](../layout/settings-preferences.md#the-audio-tab)); when every input is Bluetooth, a fading line in
   the `warning` colour under the Input row says that using it puts the headphones into call mode
@@ -779,7 +800,7 @@ load. A duplicated track keeps it.
 ## The automation fold arrow
 
 `TrackFoldArrow` (`Source/UI/Timeline/AutomationLanes/`) sits at the left of the name row of every
-track (the Unassigned section header only while it holds lanes): pointing
+track (the Patch section header only while it holds lanes): pointing
 right while the track's lanes are folded, down while they are open under the track
 ([automation](automation.md#lane-rows)). It is a Tab stop; Return or Space toggles it, and its
 name and tooltip say what the next press does ("Show Bass automation" / "Hide Bass automation").

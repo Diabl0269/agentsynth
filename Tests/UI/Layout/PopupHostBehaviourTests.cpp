@@ -36,6 +36,7 @@
 #include "UI/ModuleViews/ShapeEditor/ShapeStackPanel.h"
 #include "UI/ModuleViews/StepGrid/StepGridChordPicker.h"
 #include "UI/ModuleViews/StepGrid/StepGridRandomizePanel.h"
+#include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShapeFlyout.h"
 #include "UI/Timeline/MakeASoundPanel.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
@@ -161,7 +162,16 @@ std::vector<ContentEntry> contentEntries() {
                                                              synth::MusicalScale{});
          },
          nullptr},
-        {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}); },
+        {"GrooveFeelPanel",
+         [] {
+             return std::make_unique<synth::ui::GrooveFeelPanel>(
+                 std::vector<synth::ui::GrooveFeelPanel::Source>{
+                     {"Keys: Shuffle", "Off-beats on a 1/8 grid land up to 17% of a step late"},
+                     {"Bass", "Notes snap to its 1/4 grid"}},
+                 0, 100);
+         },
+         nullptr},
+        {"MetronomeOptionsPanel", [] { return std::make_unique<MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
          nullptr},
         {"MidiDestinationPicker",
          [] {
@@ -228,12 +238,7 @@ struct ModeGuard {
     AnimationMode before_;
 };
 
-bool pumpUntil(const std::function<bool()>& done) {
-    const auto deadline = juce::Time::getMillisecondCounter() + 3000;
-    while (!done() && juce::Time::getMillisecondCounter() < deadline)
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
-    return done();
-}
+bool pumpUntil(const std::function<bool()>& done) { return done() || synth::test::waitUntil(done); }
 
 void drainMessageQueue() {
     for (int pass = 0; pass < 3; ++pass) {

@@ -785,7 +785,7 @@ the bottom dock with `"timeline"`. `MixerPanelComponent` is the region's focusab
 pan, M and S) — the same focus-trap avoidance `TimelineTrackHeaderComponent` uses, one level higher, since a column hosts
 several controls. The deliberate exceptions are small icon buttons that take no key beyond Return and Space, so every
 other key still bubbles to the panel: the toolbar's buttons, the header's colour dot (Return only: Space still plays) and sources badge, and the
-bypass button on every insert and send row and beside the EQ curve (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
+bypass button and delete cross on every insert and send row, hidden at rest ([icons at rest](edit-on-canvas.md#icons-at-rest)), and the bypass beside the EQ curve (each a Tab stop with a name, a tooltip and the accent focus ring). The one other focusable element is the side pane's channel list, which has keys of its own ([side pane](#side-pane-zones-and-visibility)) and passes every other key up to the panel.
 
 `MixerPanelKeyboard.cpp` (`Source/UI/Mixer/MixerPanelComponent/`) owns `keyPressed()`:
 
@@ -816,7 +816,7 @@ bypass button on every insert and send row and beside the EQ curve (each a Tab s
 
 Row focus is panel state (`MixerPanelComponent::rowFocus_`, a `MixerRowRef` of kind and index, in
 `MixerRowFocus.h`), not real focus on a child, so the panel stays the single focusable leaf.
-`MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, B bypasses the EQ, and Delete and Alt+arrows do nothing there) -- and only for sections that are shown: hiding
+`MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, B bypasses the EQ, and Delete and Alt+arrows do nothing there), then the strip's Output chip (one `MixerRowKind::Output` row in the app, never the plugin: its ring is the chip, its text "Bass output, 3/4" plus the fallback when the pair is not playing, Return opens the Output menu beside the chip; B, Delete and Alt+arrows do nothing there; [output-pairs](output-pairs.md)) -- and only for sections that are shown: hiding
 a section moves the focus to a row of another, or back to column mode when none is left. Master has insert rows only; Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
 
 
@@ -830,7 +830,7 @@ a section moves the focus to a row of another, or back to column mode when none 
   [Bypassing a row](#bypassing-a-row).
 - **Return** on an insert selects its module on the canvas, the same `selectOnCanvas` the EQ thumbnail's
   click and the header's "Edit on canvas" button use; on a split row it opens or folds the paths, and on the
-  last insert row, "+ Insert", it opens the effect picker ([adding an insert](mixer.md#adding-an-insert)). **Delete** or **Backspace** removes the send or
+  last insert row, "+ Insert", it opens the effect picker ([adding an insert](mixer.md#adding-an-insert)). A mouse press (either button) on an insert or send row, or on one of its controls, puts the same ring there and the keys on the panel before any menu or picker opens; the ring stays while that pop-up holds the keys and goes when they leave for something else (a press on the canvas). The lists and row buttons never take the keys from a mouse press, so JUCE cannot hand them on to the column's first child, the colour dot; Escape from the effect picker gives the keys back to the panel. **Delete** or **Backspace** removes the send or
   insert through `MixerSendList::removeRow()` / `MixerInsertList::removeRow()` -- the paths their menus
   use, undoable -- and a branching insert chain (read-only) keeps its rows. **Esc** returns to column mode.
 - Removing a row rebuilds the mixer and destroys the list that did it, so the panel touches nothing of
@@ -878,7 +878,7 @@ shortcut (`"Hide Sends  (Ctrl+S)"`) and follow a rebind. `AppLookAndFeel::drawDr
 ring for the toggles.
 
 Every control in every strip carries a name and a tooltip: the fader and pan sliders, M and S, the meter and its
-peak readout, the EQ thumbnail, the channel name, colour dot and sources badge, the per-row bypass buttons, the chip, the send knobs and mute buttons, and the send and
+peak readout, the EQ thumbnail, the channel name, colour dot and sources badge, the per-row bypass buttons and delete crosses, the chip, the send knobs and mute buttons, and the send and
 insert lists (their tooltip follows the part of a row under the pointer). `AccessibilityCoverageTests.cpp` audits a
 mixer with two tracks, a bus, a send, an insert and all three sections shown as the **Mixer** surface of the
 accessibility ratchet ([`docs/development/accessibility.md`](../development/accessibility.md)).

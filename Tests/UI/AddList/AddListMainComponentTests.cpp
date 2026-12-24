@@ -4,7 +4,10 @@
 #include "../../App/MainComponent/MainComponentTestFixture.h"
 #include "../../TestSettingsHelpers.h"
 #include "../Layout/BottomDockActiveTabResetGuard.h"
+#include "AudioEngine/AudioEngine.h"
+#include "MainComponent/MainComponentProjectTemplates.h"
 #include "Modules/OscillatorModule.h"
+#include "Project/ProjectTemplates.h"
 #include "ShortcutManager/AppCommands.h"
 #include "UI/AddList/AddList.h"
 #include "UI/Chrome/CanvasToolbar/CanvasToolbar.h"
@@ -149,4 +152,42 @@ TEST_F(AddListWindowTest, TheShortcutActionIsCalledAdd) {
     const auto* info = mc_->getCommandManager().getCommandForID(AppCommands::openAddTrackMenu);
     ASSERT_NE(info, nullptr);
     EXPECT_EQ(info->shortName, "Add...");
+}
+
+// ---- New from Template: the same searchable list, one row per saved template ----
+
+TEST(TemplateListRows, NameWhatEachTemplateHoldsAndSayHowToMakeOneWhenEmpty) {
+    const auto none = synth::ui::buildTemplateItems({});
+    ASSERT_EQ(none.size(), 1u);
+    EXPECT_FALSE(none[0].enabled) << "a greyed row, never a silent empty list";
+    EXPECT_TRUE(none[0].detail.contains("Save as Template"));
+
+    const auto rows = synth::ui::buildTemplateItems({{"Band", "3 tracks, 128 BPM, no clips"}});
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].text, "Band");
+    EXPECT_EQ(rows[0].detail, "3 tracks, 128 BPM, no clips");
+    EXPECT_EQ(rows[0].id, 1);
+}
+
+// The command (Cmd+K, the File menu, a rebound key) opens the same list the toolbar would.
+TEST_F(MainComponentTest, TheNewFromTemplateCommandOpensTheSearchableList) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    const auto dir = synth::ProjectTemplates::getDefaultTemplatesDirectory();
+    const auto probe = dir.getChildFile("zz-command-probe.agsproj");
+    ASSERT_TRUE(MainComponentProjectTemplates::saveNow(mc, dir, "zz-command-probe", false, true).ok());
+
+    std::vector<juce::String> texts;
+    synth::ui::test_hooks::addTrackPickerHookForTest() = [&](std::unique_ptr<synth::ui::ModMatrixPicker> p,
+                                                             juce::Rectangle<int>) {
+        texts = p->getVisibleItemTextsForTest();
+        p->setSearchTextForTest("zz-command");
+        EXPECT_EQ(p->getVisibleItemTextsForTest().size(), 1u);
+    };
+    EXPECT_TRUE(mc.getCommandManager().invokeDirectly(AppCommands::newFromTemplate, false));
+    synth::ui::test_hooks::addTrackPickerHookForTest() = nullptr;
+    probe.deleteRecursively();
+
+    EXPECT_NE(std::find(texts.begin(), texts.end(), "zz-command-probe"), texts.end());
 }
