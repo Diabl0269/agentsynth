@@ -6,6 +6,7 @@
 #include "Project/ProjectTemplates.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
 #include "AudioEngine/AudioEngine.h"
@@ -642,6 +643,8 @@ void MainComponentCommandPalette::addSettingEntries() {
           // The Preferences rows with no in-bar form: a number field, a per-type list, a folder, or a
           // choice that asks for consent. They open Settings > Preferences.
           TabSetting{"Follow playhead point", "timeline smooth follow percent", "Preferences"},
+          TabSetting{synth::ui::kHandWaitName, "hand wins lane read release glide wait seconds timeline",
+                     "Preferences"},
           TabSetting{"Autosave backups to keep", "autosave history snapshots", "Preferences"},
           TabSetting{"Default Audio track preset", "mixer new track chain", "Preferences"},
           TabSetting{"Default Instrument track preset", "mixer new track chain", "Preferences"},

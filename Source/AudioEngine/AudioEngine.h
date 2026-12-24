@@ -44,6 +44,8 @@ class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerR
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
 class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus.h)
+class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
+class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
 
 namespace midi {
@@ -254,6 +256,8 @@ public:
     float takeOutputMeterPeak(synth::MeterReader reader, int leg) noexcept {
         return outputMeterLatches_[leg == 1 ? 1 : 0].takePeak(reader);
     }
+    // The loudness (LUFS) of that same signal, always from this one place; see docs/mixer/loudness.md.
+    synth::MasterLoudness& getMasterLoudness() const noexcept { return *masterLoudness_; }
 
     // The feedback guard's one-shot report: true if the guard tripped since the last call, false
     // otherwise. See the .cpp definition for the consume-exactly-once contract.
@@ -590,6 +594,12 @@ public:
     juce::Array<juce::MidiDeviceInfo> getAvailableMidiInputs() const;
     // Which device each recorded note came from; lanes are handed out on the message thread.
     synth::MidiInputSources& getMidiInputSources() noexcept { return midiInputSources_; }
+    // MESSAGE THREAD. Settings > Audio's MIDI input switches: every input is on until switched off here.
+    bool isMidiInputOn(const juce::MidiDeviceInfo& info) const;
+    void setMidiInputOn(const juce::MidiDeviceInfo& info, bool on);
+    synth::MidiInputChoices& getMidiInputChoices() noexcept { return *midiInputChoices_; }
+    /** Only grows: counts the blocks with signal on 0-based device input `channel`. Any thread. */
+    std::uint32_t getInputSignalCount(int channel) const noexcept;
 
 protected:
     // TEST SEAM (message thread): devices JUCE currently sees as connected. See AudioEngineMidi.cpp.
@@ -859,6 +869,7 @@ private:
     synth::InputTakeRecorder inputRecorder_;
     std::array<std::atomic<int>, synth::InputTakeRecorder::kMaxInputChannels> inputChannelToSnapshot_{};
     std::array<std::atomic<float>, synth::TransportService::kMaxDeviceInputChannels> inputPeaks_{};
+    std::array<std::atomic<std::uint32_t>, synth::TransportService::kMaxDeviceInputChannels> inputSignalCounts_{};
     std::array<const float*, synth::InputTakeRecorder::kMaxInputChannels> inputTakePointers_{};
     std::map<juce::String, int> deviceInputCountCache_; // message thread only
     synth::AudioInputLayoutStore inputLayout_;
@@ -881,6 +892,8 @@ private:
 
     // Audio thread stores once per graph pass (AudioEngineRenderPass.cpp); see takeOutputMeterPeak().
     std::array<synth::PeakMeterLatch, 2> outputMeterLatches_;
+    const std::unique_ptr<synth::MasterLoudness> masterLoudness_; // fed right beside them; never null
+    void measureMasterLoudness(const juce::AudioBuffer<float>& buffer, bool rolling) noexcept;
 
     // The feedback guard itself. Called from renderPass, post-graph and pre-master-mute
     // (beside the metronome), ungated like the monitoring flag — an input-path safety feature, not a
@@ -906,6 +919,8 @@ private:
 
     // MESSAGE THREAD, Standalone only. Returns whether the open set changed.
     bool reconcileMidiInputs();
+    void logFirstMidiMessages();                                // timer: one line per device per session
+    std::unique_ptr<synth::MidiInputChoices> midiInputChoices_; // by pointer: keeps its header out of this one
 
     JUCE_DECLARE_WEAK_REFERENCEABLE(AudioEngine)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(AudioEngine)

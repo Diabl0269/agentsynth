@@ -399,7 +399,7 @@ TEST(ControlDepthTest, EveryKnobStyleAndTheFaderGoThroughTheSharedCapLight) {
         {"Neon", "a glowing arc and a number: no cap to light"},
         {"Ring", "LEDs round a flat dark disc: no cap to light"},
     };
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const auto header = texts.at("Source/UI/Theme/KnobStyle.h");
     std::smatch m;
     ASSERT_TRUE(std::regex_search(header, m, std::regex(R"(enum class KnobStyle\s*\{([^}]*)\})")));
@@ -427,7 +427,8 @@ TEST(ControlDepthTest, EveryKnobStyleAndTheFaderGoThroughTheSharedCapLight) {
     const std::regex discShadow(R"(fillDiscShadow\s*\([^;]*;)");
     for (const auto& [path, text] : texts) {
         if (path.find("Source/UI/Theme/AppLookAndFeel/") != 0 ||
-            path.find("KnobPainterInternal.h") != std::string::npos)
+            path.find("KnobPainterInternal.h") != std::string::npos ||
+            !synth::test::source_scan::mentionsAny(text, {"fillDiscShadow"}))
             continue;
         for (std::sregex_iterator it(text.begin(), text.end(), discShadow), end; it != end; ++it) {
             const auto at = (size_t)it->position();

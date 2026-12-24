@@ -72,8 +72,9 @@ TEST(EQBandTypeGlyphSurfaces, NoSurfaceCallsEqBandTypeNameOutsideTheTooltipAndSp
     }
     synth::test::source_scan::expectCountsMatch(
         "eqBandTypeName(",
-        synth::test::source_scan::countCallSites(std::regex(R"(eqBandTypeName\s*\()"), "Source/Modules"), registered,
-        "EQBandTypeGlyphSurfacesTests.cpp (allowedCallSites)");
+        synth::test::source_scan::countCallSites(std::regex(R"(eqBandTypeName\s*\()"), "Source/Modules",
+                                                 {"eqBandTypeName"}),
+        registered, "EQBandTypeGlyphSurfacesTests.cpp (allowedCallSites)");
 }
 
 TEST(EQBandTypeGlyphSurfaces, TheChipKeepsTheNameInItsTitleAndTooltipButChangesOnlyItsGlyphWithTheType) {

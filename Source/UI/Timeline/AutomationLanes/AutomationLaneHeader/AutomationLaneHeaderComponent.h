@@ -18,6 +18,10 @@
 
 class AppUndoManager; // Forward declaration (Source/AppUndoManager.h)
 
+namespace synth {
+struct HandOnLane;
+}
+
 namespace synth::ui {
 
 struct TrackHeaderHost;
@@ -35,6 +39,8 @@ struct TrackHeaderHost;
 // Message thread only. A Delete or Move from the menu destroys this component before the call
 // returns (the owning panel prunes it on the doc notification).
 class RestoredColourGlide;
+class AutomationLaneEditor;
+class LaneHandMark;
 
 class AutomationLaneHeaderComponent
     : public juce::Component
@@ -76,6 +82,10 @@ public:
      *  value again. Cheap to call repeatedly: nothing repaints unless the text or the mode changed. */
     void setSelectedPointValue(const std::optional<juce::String>& text);
     LaneValueReadout& getReadout() noexcept { return readout_; }
+    /** A hand on the lane's knob while the lane plays in Read: the readout, the Read chip and a line across `editor`
+     *  (the lane's band, may be null) show it. Called on the playhead's frames. */
+    void setHand(const synth::HandOnLane& hand, AutomationLaneEditor* editor);
+    LaneHandMark& getHandMark() noexcept { return *hand_; }
 
     void paint(juce::Graphics& g) override;
     void paintOverChildren(juce::Graphics& g) override;
@@ -134,6 +144,8 @@ public:
     /** Offered every key that reaches the row (a chip's unused keys bubble here) first; true when the pool used it
      *  (Move Lane Up/Down). May be null. */
     std::function<bool(const juce::KeyPress&)> onLaneKey;
+    /** The app's Tab keys as bound now (RowTabWalk.h); null means the default keys. */
+    std::function<std::optional<bool>(const juce::KeyPress&)> readTabKey;
     /** 0..1 strength of the lifted look while this lane is reorder-dragged; repaints only on a change. */
     void setLift(float lift);
 
@@ -145,7 +157,7 @@ public:
     /** The name button's tip while the pointer is over the name, else the row's own. */
     juce::String getTooltip() override;
     /** Keys for the header row itself: Return opens the lane menu, Up/Down ask the owner to move keyboard focus
-     *  to the previous/next row. */
+     *  to the previous/next row, Tab walks the row's controls. */
     bool keyPressed(const juce::KeyPress& key) override;
     void focusGained(juce::Component::FocusChangeType cause) override;
     void focusLost(juce::Component::FocusChangeType cause) override;
@@ -170,6 +182,10 @@ private:
     void showMoveMenu(juce::Component& anchor);
     void toggleMute();
     juce::PopupMenu::Item createCustomLfoItem() const;
+    // The hand on the lane's knob (AutomationLaneHeaderHand.cpp).
+    void showHandAmount();
+    juce::String handWords() const;
+    juce::String spokenDescription() const;
 
     synth::TimelineDoc& doc_;
     synth::LaneId laneId_;
@@ -183,6 +199,7 @@ private:
     juce::Rectangle<int> sharedArea_;
     juce::Colour trackColour_{juce::Colours::grey};
     std::unique_ptr<RestoredColourGlide> colourGlide_; // the stripe eases on an undo or redo
+    std::unique_ptr<LaneHandMark> hand_;
     LaneValueReadout readout_;
     std::vector<synth::TrackId> moveTargets_; // what buildMenu() last listed under "Move to track"
 

@@ -558,6 +558,9 @@ void LocalHistoryStore::pruneOldConversations(const juce::File& dir, int retenti
     }
 
     // Hard cap, independent of (and enforced after) the age-based rule above.
+    // The list never holds more chats than there are files, so opening every file to sort them waits for that.
+    if (dir.getNumberOfChildFiles(juce::File::findFiles, "*.json") <= kHardCapFiles)
+        return;
     auto remaining = list(dir); // re-list: age pruning above may have removed files
     if ((int)remaining.size() > kHardCapFiles) {
         // remaining is sorted updatedAt descending (most recent first) — drop from the tail

@@ -16,6 +16,8 @@ class OfflineTransportDriver;
 // definitions.
 struct MetronomeForceOffGuard;
 struct ExternalMidiSuspendGuard;
+class LoudnessMeter;
+class MasterLoudnessSuspendGuard;
 
 // The choreography behind BounceExporter::bounce(), split into resumable steps so a caller can
 // interleave "render a handful of blocks" with something else (a UI progress tick) instead of
@@ -67,6 +69,8 @@ public:
 
 private:
     void restoreTransportAndEngine();
+    bool writeBlock(const juce::AudioBuffer<float>& block);
+    void measureWritten(const juce::AudioBuffer<float>& block);
 
     AudioEngine& engine_;
     juce::File outFile_;
@@ -75,6 +79,9 @@ private:
 
     std::unique_ptr<MetronomeForceOffGuard> metronomeGuard_;
     std::unique_ptr<ExternalMidiSuspendGuard> externalMidiGuard_;
+    std::unique_ptr<MasterLoudnessSuspendGuard> liveLoudnessGuard_;
+    std::unique_ptr<LoudnessMeter> fileLoudness_; // the written file's own meter, never the live one
+    juce::AudioBuffer<float> clippedBlock_;       // measureWritten()'s scratch
     std::unique_ptr<OfflineTransportDriver> driver_;
     std::unique_ptr<juce::TemporaryFile> temporary_;
     std::unique_ptr<juce::AudioFormatWriter> writer_;

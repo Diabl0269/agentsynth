@@ -148,6 +148,7 @@ public:
     // Where Smooth follow pins the playhead, 10-90 percent of the visible width (a digits-only field), applied live.
     int getFollowPointPercent() const;
     void setFollowPointPercent(int percent);
+    void setHandWaitSeconds(double seconds); // "Automation: take the knob back after", 0-2 s, applied live
     bool isNaturalScrollingEnabled() const;
     void setNaturalScrollingEnabled(bool enabled);
     bool isZoomScrollUpZoomsInEnabled() const;
@@ -448,6 +449,7 @@ private:
     void initTimelineEditingToggles();
     void setupDuplicatePointsControls();
     void setupToolHintDurationControls(); // ...ToolHint.cpp
+    void setupHandWaitControls();
     void persistDuplicatePlacement(synth::ui::DuplicatePlacement placement);
     void persistNaturalScrolling(bool enabled);
     void persistZoomScrollUpZoomsIn(bool enabled);
@@ -758,6 +760,9 @@ private:
     juce::Label followPointLabel;
     juce::TextEditor followPointEditor;
     juce::Label followPointUnitLabel;
+    juce::Label handWaitLabel;
+    juce::TextEditor handWaitEditor;
+    juce::Label handWaitUnitLabel;
     juce::ToggleButton naturalScrollingToggle{"Natural scrolling"};
     // The one preference whose label needs a second line to explain WHICH surfaces it touches — a
     // bare "Natural scrolling" toggle in an app that also has a pannable canvas would read as

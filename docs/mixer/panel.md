@@ -699,8 +699,8 @@ live in one `MixerSectionLayout` (`Source/UI/Mixer/MixerSections/`) that `MixerP
 owns; every strip column and Master resolve their geometry from it with
 `MixerSectionLayout::resolve(columnHeight)`, which depends only on the layout and the column height.
 **A column never sizes a section to its own content.** A column with fewer rows leaves the rest of
-the section empty; Master (no sends, EQ or pan) leaves those rows blank so its Inserts
-row and fader still line up; Direct has none of the rows and stays as it was. A standalone column
+the section empty; Master (no sends, EQ or pan) leaves the first two blank and shows its
+[loudness readouts](loudness.md) in the pan row, so its Inserts row and fader still line up; Direct has none of the rows and stays as it was. A standalone column
 (no panel, e.g. a test) falls back to its own private layout.
 
 - **Defaults.** Inserts 4 rows plus "+ Insert" (5 x 18 = 90 px), Sends 2 rows plus "+ Send"
@@ -817,7 +817,7 @@ bypass button and delete cross on every insert and send row, hidden at rest ([ic
 Row focus is panel state (`MixerPanelComponent::rowFocus_`, a `MixerRowRef` of kind and index, in
 `MixerRowFocus.h`), not real focus on a child, so the panel stays the single focusable leaf.
 `MixerPanelRowKeyboard.cpp` owns it. Rows walk in layout order -- inserts, sends, then the EQ curve (one `MixerRowKind::Eq` row while the strip has an EQ: its ring is the curve, its text the curve's title, Return selects the EQ on the canvas as a click does, B bypasses the EQ, and Delete and Alt+arrows do nothing there), then the strip's Output chip (one `MixerRowKind::Output` row in the app, never the plugin: its ring is the chip, its text "Bass output, 3/4" plus the fallback when the pair is not playing, Return opens the Output menu beside the chip; B, Delete and Alt+arrows do nothing there; [output-pairs](output-pairs.md)) -- and only for sections that are shown: hiding
-a section moves the focus to a row of another, or back to column mode when none is left. Master has insert rows only; Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
+a section moves the focus to a row of another, or back to column mode when none is left. Master has its insert rows, then its two [loudness readouts](loudness.md#keyboard) (`MixerRowKind::Loudness`); Direct has none. A user's pick of an insert or a send puts the row focus on the row just made (the lists report it through `onModuleAdded`/`onSendAdded` while the edit applies, since the edit's own graph change can free the list; the panel applies it after the rebuild, `pendingAddedRow_`), so Alt+Up and Delete act on it at once.
 
 
 - **Up and Down** step rows, clamped at the bottom; Up on the first row returns to the column. **Left and Right** lower and raise the focused

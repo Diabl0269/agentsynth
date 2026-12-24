@@ -21,6 +21,7 @@ void TimelinePanelComponent::wireFollowPlayheadModes() {
         if (follow_.enabled && follow_.mode == FollowMode::Smooth && playhead_.isPlayheadFrameRunning())
             followViewToBeat(beat);
         clipLaneArea_.getLiveMidiTakes().refresh();
+        automationLanes_.tickHands(); // after a stop too: the poll draws the line once more
     };
 }
 

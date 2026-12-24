@@ -208,18 +208,20 @@ TEST_F(FrameRelay, EscStillClosesThePanel) {
 // A window put on the desktop with showOnDesktop() outside ModDotPanelFrame itself is registered here with its relay:
 // a new one fails by name until its keys reach the app (launchInFrame wires the relay for every caller of it).
 TEST(FrameRelayScan, EveryFramedWindowGetsTheAppShortcutRelay) {
+    using synth::test::source_scan::mentionsAny;
     using synth::test::source_scan::sourceTexts;
     const std::regex shows(R"(\bshowOnDesktop\s*\()");
     std::set<std::string> ownersOfRelay, windows;
     for (const auto& [file, text] : sourceTexts()) {
-        if (std::regex_search(text, shows) && file.find("NoteLengthMenu/") == std::string::npos &&
+        const bool showsAWindow = mentionsAny(text, {"showOnDesktop"}) && std::regex_search(text, shows);
+        if (showsAWindow && file.find("NoteLengthMenu/") == std::string::npos &&
             file != "Source/UI/Graph/ModDot/ModDotPanelFrame.cpp" &&
             file != "Source/UI/Graph/ModDot/ModDotPanelFrame.h" &&
             file != "Source/UI/Graph/ModDot/ModDotPanelLaunch.cpp")
             windows.insert(file);
         if (file == "Source/UI/Graph/ModDot/ModDotPanelLaunch.cpp" &&
             text.find("makeAppShortcutRelay") != std::string::npos && text.find("onAppShortcut") != std::string::npos &&
-            std::regex_search(text, shows))
+            showsAWindow)
             ownersOfRelay.insert(file);
     }
     EXPECT_EQ(ownersOfRelay.size(), 1u) << "launchInFrame must wire frame->onAppShortcut with makeAppShortcutRelay";
