@@ -340,3 +340,49 @@ TEST_F(AudioTakesFlowTest, ARemovedSourceTrackRecordsNothingAndSaysSo) {
     pressRecord();
     EXPECT_TRUE(doc.getTrack(rec)->clips.empty());
 }
+
+// Punch in/out: a second take recorded with a range on replaces only the range of the first take's clip; undo brings
+// the first take back whole.
+TEST_F(AudioTakesFlowTest, PunchedTakeReplacesOnlyTheRangeAndUndoRestoresIt) {
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    buildInputPatch();
+    startDevice(2);
+    auto& doc = mc->getTimelineDoc();
+    const auto track = armedAudioTrack("Vox", deviceInput(0, 1));
+
+    pressRecord();
+    driveBlocks(200); // a little over four beats at 120 bpm
+    pressRecord();
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u);
+    const auto firstAsset = doc.getTrack(track)->clips[0].assetRef;
+    mc->getUndoManager().clearUndoHistory();
+
+    auto& transport = mc->getAudioEngine().getTransport();
+    transport.stop(); // the playhead rests past the range: Record relocates to a lead-in before it
+    driveBlocks(2);
+    transport.setPunch(1.0, 2.0, true);
+    pressRecord();
+    ASSERT_TRUE(mc->isRecordingActiveForTest());
+    driveBlocks(400);
+    pressRecord();
+    EXPECT_FALSE(mc->isRecordingActiveForTest());
+
+    const auto& clips = doc.getTrack(track)->clips;
+    ASSERT_EQ(clips.size(), 3u) << "before the range, the new take, after the range";
+    std::vector<const synth::Clip*> ordered;
+    for (const auto& clip : clips)
+        ordered.push_back(&clip);
+    std::sort(ordered.begin(), ordered.end(), [](auto* a, auto* b) { return a->startBeat < b->startBeat; });
+    EXPECT_EQ(ordered[0]->assetRef, firstAsset);
+    EXPECT_NEAR(ordered[0]->startBeat + ordered[0]->lengthBeats, 1.0, 0.05);
+    EXPECT_NE(ordered[1]->assetRef, firstAsset);
+    EXPECT_NEAR(ordered[1]->startBeat, 1.0, 0.05);
+    EXPECT_NEAR(ordered[1]->startBeat + ordered[1]->lengthBeats, 2.0, 0.05);
+    EXPECT_EQ(ordered[2]->assetRef, firstAsset);
+    EXPECT_NEAR(ordered[2]->startBeat, 2.0, 0.05);
+    EXPECT_GT(ordered[2]->sourceStartSeconds, ordered[0]->sourceStartSeconds) << "the rest still reads its own audio";
+
+    mc->simulateUndoClick();
+    ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u) << "one undo takes back the punch";
+    EXPECT_EQ(doc.getTrack(track)->clips[0].assetRef, firstAsset);
+}

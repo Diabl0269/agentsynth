@@ -13,9 +13,7 @@
 #include "ChannelFlows.h"
 
 #include "ChannelFlowsInternal.h"
-#include "Modules/MasterModule.h"
 #include "Modules/ModuleBase.h"
-#include "Modules/RecordTapModule.h"
 #include <algorithm>
 
 namespace synth {
@@ -48,18 +46,6 @@ bool isLinkSignalEdge(juce::AudioProcessorGraph& graph, const juce::AudioProcess
     if (auto* module = dynamic_cast<ModuleBase*>(dstProcessor))
         return isSignalPathInputRole(module->mapInputChannel(conn.destination.channelIndex).role);
     return true;
-}
-
-// The three nodes a forward walk must never expand PAST - the same terminals
-// findUnchanneledOutputFeeds stops at. Reaching one ends that branch; it is never a strip, so it
-// can only ever end the search, never answer it.
-bool isReachTerminal(const juce::AudioProcessor* processor) {
-    if (processor == nullptr)
-        return true;
-    if (dynamic_cast<const RecordTapModule*>(processor) != nullptr ||
-        dynamic_cast<const MasterModule*>(processor) != nullptr)
-        return true;
-    return dynamic_cast<const juce::AudioProcessorGraph::AudioGraphIOProcessor*>(processor) != nullptr;
 }
 
 bool contains(const std::vector<juce::AudioProcessorGraph::NodeID>& ids, juce::AudioProcessorGraph::NodeID id) {

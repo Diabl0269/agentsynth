@@ -2,6 +2,7 @@
 
 #include "AudioEngine/AudioEngine.h"
 #include "Metronome.h"
+#include "Mixer/MasterLoudness.h"
 #include "SoundBrowser/SoundPreviewPlayer.h"
 #include <juce_core/juce_core.h>
 
@@ -10,7 +11,9 @@ namespace synth {
 // Two small RAII guards shared by every offline-render session (BounceSession, StemSession) that
 // drives an AudioEngine's graph through OfflineTransportDriver. Factored out here rather than
 // duplicated per session, per the root CLAUDE.md invariant that a render suspends BOTH the
-// metronome click and external MIDI for its whole duration.
+// metronome click and external MIDI for its whole duration. The third one each session holds is
+// MasterLoudnessSuspendGuard (Mixer/MasterLoudness.h): the render's blocks go through the same render
+// pass as live sound and must not move the Master column's loudness.
 
 // The metronome is summed POST-graph (AudioEngine::renderPass), so a session that captures exactly
 // the graph's own output buffer would otherwise pick the click up. Forces BOTH the user toggle and

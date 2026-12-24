@@ -34,5 +34,9 @@ target_sources(Core PRIVATE
     Source/Timeline/TrackFolders.h
     Source/Timeline/TakeComp.cpp
     Source/Timeline/TakeComp.h
+    Source/Timeline/PunchReplace.cpp
+    Source/Timeline/PunchReplace.h
+    Source/Transport/PunchCommands.cpp
+    Source/Transport/PunchCommands.h
     Source/Timeline/TimelineDoc/TimelineDocTakes.cpp
 )

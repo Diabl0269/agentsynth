@@ -4,6 +4,7 @@
 
 #include "TestPaths.h"
 #include <gtest/gtest.h>
+#include <initializer_list>
 #include <iterator>
 #include <juce_core/juce_core.h>
 #include <map>
@@ -44,22 +45,38 @@ inline std::string stripComments(const std::string& text) {
     return out;
 }
 
-/** Every Source file (repo-relative path, e.g. "Source/UI/X.h") with its comment-free text. */
-inline std::map<std::string, std::string> sourceTexts() {
-    std::map<std::string, std::string> texts;
-    juce::Array<juce::File> files;
-    sourceDir().findChildFiles(files, juce::File::findFiles, true, "*.cpp;*.h;*.mm");
-    for (const auto& file : files)
-        texts["Source/" + file.getRelativePathFrom(sourceDir()).replaceCharacter('\\', '/').toStdString()] =
-            stripComments(file.loadFileAsString().toStdString());
-    return texts;
+/** True when `text` contains at least one of the plain strings. Called before a regex with literals that every match
+ *  of that regex must contain (one per alternation branch), so a text without any is skipped without running it. */
+inline bool mentionsAny(const std::string& text, std::initializer_list<const char*> literals) {
+    for (const auto* literal : literals)
+        if (text.find(literal) != std::string::npos)
+            return true;
+    return false;
 }
 
-/** Occurrences of `pattern` per Source file (repo-relative path), comments excluded. */
-inline std::map<std::string, int> countCallSites(const std::regex& pattern, const std::string& skipPrefix) {
+/** Every Source file (repo-relative path, e.g. "Source/UI/X.h") with its comment-free text, read once per process. */
+inline const std::map<std::string, std::string>& sourceTexts() {
+    static const std::map<std::string, std::string> cached = [] {
+        std::map<std::string, std::string> texts;
+        juce::Array<juce::File> files;
+        sourceDir().findChildFiles(files, juce::File::findFiles, true, "*.cpp;*.h;*.mm");
+        for (const auto& file : files)
+            texts["Source/" + file.getRelativePathFrom(sourceDir()).replaceCharacter('\\', '/').toStdString()] =
+                stripComments(file.loadFileAsString().toStdString());
+        return texts;
+    }();
+    return cached;
+}
+
+/** Occurrences of `pattern` per Source file (repo-relative path), comments excluded. `mustContain` is as for
+ *  mentionsAny: a literal that some match can do without hides that match. Empty means every file is searched. */
+inline std::map<std::string, int> countCallSites(const std::regex& pattern, const std::string& skipPrefix,
+                                                 std::initializer_list<const char*> mustContain) {
     std::map<std::string, int> counts;
     for (const auto& [relative, text] : sourceTexts()) {
         if (!skipPrefix.empty() && relative.rfind(skipPrefix, 0) == 0)
+            continue;
+        if (mustContain.size() > 0 && !mentionsAny(text, mustContain))
             continue;
         const auto n =
             (int)std::distance(std::sregex_iterator(text.begin(), text.end(), pattern), std::sregex_iterator());
@@ -67,6 +84,11 @@ inline std::map<std::string, int> countCallSites(const std::regex& pattern, cons
             counts[relative] = n;
     }
     return counts;
+}
+
+/** The unfiltered form. New callers use the three-argument one. */
+inline std::map<std::string, int> countCallSites(const std::regex& pattern, const std::string& skipPrefix) {
+    return countCallSites(pattern, skipPrefix, {});
 }
 
 /** Fails for every file whose scanned count differs from the registered one, naming the file. */

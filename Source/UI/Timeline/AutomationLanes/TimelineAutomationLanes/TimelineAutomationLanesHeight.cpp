@@ -16,6 +16,7 @@ namespace synth::ui {
 
 namespace {
 constexpr int kHeightHandleThickness = 5; // the strip along a row's bottom edge, as on a track row
+constexpr int kEdgeKeptForResize = 4;     // px at a modulator row's bottom edge that stay the strip's over any control
 
 const juce::KeyPress kIncreaseHeightKey('=', juce::ModifierKeys::altModifier, 0);
 const juce::KeyPress kDecreaseHeightKey('-', juce::ModifierKeys::altModifier, 0);
@@ -27,10 +28,68 @@ double TimelineAutomationLanes::rowHeightScale(const RowKey& row) const {
         return heightDragScale_;
     if (const auto tween = heightTweens_.find(row); tween != heightTweens_.end())
         return (double)tween->second.now;
+    return storedHeightScale(row);
+}
+
+// The scale the doc holds for the row, with no drag or ease on top.
+double TimelineAutomationLanes::storedHeightScale(const RowKey& row) const {
     const auto* l = doc_ != nullptr ? doc_->getLane(row.first) : nullptr;
     if (l == nullptr)
         return 1.0;
     return row.second.isEmpty() ? l->heightScale : l->modulatorRowScale(row.second);
+}
+
+// The scale at which the row is drawn at its smallest. A modulator row is never drawn shorter than its top line, so at
+// a small zoom that is well above the smallest scale the doc takes: anything below it draws the same, and a drag, a key
+// or an ease that started from down there would do nothing at first.
+double TimelineAutomationLanes::smallestHeightScale(const RowKey& row) const {
+    if (row.second.isEmpty())
+        return synth::AutomationLane::kMinHeightScale;
+    return (double)ModulatorRow::kMinHeight / ((double)ModulatorRow::kBaseHeight * viewState_.rowHeightScale);
+}
+
+bool TimelineAutomationLanes::drawnAtSmallest(const RowKey& row, double scale) const {
+    const double unit = (double)ModulatorRow::kBaseHeight * viewState_.rowHeightScale;
+    return row.second.isNotEmpty() && std::llround(unit * scale) <= ModulatorRow::kMinHeight;
+}
+
+// A modulator row left at its smallest is stored at the smallest scale there is, so it stays the smallest at every
+// zoom.
+double TimelineAutomationLanes::heightScaleToStore(const RowKey& row, double scale) const {
+    return drawnAtSmallest(row, scale) ? synth::AutomationLane::kMinModulatorHeightScale : scale;
+}
+
+bool TimelineAutomationLanes::commitRowHeight(const RowKey& row, double scale) {
+    return row.second.isEmpty() ? setLaneHeightScaleUndoable(*doc_, undo_, row.first, scale)
+                                : setModulatorHeightScaleUndoable(*doc_, undo_, row.first, row.second, scale);
+}
+
+// Left and Right on a modulator row. Right goes back to the last height above the smallest this session has seen; with
+// none (the project was saved with the row at its smallest) it is the default height, or both lines whole where the
+// zoom makes the default shorter than that.
+bool TimelineAutomationLanes::setModulatorSmallest(synth::LaneId lane, const ModulatorInfo& info, bool smallest) {
+    const RowKey row{lane, modulatorOrderKey(info)};
+    if (doc_ == nullptr || doc_->getLane(lane) == nullptr || drawnAtSmallest(row, storedHeightScale(row)) == smallest)
+        return false;
+    if (smallest)
+        return commitRowHeight(row, synth::AutomationLane::kMinModulatorHeightScale);
+    const auto had = openScales_.find(info.key());
+    const bool known = had != openScales_.end() && !drawnAtSmallest(row, had->second);
+    return commitRowHeight(row, known ? had->second : std::max(1.0, 1.0 / viewState_.rowHeightScale));
+}
+
+// The strip lies over the bottom of its row, and right over the controls when it stands above a track's own strip:
+// there the control gets the click.
+bool TimelineAutomationLanes::controlTakesClick(const RowKey& row, juce::Point<int> point) const {
+    const auto it = modulators_.find(row.first);
+    if (it == modulators_.end())
+        return false;
+    for (const auto& r : it->second.rows)
+        if (modulatorOrderKey(r->getInfo()) == row.second) {
+            const auto inRow = point - r->getPosition();
+            return inRow.y < r->getHeight() - kEdgeKeptForResize && r->hasControlAt(inRow);
+        }
+    return false;
 }
 
 double TimelineAutomationLanes::laneHeightScale(synth::LaneId lane) const { return rowHeightScale({lane, {}}); }
@@ -52,7 +111,7 @@ EdgeResizeHandle* TimelineAutomationLanes::heightHandleFor(synth::LaneId lane, i
     return it != heightHandles_.end() ? it->second.get() : nullptr;
 }
 
-// The row's full height now (a folded modulator row resizes its full height; its title line follows), px.
+// The row's full height now, px.
 int TimelineAutomationLanes::rowFullHeight(const RowKey& row) const {
     if (row.second.isEmpty())
         return laneRowHeight(row.first);
@@ -86,10 +145,15 @@ void TimelineAutomationLanes::placeHeightHandle(const RowKey& row, const juce::S
         slot->onDragged = [this, row](int delta) { dragRowHeight(row, delta); };
         slot->onDragEnded = [this, row] { endRowHeightDrag(row); };
         slot->onResetRequested = [this, row] { stepRowHeight(row, 0); };
+        if (row.second.isNotEmpty())
+            slot->yieldsTo = [this, row, strip = slot.get()](juce::Point<int> p) {
+                return controlTakesClick(row, p + strip->getPosition());
+            };
         headerParent_.addAndMakeVisible(*slot);
     }
     slot->setTitle("Resize " + name);
-    slot->setTooltip("Drag to resize the " + name + " only; double-click for the default height. " + heightKeysText());
+    slot->setTooltip("Drag to resize the " + name + " only; double-click for the default height. " + heightKeysText() +
+                     (row.second.isEmpty() ? "" : " Left goes to the smallest height, Right back."));
     slot->setVisible(visible);
     slot->setBounds(0, rowBottom - kHeightHandleThickness, width, kHeightHandleThickness);
     slot->toFront(false);
@@ -135,7 +199,7 @@ void TimelineAutomationLanes::pruneHeightHandles(synth::LaneId lane) {
 void TimelineAutomationLanes::beginRowHeightDrag(const RowKey& row) {
     if (doc_ == nullptr || doc_->getLane(row.first) == nullptr)
         return;
-    const double scale = rowHeightScale(row);
+    const double scale = std::max(rowHeightScale(row), smallestHeightScale(row));
     const int full = rowFullHeight(row);
     heightDragLane_ = row.first;
     heightDragKey_ = row.second;
@@ -150,7 +214,7 @@ void TimelineAutomationLanes::dragRowHeight(const RowKey& row, int deltaPx) {
         return;
     heightDragScale_ =
         std::clamp(heightDragStartScale_ * (double)(heightDragStartPx_ + deltaPx) / (double)heightDragStartPx_,
-                   synth::AutomationLane::kMinHeightScale, synth::AutomationLane::kMaxHeightScale);
+                   smallestHeightScale(row), synth::AutomationLane::kMaxHeightScale);
     if (onLayoutChanged)
         onLayoutChanged();
 }
@@ -158,13 +222,12 @@ void TimelineAutomationLanes::dragRowHeight(const RowKey& row, int deltaPx) {
 void TimelineAutomationLanes::endRowHeightDrag(const RowKey& row) {
     if (!(row.first == heightDragLane_) || row.second != heightDragKey_)
         return;
-    const double scale = heightDragScale_;
-    shownHeightScales_[row] = scale; // the preview already shows it: the write that follows eases nothing
-    if (doc_ != nullptr) {           // one undo step; the preview still shows the same height
-        if (row.second.isEmpty())
-            setLaneHeightScaleUndoable(*doc_, undo_, row.first, scale);
-        else
-            setModulatorHeightScaleUndoable(*doc_, undo_, row.first, row.second, scale);
+    // One undo step, and the preview already shows it, so it eases nothing. A drag back to where it started writes
+    // nothing.
+    if (doc_ != nullptr && heightDragScale_ != heightDragStartScale_) {
+        const double scale = heightScaleToStore(row, heightDragScale_);
+        shownHeightScales_[row] = scale;
+        commitRowHeight(row, scale);
     }
     heightDragLane_ = {};
     heightDragKey_ = {};
@@ -187,8 +250,12 @@ void TimelineAutomationLanes::noteRowHeightChanges() {
         if (l == nullptr)
             continue;
         now[{lane, {}}] = l->heightScale;
-        for (const auto& info : entry.infos)
-            now[{lane, modulatorOrderKey(info)}] = l->modulatorRowScale(modulatorOrderKey(info));
+        for (const auto& info : entry.infos) {
+            const RowKey row{lane, modulatorOrderKey(info)};
+            now[row] = l->modulatorRowScale(row.second);
+            if (!drawnAtSmallest(row, now[row]))
+                openScales_[info.key()] = now[row]; // what Right goes back to
+        }
     }
     bool started = false;
     for (const auto& [row, scale] : now) {
@@ -196,9 +263,13 @@ void TimelineAutomationLanes::noteRowHeightChanges() {
         if (shown == shownHeightScales_.end() || shown->second == scale)
             continue;
         const auto running = heightTweens_.find(row);
-        const float drawn = running != heightTweens_.end() ? running->second.now : (float)shown->second;
-        if (animate && std::abs(drawn - (float)scale) > 1e-6f) {
-            heightTweens_[row] = {drawn, (float)scale, drawn};
+        // Between the heights as drawn: a stored scale under the smallest drawn one would hold the row still at first.
+        const auto least = (float)smallestHeightScale(row);
+        const float drawn =
+            std::max(least, running != heightTweens_.end() ? running->second.now : (float)shown->second);
+        const float target = std::max(least, (float)scale);
+        if (animate && std::abs(drawn - target) > 1e-6f) {
+            heightTweens_[row] = {drawn, target, drawn};
             started = true;
         } else {
             heightTweens_.erase(row);
@@ -214,12 +285,11 @@ void TimelineAutomationLanes::noteRowHeightChanges() {
 bool TimelineAutomationLanes::stepRowHeight(const RowKey& row, int direction) {
     if (doc_ == nullptr || doc_->getLane(row.first) == nullptr)
         return false;
-    const double current = rowHeightScale(row);
-    const double scale = direction > 0   ? current * kLaneHeightStepFactor
-                         : direction < 0 ? current / kLaneHeightStepFactor
-                                         : 1.0;
-    return row.second.isEmpty() ? setLaneHeightScaleUndoable(*doc_, undo_, row.first, scale)
-                                : setModulatorHeightScaleUndoable(*doc_, undo_, row.first, row.second, scale);
+    if (direction == 0)
+        return commitRowHeight(row, 1.0);
+    const double current = std::max(storedHeightScale(row), smallestHeightScale(row));
+    const double scale = direction > 0 ? current * kLaneHeightStepFactor : current / kLaneHeightStepFactor;
+    return commitRowHeight(row, heightScaleToStore(row, scale));
 }
 
 bool TimelineAutomationLanes::stepLaneHeight(synth::LaneId lane, int direction) {

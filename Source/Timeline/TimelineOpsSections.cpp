@@ -178,8 +178,10 @@ juce::String runPlaceSectionOp(juce::DynamicObject& op, TimelineDoc& doc, Sectio
         if (fields.beat < placement.startBeat + placedLength && placement.startBeat < fields.beat + length)
             return "places \"" + fields.name + "\" over another section at beat " + numberText(fields.beat) + ".";
     }
-    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, kSplitSecondsPerBeat).isValid())
-        return "could not place the section.";
+    if (!doc.placeSection(id, fields.beat, SectionDropMode::Cover, kSplitSecondsPerBeat).isValid()) {
+        const auto refusal = doc.takeRefusal();
+        return refusal.isNotEmpty() ? "is refused: " + refusal + "." : juce::String("could not place the section.");
+    }
     progress.placed.push_back(fields);
     return {};
 }

@@ -1,6 +1,8 @@
 // ButtonTooltip.cpp -- the tooltip rule for buttons: a labelled button's tooltip never repeats its label, an icon-only
 // button's tooltip starts with its name.
 #include "ButtonTooltip.h"
+
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <optional>
 
 namespace synth::ui {
@@ -30,7 +32,8 @@ juce::String tooltipCapitalised(const juce::String& text) {
 } // namespace
 
 bool buttonShowsText(const juce::Button& button) {
-    if (button.getButtonText().trim().isEmpty())
+    if (button.getButtonText().trim().isEmpty() ||
+        button.getProperties().contains(synth::theme::AppLookAndFeel::kPillGlyphProperty)) // a picture in their place
         return false;
     return dynamic_cast<const juce::TextButton*>(&button) != nullptr ||
            dynamic_cast<const juce::ToggleButton*>(&button) != nullptr;

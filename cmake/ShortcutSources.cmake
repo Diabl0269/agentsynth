@@ -15,6 +15,7 @@ list(APPEND APPUI_SOURCES
     Source/ShortcutManager/ShortcutScope.cpp
     Source/ShortcutManager/ShortcutScope.h
     Source/UI/Layout/FocusRegion.cpp
+    Source/UI/Layout/RowTabWalk.cpp
     Source/UI/Layout/KeyboardContextMenu.cpp
     Source/UI/Library/ModuleLibraryHelpPopup.cpp
 )

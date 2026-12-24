@@ -1,0 +1,59 @@
+# Lit pads in every theme: a lit pad's name, the picked pad's ring and the grid's focus ring stay readable.
+#
+# What a user does: in obsidian, neon, warm and daylight, picks the instrument pad with the arrows and plays it with
+# Space. The light is slowed twenty times for the still, after the ring has landed. Proof marks: one per theme.
+motion: true
+record: true
+save_project: drum hit light themes
+skip_reopen_check: "the light and the theme are not saved with the project"
+steps:
+  - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
+  - wait: {settleMs: 1500}
+  - look: {theme: obsidian}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - hover: {id: "card:Drum Kit > drumPadsCaption", x: 200, y: 10}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 20}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "3"}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: obsidian}
+  - mark: {check: 1, name: lit-obsidian}
+  - look: {theme: neon}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - hover: {id: "card:Drum Kit > drumPadsCaption", x: 200, y: 10}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 20}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "3"}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: neon}
+  - mark: {check: 2, name: lit-neon}
+  - look: {theme: warm}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - hover: {id: "card:Drum Kit > drumPadsCaption", x: 200, y: 10}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 20}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "3"}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: warm}
+  - mark: {check: 3, name: lit-warm}
+  - look: {theme: daylight}
+  - slow_motion: {factor: 1}
+  - wait: {settleMs: 800}
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - key: {keys: right, target: "card:Drum Kit > drumPads"}
+  - hover: {id: "card:Drum Kit > drumPadsCaption", x: 200, y: 10}
+  - wait: {settleMs: 1200}
+  - slow_motion: {factor: 20}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", contains: {litPads: "3"}, within_ms: 2000}
+  - screenshot: {id: "card:Drum Kit", name: daylight}
+  - mark: {check: 4, name: lit-daylight}

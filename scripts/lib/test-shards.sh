@@ -78,6 +78,7 @@ test_slot_pick_tool() {
 # Optional environment, for other users of the slot mechanism (scripts/lib/build-slots.sh):
 #   SLOT_WAIT_NOTICE    a line printed once, the first time every slot is taken
 #   SLOT_POLL_SECONDS   seconds between passes over the slots (default: 1)
+#   SLOT_TURN_CHECK     a function called before each pass; when it fails, this pass tries no slot
 test_slot_run() {
     local dir="$1" slots="$2" timeout="$3"
     shift 3
@@ -91,6 +92,7 @@ test_slot_run() {
     start="$(date +%s)"
     while :; do
         i=0
+        [ -n "${SLOT_TURN_CHECK:-}" ] && ! "$SLOT_TURN_CHECK" && i="$slots"
         while [ "$i" -lt "$slots" ]; do
             case "$tool" in
                 flock) flock -n -E "$TEST_SLOT_TIMEOUT_STATUS" "$dir/slot-$i" "$@" ;;

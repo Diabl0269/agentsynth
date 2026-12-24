@@ -2,7 +2,10 @@
 // parameter path -- the live-value refresh that keeps the controls in step with the canvas card, and the
 // "..." menu (Show on canvas, Change source..., Remove modulator).
 #include "UI/Layout/PopupHost.h"
+#include "UI/Layout/RowTabWalk.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h"
 #include "UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h"
+#include "UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h"
 
 #include "UI/Layout/DragCursor.h"
 
@@ -32,7 +35,7 @@ void ModulatorRow::wireDragEdits(juce::Slider& slider, const juce::String& param
     slider.onValueChange = [this, &slider, paramId, toParameter] {
         const auto phase = dragging_ == &slider ? ParameterEditPhase::Change : ParameterEditPhase::Once;
         edit(info_.sourceUuid, paramId, toParameter(slider.getValue()), phase);
-        repaint(slider.getBounds()); // the value text is drawn over the bar
+        rateLine_->repaint(); // the value text stands beside the bar
     };
     slider.onDragEnd = [this, &slider, paramId, toParameter] {
         dragging_ = nullptr;
@@ -43,27 +46,26 @@ void ModulatorRow::wireDragEdits(juce::Slider& slider, const juce::String& param
 // Pulled by the panel's existing transport poll (and after every graph change), so an edit on the
 // canvas card shows here without a listener holding a pointer into a node an undo can free. Writes
 // only what changed, without notifications, so the refresh can never itself become an edit; a changed
-// control repaints itself, and with it the value text this row draws over it.
+// control repaints itself, and with it the value text beside it.
 void ModulatorRow::refreshValues() {
     if (host_ == nullptr)
         return;
-    const auto set = [](juce::Slider& slider, double value) {
-        if (std::abs(slider.getValue() - value) > 1.0e-6)
+    const auto set = [this](juce::Slider& slider, double value) {
+        if (std::abs(slider.getValue() - value) > 1.0e-6) {
             slider.setValue(value, juce::dontSendNotification);
+            rateLine_->repaint();
+        }
     };
     if (info_.isLfo) {
         const auto& lfo = info_.sourceUuid;
-        const int shape = juce::roundToInt(host_->getNodeParameter(lfo, "shape"));
-        shape_.setSelectedId(shape + 1, juce::dontSendNotification);
-        shapeIcon_.setShape(shape);
-        syncRate_.setSelectedId(juce::roundToInt(host_->getNodeParameter(lfo, "rateSync")) + 1,
-                                juce::dontSendNotification);
+        shape_->showShape(juce::roundToInt(host_->getNodeParameter(lfo, "shape")));
+        getSyncRateCombo().setSelectedId(juce::roundToInt(host_->getNodeParameter(lfo, "rateSync")) + 1,
+                                         juce::dontSendNotification);
         const bool synced = host_->getNodeParameter(lfo, "mode") >= 0.5f;
-        sync_.setToggleState(synced, juce::dontSendNotification);
-        setPartVisible(syncRate_, synced && !isCompactLook());
-        setPartVisible(*rateHz_, !synced && !isCompactLook());
-        if (dragging_ != rateHz_.get())
-            set(*rateHz_, host_->getNodeParameter(lfo, "rateHz"));
+        getSyncToggle().setToggleState(synced, juce::dontSendNotification);
+        rateLine_->setSynced(synced);
+        if (dragging_ != &getRateSlider())
+            set(getRateSlider(), host_->getNodeParameter(lfo, "rateHz"));
     }
 }
 
@@ -167,7 +169,7 @@ void ModulatorRow::showMenuAt(const juce::PopupMenu::Options& options) {
     });
 }
 
-// A right-click anywhere on the row that is not one of its controls (the shape picture counts as the row) opens the row
+// A right-click anywhere on the row that is not one of its controls opens the row
 // menu at the pointer.
 void ModulatorRow::mouseDown(const juce::MouseEvent& e) {
     if (e.mods.isPopupMenu()) {
@@ -183,7 +185,7 @@ void ModulatorRow::mouseDown(const juce::MouseEvent& e) {
         onDragPress(e.getScreenPosition().y);
 }
 
-// A press on the row itself (its title, its empty parts, the shape picture; never a control, which takes its own press)
+// A press on the row itself (its title, its empty parts; never a control, which takes its own press)
 // is the start of a drag that reorders the row or moves it to another lane; the owner tells a drag from a click once
 // the pointer has travelled past the drag threshold.
 void ModulatorRow::mouseDrag(const juce::MouseEvent& e) {
@@ -237,11 +239,13 @@ void ModulatorRow::setLift(float lift) {
     repaint();
 }
 
-// Left folds the row and Right opens it (only with the row itself focused, never from a control). A bare Up/Down on the
-// row itself moves focus to the row above or below (the track list's order), and a bare Return opens its menu; the
-// row's controls keep their own keys because those never reach here.
+// Left asks for the smallest height and Right for the one before it (only with the row itself focused, never from a
+// control). A bare Up/Down on the row itself moves focus to the row above or below (the track list's order), and a bare
+// Return opens its menu; the row's controls keep their own keys because those never reach here.
 bool ModulatorRow::keyPressed(const juce::KeyPress& key) {
     if (onMoveKey && onMoveKey(key))
+        return true;
+    if (stepRowTab(*this, key, readTabKey))
         return true;
     if (key.isKeyCode(juce::KeyPress::escapeKey) && (strip_.isEditing() || strip_.isRowOpen())) {
         if (strip_.isEditing())
@@ -253,17 +257,12 @@ bool ModulatorRow::keyPressed(const juce::KeyPress& key) {
     if (key.getModifiers().testFlags(juce::ModifierKeys::allKeyboardModifiers))
         return false;
     if (key.isKeyCode(juce::KeyPress::leftKey) || key.isKeyCode(juce::KeyPress::rightKey)) {
-        // Only the row itself folds: a key that bubbled up from one of its controls (the arrow, the Sync toggle...) is
-        // the control's own. Nothing has focus in a headless test, so that case is the only one refused here.
+        // Only the row itself: a key that bubbled up from one of its controls (the Sync toggle...) is the control's
+        // own. Nothing has focus in a headless test, so that case is the only one refused here.
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
         if (focused != nullptr && focused != this)
             return false;
-        const bool collapse = key.isKeyCode(juce::KeyPress::leftKey);
-        if (collapse == collapsed_)
-            return false; // already there: Left on a folded row and Right on an open one do nothing
-        if (onFoldRequested)
-            onFoldRequested(collapse);
-        return true;
+        return onSmallestRequested && onSmallestRequested(key.isKeyCode(juce::KeyPress::leftKey));
     }
     if (key.isKeyCode(juce::KeyPress::returnKey))
         return showContextMenuForKeyboardFocus();

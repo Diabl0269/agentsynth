@@ -6,6 +6,7 @@
 
 #include "UI/Layout/AppTooltipWindow.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
+#include "UI/Layout/KeyGlide/RestoredColourGlide.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Layout/TooltipAnchor.h"
 #include "UI/Timeline/TimelineSectionStrip/TimelineSectionStrip.h"
@@ -83,7 +84,8 @@ TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
     : viewState_(viewState)
     , selection_(std::make_unique<ListSelectionModel<synth::PlacementId>>())
     , dropGlide_(std::make_unique<KeyedPointTween>(*this))
-    , lengthGlide_(std::make_unique<KeyedPointTween>(*this)) {
+    , lengthGlide_(std::make_unique<KeyedPointTween>(*this))
+    , colourGlide_(std::make_unique<RestoredColourGlide>(*this)) {
     setComponentID("timelineSectionStrip");
     // Its tip lands below the whole row (over the clip lane), never on the neighbouring block's name.
     getProperties().set(synth::ui::tooltip_anchor::kKeepClearProperty, true);
@@ -95,7 +97,7 @@ TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
     // always deliver a modifier change while the pointer is still; modifierKeysChanged() acts only on a change.
     edgeScroll_.onDragFrame = [this] { modifierKeysChanged(currentModifiers()); };
     // The lane edge lines the panel draws through the lanes carry the section colour too: its whole area follows.
-    colourGlide_.setOnDirty([this](juce::Rectangle<int>) {
+    colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
         repaint();
         if (auto* parent = getParentComponent())
             parent->repaint();
@@ -104,6 +106,11 @@ TimelineSectionStrip::TimelineSectionStrip(TimelineViewState& viewState)
 }
 
 TimelineSectionStrip::~TimelineSectionStrip() { stopEdgeScroll(); }
+
+void TimelineSectionStrip::setUndoManager(AppUndoManager* undoManager) noexcept {
+    undoManager_ = undoManager;
+    colourGlide_->setUndoManager(undoManager); // a section colour undone or redone glides
+}
 
 void TimelineSectionStrip::addTestProbe() {
     probe_ = std::make_unique<Probe>([this](juce::DynamicObject& into) {

@@ -8,6 +8,7 @@
 #include "Mixer/TrackChannelLink.h"
 #include "Modules/ChannelStripModule.h"
 #include "ProjectBundle.h"
+#include "Timeline/PunchReplace.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TakePlacement.h"
 #include "UserSettings.h"
@@ -68,7 +69,8 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
     input.captureStartValid = result.captureStartValid;
     input.captureStartTimelineSample = result.captureStartTimelineSample;
     input.captureStartBlockOffset = result.captureStartBlockOffset;
-    input.punchInBeat = take.punchInBeat;
+    input.punchInBeat = std::max(take.punchInBeat, take.punchStartBeat);
+    input.punchOutBeat = take.punchOutBeat;
     input.recordingLatencySamples = take.captureRecordingLatencySamples;
     input.sampleRate = take.captureSampleRate > 0.0 ? take.captureSampleRate : 44100.0;
     input.bpm = take.captureBpm > 0.0 ? take.captureBpm : 120.0;
@@ -328,6 +330,11 @@ void MainComponent::commitAudioRecording() {
     if (!placed.empty()) {
         undoManager.recordTimelineChange(timelineDoc, [&] {
             for (const auto& entry : placed) {
+                // A punched take replaces what its clip covers: the range is cleared first, in this same undo step.
+                if (entry.take->punching())
+                    synth::clearRangeForPunch(timelineDoc, entry.take->track, entry.placement.clipStartBeat,
+                                              entry.placement.clipStartBeat + entry.placement.clipLengthBeats,
+                                              60.0 / entry.take->captureBpm);
                 if (addPassesAsTakes(timelineDoc, *entry.take, entry.placement))
                     continue;
                 const auto clip = timelineDoc.addClip(entry.take->track, entry.placement.clipStartBeat,
@@ -354,8 +361,8 @@ void MainComponent::updateLiveRecordingStrips(double currentBeat) {
         synth::ui::TimelineClipLaneArea::LiveRecordingInfo info;
         info.active = true;
         info.track = take.track;
-        info.punchBeat = take.punchInBeat;
-        info.currentBeat = currentBeat;
+        info.punchBeat = std::max(take.punchInBeat, take.punchStartBeat);
+        info.currentBeat = std::min(currentBeat, take.punchOutBeat); // a punched strip stops growing at its range's end
         info.numChannels = take.numChannels;
         if (take.source != AudioTake::Source::WholeMix) {
             const int slot = take.inputSlot;

@@ -3,8 +3,11 @@
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
 #include "ShortcutManager/AppCommands.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "ToastHost.h"
 #include "Transport/MarkerJump.h"
+#include "Transport/PunchCommands.h"
+#include "Transport/TransportService.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 
 namespace {
@@ -35,6 +38,75 @@ void sayAfterClick(MainComponent& m, const juce::String& what, std::function<boo
         if (safe != nullptr)
             safe->toastHiddenTimeline(what + (isOn() ? " on" : " off"));
     });
+}
+
+// What Set Punch Range to Selection reads, as Set Loop to Selection does: a live range, else the selected clips' span.
+synth::PunchSelection punchSelectionOf(MainComponent& m) {
+    auto& lanes = m.getTimelinePanel().getClipLaneArea();
+    if (const auto range = lanes.getRangeSpan())
+        return std::make_pair(range->startBeat, range->endBeat);
+    return lanes.getSelectedClipSpan();
+}
+
+// Applies a punch edit: the transport takes the range (the ruler's flags glide to it, one undo step follows from the
+// transport poll) and the line says what happened, on the status bar and, with the timeline closed, as a toast.
+bool applyPunchEdit(MainComponent& m, const synth::PunchEdit& edit) {
+    if (edit.changed)
+        m.getAudioEngine().getTransport().setPunch(edit.after.punchStartBeat, edit.after.punchEndBeat,
+                                                   edit.after.punchEnabled);
+    m.getStatusBar().showMessage(edit.message);
+    m.toastHiddenTimeline(edit.message);
+    return true;
+}
+
+// The punch rows (docs/timeline/punch.md), a template over MainComponent's private row type so MainComponent.h
+// stays at its size cap.
+template <class Spec>
+std::vector<Spec> buildPunchRows() {
+    return {
+        {AppCommands::transportTogglePunch,
+         "Toggle Punch In/Out",
+         "Record only inside the punch range; switching on with no range starts from the loop, the selection or the "
+         "bar",
+         "Transport",
+         "transportTogglePunch",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::togglePunch(transport.getDocumentState(), punchSelectionOf(m),
+                                                         transport.getPositionSnapshot().ppq, transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToLoop,
+         "Set Punch Range to Loop",
+         "Make the punch range the loop's range and switch punch on",
+         "Transport",
+         "transportPunchToLoop",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToLoop(transport.getDocumentState(), transport.getTempoMap()));
+         }},
+        {AppCommands::transportPunchToSelection,
+         "Set Punch Range to Selection",
+         "Make the punch range the selected range, or the selected clips' span, and switch punch on",
+         "Transport",
+         "transportPunchToSelection",
+         {},
+         [](MainComponent& m) {
+             auto& transport = m.getAudioEngine().getTransport();
+             return applyPunchEdit(m, synth::punchToSelection(transport.getDocumentState(), punchSelectionOf(m),
+                                                              transport.getTempoMap()));
+         }},
+        {AppCommands::transportClearPunch,
+         "Clear Punch Range",
+         "Forget the punch range and switch punch off",
+         "Transport",
+         "transportClearPunch",
+         {},
+         [](MainComponent& m) {
+             return applyPunchEdit(m, synth::clearPunch(m.getAudioEngine().getTransport().getDocumentState()));
+         }},
+    };
 }
 
 } // namespace
@@ -256,6 +328,8 @@ std::vector<MainComponent::CommandSpec> MainComponent::buildTransportCommandRows
          {},
          openOnceShown([](MainComponent& shown) { shown.timelinePanel.getTempoLane().toggleOpen(); })},
     };
+    const auto punchRows = buildPunchRows<MainComponent::CommandSpec>();
+    rows.insert(rows.end(), punchRows.begin(), punchRows.end());
     return rows;
 }
 

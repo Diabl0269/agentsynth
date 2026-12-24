@@ -52,6 +52,13 @@ void LaneControlChip::setIconColour(std::optional<juce::Colour> colour) {
     repaint();
 }
 
+void LaneControlChip::setHandAmount(float amount) {
+    if (handAmount_ == amount)
+        return;
+    handAmount_ = amount;
+    repaint();
+}
+
 void LaneControlChip::setLit(bool lit) {
     if (lit_ == lit)
         return;
@@ -116,7 +123,10 @@ void LaneControlChip::paintButton(juce::Graphics& g, bool highlighted, bool down
     g.setOpacity(alpha);
     g.setColour(fill);
     g.fillRoundedRectangle(body, 5.0f);
-    g.setColour((pencil_ || lit_ ? colours.accent : colours.border).withMultipliedAlpha(alpha));
+    const auto handColour = laneHandColour(theme);
+    g.setColour((pencil_ || lit_ ? colours.accent : colours.border)
+                    .interpolatedWith(handColour, handAmount_)
+                    .withMultipliedAlpha(alpha));
     g.drawRoundedRectangle(body.reduced(0.5f), 5.0f, 1.0f);
 
     auto icon = body.withSizeKeepingCentre(14.0f, 14.0f);
@@ -135,7 +145,10 @@ void LaneControlChip::paintButton(juce::Graphics& g, bool highlighted, bool down
             paintLanePlusIcon(g, icon, colour);
     } else {
         paintLaneControlIcon(g, *control_, icon,
-                             iconColour_.value_or(laneControlColour(*control_, theme)).withMultipliedAlpha(alpha));
+                             iconColour_.value_or(laneControlColour(*control_, theme))
+                                 .withMultipliedAlpha(alpha * (1.0f - handAmount_)));
+        if (handAmount_ > 0.0f)
+            paintLaneHandIcon(g, icon, handColour.withMultipliedAlpha(alpha * handAmount_));
     }
     g.setOpacity(1.0f);
     synth::ui::paintFocusRing(g, body, *this, 5.0f);

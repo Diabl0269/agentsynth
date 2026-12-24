@@ -5,12 +5,14 @@
 #include "AudioEngine/AuditionMonitor.h"
 #include "AudioEngine/CableProbe.h"
 #include "AudioEngine/DirectOutBus.h"
+#include "AudioEngine/MidiInputChoices.h"
 #include "AudioEngine/NoAudioDeviceType.h"
 #include "AudioEngine/SilentAudioDevice.h"
 #include "AudioEngine/SilentAudioDeviceInputs.h"
 #include "AudioEngine/TrackWorkerRender.h"
 #include "DeviceInputEnable.h"
 #include "DeviceStateInputs.h"
+#include "Mixer/MasterLoudness.h"
 #include "Modules/ADSRModule.h"
 #include "Modules/AudioInputModule.h"
 #include "Modules/FX/DelayModule.h"
@@ -31,7 +33,9 @@ AudioEngine::AudioEngine(HostMode mode)
     : hostMode_(mode)
     , cableProbe_(std::make_unique<synth::CableProbe>())
     , watchedTap_(std::make_unique<synth::CableTap>())
-    , directOuts_(std::make_unique<synth::DirectOutBus>()) {
+    , directOuts_(std::make_unique<synth::DirectOutBus>())
+    , masterLoudness_(std::make_unique<synth::MasterLoudness>()) {
+    midiInputChoices_ = std::make_unique<synth::MidiInputChoices>();
     // Install the transport as the graph's playhead exactly once, here. JUCE's
     // AudioProcessorGraph re-applies graph.getPlayHead() to every node processor on every render
     // pass, so every module — including nodes re-created later by a preset load or an undo restore
@@ -546,6 +550,7 @@ void AudioEngine::audioDeviceStopped() {
     deviceInputChannelCount_.store(0, std::memory_order_relaxed);
     deviceInputChannelsThisBlock_ = 0;
     trackWorkers_->release();
+    masterLoudness_->outputStopped();
     if (preparedFormat_.valid) {
         graphReleasePending_ = true;
         pendingReleaseTicks_ = 0;
