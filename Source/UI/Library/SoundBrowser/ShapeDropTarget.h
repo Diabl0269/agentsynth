@@ -19,8 +19,8 @@ public:
     virtual bool acceptsShapeDrop(synth::shapes::ShapeKind kind) const = 0;
     /** The pointer entered (`over`) or left the target while carrying the shape called `name`. */
     virtual void shapeDragOver(bool over, const juce::String& name) = 0;
-    /** The shape was dropped; stamp it as one undo step. */
-    virtual void shapeDropped(const synth::shapes::LibraryShape& shape) = 0;
+    /** The shape was dropped; stamp it as one undo step. False when the target refused it and changed nothing. */
+    virtual bool shapeDropped(const synth::shapes::LibraryShape& shape) = 0;
 };
 
 } // namespace synth::ui

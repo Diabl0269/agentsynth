@@ -555,6 +555,7 @@ TEST_F(ModuleComponentTest, EditShapesWithNothingSelectedOpensOnTheBlend) {
 TEST_F(ModuleComponentTest, PickShapeOpensFromTheKeyboardWithReturn) {
     TempLibrary library;
     FilterPickerRig rig;
+    rig.morph().getMap().select(0); // on the blend the button is greyed
     auto& pick = rig.morph().getPickButton();
     EXPECT_TRUE(pick.getWantsKeyboardFocus()) << "a Tab stop";
     EXPECT_TRUE(static_cast<juce::Component&>(pick).keyPressed(juce::KeyPress(juce::KeyPress::returnKey)));
@@ -778,11 +779,8 @@ TEST_F(ModuleComponentTest, CustomFilterTabWalksShapeMotionOutThenTheMorphSectio
           static_cast<juce::Component*>(&morph.getToggle()), static_cast<juce::Component*>(&morph.getCurveToggle()),
           static_cast<juce::Component*>(&morph.getMap())})
         expected.push_back(c);
-    // The curve view is a stop while it can edit: put the cursor on the "ah" dot (X 0.20, Y 0.25).
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.module, "morphX")) = 0.20f;
-    *dynamic_cast<juce::AudioParameterFloat*>(findParameterByID(rig.module, "morphY")) = 0.25f;
-    rig.card->timerCallback();
-    ASSERT_TRUE(morph.getCurveView().getWantsKeyboardFocus()) << "on a dot the curve view edits";
+    morph.getMap().select(0); // Pick shape acts on a shape, so it is a stop once one is shown
+    ASSERT_TRUE(morph.getCurveView().getWantsKeyboardFocus());
     expected.push_back(&morph.getCurveView());
     const auto stops = rig.card->getKeyboardControls();
     int last = -1;

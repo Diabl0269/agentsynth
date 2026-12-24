@@ -19,6 +19,7 @@
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Graph/ModMatrixPicker.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerMapView.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -151,6 +152,8 @@ protected:
         for (const auto& [type, id] : nodes_)
             if (auto* card = cardFor(editor_, id)) {
                 card->timerCallback(); // the LFO reads its shape on the gated tick
+                if (id == filterId_)
+                    card->getMorphCard()->getMap().select(0); // Pick shape says why it is greyed on the blend
                 collectButtons(*card, "[" + type + " card]", byModule_[type]);
             }
     }

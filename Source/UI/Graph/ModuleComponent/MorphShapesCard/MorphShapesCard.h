@@ -78,7 +78,7 @@ public:
     void shapeDragOver(bool over, const juce::String& name) override;
     /** A drop on the card outside its map and curve view replaces the shown shape's curve, as one undo step; refused
      *  while the blend is shown. */
-    void shapeDropped(const synth::shapes::LibraryShape& shape) override;
+    bool shapeDropped(const synth::shapes::LibraryShape& shape) override;
     /** The pointer is over the card carrying a shape it would take. */
     bool isShapeDropOver() const noexcept { return dropOver_; }
     /** Paints the full drop highlight and the label saying what the drop does, over the card's `bounds`. */
@@ -142,8 +142,9 @@ public:
     juce::TextButton& getPickButton() noexcept { return pickButton_; }
     /** Opens the shape picker beside the Pick shape button (what a press of the button does). */
     void openPicker();
-    /** Applies a library shape picked from the picker: the target shape takes its curve, as one undo step. */
-    void applyPickedShape(const synth::shapes::LibraryShape& shape);
+    /** Applies a library shape picked from the picker: the target shape takes its curve, as one undo step. False on the
+     * blend, which says why. */
+    bool applyPickedShape(const synth::shapes::LibraryShape& shape);
     juce::ToggleButton& getToggle() noexcept { return toggle_; }
     /** The 3D pill: turns the map's depth on and off; greyed under two shapes while off. */
     juce::ToggleButton& get3DToggle() noexcept { return depthToggle_; }

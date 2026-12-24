@@ -557,7 +557,7 @@ points placed on its shape: both ends, every prominent peak with its dip and fla
 double-click a dot to delete it, press Return on a dot (or choose Edit in its right-click menu, which also has Duplicate,
 Rename and Delete) to open the editor on it. The menu opens beside the dot; in the shape editor window it has no Edit
 (a press already selected the dot). Right-click a Morph X or Y slider, on the card or in the window, for the usual knob menu of
-that parameter (Automate, MIDI Learn). Delete on a focused dot removes it and focuses the next dot; the last shape
+that parameter (Automate, MIDI Learn). Delete on a focused dot removes it and focuses the morph cursor (the curve shows the blend); the last shape
 never goes, by any of these routes. A dot that is added (or brought back by an undo) grows in with the 8% bounce over
 200 ms and a removed one shrinks out over 180 ms (`MorphMap.cpp`, dots keyed by name, one `AnimationDriver`); Reduce
 Motion makes both an 80 ms fade and Animations: Off lands at once. Cmd+Z and Cmd+Shift+Z of a dot or cursor move glide it back and forth (160 ms `easeOutCubic`, `MorphMap::setDots`/`setCursor` with the restore flag `ShapeMapController` passes; a plain Reduce Motion or Animations: Off lands at once; [undo-glide.md](../layout/undo-glide.md)). Pressing a dot or the cursor off its centre keeps the

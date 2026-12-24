@@ -15,9 +15,11 @@ void ShapeDropCurveEditor::shapeDragOver(bool over, const juce::String& name) {
     repaint();
 }
 
-void ShapeDropCurveEditor::shapeDropped(const synth::shapes::LibraryShape& shape) {
-    if (dropHooks.dropped)
-        dropHooks.dropped(shape);
+bool ShapeDropCurveEditor::shapeDropped(const synth::shapes::LibraryShape& shape) {
+    if (!dropHooks.dropped)
+        return false;
+    dropHooks.dropped(shape);
+    return true;
 }
 
 juce::String ShapeDropCurveEditor::getDropHint() const {

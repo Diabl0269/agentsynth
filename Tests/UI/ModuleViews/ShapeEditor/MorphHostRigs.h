@@ -46,12 +46,13 @@ struct MorphHost {
                     return *c;
         return morph().getCurveView();
     }
-    /** What the view's own timer does. */
+    /** What the view's own timer does, and the display frame after it: once the ring moves, frames follow it. */
     void tick() {
         if (window != nullptr)
             window->pollForTest();
         else
             card->timerCallback();
+        controller().getFollowPump().frameForTest();
     }
     void setParam(const char* id, float value) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(findParameterByID(node->getProcessor(), id));

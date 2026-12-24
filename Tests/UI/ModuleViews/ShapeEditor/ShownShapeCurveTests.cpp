@@ -354,10 +354,8 @@ TEST_F(ModuleComponentTest, TheLfoBlendIsTheTableThatPlaysWithTheModulatedCursor
             host->tick();
             const auto table = synth::LfoShapeBlender::blendedTable(lfo->getCustomShapes(), lfo->getModulatedMorphX(),
                                                                     lfo->getModulatedMorphY(), lfo->getDisplayMorphZ());
-            const auto drawn = waveFromCurveModel(host->curve().getModel());
-            int off = 0;
             for (int i = 0; i < 64; ++i)
-                off += std::abs(drawn.evaluate((float)(i * 16) / 1024.0f) - table[(size_t)(i * 16)]) > 0.03f ? 1 : 0;
-            EXPECT_LE(off, 2) << "but for the samples on a vertical step";
+                EXPECT_NEAR(levelAt(host->curve().getModel(), (float)(i * 16) / 1024.0f), table[(size_t)(i * 16)],
+                            1.0e-3f);
         }
 }

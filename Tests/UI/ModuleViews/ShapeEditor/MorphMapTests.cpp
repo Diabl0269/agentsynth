@@ -495,7 +495,7 @@ TEST(MorphMapKeyboard, FocusOnAStopSurvivesAKeyStep) {
 }
 
 // Regression test for FRO949: Delete on a dot left nothing focused, so the next Tab started from the top.
-TEST(MorphMapKeyboard, DeleteFocusesTheNextDotAndTheNewLastWhenTheLastWasDeleted) {
+TEST(MorphMapKeyboard, DeleteFocusesTheCursorAndSelectsNoOtherDot) {
     ShownEditor shown;
     if (!shown.canFocus())
         GTEST_SKIP() << "no keyboard focus in this environment";
@@ -505,12 +505,14 @@ TEST(MorphMapKeyboard, DeleteFocusesTheNextDotAndTheNewLastWhenTheLastWasDeleted
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::backspaceKey));
     ASSERT_EQ(map.getNumDots(), 2);
     EXPECT_EQ(map.getDots()[1].name, "oo");
-    EXPECT_TRUE(map.getDotStop(1)->hasKeyboardFocus(false)) << "the former dot 2 is now dot 2 of 2 and has focus";
+    EXPECT_TRUE(map.getCursorStop()->hasKeyboardFocus(false)) << "the curve shows the blend, not a shape nobody chose";
+    EXPECT_TRUE(map.isCursorSelected());
+    EXPECT_EQ(map.getSelected(), -1);
 
     map.grabKeyboardFocus();
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::deleteKey));
     ASSERT_EQ(map.getNumDots(), 1);
-    EXPECT_TRUE(map.getDotStop(0)->hasKeyboardFocus(false)) << "deleting the last dot focuses the new last";
+    EXPECT_TRUE(map.getCursorStop()->hasKeyboardFocus(false)) << "also after the dot at the end of the list";
 }
 
 // Regression test for FRO945: a freshly opened shape window had nothing focused, so Tab did nothing.
