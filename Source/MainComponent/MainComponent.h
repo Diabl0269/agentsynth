@@ -663,6 +663,7 @@ private:
     friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
     friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
     friend struct MainComponentProjectTemplates; // Save as Template and New from Template
+    friend struct MainComponentReviewChat;       // the chat a project bundle carries for a reviewer
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */

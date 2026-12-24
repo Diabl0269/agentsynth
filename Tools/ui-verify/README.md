@@ -79,7 +79,7 @@ python3 Tools/ui-verify/run.py Tools/ui-verify/scenarios/poly-switch-chain.yaml 
 ```
 
 Screenshots and a `run.log` land in the output folder (one per scenario when a directory runs), plus an MP4 with
-`record: true` and a saved project with `save_project: <name>`. `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
+`record: true` and a saved project with `save_project: <name>` (`save_project_chat: true` puts the open AI chat in it, and the project opens on that chat). `mark: {check: N, name: slug}` saves the screen frame (main window, menus, pickers, other windows, pointer) as
 `proof/<name>.png` and cuts a short clip around it ([Proof marks](../../docs/development/test-mode.md#proof-marks)); a
 recorded video is made of the same frames. A `mark` after a `glide` cuts its clip from the glide's first frame, cropped to the glide's `crop` and scaled up, and fails when that crop holds fewer than three distinct in-between frames. `stale_pixel_check: true` fails a step that leaves
 pixels on screen that a full repaint would not draw, with the pictures in `stale-step-NN/`

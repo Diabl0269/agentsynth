@@ -16,6 +16,7 @@
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 #include "MainComponentProjectTemplates.h"
+#include "MainComponentReviewChat.h"
 #include "Project/ProjectTemplates.h"
 #include "ProjectBundle.h"
 #include "Timeline/AssetManager.h"
@@ -275,6 +276,8 @@ bool MainComponent::loadBundleFromFile(const juce::File& bundleDir, bool asTempl
     MainComponentAudioImport::backfillMissingPeaks(*this);
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user opened a project bundle (not during startup wiring)
     projectLoad_->graphBuilt(true); // last: the view is restored, so the reveal starts where the user will look
+    if (!asTemplate)
+        MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 
@@ -354,6 +357,7 @@ bool MainComponent::loadAutosaveFromFile(const juce::File& bundleDir) {
     hideWelcomeScreen();
     countUsage(synth::telemetry::Feature::ProjectOpened); // a user restored a project from its autosave
     projectLoad_->graphBuilt(true);
+    MainComponentReviewChat::showFrom(*this, bundleDir);
     return true;
 }
 

@@ -129,6 +129,7 @@ public:
     SelectionChips& selectionChips() { return *selection_; } // the app wires Point through it
     struct EditVersions; // editing a sent message, and its versions (AIChatComponentEditVersions.h)
     EditVersions& editVersionsForTesting() { return *editVersions_; }
+    struct SavedChat; // the chat as a saved conversation, and inside a project (AIChatComponentSavedChat.h)
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
@@ -952,14 +953,9 @@ private:
     // opened on local or cached rows). Does nothing once the list has closed.
     void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
-    // Fetches the full conversation (from whichever backend showHistoryPopup() was built
-    // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's
-    // own chatHistory (aiService.clearHistory()) and adopts `id` as currentLocalConversationId, so
-    // subsequent exchanges in this session continue THIS conversation locally; for a cloud (Pro)
-    // restore, also calls aiService.setConversationId(id) so the server continues the same thread.
-    // Deliberately does NOT attempt to re-seed aiService's chatHistory with the restored turns
-    // (there is no API for that — see docs/ai/history.md#restoring), so the
-    // model has no memory of the restored conversation until new turns accumulate.
+    // Fetches the full conversation (from whichever backend showHistoryPopup() was built against), replays it, gives
+    // the model its turns back and adopts `id`, so the next exchanges continue THIS conversation; for a cloud (Pro)
+    // restore the server's thread too (docs/ai/history.md#restoring).
     void restoreConversation(const juce::String& id, bool isCloud);
 
     // "Clear my history" — shows an AlertWindow confirmation (mirrors ShortcutsSettingsTab's

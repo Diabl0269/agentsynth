@@ -1,3 +1,4 @@
+#include "AI/JsonDepth.h"
 #include "AI/PlanRevert/PlanTrackRename.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
@@ -40,7 +41,8 @@ juce::var AIChatComponent::takeSongMarker(juce::String& content) {
     juce::MemoryOutputStream decoded;
     if (!juce::Base64::convertFromBase64(decoded, encoded))
         return {};
-    return juce::JSON::parse(decoded.toUTF8());
+    const auto text = decoded.toUTF8();
+    return jsonNestingDepth(text) <= kMaxSavedJsonDepth ? juce::JSON::parse(text) : juce::var();
 }
 
 void AIChatComponent::restoreBuiltSong(MessageData& data, const juce::var& saved) {
