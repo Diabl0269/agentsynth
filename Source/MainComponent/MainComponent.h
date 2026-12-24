@@ -255,7 +255,6 @@ public:
 
     /** Asynchronous: `proceed` runs only if the user Saves/Discards, never on Cancel or a failed save. */
     void guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed);
-    /** Deletes the autosave the user gave up by answering Discard; only once its document is replaced or gone. */
     void dropDiscardedAutosave();
 
     void openPresetFromFile();

@@ -681,6 +681,7 @@ void MainComponent::applyUnsavedChangesAnswer(UnsavedChangesChoice choice, std::
     }
 }
 
+// Deletes the autosave the user gave up by answering Discard; only once its document is replaced or gone.
 void MainComponent::dropDiscardedAutosave() {
     if (discardedAutosaveDir_ == juce::File())
         return;

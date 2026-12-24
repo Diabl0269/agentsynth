@@ -131,3 +131,21 @@ TEST_F(ModuleComponentTest, ACopiedBlendKeepsOnlyThePointsItNeeds) {
     for (int i = 0; i <= 100; ++i)
         EXPECT_NEAR(item.curve.evaluate((float)i / 100.0f), list.shapes[0].curve.evaluate((float)i / 100.0f), 0.03f);
 }
+
+TEST_F(ModuleComponentTest, ClosingTheShapesWindowMidDepthDragLeavesTheNextUndoStepAlone) {
+    LfoWindowRig rig;
+    auto& graph = rig.engine.getGraph();
+    const auto depth = [&rig] { return findParameterByID(rig.lfo, "morphZ")->getValue(); };
+    auto adapter = std::make_unique<LfoShapesAdapter>(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    adapter->beginDepthGesture();
+    adapter->setCursorDepth(0.9f);
+    ASSERT_NEAR(depth(), 0.9f, 0.01f);
+    adapter.reset(); // the window closed under the drag, so no end arrives
+
+    LfoShapesAdapter reopened(*rig.lfo, &rig.undo, graph, rig.node->nodeID, "LFO");
+    reopened.setCursorDepth(0.2f);
+    ASSERT_NEAR(depth(), 0.2f, 0.01f);
+    ASSERT_TRUE(rig.undo.canUndo());
+    ASSERT_TRUE(rig.undo.undo());
+    EXPECT_NEAR(depth(), 0.9f, 0.01f);
+}
