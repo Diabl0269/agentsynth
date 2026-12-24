@@ -1,7 +1,9 @@
 #pragma once
 
 #include "GlyphTextButton.h"
+#include "PictureFadeOut.h"
 #include "SongCardBase.h"
+#include "SongSectionDetails.h"
 #include "SongSectionStrip.h"
 #include "SongSession.h"
 #include "SoundPacks/SoundPackInstaller.h"
@@ -46,6 +48,9 @@ public:
     juce::String buildTooltipForTesting() { return buildButton.getTooltip(); }
     juce::Component* sectionSegment(int index) const;
     int sectionSegmentCount() const;
+    SongSectionStrip& sectionStripForTesting() { return *strip; }
+    SongSectionDetails& sectionDetailsForTesting() { return *sectionDetails; }
+    juce::String detailsTextForTesting() const { return detailsLabel.getText(); }
     juce::String sectionSegmentLabelForTesting(int index) const;
     void chooseForTesting(int lengthIndex, int detailIndex);
     void pressBuildForTesting();
@@ -124,6 +129,7 @@ private:
 
     juce::Label titleLabel, metaLabel, keyLabel, melodyLabel, sectionsLabel, noticeLabel, costLabel;
     std::unique_ptr<SongSectionStrip> strip;
+    std::unique_ptr<SongSectionDetails> sectionDetails;
     std::unique_ptr<Chips> chips;
     std::unique_ptr<MelodyAccent> melodyAccent;
     std::unique_ptr<synth::ui::FadeVisibility> melodyFade_; // the accent and its label fade in together, never pop

@@ -1,0 +1,51 @@
+# A section block on either song card opens that section's details under the strip. Checks 1 to 4.
+#
+# What a user does: asks for a song and clicks the Break block on the plan card: its bars, feel, key, chords, tracks
+# and note open inside the card. Another block switches them, the same block closes them. With the keyboard on the
+# strip, Return opens, Right takes the details along and Escape closes. The finished card does the same, with the same
+# lines. `songCard` puts each card in as the real chat would.
+record: true
+save_project: song section details
+motion: true
+test_account: true
+skip_reopen_check: "the song cards are put in by the test-mode hook; the proofs are the details as shown"
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: "Show AI"}
+  - wait: {}
+  - songCard: {phase: plan, plan: '{"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"","sections":[{"name":"Intro","bars":16,"energy":1},{"name":"Build","bars":16,"energy":3,"chords":"Am F","description":"the kit comes in"},{"name":"Break","bars":16,"energy":2,"chords":"Am F C G","key":"A minor","description":"a quiet pad and a slow lead"},{"name":"Drop","bars":32,"energy":5,"chords":"Am F","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Build","Drop"]},{"name":"Pad","role":"pad","instrument":"Oscillator","sound":"soft","sections":["Intro","Break","Drop"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Break","Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 4 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 800}
+  - glide: {name: details-open, frames: 14, do: {click: {id: "songSection:Break"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, open: true, sectionName: Break}
+  - expect: {id: songPlanSectionDetails, contains: {lines: "Chords: Am F C G"}}
+  - expect: {id: songPlanSectionDetails, contains: {lines: "Bars: 33-48 (16 bars)"}}
+  - mark: {check: 1, name: plan-card-break-details}
+  - glide: {name: details-switch, frames: 14, do: {click: {id: "songSection:Intro"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, sectionName: Intro, lines: "Bars: 1-16 (16 bars) | Feel: Sparse and quiet, like a breakdown | Plays: Pad"}
+  - mark: {check: 2, name: switched-to-intro}
+  - glide: {name: details-close, frames: 14, do: {click: {id: "songSection:Intro"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, exists: true, showing: false}
+  - mark: {check: 2, name: same-block-closed}
+  - key: {keys: right, target: songPlanSections}
+  - key: {keys: return, target: songPlanSections}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, open: true, sectionName: Build}
+  - key: {keys: right, target: songPlanSections}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, sectionName: Break}
+  - mark: {check: 3, name: keys-open-and-follow}
+  - key: {keys: escape, target: songPlanSections}
+  - wait: {settleMs: 600}
+  - expect: {id: songPlanSectionDetails, showing: false}
+  - mark: {check: 3, name: escape-closed}
+  - songCard: {phase: built, steps: 6, plan: '{"plan":{"title":"Dark drum and bass","bpm":174,"key":"A minor","special":"","sections":[{"name":"Intro","bars":16,"energy":1},{"name":"Build","bars":16,"energy":3,"chords":"Am F","description":"the kit comes in"},{"name":"Break","bars":16,"energy":2,"chords":"Am F C G","key":"A minor","description":"a quiet pad and a slow lead"},{"name":"Drop","bars":32,"energy":5,"chords":"Am F","description":"full band"}],"tracks":[{"name":"Kit","role":"drums","instrument":"Drum Kit","sound":"punchy","sections":["Build","Drop"]},{"name":"Pad","role":"pad","instrument":"Oscillator","sound":"soft","sections":["Intro","Break","Drop"]},{"name":"Lead","role":"lead","instrument":"Oscillator","sound":"bright","sections":["Break","Drop"]}],"lanes":[]},"price":{"units":5,"estimatedUsd":0.02},"steps":[{"id":"sections","kind":"sections","label":"Laying out 4 sections"}],"token":"tok"}'}
+  - wait: {settleMs: 1500}
+  - glide: {name: finished-details-open, frames: 14, do: {click: {id: songSummarySection2}}}
+  - wait: {settleMs: 600}
+  - expect: {id: songSummarySectionDetails, open: true, sectionName: Break}
+  - expect: {id: songSummarySectionDetails, contains: {lines: "Chords: Am F C G"}}
+  - mark: {check: 4, name: finished-card-same-details}

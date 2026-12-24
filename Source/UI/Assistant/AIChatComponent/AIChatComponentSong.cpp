@@ -288,6 +288,7 @@ void AIChatComponent::buildSongAt(size_t index) {
     for (index = 0; index < messages.size() && messages[index].song != session;)
         ++index;
     session->phase = SongSession::Phase::building;
+    session->openSection = {}; // the finished card starts closed
     session->model = songsteps::BuildModel();
     session->cancelled = false;
     session->failureText = {};

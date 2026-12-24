@@ -130,7 +130,8 @@ vocabulary, `EnergyWords.h`: 1 sparse and quiet like a breakdown, 2 light like a
 plan prompt asks for 1 quiet to 5 full); nothing measures the audio, so no surface shows it as a score ("N of 5") or
 compares it with the other sections, and the line says nothing about which tracks play. Then
 "Plays: " and the tracks, and what the plan says the section does. Every line
-starts with a capital.
+starts with a capital. A click opens the section's details inside the card ([section
+details](chat-component.md#the-song-card)).
 
 **Thumbs position.** A small row of two icon-only thumbs, **right-aligned to the card content's right edge, under
 the finished content**; it fades in when the song is built, after the Steps and Details folds.

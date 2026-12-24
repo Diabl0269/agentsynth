@@ -16,7 +16,14 @@ SongCardSummary::SongCardSummary() {
     setInterceptsMouseClicks(false, true);
     setTitle("Song summary");
     addAndMakeVisible(strip_);
+    details_.setComponentID("songSummarySectionDetails");
+    addChildComponent(details_);
     addAndMakeVisible(trackDots_);
+    details_.onHeightChanged = [this] {
+        resized();
+        if (onLayoutChanged)
+            onLayoutChanged();
+    };
 }
 
 void SongCardSummary::setPlan(const songsteps::SongPlan& plan) {
@@ -30,7 +37,7 @@ void SongCardSummary::setPlan(const songsteps::SongPlan& plan) {
     sections_.clear();
     for (const auto& s : plan.sections)
         sections_.push_back({juce::jmax(1, s.bars), juce::jlimit(1, 5, s.energy)});
-    strip_.setPlan(plan);
+    details_.setPlan(plan);
     trackDots_.setPlan(plan);
     juce::StringArray sectionNames, trackNames;
     for (const auto& section : plan.sections)
@@ -97,14 +104,16 @@ int SongCardSummary::heightFor(int width) const {
         h += kRowGap - kStripRoom + trackDots_.heightFor(width + 2 * kSideRoom) - kSideRoom + kStripRoom;
     else
         h += kStripRoom;
-    return h;
+    return h + details_.extraHeight(width, kRowGap);
 }
 
 void SongCardSummary::resized() {
     const int width = juce::jmax(0, getWidth() - 2 * kSideRoom);
     // The bar's top stays kRowGap under the pills.
     strip_.setBounds(kSideRoom, stripY(width) - kStripRoom, width, SongSectionStrip::kBarComponentHeight);
-    const int dotsTop = strip_.getBottom() - kStripRoom + kRowGap - kSideRoom;
+    const int detailsTop = strip_.getBottom() - kStripRoom + kRowGap;
+    details_.setBounds(kSideRoom, detailsTop, width, details_.heightNow(width));
+    const int dotsTop = detailsTop + details_.extraHeight(width, kRowGap) - kSideRoom;
     trackDots_.setBounds(0, dotsTop, getWidth(), trackDots_.heightFor(getWidth()));
 }
 
