@@ -74,7 +74,10 @@ private:
     EQCurveComponent& curve_;
     std::shared_ptr<EQCompareModel> model_;
     EQCompareLook look_;
-    std::vector<CompareClashGroup> clashes_;
+    std::vector<CompareClashGroup> clashes_; // drawn red
+    std::vector<CompareClashGroup> named_;   // of those, the ones both channels still sound in: these earn a label
+    bool heard_ = false;                     // any channel sounds in the newest frame
+    double silentMs_ = 0.0;                  // since one did
     CompareLabels labels_;
     std::map<std::int64_t, std::unique_ptr<Shown>> shown_;
     std::vector<std::unique_ptr<Shown>> leaving_;

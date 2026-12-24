@@ -62,7 +62,8 @@ struct CompareLabelRoom {
     float height = 20.0f;
     std::function<bool(const juce::String& id)> isCompared; // an id it refuses leaves at once
     std::vector<std::int64_t>
-        pinned; // under the pointer or the keyboard focus: they do not end or change what they say
+        pinned;          // under the pointer or the keyboard focus: they do not end or change what they say
+    bool silent = false; // nothing is heard any more: the others leave without their hold
 };
 
 /** How many labels a plot this wide carries. */

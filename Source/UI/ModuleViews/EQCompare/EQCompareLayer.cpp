@@ -19,6 +19,7 @@ namespace synth::ui {
 
 namespace {
 constexpr int kLayerHz = 60;
+constexpr double kSilentMs = 400.0;   // a gap this long in every channel is a stop, not a rest between notes
 constexpr double kRangeTipMs = 350.0; // the pointer rests on a range this long before it is read
 constexpr float kLongestName = 110.0f;
 
@@ -129,6 +130,7 @@ void EQCompareLayer::step(double dtMs, bool animate) {
     const juce::ScopedValueSetter<bool> guard(stepping_, true);
     model_->poll();
     readClashes();
+    silentMs_ = heard_ ? 0.0 : silentMs_ + dtMs;
     restingMs_ += dtMs;
 
     stepLabels(dtMs, animate);
@@ -155,13 +157,24 @@ std::vector<EQCompareLook::Channel> EQCompareLayer::comparedChannels() const {
 }
 
 void EQCompareLayer::readClashes() {
-    std::vector<CompareClash> found;
-    if (const auto* frame = model_->frame())
-        for (const auto& channel : frame->compared)
-            if (model_->isTicked(channel.id) && model_->track(channel.id) != nullptr)
-                for (const auto& clash : channel.clashes)
-                    found.push_back({channel.id, clash.frequencyHz, clash.lowHz, clash.highHz, clash.strength});
+    std::vector<CompareClash> found, sounding;
+    heard_ = false;
+    if (const auto* frame = model_->frame()) {
+        heard_ = frame->edited.sounding;
+        for (const auto& channel : frame->compared) {
+            if (!model_->isTicked(channel.id) || model_->track(channel.id) == nullptr)
+                continue;
+            heard_ = heard_ || channel.sounding;
+            for (const auto& clash : channel.clashes) {
+                found.push_back({channel.id, clash.frequencyHz, clash.lowHz, clash.highHz, clash.strength});
+                if (channel.sounding && frame->edited.sounding)
+                    sounding.push_back(found.back());
+            }
+        }
+    }
     clashes_ = groupCompareClashes(std::move(found));
+    // The red falls away with the spectra, but a clash that is only dying down earns no name.
+    named_ = groupCompareClashes(std::move(sounding));
 }
 
 juce::StringArray EQCompareLayer::namesOf(const std::vector<juce::String>& ids) const {
@@ -210,10 +223,11 @@ void EQCompareLayer::stepLabels(double dtMs, bool animate) {
         return EQClashLabel::widthFor(compareLabelText(namesOf(label.ids()), label.frequencyHz));
     };
     room.isCompared = [this](const juce::String& id) { return model_->isTicked(id) && model_->track(id) != nullptr; };
+    room.silent = silentMs_ >= kSilentMs;
     for (const auto& [key, shown] : shown_)
         if (shown->label.isPointedAt() || shown->label.hasKeyboardFocus(false))
             room.pinned.push_back(key);
-    labels_ = stepCompareLabels(std::move(labels_), clashes_, room, dtMs);
+    labels_ = stepCompareLabels(std::move(labels_), named_, room, dtMs);
 
     std::vector<std::int64_t> gone;
     for (const auto& [key, shown] : shown_)

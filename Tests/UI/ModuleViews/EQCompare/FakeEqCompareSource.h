@@ -33,6 +33,16 @@ public:
         }
     }
 
+    /** The song stops: every tap runs on, silent. */
+    void silence(int passes) {
+        for (int i = 0; i < passes; ++i) {
+            edited.silence(1600);
+            for (auto& [name, feed] : feeds)
+                feed.silence(1600);
+            manualHub->tick(0.033);
+        }
+    }
+
     synth::CompareChannels channelsFor(const juce::String&) override {
         ++asked;
         return shown;

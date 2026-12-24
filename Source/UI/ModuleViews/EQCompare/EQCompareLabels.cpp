@@ -84,7 +84,7 @@ void age(CompareLabels& state, const CompareLabelRoom& room, double dtMs) {
             member.quietMs += dtMs;
         std::erase_if(label.members, [&room, pinned](const CompareLabel::Member& member) {
             return (room.isCompared && !room.isCompared(member.id)) ||
-                   (!pinned && member.quietMs > kCompareLabelHoldMs);
+                   (!pinned && (room.silent || member.quietMs > kCompareLabelHoldMs));
         });
     }
     std::erase_if(state.labels, [](const CompareLabel& label) { return label.members.empty(); });

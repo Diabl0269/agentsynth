@@ -253,10 +253,14 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
 - **Ticks** belong to a channel's uuid and are never saved. A deleted track that an undo brings back is still ticked,
   and its new tap is looked up.
 - **Listening** runs only while something is ticked and the window can be seen; minimised, it stops.
+- **Outlines**: a compared track is drawn as a smooth outline over its peaks, not as every harmonic, so its hills read at
+  a glance; one or two tracks also get a faint fill.
 - **Many tracks**: the lines thin out down to a readable floor, so any number may be ticked.
 - **Labels**: at most 3 on a plot under 700 px wide, else 5, strongest clash first. Clashes in one place share a label
   ("Vocal +2, 2.6 kHz"). A label stays 1.5 s after its clash ends, keeps its row, and never covers a dot, a readout, an
   axis label or another label. One under the pointer or with the focus does not end.
+  Labels closer than a quarter octave merge. Only a clash both channels still sound in earns a label, and once every
+  channel has been silent for 400 ms the labels leave with the spectra.
 - **Pointing** at a label, or resting on red for 350 ms, dims the other tracks and shows a tip with who is loud where.
   Double-click a label, or Return on a focused one, adds a band there at 0 dB and gives the curve the keys.
 - **Keys**: Return opens the list and ticks a row; Up, Down, Home, End walk it; Left unticks, Right ticks. Left and

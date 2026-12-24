@@ -383,6 +383,22 @@ TEST(EQCompareWindow, SpaceOnALabelIsLeftToTheAppAndEscapeClosesTheWindow) {
     EXPECT_FALSE(label.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
 }
 
+TEST(EQCompareWindow, AStopTakesTheLabelsWithTheSpectraAndNamesNothingNew) {
+    WindowRig rig;
+    rig.model().toggle({"Vocal"});
+    rig.hear();
+    ASSERT_EQ(rig.layer().getLabels().size(), 1u);
+    const auto key = rig.layer().getLabels()[0]->key();
+    for (double ms = 0.0; ms < 1000.0; ms += 33.0) { // well inside the hold a clash has while the song plays
+        rig.source.silence(1);
+        rig.layer().stepForTest(33.0);
+        for (const auto* label : rig.layer().getLabels())
+            EXPECT_EQ(label->key(), key) << "a clash dying down earns no name";
+    }
+    EXPECT_TRUE(rig.layer().getLabels().empty());
+    EXPECT_TRUE(rig.model().isTicked("Vocal"));
+}
+
 TEST(EQCompareWindow, UntickingEverythingEmptiesThePlot) {
     WindowRig rig;
     rig.model().toggle({"Vocal"});
