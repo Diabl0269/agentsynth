@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <regex>
 
 // Concern: words and bars of PlanPlacement: the kind of part a name means, the choice a request asks for, bar ranges.
 namespace synth::planplace {
@@ -148,6 +149,33 @@ juce::String barsText(const std::vector<Span>& bars) {
         runs.remove(runs.size() - 1);
     return (several ? "bars " : "bar ") + runs.joinIntoString(", ") +
            (bars.size() > 1 ? " and " + lastRun : juce::String());
+}
+
+// Names are in quotes and stay as they are. A place that starts or ends inside a bar names that whole bar, as the
+// clear operation's own line does.
+juce::String beatsAsBars(const juce::String& line) {
+    static const std::regex places(
+        R"(\b(?:at beat (\d+(?:\.\d+)?)|(?:over beats|at) (\d[\d.]*-\d+(?:\.\d+)?(?:, \d[\d.]*-\d+(?:\.\d+)?)*)))");
+    juce::String out;
+    bool quoted = false;
+    for (const auto& piece : juce::StringArray::fromTokens(line, "\"", {})) {
+        if (out.isNotEmpty() || quoted)
+            out << "\"";
+        auto rest = piece.toStdString();
+        for (std::smatch match; !quoted && std::regex_search(rest, match, places); rest = match.suffix().str()) {
+            std::vector<Span> spans;
+            for (const auto& range :
+                 juce::StringArray::fromTokens(juce::String(match[1].str() + match[2].str()), ",", {})) {
+                const auto start = range.upToFirstOccurrenceOf("-", false, false).getDoubleValue();
+                const auto end = range.fromFirstOccurrenceOf("-", false, false).getDoubleValue();
+                spans.push_back({start, juce::jmax(end, start + 0.001)}); // a single beat lies in the bar it starts
+            }
+            out << juce::String(match.prefix().str()) << "in " << barsText(wholeBars(spans));
+        }
+        out << juce::String(rest);
+        quoted = !quoted;
+    }
+    return out;
 }
 
 juce::String nameList(const std::vector<juce::String>& names) {

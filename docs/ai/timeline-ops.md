@@ -489,7 +489,9 @@ identical to a patch's posture: both reach the user on the one edit-plan card.
 - `validate()` mutates nothing and returns `previewText`, a deterministic sentence:
   `Adds midi track "Bass" (unbound - bind it in the timeline panel); places 1 clip (8 notes) at 0-4
   on "Bass"; writes 12 points to Filter cutoff over beats 0-11`. A bound module is named by its
-  **display name**, never its uuid, on the write path as well as the read path.
+  **display name**, never its uuid, on the write path as well as the read path. The chat keeps the
+  sentence in beats, which is what a reply on the card or an agent's ask sends; the card itself shows
+  bars (`planplace::beatsAsBars`: "in bars 5-8", whole 4/4 bars, as the clear line counts them).
 - The per-op checks are [`validateTimeline`](timeline-safety.md)'s, **reused rather than
   re-stated**: the same caps (`TimelineDoc::kMax*`, `kMaxTotalNotesUntrusted`, `kMaxPpqUntrusted`),
   the same bounds, and the same rule that untrusted input is **rejected where a trusted path would

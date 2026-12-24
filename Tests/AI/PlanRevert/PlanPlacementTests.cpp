@@ -379,3 +379,22 @@ TEST(PlanPlacementTests, ChoicesAreSavedAsWords) {
         EXPECT_EQ(choiceForKey(keyOf(choice)), choice);
     EXPECT_EQ(choiceForKey("other"), std::nullopt);
 }
+
+TEST(PlanPlacementTests, APreviewLineNamesBarsForAPersonAndLeavesNamesAlone) {
+    EXPECT_EQ(beatsAsBars("Places 1 clip (32 notes) at 16-32 on \"Drums\"."),
+              "Places 1 clip (32 notes) in bars 5-8 on \"Drums\".");
+    EXPECT_EQ(beatsAsBars("places 2 clips (no notes) at 0-4, 8.5-12 on \"Bass\""),
+              "places 2 clips (no notes) in bars 1 and 3 on \"Bass\"");
+    EXPECT_EQ(beatsAsBars("places 5 clips (5 notes) at 0-4, 4-8, 8-12, 12-16, ... on \"Bass\""),
+              "places 5 clips (5 notes) in bars 1-4, ... on \"Bass\"");
+    EXPECT_EQ(beatsAsBars("places 1 clip (1 note) at 6-10 on \"Bass\""),
+              "places 1 clip (1 note) in bars 2-3 on \"Bass\"")
+        << "part of a bar names the whole bar, as the clear line does";
+    EXPECT_EQ(beatsAsBars("writes 12 points to Filter cutoff over beats 0-11."),
+              "writes 12 points to Filter cutoff in bars 1-3.");
+    EXPECT_EQ(beatsAsBars("Writes 1 point to Filter cutoff at beat 4."), "Writes 1 point to Filter cutoff in bar 2.");
+    EXPECT_EQ(beatsAsBars("adds midi track \"Hit at 0-4\"; places 1 clip (1 note) at 0-4 on \"Hit at 0-4\""),
+              "adds midi track \"Hit at 0-4\"; places 1 clip (1 note) in bar 1 on \"Hit at 0-4\"");
+    EXPECT_EQ(beatsAsBars("clears bars 5-8 on 1 track (Drums), removing 1 clip"),
+              "clears bars 5-8 on 1 track (Drums), removing 1 clip");
+}

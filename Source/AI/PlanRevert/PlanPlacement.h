@@ -96,6 +96,8 @@ std::vector<Span> wholeBars(std::vector<Span> spans);
 bool overlaps(const std::vector<Span>& a, const std::vector<Span>& b);
 /** "bars 1-4 and 9-12", "bar 3". */
 juce::String barsText(const std::vector<Span>& bars);
+/** A preview line for a person: "at 16-32" reads "in bars 5-8". What the model is sent stays in beats. */
+juce::String beatsAsBars(const juce::String& previewLine);
 /** "Drums, Bass and Lead"; past three names "Drums, Bass and 2 more". */
 juce::String nameList(const std::vector<juce::String>& names);
 

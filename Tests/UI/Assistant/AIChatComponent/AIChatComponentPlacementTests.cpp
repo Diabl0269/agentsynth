@@ -170,6 +170,18 @@ TEST_F(AIChatComponentTest, ReplaceChangesOnlyTheCoveredBarsAndOneUndoRestoresTh
     EXPECT_EQ(r.rig.provider->capabilityCalls, 1) << "no choice sends a request";
 }
 
+TEST_F(AIChatComponentTest, TheCardSaysBarsAndTheChatKeepsTheSentenceInBeats) {
+    DrumsRig r;
+    r.send("add drums in bars 5 to 8", drumPlan(16, 16, 60));
+    const auto cards = allOf<juce::Component>(*r.rig.chat);
+    const auto preview =
+        std::find_if(cards.begin(), cards.end(), [](auto* c) { return c->getComponentID() == "planPreviewText"; });
+    ASSERT_NE(preview, cards.end());
+    EXPECT_TRUE((*preview)->getDescription().contains("(1 note) in bars 5-8 on")) << (*preview)->getDescription();
+    EXPECT_FALSE((*preview)->getDescription().contains("at 16-32"));
+    EXPECT_TRUE(r.rig.chat->getLastPlanPreviewForTesting().contains("(1 note) at 16-32 on"));
+}
+
 TEST_F(AIChatComponentTest, MergePlaysTogetherAndGoingBackAndForthNeverStacksVariants) {
     DrumsRig r;
     r.send("write a drum part", drumPlan(16, 16, 50));

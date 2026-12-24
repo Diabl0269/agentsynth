@@ -1,5 +1,6 @@
 #include "AIChatComponentEditPlanCard.h"
 #include "AI/PlanPreset.h"
+#include "AI/PlanRevert/PlanPlacement.h"
 #include "AIChatComponentPlacement.h"
 #include "CardActionRow.h"
 #include "DetailsPanelStyle.h"
@@ -171,6 +172,9 @@ AIChatComponent::EditPlanCard::~EditPlanCard() = default;
 // each with its icon, and the notes line. Runs at construction and again when the choice changes.
 void AIChatComponent::EditPlanCard::showPreview(const MessageData& data) {
     previewLines = data.planPreviewLines;
+    if (planOk) // a refusal is the engine's own words
+        for (auto& line : previewLines)
+            line = planplace::beatsAsBars(line);
     planSummary = data.planDetails;
     detailsFilled = false;
     detailsLines.clear();
