@@ -58,8 +58,8 @@ inline std::vector<SectionDetailRow> sectionDetailRows(const SongPlan& plan, int
         rows.push_back({"Bars", range + " (" + juce::String(s.bars) + (s.bars == 1 ? " bar)" : " bars)")});
     }
     rows.push_back({"Feel", capitalised(EnergyWords::term(s.energy)) + ", like " + EnergyWords::likeA(s.energy)});
-    if (s.key.isNotEmpty())
-        rows.push_back({"Key", s.key});
+    if (const auto& key = s.key.isNotEmpty() ? s.key : plan.key; key.isNotEmpty())
+        rows.push_back({"Key", key}); // a section with no key of its own plays in the song's
     if (s.chords.isNotEmpty())
         rows.push_back({"Chords", s.chords});
     const auto players = sectionPlayers(plan, s);

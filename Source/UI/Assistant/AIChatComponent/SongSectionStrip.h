@@ -18,7 +18,8 @@ namespace synth {
 // The plan card draws it tall with names (Blocks), the finished card as a thin bar filled by energy (Bar). Every block
 // has the tooltip of songsteps::sectionTipText. The strip is one Tab stop: Left and Right move the ringed block. A
 // click or Return opens a section's details (SongSectionDetails draws them) and again closes them, Escape closes them,
-// and while they are open Left and Right take them along. The open section's own tip is hidden.
+// and while they are open Left and Right take them along. The open section's own tip is hidden. The hover wash and
+// the open outline ease (FadeAmount).
 class SongSectionStrip
     : public juce::Component
     , public juce::SettableTooltipClient {
@@ -51,6 +52,9 @@ public:
     /** Opens the section `ref` names with no motion (a card rebuilt by the chat). */
     void restoreOpen(const SongSectionRef& ref);
     bool canOpen(int index) const;
+    /** How much of a block's open outline and hover wash is painted now, 0 to 1. */
+    float openAmount(int index) const;
+    float hoverAmount(int index) const;
     /** The open section changed; `animate` is false for a restore. */
     std::function<void(bool animate)> onOpenChanged;
 
@@ -64,6 +68,7 @@ private:
     class Block;
     void describe();
     void showTip();
+    void settleBlocks();
     void applyOpen(int index, bool animate);
     SongSectionRef refOf(int index) const;
     int indexOf(const SongSectionRef& ref) const;

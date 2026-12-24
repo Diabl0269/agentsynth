@@ -3,6 +3,7 @@
 #include "../../../TestWait.h"
 #include "SongChatRig.h"
 #include "UI/Layout/AppTooltipWindow.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/ReducedMotion.h"
 
 using namespace synth;
@@ -93,8 +94,8 @@ void expectOpensByMouseAndKeys(SongSectionStrip& strip, SongSectionDetails& deta
     EXPECT_EQ(details.titleText(), "Intro");
     EXPECT_TRUE(press(strip, juce::KeyPress::rightKey));
     EXPECT_EQ(details.titleText(), "Build") << "the details follow the arrows";
-    EXPECT_EQ(details.rowTexts(),
-              (juce::StringArray{"Bars: 17-24 (8 bars)", "Feel: To build up, like a pre-chorus", "Plays: Kit"}));
+    EXPECT_EQ(details.rowTexts(), (juce::StringArray{"Bars: 17-24 (8 bars)", "Feel: To build up, like a pre-chorus",
+                                                     "Key: A minor", "Plays: Kit"}));
     EXPECT_FALSE(press(strip, juce::KeyPress::spaceKey)) << "Space stays with the transport";
     EXPECT_TRUE(press(strip, juce::KeyPress::escapeKey));
     EXPECT_FALSE(details.isVisible());
@@ -105,7 +106,7 @@ void expectOpensByMouseAndKeys(SongSectionStrip& strip, SongSectionDetails& deta
     EXPECT_TRUE(press(strip, juce::KeyPress::returnKey));
     EXPECT_TRUE(press(strip, juce::KeyPress::rightKey));
     EXPECT_EQ(details.titleText(), "Gap");
-    EXPECT_EQ(details.rowTexts(), (juce::StringArray{"Bars: 25 (1 bar)", "Feel: Light, like a verse"}));
+    EXPECT_EQ(details.rowTexts(), (juce::StringArray{"Bars: 25 (1 bar)", "Feel: Light, like a verse", "Key: A minor"}));
     EXPECT_TRUE(press(strip, juce::KeyPress::rightKey));
     EXPECT_EQ(details.titleText(), "Drop");
     EXPECT_TRUE(details.isVisible());
@@ -239,6 +240,61 @@ TEST(SongSectionDetails, ItGrowsAndFoldsWithTheCardAndCrossFadesASwitch) {
     EXPECT_EQ(details.titleText(), "Build") << "the words stay while it folds";
     ui::FadeVisibility::stepAllForTest(1.0f);
     EXPECT_EQ(card.getHeight(), closed);
+}
+
+TEST(SongSectionDetails, ASectionWithNoKeyOfItsOwnShowsTheSongsKeyWhenThereIsOne) {
+    songsteps::SongPlan plan;
+    songsteps::PlanSection own, none;
+    own.name = "Drop";
+    own.key = "C minor";
+    none.name = "Build";
+    plan.sections = {own, none};
+    const auto keyOf = [&plan](int index) -> juce::String {
+        for (const auto& row : songsteps::sectionDetailRows(plan, index))
+            if (row.label == "Key")
+                return row.value;
+        return "no line";
+    };
+    EXPECT_EQ(keyOf(1), "no line");
+    plan.key = "A minor";
+    EXPECT_EQ(keyOf(0), "C minor");
+    EXPECT_EQ(keyOf(1), "A minor");
+}
+
+TEST(SongSectionDetails, TheHoverWashAndTheOpenOutlineEase) {
+    MotionSeams seams;
+    for (const auto look : {SongSectionStrip::Look::Blocks, SongSectionStrip::Look::Bar}) {
+        auto session = sessionFor(SongSession::Phase::ready);
+        SongSectionStrip strip(look);
+        strip.setPlan(session.reply.plan);
+        strip.setSize(320, 34);
+        const auto e = clickAt(*strip.block(0));
+
+        strip.block(0)->mouseEnter(e);
+        EXPECT_FLOAT_EQ(strip.hoverAmount(0), 0.0f) << "nothing lands in one frame";
+        ui::FadeAmount::stepAllForTest(0.5f);
+        EXPECT_FLOAT_EQ(strip.hoverAmount(0), 0.5f);
+        ui::FadeAmount::stepAllForTest(1.0f);
+        EXPECT_FLOAT_EQ(strip.hoverAmount(0), 1.0f);
+        strip.block(0)->mouseExit(e);
+        ui::FadeAmount::stepAllForTest(0.5f);
+        EXPECT_FLOAT_EQ(strip.hoverAmount(0), 0.5f);
+        ui::FadeAmount::stepAllForTest(1.0f);
+
+        click(*strip.block(0));
+        EXPECT_FLOAT_EQ(strip.openAmount(0), 0.0f);
+        ui::FadeAmount::stepAllForTest(1.0f);
+        EXPECT_FLOAT_EQ(strip.openAmount(0), 1.0f);
+        click(*strip.block(3)); // the outline leaves one block while it arrives on the other
+        ui::FadeAmount::stepAllForTest(0.5f);
+        EXPECT_FLOAT_EQ(strip.openAmount(0), 0.5f);
+        EXPECT_FLOAT_EQ(strip.openAmount(3), 0.5f);
+
+        SongSectionStrip rebuilt(look);
+        rebuilt.setPlan(session.reply.plan);
+        rebuilt.restoreOpen(strip.openRef());
+        EXPECT_FLOAT_EQ(rebuilt.openAmount(3), 1.0f) << "a card rebuilt by the chat shows it at once";
+    }
 }
 
 TEST(SongSectionDetails, ReduceMotionOnlyFades) {

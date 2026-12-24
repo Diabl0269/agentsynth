@@ -1,5 +1,6 @@
 #include "SongSectionStrip.h"
 #include "SongSectionTip.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/KeyboardTip.h"
@@ -33,8 +34,16 @@ public:
     void setOpenState(bool open, bool canOpen) {
         setTooltip(open ? juce::String() : tip_);
         setMouseCursor(canOpen ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
-        repaint();
+        open_.setShown(open);
+        hover_.setShown(isMouseOver() && canOpen);
     }
+    /** Lands the wash and the outline where they belong: a block just built, or a card restored by the chat. */
+    void settle() {
+        open_.snapTo(open_.isShown());
+        hover_.snapTo(hover_.isShown());
+    }
+    float openAmount() const { return open_.value(); }
+    float hoverAmount() const { return hover_.value(); }
 
     void mouseDown(const juce::MouseEvent&) override {
         owner_.tip_->hide();
@@ -46,8 +55,8 @@ public:
             owner_.toggleOpen(index_);
     }
 
-    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    void mouseEnter(const juce::MouseEvent&) override { hover_.setShown(owner_.canOpen(index_)); }
+    void mouseExit(const juce::MouseEvent&) override { hover_.setShown(false); }
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
         return std::make_unique<juce::AccessibilityHandler>(
@@ -68,8 +77,8 @@ public:
         // The ringed block's fill steps in, so the accent ring never merges into an accent fill.
         const bool ringed = index_ == owner_.current_ && synth::ui::showsFocusRing(owner_);
         const float step = ringed ? synth::ui::focusRingThickness(theme) + 1.0f : 0.0f;
-        const bool open = index_ == owner_.open_;
-        const bool lit = isMouseOver() && owner_.canOpen(index_);
+        const float open = open_.value();
+        const float lit = hover_.value();
         if (owner_.look_ == Look::Bar) {
             auto bar = getLocalBounds().toFloat().withSizeKeepingCentre((float)getWidth(), (float)kBarHeight);
             bar = bar.reduced(juce::jmin(step, juce::jmax(0.0f, (bar.getWidth() - 2.0f) / 2.0f)), 0.0f);
@@ -77,12 +86,12 @@ public:
             g.fillRoundedRectangle(bar, 2.0f);
             g.setColour(c.accent.withAlpha(0.25f + 0.75f * (float)(energy_ - 1) / 4.0f));
             g.fillRoundedRectangle(bar, 2.0f);
-            if (lit) {
-                g.setColour(c.textPrimary.withAlpha(0.25f));
+            if (lit > 0.0f) {
+                g.setColour(c.textPrimary.withAlpha(0.25f * lit));
                 g.fillRoundedRectangle(bar, 2.0f);
             }
-            if (open) {
-                g.setColour(c.textPrimary);
+            if (open > 0.0f) {
+                g.setColour(c.textPrimary.withMultipliedAlpha(open));
                 g.drawRoundedRectangle(bar.expanded(0.0f, 2.0f).reduced(0.75f, 0.0f), 3.0f, 1.5f);
             }
             return;
@@ -92,12 +101,12 @@ public:
         const float inset = juce::jmin(step, (float)getWidth() * 0.25f);
         g.setColour(fills[energy_ - 1]);
         g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(inset), 4.0f);
-        if (lit) {
-            g.setColour(c.textPrimary.withAlpha(0.15f));
+        if (lit > 0.0f) {
+            g.setColour(c.textPrimary.withAlpha(0.15f * lit));
             g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(inset), 4.0f);
         }
-        if (open) {
-            g.setColour(c.textPrimary);
+        if (open > 0.0f) {
+            g.setColour(c.textPrimary.withMultipliedAlpha(open));
             g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(inset + 0.75f), 4.0f, 1.5f);
         }
         g.setColour(energy_ >= 3 ? c.iconInk : c.textPrimary);
@@ -142,6 +151,8 @@ private:
     const int bars_;
     const int energy_;
     juce::String tip_;
+    synth::ui::FadeAmount hover_{*this}; // the wash under the pointer
+    synth::ui::FadeAmount open_{*this};  // the outline of the block whose details are open
 };
 
 SongSectionStrip::SongSectionStrip(Look look)
@@ -195,6 +206,7 @@ void SongSectionStrip::setPlan(const songsteps::SongPlan& plan) {
         open_ = -1;
     for (int i = 0; i < blockCount(); ++i)
         blocks_[(size_t)i]->setOpenState(i == open_, canOpen(i));
+    settleBlocks();
     describe();
     resized();
     if (was.isValid())
@@ -245,8 +257,18 @@ void SongSectionStrip::restoreOpen(const SongSectionRef& ref) {
     if (index >= 0)
         current_ = index;
     applyOpen(index, false);
+    settleBlocks();
     repaint();
 }
+
+void SongSectionStrip::settleBlocks() {
+    for (auto& b : blocks_)
+        b->settle();
+}
+
+float SongSectionStrip::openAmount(int index) const { return blocks_[(size_t)index]->openAmount(); }
+
+float SongSectionStrip::hoverAmount(int index) const { return blocks_[(size_t)index]->hoverAmount(); }
 
 juce::Component* SongSectionStrip::block(int index) const { return blocks_[(size_t)index].get(); }
 
