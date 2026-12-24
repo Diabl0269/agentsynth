@@ -99,6 +99,10 @@ juce::File writeNamedWav(const TempDir& dir, const juce::String& name) {
 
 TEST(SamplerInstrumentCard, InstrumentModeShowsThePickerAndStripAndHidesTheSampleChromeAndKnobs) {
     Scene scene;
+    // Start and End are handles on the waveform, shown only once a sample is loaded.
+    scene.sampler().installSample(
+        sampler_test::makeSample(4410, 1, kRate, [](int, int i) { return 0.3f * std::sin(0.05f * (float)i); }), false);
+    scene.chrome().poll();
     const auto size = scene.card().getBounds();
     auto& chrome = scene.chrome();
     EXPECT_TRUE(chrome.getLoadSampleButton().isVisible());

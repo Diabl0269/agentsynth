@@ -35,6 +35,10 @@ using namespace cardbody;
 // keeps its gutter row on every tab (ModuleComponent::knobAnchorForVisibleInputJack).
 bool targetHasShownKnob(const CardBodyPlan& plan, ModuleBase& module, const ModulationTarget& target) {
     const auto* bound = module.parameterForModTarget(target);
+    // The Sampler's Start and End are handles on its waveform, not body items.
+    if (bound != nullptr && module.getModuleType() == ModuleType::Sampler &&
+        (bound->paramID == "start" || bound->paramID == "end"))
+        return true;
     for (int i = 0; i < (int)plan.items.size(); ++i) {
         const auto& item = plan.items[(size_t)i];
         if (!isContinuousKind(item.kind) || !(plan.isOnCard(i) || plan.isInAltGroup(i)) || plan.isTabbed(i))

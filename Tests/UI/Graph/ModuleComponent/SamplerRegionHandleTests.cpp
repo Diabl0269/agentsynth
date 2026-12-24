@@ -244,7 +244,7 @@ TEST(SamplerRegionHandle, ARightClickOffersAutomate) {
 TEST(SamplerRegionHandle, TheCardIsNarrowerAndOneWidthInEveryMode) {
     Scene scene;
     const int width = scene.card().getWidth();
-    EXPECT_EQ(width, 412);
+    EXPECT_EQ(width, 400);
     for (const float mode : {0.5f, 1.0f, 0.0f}) {
         findParameterByID(&scene.sampler(), "playMode")->setValueNotifyingHost(mode);
         scene.card().getCardBody()->flushPendingConditionUpdate();
