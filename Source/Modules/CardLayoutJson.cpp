@@ -31,6 +31,7 @@ constexpr NameTable<CardView, 12> kViews{{"scope", "response", "spectrum", "enve
                                           "waveform", "wavetable", "eqCurve", "threshold", "gainReduction",
                                           "stepGrid"}};
 constexpr NameTable<CardPresentation, 4> kPresentations{{"grid", "tab", "row", "lane"}};
+constexpr NameTable<CardRowFlow, 3> kRowFlows{{"packed", "columns", "lines"}};
 constexpr NameTable<CardConditionEffect, 2> kEffects{{"show", "dim"}};
 
 bool isNumber(const juce::var& value) { return value.isInt() || value.isInt64() || value.isDouble(); }
@@ -268,6 +269,8 @@ juce::var sectionToVar(const CardSection& section) {
         object->setProperty("visibleWhen", conditionToVar(*section.visibleWhen));
     if (section.smallKnobs)
         object->setProperty("smallKnobs", true);
+    if (section.flow != CardRowFlow::Packed)
+        object->setProperty("flow", kRowFlows.nameOf(section.flow));
     object->setProperty("items", items);
     return juce::var(object);
 }
@@ -285,6 +288,12 @@ bool readSection(const juce::var& json, CardSection& out) {
         if (!presentation)
             return false;
         out.presentation = *presentation;
+    }
+    if (object->hasProperty("flow")) {
+        const auto flow = kRowFlows.find(object->getProperty("flow").toString());
+        if (!flow)
+            return false;
+        out.flow = *flow;
     }
     if (!readBoundedInt(*object, "columns", 1, 8, CardSection::kDefaultColumns, out.columns) ||
         !readCondition(*object, "visibleWhen", out.visibleWhen) || !readFlag(*object, "smallKnobs", out.smallKnobs))

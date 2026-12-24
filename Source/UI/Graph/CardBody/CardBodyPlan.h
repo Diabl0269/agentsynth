@@ -132,6 +132,7 @@ struct CardBodyPlan {
         bool holding = false; ///< Not visible any more but still laid out while its controls fade out.
         bool footer = false;  ///< The footer row (CardSection::kFooterId), always laid out last.
         bool row = false;     ///< A `row` presentation section: laid out beside the row sections around it.
+        CardRowFlow flow = CardRowFlow::Packed; ///< How a row section takes the card's width.
         bool lane = false;    ///< A `lane` presentation section: one lane of the lane grid its neighbours form.
         bool outLane = false; ///< The lane grid's Out lane (CardSection::kOutLaneId): small knobs, bottom aligned.
         bool smallKnobs =
@@ -151,8 +152,11 @@ struct CardBodyPlan {
         /** True when the section draws a header row: a non-empty title, over its items or, once the last control
          *  has left, over an empty slot (a group keeps its title). A tab's title is its tab, never a header row. */
         bool hasHeader() const { return tabGroup < 0 && title.has_value() && title->trim().isNotEmpty(); }
-        /** A titled grid group with nothing in it: it keeps its title and one row of room to drop a control on. */
-        bool isEmptyTitled() const { return hasHeader() && items.empty() && !lane && !row && !footer; }
+        /** A titled group with nothing in it (a grid one, or one of a flowed run): it keeps its title and one row of
+         * room to drop a control on. */
+        bool isEmptyTitled() const { return hasHeader() && items.empty() && !lane && (!row || flows()) && !footer; }
+        /** A row section whose run arranges itself by the card's width (CardBodyFlow.cpp). */
+        bool flows() const { return row && flow != CardRowFlow::Packed; }
     };
 
     /** Consecutive `presentation: tab` sections: one tab strip, one section's items shown at a time. */

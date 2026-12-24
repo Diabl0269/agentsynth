@@ -427,6 +427,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/MacroGroupController/MacroGroupController.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerInternal.h
     Source/UI/Graph/MacroGroupController/MacroGroupControllerDisplacement.cpp
+    Source/UI/Graph/MacroGroupController/MacroGroupControllerPreview.cpp
+    Source/UI/Graph/NeighbourPreview/NeighbourPreview.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerGeometry.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFold.cpp
     Source/UI/Graph/MacroGroupController/MacroGroupControllerFoldPack.cpp
@@ -801,6 +803,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.cpp
     Source/UI/Graph/CardBody/CardBodyLaneGeometry.h
     Source/UI/Graph/CardBody/CardBodyLaneView.h
+    Source/UI/Graph/CardBody/CardBodyFlow.cpp
     Source/UI/Graph/CardBody/CardBodyLanes.cpp
     Source/UI/Graph/CardBody/CardBodyLayout.cpp
     Source/UI/Graph/CardBody/CardBodyLayoutWalk.h
@@ -872,6 +875,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorKeyboard.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorPanel.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorScope.cpp
+    Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorArrange.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTimeTempo.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOnCardEditorTestSeams.cpp
     Source/UI/Graph/CardLayoutEditor/OnCard/CardLayoutOutline.cpp

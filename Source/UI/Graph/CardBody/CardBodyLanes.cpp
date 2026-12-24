@@ -806,4 +806,20 @@ LanePreview previewLaneMove(const CardBodyPlan& plan, const juce::String& movedP
 
 } // namespace cardbody
 
+namespace cardcells {
+
+juce::Point<int> standaloneCellSize(const CardBodyPlan& plan, const Cell& cell) {
+    const auto lane = laneCellOf(plan, cell);
+    return {lane.width, lane.height};
+}
+
+void placeStandaloneCell(const CardBodyPlan& plan, juce::AudioProcessor* module, const Cell& cell,
+                         juce::Rectangle<int> box, const cardbody::BodyGeometry& g) {
+    auto lane = laneCellOf(plan, cell);
+    lane.width = box.getWidth();
+    placeLaneCell(plan, module, lane, box.getX(), box.getY(), g);
+}
+
+} // namespace cardcells
+
 } // namespace synth
