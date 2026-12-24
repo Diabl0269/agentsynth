@@ -1,24 +1,13 @@
 #pragma once
 
 #include "AudioEngine/Listening/ClashDetector.h"
-#include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include <array>
 #include <vector>
 
 // Which bands would even out a sound: pure maths over a few seconds' average levels, no audio and no module state.
 // docs/modules/fx-modules.md#suggesting-bands.
 namespace synth::eq {
-
-/** The most bands one suggestion holds. */
-inline constexpr int kMaxSuggestedBands = 6;
-
-struct EqSuggestedBand {
-    BandType type = BandType::Peak;
-    float freqHz = 1000.0f;
-    float gainDb = 0.0f;
-    float q = 0.7071f;
-    bool operator==(const EqSuggestedBand&) const = default;
-};
 
 /** What was heard, averaged as power and frozen by value. Every array is in sixth-octave bands (ListenBand). */
 struct EqMeasurement {

@@ -10,5 +10,6 @@ target_sources(Core PRIVATE
     Source/Modules/FX/ParametricEQ/ParametricEQPreview.h
     Source/Modules/FX/ParametricEQ/ParametricEQPreview.cpp
     Source/Modules/FX/ParametricEQ/ParametricEQSuggest.h
+    Source/Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h
     Source/Modules/FX/ParametricEQ/ParametricEQSuggest.cpp
 )

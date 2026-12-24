@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Modules/FX/ParametricEQ/ParametricEQSuggest.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include "Modules/Shapes/LockFreeHandoff.h"
 #include <array>
 #include <juce_dsp/juce_dsp.h>
