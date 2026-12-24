@@ -179,9 +179,8 @@ void TimelinePanelComponent::onTrackReorderFrame() {
 }
 
 // The drop is the plan the preview showed (TrackDropPlan.h), one edit through the host's undo path. The doc
-// notification rebuilds the
-// header column synchronously -- destroying the row whose mouseUp is on the stack (see the ORDERING
-// HAZARD note on onRowDragEnded) -- so nothing here touches a row pointer across that call, and
+// notification rebuilds the header column synchronously -- destroying the row whose mouseUp is on the stack (see the
+// ORDERING HAZARD note on onRowDragEnded) -- so nothing here touches a row pointer across that call, and
 // `committingTrackDrag_` keeps that rebuild from discarding the very gesture being committed.
 void TimelinePanelComponent::commitTrackDrag() {
     committingTrackDrag_ = true;
