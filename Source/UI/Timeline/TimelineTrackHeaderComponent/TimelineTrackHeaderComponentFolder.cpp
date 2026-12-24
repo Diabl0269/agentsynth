@@ -5,9 +5,21 @@
 #include "Timeline/TrackFolders.h"
 #include "TimelineTrackHeaderComponent.h"
 #include "UI/Timeline/FolderMuteLook.h"
+#include "UI/Timeline/TrackActivityDot.h"
 #include "UI/Timeline/TrackFreezeButton.h"
 
 namespace synth::ui {
+
+// The indent says which folder a row is in; this says it to a screen reader, with the input dot's text after it.
+void TimelineTrackHeaderComponent::describeRow() {
+    juce::StringArray said;
+    const auto* t = track();
+    if (const auto* folder = t != nullptr ? synth::folderOf(doc_, *t) : nullptr)
+        said.add("In folder " + folder->name);
+    if (activityDot_ != nullptr && activityDot_->getTooltip().isNotEmpty())
+        said.add(activityDot_->getTooltip());
+    setDescription(said.joinIntoString(". "));
+}
 
 bool TimelineTrackHeaderComponent::isFolderHeader() const {
     const auto* t = track();
