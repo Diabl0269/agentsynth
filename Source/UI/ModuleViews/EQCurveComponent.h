@@ -102,6 +102,9 @@ public:
     /** A double-click on no dot in the margin around the plotted area (the focus ring's room) is not a band: the owner
      * takes it as a double-click on the surface behind the curve (the EQ card opens its window). */
     std::function<void(const juce::MouseEvent&)> onMarginDoubleClick;
+    /** Paints over the spectrum and under the grid and curve, in the plot's own coordinates (`w` x `h` at the origin),
+     *  clipped to it. Optional. */
+    std::function<void(juce::Graphics&, float w, float h)> paintBehindCurve;
 
     void setShowSpectrum(bool show) {
         showSpectrum = show;

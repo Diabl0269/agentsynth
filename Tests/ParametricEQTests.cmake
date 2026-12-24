@@ -21,6 +21,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCurveReadoutVisibilityTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQDotSizeTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQHintLineTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareLabelsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/UI/ModuleViews/EQCompare/EQCompareProjectTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ListenTapTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ChannelSpectrumTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ClashDetectorTests.cpp

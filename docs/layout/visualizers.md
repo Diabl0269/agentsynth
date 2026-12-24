@@ -215,10 +215,11 @@ never shown on hover; the title and description still reach a screen reader.
 "Open EQ Window" button. It is a content-only `juce::Component`, the same pattern as
 `SettingsWindow`; the caller wraps it in a `juce::DialogWindow` via `LaunchOptions::launchAsync()`.
 It hosts a second `EQCurveComponent` over the same module at 820x494 (resizable), the band strip under it, and a
-toolbar of the spectrum toggle and an empty reserved slot (`kReservedToolbarSlotWidth`, for the Compare and Suggest
-buttons), with a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else closes it. The curve in this window edits with the same keys as the
+toolbar of the spectrum toggle and the Compare button, with room kept beside it for a Suggest button
+(`kReservedToolbarSlotWidth`), and a hint line between the curve and the chips (below). Escape ends a solo the window's curve started, else closes it. The curve in this window edits with the same keys as the
 card's curve (see the EQ curve's Keyboard table above); Tab visits the curve, the band chips (the selected one's power
-and headphones), and the spectrum toggle, with the hint line's link between the curve and the chips.
+and headphones), the spectrum toggle and Compare, with the clash labels of a comparison and the hint line's link
+between the curve and the chips.
 
 `ModuleComponent` holds the dialog as a `Component::SafePointer` and **deletes it in
 `detachFromProcessor()`** — the window references the module, so leaving it open across a graph
@@ -233,7 +234,38 @@ The hint line (`EQHintLine`, 22 px, the window only) says what the selection can
 
 ### Comparing with other tracks
 
-TODO
+The window's Compare button opens a list of the project's other channels. Each ticked one is drawn behind the curve in
+its own colour, as it sounds after its fader, and the places where it clashes with the edited channel turn red. Who is
+in the list and what "playing at the same time" means: [What an EQ can be compared
+with](../architecture/channel-listening.md#what-an-eq-can-be-compared-with); what counts as a clash is the same doc's.
+
+The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts and is made by `EQWindow::compareWith`:
+
+| Part | Does |
+|---|---|
+| `EqCompareSource` | the project: channels and taps by uuid, and a broadcast when either may have changed. The app sets one on `CanvasCardKeyboard`; without one there is no button |
+| `EQCompareModel` | the ticks and the newest frame. Calls `ChannelListener::setChannels` only when the set of taps changed, and keeps the old frame until the new set has one |
+| `EQComparePopover` | the list: tracks playing at the same time, folders and buses, then tracks, with no limit |
+| `EQCompareLook` | the lines and the red, every change eased over 160 ms. Drawn from the curve's one hook, `paintBehindCurve` |
+| `EQCompareLabels` | pure: which clashes get a label, and where |
+| `EQCompareLayer` | sits on the curve: the timer, the labels, their tip and their keys |
+
+- **Ticks** belong to a channel's uuid and are never saved. A deleted track that an undo brings back is still ticked,
+  and its new tap is looked up.
+- **Listening** runs only while something is ticked and the window can be seen; minimised, it stops.
+- **Many tracks**: the lines thin out down to a readable floor, so any number may be ticked.
+- **Labels**: at most 3 on a plot under 700 px wide, else 5, strongest clash first. Clashes in one place share a label
+  ("Vocal +2, 2.6 kHz"). A label stays 1.5 s after its clash ends, keeps its row, and never covers a dot, a readout, an
+  axis label or another label. One under the pointer or with the focus does not end.
+- **Pointing** at a label, or resting on red for 350 ms, dims the other tracks and shows a tip with who is loud where.
+  Double-click a label, or Return on a focused one, adds a band there at 0 dB and gives the curve the keys.
+- **Keys**: Return opens the list and ticks a row; Up, Down, Home, End walk it; Left unticks, Right ticks. Left and
+  Right step between labels. Space stays play and stop throughout; Esc closes the list, then the window.
+- **Reduce Motion**: the lines, the red and a label's move land at once; fades take the shared 80 ms.
+- **An EQ that plays into no single channel** is measured at its own output, before any fader; the hint line says so.
+- **In the plugin** only this project's tracks can be heard, and the list says so.
+
+Guards: `EQCompare*` in `Tests/UI/ModuleViews/EQCompare/` and `CompareChannels.*`.
 
 ## ScopeComponent
 
