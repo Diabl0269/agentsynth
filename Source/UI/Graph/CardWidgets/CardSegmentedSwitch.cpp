@@ -54,11 +54,11 @@ CardSegmentedSwitch::CardSegmentedSwitch(const juce::String& name, const juce::S
         segment->onClick = [this, i] { setSelectedIndex(i, juce::sendNotificationSync); };
         addAndMakeVisible(segment);
     }
-    setLabelClearLeft(0);
+    setLabelClearRight(0);
 }
 
-void CardSegmentedSwitch::setLabelClearLeft(int px) {
-    labelClearLeft_ = px;
+void CardSegmentedSwitch::setLabelClearRight(int px) {
+    labelClearRight_ = px;
     fitLabelPadding();
     repaint();
 }
@@ -100,12 +100,12 @@ void CardSegmentedSwitch::fitLabelPadding() {
                 segmentLeft = juce::jlimit(0, left, room - segmentRight);
             }
         }
-        // The word's left edge when centred is room / 2 from the segment's edge: a dot's room beyond that moves it.
-        const float shift = i < (int)dotNow_.size() && room / 2 < labelClearLeft_ ? dotNow_[(size_t)i] : 0.0f;
+        // The word's right edge when centred is room / 2 from the segment's edge: a dot's room beyond that moves it.
+        const float shift = i < (int)dotNow_.size() && room / 2 < labelClearRight_ ? dotNow_[(size_t)i] : 0.0f;
         if (shift > 0.0f) {
-            const int asideLeft =
-                juce::jmax(segmentLeft, labelClearLeft_); // a longer word is cut, never moved onto the dot
-            const int asideRight = juce::jmax(0, room - asideLeft);
+            const int asideRight =
+                juce::jmax(segmentRight, labelClearRight_); // a longer word is cut, never moved onto the dot
+            const int asideLeft = juce::jmax(0, room - asideRight);
             segmentLeft = juce::roundToInt((float)segmentLeft + shift * (float)(asideLeft - segmentLeft));
             segmentRight = juce::roundToInt((float)segmentRight + shift * (float)(asideRight - segmentRight));
         }

@@ -245,8 +245,9 @@ TEST(DrumKitPadModDot, AParkedEndDrawsTheLandingDotAndAPressOnItPicksTheCableUp)
     const auto dot = (cable.p2 - scene.card().getPosition().toFloat()).roundToInt();
     EXPECT_FALSE(grid.hitTest(grid.getLocalPoint(&scene.card(), dot).x, grid.getLocalPoint(&scene.card(), dot).y))
         << "the grid lets the press through at the dot";
-    scene.card().mouseDown(
-        makeModuleClickWithMods(scene.card(), dot, juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier)));
+    scene.card().mouseDown(makeModuleClickWithMods(scene.card(), dot, plainLeftClick()));
+    EXPECT_FALSE(scene.canvas.editor.isCableDragFrom(scene.card())) << "a press alone is not yet a drag";
+    scene.card().mouseDrag(makeModuleClickWithMods(scene.card(), dot + juce::Point<int>(0, 12), plainLeftClick()));
     EXPECT_TRUE(scene.canvas.editor.isCableDragFrom(scene.card()));
     EXPECT_EQ(grid.picked(), 1) << "no pad was picked by the press";
     scene.canvas.editor.cancelLiveDragGestures();

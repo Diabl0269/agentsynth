@@ -520,6 +520,8 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                             spans.emplace_back(clips[i].originalStart + delta,
                                                clips[i].originalStart + delta + clips[i].lengthBeats);
                     grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), secondsPerBeat());
+                    if (grown.empty() && doc_->hasRefusal())
+                        return; // the section cannot grow now: the whole drop is refused
                 }
                 for (std::size_t i = 0; i < clips.size(); ++i) {
                     const auto& origin = clips[i];

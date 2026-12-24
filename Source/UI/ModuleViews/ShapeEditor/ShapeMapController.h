@@ -53,6 +53,7 @@ private:
     void changed();
     void commitDotColour(int index, std::optional<juce::uint32> original, std::optional<juce::uint32> chosen);
 
+    bool syncDepth(bool glide);
     bool restoreSince(RestoreWatch& watch) const;
     bool followFrame();
 

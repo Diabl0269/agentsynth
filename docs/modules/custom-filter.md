@@ -60,6 +60,8 @@ What stays per module: the Filter's dB/Hz curve meaning, presets, defaults and f
 | ID | Range | Default | Effect |
 |---|---|---|---|
 | `morphX`, `morphY` | 0–1 | 0.5 | The morph cursor on the shape map |
+| `morphZ` | 0–1 | 0.5 | The cursor's depth, the map's third direction; counts only while `morph3d` is on. CV jack ch35 |
+| `morph3d` | on/off | off | The map's **3D** pill: see [3D](#3d) |
 | `shift` | −48..+48 st | 0 | Moves the whole response along frequency: bin f reads the curve at f / 2^(shift/12) |
 | `depth` | 0–2 | 1 | Multiplies every dB value; 0 is flat (0 dB), 2 doubles every boost and cut |
 | `cutoff` | 20–20000 Hz | 440 | Moves the whole drawn response along frequency, on top of Shift: a further `12 × log2(cutoff / 440)` semitones, so 440 Hz (the default) moves nothing and 1760 Hz moves it up two octaves |
@@ -570,6 +572,30 @@ keeps its own keys (arrows move the focused dot, Tab steps to the next) instead 
 step causes one) keeps the dot stops it has, so the focused dot stays focused. Tooltips: "<name> - drag to move,
 double-click to delete, Return to edit", "Morph cursor - drag to blend shapes". Two sliders hugging the map set Morph X and Y alone. Keys and focus order are in
 [visualizers.md](../layout/visualizers.md#morphmap).
+
+### 3D
+
+The **3D** pill beside Show Morph Map (on the Filter and LFO cards) adds a third direction, **Morph Z**. It is greyed,
+with the reason in its tooltip, under two shapes (a pill that is already on stays pressable), saved with the module as
+`morph3d`, and off by default. A press is one undo step. With it off, sound and display are exactly the flat map's,
+whatever depths are stored; a cable on Morph Z stays routed and works again when 3D comes back.
+
+- **Data.** A shape gets a third `position` value only once its depth is set; a missing one is 0.5. Moving,
+  duplicating or inserting a dot keeps depths. The blend weights count the depth distance too
+  (`morph::blendWeights3D`); a note that sits on a shape takes that shape's depth, a note with no shape follows the
+  cursor. The blend preview, the response curve, the curve view and "nearest shape" all use the modulated depth.
+- **Map.** A vertical Morph Z slider, filling from the bottom, grows out of the plot's right edge; the right margin goes
+  from 6 px to the left side's 31 px, so the plot is 25 px narrower. A square map is then 25 px less tall than wide,
+  on the card and in the shape window. It sets the cursor's depth, or a selected dot's: then the fill takes the dot's
+  colour, the value chip names the shape and the modulation bar fades out. A dot shrinks and dims the further its depth
+  is from the cursor's.
+- **Input.** Tab goes dots, cursor, Morph X, Morph Y, Morph Z. Arrows step the slider like the others; Page Up and Page
+  Down (Shift: bigger) change the depth of a focused dot or the cursor; Shift+F10 opens the Morph Z knob's menu. The
+  wheel changes depth over the map in a shape window; on a card only while a dot or the cursor is held, so it still
+  pans the canvas. Spoken names include the depth.
+- **Card.** A **Morph Z** knob joins Morph X and Y while 3D is on, so the card is one knob column wider.
+- **Motion.** The slider and margin slide in 160 ms (`MorphMap::set3D`; Reduce Motion fades, Animations: Off lands).
+  The card's new width lands at once, as for any control a condition adds.
 
 ## Card
 

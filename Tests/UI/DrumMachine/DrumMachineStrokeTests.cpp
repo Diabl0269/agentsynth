@@ -70,6 +70,59 @@ TEST(DrumMachineStrokeTest, DraggingFromAnEmptyCellAddsEveryCellPassedAsOneUndoS
     EXPECT_FALSE(f.undo.canUndo());
 }
 
+namespace {
+
+// The box of the pixels in `cell` that differ between the two pictures.
+juce::Rectangle<int> changedBox(const juce::Image& empty, const juce::Image& frame, juce::Rectangle<int> cell) {
+    juce::Rectangle<int> box;
+    for (int y = cell.getY(); y < cell.getBottom(); ++y)
+        for (int x = cell.getX(); x < cell.getRight(); ++x)
+            if (empty.getPixelAt(x, y) != frame.getPixelAt(x, y))
+                box = box.isEmpty() ? juce::Rectangle<int>(x, y, 1, 1) : box.getUnion({x, y, 1, 1});
+    return box;
+}
+
+juce::Image paintOf(juce::Component& component) {
+    juce::Image image(juce::Image::ARGB, component.getWidth(), component.getHeight(), true, juce::SoftwareImageType());
+    juce::Graphics g(image);
+    component.paintEntireComponent(g, false);
+    return image;
+}
+
+struct OffScreenHitMotion {
+    OffScreenHitMotion() { DrumMachineComponent::setAnimateOffScreenForTest(true); }
+    ~OffScreenHitMotion() { DrumMachineComponent::setAnimateOffScreenForTest(false); }
+};
+
+} // namespace
+
+// The origin rule (docs/layout/animation.md "Origin"): a hit shrinks to the point it grew from.
+TEST(DrumMachineStrokeTest, AHitShrinksToWhereItGrewFrom) {
+    StrokeFixture f;
+    OffScreenHitMotion motion; // after the fixture, which turns it off
+    f.addHit(42, 0);           // keeps the row on screen with and without the hit under test
+    f.settle();
+    f.grid.finishMotionsForTest();
+    const auto cell = f.grid.cellBounds(f.grid.rowOfPitch(42), 5);
+    const auto empty = paintOf(f.grid);
+
+    const auto note = f.doc.addNote(f.clip, makeNote(5 * 0.25, 42, 0.25));
+    f.grid.refreshFromDoc();
+    f.grid.ageHitMotionsForTest(40.0);
+    const auto growing = changedBox(empty, paintOf(f.grid), cell);
+
+    f.grid.finishMotionsForTest();
+    ASSERT_TRUE(f.doc.removeNote(note));
+    f.grid.refreshFromDoc();
+    f.grid.ageHitMotionsForTest(60.0);
+    const auto shrinking = changedBox(empty, paintOf(f.grid), cell);
+
+    ASSERT_FALSE(growing.isEmpty());
+    ASSERT_FALSE(shrinking.isEmpty());
+    EXPECT_NEAR(growing.getCentreX(), shrinking.getCentreX(), 1);
+    EXPECT_NEAR(growing.getCentreY(), shrinking.getCentreY(), 1);
+}
+
 TEST(DrumMachineStrokeTest, AFastDragThatJumpsManyCellsInOneMoveSkipsNone) {
     StrokeFixture f;
     f.press(42, 0);

@@ -562,7 +562,7 @@ void ModuleComponent::mouseDown(const juce::MouseEvent& e) {
         return; // some other attached child's own click — nothing for the module body to do
     }
 
-    if (!e.mods.isPopupMenu() && pickUpParkedDot(e)) // a parked end's dot picks its cable up, as a knob's does
+    if (!e.mods.isPopupMenu() && pressParkedDot(e)) // a click opens the dot's panel, a drag picks its cable up
         return;
     auto port = getPortForPoint(e.getPosition());
     if (port) {
@@ -794,6 +794,7 @@ void ModuleComponent::mouseDrag(const juce::MouseEvent& e) {
         startBodyDrag(e);
     }
     owner.getEdgeScroll().notePointer(e); // before the card moves under the event
+    dragParkedDot(e);
     // A cable first: the press point is re-read against the card's current spot, so one a row pushed misses its jack.
     if (owner.isCableDragFrom(*this) || getPortForPoint(e.getMouseDownPosition())) {
         owner.dragConnection(e.getScreenPosition());
@@ -878,6 +879,8 @@ void ModuleComponent::showRealContextMenu(juce::PopupMenu& menu) {
 }
 
 void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
+    if (e.eventComponent == this && releaseParkedDot())
+        return;
     // A release heard as a control's listener is in that control's space, never a jack click.
     const auto port = e.eventComponent == this ? getPortForPoint(e.getMouseDownPosition()) : std::nullopt;
     if (!port && e.eventComponent == this && owner.isCableDragFrom(*this)) {

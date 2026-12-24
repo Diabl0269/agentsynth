@@ -1,0 +1,75 @@
+# A closed card tab shows one dot for all its cables, at its right edge with the title centred. A click on the dot lists
+# what modulates the knobs under the tab, beside the dot, without switching tabs; a drag takes the last cable off.
+#
+# What a user does: opens a Pluck whose card has String, Pick and Tune tabs, drops LFOs on Decay and Brightness (String)
+# and on Pick Position (Pick), opens Tune, clicks String's dot, changes an amount, removes a row, undoes it, closes the
+# list with Escape, then drags the dot away. Stills of the dots in the four themes.
+motion: true
+record: true
+pop_check: {off: "the check undoes and redoes by clicking the toolbar, and that press outside closes the panel being tested"}
+save_project: fro2599 tab dot modulations
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - openProject: {path: "${FIXTURES}/pluck-tabbed-layout.agsproj"}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Pluck > cardTabStrip", showing: true, within_ms: 3000}
+  - drag: {from: "card:LFO 1 > jack:out:CV", to: "card:Pluck > Decay"}
+  - wait: {}
+  - drag: {from: "card:LFO 2 > jack:out:CV", to: "card:Pluck > Brightness"}
+  - wait: {}
+  - click: {id: "card:Pluck > cardTabStrip", x: 128, y: 12}   # the Pick tab
+  - wait: {}
+  - drag: {from: "card:LFO 3 > jack:out:CV", to: "card:Pluck > Pick Position"}
+  - wait: {}
+  - click: {id: "card:Pluck > cardTabStrip", x: 216, y: 12}   # the Tune tab
+  - wait: {settleMs: 800}
+  - expect: {id: "card:Pluck", contains: {cableEndGliding: "false"}, within_ms: 2000}
+  - getState: {id: "card:Pluck"}
+  - mark: {check: 1, name: one-dot-per-tab}
+  - glide: {name: panel-grows-from-the-dot, frames: 12, do: {click: {id: "card:Pluck > String, 2 modulations"}}}
+  - wait: {settleMs: 600}
+  - expect: {id: modDotTabPanel, showing: true, within_ms: 3000}
+  - mark: {check: 2, name: list-beside-the-dot}
+  - key: {keys: down}
+  - key: {keys: down}
+  - key: {keys: left}
+  - key: {keys: left}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: amount-changed-from-the-list}
+  - key: {keys: delete}
+  # LFO 2 moves nothing else, so the app asks first, the same question the knob's own list asks.
+  - wait: {settleMs: 500}
+  - click: {id: "Keep module"}
+  - wait: {settleMs: 600}
+  - expect: {id: modDotTabPanel, showing: true, within_ms: 3000}
+  - mark: {check: 3, name: row-removed}
+  - key: {keys: cmd+z, target: modDotTabPanel}
+  - wait: {settleMs: 800}
+  - expect: {id: modDotTabPanel, showing: true, within_ms: 3000}
+  - mark: {check: 3, name: undo-brings-the-row-back}
+  - key: {keys: escape, target: modDotTabPanel}
+  - wait: {settleMs: 600}
+  - expect: {id: modDotTabPanel, exists: false, within_ms: 3000}
+  - mark: {check: 3, name: closed-by-escape}
+  - look: {theme: neon}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: dots-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: dots-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 600}
+  - mark: {check: 1, name: dots-daylight}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 600}
+  # A drag does what a drag from the hidden knob's input jack does: the cable follows the pointer. Let go over nothing
+  # and it stays where it was.
+  - mouseDown: {id: "card:Pluck > String, 2 modulations"}
+  - mouseMoveHeld: {id: window, x: 850, y: 760}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: drag-holds-the-cable}
+  - mouseUp: {id: window, x: 850, y: 760}
+  - wait: {settleMs: 600}
+  - expect: {id: modDotTabPanel, exists: false, within_ms: 3000}

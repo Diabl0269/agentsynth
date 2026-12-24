@@ -2,12 +2,14 @@
 
 #include "CurveDrawGesture.h"
 #include "CurveEditorGeometry.h"
+#include "CurveMarkerStyle.h"
 #include "CurveModel.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
 #include "UI/Layout/KeyGlide/KeyedPointTween.h"
 #include "UI/Layout/PointEditing/PointBoxSelect.h"
 #include "UI/Layout/PointEditing/PointClipboard.h"
 #include "UI/Layout/PointEditing/PointSelectionModel.h"
+#include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -56,7 +58,8 @@ namespace synth::ui {
  */
 class CurveEditorComponent
     : public juce::Component
-    , public juce::SettableTooltipClient {
+    , public juce::SettableTooltipClient
+    , private CurveMarkerStyleListener {
 public:
     CurveEditorComponent();
     ~CurveEditorComponent() override;
@@ -161,6 +164,14 @@ public:
     void setPlayhead(std::optional<CurvePlayhead> playhead);
     std::optional<CurvePlayhead> getPlayhead() const noexcept { return playhead_; }
     juce::Rectangle<int> playheadMarkerBounds(const CurvePlayhead& playhead) const; ///< Strip the marker draws in.
+    /** How opaque the marker's dot and line are drawn now (the app-wide style, cross-fading after a change). */
+    float getMarkerDotAlpha() const noexcept { return markerDotFade_.alpha(); }
+    float getMarkerLineAlpha() const noexcept { return markerLineFade_.alpha(); }
+    /** Tests: advance the running marker fades to `ms` after they started. */
+    void stepMarkerFadeForTest(double ms) {
+        markerDotFade_.stepForTest(ms);
+        markerLineFade_.stepForTest(ms);
+    }
 
     /** Bracket every parameter-changing gesture so the host can capture one undo step per drag
      *  (or per atomic add/remove/reset). Both optional; unset, gestures still work, just without
@@ -367,6 +378,8 @@ public:
     juce::Rectangle<float> plotBounds() const;
 
 private:
+    static constexpr float kMarkerDotRadius = 4.0f;
+
     CurveEditorGeometry currentGeometry() const;
     void beginGesture();
     void endGesture();
@@ -493,6 +506,7 @@ private:
         juce::Colour outOfKey;    ///< lines that do not snap: about half the snap lines' alpha
         juce::Colour noteHue;     ///< the hue note lines lean to
         juce::Colour harmonicHue; ///< the hue harmonic lines lean to
+        juce::Colour markerDot;   ///< the moving marker's dot: the text colour, so it shows on light themes too
     };
     juce::Colour gridLineColour(const ThemeColours& colours, GridLine::Tier tier, GridLine::Kind kind) const;
     void paintExplicitXLines(juce::Graphics& g, const CurveEditorGeometry& geometry, const ThemeColours& colours) const;
@@ -535,6 +549,10 @@ private:
     float fillBaselineLevel_ = 0.0f;
 
     std::optional<CurvePlayhead> playhead_;
+    void initMarkerStyle();
+    void curveMarkerStyleChanged() override; ///< Cross-fades to the new marker style (CurveEditorMarker.cpp).
+    ShownFade markerDotFade_{*this};
+    ShownFade markerLineFade_{*this};
 
     enum class DragKind { None, Node, Bend };
     int insertPointAt(juce::Point<float> point, bool bypassSnap);

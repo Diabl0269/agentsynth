@@ -607,16 +607,16 @@ shortcut.
 - **Easing.** `easeOutCubic` for anything arriving or moving into place; `easeInCubic` for anything
   leaving or being sent back. `easeInOutCubic` stays for the panel slides, where a thing both starts
   and stops at rest.
-- **Origin.** A thing appears out of the element that caused it and returns into it; the direction
-  follows where it sits (a popover under a button grows down from it, a bottom panel rises from its
-  edge). Direction counts both ways: an exit shrinks toward where its entrance came from, a return grows from where
-  its exit went, and an undo or redo is the same motion played backwards, never a different one. A surface that grows
-  and shrinks blocks picks its origin on purpose with the shared `MotionOrigin` (`Layout/MotionOrigin.h`: Left, Right
-  or Centre, `scaledTowardOrigin`/`transformTowardOrigin` for the picture), records the origin it used, and gives the
-  same one to the reverse step; what sits inside a block (its clips) scales toward the block's origin, so block and
-  contents are one picture. An edge exit eases with `easeOutCubic` like the neighbour that closes up behind it, over the
-  same time, so the two stay one edge (`exitProgress`); a Centre exit keeps `easeInCubic`. A second step mid-motion starts
-  from the size the thing is drawn at. Sections: [sections](../timeline/sections.md#motion).
+- **Origin.** A thing appears out of the element that caused it and returns into it; the direction follows where it sits
+  (a popover under a button grows down from it, a bottom panel rises from its edge). Direction counts both ways: an exit
+  shrinks toward where its entrance came from, a return grows from where its exit went, and an undo or redo is the same
+  motion played backwards, never a different one. A surface that grows and shrinks blocks picks its origin on purpose
+  with the shared `MotionOrigin` (`Layout/MotionOrigin.h`: Left, Right or Centre, `scaledTowardOrigin`/
+  `transformTowardOrigin` for the picture), records the origin it used, and gives the same one to the reverse step; what
+  sits inside a block (its clips) scales toward the block's origin, so block and contents are one picture. An edge exit
+  eases with `easeOutCubic` like the neighbour closing up behind it, over the same time, so the two stay one edge
+  (`exitProgress`); a Centre exit keeps `easeInCubic`. A second step mid-motion starts from the size the thing is drawn
+  at. [Sections](../timeline/sections.md#motion) and the other animated surfaces: guard `MotionOriginPairTests.cpp`.
 - **Reorder.** The dragged item stays under the grab point, its neighbours make room, and nothing
   teleports. One shared helper (`ReorderDragAnimator`) serves every reorderable list — never a
   second implementation per list. See [Reorder drag](#reorder-drag).
@@ -931,7 +931,7 @@ There are exactly **seven** permitted exceptions, and all are bounded by an *act
 | Timeline playhead (`TimelinePlayheadOverlay`) | the transport is PLAYING, a drum machine Play clip loop runs, or a locate glide (160 ms, `easeOutCubic`, `PlayheadLocateGlide`) plays | a strip a few px wide, spanning the panel's ruler and lanes; a big move repaints its two strips apart | on stop or pause, with one final strip; a glide on a stopped transport ends its frames when it lands |
 | Sound preview playhead (`SoundWaveformView`) | the sound the Sounds view footer shows is playing and the view is on screen | a strip a few px wide in the footer's waveform, a 30 Hz timer repainting only the old and new line strips | when the preview ends or is stopped, with one final strip |
 | Modulation rings (`ModRingPump`) | a routing's modulation value moved in the last 30 frames (an LFO on a knob) and a card showing its ring is on screen | the ring's drawn box on each moving knob (the circle plus its widest stroke) or a fader's mod bar; the rings are drawn over the card's picture, so a frame re-rasters nothing; frames ride the editor's 30 Hz tick | after 30 quiet frames; the editor's 30 Hz tick starts it again when a routing moves; a ring whose drawing did not change (under 1/2000 of the range) repaints nothing |
-| A view following a moving value (`MotionFramePump`: the morph map's cursor on the card and in the shape window, the Filter's response curve, the Wavetable view, the ADSR graph) | the value it draws moved in the last 30 display frames (automation, an LFO or a drag on Morph X / Y, Shift, Cutoff); the view's gated 15 or 30 Hz tick notices the motion and starts the frames | the view's own bounds (the map, the response component); a frame that moved nothing repaints nothing, and the cursor's screen-reader names are rewritten only on the first frame at rest | after 30 quiet frames, or when the view is hidden; a frame with the view scrolled out of view reads nothing and counts as quiet |
+| A view following a moving value (`MotionFramePump`: the morph map's cursor on the card and in the shape window, the Filter's response curve, the Wavetable view, the ADSR graph, the marker on the LFO and envelope curves) | the value it draws moved in the last 30 display frames (automation, an LFO or a drag on Morph X / Y, Shift, Cutoff); the view's gated 15 or 30 Hz tick notices the motion and starts the frames | the view's own bounds (the map, the response component); a frame that moved nothing repaints nothing, and the cursor's screen-reader names are rewritten only on the first frame at rest | after 30 quiet frames, or when the view is hidden; a frame with the view scrolled out of view reads nothing and counts as quiet |
 | Welcome screen Help build strip (`HelpBuildStrip`) | the strip is on screen and the Animations setting allows motion (Reduce Motion and Off rest it) | the strip's own 544 x 76 bounds, one self-restarting 12 s linear `AnimationDriver` on the strip's `VBlankAnimatorUpdater`; the waveform, the button's light, shimmer and heart all read its one phase | when the strip leaves the screen (the overlay hides) or motion is turned down; it rests on a sine with the button in its resting pose |
 
 `zoomSettleAnim` is **not** an extra exception: it is a normal time-bounded `AnimationDriver` that

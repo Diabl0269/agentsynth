@@ -6,6 +6,7 @@
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Layout/ControlMotion.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/PointerState.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -19,8 +20,8 @@ void MorphMap::paint(juce::Graphics& g) {
     for (const int i : getStackOrder()) {
         const auto c = toPixels(getDrawnDot(i).x, getDrawnDot(i).y);
         const auto colour = getDrawnDotColour(i);
-        const float scale = getDotScale(i);
-        const float alpha = getDotAlpha(i) * moveTween_.alphaFor(i);
+        const float scale = getDotScale(i) * getDotDepthScale(i);
+        const float alpha = getDotAlpha(i) * moveTween_.alphaFor(i) * getDotDepthAlpha(i);
         const float r = kDotRadius * scale;
         if (i == selected_) {
             g.setColour(colors.textPrimary.withAlpha(0.9f * alpha));
@@ -55,8 +56,40 @@ void MorphMap::paint(juce::Graphics& g) {
         morphplot::paintCursor(g, c, fade, colors);
     }
 
-    if (cursorVisible_)
+    if (cursorVisible_) {
         paintStrips(g);
+        paintDepthStrip(g);
+    }
+}
+
+/** The Morph Z slider: a track, a fill from the bottom in the target's colour, a thumb, and the ring's modulation bar,
+    which fades out while a dot is selected. */
+void MorphMap::paintDepthStrip(juce::Graphics& g) const {
+    if (reveal_ <= 0.0f)
+        return;
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    const auto strip = getStripBounds(Axis::Z);
+    const float value = getShownDepth();
+    const float alpha = revealAlpha_ * reveal_;
+    g.setColour(colors.border.withAlpha(0.8f * alpha));
+    g.fillRoundedRectangle(strip, 3.0f);
+    g.setColour(getDepthSliderColour().withMultipliedAlpha(alpha));
+    const float height = juce::jmax(6.0f, strip.getHeight() * value);
+    g.fillRoundedRectangle(strip.withTop(strip.getBottom() - height), 3.0f);
+    const juce::Point<float> thumb{strip.getCentreX(), strip.getBottom() - strip.getHeight() * value};
+    const float radius = 5.0f * reveal_;
+    g.setColour(colors.textPrimary.withMultipliedAlpha(alpha));
+    g.fillEllipse(thumb.x - radius, thumb.y - radius, radius * 2.0f, radius * 2.0f);
+    if (stripAt(synth::ui::pointerIn(*this).toFloat()) == Axis::Z && !isDragReadoutShown()) {
+        g.setColour(colors.textPrimary.withAlpha(0.35f * alpha)); // the thumb's soft hover ring
+        g.drawEllipse(thumb.x - radius - 3.0f, thumb.y - radius - 3.0f, radius * 2.0f + 6.0f, radius * 2.0f + 6.0f,
+                      1.5f);
+    }
+    if (const float bar = depthModAlpha_ * alpha; bar > 0.0f) {
+        g.beginTransparencyLayer(bar);
+        paintStripModulation(g, Axis::Z);
+        g.endTransparencyLayer();
+    }
 }
 
 /** Each routing's modulation beside its slider, painted by the helper a card fader's bar uses: the reachable range
@@ -64,7 +97,7 @@ void MorphMap::paint(juce::Graphics& g) {
     slider's value to value plus CV on top. */
 void MorphMap::paintStripModulation(juce::Graphics& g, Axis axis) const {
     const auto& colors = synth::theme::themeOf(*this).colors;
-    for (const auto& m : stripModulation_[axis == Axis::X ? 0 : 1]) {
+    for (const auto& m : stripModulation_[(int)axis - 1]) {
         const auto bandColour = m.bandNegative ? colors.modRingNegative : colors.modRingPositive;
         paintCardFaderModBar(g, getModBarBetween(axis, m.bandStart, m.bandEnd), bandColour.withAlpha(0.35f), false);
         paintCardFaderModBar(g, getModBarBetween(axis, m.baseNorm, m.modNorm),

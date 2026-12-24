@@ -23,6 +23,7 @@
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Mixer/MixerTrackSelectionHost.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include "UI/ModuleViews/StepGrid/ChordSymbolStyle.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
@@ -49,6 +50,14 @@ void wireKeyAuditionDefaultSound(AudioEngine& engine, synth::ui::TimelinePanelCo
 } // namespace
 
 void MainComponent::wireTimelinePanel() {
+    // A refused time or section edit (a frozen track) says why over the timeline, whichever gesture asked for it.
+    undoManager.onTimelineEditRefused = [this](const juce::String& reason) {
+        if (toast_)
+            toast_->show(synth::ToastSurface::timeline, reason, {}, {}, {},
+                         synth::ui::ToastComponent::Severity::warning);
+        else
+            statusBar.showMessage(reason);
+    };
     wireTimelinePanelServicesAndShortcuts();
     wireTimelineHookInventory();
     wireTimelineClipLaneCallbacks();
@@ -99,6 +108,8 @@ void MainComponent::wireTimelinePanel() {
     // Preferences > Chord symbols: the saved style applies from the first Poly Sequencer card.
     synth::ui::stepgrid::setChordSymbolStyle(synth::ui::stepgrid::chordSymbolStyleFromString(
         appProperties.getUserSettings()->getValue(synth::ui::stepgrid::kChordSymbolStyleKey, "standard")));
+    synth::ui::setCurveMarkerStyle(synth::ui::curveMarkerStyleFromString(
+        appProperties.getUserSettings()->getValue(synth::ui::kCurveMarkerStyleKey)));
 }
 
 void MainComponent::wireTimelinePanelServicesAndShortcuts() {
