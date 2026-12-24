@@ -204,7 +204,7 @@ add_executable(Tests
     Mixer/Sends/MixerKeySendTests.cpp
     Mixer/Sends/MixerKeySendDuckingTests.cpp
     Engine/LatencyAlignmentTests.cpp
-    Timeline/AudioClipPlaybackTests.cpp
+    Timeline/AudioClipPlaybackTests.cpp Timeline/AudioClipEdgeDeclickTests.cpp
     Plugin/PluginCardLayoutStoreTests.cpp
     Plugin/ModuleCardLayoutStoreTests.cpp
     Plugin/PluginScan/PluginScanLifecycleTests.cpp
