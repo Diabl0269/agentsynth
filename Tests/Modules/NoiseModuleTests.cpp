@@ -15,7 +15,7 @@ protected:
 TEST_F(NoiseModuleTest, FactoryInitialisation) {
     EXPECT_EQ(module->getModuleType(), ModuleType::Noise);
     EXPECT_EQ(module->getName(), "Noise");
-    EXPECT_EQ(module->getParameters().size(), 6); // Bypassed, NoiseType, Color, Level, Poly, Mute
+    EXPECT_EQ(module->getParameters().size(), 10); // Bypassed, NoiseType, Color, Level, Poly, Mute, Snap X/Y/Z/3D
 }
 
 TEST_F(NoiseModuleTest, InitialParameterValues) {

@@ -1,0 +1,9 @@
+# Module snapshots: the blend, what is saved and undone, and the ports. Included from UndoHistoryTests.cmake because
+# Tests/CMakeLists.txt is at the file-size cap.
+target_sources(Tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackWorkerSnapshotTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotPlaybackTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotPortTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotRestingValueTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Modules/Snapshots/SnapshotStorageTests.cpp
+)

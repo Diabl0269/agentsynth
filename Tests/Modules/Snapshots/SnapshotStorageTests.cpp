@@ -1,0 +1,211 @@
+// Where snapshots are stored, who may write them, and what an unreadable value turns into.
+#include "AI/AIIntegrationService/AIIntegrationService.h"
+#include "AppUndoManager.h"
+#include "SnapshotTestRig.h"
+#include "SnippetManager.h"
+#include <limits>
+
+using namespace snapshot_test;
+using synth::AIStateMapper;
+using synth::ModuleSnapshot;
+
+namespace {
+
+ModuleBase* onlyDelay(juce::AudioProcessorGraph& graph) {
+    for (auto* n : graph.getNodes())
+        if (auto* m = dynamic_cast<ModuleBase*>(n->getProcessor()); m != nullptr && m->getSnapshots() != nullptr)
+            if (m->getModuleType() == ModuleType::Delay)
+                return m;
+    return nullptr;
+}
+
+juce::var delayNode(const juce::var& patch) {
+    for (const auto& n : *patch["nodes"].getArray())
+        if (n["type"].toString() == "Delay")
+            return n;
+    return {};
+}
+
+juce::String modelView(juce::AudioProcessorGraph& graph) {
+    return juce::JSON::toString(AIStateMapper::graphToJSON(graph, /*forModel=*/true));
+}
+
+} // namespace
+
+TEST(SnapshotStorageTest, ListKeptOutAndRingRoundTrip) {
+    Rig rig(false);
+    auto& snapshots = rig.snapshots();
+    snapshots.setKeptOut({"pan"});
+    rig.param("snap3D").setValueNotifyingHost(1.0f);
+    rig.param("snapZ").setValueNotifyingHost(0.2f);
+    const auto text = rig.json();
+
+    Rig again(juce::JSON::parse(text));
+    EXPECT_EQ(again.snapshots().list(), snapshots.list());
+    EXPECT_EQ(again.snapshots().keptOut(), snapshots.keptOut());
+    EXPECT_EQ(again.snapshots().restingRing(), snapshots.restingRing());
+    EXPECT_TRUE(again.snapshots().is3D());
+    EXPECT_EQ(again.json(), text);
+
+    // The plugin host's own state blob carries them too.
+    juce::MemoryBlock state;
+    rig.delay().getStateInformation(state);
+    auto fresh = AIStateMapper::createModule("Delay");
+    fresh->setStateInformation(state.getData(), (int)state.getSize());
+    const auto* restored = synth::snapshotsOf(fresh.get());
+    ASSERT_NE(restored, nullptr);
+    EXPECT_EQ(restored->list(), snapshots.list());
+    EXPECT_EQ(restored->keptOut(), snapshots.keptOut());
+    EXPECT_EQ(restored->restingRing(), snapshots.restingRing());
+}
+
+TEST(SnapshotStorageTest, UntrustedInputIsRefusedAndNeverApplied) {
+    const auto patch = juce::JSON::parse(patchJson(false));
+    juce::AudioProcessorGraph graph;
+    const auto verdict = AIStateMapper::validatePatch(patch, graph, true, /*trusted=*/false);
+    EXPECT_FALSE(verdict.ok);
+    EXPECT_EQ(verdict.error, synth::PatchValidationError::SnapshotsNotAllowed);
+    EXPECT_TRUE(AIStateMapper::validatePatch(patch, graph, true, /*trusted=*/true).ok);
+
+    AIStateMapper::applyJSONToGraph(patch, graph, true, /*trusted=*/false);
+    if (const auto* delay = onlyDelay(graph))
+        EXPECT_FALSE(delay->hasSnapshots());
+}
+
+// The model works on what the module rests at. Its edit goes where a hand's would, and the ring stays the user's.
+TEST(SnapshotStorageTest, AModelSeesAndEditsTheRestingValuesOnly) {
+    Rig rig(true);
+    auto& graph = rig.engine.getGraph();
+    const auto seen = modelView(graph);
+    EXPECT_FALSE(seen.contains("\"snapshots\""));
+    EXPECT_FALSE(seen.contains("\"snapX\""));
+    rig.driver->renderBlocks(11);
+    EXPECT_EQ(modelView(graph), seen) << "the LFO on the ring leaked into the model's view";
+    EXPECT_FALSE(juce::JSON::toString(AIStateMapper::getPatchSchema()).contains("snapX"));
+
+    const auto id = juce::String((int)rig.node(kDelayUuid)->nodeID.uid);
+    const auto edit = juce::JSON::parse(R"({"nodes":[{"id":)" + id +
+                                        R"(,"type":"Delay","params":{"mix":0.9,"snapX":0.0}}],"connections":[]})");
+    const float ring = rig.param("snapX").getValue();
+    rig.param("snapX").setValueNotifyingHost(1.0f); // on "Wet", so its value is what is heard
+    ASSERT_TRUE(AIStateMapper::applyJSONToGraph(edit, graph, /*clearExisting=*/false, /*trusted=*/false));
+    EXPECT_EQ(rig.param("snapX").getValue(), 1.0f);
+    EXPECT_NE(ring, 1.0f);
+    EXPECT_EQ(rig.snapshots().list().size(), 2u);
+    EXPECT_FLOAT_EQ(rig.snapshots().list()[1].values[2], 0.9f);
+    EXPECT_FLOAT_EQ(rig.snapshots().list()[0].values[2], 0.0f);
+    EXPECT_NEAR(synth::restingValueOf(rig.param("mix")), 0.9f, 2e-4f);
+}
+
+TEST(SnapshotStorageTest, ACableIntoAHiddenSnapJackIsNotMade) {
+    auto patch = juce::JSON::parse(patchJson(true));
+    delayNode(patch).getDynamicObject()->removeProperty("snapshots");
+    patch["connections"].getArray()->add(juce::JSON::parse(R"({"src": 4, "srcPort": 0, "dst": 2, "dstPort": 8})"));
+    juce::AudioProcessorGraph graph;
+    ASSERT_TRUE(AIStateMapper::applyJSONToGraph(patch, graph, true, true));
+    for (const auto& c : graph.getConnections())
+        EXPECT_FALSE(c.destination.channelIndex >= 7 &&
+                     graph.getNodeForId(c.destination.nodeID)->getProcessor() == onlyDelay(graph));
+}
+
+TEST(SnapshotStorageTest, WhateverIsStoredReadsAsSomethingSafe) {
+    auto delay = AIStateMapper::createModule("Delay");
+    auto& snapshots = *synth::snapshotsOf(delay.get());
+    snapshots.fromVar(
+        juce::JSON::parse(R"({"version": 9, "keptOut": ["mix", "nope", 4], "items": [
+        "text", 3, {"name": ")" +
+                          juce::String::repeatedString("n", 500) +
+                          R"(", "colourIndex": 1e9, "position": [-4, 7], "values": {"mix": 8, "time": "x", "ghost": 1}},
+        {"position": "no", "values": 5}]})"));
+    ASSERT_EQ(snapshots.list().size(), 2u);
+    const auto& s = snapshots.list()[0];
+    EXPECT_EQ(s.name.length(), 64);
+    EXPECT_GE(s.colourIndex, 0);
+    EXPECT_LT(s.colourIndex, 64);
+    EXPECT_EQ(s.position, (std::array<float, 3>{0.0f, 1.0f, 0.5f}));
+    EXPECT_EQ(s.values.size(), snapshots.params().size());
+    EXPECT_EQ(s.values[2], 1.0f);
+    EXPECT_EQ(s.values[0], findParameterByID(delay.get(), "time")->getDefaultValue());
+    EXPECT_EQ(snapshots.keptOut(), juce::StringArray{"mix"});
+
+    ModuleSnapshot odd;
+    odd.position = {std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f};
+    odd.values = {std::numeric_limits<float>::infinity()};
+    snapshots.setList(std::vector<ModuleSnapshot>(100, odd));
+    EXPECT_EQ(snapshots.list().size(), 64u);
+    EXPECT_EQ(snapshots.list()[0].position[0], 0.5f);
+    EXPECT_LE(snapshots.list()[0].values[0], 1.0f);
+
+    for (const char* junk : {"[]", "4", "{\"items\": {}}"}) {
+        snapshots.fromVar(juce::JSON::parse(junk));
+        EXPECT_TRUE(snapshots.isEmpty()) << junk;
+    }
+}
+
+TEST(SnapshotStorageTest, ACopyAndASnippetFileCarryThemWithTheirCables) {
+    Rig rig(true);
+    auto& graph = rig.engine.getGraph();
+    const std::vector<juce::AudioProcessorGraph::NodeID> both{rig.node(kDelayUuid)->nodeID, rig.node(kLfoUuid)->nodeID};
+    for (const bool inApp : {true, false}) {
+        SCOPED_TRACE(inApp ? "clipboard" : "file");
+        const auto snippet = synth::SnippetManager::extractSnippet(graph, both, "Copy", inApp);
+        juce::AudioProcessorGraph target;
+        ASSERT_EQ(synth::SnippetManager::insertSnippet(juce::JSON::parse(juce::JSON::toString(snippet)), target, {0, 0},
+                                                       inApp)
+                      .size(),
+                  2u);
+        const auto* copy = onlyDelay(target);
+        ASSERT_NE(copy, nullptr);
+        EXPECT_EQ(copy->getSnapshots()->list(), rig.snapshots().list());
+        bool cabled = false;
+        for (const auto& c : target.getConnections())
+            cabled = cabled || (c.destination.channelIndex == 7 &&
+                                target.getNodeForId(c.destination.nodeID)->getProcessor() == copy);
+        EXPECT_TRUE(cabled) << "the cable into Snap X was lost";
+    }
+}
+
+// The first add is one step: undoing it leaves the module as it was, with no snapshot data and no Snap jacks.
+TEST(SnapshotStorageTest, UndoingTheFirstAddRestoresAnUntouchedModule) {
+    auto patch = juce::JSON::parse(patchJson(false));
+    delayNode(patch).getDynamicObject()->removeProperty("snapshots");
+    delayNode(patch).getDynamicObject()->removeProperty("params");
+    Rig rig(patch);
+    const auto untouched = rig.json();
+    const int jacks = rig.delay().getVisibleInputPortCount();
+    AppUndoManager undo;
+    undo.recordStructuralChange(rig.engine.getGraph(),
+                                [&] { rig.snapshots().setList({rig.snapshots().capture("First")}); });
+    const auto added = rig.json();
+    EXPECT_NE(added, untouched);
+    EXPECT_EQ(rig.delay().getVisibleInputPortCount(), jacks + 3);
+    rig.driver->renderBlocks(3);
+    ASSERT_TRUE(undo.getUndoManager().undo());
+    EXPECT_EQ(rig.json(), untouched);
+    EXPECT_EQ(rig.delay().getVisibleInputPortCount(), jacks);
+    ASSERT_TRUE(undo.getUndoManager().redo());
+    EXPECT_EQ(rig.json(), added);
+}
+
+TEST(SnapshotStorageTest, AKnobEditGoesToTheSelectedSnapshotElseTheNearest) {
+    Rig rig(false);
+    auto& mix = rig.param("mix");
+    auto& list = rig.snapshots().list();
+    const int generation = rig.snapshots().generation();
+    rig.param("snapX").setValueNotifyingHost(0.8f);
+    mix.setValueNotifyingHost(0.7f);
+    EXPECT_FLOAT_EQ(list[1].values[2], 0.7f);
+    EXPECT_FLOAT_EQ(list[0].values[2], 0.0f);
+    rig.snapshots().setSelected(0);
+    mix.setValueNotifyingHost(0.25f);
+    EXPECT_FLOAT_EQ(list[0].values[2], 0.25f);
+    EXPECT_FLOAT_EQ(list[1].values[2], 0.7f);
+    EXPECT_GT(rig.snapshots().generation(), generation);
+    {
+        const synth::ModuleSnapshots::ScopedRestore restore(&rig.snapshots());
+        mix.setValueNotifyingHost(0.1f);
+    }
+    EXPECT_FLOAT_EQ(list[0].values[2], 0.25f);
+    rig.snapshots().setSelected(99);
+    EXPECT_EQ(rig.snapshots().selected(), -1);
+}
