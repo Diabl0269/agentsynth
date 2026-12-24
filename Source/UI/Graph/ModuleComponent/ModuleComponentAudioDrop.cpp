@@ -46,6 +46,19 @@ void ModuleComponent::createSamplerControls() {
             owner.drumKit.openSoundPacks();
     };
     if (auto* sampler = dynamic_cast<SamplerModule*>(module)) {
+        host.addControl = [this](juce::Slider& control, synth::ui::CardControlGestures& gestures,
+                                 juce::RangedAudioParameter& param, juce::Label& caption) {
+            sliders.add(&control);
+            sliderParams.add(&param);
+            sliderLabels.add(&caption);
+            control.addMouseListener(this, false);
+            registerMidiLearnable(control, &param);
+            wireCardControlGestures(control, gestures, &param);
+        };
+        host.cableEndsMove = [this] {
+            syncModDotButtons();
+            owner.notifyModuleContentChanged();
+        };
         instrumentChrome_ = std::make_unique<synth::ui::SamplerChrome>(host, *sampler);
     } else if (auto* kit = dynamic_cast<DrumKitModule*>(module)) {
         // The body re-reads its conditions when the instrument changes.

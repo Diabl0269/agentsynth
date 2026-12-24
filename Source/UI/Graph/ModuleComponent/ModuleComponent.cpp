@@ -36,6 +36,7 @@
 #include "UI/Graph/GraphEditor/GraphEditorPaintMemo.h"
 #include "UI/Graph/HostedOutputs/HostedOutputsStrip.h"
 #include "UI/Graph/JackInset.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ProjectLoad/LoadRevealAnimator.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
@@ -882,6 +883,8 @@ bool ModuleComponent::pressIsOnLandingDot(juce::RangedAudioParameter* param, con
     const float scale = hitToleranceScale();
     const float kPickupHitPad = 4.0f * scale;
     const float dotReach = kKnobLandingDotDiameter * 0.5f * scale + kPickupHitPad;
+    if (const auto* handle = dynamic_cast<const synth::ui::SampleRegionHandle*>(&knob))
+        return handle->landingPoint().getDistanceFrom(e.position) <= dotReach;
     if (const auto* fader = dynamic_cast<const synth::ui::CardFader*>(&knob))
         return fader->landingPoint(kKnobLandingDotDiameter).getDistanceFrom(e.position) <= dotReach;
     const auto bounds = knob.getLocalBounds().toFloat();

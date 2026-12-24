@@ -1,0 +1,50 @@
+# The Sampler's Start and End handles on the waveform.
+#
+# What a user does (a project with one Sampler holding a short keys loop, an LFO beside it, and an empty Sampler below):
+#   1. Drags Start by its flag, then End by its line, and with Command held places Start freely.
+#   2. Starts a drag and presses Esc: the handle goes back.
+#   3. Drags End and undoes it: the handle glides back.
+#   4. Pushes Start onto End (they never cross), then cables the LFO onto the Start handle.
+#   5. Switches Mode to Instrument, where there is no wave and no handles.
+record: true
+motion: true
+save_project: region handles test
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - list: {root: "card:Sampler", depth: 2}
+  - screenshot: {name: card-at-rest}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 9, fromY: 4, toX: 110, toY: 75}
+  - wait: {}
+  - drag: {from: "card:Sampler > End", to: "card:Sampler", fromX: 9, fromY: 60, toX: 290, toY: 75}
+  - wait: {}
+  - mark: {check: 1, name: start-by-flag-end-by-line}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 5, fromY: 40, toX: 130, toY: 75, mods: cmd}
+  - wait: {}
+  - getState: {id: "card:Sampler > Start"}
+  - mouseDown: {id: "card:Sampler > Start", x: 5, y: 40}
+  - mouseMoveHeld: {id: "card:Sampler", x: 230, y: 75}
+  - screenshot: {name: held-before-escape}
+  - key: {keys: escape, instant: "Esc puts the value back at once"}
+  - mouseUp: {id: "card:Sampler", x: 230, y: 75}
+  - wait: {}
+  - mark: {check: 2, name: escape-restores}
+  - drag: {from: "card:Sampler > End", to: "card:Sampler", fromX: 9, fromY: 40, toX: 370, toY: 75}
+  - wait: {}
+  - slow_motion: {factor: 8}
+  - glide: {name: undo-end, frames: 16, do: {key: {keys: "cmd+z"}}}
+  - wait: {}
+  - slow_motion: {factor: 1}
+  - mark: {check: 3, name: undo-glides-back}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 5, fromY: 40, toX: 390, toY: 75}
+  - wait: {}
+  - mark: {check: 4, name: handles-never-cross}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 500}
+  - drag: {from: "card:LFO > jack:out:CV", to: "card:Sampler > Start"}
+  - wait: {settleMs: 700}
+  - mark: {check: 5, name: modulated-start}
+  - list: {root: "card:Sampler", depth: 2}
+  - click: {id: "card:Sampler > Mode", x: 164, y: 12}
+  - wait: {settleMs: 600}
+  - mark: {check: 6, name: instrument-mode-no-handles}

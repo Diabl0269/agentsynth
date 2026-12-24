@@ -13,6 +13,7 @@ class AppUndoManager;
 
 namespace synth::ui {
 
+class CardControlGestures;
 class CardKnobSlider;
 
 class InstrumentChrome {
@@ -36,7 +37,13 @@ public:
         /** Drum Kit: gives a picked-pad knob the card's ring, mod dot and cable gestures, once; `knob` outlives the
          * card's use. */
         std::function<void(CardKnobSlider& knob)> wireKnob;
-        /** Drum Kit: the pad knobs are about to show another pad, which moves where its cables end. */
+        /** Sampler: registers a Start/End handle as a card control (cables, mod dot, MIDI Learn, menu, name);
+         * `control` and `caption` outlive the card's use. */
+        std::function<void(juce::Slider& control, CardControlGestures& gestures, juce::RangedAudioParameter& param,
+                           juce::Label& caption)>
+            addControl;
+        /** Drum Kit and Sampler: a control moved (another pad shown, a handle dragged), and with it where its cables
+         * end. */
         std::function<void()> cableEndsMove;
         /** Drum Kit: true when the card-local point is on a parked cable's dot, which a press passes through the pad
          *  grid to the card to pick up. */

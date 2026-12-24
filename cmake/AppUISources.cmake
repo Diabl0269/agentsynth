@@ -520,6 +520,7 @@ set(APPUI_SOURCES
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.h
     Source/UI/Graph/ModuleComponent/SamplerChrome/InstrumentPickerRow.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h
+    Source/UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerChromeLoad.cpp
     Source/UI/Graph/ModuleComponent/SamplerChrome/SamplerInstrumentChoices.h
@@ -734,6 +735,8 @@ set(APPUI_SOURCES
     Source/UI/Graph/CardBody/DefaultCardLayouts.h
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/AdsrTimeTempo.h
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.cpp
+    Source/UI/Graph/CardBody/DefaultLayouts/SamplerRegionUpgrade.h
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsEffects.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsMacros.cpp
     Source/UI/Graph/CardBody/DefaultLayouts/DefaultCardLayoutsSequencers.cpp

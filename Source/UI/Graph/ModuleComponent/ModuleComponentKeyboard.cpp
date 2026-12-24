@@ -11,6 +11,7 @@
 #include "UI/Graph/CardBody/CardBodyQueries.h"
 #include "UI/Graph/CardWidgets/NoteLengthFader.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/ModuleViews/EQBandChip.h"
 #include <algorithm>
@@ -69,6 +70,13 @@ std::vector<juce::Component*> ModuleComponent::getKeyboardControls() {
         if (auto* chip = dynamic_cast<synth::ui::EQBandChip*>(c->getParentComponent())) {
             afterOwner = c->getX() < chip->getWidth() / 2 ? 1 : 2;
             c = chip;
+        }
+        // The Sampler's Start and End sit on the wave, above the Load row, and move: Tab reads them after that row,
+        // Start then End, wherever they are.
+        if (auto* handle = dynamic_cast<synth::ui::SampleRegionHandle*>(c);
+            handle != nullptr && handle->getTabAfter() != nullptr) {
+            afterOwner += handle->getEdge() == synth::ui::SampleRegionHandle::Edge::Start ? 1 : 3;
+            c = handle->getTabAfter();
         }
         const auto area = getLocalArea(c->getParentComponent(), c->getBounds());
         // The lane grid is read lane by lane, column by column, top to bottom: all its stops share the grid's own

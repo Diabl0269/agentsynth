@@ -1,0 +1,28 @@
+# The narrower Sampler card and its Start and End handles in all four themes, with Reduce Motion, and with no sample.
+record: false
+motion: true
+steps:
+  - openProject: {path: "${FIXTURES}/sampler-region-handles.agsproj"}
+  - wait: {settleMs: 900}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 9, fromY: 4, toX: 120, toY: 75}
+  - drag: {from: "card:Sampler > End", to: "card:Sampler", fromX: 9, fromY: 60, toX: 300, toY: 75}
+  - look: {theme: obsidian}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-obsidian}
+  - look: {theme: neon}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-neon}
+  - look: {theme: warm}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-warm}
+  - look: {theme: daylight}
+  - wait: {settleMs: 500}
+  - mark: {check: 1, name: theme-daylight}
+  - look: {theme: obsidian, motion: reduced}
+  - drag: {from: "card:Sampler > Start", to: "card:Sampler", fromX: 5, fromY: 40, toX: 298, toY: 75}
+  - wait: {}
+  - mark: {check: 2, name: overlapped-short-region}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - wait: {}
+  - mark: {check: 3, name: focus-ring}
