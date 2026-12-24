@@ -262,7 +262,7 @@ The code is in `Source/UI/ModuleViews/EQCompare/`. `EQCompare` owns the parts an
   Labels closer than a quarter octave merge. Only a clash both channels still sound in earns a label, and once every
   channel has been silent for 400 ms the labels leave with the spectra.
 - **Pointing** at a label, or resting on red for 350 ms, dims the other tracks and shows a tip with who is loud where.
-  Double-click a label, or Return on a focused one, adds a band there at 0 dB and gives the curve the keys.
+  Double-click a label, or Return on a focused one, adds a Bell there at 0 dB and gives the curve the keys.
 - **Keys**: Return opens the list and ticks a row; Up, Down, Home, End walk it; Left unticks, Right ticks. Left and
   Right step between labels. Space stays play and stop throughout; Esc closes the list, then the window.
 - **Reduce Motion**: the lines, the red and a label's move land at once; fades take the shared 80 ms.

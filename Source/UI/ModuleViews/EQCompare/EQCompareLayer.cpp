@@ -374,9 +374,9 @@ void EQCompareLayer::stepFocus(const EQClashLabel& from, int direction) {
         labels[(size_t)next]->grabKeyboardFocus();
 }
 
-// The band lands on the clash at 0 dB and takes the keys, so the next arrow already turns it down.
+// A Bell lands on the clash at 0 dB and takes the keys, so the next arrow already turns it down.
 void EQCompareLayer::addBandAt(float frequencyHz) {
-    if (curve_.addPointAt({curve_.xForFreq(frequencyHz), curve_.yForDb(0.0f)}) >= 0)
+    if (curve_.addBellAt(frequencyHz) >= 0)
         curve_.grabKeyboardFocus();
 }
 
