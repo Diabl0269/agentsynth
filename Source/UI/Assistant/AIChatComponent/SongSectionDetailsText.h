@@ -31,13 +31,16 @@ struct SectionDetailRow {
     bool operator==(const SectionDetailRow& o) const { return label == o.label && value == o.value; }
 };
 
-/** False for a section that carries nothing but its name, length and level: a click on it keeps the tip only. */
+/** False for a plan whose sections carry nothing but names, lengths and levels (an old saved card): a click keeps the
+ *  tip only. A sparse section in a plan with data still opens, so the details can follow the arrows across it. */
 inline bool sectionHasDetails(const SongPlan& plan, int index) {
     if (index < 0 || index >= (int)plan.sections.size())
         return false;
-    const auto& s = plan.sections[(size_t)index];
-    return s.chords.isNotEmpty() || s.key.isNotEmpty() || s.description.isNotEmpty() ||
-           !sectionPlayers(plan, s).isEmpty();
+    for (const auto& s : plan.sections)
+        if (s.chords.isNotEmpty() || s.key.isNotEmpty() || s.description.isNotEmpty() ||
+            !sectionPlayers(plan, s).isEmpty())
+            return true;
+    return false;
 }
 
 /** The detail lines of one section, in order; a line with no data is left out. */

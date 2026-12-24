@@ -92,6 +92,7 @@ public:
     void paint(juce::Graphics& g) override {
         const auto& c = synth::theme::themeOf(*this).colors;
         int x = 0, y = 0;
+        g.beginTransparencyLayer(oldPicture.incoming());
         g.setFont(juce::Font(12.0f));
         for (const auto& name : names) {
             const int w = chipWidth(name);
@@ -106,6 +107,7 @@ public:
             g.drawText(name, r.toNearestInt(), juce::Justification::centred);
             x += w + kChipGap;
         }
+        g.endTransparencyLayer();
     }
 
 private:

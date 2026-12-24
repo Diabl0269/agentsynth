@@ -100,11 +100,16 @@ void expectOpensByMouseAndKeys(SongSectionStrip& strip, SongSectionDetails& deta
     EXPECT_FALSE(details.isVisible());
     EXPECT_FALSE(press(strip, juce::KeyPress::escapeKey)) << "with nothing open Escape passes on";
 
-    strip.setCurrent(2); // nothing but a length and a level: the ring and the tip only
-    EXPECT_FALSE(press(strip, juce::KeyPress::returnKey));
-    click(*strip.block(2));
-    EXPECT_FALSE(details.isVisible());
-    EXPECT_FALSE(tipOf(*strip.block(2)).isEmpty());
+    // Gap has nothing but a length and a level: it still opens, so the details follow the arrows across it.
+    strip.setCurrent(1);
+    EXPECT_TRUE(press(strip, juce::KeyPress::returnKey));
+    EXPECT_TRUE(press(strip, juce::KeyPress::rightKey));
+    EXPECT_EQ(details.titleText(), "Gap");
+    EXPECT_EQ(details.rowTexts(), (juce::StringArray{"Bars: 25 (1 bar)", "Feel: Light, like a verse"}));
+    EXPECT_TRUE(press(strip, juce::KeyPress::rightKey));
+    EXPECT_EQ(details.titleText(), "Drop");
+    EXPECT_TRUE(details.isVisible());
+    EXPECT_TRUE(press(strip, juce::KeyPress::escapeKey));
 }
 
 struct MotionSeams {
@@ -114,7 +119,6 @@ struct MotionSeams {
     }
     ~MotionSeams() {
         ui::FadeVisibility::setAnimateOffScreenForTest(false);
-        ui::setReducedMotionForTest({});
         ui::setAnimationMode(ui::AnimationMode::followSystem);
     }
 };
@@ -195,6 +199,13 @@ TEST(SongSectionDetails, ANewLengthThatRemovesTheOpenSectionClosesItAndShowsTheN
     EXPECT_EQ(card->sectionStripForTesting().openIndex(), -1);
     EXPECT_FALSE(card->sectionDetailsForTesting().isOpen());
     EXPECT_FALSE(card->detailsTextForTesting().contains("Intro")) << card->detailsTextForTesting();
+    bool chipsSeen = false;
+    for (auto* child : card->getChildren())
+        if (child->getTitle() == "Instruments") {
+            chipsSeen = true;
+            EXPECT_EQ(child->getDescription(), "Kit");
+        }
+    EXPECT_TRUE(chipsSeen);
 }
 
 TEST(SongSectionDetails, ItGrowsAndFoldsWithTheCardAndCrossFadesASwitch) {
@@ -232,7 +243,7 @@ TEST(SongSectionDetails, ItGrowsAndFoldsWithTheCardAndCrossFadesASwitch) {
 
 TEST(SongSectionDetails, ReduceMotionOnlyFades) {
     MotionSeams seams;
-    ui::setReducedMotionForTest(true);
+    ui::setAnimationMode(ui::AnimationMode::reduced);
     auto session = sessionFor(SongSession::Phase::built);
     BuildStepsCard card(session, {});
     card.onLayoutChanged = [&card] { card.setSize(320, card.getRequiredHeight(320)); };

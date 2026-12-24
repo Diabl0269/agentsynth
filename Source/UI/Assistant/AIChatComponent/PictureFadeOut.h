@@ -23,7 +23,11 @@ public:
         fade_.setShown(false);
     }
 
-    void paint(juce::Graphics& g) override { g.drawImage(was_, getLocalBounds().toFloat()); }
+    /** How strongly the owner paints the new content under the fading picture, so the two cross-fade. */
+    float incoming() const { return isVisible() ? 1.0f - fade_.progress() : 1.0f; }
+
+    // At its own size: a part whose height changed must not stretch the old picture.
+    void paint(juce::Graphics& g) override { g.drawImageAt(was_, 0, 0); }
 
 private:
     juce::Image was_;

@@ -57,6 +57,12 @@ public:
     }
 
     void paint(juce::Graphics& g) override {
+        g.beginTransparencyLayer(owner_.oldPicture_.incoming());
+        paintBlock(g);
+        g.endTransparencyLayer();
+    }
+
+    void paintBlock(juce::Graphics& g) {
         const auto& theme = synth::theme::themeOf(*this);
         const auto& c = theme.colors;
         // The ringed block's fill steps in, so the accent ring never merges into an accent fill.
@@ -264,7 +270,8 @@ void SongSectionStrip::setCurrent(int index) {
     current_ = next;
     describe();
     repaint();
-    if (hasKeyboardFocus(false) && current_ < blockCount())
+    // With details open the arrows take them along, and they are what gets announced.
+    if (open_ < 0 && hasKeyboardFocus(false) && current_ < blockCount())
         juce::AccessibilityHandler::postAnnouncement(blocks_[(size_t)current_]->tipText(),
                                                      juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
