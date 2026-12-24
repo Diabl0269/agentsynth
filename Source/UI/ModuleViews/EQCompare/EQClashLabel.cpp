@@ -48,7 +48,7 @@ void EQClashLabel::paint(juce::Graphics& g) {
     g.setColour(theme.colors.surface);
     g.fillRoundedRectangle(area, area.getHeight() * 0.5f);
     g.setColour(theme.colors.error);
-    g.drawRoundedRectangle(area.reduced(0.5f), area.getHeight() * 0.5f, isMouseOver() ? 2.0f : 1.0f);
+    g.drawRoundedRectangle(area.reduced(0.5f), area.getHeight() * 0.5f, pointedAt_ ? 2.0f : 1.0f);
 
     auto inner = area.reduced(kSidePad, 0.0f);
     g.setColour(channel_);

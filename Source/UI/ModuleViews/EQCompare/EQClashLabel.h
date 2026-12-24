@@ -29,8 +29,10 @@ public:
 
     void paint(juce::Graphics& g) override;
     bool hitTest(int x, int y) override;
-    void mouseEnter(const juce::MouseEvent&) override { onHotChanged(); }
-    void mouseExit(const juce::MouseEvent&) override { onHotChanged(); }
+    /** The pointer is on it. */
+    bool isPointedAt() const noexcept { return pointedAt_; }
+    void mouseEnter(const juce::MouseEvent&) override { setPointedAt(true); }
+    void mouseExit(const juce::MouseEvent&) override { setPointedAt(false); }
     void mouseDoubleClick(const juce::MouseEvent& e) override;
     void focusGained(FocusChangeType) override { onHotChanged(); }
     void focusLost(FocusChangeType) override { onHotChanged(); }
@@ -38,12 +40,17 @@ public:
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
+    void setPointedAt(bool now) {
+        pointedAt_ = now;
+        onHotChanged();
+    }
     juce::Rectangle<float> pill() const { return getLocalBounds().toFloat().reduced((float)kRingRoom); }
 
     const std::int64_t key_;
     juce::String text_;
     juce::Colour channel_;
     float hz_ = 0.0f;
+    bool pointedAt_ = false;
 };
 
 /** What a clash is, beside it. It takes no mouse and no focus. */

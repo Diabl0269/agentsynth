@@ -7,7 +7,7 @@ steps:
   - copyFixture: {name: eq-compare-alone.agsproj}
   - openProject: {path: "${SCRATCH}/eq-compare-alone.agsproj"}
   - wait: {settleMs: 800}
-  - click: {id: "card:Parametric EQ 1 > Open EQ Window"}
+  - click: {id: "card:Parametric EQ > Open EQ Window"}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - wait: {settleMs: 500}
   - click: {id: eqCompare}

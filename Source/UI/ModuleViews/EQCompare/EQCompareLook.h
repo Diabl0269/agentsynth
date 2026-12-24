@@ -46,6 +46,9 @@ public:
     /** How strongly channel `id` is drawn now, 0 to 1. */
     float traceAlpha(const juce::String& id) const;
     float heatAt(float hz) const;
+    /** The outline of a measured spectrum: hills over its peaks instead of a comb of single harmonics, so several
+     *  tracks can be told apart. A lone peak keeps its level. */
+    static std::vector<float> outlineOf(const std::vector<float>& measuredDb);
     /** The line's opacity with this many channels drawn: many lines step back, never below a readable floor. */
     static float lineAlphaFor(int channels) noexcept;
 
@@ -53,7 +56,8 @@ private:
     struct Trace {
         juce::String id;
         juce::Colour colour;
-        std::vector<float> db;
+        std::vector<float> heard; // as the listener measured it
+        std::vector<float> db;    // its outline, which is what is drawn
         float shown = 0.0f;
         float lit = 1.0f;
     };
@@ -65,7 +69,7 @@ private:
     void paintTraces(juce::Graphics& g, float w, float h) const;
 
     std::vector<Trace> traces_;
-    std::vector<float> edited_;
+    std::vector<float> editedHeard_, edited_;
     std::array<float, kPoints> heat_{};
     std::array<float, kPoints> heatTopDb_{};
     bool anyHeat_ = false;

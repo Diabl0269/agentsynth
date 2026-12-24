@@ -211,7 +211,7 @@ void EQCompareLayer::stepLabels(double dtMs, bool animate) {
     };
     room.isCompared = [this](const juce::String& id) { return model_->isTicked(id) && model_->track(id) != nullptr; };
     for (const auto& [key, shown] : shown_)
-        if (shown->label.isMouseOver() || shown->label.hasKeyboardFocus(false))
+        if (shown->label.isPointedAt() || shown->label.hasKeyboardFocus(false))
             room.pinned.push_back(key);
     labels_ = stepCompareLabels(std::move(labels_), clashes_, room, dtMs);
 
@@ -308,7 +308,7 @@ std::optional<EQCompareLayer::Target> EQCompareLayer::target() const {
         return std::nullopt;
     };
     for (const auto& [key, shown] : shown_)
-        if (shown->label.isMouseOver())
+        if (shown->label.isPointedAt())
             return fromLabel(key, false);
     const auto plot = curve_.plotArea();
     if (pointer_ && restingMs_ >= kRangeTipMs &&
@@ -339,11 +339,12 @@ void EQCompareLayer::updateTip(const std::optional<Target>& hot) {
 
 void EQCompareLayer::mouseMove(const juce::MouseEvent& e) {
     const auto at = e.getEventRelativeTo(this).position;
+    const bool arrived = !pointer_.has_value();
     // A dot under the pointer is being edited, not read about.
     pointer_ = curve_.hitTestBand(at) >= 0 ? std::nullopt : std::make_optional(at);
     const auto plot = curve_.plotArea();
     // Once a range is being read, moving along it keeps the tip.
-    if (restingMs_ < kRangeTipMs || !pointer_ ||
+    if (arrived || restingMs_ < kRangeTipMs || !pointer_ ||
         !look_.isOnClash(at - plot.getPosition(), plot.getWidth(), plot.getHeight()))
         restingMs_ = 0.0;
 }

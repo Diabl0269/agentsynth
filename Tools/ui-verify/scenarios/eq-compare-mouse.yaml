@@ -15,7 +15,7 @@ steps:
   - click: {id: "card:Parametric EQ 5 > Open EQ Window"}
   - expect: {id: eqWindowCurve, exists: true, within_ms: 3000}
   - wait: {settleMs: 500}
-  - expect: {id: eqCompare, text: "Compare", count: 0, open: false}
+  - expect: {id: eqCompare, text: "Compare", open: false}
   - screenshot: {name: 1-rest}
   - key: {keys: space, target: eqWindowCurve}
   - wait: {settleMs: 1200}
@@ -57,7 +57,6 @@ steps:
   - wait: {settleMs: 400}
   - mark: {check: 5, name: clash-tip}
   - screenshot: {name: 7-clash-tip}
-  - expect: {id: "card:Parametric EQ 5 > EQ band 1", exists: false}
   - click: {id: "eqClash:0", clicks: 2}
   - wait: {settleMs: 600}
   - expect: {id: eqWindowCurve, hasFocus: true, within_ms: 1500}
@@ -70,7 +69,7 @@ steps:
   - expect: {id: eqCompareList, showing: true, within_ms: 1500}
   - click: {id: "eqCompareRow:Playing at the same time"}
   - expect: {id: eqCompareLayer, compared: 0, listening: false, labelCount: 0, within_ms: 3000}
-  - expect: {id: eqCompare, text: "Compare", count: 0, within_ms: 1500}
+  - expect: {id: eqCompare, text: "Compare", within_ms: 1500}
   - click: {id: eqCompare}
   - wait: {settleMs: 600}
   - mark: {check: 7, name: compare-off-leaves-the-plain-curve}

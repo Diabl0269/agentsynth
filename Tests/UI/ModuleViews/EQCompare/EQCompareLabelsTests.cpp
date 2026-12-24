@@ -177,6 +177,20 @@ TEST(EQCompareLook, ATraceComesAndGoesOverTheHouseTime) {
     EXPECT_FLOAT_EQ(look.traceAlpha("vocal"), 1.0f) << "at once under Reduce Motion";
 }
 
+TEST(EQCompareLook, HarmonicsAreDrawnAsOneHillAtTheirOwnLevel) {
+    std::vector<float> comb((size_t)EQCompareLook::kPoints, -80.0f);
+    for (int i = 300; i <= 380; i += 10)
+        comb[(size_t)i] = -20.0f;
+    const auto hill = EQCompareLook::outlineOf(comb);
+    for (int i = 300; i <= 380; ++i)
+        EXPECT_NEAR(hill[(size_t)i], -20.0f, 0.01f) << "no gap at point " << i;
+    EXPECT_FLOAT_EQ(hill[200], -80.0f) << "silence beside it stays silent";
+    float steepest = 0.0f;
+    for (size_t i = 1; i < hill.size(); ++i)
+        steepest = std::max(steepest, std::abs(hill[i] - hill[i - 1]));
+    EXPECT_LT(steepest, 15.0f) << "it rises over several points, from a floor 60 dB down";
+}
+
 TEST(EQCompareLook, ManyLinesStepBackToAReadableFloor) {
     EXPECT_GT(EQCompareLook::lineAlphaFor(1), EQCompareLook::lineAlphaFor(8));
     EXPECT_GE(EQCompareLook::lineAlphaFor(100), 0.4f);

@@ -327,7 +327,8 @@ TEST(EQCompareWindow, AClashGetsALabelAndTheTrackBesideItNone) {
     rig.hear();
     const auto labels = rig.layer().getLabels();
     ASSERT_EQ(labels.size(), 1u);
-    EXPECT_TRUE(labels[0]->getText().startsWith("Vocal, 1")) << labels[0]->getText();
+    EXPECT_TRUE(labels[0]->getText().startsWith("Vocal, ")) << labels[0]->getText();
+    EXPECT_NEAR(labels[0]->frequencyHz(), 1000.0f, 60.0f) << "within a band of the tone both play";
     EXPECT_GT(rig.layer().getLook().heatAt(1000.0f), 0.1f);
     EXPECT_LT(rig.layer().getLook().heatAt(60.0f), 0.01f);
     EXPECT_EQ(labels[0]->getComponentID(), "eqClash:0");
@@ -355,6 +356,21 @@ TEST(EQCompareWindow, ReturnOrADoubleClickOnALabelAddsABandThere) {
         EXPECT_EQ(starts, 1);
         EXPECT_EQ(ends, 1) << "one undo step";
     }
+}
+
+TEST(EQCompareWindow, ThePointerOnALabelShowsItsTip) {
+    WindowRig rig;
+    rig.model().toggle({"Vocal"});
+    rig.hear();
+    ASSERT_EQ(rig.layer().getLabels().size(), 1u);
+    auto& label = *rig.layer().getLabels()[0];
+    const auto on = mouseOn(label, label.getLocalBounds().getCentre().toFloat());
+    label.mouseEnter(on);
+    rig.layer().stepForTest(33.0);
+    EXPECT_TRUE(rig.layer().getTip().isShown());
+    label.mouseExit(on);
+    rig.layer().stepForTest(33.0);
+    EXPECT_FALSE(rig.layer().getTip().isShown());
 }
 
 TEST(EQCompareWindow, SpaceOnALabelIsLeftToTheAppAndEscapeClosesTheWindow) {

@@ -9,6 +9,7 @@ namespace {
 constexpr float kEdgeShare = 0.28f; // of a range's width: how far its red fades in from either side
 constexpr float kOthersLit = 0.3f;  // a channel that is not in the clash being pointed at
 constexpr float kOtherHeat = 0.35f; // the same for the red ranges
+constexpr int kOutlineReach = 9;    // points to either side, about a sixth of an octave
 constexpr float kSilentDb = EQCompareLook::kFloorDb + 0.5f;
 
 float indexOf(float hz) {
@@ -41,6 +42,26 @@ struct EQCompareLook::Ramp {
     }
 };
 
+std::vector<float> EQCompareLook::outlineOf(const std::vector<float>& measuredDb) {
+    const int count = (int)measuredDb.size();
+    // The highest level in reach, then two running averages: flat tops over the peaks, round shoulders beside them.
+    std::vector<float> highest(measuredDb.size()), rounded(measuredDb.size());
+    for (int i = 0; i < count; ++i)
+        highest[(size_t)i] = *std::max_element(measuredDb.begin() + std::max(0, i - kOutlineReach),
+                                               measuredDb.begin() + std::min(count, i + kOutlineReach + 1));
+    constexpr int kHalf = kOutlineReach / 2;
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int i = 0; i < count; ++i) {
+            float sum = 0.0f;
+            for (int k = i - kHalf; k <= i + kHalf; ++k)
+                sum += highest[(size_t)juce::jlimit(0, count - 1, k)];
+            rounded[(size_t)i] = sum / (float)(2 * kHalf + 1);
+        }
+        std::swap(highest, rounded);
+    }
+    return highest;
+}
+
 float EQCompareLook::lineAlphaFor(int channels) noexcept {
     return juce::jlimit(0.45f, 0.95f, 0.95f - 0.06f * (float)(channels - 2));
 }
@@ -64,7 +85,7 @@ bool EQCompareLook::takeLevels(const synth::ListenFrame* frame, const std::vecto
     for (const auto& channel : channels) {
         auto trace = std::find_if(traces_.begin(), traces_.end(), [&](const Trace& t) { return t.id == channel.id; });
         if (trace == traces_.end()) {
-            traces_.push_back({channel.id, channel.colour, {}, 0.0f, 1.0f});
+            traces_.push_back({channel.id, channel.colour, {}, {}, 0.0f, 1.0f});
             trace = std::prev(traces_.end());
         }
         changed = changed || trace->colour != channel.colour;
@@ -72,13 +93,16 @@ bool EQCompareLook::takeLevels(const synth::ListenFrame* frame, const std::vecto
         if (frame == nullptr)
             continue;
         for (const auto& heard : frame->compared)
-            if (heard.id == channel.id && heard.pointsDb != trace->db) {
-                trace->db = heard.pointsDb;
+            if (heard.id == channel.id && heard.pointsDb != trace->heard) {
+                trace->heard = heard.pointsDb;
+                trace->db = outlineOf(trace->heard);
                 changed = true;
             }
     }
-    if (frame != nullptr)
-        edited_ = frame->edited.pointsDb;
+    if (frame != nullptr && frame->edited.pointsDb != editedHeard_) {
+        editedHeard_ = frame->edited.pointsDb;
+        edited_ = outlineOf(editedHeard_);
+    }
     return changed;
 }
 
