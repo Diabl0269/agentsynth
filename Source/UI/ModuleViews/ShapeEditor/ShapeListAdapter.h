@@ -93,6 +93,15 @@ public:
     virtual void beginCursorGesture() {}
     virtual void endCursorGesture() {}
 
+    /** The map's third direction: on only for a module that has it switched on. Depth values are 0..1. */
+    virtual bool is3D() const { return false; }
+    /** The cursor's depth as the sound plays it. */
+    virtual float getCursorDepth() const { return 0.5f; }
+    /** Writes the depth knob; inside a depth gesture, or one gesture of its own. */
+    virtual void setCursorDepth(float) {}
+    virtual void beginDepthGesture() {}
+    virtual void endDepthGesture() {}
+
     virtual std::optional<CurveEditorComponent::AxisGuides> getAxisGuides() const { return std::nullopt; }
     /** The grid the curve can snap to; none means the window shows no grid control. */
     virtual std::optional<ShapeGridOffer> getGridOffer() const { return std::nullopt; }

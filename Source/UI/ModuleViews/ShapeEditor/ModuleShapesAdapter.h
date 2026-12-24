@@ -26,6 +26,11 @@ public:
     void setCursor(juce::Point<float> position) override;
     void beginCursorGesture() override;
     void endCursorGesture() override;
+    bool is3D() const override;
+    float getCursorDepth() const override;
+    void setCursorDepth(float depth) override;
+    void beginDepthGesture() override;
+    void endDepthGesture() override;
 
     /** The name the window title carries; the card refreshes it before opening. */
     void setModuleName(juce::String name) { moduleName_ = std::move(name); }
@@ -45,6 +50,7 @@ private:
     juce::var before_;
     bool editOpen_ = false;
     bool cursorGestureOpen_ = false;
+    bool depthGestureOpen_ = false;
 };
 
 } // namespace synth::ui

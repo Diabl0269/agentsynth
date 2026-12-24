@@ -81,4 +81,56 @@ void ModuleShapesAdapter::endCursorGesture() {
         undo_->pushSnapshotFromCapture(graph_);
 }
 
+bool ModuleShapesAdapter::is3D() const {
+    if (const auto* filter = dynamic_cast<const FilterModule*>(&module_))
+        return filter->isMorph3D();
+    if (const auto* lfo = dynamic_cast<const LFOModule*>(&module_))
+        return lfo->isMorph3D();
+    return false;
+}
+
+float ModuleShapesAdapter::getCursorDepth() const {
+    if (const auto* filter = dynamic_cast<const FilterModule*>(&module_))
+        return filter->getModulatedMorphZ();
+    if (const auto* lfo = dynamic_cast<const LFOModule*>(&module_))
+        return lfo->getModulatedMorphZ();
+    return 0.5f;
+}
+
+void ModuleShapesAdapter::setCursorDepth(float depth) {
+    auto* z = findParameterByID(&module_, "morphZ");
+    if (z == nullptr)
+        return;
+    const bool oneShot = !depthGestureOpen_ && !cursorGestureOpen_;
+    if (oneShot)
+        beginDepthGesture();
+    if (cursorGestureOpen_)
+        z->beginChangeGesture();
+    z->setValueNotifyingHost(z->convertTo0to1(depth));
+    if (cursorGestureOpen_)
+        z->endChangeGesture(); // the wheel on a held ring: the cursor gesture's undo step already covers it
+    if (oneShot)
+        endDepthGesture();
+}
+
+void ModuleShapesAdapter::beginDepthGesture() {
+    if (depthGestureOpen_)
+        return;
+    depthGestureOpen_ = true;
+    if (undo_ != nullptr)
+        undo_->captureBeforeState(graph_);
+    if (auto* z = findParameterByID(&module_, "morphZ"))
+        z->beginChangeGesture();
+}
+
+void ModuleShapesAdapter::endDepthGesture() {
+    if (!depthGestureOpen_)
+        return;
+    depthGestureOpen_ = false;
+    if (auto* z = findParameterByID(&module_, "morphZ"))
+        z->endChangeGesture();
+    if (undo_ != nullptr)
+        undo_->pushSnapshotFromCapture(graph_);
+}
+
 } // namespace synth::ui

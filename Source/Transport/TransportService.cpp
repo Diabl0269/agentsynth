@@ -49,6 +49,24 @@ bool TransportService::setLoop(double startBeat, double endBeat, bool enabled) {
     return true;
 }
 
+// Message thread only, and nothing is posted: no audio-thread code reads the punch range. A take freezes it when
+// Record is pressed (MainComponent::handleRecordToggle), so editing it mid-take changes the next take, not this one.
+// Switching on needs a range; a range shorter than kMinPunchLengthBeats clears it (and so switches punch off).
+bool TransportService::setPunch(double startBeat, double endBeat, bool enabled) {
+    const double start = std::max(0.0, startBeat);
+    const double end = std::max(0.0, endBeat);
+    if (!(end - start >= kMinPunchLengthBeats)) {
+        documentState_.punchStartBeat = 0.0;
+        documentState_.punchEndBeat = 0.0;
+        documentState_.punchEnabled = false;
+        return !enabled;
+    }
+    documentState_.punchStartBeat = start;
+    documentState_.punchEndBeat = end;
+    documentState_.punchEnabled = enabled;
+    return true;
+}
+
 bool TransportService::setBpm(double newBpm) {
     Command c;
     c.type = Command::Type::SetBpm;
@@ -169,6 +187,7 @@ bool TransportService::applyDocumentState(const TransportDoc& doc) {
     const bool sigOk = setTimeSignature(doc.timeSigNumerator, doc.timeSigDenominator);
     const bool bpmOk = setBpm(doc.bpm);
     const bool loopOk = setLoop(doc.loopStartBeat, doc.loopEndBeat, doc.loopEnabled);
+    setPunch(doc.punchStartBeat, doc.punchEndBeat, doc.punchEnabled);
     const bool changesOk = setTempoChanges(doc.changes);
     return sigOk && bpmOk && loopOk && changesOk;
 }

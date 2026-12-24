@@ -45,9 +45,15 @@ void AudioEngine::pushInputTakes(int sampleOffset, int numSamples) noexcept {
 
 // AUDIO THREAD, from captureDeviceInput. Keeps the loudest block peak per snapshot channel until the message
 // thread reads (and resets) it; the compare-exchange only ever raises the stored value.
+namespace {
+constexpr float kInputSignalFloor = 0.004f; // about -48 dBFS: above an idle interface's noise
+}
+
 void AudioEngine::storeInputPeaks(int channels, int numSamples) noexcept {
     for (int channel = 0; channel < channels && channel < (int)inputPeaks_.size(); ++channel) {
         const float peak = deviceInputSnapshot_.getMagnitude(channel, 0, numSamples);
+        if (peak >= kInputSignalFloor)
+            inputSignalCounts_[(std::size_t)channel].fetch_add(1, std::memory_order_relaxed);
         auto& slot = inputPeaks_[(std::size_t)channel];
         float previous = slot.load(std::memory_order_relaxed);
         while (peak > previous && !slot.compare_exchange_weak(previous, peak, std::memory_order_relaxed)) {
@@ -60,6 +66,13 @@ float AudioEngine::readInputPeak(int channel) noexcept {
         return 0.0f;
     const int packed = inputChannelToSnapshot_[(std::size_t)channel].load(std::memory_order_relaxed);
     return inputPeaks_[(std::size_t)packed].exchange(0.0f, std::memory_order_relaxed);
+}
+
+std::uint32_t AudioEngine::getInputSignalCount(int channel) const noexcept {
+    if (!isInputChannelActive(channel))
+        return 0;
+    const int packed = inputChannelToSnapshot_[(std::size_t)channel].load(std::memory_order_relaxed);
+    return inputSignalCounts_[(std::size_t)packed].load(std::memory_order_relaxed);
 }
 
 // The running device answers for itself; any other device is created (not opened) just to count its inputs, once

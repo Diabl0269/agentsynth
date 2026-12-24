@@ -51,6 +51,7 @@ TimelineRulerComponent::TimelineRulerComponent(TimelineViewState& viewState)
     , cancelKey_(std::make_unique<ReorderCancelKey>()) {
     colourGlide_ = std::make_unique<synth::ui::RestoredColourGlide>(*this);
     chipFade_ = std::make_unique<KeyedColourTween>(*this);
+    punchTween_ = std::make_unique<KeyedTween<juce::Point<float>>>(*this);
     edgeScroll_->onTick = [this] { edgeScrollTick(); };
     colourGlide_->setOnDirty([this](juce::Rectangle<int>) {
         repaint();
@@ -229,7 +230,7 @@ bool TimelineRulerComponent::handleMarkerMouseDown(const juce::MouseEvent& e) {
 }
 
 void TimelineRulerComponent::applyHoverCursor() {
-    if (hoveredMarker_.isValid()) {
+    if (hoveredMarker_.isValid() || hoveredPunch_) {
         setMouseCursor(dragGrabCursor());
         return;
     }
@@ -473,7 +474,7 @@ void TimelineRulerComponent::mouseDown(const juce::MouseEvent& e) {
 
     // Markers are hit-tested BEFORE the zone split and before the transport check: a marker lives
     // on the doc, so it stays draggable and editable in a build with no transport wired in.
-    if (handleMarkerMouseDown(e) || handleTempoMouseDown(e))
+    if (handlePunchMouseDown(e) || handleMarkerMouseDown(e) || handleTempoMouseDown(e))
         return;
 
     // RIGHT BUTTON STOPS HERE, always — the gate TimelineClipLaneArea::mouseDown has and this
@@ -526,6 +527,13 @@ void TimelineRulerComponent::mouseDrag(const juce::MouseEvent& e) {
 
     // Marker drag: snapped through the SHARED view state, exactly like every other beat this strip
     // posts, and clamped at 0 because a marker's beat is >= 0 in the model.
+    if (draggingPunch_) {
+        punchDragMoved_ = true;
+        previewPunchAt((double)e.position.x);
+        trackDrag(e.getPosition());
+        return;
+    }
+
     if (draggingMarker_.isValid()) {
         markerDragMoved_ = true;
         previewMarkerAt((double)e.position.x);
@@ -569,6 +577,11 @@ void TimelineRulerComponent::mouseUp(const juce::MouseEvent& e) {
     }
 
     endDrag();
+    if (draggingPunch_) {
+        finishPunchDrag(punchDragMoved_);
+        repaint();
+        return;
+    }
     if (draggingMarker_.isValid()) {
         const auto id = draggingMarker_;
         const double beat = markerDragBeat_;
@@ -628,18 +641,21 @@ void TimelineRulerComponent::mouseEnter(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
     setHoveredTempoBar(tempoChipBarAt(e.position));
+    setHoveredPunch(punchFlagAt(e.position));
 }
 
 void TimelineRulerComponent::mouseMove(const juce::MouseEvent& e) {
     setHoveredZone(zoneAtY(e.position.y));
     setHoveredMarker(markerAt(e.position));
     setHoveredTempoBar(tempoChipBarAt(e.position));
+    setHoveredPunch(punchFlagAt(e.position));
 }
 
 void TimelineRulerComponent::mouseExit(const juce::MouseEvent&) {
     setHoveredZone(std::nullopt);
     setHoveredMarker({});
     setHoveredTempoBar(-1);
+    setHoveredPunch(std::nullopt);
 }
 
 void TimelineRulerComponent::setHoveredZone(std::optional<Zone> zone) {
@@ -843,6 +859,8 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
         g.fillRect(band);
     }
 
+    paintPunchWash(g); // under the brace and the flags, over the ticks
+
     // Loop brace: a bracket spanning [loopStartPpq, loopEndPpq]. Drawn whenever a RANGE exists —
     // looping switched off greys it out rather than hiding it, so the locators stay findable (and
     // a click on the grey brace re-arms them).
@@ -865,6 +883,7 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     // Markers last: their flags sit in the lower band (clear of the brace above) and must read on
     // top of the bar lines and beat ticks they cross.
     paintMarkers(g);
+    paintPunch(g); // over the markers: a punch edge is the one flag that must never hide
 }
 
 void TimelineRulerComponent::setUndoManager(AppUndoManager* undoManager) noexcept {

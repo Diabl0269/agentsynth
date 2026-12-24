@@ -14,12 +14,12 @@ namespace synth::customfilter {
 
 /** The engine's own table renderer, blend weights and peak-moving blend, so a copy made here sounds as the live blend
     does at the same cursor (before shift and depth). */
-std::vector<float> blendedGridDb(const CustomFilterShapes& shapes, float x, float y) {
+std::vector<float> blendedGridDb(const CustomFilterShapes& shapes, float x, float y, std::optional<float> z) {
     CustomFilterShapes clean = shapes;
     clean.sanitise();
     const auto table = CustomFilterEngine::renderTable(clean);
     std::vector<float> weights((size_t)table->count, 0.0f);
-    CustomFilterEngine::blendWeights(*table, x, y, weights.data());
+    CustomFilterEngine::blendWeights(*table, x, y, weights.data(), z);
     std::vector<float> out((size_t)kGridSize, 0.0f);
     blendShapes(*table, weights.data(), out.data());
     return out;
@@ -27,9 +27,9 @@ std::vector<float> blendedGridDb(const CustomFilterShapes& shapes, float x, floa
 
 /** Mirrors CustomFilterKernelDesigner::fillLogMagnitude: a positive shift moves the response up, so a
     point reads the curve at its own position minus the shift, holding the end values outside the grid. */
-std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, float y, float shiftSemitones,
-                                  float depth) {
-    const auto blended = blendedGridDb(shapes, x, y);
+std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, float y, float shiftSemitones, float depth,
+                                  std::optional<float> z) {
+    const auto blended = blendedGridDb(shapes, x, y, z);
     const float dx =
         shiftSemitones / 12.0f * std::log(2.0f) / std::log(CustomFilterShapes::kMaxHz / CustomFilterShapes::kMinHz);
     std::vector<float> out((size_t)kGridSize, 0.0f);
@@ -44,8 +44,8 @@ std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, flo
 }
 
 std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, float y, float shiftSemitones, float depth,
-                                  float cutoffHz, float resonance) {
-    auto out = responseGridDb(shapes, x, y, shiftSemitones + cutoffShiftSemitones(cutoffHz), depth);
+                                  float cutoffHz, float resonance, std::optional<float> z) {
+    auto out = responseGridDb(shapes, x, y, shiftSemitones + cutoffShiftSemitones(cutoffHz), depth, z);
     if (!(resonance > 0.0f))
         return out;
     const float bellX = cutoffX(cutoffHz);
@@ -56,10 +56,10 @@ std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, flo
 }
 
 std::vector<float> responseGridDb(const CustomFilterShapes& shapes, float x, float y, float shiftSemitones, float depth,
-                                  float cutoffHz, float resonance, ResonanceMode mode) {
+                                  float cutoffHz, float resonance, ResonanceMode mode, std::optional<float> z) {
     if (mode != ResonanceMode::WholeShape)
-        return responseGridDb(shapes, x, y, shiftSemitones, depth, cutoffHz, resonance);
-    auto out = responseGridDb(shapes, x, y, shiftSemitones + cutoffShiftSemitones(cutoffHz), depth);
+        return responseGridDb(shapes, x, y, shiftSemitones, depth, cutoffHz, resonance, z);
+    auto out = responseGridDb(shapes, x, y, shiftSemitones + cutoffShiftSemitones(cutoffHz), depth, z);
     std::vector<float> scratch((size_t)wholeShapeScratchSize(kGridSize));
     applyWholeShapeResonance(out.data(), kGridSize, resonance, scratch.data());
     return out;

@@ -42,7 +42,7 @@ TEST_F(RowHeightFixture, TheSetterClampsRefusesBadInputAndIsOneMutationOnlyOnACh
     EXPECT_FALSE(doc.setModulatorHeightScale(a, "k", std::numeric_limits<double>::quiet_NaN()));
     EXPECT_FALSE(doc.setModulatorHeightScale(LaneId{999}, "k", 2.0));
     ASSERT_TRUE(doc.setModulatorHeightScale(a, "k", 0.01));
-    EXPECT_EQ(doc.getLane(a)->modulatorRowScale("k"), synth::AutomationLane::kMinHeightScale);
+    EXPECT_EQ(doc.getLane(a)->modulatorRowScale("k"), synth::AutomationLane::kMinModulatorHeightScale);
 }
 
 TEST_F(RowHeightFixture, AtTheDefaultsNothingNewIsWritten) {
@@ -88,6 +88,34 @@ TEST_F(RowHeightFixture, AFileFromBeforeRowHeightsLoadsItsModulatorRowsAtTheLane
     TimelineDoc again; // and it saves and reloads the same
     ASSERT_TRUE(again.fromVar(loaded.toVar()));
     EXPECT_EQ(again.getLane(a)->modulatorRowScale("atten-1"), 2.0);
+}
+
+// A project from before the two-line row: its rows were 54 px at scale 1, went down to 0.5, and folded for the session
+// only. The scales are relative, so they load as they are; a fold flag was never written and one in the file is
+// ignored.
+TEST_F(RowHeightFixture, AnOlderFilesRowHeightsLoadAsTheyAreAndRoundTrip) {
+    ASSERT_TRUE(doc.setModulatorHeightScale(a, "small", 0.5));
+    ASSERT_TRUE(doc.setModulatorHeightScale(a, "tall", 2.0));
+    auto saved = doc.toVar();
+    savedLane(saved, 0)->setProperty("collapsed", true);
+    for (int trip = 0; trip < 2; ++trip) {
+        TimelineDoc loaded;
+        ASSERT_TRUE(loaded.fromVar(saved)) << "trip " << trip;
+        EXPECT_EQ(loaded.getLane(a)->modulatorRowScale("small"), 0.5);
+        EXPECT_EQ(loaded.getLane(a)->modulatorRowScale("tall"), 2.0);
+        EXPECT_EQ(loaded.getLane(a)->modulatorRowScale("other"), 1.0);
+        saved = loaded.toVar();
+        EXPECT_FALSE(savedLane(saved, 0)->hasProperty("collapsed"));
+    }
+}
+
+TEST_F(RowHeightFixture, ARowAtItsSmallestSurvivesASaveAndALaneNeverGoesThatLow) {
+    ASSERT_TRUE(doc.setModulatorHeightScale(a, "k", 0.0));
+    ASSERT_TRUE(doc.setLaneHeightScale(a, 0.0));
+    TimelineDoc loaded;
+    ASSERT_TRUE(loaded.fromVar(doc.toVar()));
+    EXPECT_EQ(loaded.getLane(a)->modulatorRowScale("k"), synth::AutomationLane::kMinModulatorHeightScale);
+    EXPECT_EQ(loaded.getLane(a)->heightScale, synth::AutomationLane::kMinHeightScale);
 }
 
 TEST_F(RowHeightFixture, AMalformedRowHeightIsRejectedOnLoad) {

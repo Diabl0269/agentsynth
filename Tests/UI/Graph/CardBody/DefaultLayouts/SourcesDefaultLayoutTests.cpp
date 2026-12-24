@@ -468,7 +468,7 @@ TEST(SourcesDefaultLayout, TheDefaultsOnlyNameParametersThatExistAndPolyOnlyInTh
         else if (type == "Sampler")
             revision = 5; // the granular spreads, Scan and Chords joined
         else if (type == "LFO")
-            revision = 3; // the first lane is titled by its control, not "Hero"
+            revision = 4; // Morph Z joined the Morph lane
         else if (type == "Wavetable")
             revision = 4; // FM and its Ratio joined the Shape lane
         EXPECT_EQ(entry->defaultRevision, revision);

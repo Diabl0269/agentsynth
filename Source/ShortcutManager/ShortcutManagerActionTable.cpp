@@ -133,14 +133,18 @@ void spliceDockKeyRows(std::vector<Entry>& rows) {
     rows.insert(at, dockRows.begin(), dockRows.end());
 }
 
-// Set Song Key and Metronome Options follow Return to Start, the last of the transport verbs; Show / Hide Tempo Lane
-// follows the tempo change editor.
+// Set Song Key, Metronome Options and the four punch rows follow Return to Start, the last of the transport verbs;
+// Show / Hide Tempo Lane follows the tempo change editor.
 template <class Entry>
 void spliceSongKeyRow(std::vector<Entry>& rows) {
     const auto at = std::find_if(rows.begin(), rows.end(),
                                  [](const Entry& row) { return std::string_view(row.id) == "transportReturnToStart"; });
     const std::vector<Entry> added = {Entry{"setSongKey", ShortcutCategory::General},
-                                      Entry{"transportMetronomeOptions", ShortcutCategory::General}};
+                                      Entry{"transportMetronomeOptions", ShortcutCategory::General},
+                                      Entry{"transportTogglePunch", ShortcutCategory::General},
+                                      Entry{"transportPunchToLoop", ShortcutCategory::General},
+                                      Entry{"transportPunchToSelection", ShortcutCategory::General},
+                                      Entry{"transportClearPunch", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
     rows.insert(
         std::find_if(rows.begin(), rows.end(),
