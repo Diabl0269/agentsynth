@@ -52,6 +52,8 @@ struct AIChatComponent::EditWatch {
     /** The card shows what the plan would change: it applies, or only the user's own edit stops it. */
     static bool showsPlan(const MessageData& data);
     static bool offers(const MessageData& data);
+    /** What a screen reader says for the message. It speaks of a plan to apply only while Apply is on. */
+    static juce::String spokenName(const MessageData& data);
 
     void beginRequest();
     /** A request goes out; `marked` tells the service it repeats a refused one. */

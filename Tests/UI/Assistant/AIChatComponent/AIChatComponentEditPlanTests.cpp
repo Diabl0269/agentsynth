@@ -632,12 +632,18 @@ TEST_F(AIChatComponentTest, SaveAsPresetIsEnabledForAPatchOfItsOwnAndOffWithARea
         EXPECT_FALSE(sink.folder.exists());
     }
     {
-        PlanRig rig; // the engine refused it: no Apply, no Save as preset
+        PlanRig rig; // the engine refused it: Apply and Save as preset are both drawn off
         rig.provider->answer = R"({"mode": "merge", "nodes": [], "connections": [],
             "timelineOps": [{"op": "addInstrumentTrack", "name": "Bass", "instrument": "Theremin"}]})";
         rig.send("add a bass track");
         EXPECT_EQ(rig.applyButton(), nullptr);
-        EXPECT_EQ(findButtonTitled(rig, "Save patch as preset"), nullptr);
+        for (const auto* title : {"Apply is off", "Save patch as preset"}) {
+            auto* button = findButtonTitled(rig, title);
+            ASSERT_NE(button, nullptr) << title;
+            EXPECT_FALSE(button->isEnabled()) << title;
+            EXPECT_FALSE(button->getWantsKeyboardFocus()) << title;
+            EXPECT_TRUE(button->getTooltip().isNotEmpty()) << title;
+        }
     }
     {
         PlanRig rig; // a patch the untrusted check refuses (a module that does not exist)

@@ -75,6 +75,8 @@ TEST_F(AIChatComponentTest, DeletingWhatTheAnswerChangesOffersToRecalculateWitho
     ASSERT_NE(t.button("Apply is off"), nullptr);
     EXPECT_FALSE(t.button("Apply is off")->isEnabled());
     EXPECT_EQ(t.rig.chat->getMessageTextForTesting(1), "Here is what I would change.");
+    EXPECT_FALSE(t.rig.findTitled("Assistant: Here is what I would change.").empty())
+        << "VoiceOver speaks of no plan to apply while Apply is off";
     EXPECT_EQ(t.provider->requests.size(), 1u) << "the offer takes the automatic retry's place";
     EXPECT_FALSE(t.rig.chat->isWaiting());
     EXPECT_EQ(plan_rig::countNodesOfType(t.rig.engine.getGraph(), "Filter"), 0) << "nothing was applied";
@@ -141,11 +143,11 @@ TEST_F(AIChatComponentTest, SeveralChangesAreNamedByTheFirstAndCounted) {
     t.ask();
     t.turn(t.filter, "cutoff", 5000.0);
     t.turn(t.osc, "level", 0.2);
-    t.turn(lfo, "rate", 3.0);
+    t.turn(lfo, "rateHz", 3.0);
     t.answer(R"({"mode":"merge","nodes":[{"id":)" + juce::String(t.filter) +
              R"(,"type":"Filter","params":{"cutoff":800}},{"id":)" + juce::String(t.osc) +
              R"(,"type":"Oscillator","params":{"level":0.5}},{"id":)" + juce::String(lfo) +
-             R"(,"type":"LFO","params":{"rate":1}}],"connections":[]})");
+             R"(,"type":"LFO","params":{"rateHz":1}}],"connections":[]})");
     EXPECT_TRUE(t.line().contains(" and 2 more while I was working. Recalculate with your changes?")) << t.line();
 }
 
@@ -196,6 +198,7 @@ TEST_F(AIChatComponentTest, DeletingTheModuleAfterTheAnswerTurnsApplyOff) {
     t.deleteModule(t.filter);
     t.press("Apply edit plan");
     EXPECT_EQ(t.line(), "You deleted Filter after this answer. Recalculate without it?");
+    EXPECT_FALSE(t.rig.findTitled("Assistant: Here is what I would change.").empty()) << "the bubble's name follows";
     EXPECT_EQ(t.price(), "Free");
     EXPECT_NE(t.button("Apply is off"), nullptr);
     EXPECT_EQ(plan_rig::countNodesOfType(t.rig.engine.getGraph(), "Filter"), 0);
@@ -210,6 +213,8 @@ TEST_F(AIChatComponentTest, UndoingTheEditTakesTheOfferAway) {
     ASSERT_TRUE(t.rig.host.undo.undo());
     ASSERT_TRUE(synth::test::waitUntil([&] { return t.button("Apply edit plan") != nullptr; }));
     ASSERT_TRUE(synth::test::waitUntil([&] { return t.note() == nullptr; }));
+    EXPECT_FALSE(
+        t.rig.findTitled("Assistant: Here is what I would change.. Includes an edit plan you can apply").empty());
     t.press("Apply edit plan");
     EXPECT_NEAR(param(t.node(t.filter), "cutoff"), 800.0, 1.0);
 }
@@ -279,7 +284,7 @@ TEST_F(AIChatComponentTest, CancellingARecalculationGivesTheOfferBack) {
     t.answer(t.filterPlan());
     t.recalculate();
     ASSERT_TRUE(t.rig.chat->isWaiting());
-    EXPECT_TRUE(t.rig.chat->pressKeyInInputForTesting(juce::KeyPress(juce::KeyPress::escapeKey)));
+    EXPECT_TRUE(t.rig.chat->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
     synth::test::flushMessageQueue(300);
     EXPECT_FALSE(t.rig.chat->isWaiting());
     ASSERT_NE(t.note(), nullptr);
@@ -394,7 +399,7 @@ TEST_F(AIChatComponentTest, NoRefusalPutsAnIdAFieldNameOrAPositionInTheChat) {
               R"("connections":[],"modulations":[{"source":70,"dest":70,"destParam":"rate","amount":1}])"),
         patch(repeated(R"({"id":#,"type":"LFO"})", 600)),
         patch("[]", R"("connections":[],"timeline":{})"),
-        patch("[]", R"("connections":[],"macros":[])"),
+        patch(R"([{"id":900,"type":"Filter"}])", R"("connections":[],"macros":[])"),
         // Tracks
         ops(R"([{"op":"addTrack","kind":"audio","name":"T"}])"),
         ops(R"([{"op":"addTrack","kind":"midi"}])"),

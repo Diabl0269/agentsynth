@@ -286,8 +286,9 @@ void AIChatComponent::EditPlanCard::applyThemeColours() {
         const auto fill = quiet ? colours.surfaceHi : colours.accent;
         applyButton->setColour(juce::TextButton::textColourOffId,
                                synth::theme::readableTextOn(fill, quiet ? colours.textMuted : colours.textPrimary));
-        if (phase == CardPhase::notApplied && !quiet && offerFade_.isShown())
-            synth::theme::applyOutlinedStyle(*applyButton, colours); // Recalculate is the loud one
+        // Off, it looks as its neighbour Save as preset does when off; beside an offer Recalculate is the loud one.
+        if (phase == CardPhase::notApplied && (quiet || offerFade_.isShown()))
+            synth::theme::applyOutlinedStyle(*applyButton, colours);
         synth::theme::applyOutlinedStyle(undoButton, colours);
         statusLabel.setColour(juce::Label::textColourId, colours.textMuted);
         conflict.applyColours(*this);

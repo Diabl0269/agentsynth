@@ -1,5 +1,6 @@
 // The fixed test account (AccountService::signInAsTestAccount): a signed-in state for test mode with no sign-in flow,
 // no credential store and no network, which must be impossible to switch on in a user's launch.
+#include "../TestWait.h"
 #include "AI/AccountService.h"
 #include "Auth/InMemoryTokenStore.h"
 #include "AutomationLaunch.h"
@@ -75,6 +76,17 @@ TEST_F(TestAccountStubTest, SignsInWithAFakeTokenAndNoNetworkWhenAllowed) {
     EXPECT_EQ(service.getAccessToken(), juce::String(AccountService::kTestAccountToken));
     EXPECT_TRUE(raw->load().isEmpty()) << "nothing is persisted";
     EXPECT_EQ(requests.load(), 0);
+}
+
+// The app asks for the account's usage after every AI answer. A server refuses the fake token, which ended the session.
+TEST_F(TestAccountStubTest, AskingForItsUsageStartsNoRequestAndKeepsItSignedIn) {
+    AccountService::allowTestAccountForProcess(true);
+    auto service = makeService(std::make_unique<synth::InMemoryTokenStore>());
+    ASSERT_TRUE(service.signInAsTestAccount());
+    service.refreshEntitlement();
+    service.refreshPromptLearningOptIn();
+    EXPECT_FALSE(synth::test::waitUntil([&] { return requests.load() > 0; }, 300)) << "it must reach no server";
+    EXPECT_EQ(service.getSnapshot().state, AccountState::SignedIn);
 }
 
 TEST_F(TestAccountStubTest, TheFakeTokenIsNotShapedLikeACredential) {

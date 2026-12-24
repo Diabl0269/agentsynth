@@ -16,5 +16,6 @@ steps:
   - expect: {id: "Assistant: I couldn't make changes that fit this project.", exists: true, within_ms: 3000}
   - expect: {id: "Apply is off", showing: true, enabled: false}
   - expect: {id: recalculateNote, showing: false}
+  - hover: {id: "Message to the AI assistant"}
   - wait: {settleMs: 800}
   - mark: {check: 4, name: refused-plain-words}

@@ -1,5 +1,6 @@
 # Check 3: only a card is moved while the AI thinks. Where a card stands is no part of any answer, so there is no note
 # and the card has its ordinary Apply.
+# The answer takes 20 s: a filmed step on a busy machine takes seconds, and the edit must land before the answer.
 record: true
 motion: true
 test_account: true
@@ -11,17 +12,17 @@ steps:
   - wait: {settleMs: 1500}
   - click: {id: "Show AI"}
   - wait: {settleMs: 600}
-  - aiServer: {delayMs: 6000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
+  - aiServer: {delayMs: 20000, text: '{"mode":"merge","nodes":[{"id":18,"type":"Filter","params":{"cutoff":800,"resonance":0.5}}],"connections":[]}'}
   - click: {id: "Message to the AI assistant"}
   - type: {text: "make the filter darker"}
   - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
   - key: {keys: return}
   - wait: {settleMs: 300}
-  - drag: {from: "card:Filter", fromX: 60, fromY: 10, to: "card:Filter", toX: 60, toY: 130}
+  - drag: {from: "card:Filter", fromX: 60, fromY: 10, to: "card:Filter", toX: 25, toY: 100}
   - wait: {settleMs: 1300}
   - expect: {id: recalculateNote, exists: false}
   - mark: {check: 3, name: moved-no-note}
-  - expect: {id: "Apply edit plan", showing: true, within_ms: 12000}
+  - expect: {id: "Apply edit plan", showing: true, within_ms: 40000}
   - expect: {id: recalculateNote, showing: false}
   - wait: {settleMs: 400}
   - mark: {check: 3, name: moved-plain-apply}

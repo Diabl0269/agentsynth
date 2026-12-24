@@ -8,6 +8,7 @@
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
 #include "FreeRetryCount.h"
+#include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ButtonStyles.h"
 
@@ -71,6 +72,12 @@ bool AIChatComponent::EditWatch::showsPlan(const MessageData& data) {
 
 bool AIChatComponent::EditWatch::offers(const MessageData& data) {
     return data.planEdits != nullptr && data.planEdits->offer != Offer::none;
+}
+
+juce::String AIChatComponent::EditWatch::spokenName(const MessageData& data) {
+    const bool waits = data.planEdits != nullptr && data.planEdits->offer == Offer::recalculating;
+    return synth::ui::describeChatMessageForAccessibility(
+        data.role, data.text, data.planOk && !waits && data.planJson.isNotEmpty() && !data.song);
 }
 
 void AIChatComponent::EditWatch::beginRequest() {
@@ -338,6 +345,8 @@ AIChatComponent::EditPlanCard* AIChatComponent::EditWatch::cardAt(size_t index) 
 void AIChatComponent::EditWatch::showOffer(size_t index) {
     if (auto* card = cardAt(index))
         card->showOffer(chat.messages[index].planOk);
+    if (auto* bubble = chat.bubbleComponent(index))
+        bubble->setTitle(spokenName(chat.messages[index]));
 }
 
 // The account the service keeps the allowance for; empty while signed out or on a local model.

@@ -20,7 +20,6 @@
 #include "SongPlanCard.h"
 #include "ThinkingDots.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
-#include "UI/Assistant/ChatMessageAccessibilityText.h"
 #include "UI/Assistant/ChatPalette.h"
 #include "UI/Chrome/Badge/Badge.h"
 #include "UI/Layout/FocusRing.h"
@@ -55,8 +54,7 @@ public:
 
         // The bubble itself is the list item and speaks the whole message (see
         // createAccessibilityHandler); the text view inside is a Tab stop for selecting and copying.
-        setTitle(synth::ui::describeChatMessageForAccessibility(
-            role, text, EditWatch::showsPlan(data) && data.planJson.isNotEmpty() && !data.song));
+        setTitle(EditWatch::spokenName(data));
         // The text is a read-only editor (SelectableChatText): the mouse selects it, Cmd+C copies, Cmd+A selects all,
         // and a right click offers Copy. It always holds the whole text at full height; textClip shows the first six
         // lines of it while the message is folded, so nothing is ever cut with an ellipsis.

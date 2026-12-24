@@ -177,15 +177,15 @@ void AccountService::signOut() {
 
 void AccountService::refreshEntitlement() {
     const juce::String token = getAccessToken();
-    if (token.isEmpty())
-        return; // signed out — nothing to refresh
+    if (token.isEmpty() || token == kTestAccountToken)
+        return; // signed out, or test mode's account: nothing to refresh, and its token would only end the session
     startJob(PendingJob::Kind::refreshEntitlement, token);
 }
 
 void AccountService::refreshPromptLearningOptIn() {
     const juce::String token = getAccessToken();
-    if (token.isEmpty())
-        return; // signed out — nothing to refresh
+    if (token.isEmpty() || token == kTestAccountToken)
+        return; // signed out, or test mode's account: nothing to refresh, and its token would only end the session
     startJob(PendingJob::Kind::refreshPromptLearning, token);
 }
 
