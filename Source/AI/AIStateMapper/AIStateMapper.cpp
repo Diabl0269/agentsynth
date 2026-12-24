@@ -527,9 +527,15 @@ void AIStateMapper::applyParamsToProcessor(juce::AudioProcessor* processor, cons
     // Writing a value a parameter already holds is not a no-op: setValueNotifyingHost notifies unconditionally, and
     // a "poly" listener re-anchors cables (mutates the graph). A snapshot restore re-applies every parameter, so it
     // skips those writes; the tolerance only absorbs the float round-trip through the JSON's denormalized value.
-    auto setNormalised = [skipUnchanged](juce::RangedAudioParameter* p, float normalised) {
+    // A model that repeats a value it was shown changes nothing: shown is the snapshots' blend, and writing that to the
+    // nearest snapshot would edit it. The wider tolerance absorbs a value the model rounded.
+    const auto* snapshots = trusted ? nullptr : snapshotsOf(processor);
+    auto setNormalised = [skipUnchanged, snapshots](juce::RangedAudioParameter* p, float normalised) {
         if (skipUnchanged && std::abs(restingValueOf(*p) - normalised) <= 1.0e-6f)
             return;
+        if (snapshots != nullptr)
+            if (const auto shown = snapshots->restingValue(*p); shown && std::abs(*shown - normalised) <= 1.0e-3f)
+                return;
         p->setValueNotifyingHost(normalised);
     };
 

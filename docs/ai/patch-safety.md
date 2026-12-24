@@ -65,7 +65,8 @@ names, and a smoothness clamped to 0..1, never the key map), so it cannot name a
 its state is pure, clamped data; see [patch format](patch-format.md#per-node-state).
 
 **A node's `"snapshots"` is refused, not ignored** (`SnapshotsNotAllowed`), like the reserved root keys: they are the
-settings the user stored. A model changes `"params"`, which edits the nearest snapshot. See
+settings the user stored. A model changes `"params"`, which edits the nearest snapshot;
+a value it repeats as shown changes nothing. See
 [patch format](patch-format.md#per-node-snapshots).
 
 **The deny set is enforced by the validator, not just by the schema.**

@@ -1,6 +1,8 @@
 // Where snapshots are stored, who may write them, and what an unreadable value turns into.
 #include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AppUndoManager.h"
+#include "PatchDocument.h"
+#include "ProjectBundle.h"
 #include "SnapshotTestRig.h"
 #include "SnippetManager.h"
 #include <limits>
@@ -95,6 +97,50 @@ TEST(SnapshotStorageTest, AModelSeesAndEditsTheRestingValuesOnly) {
     EXPECT_FLOAT_EQ(rig.snapshots().list()[1].values[2], 0.9f);
     EXPECT_FLOAT_EQ(rig.snapshots().list()[0].values[2], 0.0f);
     EXPECT_NEAR(synth::restingValueOf(rig.param("mix")), 0.9f, 2e-4f);
+}
+
+TEST(SnapshotStorageTest, AModelRepeatingWhatItWasShownChangesNoSnapshot) {
+    Rig rig(true); // the ring rests halfway, so every blended value is between the two snapshots
+    auto& graph = rig.engine.getGraph();
+    const auto before = rig.snapshots().list();
+    auto* echo = new juce::DynamicObject();
+    echo->setProperty("id", (int)rig.node(kDelayUuid)->nodeID.uid);
+    echo->setProperty("type", "Delay");
+    echo->setProperty("params", delayNode(AIStateMapper::graphToJSON(graph, /*forModel=*/true))["params"]);
+    auto* patch = new juce::DynamicObject();
+    patch->setProperty("nodes", juce::Array<juce::var>{juce::var(echo)});
+    patch->setProperty("connections", juce::Array<juce::var>());
+    ASSERT_TRUE(AIStateMapper::applyJSONToGraph(juce::var(patch), graph, /*clearExisting=*/false, /*trusted=*/false));
+    EXPECT_EQ(rig.snapshots().list(), before);
+}
+
+// The project file passes the validator untrusted before it is applied, so this covers what a direct apply does not.
+TEST(SnapshotStorageTest, AProjectFileKeepsSnapshotsCableAndRestingValues) {
+    Rig rig(true);
+    rig.driver->renderBlocks(7);
+    const auto dir = juce::File::createTempFile("snapshots");
+    synth::TimelineDoc timeline;
+    synth::PatchDocument patchDocument;
+    synth::MacroSet macros;
+    synth::MidiRemoteProjectDoc midiRemote;
+    const auto saved =
+        synth::ProjectBundle::save(dir, rig.engine.getGraph(), timeline, patchDocument, macros, midiRemote);
+    ASSERT_TRUE(saved.ok) << saved.message;
+
+    Rig opened(false);
+    const auto loaded =
+        synth::ProjectBundle::load(dir, opened.engine.getGraph(), timeline, patchDocument, macros, midiRemote);
+    dir.deleteRecursively();
+    ASSERT_TRUE(loaded.ok) << loaded.message;
+    EXPECT_EQ(opened.snapshots().list(), rig.snapshots().list());
+    for (const auto* p : rig.snapshots().params())
+        EXPECT_NEAR(synth::restingValueOf(opened.param(p->paramID)), synth::restingValueOf(*p), 1e-6f) << p->paramID;
+    int intoSnapX = 0;
+    for (const auto& c : opened.engine.getGraph().getConnections())
+        if (c.destination.nodeID == opened.node(kDelayUuid)->nodeID &&
+            c.destination.channelIndex == opened.snapshots().channelFor(0))
+            ++intoSnapX;
+    EXPECT_EQ(intoSnapX, 1);
 }
 
 TEST(SnapshotStorageTest, ACableIntoAHiddenSnapJackIsNotMade) {
