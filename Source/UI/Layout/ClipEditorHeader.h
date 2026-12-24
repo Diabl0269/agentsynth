@@ -14,10 +14,17 @@ namespace synth::ui {
 inline constexpr int kClipsBackSlotWidth = 60;
 /** The slot in a header too narrow for the word: the chip keeps only its triangle. */
 inline constexpr int kClipsBackCompactSlotWidth = 24;
+/** The gap between the back chip's right edge and the clip name, the same in both clip editors. */
+inline constexpr int kClipNameGapAfterBackChip = 7;
 
 /** The back chip's rect inside an editor header that starts at the editor's top left corner. */
 inline juce::Rectangle<int> clipsBackChipBounds(int headerHeight, int slotWidth = kClipsBackSlotWidth) {
     return juce::Rectangle<int>(0, 0, slotWidth, headerHeight).reduced(3, 2);
+}
+
+/** Where the clip name starts: one gap after the back chip drawn in the header (either slot width). */
+inline int clipEditorNameLeft(juce::Rectangle<int> backChip) noexcept {
+    return backChip.getRight() + kClipNameGapAfterBackChip;
 }
 
 /** Chip, back triangle and "Clips" (drawn, never a glyph from a themed font). */
