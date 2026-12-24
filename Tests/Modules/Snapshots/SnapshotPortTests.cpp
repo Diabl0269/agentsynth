@@ -222,7 +222,7 @@ TEST(SnapshotPortTest, WhatNeverBlendsIsNotStored) {
         SCOPED_TRACE(type);
         const auto module = makeModule(type);
         juce::StringArray stored, expected;
-        for (const auto* p : module->getSnapshots()->params())
+        for (const auto& snapshots = *module->getSnapshots(); const auto* p : snapshots.params())
             stored.add(p->paramID);
         for (const auto& id : ids)
             if (!never.contains(id))

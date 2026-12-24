@@ -73,7 +73,7 @@ TEST(SnapshotPlaybackTest, AMovingOrJumpingRingSoundsLikeAutomationToTheSameValu
         storeFarPair(*driven);
         driven->prepareToPlay(kSampleRate, kBlock);
         const auto follow = [&] {
-            for (const auto* p : driven->getSnapshots()->params())
+            for (const auto& snapshots = *driven->getSnapshots(); const auto* p : snapshots.params())
                 findParameterByID(automated.get(), p->paramID)
                     ->setValue(driven->getSnapshots()->restingValue(*p).value());
         };
