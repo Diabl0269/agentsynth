@@ -22,6 +22,7 @@ void AudioClipEditorComponent::wireViewport() {
     host.fitWidthPx = [this] { return std::max(1, getWidth() - kGutter - kRightPad); };
     host.transport = [this] { return transport_; };
     host.changed = [this] {
+        dropStaleSplitPreview();
         repaint();
         if (onHorizontalViewChanged)
             onHorizontalViewChanged();

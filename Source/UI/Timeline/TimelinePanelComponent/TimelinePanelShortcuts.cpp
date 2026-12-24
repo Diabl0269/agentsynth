@@ -250,16 +250,12 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
 
     // Opt+X = split at the playhead, whichever timeline surface has focus (a clip, a track row, the ruler): the
     // selected clips, else every clip the playhead is inside, cut at its exact beat as one undo step. Playing or
-    // paused alike. With a clip editor open the key is the editor's.
+    // paused alike. With the piano roll or drum machine open the key is theirs; the audio editor cuts the pieces shown.
     if (matchesAction(key, "timelineSplitAtPlayhead", juce::KeyPress('x', juce::ModifierKeys::altModifier, 0))) {
-        if (clipEditorOpen() || doc_ == nullptr || transport_ == nullptr)
+        auto& audio = audioEditor_->editor; // open, it cuts only the pieces it shows
+        if (clipEditorOpen() && !audio.isOpen())
             return false;
-        const auto result =
-            splitatplayhead::splitAt(*doc_, clipSelection_.getSelected(), transport_->getPositionSnapshot().ppq,
-                                     clipLaneArea_.secondsPerBeat(), undoManager_, &freezeUi());
-        if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
-            onShowMessage(splitatplayhead::messageFor(result));
-        return true;
+        return splitAtPlayhead();
     }
 
     // Z / Shift+Z / Alt+Z = zoom to the selection / song / loop, Alt+Shift+Z = back to the previous zoom (the view
@@ -293,6 +289,18 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     }
 
     return false;
+}
+
+bool TimelinePanelComponent::splitAtPlayhead() {
+    if (doc_ == nullptr || transport_ == nullptr)
+        return false;
+    const auto& audio = audioEditor_->editor;
+    const auto result = splitatplayhead::splitAt(*doc_, audio.isOpen() ? audio.pieces() : clipSelection_.getSelected(),
+                                                 transport_->getPositionSnapshot().ppq, clipLaneArea_.secondsPerBeat(),
+                                                 undoManager_, &freezeUi());
+    if (onShowMessage && splitatplayhead::messageFor(result).isNotEmpty())
+        onShowMessage(splitatplayhead::messageFor(result));
+    return true;
 }
 
 } // namespace synth::ui

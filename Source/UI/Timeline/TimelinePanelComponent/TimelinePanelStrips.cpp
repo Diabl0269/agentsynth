@@ -61,6 +61,8 @@ void TimelinePanelComponent::setActiveTool(EditTool tool) {
     // reached the visible one would silently change meaning the moment a clip was opened.
     clipLaneArea_.setActiveTool(tool);
     pianoRoll_.setActiveTool(tool);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.setActiveTool(tool);
     // The automation lanes have no tool row of their own either (see automationToolFor).
     automationLanes_.setEditTool(tool);
     // Every button is set explicitly rather than leaning on the radio group to untoggle its

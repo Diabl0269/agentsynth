@@ -2,6 +2,7 @@
 #include "PlayheadExtrapolator.h"
 #include "PlayheadLocateGlide.h"
 #include "TestMode/TestModeStateSource.h"
+#include "TimelineViewState.h"
 #include "UI/Layout/ReducedMotion.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <algorithm>

@@ -3,6 +3,7 @@
 // lanes come back with the keyboard on them, as for the other two editors.
 
 #include "TimelinePanelComponent.h"
+#include "Transport/TransportService.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
@@ -25,6 +26,7 @@ void TimelinePanelComponent::wireAudioClipEditor() {
             ruler_.setMappingOverride(&audioEditor_->editor.getViewState(), audioEditor_->editor.leftGutterWidth());
         ruler_.repaint();
     };
+    editor.onSplitAtPlayhead = [this] { splitAtPlayhead(); };
     editor.onShowMessage = [this](const juce::String& text) {
         if (onShowMessage)
             onShowMessage(text);
@@ -41,6 +43,7 @@ void TimelinePanelComponent::openAudioClipEditor(synth::ClipId id) {
     editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     editor.viewport().setScrollInverted(scrollInverted_);
     editor.viewport().setZoomScrollInverted(zoomScrollInverted_);
+    editor.setActiveTool(activeTool_);
     editor.openClip(id);
     if (!editor.isOpen())
         return;

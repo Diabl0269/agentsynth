@@ -3,6 +3,8 @@
 
 #include "AudioClipEditorComponent.h"
 
+#include "AudioClipEditorCutFade.h"
+
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/ModuleViews/ModuleViewAccessibility.h"
@@ -52,6 +54,9 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
         for (const auto id : pieces())
             if (const auto* stored = clipInTrack(*track, id))
                 paintPiece(g, *stored, *track, id == clipId_);
+        cutFade_->notePaintedCurrent(clipId_);
+        cutFade_->paint(g);
+        paintSplitPreview(g);
         // Round what is on screen of the current piece, so the ring shows however far it is zoomed.
         const auto shown = clipBodyBounds().expanded(1).getIntersection(getLocalBounds().reduced(1));
         if (!shown.isEmpty())
@@ -90,12 +95,14 @@ void AudioClipEditorComponent::paintHeader(juce::Graphics& g, const synth::Clip*
 void AudioClipEditorComponent::paintPiece(juce::Graphics& g, const synth::Clip& c, const synth::Track& track,
                                           bool current) {
     const auto& theme = synth::theme::themeOf(*this);
-    const auto rect = pieceBounds(c.id);
+    const auto rect = boundsFor(c); // `c` may be how the piece was before a cut (the cross-fade's picture)
     if (rect.isEmpty() || !rect.intersects(g.getClipBounds()))
         return;
     const auto shownRect = paintableRect(rect, g.getClipBounds());
     const auto& tracks = doc()->getTracks();
-    const int index = (int)(&track - tracks.data());
+    int index = 0;
+    while (index < (int)tracks.size() && tracks[(std::size_t)index].id.value != track.id.value)
+        ++index;
     const auto base = lane_.drawnClipColour(track, index, c); // the lane's colour and mute fade
     const auto body = shownRect.toFloat().reduced(1.0f);
     const auto fill = base.brighter(current ? 0.15f : 0.0f).withAlpha(current ? 0.85f : 0.65f);

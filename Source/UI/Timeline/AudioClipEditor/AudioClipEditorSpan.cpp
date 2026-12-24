@@ -7,6 +7,7 @@ namespace synth::ui::audiospan {
 
 namespace {
 constexpr double kBeatTolerance = 1.0e-6; // a rounding error left by a cut or a join
+constexpr double kSourceToleranceSeconds = 1.0e-4;
 } // namespace
 
 AudioClipSpan of(synth::TrackId track, const synth::Clip& clip) noexcept {
@@ -57,6 +58,28 @@ Followed follow(const synth::TimelineDoc& doc, AudioClipSpan span, synth::ClipId
         }
     }
     return {span, best};
+}
+
+juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,
+                         double songSecondsPerBeat) {
+    const auto* a = doc.getClip(left);
+    const auto* b = doc.getClip(right);
+    if (a == nullptr || b == nullptr)
+        return "Nothing to glue";
+    if (std::abs(a->startBeat + a->lengthBeats - b->startBeat) > kBeatTolerance)
+        return "Can't glue: the pieces do not touch";
+    if (a->assetRef != b->assetRef || a->sourceBpm != b->sourceBpm || a->stretchOrigin != b->stretchOrigin)
+        return "Can't glue: the pieces play different audio";
+    if (a->gainDb != b->gainDb)
+        return "Can't glue: the pieces have different gain";
+    if (a->muted != b->muted)
+        return "Can't glue: one piece is muted and the other is not";
+    if (a->fadeOutBeats > 0.0 || b->fadeInBeats > 0.0)
+        return "Can't glue: there is a fade where the pieces meet";
+    const double next = a->sourceStartSeconds + a->lengthBeats * synth::clipSecondsPerBeat(*a, songSecondsPerBeat);
+    if (std::abs(next - b->sourceStartSeconds) > kSourceToleranceSeconds)
+        return "Can't glue: the audio does not carry straight on from one piece to the next";
+    return {};
 }
 
 } // namespace synth::ui::audiospan

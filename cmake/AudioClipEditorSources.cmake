@@ -3,11 +3,15 @@
 target_sources(AppUI PRIVATE
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorComponent.cpp
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorCutFade.h
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorCutFade.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorHost.h
+    Source/UI/Timeline/AudioClipEditor/AudioClipEditorTools.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorNavigation.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorPaint.cpp
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorSpan.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorSpan.cpp
+    Source/UI/Timeline/SplitPreviewLine.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h
     Source/UI/Timeline/AudioClipEditor/AudioClipEditorViewport.cpp
     Source/UI/Timeline/TimelinePanelComponent/TimelinePanelAudioClipEditor.cpp

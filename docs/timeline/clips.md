@@ -233,8 +233,18 @@ the playhead's local client all include it, and opening any editor closes the ot
   the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
   rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
   same document, so it shows the change at once.
+- **Tools and pieces** (`AudioClipEditorTools.cpp`). The timeline's tool applies inside the editor, with the same cursor:
+  Split cuts the clicked piece at the pointer (snapped), Glue joins it with the next, Erase deletes it (the gap stays, so
+  the other pieces do not move) and Mute toggles it; Range and Draw do nothing here yet. Opt+X cuts the pieces shown at
+  the playhead, never another track's clips. The previous and next clip keys move the current piece and Delete removes it.
+  A right-click, or the context-menu key, offers Split at pointer, Split at playhead, Glue with next, Mute and Delete. Every
+  edit is the lane's own, so each is one undo step and a frozen track refuses it. **Glue keeps only the first piece's
+  settings**, so it is refused, with a message saying why, unless the two would play exactly as one: they touch, play the
+  same audio straight on, and have the same gain, tempo and mute, with no fade where they meet. A cut, glue, erase or mute,
+  and its undo, cross-fades from the pieces as they were, with the time and curve of the lanes' cover over a split clip
+  (a plain fade, so Reduce Motion keeps it, shorter; Animations Off lands).
 - **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
-  on them, the clip still selected. The editor closes itself when its clip is gone (an undo of the import, a delete) and when
+  on them, the clip still selected. The editor closes itself when no piece is left in its span (an undo of the import, the last piece deleted) and when
   the project is replaced.
 - **Keyboard and screen reader.** The editor is one Tab stop (Tab from a track row reaches it while it is open); Tab walks to
   the back chip and back. It is titled "Audio clip editor", its value is the clip's name with the readout, and the handles'
@@ -242,7 +252,7 @@ the playhead's local client all include it, and opening any editor closes the ot
 - **Not in it yet.** A range selection inside the editor, slicing, trimming inside the editor, pitch, and warp markers (Reverse and Normalize are the clip's
   menu, [below](#reverse-and-normalize)).
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
-  `readout`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat` and `fitted`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
+  `readout`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat`, `fitted`, `tool` and `mutedPieces`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
   and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
 
 ## Reverse and Normalize
@@ -487,6 +497,9 @@ palette row call the same `synth::ui::splitatplayhead::splitAt` (`UI/Timeline/Cl
 panel-scoped (an edit of the timeline's own selection). Tests: `TimelinePanelSplitAtPlayheadTests.cpp`.
 
 ## Split and draw previews
+
+The audio clip editor shows the same Split line (`UI/Timeline/SplitPreviewLine.h`) over its pieces: at the snapped
+beat, only where a click would cut, and gone when the pointer leaves, the tool changes or the view moves under it.
 
 Both previews are gated on the previewed STATE changing, never on raw pointer movement, mirroring
 the paint-count discipline `TimelinePlayheadOverlay::requestRepaintStrip` establishes.

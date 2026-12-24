@@ -229,8 +229,7 @@ public:
     // copyRange() then deletes the range as ONE recordTimelineChange. False when the copy fails.
     bool cutRange();
 
-    // ---- Clip editors (piano roll, drum machine, audio editor) ----
-    // Each swaps the lanes for an editor on clip `id` (a no-op if not a live clip); openClipEditor picks by the clip.
+    // ---- Clip editors: each swaps the lanes for one on clip `id`; no-op if it is not live ----
     void openClipEditor(synth::ClipId id);
     void openPianoRoll(synth::ClipId id);
     void closePianoRoll();
@@ -241,6 +240,7 @@ public:
     void openAudioClipEditor(synth::ClipId id);
     void closeAudioClipEditor();
     synth::ui::AudioClipEditorComponent& getAudioClipEditor() const noexcept;
+    bool splitAtPlayhead(); // cuts the open audio editor's pieces, else the selected clips; false with no song
     bool clipEditorOpen() const noexcept; // THE test for "an editor covers the clip lanes"; never ask one editor alone
     bool isPianoRollOpen() const noexcept { return pianoRoll_.isOpen(); }
     synth::ui::DrumMachineComponent& getDrumMachine() const noexcept;

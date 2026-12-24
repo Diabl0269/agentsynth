@@ -1,0 +1,76 @@
+# The timeline's tools inside the audio clip editor: Split cuts the clip where clicked (two pieces side by side), Mute
+# mutes one piece and unmutes it, Glue refuses pieces of different gain and then joins them, Split at playhead cuts, Undo steps back, Erase removes a piece and leaves the gap, and the
+# four themes show the pieces. The probe `audioClipEditorState` reads `pieces`, `mutedPieces` and `tool`.
+record: true
+motion: true
+save_project: audio editor tools
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, pieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - click: {id: timelineToolSplit}
+  - expect: {id: audioClipEditorState, tool: "tool:split"}
+  - hover: {id: timelineAudioClipEditor, x: 400, y: 100, instant: "the split line follows the pointer at once, as in the lanes"}
+  - expect: {id: audioClipEditorState, splitPreviewBeat: 1}
+  - mark: {check: 1, name: split-preview}
+  - glide: {name: split, do: {click: {id: timelineAudioClipEditor, x: 400, y: 100}}}
+  - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: split-two-pieces}
+  - key: {keys: "shift+up", target: timelineAudioClipEditor, instant: "a gain key step redraws the value at once"}
+  - click: {id: timelineToolGlue}
+  - click: {id: timelineAudioClipEditor, x: 100, y: 100}
+  - expect: {id: toastState, contains: {message: "different gain"}, within_ms: 2000}
+  - expect: {id: audioClipEditorState, pieces: 2}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: glue-refused}
+  - key: {keys: "shift+down", target: timelineAudioClipEditor, instant: "a gain key step redraws the value at once"}
+  - click: {id: timelineToolMute}
+  - glide: {name: mute, do: {click: {id: timelineAudioClipEditor, x: 100, y: 100}}}
+  - expect: {id: audioClipEditorState, mutedPieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: one-piece-muted}
+  - click: {id: timelineAudioClipEditor, x: 100, y: 100}
+  - expect: {id: audioClipEditorState, mutedPieces: 0, within_ms: 2000}
+  - click: {id: timelineToolGlue}
+  - glide: {name: glue, do: {click: {id: timelineAudioClipEditor, x: 100, y: 100}}}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: glued}
+  - glide: {name: undo-glue, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
+  - click: {id: timelineToolErase}
+  - glide: {name: erase, do: {click: {id: timelineAudioClipEditor, x: 100, y: 100}}}
+  - expect: {id: audioClipEditorState, pieces: 1, open: true, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: erased-left-piece}
+  - glide: {name: undo-erase, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
+  - click: {id: timelineToolSelect}
+  - click: {id: timelineRuler, x: 580, y: 22, instant: "the playhead lands where the ruler is pressed"}
+  - glide: {name: split-at-playhead, do: {key: {keys: "alt+x", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, pieces: 3, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: split-at-playhead}
+  - glide: {name: undo-split-at-playhead, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 2, within_ms: 2000}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: theme-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: theme-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: theme-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: theme-daylight}

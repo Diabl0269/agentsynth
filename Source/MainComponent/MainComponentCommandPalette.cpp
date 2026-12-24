@@ -33,7 +33,6 @@
 #include "UI/Library/SoundBrowser/SoundDetailFields.h"
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h"
-#include "UI/Timeline/ClipSplitAtPlayhead.h"
 #include "UI/Timeline/DeleteTrackConfirm.h"
 #include "UI/Timeline/TimelinePanelComponent/AddTrackPicker.h"
 #include "UI/Timeline/TimelineSectionStrip/SectionStripSettings.h"
@@ -445,15 +444,7 @@ void MainComponentCommandPalette::addSplitAtPlayheadEntry() {
     runners_.push_back([this] {
         auto& m = mc_;
         m.showBottomDockTabFromShortcut(Tab::Timeline);
-        auto& lane = m.timelinePanel.getClipLaneArea();
-        if (auto* doc = lane.getTimelineDoc()) {
-            const auto result = synth::ui::splitatplayhead::splitAt(
-                *doc, m.timelinePanel.getClipSelection().getSelected(),
-                m.audioEngine.getTransport().getPositionSnapshot().ppq, lane.secondsPerBeat(), lane.getUndoManager(),
-                &m.timelinePanel.freezeUi());
-            if (m.timelinePanel.onShowMessage && synth::ui::splitatplayhead::messageFor(result).isNotEmpty())
-                m.timelinePanel.onShowMessage(synth::ui::splitatplayhead::messageFor(result));
-        }
+        m.timelinePanel.splitAtPlayhead();
     });
 }
 

@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Timeline/SplitPreviewLine.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -146,9 +147,7 @@ void TimelineClipLaneArea::paintSplitPreview(juce::Graphics& g) {
     // accent instead of a flat white literal.
     const juce::Colour accent = synth::theme::themeOf(*this).colors.accent;
 
-    const float x = (float)bounds.getCentreX();
-    g.setColour(accent.withAlpha(0.9f));
-    g.drawLine(x, (float)bounds.getY(), x, (float)bounds.getBottom(), 1.0f);
+    splitpreview::paint(g, bounds, accent);
 }
 
 //==============================================================================

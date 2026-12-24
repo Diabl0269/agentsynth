@@ -12,6 +12,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Timeline/SectionLimitHint.h"
+#include "UI/Timeline/SplitPreviewLine.h"
 
 #include "AppUndoManager.h"
 #include "ShortcutManager/ShortcutManager.h"
@@ -26,41 +27,12 @@
 #include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/SectionCapMessages.h"
 #include "UI/Timeline/ToolCursors.h"
+#include "UI/Timeline/ToolIcons.h"
 #include "UI/Timeline/TrackFreezeUi.h"
 #include <algorithm>
 #include <cmath>
 
 namespace synth::ui {
-
-namespace {
-// Half-width of the Split tool's preview line's repaint region. The stroke itself is 1 px; the
-// margin is what keeps an antialiased line from leaving a fringe outside the repainted column.
-constexpr int kSplitPreviewMarginPx = 2;
-
-// The icon each tool's cursor is rendered from — the SAME already-tinted Drawable the tool
-// strip's button paints, which is what keeps cursor and button in sync across themes (see
-// synth::ui::makeToolCursor).
-synth::theme::Icon iconForTool(synth::ui::EditTool tool) noexcept {
-    using synth::theme::Icon;
-    switch (tool) {
-    case synth::ui::EditTool::Select:
-        return Icon::ToolSelect;
-    case synth::ui::EditTool::Range:
-        return Icon::ToolRange;
-    case synth::ui::EditTool::Split:
-        return Icon::ToolSplit;
-    case synth::ui::EditTool::Glue:
-        return Icon::ToolGlue;
-    case synth::ui::EditTool::Erase:
-        return Icon::ToolErase;
-    case synth::ui::EditTool::Mute:
-        return Icon::ToolMute;
-    case synth::ui::EditTool::Draw:
-        return Icon::ToolDraw;
-    }
-    return Icon::ToolSelect;
-}
-} // namespace
 
 //==============================================================================
 // Edit tools: the active tool, its cursor, its gestures and its previews.
@@ -303,14 +275,14 @@ void TimelineClipLaneArea::commitDrawGesture() {
 // a new hovered clip, a new ghost rect): pointer movement inside one snap cell repaints nothing.
 void TimelineClipLaneArea::requestToolPreviewRepaint(juce::Rectangle<int> region) { repaint(region); }
 
-// A few pixels wide (kSplitPreviewMarginPx either side) so the repaint region covers the stroke
+// A few pixels wide (splitpreview::kMarginPx either side) so the repaint region covers the stroke
 // rather than a zero-width column.
 juce::Rectangle<int> TimelineClipLaneArea::splitPreviewBounds(synth::ClipId clip, double beat) const {
     const auto rect = getClipRect(clip);
     if (rect.isEmpty())
         return {};
     const int x = (int)std::llround(viewState_.beatToX(beat));
-    return {x - kSplitPreviewMarginPx, rect.getY(), 2 * kSplitPreviewMarginPx + 1, rect.getHeight()};
+    return splitpreview::strip(x, rect.getY(), rect.getHeight());
 }
 
 void TimelineClipLaneArea::updateSplitPreview(juce::Point<int> pos) {

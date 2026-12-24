@@ -34,5 +34,10 @@ struct Followed {
  *  span with it; one that is gone hands over to the piece now under `currentStart`, else the nearest. */
 Followed follow(const synth::TimelineDoc& doc, AudioClipSpan span, synth::ClipId current, double currentStart);
 
+/** Why gluing `right` onto `left` would change what plays (gluing keeps only `left`'s settings), as the message to
+ *  show; empty when the two play exactly as one clip. */
+juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,
+                         double songSecondsPerBeat);
+
 } // namespace audiospan
 } // namespace synth::ui

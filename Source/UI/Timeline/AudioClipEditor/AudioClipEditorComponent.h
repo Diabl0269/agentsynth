@@ -2,13 +2,16 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorSpan.h"
+#include "UI/Timeline/EditTool.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <memory>
+#include <optional>
 
 namespace synth {
 class TransportService;
@@ -23,12 +26,14 @@ namespace synth::ui {
 class TimelineClipLaneArea;
 class EditorTabWalk;
 class AudioClipEditorViewport;
+class AudioClipEditorCutFade;
 class EdgeScrollTimer;
 
 class AudioClipEditorComponent
     : public juce::Component
     , public juce::SettableTooltipClient
     , public TimelinePlayheadOverlay::LocalPlayheadClient
+    , public KeyboardContextMenuProvider
     , private ClipFadeGainHandles::Host {
 public:
     static constexpr int kToolbarHeight = 20; // the piano roll's, so the ruler sits at the same height
@@ -58,6 +63,18 @@ public:
     std::function<void()> onAboutToClose;   // just before such a close, so the owner can picture it
     std::function<void()> onHorizontalViewChanged;
     std::function<void(const juce::String&)> onShowMessage;
+
+    // ---- Edit tools, pieces and their menu (AudioClipEditorTools.cpp) ----
+    void setActiveTool(EditTool tool); // the timeline's tool, pushed by the panel
+    std::function<void()> onSplitAtPlayhead;
+    juce::PopupMenu buildPieceMenu(synth::ClipId id, double pointerBeat);
+    bool showContextMenuForKeyboardFocus() override;
+    bool isCutFadingForTest() const noexcept;
+    /** The cross-fade's old picture: how opaque it is, and test seams standing in for its frames. */
+    float cutFadeAlphaForTest() const noexcept;
+    void stepCutFadeForTest(double ms);
+    void completeCutFadeForTest();
+    void lookAndFeelChanged() override;
 
     // ---- Geometry ----
     void setRulerBandHeight(int heightPx);
@@ -91,6 +108,9 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
+    void mouseExit(const juce::MouseEvent& e) override;
+    /** The beat the Split tool's line stands at, if it shows. */
+    std::optional<double> splitPreviewBeat() const noexcept { return splitPreviewBeat_; }
     void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
     void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     bool keyPressed(const juce::KeyPress& key) override;
@@ -110,6 +130,22 @@ private:
     juce::Rectangle<int> playheadStrip() const;
     void paintHeader(juce::Graphics& g, const synth::Clip* c);
     void paintPiece(juce::Graphics& g, const synth::Clip& c, const synth::Track& track, bool current);
+    juce::Rectangle<int> boundsFor(const synth::Clip& c) const;
+    void syncCutFade(bool animate);
+    // The Split line (AudioClipEditorTools.cpp)
+    bool wouldCut(synth::ClipId id, double beat) const;
+    juce::Rectangle<int> splitPreviewStrip() const;
+    void setSplitPreview(std::optional<double> beat);
+    void updateSplitPreview(juce::Point<int> pos);
+    void dropStaleSplitPreview();
+    void paintSplitPreview(juce::Graphics& g);
+    void updateCursor(juce::Point<int> pos);
+    synth::ClipId pieceAt(juce::Point<int> pos) const;
+    void selectPiece(synth::ClipId id);
+    void useToolAt(synth::ClipId id, juce::Point<int> pos);
+    void gluePiece(synth::ClipId id);
+    void stepPiece(int direction);
+    bool handlePieceKey(const juce::KeyPress& key);
 
     // ---- ClipFadeGainHandles::Host ----
     juce::Component& surface() override { return *this; }
@@ -131,9 +167,12 @@ private:
     synth::ClipId clipId_;
     AudioClipSpan span_;
     double currentStart_ = 0.0; // where the current piece was, to hand over to a neighbour if it goes
+    EditTool tool_ = EditTool::Select;
     int rulerBandHeight_ = 0;
     double playheadBeat_ = 0.0;
     bool hasPlayhead_ = false;
+    std::optional<double> splitPreviewBeat_;
+    int splitPreviewX_ = 0;
     ClipsBackButton backButton_{"Close the audio editor and go back to the clips (Esc)"};
     std::unique_ptr<ClipFadeGainHandles> handles_;
     std::unique_ptr<EditorTabWalk> tabWalk_;
@@ -141,6 +180,7 @@ private:
     std::unique_ptr<AudioClipEditorViewport> viewport_;
     // Shared so only the unit that makes it needs its full type.
     std::shared_ptr<EdgeScrollTimer> edgeScroll_;
+    std::unique_ptr<AudioClipEditorCutFade> cutFade_;
 };
 
 } // namespace synth::ui
