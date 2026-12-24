@@ -95,7 +95,7 @@ void ModuleComponent::showMidiLearnOnlyMenu(juce::RangedAudioParameter* param) {
     for (const auto& entry : midiLearnableRegistry_->entries()) // a Drum Kit pad knob with a modulation slot
         if (entry.param == param)
             appendModulateItem(menu, modControlFor(entry.component), entry.component->getTitle());
-    appendMidiLearnMenuItems(menu, param->paramID, param->getName(100));
+    appendMidiLearnMenuItems(menu, param->paramID, synth::ui::midilearn::paramMenuName(module, *param));
     synth::appendCardLayoutMenuItems(menu, owner, undoManager, nodeId, cardBody_.get(), param->paramID);
     if (menu.getNumItems() == 0)
         return;
@@ -131,7 +131,7 @@ void ModuleComponent::showHostedKnobMenu(const juce::String& paramId, const juce
 void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, juce::RangedAudioParameter* param) {
     if (param == nullptr)
         return;
-    appendMidiLearnMenuItems(menu, param->paramID, param->getName(100));
+    appendMidiLearnMenuItems(menu, param->paramID, synth::ui::midilearn::paramMenuName(module, *param));
 }
 
 void ModuleComponent::appendMidiLearnMenuItems(juce::PopupMenu& menu, const juce::String& paramId,
@@ -154,7 +154,9 @@ std::optional<synth::ui::asksynthy::ControlRef> ModuleComponent::controlAt(const
         if (const auto* entry = midiLearnableRegistry_->find(c); entry != nullptr && entry->param != nullptr) {
             auto ref = controlOwner();
             ref.control = entry->paramId;
-            ref.name = entry->param->getName(100);
+            const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(entry->param);
+            ref.name =
+                ranged != nullptr ? synth::ui::midilearn::paramMenuName(module, *ranged) : entry->param->getName(100);
             return ref;
         }
     return std::nullopt;

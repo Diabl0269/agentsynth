@@ -113,7 +113,6 @@ public:
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Delegating ctor for tests/legacy call sites: lazily owns default ThemeManager + AppLookAndFeel. */
     explicit MainComponent(std::unique_ptr<synth::AIProvider> provider = nullptr,
                            synth::AIProviderRegistry registry = synth::AIProviderRegistry::createDefault(),
@@ -658,6 +657,7 @@ private:
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
+    friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
     friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings

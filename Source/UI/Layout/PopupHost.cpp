@@ -104,9 +104,11 @@ public:
             if (editor != nullptr)
                 editor->removeKeyListener(&labelEscape_);
         // Escape puts the keyboard back where the user was: on the button that opened the popover.
-        if (closedByEscape_ && triggerToFocus_ != nullptr && triggerToFocus_->getWantsKeyboardFocus() &&
-            triggerToFocus_->isShowing())
-            triggerToFocus_->grabKeyboardFocus();
+        if (!closedByEscape_)
+            return;
+        auto* target = options_.findEscapeFocus ? options_.findEscapeFocus() : triggerToFocus_.getComponent();
+        if (target != nullptr && target->getWantsKeyboardFocus() && target->isShowing())
+            target->grabKeyboardFocus();
     }
 
     bool keyPressed(const juce::KeyPress& key) override {

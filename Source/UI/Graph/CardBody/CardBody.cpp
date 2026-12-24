@@ -19,6 +19,7 @@
 #include "Modules/ModuleBase.h"
 #include "PolarityMarks.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardWidgets/CardButton.h"
 #include "UI/Graph/CardWidgets/CardFader.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"

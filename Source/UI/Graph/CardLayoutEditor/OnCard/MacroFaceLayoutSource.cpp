@@ -9,6 +9,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBodyPlan.h"
 #include "UI/Graph/CardBody/CardItemKey.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Graph/CardLayoutEditor/BuiltInCardLayoutSource.h"
 #include "UI/Graph/CardRemovalAnimation.h"

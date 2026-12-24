@@ -7,6 +7,7 @@
 #include "Modules/ModuleBase.h"
 #include "UI/Graph/CardBody/CardBody.h"
 #include "UI/Graph/CardBody/CardBodyLayoutWalk.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
 #include <algorithm>

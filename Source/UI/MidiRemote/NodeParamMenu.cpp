@@ -4,7 +4,9 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Modules/MacroControlModule.h"
 #include "UI/Assistant/AskSynthyMenu.h"
+#include "UI/Graph/CardBody/MacroIndex.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include <functional>
@@ -36,6 +38,12 @@ void appendAutomateItem(juce::PopupMenu& menu, GraphEditor& editor, juce::AudioP
                      if (live.onAutomateParameterRequested)
                          live.onAutomateParameterRequested(node, paramId);
                  }));
+}
+
+juce::String paramMenuName(const juce::AudioProcessor* module, const juce::RangedAudioParameter& param) {
+    const auto* macros = dynamic_cast<const MacroControlModule*>(module);
+    const int index = macros != nullptr ? synth::macroIndexOf(param.paramID) : -1;
+    return index >= 0 ? macros->getMacroName(index) : param.getName(100);
 }
 
 juce::String nodeOwnerName(GraphEditor& editor, juce::AudioProcessorGraph::NodeID node) {

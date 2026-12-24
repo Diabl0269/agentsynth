@@ -2,6 +2,7 @@
 
 #include "UI/Graph/CardNavigation.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <optional>
 
 class AppUndoManager;
 class GraphEditor;
@@ -9,7 +10,10 @@ class ModuleComponent;
 class ShortcutManager;
 namespace synth {
 class PolarityChip;
+namespace ui {
+struct MacroController;
 }
+} // namespace synth
 
 // The canvas's card keys: the arrows select the nearest card in that direction, Alt+arrows move
 // the selected card(s) one grid step, Return steps into the selected card. Every key is a
@@ -70,6 +74,7 @@ public:
 
 private:
     synth::PolarityChip* polarityChipFor(const juce::Component* focused, bool padYAxis) const;
+    std::optional<synth::ui::MacroController> focusedController(const juce::Component* focused) const;
     juce::Button* cardEditorButtonFor(const juce::Component* focused) const;
     juce::Button* foldedCardEditButtonFor(const juce::Component* focused) const;
     bool matches(const juce::KeyPress& key, const char* actionId, const juce::KeyPress& fallback) const;

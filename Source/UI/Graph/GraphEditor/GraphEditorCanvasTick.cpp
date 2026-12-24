@@ -10,6 +10,7 @@
 #include "GraphEditor.h"
 #include "GraphEditorPaintMemo.h"
 #include "Modules/ModuleBase.h"
+#include "UI/Graph/CableScope/CableScopeController.h"
 #include "UI/Graph/CanvasLayer/CableFlowDots.h"
 #include "UI/Graph/CanvasLayer/CanvasStaticLayer.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
@@ -29,7 +30,8 @@ CanvasMemo::CanvasMemo(GraphEditor& editor)
           [&editor]() -> const std::vector<GraphEditor::VisibleCable>& { return editor.buildVisibleCables(); },
           [&editor] { editor.repaintCanvas(); }))
     , layer_(std::make_unique<synth::ui::CanvasStaticLayer>(editor, editor.content))
-    , dots_(std::make_unique<synth::ui::CableFlowDots>(&GraphEditor::buildCablePath)) {
+    , dots_(std::make_unique<synth::ui::CableFlowDots>(&GraphEditor::buildCablePath))
+    , scope_(std::make_unique<synth::ui::CableScopeController>(editor, editor.content, editor.audioEngine)) {
     editor_.audioEngine.getGraph().addChangeListener(this);
 }
 
@@ -115,6 +117,7 @@ void CanvasMemo::tick() {
         ++workCounters().canvasFrameFits;
         editor_.refreshCanvasFrame(CanvasFrame::Mode::GrowOnly); // live drags only grow
     }
+    scope_->tick(editor_.isDraggingConnection || editor_.hoveringMacroChip ? std::nullopt : editor_.hoveredCableId);
 }
 
 // The union of every cable box (synth::ui::cablePaintBounds) that reaches the visible canvas, cut to it.
