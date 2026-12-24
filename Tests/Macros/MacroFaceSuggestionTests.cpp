@@ -10,22 +10,6 @@
 
 using namespace macro_face_test;
 
-TEST(MacroFaceSuggestion, WhyBothRatesPass) {
-    for (const bool sync : {true, false}) {
-        FaceRig rig(kWobbleBass, [sync](juce::var& project) {
-            project["nodes"][2]["params"].getDynamicObject()->setProperty("mode", sync);
-        });
-        for (auto* card : rig.editor.getModuleComponents())
-            if (card->getCardBody() != nullptr)
-                for (const auto& item : card->getCardBody()->getPlan().items)
-                    if (item.param != nullptr && item.param->paramID.startsWith("rate"))
-                        std::cout << "sync " << sync << " " << item.param->paramID << " when " << item.when.has_value()
-                                  << " shown " << item.shown << " visible "
-                                  << (item.widget != nullptr && item.widget->isVisible()) << " card visible "
-                                  << card->isVisible() << " swap " << item.swapGroup << std::endl;
-    }
-}
-
 namespace {
 
 const juce::String kOsc2 = "aaaaaaaa-0000-4000-8000-000000000011";

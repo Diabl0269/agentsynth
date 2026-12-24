@@ -177,11 +177,37 @@ TEST(OnCardLiveWidth, EachStepOfAnEdgeDragGlidesEverythingWhileTheButtonIsHeldAn
         EXPECT_EQ(w.drawn(w.right), rightShown);
         EXPECT_EQ(w.drawn(w.below), belowShown);
         EXPECT_EQ(w.parts(), shown) << "the release draws what was shown";
+        w.land();
+        EXPECT_EQ(w.drawn(w.right), rightShown) << "and it is where they stay";
+        EXPECT_EQ(w.drawn(w.below), belowShown);
 
         w.rig.canvas.undo.undo();
         w.land();
         EXPECT_EQ(w.card().getBounds(), pressed) << "one undo step";
         EXPECT_EQ(w.model(), modelBefore);
+    }
+}
+
+// A card that shows a picture (the Filter's response, the LFO's wave) noted its new size while it was being rebuilt, so
+// the write took the neighbour under it for one that had been there all along and left it covered.
+TEST(OnCardLiveWidth, TheWriteMovesTheNeighbourEveryTimeAlsoAfterAnUndo) {
+    for (const auto& type : kCards) {
+        SCOPED_TRACE(type);
+        LiveRig w(type);
+        ASSERT_NE(w.editor, nullptr);
+        for (int round = 0; round < 2; ++round) {
+            SCOPED_TRACE(round);
+            const auto narrow = w.card().getWidth();
+            for (int i = 0; i < 3; ++i)
+                w.handle().keyPressed(juce::KeyPress(juce::KeyPress::rightKey));
+            w.land();
+            ASSERT_GT(w.card().getWidth(), narrow);
+            EXPECT_FALSE(w.card().getBounds().intersects(w.rig.card(w.right)->getBounds()));
+            EXPECT_FALSE(w.card().getBounds().intersects(w.rig.card(w.below)->getBounds()));
+            while (w.card().getWidth() > narrow && w.rig.canvas.undo.undo())
+                w.land();
+            ASSERT_EQ(w.card().getWidth(), narrow);
+        }
     }
 }
 
@@ -327,9 +353,9 @@ TEST(OnCardLiveWidth, EveryGestureThatChangesTheCardsWidthGlidesItsEdge) {
              ASSERT_TRUE(move.has_value());
              dropIntoAnotherLane(w);
              w.editor->getOutlineForTest(move->first)->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
-             w.editor->finishMotionForTest(); // its picture shrinks first, then the write
+             w.editor->finishShrinkForTest(); // its picture shrinks first, then the write
          }},
-        {"add", "Filter",
+        {"undo of a remove", "Filter",
          [](LiveRig& w) {
              const auto move = wideningMove(w);
              ASSERT_TRUE(move.has_value());
@@ -338,6 +364,19 @@ TEST(OnCardLiveWidth, EveryGestureThatChangesTheCardsWidthGlidesItsEdge) {
              w.land();
              w.rig.canvas.undo.undo();
              w.editor->runQueuedSyncForTest();
+         }},
+        {"add", "Filter",
+         [](LiveRig& w) {
+             const auto move = wideningMove(w);
+             ASSERT_TRUE(move.has_value());
+             dropIntoAnotherLane(w);
+             w.editor->getOutlineForTest(move->first)->keyPressed(juce::KeyPress(juce::KeyPress::deleteKey));
+             w.land();
+             w.editor->getAddButtonForTest().onClick();
+             ASSERT_NE(w.editor->getAddPanelForTest(), nullptr);
+             auto* row = w.editor->getAddPanelForTest()->getRowForTest(move->first);
+             ASSERT_NE(row, nullptr);
+             row->onPick();
          }},
         {"preset", "Delay",
          [](LiveRig& w) {

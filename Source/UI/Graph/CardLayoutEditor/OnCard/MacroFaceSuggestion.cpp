@@ -198,6 +198,12 @@ std::map<juce::uint32, int> signalDepths(juce::AudioProcessorGraph& graph, const
     return depth;
 }
 
+// A module that shapes the others rather than carrying the sound: it comes after them, however early its cable enters.
+bool isModulator(const ModuleBase& module) {
+    const auto type = module.getModuleType();
+    return type == ModuleType::LFO || type == ModuleType::ADSR || type == ModuleType::EnvelopeFollower;
+}
+
 } // namespace
 
 std::vector<FaceMember> faceMembers(GraphEditor& editor, const juce::String& macroId) {
@@ -228,8 +234,11 @@ std::vector<FaceMember> faceMembers(GraphEditor& editor, const juce::String& mac
     const auto order = [&](const FaceMember& m) {
         const auto found = depth.find(m.node.uid);
         const bool bank = m.module->getModuleType() == ModuleType::MacroControl;
-        return std::make_tuple(bank ? 0 : 1, found != depth.end() ? found->second : 0, places[m.node.uid].x,
-                               places[m.node.uid].y, (int)m.node.uid);
+        return std::make_tuple(bank                     ? 0
+                               : isModulator(*m.module) ? 2
+                                                        : 1,
+                               found != depth.end() ? found->second : 0, places[m.node.uid].x, places[m.node.uid].y,
+                               (int)m.node.uid);
     };
     std::sort(members.begin(), members.end(),
               [&order](const FaceMember& a, const FaceMember& b) { return order(a) < order(b); });
@@ -270,6 +279,8 @@ MacroFace suggestedFace(const std::vector<FaceMember>& members) {
     layout.sections.push_back(std::move(taken));
     MacroFace face;
     face.layout = arrangedFaceLayout(layout, members, FaceArrangement::Columns);
+    for (auto& section : face.layout.sections)
+        dropTitleFromCaptions(section);
     face.widthStep = openingWidthStep(face.layout);
     return face;
 }

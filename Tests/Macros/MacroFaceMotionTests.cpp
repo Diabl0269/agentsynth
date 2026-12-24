@@ -8,6 +8,8 @@
 #include "MacroFaceRig.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Layout/EdgeResizeHandle.h"
+#include <algorithm>
+#include <tuple>
 
 using namespace macro_face_test;
 
@@ -68,6 +70,11 @@ struct MotionRig {
         for (auto* child : rig.card()->getChildren())
             if (child->isVisible() && !child->getBounds().isEmpty())
                 out.push_back(child->getBounds());
+        // By place: a rebuilt face adds its controls after the Poly pill it kept.
+        std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+            return std::make_tuple(a.getY(), a.getX(), a.getWidth(), a.getHeight()) <
+                   std::make_tuple(b.getY(), b.getX(), b.getWidth(), b.getHeight());
+        });
         return out;
     }
     juce::String model() {

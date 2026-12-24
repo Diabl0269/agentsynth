@@ -360,6 +360,8 @@ public:
     /** Where every card would stand once the card of unit `growerKey`, now at the size it is being previewed at, is
      *  released there; `before` is the rect it grew from. Writes nothing (MacroGroupControllerPreview.cpp). */
     std::vector<CardPlace> planRoomFor(const juce::String& growerKey, juce::Rectangle<int> before);
+    /** Moves cards on the canvas only: no node's saved place changes. */
+    void showCardsAt(const std::vector<CardPlace>& places);
     /** Where a macro previewing a face stood as a plain card; nullopt when it previews none. */
     std::optional<juce::Rectangle<int>> facePreviewedFrom(const juce::String& macroId) const;
     /** Adds pushes the card `growerKey` caused by landing between others, as if its own growth had made them, so
@@ -726,6 +728,12 @@ private:
 
     // A previewing macro's plain-card rectangle: what its first face write grew from.
     std::map<juce::String, juce::Rectangle<int>> previewFrom_;
+    struct NodePlace {
+        juce::AudioProcessorGraph::NodeID id;
+        juce::var x, y;
+    };
+    std::vector<NodePlace> nodePlaces() const;
+    void putNodesBack(const std::vector<NodePlace>& nodes);
     bool planning_ = false; // planRoomFor runs: the moves are read and taken back
     void settleFaceRoom(const juce::String& macroId, juce::Rectangle<int> before);
 

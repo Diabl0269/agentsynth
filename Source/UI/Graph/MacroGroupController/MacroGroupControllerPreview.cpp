@@ -20,39 +20,23 @@ std::vector<MacroGroupController::CardPlace> MacroGroupController::cardPlaces() 
     return places;
 }
 
-std::vector<MacroGroupController::CardPlace> MacroGroupController::planRoomFor(const juce::String& growerKey,
-                                                                               juce::Rectangle<int> before) {
-    struct NodePlace {
-        juce::AudioProcessorGraph::NodeID id;
-        juce::var x, y;
-    };
-    struct MacroPlace {
-        juce::String id;
-        juce::Rectangle<int> bounds;
-        juce::Point<int> preExpandCardOrigin;
-        DisplacedRecords displaced;
-    };
-    auto& macros = host_.getMacros();
-    const auto cards = cardPlaces();
+// A module card that moves writes its place into its node (ModuleComponent::moved): the nodes get theirs back.
+void MacroGroupController::showCardsAt(const std::vector<CardPlace>& places) {
+    const auto nodes = nodePlaces();
+    for (const auto& place : places)
+        if (place.card != nullptr)
+            place.card->setBounds(place.bounds);
+    putNodesBack(nodes);
+}
+
+std::vector<MacroGroupController::NodePlace> MacroGroupController::nodePlaces() const {
     std::vector<NodePlace> nodes;
     for (auto* node : host_.graph().getNodes())
         nodes.push_back({node->nodeID, node->properties["x"], node->properties["y"]});
-    std::vector<MacroPlace> folded;
-    for (const auto& macro : macros.getAll())
-        folded.push_back({macro.id, macro.bounds, macro.preExpandCardOrigin, macro.displaced});
-    const auto moduleDisplaced = moduleDisplaced_;
-    const auto moduleSizes = moduleSizes_;
-    const auto deferredReturns = deferredReturns_;
+    return nodes;
+}
 
-    planning_ = true;
-    if (growerKey.startsWith("m:"))
-        settleFaceRoom(growerKey.substring(2), before);
-    else
-        reflowForResizedModule(
-            juce::AudioProcessorGraph::NodeID((juce::uint32)growerKey.substring(2).getLargeIntValue()));
-    planning_ = false;
-    auto planned = cardPlaces();
-
+void MacroGroupController::putNodesBack(const std::vector<NodePlace>& nodes) {
     const auto putBack = [](juce::NamedValueSet& properties, const char* name, const juce::var& value) {
         if (value.isVoid())
             properties.remove(name);
@@ -64,6 +48,37 @@ std::vector<MacroGroupController::CardPlace> MacroGroupController::planRoomFor(c
             putBack(node->properties, "x", was.x);
             putBack(node->properties, "y", was.y);
         }
+}
+
+std::vector<MacroGroupController::CardPlace> MacroGroupController::planRoomFor(const juce::String& growerKey,
+                                                                               juce::Rectangle<int> before) {
+    struct MacroPlace {
+        juce::String id;
+        juce::Rectangle<int> bounds;
+        juce::Point<int> preExpandCardOrigin;
+        DisplacedRecords displaced;
+    };
+    auto& macros = host_.getMacros();
+    const auto cards = cardPlaces();
+    const auto nodes = nodePlaces();
+    std::vector<MacroPlace> folded;
+    for (const auto& macro : macros.getAll())
+        folded.push_back({macro.id, macro.bounds, macro.preExpandCardOrigin, macro.displaced});
+    const auto moduleDisplaced = moduleDisplaced_;
+    const auto moduleSizes = moduleSizes_;
+    const auto deferredReturns = deferredReturns_;
+
+    planning_ = true;
+    if (!growerKey.startsWith("m:"))
+        moduleSizes_[growerKey] = {before.getWidth(), before.getHeight()}; // as the write notes it
+    if (growerKey.startsWith("m:"))
+        settleFaceRoom(growerKey.substring(2), before);
+    else
+        reflowForResizedModule(
+            juce::AudioProcessorGraph::NodeID((juce::uint32)growerKey.substring(2).getLargeIntValue()));
+    planning_ = false;
+    auto planned = cardPlaces();
+
     for (const auto& was : folded)
         if (auto* macro = macros.find(was.id)) {
             macro->bounds = was.bounds;
@@ -76,6 +91,7 @@ std::vector<MacroGroupController::CardPlace> MacroGroupController::planRoomFor(c
     for (const auto& was : cards)
         if (was.card != nullptr)
             was.card->setBounds(was.bounds);
+    putNodesBack(nodes); // last: a card going back writes its place too
     return planned;
 }
 

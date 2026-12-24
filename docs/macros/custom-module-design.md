@@ -138,10 +138,12 @@ module file, and the AI path. It never relaxes `validatePatch`; it is a separate
   undo step. Every control goes by its item key (member and parameter id, `CardItemKey.h`), so two members'
   "Waveform" stay two controls. Every write goes through `setMacroFace` with a face `validateMacroFace` accepts.
 - **First open (built).** A suggested face (Q1 B): the Macros bank's shown knobs, then the members' main controls
-  (those on their own cards, not in More), members in signal order, one control each in turn, at most 12. A module's
+  (those on their own cards, not in More), members in signal order with the ones that shape the others (LFO,
+  ADSR, Envelope Follower) after them, one control each in turn, at most 12. A module's
   knobs and choices go before its switches (the LFO's Rate before Bipolar), and a control that trades places with
   another goes on with it as one place: the Rate in Hz, the Rate in note lengths and the Sync button in their caption,
-  each with the condition the module's own card gives it. A Segmented control becomes a dropdown. The macro
+  each with the condition the module's own card gives it. A Segmented control becomes a dropdown. Under
+  its module's title a caption drops the module's name ("Type" under "Filter"). The macro
   is not changed until something is edited: the suggestion is a transient `Macro::previewFace` that is never saved.
   The first edit writes the suggestion and the change as one step; Done with no edits writes the suggestion as one
   step; Cancel puts the macro back as it was, as one more step when it differs: the opening face (none for a macro

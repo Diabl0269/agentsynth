@@ -172,10 +172,9 @@ void CardLayoutOnCardEditor::showNeighboursAt(juce::Point<int> size) {
     const juce::ScopedValueSetter<bool> measuring(measuringCard_, true);
     surface()->setLayoutHeld(true);
     neighbours_.show(surface()->unitKey(), *card_, size, before);
-    if (!cardHeld_) {
+    // Not laid out again: a drag's preview has the controls away from their places at rest.
+    if (!cardHeld_)
         surface()->setLayoutHeld(false);
-        card_->resized();
-    }
 }
 
 // The drag is over with nothing written: the neighbours go home, or, round a face nobody has written yet, to the room

@@ -725,11 +725,28 @@ void CardLayoutOnCardEditor::writeLayout(const CardLayout& layout, WriteGlide gl
     scope.reset();
     if (!closed_ && glideHold_ == 0)
         animateRestore(cellsBefore, shapesBefore, imageBefore, glide == WriteGlide::Restore);
+    // The caller glides only the controls it moved: a card that changed its width moves everything on it.
+    if (const auto was = shapesBefore.find(kCardKey); !closed_ && glideHold_ > 0 && heldFrom_.cells.empty() &&
+                                                      was != shapesBefore.end() && card_ != nullptr &&
+                                                      was->second.getWidth() != card_->getWidth())
+        heldFrom_ = {cellsBefore, shapesBefore};
 }
 
 // From where every cell stood to where it is now: the pushed ones glide aside, the dropped one settles.
 // Nothing slides under Reduce Motion or with nothing on screen.
 void CardLayoutOnCardEditor::startGlide(std::vector<Move> moves) {
+    if (const auto from = std::exchange(heldFrom_, {}); !from.cells.empty() && card_ != nullptr) {
+        const auto moving = [&moves](const juce::String& key) {
+            return std::any_of(moves.begin(), moves.end(), [&key](const Move& m) { return m.key == key; });
+        };
+        std::vector<Move> rest;
+        for (const auto& was : from.cells)
+            if (const int cell = indexOfCell(was.key); cell >= 0)
+                rest.push_back({was.key, was.rect, cells_[(size_t)cell].rect, kPushMs, false});
+        addShapeMoves(rest, from.shapes, kPushMs);
+        std::erase_if(rest, [&moving](const Move& m) { return moving(m.key); });
+        moves.insert(moves.end(), rest.begin(), rest.end());
+    }
     if (closing_ || closed_ || !canAnimate() || prefersReducedMotion())
         return;
     // A drag preview's neighbours still gliding are taken on from where they are drawn: one glide, no second animator.

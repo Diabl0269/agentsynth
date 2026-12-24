@@ -18,7 +18,9 @@ using Section = CardBodyPlan::Section;
 constexpr int kColumnGap = 15;    // between two columns, the hairline in its middle
 constexpr int kMinColumn = 125;   // the least a column is given: decides how many stand side by side
 constexpr int kMaxColumns = 3;    // on the widest card too
-constexpr int kCellGap = 4;       // between two cells of a line
+constexpr int kCellGap = 6;       // between two cells of a line
+constexpr int kInkRoom = 3;       // more beside a cell drawn out to its edges, so no two outlines in Edit Layout touch
+constexpr int kMaxLine = 200;     // the longest line a column asks room for: three knobs
 constexpr int kLeadCellGap = 22;  // between the macro's own knobs, which stand alone across the card
 constexpr int kStackedKnob = 82;  // a knob's cell on a card one column wide: a third of it
 constexpr int kStackedWide = 200; // a dropdown there, the width such cards give theirs
@@ -28,14 +30,19 @@ struct FlowCell {
     Cell cell;
     juce::Point<int> size;
     bool wide = false; // a dropdown or a fader lying down: it stands on a line of its own kind
+    int room = 0;      // kept free either side, on top of the gap
 };
+
+int gapBetween(const FlowCell& left, const FlowCell& right, int gap) { return gap + left.room + right.room; }
 
 struct FlowLine {
     std::vector<FlowCell> cells;
     int height = 0;
     int width(int gap) const {
-        return std::accumulate(cells.begin(), cells.end(), gap * ((int)cells.size() - 1),
-                               [](int sum, const FlowCell& cell) { return sum + cell.size.x; });
+        int sum = 0;
+        for (size_t i = 0; i < cells.size(); ++i)
+            sum += cells[i].size.x + (i > 0 ? gapBetween(cells[i - 1], cells[i], gap) : 0);
+        return sum;
     }
 };
 
@@ -55,6 +62,19 @@ bool isWide(const FlowCell& cell) {
            cell.cell.runKind == Kind::Stepper || cell.cell.runKind == Kind::FaderH;
 }
 
+// A knob keeps clear of its cell's sides; a box, a pill and a caption with a Sync button beside it reach them.
+bool reachesItsSides(const CardBodyPlan& plan, const FlowCell& cell) {
+    const auto& c = cell.cell;
+    if (cell.wide || (c.group < 0 && c.item >= 0 && plan.items[(size_t)c.item].pill))
+        return true;
+    const auto members = c.group >= 0 ? plan.swapGroups[(size_t)c.group].members : std::vector<int>{c.item};
+    return std::any_of(plan.items.begin(), plan.items.end(), [&](const CardBodyItem& item) {
+        return item.isLaneSync(plan) && std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
+                   return std::find(members.begin(), members.end(), host) != members.end();
+               });
+    });
+}
+
 std::vector<FlowCell> flowCellsOf(const CardBodyPlan& plan, const Section& section, bool stacked) {
     std::vector<FlowCell> cells;
     for (const auto& cell : cardcells::cellsOf(plan, section.items, true)) {
@@ -62,6 +82,7 @@ std::vector<FlowCell> flowCellsOf(const CardBodyPlan& plan, const Section& secti
             continue;
         FlowCell flow{cell, cardcells::standaloneCellSize(plan, cell), false};
         flow.wide = isWide(flow);
+        flow.room = reachesItsSides(plan, flow) ? kInkRoom : 0;
         if (stacked)
             flow.size.x = std::max(flow.size.x, flow.wide ? kStackedWide : kStackedKnob);
         cells.push_back(flow);
@@ -73,8 +94,10 @@ std::vector<FlowCell> flowCellsOf(const CardBodyPlan& plan, const Section& secti
 std::vector<FlowLine> linesOf(const std::vector<FlowCell>& cells, int width, int gap, bool apart) {
     std::vector<FlowLine> lines;
     for (const auto& cell : cells) {
-        const bool fits = !lines.empty() && lines.back().width(gap) + gap + cell.size.x <= width &&
-                          !(apart && lines.back().cells.back().wide != cell.wide);
+        const bool fits =
+            !lines.empty() &&
+            lines.back().width(gap) + gapBetween(lines.back().cells.back(), cell, gap) + cell.size.x <= width &&
+            !(apart && lines.back().cells.back().wide != cell.wide);
         if (!fits)
             lines.emplace_back();
         lines.back().cells.push_back(cell);
@@ -104,7 +127,7 @@ FlowBlock blockOf(const CardBodyPlan& plan, int index, int width, bool lead, boo
 // How wide a column would like to be: up to three of its knobs beside each other.
 int wantedWidth(const CardBodyPlan& plan, const Section& section) {
     int wanted = kMinColumn;
-    for (const auto& line : linesOf(flowCellsOf(plan, section, false), 184, kCellGap, true))
+    for (const auto& line : linesOf(flowCellsOf(plan, section, false), kMaxLine, kCellGap, true))
         wanted = std::max(wanted, line.width(kCellGap));
     return wanted;
 }
@@ -145,11 +168,14 @@ void placeBlock(const CardBodyPlan& plan, juce::AudioProcessor* module, const Fl
     section.cellBottom = area.getBottom();
     for (const auto& line : block.lines) {
         int x = area.getX() + (block.centred ? (area.getWidth() - line.width(block.cellGap)) / 2 : 0);
-        for (const auto& cell : line.cells) {
+        for (size_t i = 0; i < line.cells.size(); ++i) {
+            const auto& cell = line.cells[i];
+            if (i > 0)
+                x += gapBetween(line.cells[i - 1], cell, block.cellGap);
             // A cell shorter than the line (a pill beside knobs) sits at the line's vertical middle.
             const juce::Rectangle<int> box(x, y + (line.height - cell.size.y) / 2, cell.size.x, cell.size.y);
             cardcells::placeStandaloneCell(plan, module, cell.cell, box, g);
-            x += cell.size.x + block.cellGap;
+            x += cell.size.x;
         }
         y += line.height + cardbody::kBlockGap;
     }

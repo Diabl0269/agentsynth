@@ -183,12 +183,26 @@ CardLayout withAddedToFace(const CardLayout& layout, const std::vector<FaceMembe
         out.sections.push_back(std::move(section));
         target = out.sections.rbegin();
     }
-    target->items.insert(target->items.end(), std::make_move_iterator(items.begin()),
-                         std::make_move_iterator(items.end()));
+    CardSection added; // only the new ones: a caption already on the face may be the user's own words
+    added.title = target->title;
+    added.items = std::move(items);
+    dropTitleFromCaptions(added);
+    target->items.insert(target->items.end(), std::make_move_iterator(added.items.begin()),
+                         std::make_move_iterator(added.items.end()));
     if (arrangement)
         return arrangedFaceLayout(out, members, *arrangement);
     nameTwins(*target, members);
     return out;
+}
+
+void dropTitleFromCaptions(CardSection& section) {
+    if (!section.title.has_value() || section.title->isEmpty())
+        return;
+    const auto lead = *section.title + " ";
+    for (auto& item : section.items)
+        if (auto* param = std::get_if<CardParamItem>(&item);
+            param != nullptr && param->label.has_value() && param->label->startsWith(lead))
+            param->label = param->label->substring(lead.length());
 }
 
 double openingWidthStep(const CardLayout& layout) {

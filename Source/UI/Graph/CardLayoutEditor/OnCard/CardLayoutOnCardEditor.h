@@ -216,6 +216,8 @@ public:
     bool sendEscapeToDragForTest();
     /** Lands every glide and fade at once (no frame arrives headless). */
     void finishMotionForTest();
+    /** Ends the shrinking pictures: a waiting hide is written and its glide begins. */
+    void finishShrinkForTest();
     /** Puts the glide in flight at `elapsedMs` since it began, as a frame would; nothing when none runs. */
     void stepGlideForTest(float elapsedMs) {
         if (glideFrame_)
@@ -300,6 +302,11 @@ private:
     void animateRestore(const std::vector<OnCardCell>& before,
                         const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
                         const juce::Image& beforeImage, bool rebuilt);
+    struct HeldFrom {
+        std::vector<OnCardCell> cells;
+        std::map<juce::String, juce::Rectangle<int>> shapes;
+    };
+    HeldFrom heldFrom_; ///< Where all was drawn before a held write that changed the card's width.
     void rememberGroupShapes();
     void rememberCardImage();
     void reconcileOutlines();
@@ -385,6 +392,8 @@ private:
         double ms = 160.0;
         bool easeIn = false;
     };
+    void addShapeMoves(std::vector<Move>& moves, const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
+                       double ms) const;
     void startGlide(std::vector<Move> moves);
 
     /** The neighbours of a dragged control glide aside as the preview plans them: one Move per cell on the

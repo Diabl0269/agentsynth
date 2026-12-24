@@ -296,9 +296,25 @@ void CardLayoutOnCardEditor::syncAfterOutsideChange() {
     followCard();
 }
 
+// Every part no cell holds that stands elsewhere than in `shapesBefore`. The edge of a card whose controls stand freely
+// glides only sideways: such a card is at its new height at once, so a control coming back from under it is not cut.
+void CardLayoutOnCardEditor::addShapeMoves(std::vector<Move>& moves,
+                                           const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
+                                           double ms) const {
+    const bool heightGlides = isLaneCard() || surface()->macroId().isNotEmpty();
+    for (const auto& [key, rect] : shapesBefore) {
+        const auto now = groupShapes_.find(key);
+        if (now == groupShapes_.end() || now->second == rect ||
+            (key == kCardKey && !heightGlides && now->second.getWidth() == rect.getWidth()))
+            continue;
+        moves.push_back({key, rect, now->second, ms, false});
+    }
+}
+
 void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& before,
                                             const std::map<juce::String, juce::Rectangle<int>>& shapesBefore,
                                             const juce::Image& beforeImage, bool rebuilt) {
+    heldFrom_ = {}; // everything is in the moves below
     if (!canAnimate())
         return;
     const auto rectBefore = [&before](const juce::String& key) -> const OnCardCell* {
@@ -317,9 +333,7 @@ void CardLayoutOnCardEditor::animateRestore(const std::vector<OnCardCell>& befor
             moves.push_back({cell.key, was->rect, cell.rect, 160.0, false});
     }
     // A group's title (with its outline) and views glide with the group's controls.
-    for (const auto& [key, rect] : shapesBefore)
-        if (const auto now = groupShapes_.find(key); now != groupShapes_.end() && now->second != rect)
-            moves.push_back({key, rect, now->second, 160.0, false});
+    addShapeMoves(moves, shapesBefore, 160.0);
     // A line between two columns the card now has grows down from its top.
     for (const auto& [key, rect] : groupShapes_)
         if (key.startsWith(kLineKey) && shapesBefore.count(key) == 0)
@@ -460,7 +474,10 @@ void CardLayoutOnCardEditor::close(bool keep) {
         laneNudge_ = {};
         liftedParts_.restore();
         dropPendingHide();
+        const bool unwritten = unwrittenFrom().has_value();
         neighbours_.sendHome();
+        if (unwritten) // the plain card is back first: what a preview moved is no change to record
+            source_->sessionEnded();
         source_->restoreOpeningLayout();
     }
     source_->sessionEnded();

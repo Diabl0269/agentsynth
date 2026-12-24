@@ -24,11 +24,10 @@ void NeighbourPreview::show(const juce::String& key, juce::Component& card, juce
     rememberHome(card);
     const auto drawn = card.getBounds();
     card.setBounds(before.withSize(size.x, size.y));
-    const auto places = editor->getMacroController().planRoomFor(key, before);
+    auto places = editor->getMacroController().planRoomFor(key, before);
     card.setBounds(drawn);
-    for (const auto& place : places)
-        if (place.card != nullptr && place.card != &card)
-            place.card->setBounds(place.bounds);
+    std::erase_if(places, [&card](const auto& place) { return place.card == &card; });
+    editor->getMacroController().showCardsAt(places);
     editor->refreshCanvasFrame(CanvasFrame::Mode::GrowOnly);
     editor->glideHullsFrom(hullsBefore);
     editor->notifyModuleContentChanged();
@@ -46,7 +45,9 @@ void NeighbourPreview::sendHome() {
 }
 
 void NeighbourPreview::putBack() {
+    std::vector<MacroGroupController::CardPlace> places;
     for (const auto& [card, bounds] : std::exchange(home_, {}))
-        if (card != nullptr)
-            card->setBounds(bounds);
+        places.push_back({card, bounds});
+    if (auto* editor = static_cast<GraphEditor*>(editor_.getComponent()))
+        editor->getMacroController().showCardsAt(places);
 }

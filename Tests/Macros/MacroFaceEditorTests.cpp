@@ -139,7 +139,8 @@ TEST(MacroFaceEditor, CancelTakesBackANewKnobAndItsMacrosModuleAsOneStep) {
     const auto before = projectState(rig);
     ASSERT_NE(rig.open(), nullptr);
     rig.addPanel()->getRowForTest("+knob")->onPick();
-    const auto knob = rig.drawn()[rig.drawn().size() - 1];
+    const auto knob = rig.drawn()[0]; // the macro's own knobs lead the face
+    ASSERT_EQ(synth::cardItemKeyParam(knob), "macro1");
     ASSERT_TRUE(rig.press(knob, juce::KeyPress::returnKey));
     rig.onCard()->getControlPanelForTest()->onMacroName("Wobble");
     const auto edited = projectState(rig);
@@ -159,7 +160,8 @@ TEST(MacroFaceEditor, CancelPutsBackAnExistingKnobsNameCurveAndCount) {
     const auto before = projectState(rig);
 
     ASSERT_NE(rig.open(), nullptr);
-    const auto knob = rig.drawn()[rig.drawn().size() - 1];
+    const auto knob = rig.drawn()[0]; // the macro's own knobs lead the face
+    ASSERT_EQ(synth::cardItemKeyParam(knob), "macro1");
     ASSERT_TRUE(rig.press(knob, juce::KeyPress::returnKey));
     rig.onCard()->getControlPanelForTest()->onMacroName("Wobble");
     rig.onCard()->getControlPanelForTest()->onMacroPolarity(true);
@@ -246,13 +248,14 @@ TEST(MacroFaceEditor, ANewKnobBringsAMacrosModuleAndTheKnobInOneStep) {
     EXPECT_EQ(rig.macro().ports.size(), jacks) << "a new knob takes no jack off the card";
     ASSERT_TRUE(rig.hasFace());
     EXPECT_EQ(rig.drawn().size(), suggested.size() + 1);
-    const auto first = rig.drawn()[rig.drawn().size() - 1];
-    EXPECT_EQ(synth::cardItemKeyParam(first), "macro1");
+    // The macro's own knobs lead the face, in their own group across the top.
+    EXPECT_EQ(synth::cardItemKeyParam(rig.drawn()[0]), "macro1");
 
     panel = rig.addPanel();
     ASSERT_NE(panel, nullptr);
     panel->getRowForTest("+knob")->onPick();
-    EXPECT_EQ(synth::cardItemKeyParam(rig.drawn()[rig.drawn().size() - 1]), "macro2") << "the next unused knob";
+    EXPECT_EQ(synth::cardItemKeyParam(rig.drawn()[0]), "macro1");
+    EXPECT_EQ(synth::cardItemKeyParam(rig.drawn()[1]), "macro2") << "the next unused knob";
 
     ASSERT_TRUE(rig.undoOnce());
     ASSERT_TRUE(rig.undoOnce());
@@ -268,7 +271,8 @@ TEST(MacroFaceEditor, RenamingAKnobOnTheFaceIsOneStepAndUndoPutsTheCaptionBack) 
     auto* panel = rig.addPanel();
     ASSERT_NE(panel, nullptr);
     panel->getRowForTest("+knob")->onPick();
-    const auto knob = rig.drawn()[rig.drawn().size() - 1];
+    const auto knob = rig.drawn()[0]; // the macro's own knobs lead the face
+    ASSERT_EQ(synth::cardItemKeyParam(knob), "macro1");
     ASSERT_TRUE(rig.press(knob, juce::KeyPress::returnKey));
     auto* control = rig.onCard()->getControlPanelForTest();
     ASSERT_NE(control, nullptr);
@@ -322,7 +326,11 @@ TEST(MacroFaceEditor, EscapeOnAControlCancelsAndTheOutlinesAreKeyboardStops) {
     FaceRig rig;
     auto* open = rig.open();
     ASSERT_NE(open, nullptr);
-    for (const auto& key : rig.drawn()) {
+    // One stop a control: the Rate's other half and the Sync button in its caption go with it, as on the LFO's card.
+    for (const auto& item : rig.card()->getCardBody()->getPlan().items) {
+        if (item.param == nullptr || !item.shown || item.sync)
+            continue;
+        const auto key = item.key();
         auto* outline = reinterpret_cast<juce::Component*>(open->getOutlineForTest(key));
         ASSERT_NE(outline, nullptr) << key;
         EXPECT_TRUE(outline->getWantsKeyboardFocus()) << key;
