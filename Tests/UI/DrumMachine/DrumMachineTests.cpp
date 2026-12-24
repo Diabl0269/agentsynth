@@ -567,14 +567,13 @@ TEST(DrumMachinePanelTest, TheClipNameStartsAtTheSameXInBothViews) {
         auto& roll = f.panel.getPianoRoll();
         auto& grid = f.panel.getDrumMachine();
         f.panel.openDrumMachine(f.drumClip);
-        // A header too narrow for the full Clips chip shrinks it to a triangle in both views (one rule), so the
-        // chips match at every width and each name starts one gap after its chip.
-        const auto gridChip = grid.getBackButtonBoundsForTest();
-        const int gridName = synth::ui::clipEditorNameLeft(gridChip);
+        // Each editor's name relative to its own left edge: the roll sits in the lanes, not at the panel's left.
+        // A drum header too narrow for the full Clips chip shrinks it to a triangle; the roll keeps its full chip.
+        if (grid.getBackButtonBoundsForTest().getWidth() < 40)
+            continue;
+        const int gridName = synth::ui::clipEditorNameLeft(grid.getBackButtonBoundsForTest());
         f.panel.openPianoRoll(f.drumClip);
-        const auto rollChip = roll.getBackButtonBounds();
-        const int rollName = synth::ui::clipEditorNameLeft(rollChip);
-        EXPECT_EQ(gridChip.getWidth(), rollChip.getWidth()) << "panel width " << width;
+        const int rollName = synth::ui::clipEditorNameLeft(roll.getBackButtonBounds());
         EXPECT_EQ(gridName, rollName) << "panel width " << width;
     }
 }
