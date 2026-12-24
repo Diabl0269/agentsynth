@@ -447,3 +447,30 @@ TEST(AudioInputModuleTest, DeviceShrinkDropsHiddenRoutings) {
 
     engine.audioDeviceStopped();
 }
+
+TEST(AudioInputModuleTest, AStoppedDeviceKeepsTheCablesOnEveryInput) {
+    AudioEngine engine(AudioEngine::HostMode::Standalone);
+    auto& graph = engine.getGraph();
+    graph.setPlayConfigDetails(8, 2, kSampleRate, kBlockSize);
+
+    auto in = graph.addNode(std::make_unique<AudioInputModule>());
+    auto b = graph.addNode(std::make_unique<FilterModule>());
+    auto c = graph.addNode(std::make_unique<FilterModule>());
+    ASSERT_TRUE(graph.addConnection({{in->nodeID, 1}, {b->nodeID, 0}}));
+    ASSERT_TRUE(graph.addConnection({{in->nodeID, 3}, {c->nodeID, 0}}));
+
+    GraphEditor editor(engine);
+    editor.setSize(1200, 800);
+    editor.updateComponents();
+
+    FakeAudioIODevice wide(8, 2);
+    engine.audioDeviceAboutToStart(&wide);
+    editor.refreshIoModulesAfterDeviceChange();
+
+    engine.audioDeviceStopped(); // no input is open: nothing replaced the interface
+    ASSERT_EQ(engine.getDeviceInputChannelCount(), 0);
+    editor.refreshIoModulesAfterDeviceChange();
+
+    EXPECT_TRUE(hasConnection(graph, in->nodeID, 1)) << "input 2's cable must survive";
+    EXPECT_TRUE(hasConnection(graph, in->nodeID, 3)) << "input 4's cable must survive";
+}

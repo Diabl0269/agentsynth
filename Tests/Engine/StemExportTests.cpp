@@ -84,6 +84,34 @@ private:
     float value_;
 };
 
+// One impulse, `latency` samples after kImpulseAt, with the latency reported: a source behind a latent effect.
+constexpr int kImpulseAt = 4096;
+
+class ImpulseSource : public ConstantSource {
+public:
+    explicit ImpulseSource(int latency)
+        : ConstantSource(0.0f)
+        , latency_(latency) {
+        setLatencySamples(latency);
+    }
+    void prepareToPlay(double, int) override {
+        position_ = 0;
+        setLatencySamples(latency_);
+    }
+    void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override {
+        buffer.clear();
+        const int offset = kImpulseAt + latency_ - position_;
+        if (offset >= 0 && offset < buffer.getNumSamples())
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.setSample(ch, offset, 0.5f);
+        position_ += buffer.getNumSamples();
+    }
+
+private:
+    int latency_;
+    int position_ = 0;
+};
+
 NodeID addFactoryNode(juce::AudioProcessorGraph& graph, const juce::String& type) {
     auto node = graph.addNode(synth::AIStateMapper::createModule(type));
     return node != nullptr ? node->nodeID : NodeID{};
@@ -136,7 +164,8 @@ struct StemRig {
     std::unique_ptr<synth::OfflineTransportDriver> driver;
     NodeID stripA, stripB, master, out;
 
-    bool build() {
+    bool build(std::unique_ptr<juce::AudioProcessor> sourceA = nullptr,
+               std::unique_ptr<juce::AudioProcessor> sourceB = nullptr) {
         engine.initialise();
         auto& graph = engine.getGraph();
         graph.setPlayConfigDetails(2, 2, kSampleRate, kBlockSize);
@@ -148,8 +177,12 @@ struct StemRig {
         if (out == NodeID{} || master == NodeID{} || stripA == NodeID{} || stripB == NodeID{})
             return false;
 
-        const auto srcA = graph.addNode(std::make_unique<ConstantSource>(kSourceA))->nodeID;
-        const auto srcB = graph.addNode(std::make_unique<ConstantSource>(kSourceB))->nodeID;
+        if (sourceA == nullptr)
+            sourceA = std::make_unique<ConstantSource>(kSourceA);
+        if (sourceB == nullptr)
+            sourceB = std::make_unique<ConstantSource>(kSourceB);
+        const auto srcA = graph.addNode(std::move(sourceA))->nodeID;
+        const auto srcB = graph.addNode(std::move(sourceB))->nodeID;
 
         for (auto [src, strip] : {std::pair{srcA, stripA}, std::pair{srcB, stripB}}) {
             graph.addConnection({{src, 0}, {strip, 0}});
@@ -499,6 +532,31 @@ TEST(StemExportTest, EachStemCarriesItsOwnStripsGainAndPanPostFader) {
         ASSERT_NEAR(wavB.audio.getSample(0, i), expectedBL, 1.0e-5f) << "strip B left, sample " << i;
         ASSERT_NEAR(wavB.audio.getSample(1, i), expectedBR, 1.0e-5f) << "strip B right, sample " << i;
     }
+}
+
+// Regression test for FRO0000: a stem came out late by the latency of its own track's effects.
+TEST(StemExportTest, StemsStayInTimeWhenOneTrackHasALatentEffect) {
+    StemRig rig;
+    ASSERT_TRUE(rig.build(std::make_unique<ImpulseSource>(256), std::make_unique<ImpulseSource>(0)));
+
+    ScopedTempDir out("agentsynth_stems_latency");
+    const auto result = StemExporter::exportStems(rig.engine, out.dir, oneBeatOptions());
+    ASSERT_TRUE(result.ok) << result.message;
+    ASSERT_EQ(result.stemFiles.size(), 2);
+    const auto wavA = readWav(result.stemFiles[0]);
+    const auto wavB = readWav(result.stemFiles[1]);
+    ASSERT_TRUE(wavA.ok);
+    ASSERT_TRUE(wavB.ok);
+
+    const auto impulseFrame = [](const WavContents& wav) {
+        for (int i = 0; i < (int)wav.lengthInSamples; ++i)
+            if (std::abs(wav.audio.getSample(0, i)) > 1.0e-3f)
+                return i;
+        return -1;
+    };
+    ASSERT_GE(impulseFrame(wavA), 0);
+    ASSERT_GE(impulseFrame(wavB), 0);
+    EXPECT_EQ(impulseFrame(wavA), impulseFrame(wavB)) << "both impulses played on the same sample";
 }
 
 // ============================================================================

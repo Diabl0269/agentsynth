@@ -9,6 +9,7 @@
 // hardware (see Tests/Engine/AudioRendering/ / StatusBarTests.cpp for the same convention).
 
 #include "../StubPluginInstance.h"
+#include "../TestWait.h"
 #include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
@@ -20,7 +21,10 @@
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "Plugin/PluginEditor.h"
 #include "Plugin/PluginProcessor.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TransportService.h"
+#include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Graph/MacroGroupController/MacroGroupController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/ThemeManager.h"
 #include "UserSettings.h"
@@ -622,6 +626,66 @@ TEST(MainComponentEngineOwnershipTest, ExternalEngineSurvivesMainComponentDestru
     engine.shutdown();
 }
 
+TEST(MainComponentEngineOwnershipTest, TracksSurviveClosingAndReopeningTheEditorOnTheSameEngine) {
+    synth::theme::ThemeManager tm;
+    synth::theme::AppLookAndFeel lf;
+    AudioEngine engine(AudioEngine::HostMode::Hosted);
+    engine.initialise();
+
+    {
+        MainComponent editor(tm, lf, engine, std::make_unique<NullAIProvider>());
+        ASSERT_TRUE(editor.getTimelineDoc().addTrack(synth::TrackKind::Midi, "T").isValid());
+        synth::test::flushMessageQueue();
+    }
+
+    {
+        MainComponent reopened(tm, lf, engine, std::make_unique<NullAIProvider>());
+        const auto& tracks = reopened.getTimelineDoc().getTracks();
+        EXPECT_EQ(tracks.size(), 1u) << "closing the plugin window must not wipe the timeline";
+        if (tracks.size() == 1u)
+            EXPECT_EQ(tracks.front().name, juce::String("T"));
+    }
+
+    engine.shutdown();
+}
+
+TEST(AgentSynthAudioProcessorStateTest, TracksAndMacrosSurviveStateRoundTripAcrossInstances) {
+    synth::AgentSynthAudioProcessor source;
+    juce::MemoryBlock state;
+    juce::String macroId;
+
+    {
+        // Saved with the window still open: a DAW saves without waiting for the editor to close.
+        MainComponent editor(source.getThemeManager(), source.getLookAndFeel(), source.getAudioEngine(),
+                             std::make_unique<NullAIProvider>());
+        auto& graph = source.getAudioEngine().getGraph();
+        auto first = graph.addNode(std::make_unique<OscillatorModule>());
+        auto second = graph.addNode(std::make_unique<LFOModule>());
+        ASSERT_NE(first, nullptr);
+        ASSERT_NE(second, nullptr);
+        editor.getGraphEditor().updateComponents();
+        editor.getGraphEditor().setSelectedNodes({first->nodeID, second->nodeID});
+        macroId = editor.getGraphEditor().getMacroController().groupSelectionIntoMacro();
+        ASSERT_TRUE(macroId.isNotEmpty());
+        ASSERT_TRUE(editor.getTimelineDoc().addTrack(synth::TrackKind::Midi, "T").isValid());
+        synth::test::flushMessageQueue();
+
+        source.getStateInformation(state);
+    }
+
+    synth::AgentSynthAudioProcessor restored;
+    restored.setStateInformation(state.getData(), (int)state.getSize());
+    MainComponent editor(restored.getThemeManager(), restored.getLookAndFeel(), restored.getAudioEngine(),
+                         std::make_unique<NullAIProvider>());
+
+    const auto& tracks = editor.getTimelineDoc().getTracks();
+    EXPECT_EQ(tracks.size(), 1u) << "the DAW's saved state must carry the timeline";
+    if (tracks.size() == 1u)
+        EXPECT_EQ(tracks.front().name, juce::String("T"));
+    EXPECT_NE(editor.getGraphEditor().getMacros().find(macroId), nullptr)
+        << "the DAW's saved state must carry the macros";
+}
+
 TEST(MainComponentEngineOwnershipTest, DestructionWhileTheHostKeepsRenderingIsSafe) {
     // The end-to-end shape of the race the drain closes, and the ASan/TSan probe for it: the host
     // never stops calling processBlock, and the editor (with the recorder and the capture sink it
@@ -817,4 +881,17 @@ TEST_F(ProcessorScanListTest, AnEditorAdoptsTheProcessorsResolverInsteadOfReplac
     ASSERT_NE(module, nullptr);
     EXPECT_TRUE(pumpUntil([&] { return module->hasInstance(); }))
         << "resolution must survive an editor being opened and closed: " << module->getStatusMessage();
+}
+
+TEST_F(ProcessorScanListTest, AnEditorUsesItsOwnProcessorsScanServiceWhenASecondInstanceIsLoaded) {
+    ScanListStubBackend backend;
+    synth::HostedPluginBackend::ScopedDefault installed(&backend);
+
+    synth::AgentSynthAudioProcessor first;
+    synth::AgentSynthAudioProcessor second; // another track loads the plugin before the first one's window opens
+
+    MainComponent editor(first.getThemeManager(), first.getLookAndFeel(), first.getAudioEngine(),
+                         std::make_unique<NullAIProvider>());
+    EXPECT_EQ(&editor.getPluginScanService(), &first.getPluginScanService())
+        << "a window holding another instance's service is left dangling when that instance is removed";
 }
