@@ -3,6 +3,7 @@
 #include "Modules/Filter/CustomFilterShapes.h"
 #include "Music/NoteNames.h"
 #include "Music/SongKey.h"
+#include "PitchGridCurve.h"
 #include <cmath>
 
 namespace synth::ui::pitchgrid {

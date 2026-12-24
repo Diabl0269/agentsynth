@@ -50,6 +50,7 @@
 #include "UI/ModuleViews/CurveEditor/PlayheadFollower.h"
 #include "UI/ModuleViews/EQCurveComponent.h"
 #include "UI/ModuleViews/FrequencyResponseComponent.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/Theme.h"
 #include <cmath>

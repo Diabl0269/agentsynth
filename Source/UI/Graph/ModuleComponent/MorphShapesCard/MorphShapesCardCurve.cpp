@@ -2,10 +2,16 @@
 // Custom type. Both show and edit what the map's selection names (ShownShapeCurve); this is what surrounds the curve:
 // the name line, the blend line's button, the Show Curve pill and what is refused while the blend is shown.
 #include "MorphShapesCard.h"
+#include "ShapeNameLine.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
+#include "UI/Layout/IconButton.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/ModuleViews/MorphMap/MorphMapPalette.h"
+#include "UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
+#include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {

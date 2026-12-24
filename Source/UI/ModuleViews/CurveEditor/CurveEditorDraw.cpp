@@ -4,6 +4,8 @@
 #include "CurveDrawGesture.h"
 #include "CurveEditorComponent.h"
 #include "CurveWaveConversion.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Timeline/AutomationLanes/LaneShapes/DrawShape.h"
 #include "UI/Timeline/AutomationLanes/LaneToolCursors.h"
 #include <cmath>

@@ -2,6 +2,9 @@
 // name line and its list, the greyed Shapes and Tools, the blend line and its button, and the card's layout.
 #include "../../Layout/FadeVisibilityTestGuard.h"
 #include "../../ModuleViews/ShapeEditor/MorphHostRigs.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/ShapeNameLine.h"
+#include "UI/Layout/IconButton.h"
+#include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 
 using namespace synth::ui;
 using namespace synth::ui::test;

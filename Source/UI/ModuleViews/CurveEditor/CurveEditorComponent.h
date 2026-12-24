@@ -4,9 +4,7 @@
 #include "CurveEditorGeometry.h"
 #include "CurveMarkerStyle.h"
 #include "CurveModel.h"
-#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyHold.h"
-#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/KeyGlide/KeyedPointTween.h"
 #include "UI/Layout/PointEditing/PointBoxSelect.h"
 #include "UI/Layout/PointEditing/PointClipboard.h"
@@ -20,8 +18,10 @@
 #include <vector>
 
 namespace synth::ui {
+class FadeAmount;
 class LaneToolCursors;
-}
+struct TweenColour;
+} // namespace synth::ui
 
 namespace synth {
 struct LfoCustomWave;
@@ -92,7 +92,7 @@ public:
     bool isReadOnly() const noexcept { return readOnly_; }
     /** Shows the read-only hint for a moment and announces it. Does nothing on an editable curve. */
     void showReadOnlyHint();
-    float getReadOnlyHintAlpha() const noexcept { return hintFade_.value(); }
+    float getReadOnlyHintAlpha() const noexcept;
     /** A dashed line behind the curve, over the same x range; `nullopt` fades it out. The playhead's dot rides it. */
     void setReferenceLine(std::optional<CurveModel> line);
     bool hasReferenceLine() const noexcept { return referenceShown_; }
@@ -611,11 +611,11 @@ private:
     void updateMarkerFades(bool glide);
 
     std::function<juce::Colour()> curveColour_;
-    KeyedColourTween colourTween_{*this};
+    std::unique_ptr<KeyedTween<TweenColour>> colourTween_; // a KeyedColourTween
     bool readOnly_ = false;
     juce::String readOnlyHint_;
     ShownFade readOnlyFade_{*this}; ///< 1 on a read-only curve: its fill is paler
-    FadeAmount hintFade_{*this};
+    std::unique_ptr<FadeAmount> hintFade_;
     int hintToken_ = 0;
     struct LeavingDot {
         juce::Point<float> at; ///< as drawn when the switch began

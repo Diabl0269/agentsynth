@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Modules/Shapes/ShapeLibrary.h"
 #include "PerNoteBar.h"
 #include "ShapeDrawPenButton.h"
 #include "ShapeDropCurve.h"
@@ -9,7 +8,6 @@
 #include "ShapeRingHelpers.h"
 #include "ShapeToolKeys.h"
 #include "ShapeWindowMap.h"
-#include "ShownShapeCurve.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/AppShortcutRelay.h"
@@ -29,6 +27,7 @@ namespace synth::ui {
 class DrawShapeFlyout;
 class PitchGridRows;
 class PopoverSlot;
+class ShownShapeCurve;
 
 /** The content of the shape editor window: a large morph map on the left; on the right a row of shape chips, the
  *  curve editor for the selected shape (or, while the map's cursor is the selection, the read-only blend) and the

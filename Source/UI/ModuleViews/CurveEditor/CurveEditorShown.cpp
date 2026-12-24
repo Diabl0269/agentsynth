@@ -3,6 +3,8 @@
 // all riding the drawn line, on the shared 160 ms morph; Reduce Motion cross-fades the two curves instead. The class is
 // declared in CurveEditorComponent.h.
 #include "CurveEditorComponent.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
 #include <algorithm>
 
@@ -60,7 +62,7 @@ void CurveEditorComponent::show(Shown shown, ShowHow how) {
         if (readOnly_)
             dropPointState();
         else
-            hintFade_.setShown(false);
+            hintFade_->setShown(false);
         if (how == ShowHow::switchShape)
             readOnlyFade_.fadeTo(readOnly_ ? 1.0f : 0.0f, kSwitchMs, easeOutCubic);
         else
@@ -70,7 +72,7 @@ void CurveEditorComponent::show(Shown shown, ShowHow how) {
     if (markerX.has_value())
         playhead_ = model_.playheadForX(*markerX);
     if (const auto now = restingCurveColour(); now != restingBefore)
-        colourTween_.retarget(0, TweenColour::from(colourBefore), TweenColour::from(now));
+        colourTween_->retarget(0, TweenColour::from(colourBefore), TweenColour::from(now));
     repaint();
     refreshAccessibilityValue();
 }
@@ -98,7 +100,7 @@ juce::Colour CurveEditorComponent::restingCurveColour() const {
 }
 
 juce::Colour CurveEditorComponent::getDrawnCurveColour() const {
-    return colourTween_.drawnAt(0, TweenColour::from(restingCurveColour())).toColour();
+    return colourTween_->drawnAt(0, TweenColour::from(restingCurveColour())).toColour();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -162,7 +164,7 @@ void CurveEditorComponent::paintLeavingLine(juce::Graphics& g) const {
 void CurveEditorComponent::stepShownGlideForTest(double ms) {
     morphTween_.stepForTest(ms);
     handleTween_.stepForTest(ms);
-    colourTween_.stepForTest(ms);
+    colourTween_->stepForTest(ms);
     readOnlyFade_.stepForTest(ms);
     referenceFade_.stepForTest(ms);
 }
@@ -170,7 +172,7 @@ void CurveEditorComponent::stepShownGlideForTest(double ms) {
 void CurveEditorComponent::forceShownGlideForTest(bool force) {
     morphTween_.forceAnimateForTest(force);
     handleTween_.forceAnimateForTest(force);
-    colourTween_.forceAnimateForTest(force);
+    colourTween_->forceAnimateForTest(force);
 }
 
 } // namespace synth::ui

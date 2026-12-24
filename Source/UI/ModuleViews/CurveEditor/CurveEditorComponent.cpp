@@ -1,7 +1,9 @@
 #include "CurveEditorComponent.h"
 
 #include "CurveEditorStateProbe.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FocusRing.h"
+#include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include "UI/Layout/PointEditing/SegmentBendDrag.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -11,7 +13,9 @@
 
 namespace synth::ui {
 
-CurveEditorComponent::CurveEditorComponent() {
+CurveEditorComponent::CurveEditorComponent()
+    : colourTween_(std::make_unique<KeyedColourTween>(*this))
+    , hintFade_(std::make_unique<FadeAmount>(*this)) {
     setWantsKeyboardFocus(true);
     initMarkerStyle();
     stateProbe_ = makeCurveEditorStateProbe(*this);

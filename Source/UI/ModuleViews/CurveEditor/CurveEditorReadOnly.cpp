@@ -2,6 +2,7 @@
 // its place in the Tab order and its menu, and every try to edit it says why nothing happened. The class is declared in
 // CurveEditorComponent.h.
 #include "CurveEditorComponent.h"
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/PointEditing/PointEditorKeys.h"
 
 namespace synth::ui {
@@ -35,22 +36,24 @@ bool CurveEditorComponent::refuseKeyWhenReadOnly(const juce::KeyPress& key) {
 }
 
 // A later press keeps the hint up for its own full time: only the newest delayed hide acts.
+float CurveEditorComponent::getReadOnlyHintAlpha() const noexcept { return hintFade_->value(); }
+
 void CurveEditorComponent::showReadOnlyHint() {
     if (!readOnly_ || readOnlyHint_.isEmpty())
         return;
-    hintFade_.setShown(true);
+    hintFade_->setShown(true);
     const int token = ++hintToken_;
     juce::Component::SafePointer<CurveEditorComponent> safe(this);
     juce::Timer::callAfterDelay(kHintHoldMs, [safe, token] {
         if (safe != nullptr && safe->hintToken_ == token)
-            safe->hintFade_.setShown(false);
+            safe->hintFade_->setShown(false);
     });
     juce::AccessibilityHandler::postAnnouncement(readOnlyHint_,
                                                  juce::AccessibilityHandler::AnnouncementPriority::medium);
 }
 
 void CurveEditorComponent::paintReadOnlyHint(juce::Graphics& g) const {
-    const float alpha = hintFade_.value();
+    const float alpha = hintFade_->value();
     if (alpha <= 0.0f || readOnlyHint_.isEmpty())
         return;
     const auto& theme = synth::theme::themeOf(*this);

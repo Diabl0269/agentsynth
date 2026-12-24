@@ -6,18 +6,11 @@
 // collaborator of ModuleComponent, which hands it the few things it needs through `Host`.
 #include "Modules/CardViewState.h"
 #include "Modules/ModuleBase.h"
-#include "ShapeNameLine.h"
 #include "UI/Graph/CardBody/CardBlockFade.h"
 #include "UI/Layout/ActionTexts.h"
-#include "UI/Layout/IconButton.h"
 #include "UI/Library/SoundBrowser/ShapeDropTarget.h"
-#include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/MorphMap/MorphMap.h"
-#include "UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.h"
-#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
-#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeWindowMap.h"
-#include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 #include <functional>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -27,6 +20,14 @@
 class ShortcutManager;
 
 namespace synth::ui {
+
+class CurveEditorComponent;
+class IconButton;
+class ModuleShapesAdapter;
+class ShapeDropCurveEditor;
+class ShapeMapController;
+class ShapeNameLine;
+class ShownShapeCurve;
 
 class MorphShapesCard : public ShapeDropTarget {
 public:
@@ -193,12 +194,15 @@ private:
     juce::Component squareAnchor_; ///< what squareFade_ fades: invisible, no size, no part of the card's look
     bool lastSquare_ = false;
     int lastMapWidth_ = 252; ///< the content width the map was last laid out in (the square's side follows it)
-    ShapeDropCurveEditor curveView_;
+    std::unique_ptr<ShapeDropCurveEditor> curveViewOwned_;
+    ShapeDropCurveEditor& curveView_;
     juce::ToggleButton curveToggle_{"Show Curve"};
     std::unique_ptr<ShownShapeCurve> curve_;
-    ShapeNameLine nameLine_;
+    std::unique_ptr<ShapeNameLine> nameLineOwned_;
+    ShapeNameLine& nameLine_;
     synth::CardBlockFade nameFade_;
-    IconButton blendLineButton_{"Show Blend Line", synth::theme::Glyph::DashedLine};
+    std::unique_ptr<IconButton> blendLineButtonOwned_;
+    IconButton& blendLineButton_;
     juce::Component::SafePointer<juce::DialogWindow> window_;
     int lastGeneration_ = -1;
     bool lastCustom_ = false; // the type as of the last sync

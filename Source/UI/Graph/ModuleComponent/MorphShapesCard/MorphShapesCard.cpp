@@ -1,11 +1,17 @@
 // MorphShapesCard.cpp -- a card's morph-map section: what shows when, the layout, the sliders' readout and the editor
 // window.
 #include "MorphShapesCard.h"
+#include "ShapeNameLine.h"
 #include "UI/Graph/CardBody/CardBodyGeometry.h"
 #include "UI/Layout/ButtonTooltip.h"
 #include "UI/Layout/CardEditorKeyButton.h"
+#include "UI/Layout/IconButton.h"
+#include "UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeDropCurve.h"
 #include "UI/ModuleViews/ShapeEditor/ShapeEditorWindow.h"
+#include "UI/ModuleViews/ShapeEditor/ShapeMapController.h"
 #include "UI/ModuleViews/ShapeEditor/ShapePicker.h"
+#include "UI/ModuleViews/ShapeEditor/ShownShapeCurve.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include <cmath>
 
@@ -38,7 +44,13 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     , morphYChannel_(morphYChannel)
     , morphZChannel_(morphZChannel)
     , editButtonOwned_(std::make_unique<CardEditorKeyButton<juce::TextButton>>("Edit shapes"))
-    , editButton_(*editButtonOwned_) {
+    , editButton_(*editButtonOwned_)
+    , curveViewOwned_(std::make_unique<ShapeDropCurveEditor>())
+    , curveView_(*curveViewOwned_)
+    , nameLineOwned_(std::make_unique<ShapeNameLine>())
+    , nameLine_(*nameLineOwned_)
+    , blendLineButtonOwned_(std::make_unique<IconButton>("Show Blend Line", synth::theme::Glyph::DashedLine))
+    , blendLineButton_(*blendLineButtonOwned_) {
     controller_ = std::make_unique<ShapeMapController>(map_, *adapter_);
     controller_->onEdit = [this](int index) { openEditor(index); };
     controller_->onChanged = [this] {

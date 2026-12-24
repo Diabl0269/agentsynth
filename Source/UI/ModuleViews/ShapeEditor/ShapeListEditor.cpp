@@ -4,6 +4,7 @@
 #include "PitchGridRows.h"
 #include "ShapeDrawing.h"
 #include "ShapeListEditorInternal.h"
+#include "ShownShapeCurve.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/ActionTexts.h"
 #include "UI/Layout/ButtonTooltip.h"
