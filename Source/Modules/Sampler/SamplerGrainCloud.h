@@ -21,6 +21,7 @@ struct GrainSpawn {
     float grainMs = 80.0f;
     double increment = 1.0;    // signed read rate, frames per output sample
     double regionEnd = 0.0;    // the grain source's upper bound
+    double sampleLength = 0.0; // the last frame's index: what `position` and `spray` are fractions of
     double regionLength = 0.0; // end - start, the span a scan wraps in
     double scanOffset = 0.0;   // how far the scan has moved the read centre, 0..regionLength
     float pitchSpread = 0.0f;  // semitones, each grain a random offset within +-

@@ -295,6 +295,7 @@ synth::sampler::GrainSpawn SamplerModule::granularSpawnAt(const SampleBlock& b, 
     next.grainMs = juce::jlimit(kMinGrainMs, kMaxGrainMs,
                                 b.baseGrainMs + (patched.grainSize ? grainSizeCache[idx] * kGrainMsSpan : 0.0f));
     next.regionEnd = regionEnd;
+    next.sampleLength = (double)(b.sampleFrames - 1);
     next.regionLength = regionLength;
     next.pitchSpread = patched.pitchSpread
                            ? modulateNormalised(*pitchSpreadParam, b.basePitchSpread, pitchSpreadCache[idx])
@@ -367,7 +368,7 @@ void SamplerModule::finishSampleBlock(juce::AudioBuffer<float>& buffer, const ju
         if (offset == 0.0) {
             playheadNorm.store(juce::jlimit(0.0f, 1.0f, b.modulatedStart));
         } else {
-            double centre = (double)b.modulatedStart * b.lastRegionEnd + offset;
+            double centre = (double)b.modulatedStart * (double)(b.sampleFrames - 1) + offset;
             if (centre >= b.lastRegionEnd && b.lastRegionLength > 0.0)
                 centre -= b.lastRegionLength;
             playheadNorm.store(juce::jlimit(0.0f, 1.0f, (float)(centre / (double)(b.sampleFrames - 1))));
