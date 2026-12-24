@@ -167,7 +167,10 @@ void TimelinePanelComponent::startTrackFramesIfNeeded() {
         return;
     trackGenerationSeen_ = trackReorder_.getTweenGeneration();
     if (trackReorder_.needsFrames())
-        trackFrames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onTrackReorderFrame(); });
+        trackFrames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            trackReorder_.paceTo(elapsedMs);
+            onTrackReorderFrame();
+        });
 }
 
 void TimelinePanelComponent::onTrackReorderFrame() {

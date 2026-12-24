@@ -77,6 +77,10 @@ public:
     unsigned getTweenGeneration() const noexcept { return generation_; }
     /** Ends a settle whose tweens have all finished; true if it did. */
     bool finishIfSettled();
+    /** Call at the start of every frame of ReorderFramePump::runElapsed, with its elapsed time: the tweens then stand
+     *  where that animation does. A frame that comes late (the drop's own edit held the message thread) moves them on
+     *  by one frame instead of landing them, and slow motion slows them. Without frames they follow the clock. */
+    void paceTo(double elapsedMs) { lateMs_ = clock_() - (tweensStartMs_ + elapsedMs); }
 
     int getDraggedKey() const noexcept { return dragged_; }
     /** Eases 0 to 1 as the drag begins and back to 0 as it settles. */
@@ -103,7 +107,8 @@ private:
     int computeInsertion() const;
     std::vector<float> startsForInsertion(int insertion) const;
     void retarget();
-    double now() const { return clock_(); }
+    double now() const { return clock_() - lateMs_; }
+    void startTweens();
     double ms(double duration) const { return animate_ ? duration : 0.0; }
 
     Clock clock_;
@@ -118,6 +123,8 @@ private:
     int dragged_ = -1;
     int insertion_ = -1;
     unsigned generation_ = 0;
+    double tweensStartMs_ = 0.0; // when the newest tweens started, on now()'s time
+    double lateMs_ = 0.0;        // how far the frames are behind the clock
     float grab_ = 0.0f;
     float pointerAtPress_ = 0.0f;
     float draggedStart_ = 0.0f;

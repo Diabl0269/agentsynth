@@ -152,7 +152,7 @@ Every reorderable list (the bottom dock's tab strip, the mixer's track columns, 
   item's position, and every other item's animated position.
 - `ReorderFramePump` — the VBlank glue (`VBlankAnimatorUpdater` + `AnimationDriver`): frames run only
   while a tween is in flight, then stop. A held drag with the pointer at rest, and a settled list,
-  cost no timer and no repaint.
+  cost no timer and no repaint. Owners hand `runElapsed`'s elapsed time to `ReorderDragAnimator::paceTo`, so a late frame (the drop's own edit) moves the settle on by one frame instead of landing it.
 - `ReorderCancelKey` — Esc during the gesture (a mouse press does not move keyboard focus, so it
   listens on the top-level window for exactly the length of the drag).
 - `ReorderDragSession` — the three above wired together for a list that owns one animator: the frame

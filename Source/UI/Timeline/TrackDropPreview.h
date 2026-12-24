@@ -51,7 +51,7 @@ public:
     float depthShift() const noexcept { return now_.shift; }
     /** 0..1: how far the drag has settled on a folder's row, rather than between two rows. */
     float ontoAmount() const noexcept { return now_.onto; }
-    float heldAlpha() const noexcept { return 1.0f - 0.4f * now_.onto; }
+    float heldAlpha() const noexcept { return 1.0f - 0.75f * now_.onto; }
     /** 0..1: how lit a folder's row is as the place the drop goes into. */
     float litAmount(synth::TrackId folder) const;
 

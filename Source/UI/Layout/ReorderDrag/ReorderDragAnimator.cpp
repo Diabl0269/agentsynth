@@ -108,7 +108,7 @@ std::vector<float> ReorderDragAnimator::startsForInsertion(int insertion) const 
 // it back to the start first.
 void ReorderDragAnimator::retarget() {
     const double t = now();
-    ++generation_;
+    startTweens();
     const auto starts = startsForInsertion(insertion_);
     for (size_t key = 0; key < slots_.size(); ++key) {
         if (static_cast<int>(key) == dragged_) {
@@ -130,7 +130,7 @@ bool ReorderDragAnimator::dragTo(float pointer) {
             return false;
         phase_ = Phase::Dragging;
         lift_ = Tween{0.0f, 1.0f, now(), ms(kLiftMs)};
-        ++generation_;
+        startTweens();
     }
     const auto& self = slots_[static_cast<size_t>(dragged_)];
     const float low = slots_.front().start;
@@ -169,7 +169,7 @@ void ReorderDragAnimator::release(const std::vector<float>& finalStarts) {
     }
     lift_ = animate ? Tween{lift_.at(t), 0.0f, t, ms(kSettleMs)} : Tween{};
     phase_ = moving ? Phase::Settling : Phase::Idle;
-    ++generation_;
+    startTweens();
 }
 
 // Nothing is committed, so the rest positions stay the pickup layout: the dragged item returns
@@ -190,7 +190,7 @@ void ReorderDragAnimator::abort() {
     }
     lift_ = Tween{lift_.at(t), 0.0f, t, ms(kSettleMs)};
     phase_ = animate_ ? Phase::Settling : Phase::Idle;
-    ++generation_;
+    startTweens();
 }
 
 void ReorderDragAnimator::cancel() {
@@ -216,6 +216,11 @@ bool ReorderDragAnimator::needsFrames() const {
     if (!lift_.doneAt(t) || (!gap_.doneAt(t) && phase_ == Phase::Dragging))
         return true;
     return std::any_of(offsets_.begin(), offsets_.end(), [t](const Tween& tween) { return !tween.doneAt(t); });
+}
+
+void ReorderDragAnimator::startTweens() {
+    ++generation_;
+    tweensStartMs_ = now();
 }
 
 bool ReorderDragAnimator::finishIfSettled() {

@@ -133,7 +133,10 @@ void MixerPanelComponent::startColumnFramesIfNeeded() {
         return;
     columnGenerationSeen_ = columnReorder_.getTweenGeneration();
     if (columnReorder_.needsFrames())
-        columnFrames_.run(ReorderDragAnimator::kMakeRoomMs + 20.0, [this] { onColumnReorderFrame(); });
+        columnFrames_.runElapsed(ReorderDragAnimator::kMakeRoomMs + 20.0, [this](double elapsedMs) {
+            columnReorder_.paceTo(elapsedMs);
+            onColumnReorderFrame();
+        });
 }
 
 void MixerPanelComponent::onColumnReorderFrame() {

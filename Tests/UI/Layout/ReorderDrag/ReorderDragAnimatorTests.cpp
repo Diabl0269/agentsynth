@@ -149,6 +149,33 @@ TEST(ReorderDragAnimatorTests, ReleaseSettlesIntoTheFinalSlotThenStopsNeedingFra
     EXPECT_FALSE(r.animator.finishIfSettled());
 }
 
+// A drop onto a folder edits the project first; the frame after that edit came late and the rows were already there.
+TEST(ReorderDragAnimatorTests, LateFramesMoveTheSettleByThePumpsOwnTimeInsteadOfLandingIt) {
+    Rig r;
+    r.animator.begin(columnSlots(), 0, 0.0f, 0.0f);
+    r.animator.dragTo(200.0f);
+    r.nowMs += 1000.0;
+    r.animator.release({144.0f, 0.0f, 288.0f, 432.0f});
+    float last = r.animator.getDraggedStart();
+    for (const double elapsedMs : {16.0, 32.0, 48.0, 64.0}) {
+        r.nowMs += 400.0;
+        r.animator.paceTo(elapsedMs);
+        EXPECT_FALSE(r.animator.finishIfSettled()) << elapsedMs;
+        EXPECT_LT(r.animator.getDraggedStart(), last) << elapsedMs;
+        last = r.animator.getDraggedStart();
+    }
+    r.animator.paceTo(ReorderDragAnimator::kMakeRoomMs + 20.0); // the pump's last frame always lands it
+    EXPECT_FLOAT_EQ(r.animator.getDraggedStart(), 144.0f);
+    EXPECT_TRUE(r.animator.finishIfSettled());
+
+    // The next drag starts on the same time line, and with no frames at all the clock finishes it.
+    r.animator.begin(columnSlots(), 0, 0.0f, 0.0f);
+    r.animator.dragTo(200.0f);
+    EXPECT_TRUE(r.animator.needsFrames());
+    r.nowMs += ReorderDragAnimator::kMakeRoomMs;
+    EXPECT_FALSE(r.animator.needsFrames());
+}
+
 TEST(ReorderDragAnimatorTests, ReleaseMidGlideStartsNeighboursSettleFromWhereTheyAre) {
     Rig r;
     r.animator.begin(columnSlots(), 0, 0.0f, 0.0f);
