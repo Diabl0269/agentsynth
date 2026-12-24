@@ -1,0 +1,109 @@
+# Feature: the Draw tool's Noise shape draws one random value per step, with a Smooth bar in the shape list that
+# rounds the steps off; an LFO mod row on S&H has the same Smooth bar in its Shape menu.
+#
+# What a user does (fixture lane-rows.agsproj, a Cutoff lane with two LFO mod rows):
+#   1. Picks Draw and Noise from the shape list, which shows the Smooth bar at 0%.
+#   2. Drags a box across the lane (hard steps), presses ] and [ while it is held, releases, and undoes it.
+#   3. Drags Smooth to 100% and draws again (one soft curve).
+#   4. By keyboard: Shift+7, Shift+8, Down to Smooth, Left.
+#   5. Sets LFO 1 to S&H from its row and opens the Shape menu again: it has the Smooth bar.
+record: true
+motion: true
+save_project: fro772-noise
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {settleMs: 500}
+  - click: {id: timelineShapeRowNoise}
+  - wait: {settleMs: 500}
+  - glide: {name: list-opens-with-smooth, frames: 10, do: {click: {id: timelineToolDraw, button: right}}}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: list-noise-smooth}
+  - mark: {check: 1, name: noise-row-and-smooth-bar}
+  - click: {id: timelineShapeRowNoise}
+  - wait: {settleMs: 400}
+  # 2. Smooth 0: hard steps. Snap off, so [ and ] change the count and a step is one beat.
+  - click: {id: timelineSnapToggle, instant: "Snap is a switch: the button and the grid change at once"}
+  - expect: {id: timelineSnapToggle, toggleState: false, within_ms: 1000}
+  - mouseDown: {id: automationLaneEditor, x: 20, y: 32}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 350, y: 20}
+  - mouseMoveHeld: {id: automationLaneEditor, x: 700, y: 4}
+  - wait: {settleMs: 300}
+  - screenshot: {name: box-steps}
+  - mark: {check: 2, name: smooth-0-preview-and-steps-chip}
+  - key: {keys: "]", target: automationLaneEditor}
+  - wait: {settleMs: 300}
+  - screenshot: {name: box-one-more-step}
+  - mark: {check: 2, name: bracket-adds-a-step-and-keeps-the-rest}
+  - mouseUp: {id: automationLaneEditor, x: 700, y: 4}
+  - wait: {settleMs: 600}
+  - screenshot: {name: drawn-hard}
+  - mark: {check: 2, name: smooth-0-drawn}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: undone}
+  - mark: {check: 3, name: one-undo}
+  # 3. Smooth 100: one soft curve
+  - click: {id: timelineToolDraw, button: right}
+  - wait: {settleMs: 500}
+  - drag: {from: smoothSlider, fromX: 2, fromY: 8, to: smoothSlider, toX: 300, toY: 8, steps: 12}
+  - wait: {settleMs: 300}
+  - screenshot: {id: screen, name: list-smooth-100}
+  - click: {id: timelineShapeRowNoise}
+  - wait: {settleMs: 400}
+  - drag: {from: automationLaneEditor, fromX: 20, fromY: 32, to: automationLaneEditor, toX: 700, toY: 4, steps: 20}
+  - wait: {settleMs: 600}
+  - screenshot: {name: drawn-smooth}
+  - mark: {check: 4, name: smooth-100-drawn}
+  # 4. keyboard only
+  - key: {keys: "shift+1", target: automationLaneEditor}
+  - key: {keys: "shift+7", target: automationLaneEditor}
+  - key: {keys: "shift+8", target: automationLaneEditor}
+  - wait: {settleMs: 500}
+  - key: {keys: down}
+  - key: {keys: left}
+  - wait: {settleMs: 300}
+  - screenshot: {id: screen, name: keyboard-smooth-95}
+  - mark: {check: 5, name: keyboard-reaches-smooth}
+  - key: {keys: return}
+  - wait: {settleMs: 400}
+  # 5. the LFO row's Shape menu on S&H
+  - click: {id: timelineToolSelect}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - click: {id: "S&H"}
+  - wait: {settleMs: 500}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: lfo-menu-smooth}
+  - mark: {check: 6, name: lfo-row-smooth-bar}
+  - drag: {from: smoothSlider, fromX: 2, fromY: 8, to: smoothSlider, toX: 80, toY: 8, steps: 12}
+  - wait: {settleMs: 400}
+  - screenshot: {id: screen, name: lfo-menu-smooth-set}
+  - mark: {check: 6, name: lfo-row-smooth-set}
+  # by keyboard: the pointer marks the last shape, Down goes on to Smooth, Right changes it, Return closes
+  - click: {id: timelineToolSelect} # a click away closes the menu
+  - wait: {settleMs: 500}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - hover: {id: "Custom"}
+  - key: {keys: down}
+  - key: {keys: right}
+  - wait: {settleMs: 300}
+  - screenshot: {id: screen, name: lfo-menu-keyboard}
+  - mark: {check: 6, name: lfo-row-smooth-by-keyboard}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  - key: {keys: "cmd+z"}
+  - wait: {settleMs: 600}
+  - click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO shape"}
+  - wait: {settleMs: 500}
+  - screenshot: {id: screen, name: lfo-menu-after-undo}
+  - mark: {check: 6, name: lfo-row-smooth-one-undo}

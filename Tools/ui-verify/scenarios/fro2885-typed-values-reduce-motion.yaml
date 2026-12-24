@@ -1,0 +1,30 @@
+# Feature: with Reduce Motion chosen (Preferences > Animations: Reduced) the typed-value box is there at once and typed
+# points land at once, with no fade or glide.
+#
+# What a user does (fixture lane-four-points.agsproj): selects every point, clicks the value in the lane header and
+# types +1000.
+motion: true
+pop_check: {off: "reduced motion is on in this scenario, so changes land at once by design"}
+record: true
+save_project: fro2885-typed-values-reduce-motion
+settings:
+  animationMode: "reduced"
+steps:
+  - openProject: {path: "${FIXTURES}/lane-four-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}
+  - wait: {settleMs: 600}
+  - click: {id: automationLaneState, x: 36, y: 65}
+  - wait: {}
+  - key: {keys: "cmd+a", target: automationLaneState}
+  - expect: {id: automationLaneState, selectedPoints: 4, within_ms: 2000}
+  - click: {id: "Cutoff selected point value"}
+  - expect: {id: automationLaneState, valueFieldOpen: true}
+  - screenshot: {name: box-at-once}
+  - mark: {check: 9, name: reduce-motion-box-at-once}
+  - type: {text: "+1000"}
+  - key: {keys: return}
+  - screenshot: {name: points-at-once}
+  - mark: {check: 9, name: reduce-motion-points-at-once}

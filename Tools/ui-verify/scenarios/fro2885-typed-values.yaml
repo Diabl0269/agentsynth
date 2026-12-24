@@ -1,0 +1,112 @@
+# Feature: a lane point's value can be typed from the point's menu, from the value in the lane header (one point or
+# several, also scrolled out of view) and from the value label over a hovered point.
+#
+# What a user does (fixture lane-four-points.agsproj, a Cutoff lane with four points at beats 0, 1.5, 3 and 4.5):
+#   1. Right-clicks the second dot and picks "Edit value…": the value box opens beside it.
+#   2. Hovers that dot, moves up onto its label (it stays, outlined) and clicks it: the label becomes the box.
+#   3. Scrolls the lane so the dot is out of view, clicks the value in the header and types a new one.
+#   4. Selects every point (Cmd+A): the header reads "4 points"; types +1000 and undoes it.
+#   5. By keyboard: Return on the header value opens the box, Return writes it.
+#   6. Opens the lane-rows project and draws an LFO amount lane: its points get the same point menu.
+record: true
+motion: true
+save_project: fro2885-typed-values
+steps:
+  - openProject: {path: "${FIXTURES}/lane-four-points.agsproj"}
+  - wait: {}
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 280, steps: 20}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, points: 4, within_ms: 2000}
+  - screenshot: {name: setup}
+  - click: {id: automationLaneState, x: 36, y: 65, button: right}
+  - wait: {settleMs: 600}
+  - screenshot: {name: point-menu}
+  - mark: {check: 1, name: point-menu}
+  - click: {id: "Edit value…"}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, valueFieldOpen: true, within_ms: 2000}
+  - screenshot: {name: menu-box}
+  - mark: {check: 2, name: menu-opens-box}
+  - type: {text: "3000"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, valueFieldOpen: false, points: 4, within_ms: 2000}
+  # 2. the label stays while the pointer is on it, and a click on it turns it into the box
+  - hover: {id: automationLaneState, x: 36, y: 65}
+  - wait: {settleMs: 500}
+  - screenshot: {name: label-over-dot}
+  - hover: {id: automationLaneState, x: 36, y: 49}
+  - wait: {settleMs: 1500}
+  - screenshot: {name: label-hovered}
+  - mark: {check: 3, name: label-stays-under-pointer}
+  - click: {id: automationLaneState, x: 36, y: 49}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, valueFieldOpen: true, within_ms: 2000}
+  - screenshot: {name: label-box}
+  - mark: {check: 3, name: label-turns-into-box}
+  - key: {keys: return}
+  - wait: {settleMs: 500}
+  # 3. the selected point scrolled out of view, typed from the header
+  - click: {id: automationLaneState, x: 36, y: 65}
+  - wait: {settleMs: 500}
+  - expect: {id: automationLaneState, selectedPoints: 1}
+  - wheel: {id: automationLaneState, x: 200, y: 65, dx: -1.0}
+  - wait: {settleMs: 900}
+  - expect: {id: automationLaneState, selectedInView: 0, within_ms: 2000}
+  - screenshot: {name: header-dot-out-of-view}
+  - mark: {check: 4, name: header-value-dot-off-screen}
+  - click: {id: "Cutoff selected point value"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: header-box}
+  - mark: {check: 4, name: header-box-open}
+  - type: {text: "5000"}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - screenshot: {name: header-typed}
+  - mark: {check: 4, name: header-typed}
+  - wheel: {id: automationLaneState, x: 200, y: 65, dx: 1.0}
+  - wait: {settleMs: 900}
+  # 4. several points: "+1000" moves them all, one Cmd+Z puts them all back
+  - key: {keys: "cmd+a", target: automationLaneState}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, selectedPoints: 4}
+  - screenshot: {name: four-points}
+  - mark: {check: 5, name: header-four-points}
+  - click: {id: "Cutoff selected point value"}
+  - wait: {settleMs: 600}
+  - type: {text: "+1000"}
+  - glide: {name: points-move-together, frames: 10, do: {key: {keys: return}}}
+  - wait: {settleMs: 600}
+  - mark: {check: 5, name: relative-moves-all}
+  - screenshot: {name: moved}
+  - glide: {name: one-undo-puts-all-back, frames: 10, do: {key: {keys: "cmd+z"}}}
+  - wait: {settleMs: 600}
+  - screenshot: {name: undone}
+  - mark: {check: 6, name: one-undo}
+  # 5. keyboard only: Return on the header value opens the box, Return writes it
+  - key: {keys: return, target: "Cutoff selected point value"}
+  - wait: {settleMs: 600}
+  - expect: {id: automationLaneState, valueFieldOpen: true}
+  - screenshot: {name: keyboard-box}
+  - mark: {check: 7, name: keyboard-opens-box}
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  # 6. an LFO amount lane has the same ways in
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolDraw}
+  - drag: {from: modulatorBandState, fromX: 60, fromY: 12, to: modulatorBandState, toX: 400, toY: 28, steps: 20}
+  - wait: {settleMs: 600}
+  - click: {id: timelineToolSelect}
+  - click: {id: modulatorBandState, x: 60, y: 12, button: right}
+  - wait: {settleMs: 600}
+  - screenshot: {name: amount-point-menu}
+  - mark: {check: 8, name: amount-lane-point-menu}

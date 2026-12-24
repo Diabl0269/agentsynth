@@ -58,6 +58,7 @@ public:
     void setEditTool(EditTool tool);
     /** The Draw tool's shape, so a box stamp works on the amount lane like on any lane. */
     void setDrawShape(DrawShape shape);
+    void setNoiseSmooth(double smooth);
     /** The timeline's one lane range, so the Range tool selects a stretch of the amount curve; non-owning, may be null.
      */
     void setLaneRange(LaneRangeSelection* range);
@@ -82,6 +83,11 @@ public:
     const synth::AutomationLane* amountLane() const;
     /** The curve editor over the proxy doc; nullptr for a decoration band. */
     AutomationLaneEditor* getEditor() noexcept { return editor_.get(); }
+    /** What the row's value slot shows for the selected amount points ("+40%", "3 points"), or nothing; fired when the
+     *  selection or an amount changed. May be null. */
+    std::function<void(const std::optional<juce::String>&)> onSelectedValue;
+    /** The typed edit of the selected amount points; nullopt with none selected. */
+    std::optional<LaneTypedEdit> beginSelectedEdit();
     /** The value bubble of the knob drag (test seam). */
     const PointValueBubble& getKnobBubbleForTest() const noexcept { return bubble_; }
     /** The proxy doc the editor edits (test seam). */
@@ -116,6 +122,7 @@ public:
 
 private:
     void applyNames();
+    void reportSelection();
     void updateClickRouting();
     synth::TrackId ownerTrack() const;
     double knobAmount() const;
@@ -138,6 +145,7 @@ private:
     std::unique_ptr<LaneToolCursors> toolCursors_;
     std::unique_ptr<juce::Component> testModeProbe_; // answers getState: the cursor the band shows
     DrawShape drawShape_ = DrawShape::Free;
+    double noiseSmooth_ = 0.0;
     LaneRangeSelection* laneRange_ = nullptr;
 
     ModulatorInfo info_;

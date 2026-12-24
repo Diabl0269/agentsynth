@@ -132,6 +132,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 - [`docs/layout/depth-fade.md`](layout/depth-fade.md) — the window cross-fade when the Depth level changes
 - [`docs/timeline/automation-points.md`](timeline/automation-points.md) — selecting, moving (mouse, key taps and holds), duplicating and stretching an automation lane's points
 - [`docs/timeline/automation.md`](timeline/automation.md) — automation lanes folded out under their tracks, the Unassigned section, the curve editor
+- [`docs/timeline/modulators.md`](timeline/modulators.md) — the modulator rows under an automation lane and their amount lanes
 - [`docs/timeline/lane-motion.md`](timeline/lane-motion.md) — lane blocks and modulator rows growing in, shrinking away and gliding on undo and redo
 - [`docs/timeline/patch-section.md`](timeline/patch-section.md) — the Patch section: a heading per voice for lanes no track plays, the shared mark, and where lanes move on a group edit
 - [`docs/timeline/hand-on-a-lane.md`](timeline/hand-on-a-lane.md) — turning a knob whose lane plays: the hand wins, the lane shows it, then glides back
