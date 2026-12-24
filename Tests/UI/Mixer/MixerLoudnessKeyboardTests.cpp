@@ -70,6 +70,20 @@ TEST(MixerLoudnessKeyboardTest, DownReachesBothReadoutsAndReturnStartsTheWholeSo
     EXPECT_EQ(rig.row(), kWholeSongRow) << "the keys stay on the row";
 }
 
+// The rows keep Left for themselves, so Escape is the way on to the other strips and the side pane.
+TEST(MixerLoudnessKeyboardTest, EscapeFromAReadoutGivesLeftBackToTheStrips) {
+    LoudnessRig rig;
+    rig.focusWholeSong();
+    ASSERT_EQ(rig.row(), kWholeSongRow);
+    const int master = rig.panel->getFocusedColumnIndexForTest();
+    ASSERT_GT(master, 0);
+    EXPECT_TRUE(rig.panel->keyPressed(pressOf(juce::KeyPress::escapeKey)));
+    EXPECT_FALSE(rig.row().has_value());
+    EXPECT_EQ(rig.panel->getFocusedColumnIndexForTest(), master);
+    EXPECT_TRUE(rig.panel->keyPressed(pressOf(juce::KeyPress::leftKey)));
+    EXPECT_EQ(rig.panel->getFocusedColumnIndexForTest(), master - 1);
+}
+
 // The list keys must not reach Master's inserts from a loudness row.
 TEST(MixerLoudnessKeyboardTest, DeleteBypassAndMoveDoNothingToTheInsertsFromALoudnessRow) {
     LoudnessRig rig;
