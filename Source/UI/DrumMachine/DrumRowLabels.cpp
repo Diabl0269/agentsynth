@@ -3,6 +3,7 @@
 
 #include "DrumRowLabels.h"
 
+#include "Modules/DrumKit/DrumKitPads.h"
 #include "Modules/DrumKit/DrumPadHits.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/FocusRing.h"
@@ -78,8 +79,10 @@ DrumRowLabels::DrumRowLabels()
     addAndMakeVisible(*testState_);
     testState_->setBounds(0, 0, 1, 1);
     lights_.read = [this](const HitLights::Emit& emit) {
-        for (const auto& [pad, note] : padNotes_)
-            emit(pad, padHits_ ? padHits_(pad) : 0u);
+        // Every pad, shown or not, so a pad shown again does not light for hits struck while it was hidden.
+        if (padHits_)
+            for (int pad = 0; pad < synth::drums::kMaxPads; ++pad)
+                emit(pad, padHits_(pad));
     };
     lights_.onChanged = [this](int pad) {
         for (const auto& [index, note] : padNotes_)

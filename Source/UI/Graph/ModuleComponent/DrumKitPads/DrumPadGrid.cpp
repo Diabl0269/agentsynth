@@ -134,7 +134,8 @@ void DrumPadGrid::wireLights() {
     lights_.onChanged = [this](int index) {
         if (isPadVisible(index))
             cells_[(size_t)index]->repaint();
-        else if (onHiddenLightChanged)
+        // Also for a shown pad: one revealed mid-fade must still put the hidden-pads line out.
+        if (onHiddenLightChanged)
             onHiddenLightChanged();
     };
     lights_.rebaseline();

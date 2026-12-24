@@ -3,20 +3,25 @@
 # What a user does:
 #   1. Opens the hit-light project and clicks the snare pad: it lights and fades.
 #   2. Presses Right and Space: the instrument pad beside it lights the same way, inside the grid's focus ring.
-# The light is slowed three times so the fade can be seen. Proof marks: check 1 (click), check 2 (keyboard).
+# The light is slowed ten times so the fade can be seen. Proof marks: check 1 (click), check 2 (keyboard).
 motion: true
 record: true
 save_project: drum hit light click
+skip_reopen_check: "the hit counts and the light are live state, not saved with the project"
 steps:
   - openProject: {path: "${FIXTURES}/drum-hit-light.agsproj"}
   - wait: {settleMs: 1500}
-  - slow_motion: {factor: 3}
-  - glide: {name: click-lights, frames: 14, do: {click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}}}
+  - slow_motion: {factor: 10}
+  - glide: {name: click-lights, frames: 30, do: {click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}}}
   - expect: {id: "card:Drum Kit > drumPads", auditionedPad: 2, contains: {padHits: "2:1"}, within_ms: 2000}
-  - mark: {check: 1, name: click-lights-pad}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 6000}
+  # The still: click again, move the pointer off so no tooltip covers the pads.
+  - click: {id: "card:Drum Kit > drumPads", x: 101, y: 28}
+  - hover: {id: "card:Drum Kit > drumPadsCaption", x: 200, y: 10}
+  - mark: {check: 1, name: click-lights-pad, before_s: 5}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 6000}
   - key: {keys: right, target: "card:Drum Kit > drumPads"}
-  - wait: {}
-  - glide: {name: key-lights, frames: 14, do: {key: {keys: space, target: "card:Drum Kit > drumPads"}}}
-  - expect: {id: "card:Drum Kit > drumPads", auditionedPad: 3, contains: {padHits: "3:1"}, within_ms: 2000}
-  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 3000}
+  - key: {keys: space, target: "card:Drum Kit > drumPads"}
   - mark: {check: 2, name: keyboard-lights-pad}
+  - expect: {id: "card:Drum Kit > drumPads", auditionedPad: 3, contains: {padHits: "3:1"}, within_ms: 2000}
+  - expect: {id: "card:Drum Kit > drumPads", litPads: "", within_ms: 6000}

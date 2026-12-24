@@ -21,6 +21,8 @@ public:
     }
 
     void setLight(float level, juce::Colour colour) {
+        if (level == level_ && colour == colour_)
+            return;
         level_ = level;
         colour_ = colour;
         repaint();

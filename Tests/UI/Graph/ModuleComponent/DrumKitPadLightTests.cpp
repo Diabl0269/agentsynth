@@ -218,3 +218,36 @@ TEST(DrumKitPadLight, TheDrumMachinesRowNamesLightWithTheKit) {
     EXPECT_EQ(labels.lightLevel(kickPitch), 0.0f);
     labels.setKit(nullptr);
 }
+
+TEST(DrumKitPadLight, APadShownMidFadeStillPutsTheHiddenPadsLineOut) {
+    LightScene scene;
+    scene.pads().setPadShown(7, false);
+    scene.strike(7);
+    ASSERT_GT(scene.pads().caption().lightLevel(), 0.0f);
+    scene.pads().toggleShowAll();
+    ASSERT_TRUE(scene.grid().isPadVisible(7));
+    scene.after(300.0);
+    EXPECT_EQ(scene.pads().caption().lightLevel(), 0.0f);
+}
+
+TEST(DrumKitPadLight, ARowShownAgainDoesNotLightForHitsStruckWhileHidden) {
+    LightClock clock;
+    DrumKitModule kit;
+    kit.prepareToPlay(44100.0, 256);
+    synth::ui::DrumRowLabels labels;
+    const int pitch = kit.pad(7).note;
+    auto rows = synth::ui::kitRowsFor(kit);
+    labels.setKit(&rows);
+    kit.setPadShown(7, false);
+    rows = synth::ui::kitRowsFor(kit);
+    labels.setKit(&rows);
+    playBlock(kit, pitch);
+    labels.lightsForTest().poll();
+    clock.ms += 300.0;
+    labels.lightsForTest().poll();
+    kit.setPadShown(7, true);
+    rows = synth::ui::kitRowsFor(kit);
+    labels.setKit(&rows);
+    labels.lightsForTest().poll();
+    EXPECT_EQ(labels.lightLevel(pitch), 0.0f);
+}
