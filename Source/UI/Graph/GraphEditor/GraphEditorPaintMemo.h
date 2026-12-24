@@ -21,6 +21,7 @@ class MacroOwnerIndex;
 namespace ui {
 class CanvasStaticLayer;
 class CableFlowDots;
+class CableScopeController;
 } // namespace ui
 } // namespace synth
 
@@ -66,6 +67,8 @@ public:
     synth::ui::CanvasStaticLayer& staticLayer() noexcept { return *layer_; }
     /** Where the flow dots sit along each cable, and the frame's dots batched by colour (CableFlowDots.h). */
     synth::ui::CableFlowDots& flowDots() noexcept { return *dots_; }
+    /** The live scope beside the cable being looked at (CableScopeController.h). */
+    synth::ui::CableScopeController& cableScope() noexcept { return *scope_; }
     /** Which part of each cable GraphContentComponent::paintCables draws: the wire, its flow dots or both. */
     enum class CablePass { WiresAndDots, WiresOnly, DotsOnly };
     CablePass cablePass = CablePass::WiresAndDots;
@@ -91,6 +94,7 @@ private:
     std::unique_ptr<CableEndGlide> glide_;
     std::unique_ptr<synth::ui::CanvasStaticLayer> layer_;
     std::unique_ptr<synth::ui::CableFlowDots> dots_;
+    std::unique_ptr<synth::ui::CableScopeController> scope_;
 };
 
 /** Message thread only. While alive, MacroGroupController::macroHullBounds for `host` measures every border against

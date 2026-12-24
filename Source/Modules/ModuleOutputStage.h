@@ -9,6 +9,7 @@
 #include <thread>
 
 namespace synth {
+class CableProbe; // AudioEngine/CableProbe.h
 
 /** The audio legs of one module's output for one block: raw channel, the input channel bypass leaves
     on it (-1 for none: a dry path), and whether it is the right leg. */
@@ -75,6 +76,10 @@ public:
        state changes. */
     void setFrozen(bool on) noexcept { frozen_.store(on, std::memory_order_relaxed); }
     bool frozen() const noexcept { return frozen_.load(std::memory_order_relaxed); }
+    /** Message thread: the engine's cable probe, which must outlive this module; null until a cable leaving it is
+       looked at (ModuleBase::processBlock copies the finished output to it). */
+    void setCableProbe(CableProbe* probe) noexcept { cableProbe_.store(probe, std::memory_order_release); }
+    CableProbe* cableProbe() const noexcept { return cableProbe_.load(std::memory_order_acquire); }
     /** The Mute parameter as the render sees it: `param`, unless an audition is being heard through this module. */
     bool muteParamForRender(bool param) const noexcept { return param && !auditionAudible(); }
 
@@ -135,6 +140,7 @@ private:
     std::atomic<std::size_t> renderThread_{0};
     std::atomic<bool> auditionAudible_{false};
     std::atomic<bool> frozen_{false};
+    std::atomic<CableProbe*> cableProbe_{nullptr};
     mutable bool bypassQueried_ = false; // written by the render thread only, inside processModuleBlock
     mutable bool muteQueried_ = false;
 };
