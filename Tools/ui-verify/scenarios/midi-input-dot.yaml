@@ -6,6 +6,7 @@
 # channel 1, then, with the keyboard on the track's row, notes come in on channel 3, then on channel 1 again. The
 # test-mode midiInject step feeds the engine's own MIDI input seam, as a controller does.
 record: true
+motion: true                                                 # the dot fades in and out: film it, and fail on a pop
 save_project: midi-input-dot
 skip_reopen_check: "the dot is live input; nothing of it is saved"
 steps:
@@ -22,20 +23,27 @@ steps:
   - wait: {}
   - click: {id: window, x: 213, y: 61}                      # the side-pane button
   - wait: {}
-  - click: {id: window, x: 470, y: 124}                     # the track's header: the pane follows it
+  - click: {id: "Oscillator 1 > trackNameLabel"}                     # the track's header: the pane follows it
   - wait: {}
   - click: {id: "Input channel, Any channel"}
-  - wait: {}
-  - click: {id: Channel 1}
-  - wait: {}
+  - wait: {settleMs: 600}                                   # a menu ignores a release that comes right after it opens
+  - key: {keys: down}                                       # to "Any channel"
+  - key: {keys: down}                                       # to "Channel 1"
+  - key: {keys: return}
+  - wait: {settleMs: 600}
+  - expect: {id: "Input channel, Channel 1", showing: true, within_ms: 2000}
+  - hover: {id: window, x: 1100, y: 500}                    # the pointer off the controls, so no hover tip covers the row
+  - wait: {settleMs: 1200}
   - screenshot: {name: 0-armed-nothing-arriving}
   - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
   - mark: {check: 1, name: note-on-the-tracks-channel}
   - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
-  - click: {id: window, x: 470, y: 124}                     # the keys go to the row
+  - click: {id: "Oscillator 1 > trackNameLabel"}                     # the keys go to the row
   - key: {keys: up}                                         # and are in use: focus marks and keyboard tips show
-  - wait: {settleMs: 600}
+  - key: {keys: down}                                       # up leaves for the Add button, down is back on the row
+  - hover: {id: window, x: 1100, y: 500}
+  - wait: {settleMs: 1200}
   - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, tooltip: "Notes arriving on channel 3, track listens to channel 1", within_ms: 2000}
   - wait: {settleMs: 600}
@@ -44,4 +52,15 @@ steps:
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", tooltip: "", within_ms: 2000}
   - mark: {check: 3, name: a-passing-note-clears-it}
+  - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
+  # The same two states on the light theme.
+  - look: {theme: daylight}
+  - wait: {settleMs: 1200}
+  - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
+  - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - mark: {check: 4, name: the-warning-ring-on-the-light-theme}
+  - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - mark: {check: 4, name: the-filled-dot-on-the-light-theme}
   - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
