@@ -853,7 +853,7 @@ TEST_F(AIChatComponentTest, SendTakesTheAddedChipsAndPutsTheirLinesInTheModelTex
     EXPECT_TRUE(rig.chips().carriesProject());
 }
 
-TEST_F(AIChatComponentTest, TheWholeProjectMakesAQuestionAnEditRequestOnALocalModel) {
+TEST_F(AIChatComponentTest, AQuestionWithTheWholeProjectIsStillAnsweredInWordsOnALocalModelAndARequestIsAnEdit) {
     FadeAnimateGuard off(synth::ui::AnimationMode::off);
     {
         AddRig rig(/*hosted=*/false);
@@ -863,7 +863,12 @@ TEST_F(AIChatComponentTest, TheWholeProjectMakesAQuestionAnEditRequestOnALocalMo
     AddRig rig(/*hosted=*/false);
     rig.chips().addWholeProject();
     rig.typeAndSend("why is it so slow?");
-    EXPECT_TRUE(rig.replies->lastSchema.isObject()) << "with the project it goes the edit way: the combined schema";
+    EXPECT_FALSE(rig.replies->lastSchema.isObject()) << "the project goes along to be read, not edited";
+    ASSERT_FALSE(rig.replies->lastConversation.empty());
+    EXPECT_TRUE(rig.replies->lastConversation.back().content.contains("User question: "));
+    rig.chips().addWholeProject();
+    rig.typeAndSend("something slower");
+    EXPECT_TRUE(rig.replies->lastSchema.isObject()) << "a request with the project goes the edit way: combined schema";
     EXPECT_EQ(rig.replies->capabilityCalls, 0);
 }
 

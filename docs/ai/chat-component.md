@@ -60,7 +60,13 @@ There is one input and no mode selector. `sendButtonClicked()` routes by what th
   classifies as one (a module name, or an edit or arrangement word such as add, track, automate,
   modulate, notes) and, on a hosted provider, every message, since the hosted service has no
   free-text chat.
-- A local conversational question goes through `sendMessage(text, cb, false)` and gets text back.
+- **A question** (`chatquestion::isQuestion`, `ChatQuestion.h`: it opens like a question or "tell me about", "explain",
+  and no clause asks for a change, so "can you add reverb?" and "why is it muddy? fix it" are requests) never goes to a
+  song route, whatever song or style it names. The hosted service answers it through the same `project.generate`; a
+  local model gets it through `sendQuestion()`: the patch, the arrangement and the song key, and no schema, so the
+  answer is words. While a song plan waits to be built, a question neither changes nor replaces the plan; the plan's
+  facts and sections go to the model in a "[Song plan waiting to be built: ...]" block.
+- Any other local message that asks for no edit goes through `sendMessage(text, cb, false)` and gets text back.
 - With no timeline (tests, a host without one) the request is the patch request it always was:
   `sendMessage(text, cb, useStructuredOutput)`.
 
@@ -76,7 +82,12 @@ measured on gpt-oss-20b), well inside the 4-minute default.
 The answer is read once (`handleResponse()` -> `extractEditPlan()`): a fenced ```json block, or the
 whole response when the request was structured. A JSON object is a plan only when it carries a patch
 key (`nodes`, `connections`, `remove`, `modulations`, `removeModulations`) or `timelineOps`; anything
-else, including JSON that is not a plan, is shown as text. A plan is kept as `MessageData::planJson`
+else, including JSON that is not a plan, is shown as text. `presentPlan()` (`AIChatComponentAnswer.cpp`) then takes the
+optional `answer` string out: beside a real plan it is the text above the card. A plan whose preview changes nothing
+(`ProjectEditResult::changesNothing`, the saved patch before and after alike, no timeline op, no custom module) is a
+plain text turn for the chat, its history, its export and the retry: no card, the `answer` as its words, or "There is
+nothing to change in the project for this." with what the plan had left out. An empty `replace` empties the project, so
+it keeps its card. A reopened chat judges the envelope alone, since an applied plan also previews as no change. A plan is kept as `MessageData::planJson`
 and previewed ONCE by `attachPlanPreview()` through `previewProjectEdit()`, which caches the card's
 lines (`ProjectEditResult::previewLines`: the patch phase, then the timeline ops) and the per-change
 details. History restore reads saved turns the same way, so an old patch-only answer comes back as
@@ -207,13 +218,13 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Notice | When | Buttons |
 |---|---|---|
 | Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
-| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| Sign in to continue | a question typed while signed out (held, not sent; no price and nothing about creating), or the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
 | That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
 | No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
-- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+- Songs, builds and questions are not sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
 - A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
   for the sign-in.
@@ -549,7 +560,7 @@ Project: the whole project
 ```
 
 `parse` reads them back for a reopened chat's sent line. Chips read "Preset: Night Bass", "Sample: kick_09.wav", "Whole
-project". A message that carries the whole project routes as an edit request (`carriesProject`), not a question.
+project". A message that carries the whole project routes as an edit request (`carriesProject`) unless it is a question.
 
 **Chip lifecycle.** Added chips (`SelectionChips::addPart`) join the selection group after the points. The same kind and
 name is never added twice; at most 8 are held (`kMaxAdded`), the ninth is refused. An x or Backspace/Delete removes one

@@ -65,6 +65,7 @@ struct ProjectEditResult {
     // previewLines (0 or 1) describe that same phase in a sentence, which the rows stand in for.
     std::vector<PlanChangeRow> changeRows;
     int patchLineCount = 0;
+    bool changesNothing = false; // the plan applies and would leave the project exactly as it is
     // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
     // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
     std::shared_ptr<const planrevert::PlanSnapshot> liveBefore, liveAfter;
@@ -342,6 +343,10 @@ public:
     AIProvider::RequestId sendMessage(const juce::String& text, AIProvider::CompletionCallback callback,
                                       bool useStructuredOutput = false);
 
+    /** sendMessage for a question to a local model: the project goes along so it can be answered ("what key is this
+     * song in?"), and no schema does, so the answer comes back in words. */
+    AIProvider::RequestId sendQuestion(const juce::String& text, AIProvider::CompletionCallback callback);
+
     /** Abandons an in-flight request obtained from sendMessage(). The caller's callback still
      *  fires exactly once, with AIErrorKind::Cancelled, and no assistant turn is added to the
      *  history. A stale or unknown handle is a safe no-op. */
@@ -548,8 +553,13 @@ private:
     juce::String buildSystemPrompt() const;
     void refreshSystemPrompt();
 
-    /** Builds the patch-augmented request content for a user message, without mutating chatHistory. */
-    juce::String buildPatchAugmentedContent(const juce::String& text);
+    /** Builds the patch-augmented request content for a user message, without mutating chatHistory. `question`: the
+     * same project, worded to be answered rather than edited. */
+    juce::String buildPatchAugmentedContent(const juce::String& text, bool question = false);
+
+    enum class LocalAsk { chat, edit, question };
+    AIProvider::RequestId sendLocalMessage(const juce::String& text, AIProvider::CompletionCallback callback,
+                                           LocalAsk ask);
 
     // Wraps a caller's completion callback with shared success bookkeeping (assistant-turn
     // history, conversation-id re-push). Shared by sendMessage() and sendProjectMessage().

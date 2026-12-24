@@ -772,7 +772,7 @@ private:
     void accountChanged();
     bool needsSignIn() const;
     void startSignIn();
-    bool askToSignInForSong(const juce::String& text);
+    bool askToSignInFirst(const juce::String& text, bool question);
     bool holdBuildForSignIn(const std::shared_ptr<SongSession>& session);
     void resumeAfterSignIn();
     std::shared_ptr<ChatNotice> noticeFor(const AIProvider::AIError& error) const;
@@ -806,8 +806,11 @@ private:
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson.
-    void attachPlanPreview(MessageData& data, const juce::var& plan);
+    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson. True
+    // when the plan applies and would change nothing.
+    bool attachPlanPreview(MessageData& data, const juce::var& plan);
+    // An answer's words and its plan's card (AIChatComponentAnswer.cpp): a plan with no edit in it becomes plain text.
+    void presentPlan(MessageData& data, juce::var& plan, bool live);
 
     // The card's Apply for messages[index]; false when nothing was applied.
     bool applyEditPlan(size_t index);

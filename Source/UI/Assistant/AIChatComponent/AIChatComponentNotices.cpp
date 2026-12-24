@@ -7,17 +7,20 @@
 #include "AIChatNotice.h"
 #include "Branding.h"
 #include "ChatCrossFade.h"
+#include "ChatQuestion.h"
 #include "UI/Assistant/AccountSignIn.h"
 #include <algorithm>
 
 namespace synth {
 
 // Concern: the notices (docs/ai/chat-component.md, Notices) -- which failure gets which, what their buttons do, what a
-// sign-in or sign-out clears and sends, and the signed-out gate in front of a song request and a Build.
+// sign-in or sign-out clears and sends, and the signed-out gate in front of a song request, a question and a Build.
 
 namespace {
 
 using Kind = ChatNotice::Kind;
+
+const char* const kQuestionWaitsReason = "Your question waits here and is sent once you are signed in.";
 
 bool isRetryable(AIProvider::AIErrorKind kind) {
     using E = AIProvider::AIErrorKind;
@@ -67,7 +70,9 @@ std::shared_ptr<ChatNotice> AIChatComponent::noticeFor(const AIProvider::AIError
     auto notice = std::make_shared<ChatNotice>();
     if (error.kind == AIProvider::AIErrorKind::Auth) {
         notice->kind = Kind::signInContinue;
-        notice->reason = "Nothing was spent. Your request is sent again once you are signed in.";
+        notice->reason = chatquestion::isQuestion(lastRequestText_)
+                             ? kQuestionWaitsReason
+                             : "Nothing was spent. Your request is sent again once you are signed in.";
     } else if (isRetryable(error.kind)) {
         notice->kind = Kind::failed;
         notice->noAnswer = noAnswer;
@@ -243,11 +248,12 @@ void AIChatComponent::accountChanged() {
         resumeAfterSignIn();
 }
 
-bool AIChatComponent::askToSignInForSong(const juce::String& text) {
-    if (!needsSignIn() || !aiService.canPlanSongs() || !aiService.hasTimelineContext())
+bool AIChatComponent::askToSignInFirst(const juce::String& text, bool question) {
+    if (!needsSignIn())
         return false;
-    const bool song = pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames());
-    if (!song)
+    const bool song = !question && aiService.canPlanSongs() && aiService.hasTimelineContext() &&
+                      (pendingSongPlanIndex() >= 0 || shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
+    if (!song && !question)
         return false;
     removeNotices([](const ChatNotice&) { return true; });
     messages.push_back({"user", wordReplies_->bubbleText(text), ""});
@@ -255,7 +261,10 @@ bool AIChatComponent::askToSignInForSong(const juce::String& text) {
     wordReplies_->stamp(messages.back());
     selection_->stamp(messages.back());
     auto notice = std::make_shared<ChatNotice>();
-    notice->kind = Kind::signInRequest;
+    // A question makes nothing and names no price: it only says to sign in.
+    notice->kind = question ? Kind::signInContinue : Kind::signInRequest;
+    if (question)
+        notice->reason = kQuestionWaitsReason;
     notice->resendText = text;
     notice->resendReplyId = cardReply_->anchorId();
     notice->resendWords = wordReplies_->snapshot();

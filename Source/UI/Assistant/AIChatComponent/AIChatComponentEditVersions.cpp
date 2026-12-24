@@ -534,17 +534,16 @@ AIChatComponent::MessageData AIChatComponent::EditVersions::replayed(const juce:
     const auto savedSong = takeSongMarker(content);
     const bool applied = content.contains(kPlanAppliedMarker);
     juce::String cleanText;
-    const juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
-                                           /*wholeResponseIsJson=*/role == "assistant", cleanText);
-    const juce::String planJson = plan.isVoid() ? juce::String() : juce::JSON::toString(plan);
-    MessageData data{role, cleanText.trim(), planJson};
+    juce::var plan = extractEditPlan(content.replace(kPlanAppliedMarker, ""),
+                                     /*wholeResponseIsJson=*/role == "assistant", cleanText);
+    MessageData data{role, cleanText.trim(), ""};
+    chat.presentPlan(data, plan, /*live=*/false);
     data.replyTitle = replyTitle;
     data.selection = selection;
     if (!wordReplies.empty())
         data.wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
-    data.planApplied = applied && !planJson.isEmpty();
+    data.planApplied = applied && !data.planJson.isEmpty();
     data.responseMs = role == "assistant" ? tookMs : -1;
-    chat.attachPlanPreview(data, plan);
     if (role == "assistant")
         restoreBuiltSong(data, savedSong);
     return data;

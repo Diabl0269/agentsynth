@@ -84,6 +84,14 @@ juce::String describePatchPhase(const projectedit::RunResult& run) {
     return "Merges a patch that " + parts.joinIntoString(", ");
 }
 
+// Judged on the whole patch as saved, not on the sentence: that one leaves out a sequencer's pattern and where a module
+// sits, which are edits too.
+bool leavesEverythingAsItIs(const projectedit::RunResult& run) {
+    return run.opsPreview.isEmpty() && !run.module &&
+           (run.patchBefore.isVoid() ||
+            juce::JSON::toString(run.patchBefore, true) == juce::JSON::toString(run.patchAfter, true));
+}
+
 ProjectEditResult toResult(const projectedit::RunResult& run) {
     ProjectEditResult result;
     result.ok = run.ok;
@@ -97,6 +105,7 @@ ProjectEditResult toResult(const projectedit::RunResult& run) {
         result.notes.add(note.text);
         (note.kind == projectedit::PlanNote::Kind::Skipped ? result.skippedCount : result.adjustedCount)++;
     }
+    result.changesNothing = leavesEverythingAsItIs(run);
     juce::StringArray sentences;
     sentences.add(describePatchPhase(run));
     if (run.module)
