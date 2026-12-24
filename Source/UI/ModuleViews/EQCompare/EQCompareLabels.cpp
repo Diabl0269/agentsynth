@@ -12,6 +12,7 @@ constexpr float kRowGap = 4.0f;
 constexpr float kSideGap = 4.0f;
 constexpr float kSameClashOctaves = 0.5f;
 constexpr float kFollowOctaves = 1.0f / 3.0f; // a clash that wanders less keeps its label where it is
+constexpr float kOnePlaceOctaves = 0.25f;     // closer than this, two labels would say the same thing
 constexpr float kTakeOverRatio = 1.5f;
 
 bool isPinned(const CompareLabelRoom& room, std::int64_t key) {
@@ -47,8 +48,8 @@ CompareLabel* labelFor(CompareLabels& state, const CompareClashGroup& group, con
     return best;
 }
 
-void feed(CompareLabel& label, const CompareClashGroup& group, bool pinned) {
-    for (const auto& id : group.ids) {
+void join(CompareLabel& label, const std::vector<juce::String>& ids) {
+    for (const auto& id : ids) {
         const auto found = std::find_if(label.members.begin(), label.members.end(),
                                         [&id](const CompareLabel::Member& member) { return member.id == id; });
         if (found != label.members.end())
@@ -56,12 +57,17 @@ void feed(CompareLabel& label, const CompareClashGroup& group, bool pinned) {
         else
             label.members.push_back({id, 0.0});
     }
+}
+
+void feed(CompareLabel& label, const CompareClashGroup& group, bool pinned) {
+    join(label, group.ids);
     label.strength = group.strength;
     if (pinned)
         return; // its text and range stay as they are being read
     label.lowHz = group.lowHz;
     label.highHz = group.highHz;
-    if (octavesBetween(label.frequencyHz, group.frequencyHz) > kFollowOctaves)
+    if (octavesBetween(label.frequencyHz, group.frequencyHz) > kFollowOctaves ||
+        !inRange(label.frequencyHz, group.lowHz, group.highHz)) // it never names a place outside the red it is about
         label.frequencyHz = group.frequencyHz;
 }
 
@@ -82,6 +88,27 @@ void age(CompareLabels& state, const CompareLabelRoom& room, double dtMs) {
         });
     }
     std::erase_if(state.labels, [](const CompareLabel& label) { return label.members.empty(); });
+}
+
+// Two clashes that drifted to one place keep one label: the one being read, else one still clashing, else the older.
+void mergeNeighbours(CompareLabels& state, const CompareLabelRoom& room) {
+    const auto rank = [&room](const CompareLabel& label) {
+        return isPinned(room, label.key) ? 0 : isLive(label) ? 1 : 2;
+    };
+    for (size_t i = 0; i < state.labels.size(); ++i)
+        for (size_t k = i + 1; k < state.labels.size();) {
+            auto &first = state.labels[i], &second = state.labels[k];
+            if (octavesBetween(first.frequencyHz, second.frequencyHz) >= kOnePlaceOctaves) {
+                ++k;
+                continue;
+            }
+            if (rank(second) < rank(first))
+                std::swap(first, second);
+            for (const auto& member : second.members)
+                if (member.quietMs <= 0.0)
+                    join(first, {member.id});
+            state.labels.erase(state.labels.begin() + (std::ptrdiff_t)k);
+        }
 }
 
 bool fits(juce::Rectangle<float> box, const CompareLabelRoom& room, const std::vector<juce::Rectangle<float>>& placed) {
@@ -172,6 +199,13 @@ CompareLabels stepCompareLabels(CompareLabels state, const std::vector<CompareCl
 
     const auto slots = (size_t)maxCompareLabels(room.plot.getWidth());
     for (const auto* group : unnamed) {
+        const auto near = std::find_if(state.labels.begin(), state.labels.end(), [group](const CompareLabel& label) {
+            return octavesBetween(label.frequencyHz, group->frequencyHz) < kOnePlaceOctaves;
+        });
+        if (near != state.labels.end()) {
+            join(*near, group->ids);
+            continue;
+        }
         if (state.labels.size() >= slots && !takeOver(state, *group, room))
             break; // strongest first: the rest are weaker still
         CompareLabel label;
@@ -180,6 +214,7 @@ CompareLabels stepCompareLabels(CompareLabels state, const std::vector<CompareCl
         feed(label, *group, false);
         state.labels.push_back(std::move(label));
     }
+    mergeNeighbours(state, room);
 
     // The one being read keeps its place first, then the live ones, then the ones on their hold; the oldest first.
     std::vector<size_t> order(state.labels.size());

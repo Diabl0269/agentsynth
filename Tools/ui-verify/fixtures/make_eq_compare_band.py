@@ -161,9 +161,9 @@ def write_project(bundle, wanted):
     clip_id = 1
     for i, (name, peak, samples) in enumerate(s for s in sounds() if s[0] in wanted):
         write_wav(root / "Audio" / (name.lower() + ".wav"), peak, samples)
-        # The Guitar's channel stands open in a row of its own, with its EQ card in reach; the others are folded below.
+        # The Guitar's channel stands open in a row of its own, with its EQ card in reach; the others are folded above it.
         place = i if name != "Guitar" and i < 4 else i - 1
-        x, y = (40, 260) if name == "Guitar" else (40 + 320 * (place % 5), 800 + 130 * (place // 5))
+        x, y = (40, 260) if name == "Guitar" else (40 + 320 * (place % 5), 20 + 110 * (place // 5))
         source = node("Track Audio", name, x, y)
         eq = node("Parametric EQ", name, x + 320, y)
         strip = node("Channel Strip", name, x + 920, y)

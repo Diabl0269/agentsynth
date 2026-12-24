@@ -84,7 +84,8 @@ struct Lookup {
                 found != trackByBinding.end())
                 drivers.tracks.push_back(found->second);
             if (auto* sequencer = dynamic_cast<SequencerModuleBase*>(node->getProcessor()))
-                drivers.sequencer |= !sequencer->isBypassed() && !sequencer->isMuted();
+                drivers.sequencer |=
+                    !sequencer->isBypassed() && !(sequencer->hasMuteParameter() && sequencer->isMuted());
         }
         return drivers;
     }

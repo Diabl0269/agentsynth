@@ -15,7 +15,6 @@ steps:
   - expect: {id: "eqCompareRow:Playing at the same time", exists: false}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: no-other-tracks}
-  - screenshot: {name: 1-no-other-tracks}
   - key: {keys: escape, target: eqCompareList}
   - expect: {id: eqCompareList, exists: false, within_ms: 1500}
   - expect: {id: eqWindowCurve, exists: true}

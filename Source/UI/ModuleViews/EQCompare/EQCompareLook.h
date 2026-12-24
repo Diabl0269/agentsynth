@@ -16,7 +16,7 @@ public:
     static constexpr int kPoints = 512;
     static constexpr double kEaseMs = 160.0;
     static constexpr float kFloorDb = -80.0f;
-    static constexpr float kHeatAlpha = 0.62f;
+    static constexpr float kHeatAlpha = 0.46f;
 
     struct Channel {
         juce::String id;

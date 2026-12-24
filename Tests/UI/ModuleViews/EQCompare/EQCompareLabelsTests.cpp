@@ -100,6 +100,30 @@ TEST(EQCompareLabels, AShortClashKeepsItsLabelForTheHoldAndNoLonger) {
     EXPECT_TRUE(rig.state.labels.empty());
 }
 
+TEST(EQCompareLabels, TwoClashesInOnePlaceKeepOneLabel) {
+    LabelRig rig;
+    rig.step({clash("snare", 2700.0f, 0.5f, 0.1f)});
+    const auto key = rig.of("snare")->key;
+    rig.step({clash("vocal", 3000.0f, 0.9f, 0.1f)});
+    ASSERT_EQ(rig.state.labels.size(), 1u) << "a neighbour joins the label there is";
+    EXPECT_EQ(rig.of("vocal")->key, key);
+    rig.step({clash("snare", 1500.0f, 0.5f, 0.1f), clash("lead", 6000.0f, 0.5f, 0.1f)}, kCompareLabelHoldMs + 1.0);
+    ASSERT_EQ(rig.state.labels.size(), 2u);
+    rig.step({clash("snare", 2000.0f, 0.5f, 0.1f), clash("lead", 6000.0f, 0.5f, 0.1f)});
+    rig.step(
+        {clash("snare", 2000.0f, 0.5f, 0.1f), clash("lead", 6000.0f, 0.5f, 0.1f), clash("pad", 2200.0f, 0.5f, 0.1f)});
+    EXPECT_EQ(rig.state.labels.size(), 2u);
+    EXPECT_EQ(rig.of("pad"), rig.of("snare"));
+}
+
+TEST(EQCompareLabels, ALabelNamesAPlaceInsideItsRange) {
+    LabelRig rig;
+    rig.step({clash("keys", 339.0f, 0.5f, 0.1f)});
+    rig.step({clash("keys", 381.0f, 0.5f, 0.1f)});
+    ASSERT_NE(rig.of("keys"), nullptr);
+    EXPECT_FLOAT_EQ(rig.of("keys")->frequencyHz, 381.0f) << "339 Hz is no longer where they clash";
+}
+
 TEST(EQCompareLabels, ALabelBeingReadDoesNotEndOrChange) {
     LabelRig rig;
     rig.step({clash("vocal", 1000.0f)});
