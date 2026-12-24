@@ -557,7 +557,7 @@ Five display and interaction rules:
   undo record) always sees the change already applied. The envelope card never reads state inside
   its own `onGestureEnd`, so this is invisible to it.
 
-**One curve of several** (`CurveEditorShown.cpp`, `CurveEditorReadOnly.cpp`, `CurveEditorReferenceLine.cpp`), for an owner
+**One curve of several** (`CurveEditorShown.cpp`), for an owner
 that swaps curves through one editor ([what the curve shows](../modules/custom-filter.md#what-the-curve-shows)):
 
 - **`show(Shown, ShowHow)`** takes a curve with its colour and whether it is read only. `switchShape` glides the line and

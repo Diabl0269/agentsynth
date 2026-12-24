@@ -1,11 +1,13 @@
 // CurveEditorShown.cpp -- one editor showing one curve of several in turn (the shapes of a morph map and their blend):
 // how one takes the other's place. The line and the colour glide, the old points shrink out and the new ones grow in,
-// all riding the drawn line, on the shared 160 ms morph; Reduce Motion cross-fades the two curves instead. The class is
-// declared in CurveEditorComponent.h.
+// all riding the drawn line, on the shared 160 ms morph; Reduce Motion cross-fades the two curves instead. Also a
+// shown curve that cannot be edited, and the dashed line of what plays behind an edited one. The class is declared in
+// CurveEditorComponent.h.
 #include "CurveEditorComponent.h"
 #include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/KeyGlide/KeyedColourTween.h"
 #include "UI/Layout/PointEditing/LineMorph.h"
+#include "UI/Layout/PointEditing/PointEditorKeys.h"
 #include <algorithm>
 
 namespace synth::ui {
@@ -18,6 +20,25 @@ double playheadX(const CurveModel& model, const CurvePlayhead& at) {
     if (at.segment < 0 || at.segment >= model.getNumSegments())
         return model.getMaxX();
     return model.getNode(at.segment).x + (double)at.progress * model.segmentDuration(at.segment);
+}
+
+constexpr int kHintHoldMs = 2600;
+constexpr float kHintLineHeight = 17.0f;
+
+constexpr int kReferenceSteps = 24;
+constexpr float kReferenceWidth = 1.5f;
+constexpr float kReferenceAlpha = 0.7f;
+
+bool sameCurve(const CurveModel& a, const CurveModel& b) {
+    if (a.getNumNodes() != b.getNumNodes())
+        return false;
+    for (int i = 0; i < a.getNumNodes(); ++i)
+        if (a.getNode(i).x != b.getNode(i).x || a.getNode(i).y != b.getNode(i).y)
+            return false;
+    for (int seg = 0; seg < a.getNumSegments(); ++seg)
+        if (a.getBend(seg) != b.getBend(seg))
+            return false;
+    return true;
 }
 } // namespace
 
@@ -173,6 +194,128 @@ void CurveEditorComponent::forceShownGlideForTest(bool force) {
     morphTween_.forceAnimateForTest(force);
     handleTween_.forceAnimateForTest(force);
     colourTween_->forceAnimateForTest(force);
+}
+
+// ---- The read-only curve: it keeps its Tab stop and menu, and every try to edit it says why nothing happened ----
+
+void CurveEditorComponent::pressReadOnly(const juce::MouseEvent& e) {
+    if (e.mods.isPopupMenu()) {
+        if (onContextMenu)
+            onContextMenu(e, {});
+        return;
+    }
+    showReadOnlyHint();
+}
+
+// Every key the shared map gives a point editor is used up here, so Delete on a focused curve never reaches the canvas
+// behind it and removes the module. Escape and the keys an editable curve leaves alone still go to the app.
+bool CurveEditorComponent::refuseKeyWhenReadOnly(const juce::KeyPress& key) {
+    using Kind = PointKeyAction::Kind;
+    const auto action = pointKeyAction(key);
+    const bool appliesPen = key == juce::KeyPress::returnKey && onPenApply && draw_.getPen().has_value();
+    if (!appliesPen && (action.kind == Kind::none || action.kind == Kind::clear))
+        return false;
+    if (action.kind == Kind::value && action.size != PointKeyAction::Size::normal)
+        return false;
+    showReadOnlyHint();
+    return true;
+}
+
+float CurveEditorComponent::getReadOnlyHintAlpha() const noexcept { return hintFade_->value(); }
+
+// A later press keeps the hint up for its own full time: only the newest delayed hide acts.
+void CurveEditorComponent::showReadOnlyHint() {
+    if (!readOnly_ || readOnlyHint_.isEmpty())
+        return;
+    hintFade_->setShown(true);
+    const int token = ++hintToken_;
+    juce::Component::SafePointer<CurveEditorComponent> safe(this);
+    juce::Timer::callAfterDelay(kHintHoldMs, [safe, token] {
+        if (safe != nullptr && safe->hintToken_ == token)
+            safe->hintFade_->setShown(false);
+    });
+    juce::AccessibilityHandler::postAnnouncement(readOnlyHint_,
+                                                 juce::AccessibilityHandler::AnnouncementPriority::medium);
+}
+
+void CurveEditorComponent::paintReadOnlyHint(juce::Graphics& g) const {
+    const float alpha = hintFade_->value();
+    if (alpha <= 0.0f || readOnlyHint_.isEmpty())
+        return;
+    const auto& theme = synth::theme::themeOf(*this);
+    const juce::Font font{juce::FontOptions(13.0f)};
+    const auto plot = plotBounds();
+    const float room = plot.getWidth() - 32.0f;
+    const float oneLine = juce::GlyphArrangement::getStringWidth(font, readOnlyHint_) + 2.0f;
+    const int lines = oneLine > room ? 2 : 1;
+    const float width = lines == 1 ? oneLine : room;
+    const auto pill =
+        juce::Rectangle<float>(width + 16.0f, kHintLineHeight * (float)lines + 8.0f).withCentre(plot.getCentre());
+    g.setColour(theme.colors.surfaceHi.withMultipliedAlpha(0.95f * alpha));
+    g.fillRoundedRectangle(pill, theme.metrics.cornerRadiusSmall);
+    g.setColour(theme.colors.border.withMultipliedAlpha(alpha));
+    g.drawRoundedRectangle(pill.reduced(0.5f), theme.metrics.cornerRadiusSmall, 1.0f);
+    g.setColour(theme.colors.textPrimary.withMultipliedAlpha(alpha));
+    g.setFont(font);
+    g.drawFittedText(readOnlyHint_, pill.reduced(8.0f, 4.0f).toNearestInt(), juce::Justification::centred, lines, 1.0f);
+}
+
+// ---- The dashed line of what plays, and the playhead's dot, which rides it ----
+
+// The line that goes keeps its curve while it fades.
+void CurveEditorComponent::setReferenceLine(std::optional<CurveModel> line) {
+    const bool shown = line.has_value();
+    if (shown && !(reference_.has_value() && sameCurve(*reference_, *line))) {
+        reference_ = std::move(line);
+        repaint();
+    }
+    if (shown == referenceShown_)
+        return;
+    referenceShown_ = shown;
+    referenceFade_.fadeTo(shown ? 1.0f : 0.0f, kSwitchMs, easeOutCubic);
+}
+
+void CurveEditorComponent::paintReferenceLine(juce::Graphics& g, const CurveEditorGeometry& geometry,
+                                              const ThemeColours& colours) const {
+    const float alpha = referenceFade_.alpha();
+    if (alpha <= 0.0f || !reference_.has_value() || reference_->getNumSegments() == 0)
+        return;
+    juce::Path line;
+    for (int seg = 0; seg < reference_->getNumSegments(); ++seg)
+        for (int step = 0; step <= kReferenceSteps; ++step) {
+            const float progress = (float)step / (float)kReferenceSteps;
+            const juce::Point<float> at(
+                geometry.xForTime(reference_->getNode(seg).x + (double)progress * reference_->segmentDuration(seg)),
+                geometry.yForLevel(reference_->valueAt(seg, progress)));
+            if (line.isEmpty())
+                line.startNewSubPath(at);
+            else
+                line.lineTo(at);
+        }
+    const float dashes[] = {5.0f, 4.0f};
+    juce::Path dashed;
+    juce::PathStrokeType(kReferenceWidth).createDashedStroke(dashed, line, dashes, 2);
+    g.setColour(colours.markerDot.withMultipliedAlpha(kReferenceAlpha * alpha));
+    g.fillPath(dashed);
+}
+
+// On the drawn curve while it glides, and eased onto the dashed line as that fades in: the dot always marks what plays.
+juce::Point<float> CurveEditorComponent::markerDotAt(const CurveEditorGeometry& geometry) const {
+    auto at = geometry.playheadPosition(*playhead_);
+    at.y += rideOffsetAt(geometry, at.x);
+    const float onReference = referenceFade_.alpha();
+    if (onReference > 0.0f && reference_.has_value() && reference_->getNumSegments() > 0 &&
+        playhead_->segment < model_.getNumSegments()) {
+        const double x = model_.getNode(playhead_->segment).x +
+                         (double)playhead_->progress * model_.segmentDuration(playhead_->segment);
+        const auto on = reference_->playheadForX(x);
+        at.y += (geometry.yForLevel(reference_->valueAt(on.segment, on.progress)) - at.y) * onReference;
+    }
+    return at;
+}
+
+std::optional<juce::Point<float>> CurveEditorComponent::getMarkerDotPosition() const {
+    return playhead_.has_value() ? std::optional(markerDotAt(currentGeometry())) : std::nullopt;
 }
 
 } // namespace synth::ui

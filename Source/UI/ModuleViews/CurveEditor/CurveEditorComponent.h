@@ -71,7 +71,7 @@ public:
      *  the new one; without it the curve lands at once. */
     void setModel(CurveModel model, bool glideMoved = false);
 
-    // ---------- one curve of several (CurveEditorShown.cpp, CurveEditorReadOnly.cpp, CurveEditorReferenceLine.cpp)
+    // ---------- one curve of several (CurveEditorShown.cpp)
     /** One of the curves an owner swaps through this editor (a shape of a list, or their blend). */
     struct Shown {
         CurveModel model;
