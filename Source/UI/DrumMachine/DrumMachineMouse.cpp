@@ -3,6 +3,7 @@
 // starts a remove stroke, dragged up or down it sets the loudness, previewed on screen and committed once on release.
 
 #include "DrumMachineComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "UI/Layout/PointerState.h"
 #include <algorithm>
@@ -14,17 +15,14 @@ int DrumMachineComponent::getCellVelocity(int row, int step) const {
     const int pitch = getLanePitch(row);
     if (pitch < 0 || ghostSourceStep(row, step) >= 0)
         return 0; // a cell past the drum's end holds no hit of its own, whatever notes are stored there
-    if (gesture_.kind == Gesture::Kind::Velocity && gesture_.cell == Cell{row, step})
-        return gesture_.previewVelocity;
     if (gesture_.kind == Gesture::Kind::Stroke && gesture_.strokeKeys.count(drumgrid::cellKey(pitch, step)) > 0)
         return gesture_.erase ? 0 : gesture_.strokeVelocity;
-    const auto it = cells_.find(drumgrid::cellKey(pitch, step));
-    return it == cells_.end() ? 0 : it->second.velocity;
+    return shownHits(pitch, step).velocity;
 }
 
 void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
-    edgeScroll_.press(e.getPosition());
+    edgeScroll_->press(e.getPosition());
     if (e.mods.isPopupMenu() || !clipId_.isValid())
         return;
     if (const int edgeRow = edgeHandleRowAt(e.getPosition()); edgeRow >= 0) {
@@ -87,13 +85,15 @@ void DrumMachineComponent::mouseDrag(const juce::MouseEvent& e) {
             return;
         }
         gesture_.kind = Gesture::Kind::Velocity;
+        velocityTween_.erase(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step)); // a drag never eases
     }
     const int velocity =
         juce::jlimit(1, 127, gesture_.startVelocity + static_cast<int>(std::lround(dy * kVelocityPerPixel)));
     if (velocity == gesture_.previewVelocity)
         return;
     gesture_.previewVelocity = velocity;
-    repaint(cellBounds(gesture_.cell.row, gesture_.cell.step).expanded(2));
+    linkGridDragToLane();
+    repaint(gridRegion()); // the cell and the repeats of it past its drum's end
 }
 
 void DrumMachineComponent::mouseUp(const juce::MouseEvent&) { endGesture(true); }
@@ -103,6 +103,7 @@ void DrumMachineComponent::endGesture(bool commit) {
     stopEdgeScroll();
     const auto gesture = gesture_;
     gesture_ = {};
+    linkGridDragToLane();
     if (gesture.kind == Gesture::Kind::None)
         return;
     if (gesture.kind == Gesture::Kind::EdgeDrag) {

@@ -59,7 +59,7 @@ track plays that kit; it opens the timeline tab and the first track playing the 
 ## Play clip
 
 "Play clip" loops the open clip even with the song stopped, and reads "Stop clip" in the accent colour while it
-loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space stays the song's play key from every control of the grid; the rebindable
+loops. The grid's playhead follows the loop and hits flash as it reaches them. Shift+Space toggles it (plain Space, from every control of the grid, ends a running loop and is otherwise the song's play key; the rebindable
 `drumMachinePlayClip` action, Drum Machine category). Edits are heard on the next pass of the loop.
 
 The [piano roll](piano-roll.md#play-clip) has the same control (`Source/UI/Layout/ClipLoopPreview`); a new clip editor
@@ -72,13 +72,16 @@ the project changes. A change to the clip's start or length restarts the loop on
 Play clip and the song take turns, so a press is never silent. With the song playing, Play clip (Shift+Space or the
 button) stops the song, and the loop starts on the panel's transport poll that reads the song stopped (the button lights
 then, not before; a second press before it takes the switch back). The stop and the start go through the transport's
-own order, so the module never takes the loop request in a block that still plays the song. Space plays the song and
+own order, so the module never takes the loop request in a block that still plays the song. Starting the song with the Play button by mouse ends the loop:
 the panel's poll (`TimelinePanelComponent::updateFromTransport`, `ClipLoopPreview::transportChanged`) unlights the button
 at once, for both editors. A press first drops a loop the module ended on its own (its loop beat reads NaN: a device
 restart, the track went), so it starts the loop again instead of stopping silence. In test mode both editors' probes
 (`pianoRollZoomState`, `drumMachineState`) report `clipLoop` (the button is lit), `clipLoopRunning` (the module runs the
 loop) and `clipLoopWaiting` (waiting for the song to stop). Guard: `ClipPreviewTransportGuard`
 (`Tests/UI/Layout/ClipPreviewTransportGuardTests.cpp`); scenario `clip-preview-keys-vs-transport.yaml`.
+Space (the Play / Stop and Stop commands, and a controller's Play/Stop) ends a loop that runs or waits to start and
+starts nothing (`TimelinePanelComponent::stopClipLoopIfRunning`), so one press always leaves nothing playing; the
+sound browser preview and drum pad auditions are not clip loops and keep their own behaviour.
 
 `TimelineMidiSourceModule` (the track's Track In) plays the loop: the message thread publishes a start or stop
 request through atomics (a version counter, odd while being written) and the audio thread reads it at the top of a
@@ -145,7 +148,7 @@ original look.
 | Shift-click a hit | Toggles accent (127 and 100) |
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
-| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live, committed once on release |
+| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
@@ -250,7 +253,7 @@ restart); during playback, the transport loop wraps since play started or the pl
 
 A row of lane chips (`LaneChipRow`, [lane-chips](../layout/lane-chips.md)) sits under the grid with a "for <row>" note
 beside it. There are five lanes, in chip order: Loudness, Chance, Repeat, Nudge and Condition. Any set can be on at
-once; each is its own lane, 72 px tall, stacked under the grid in chip order (whatever order they were turned on) and
+once; each is its own lane, 48 px tall, stacked under the grid in chip order (whatever order they were turned on) and
 above the chips row.
 
 Turning a chip on grows its lane under the grid over 160 ms (`easeOutCubic`, 80 ms under Reduce Motion, at once with
@@ -279,7 +282,17 @@ press moves to the option above or below it.
 
 Press and drag across a lane to set each hit under the pointer to the pointer's height (a discrete lane steps through its
 options); a drag is a straight ramp between its pointer samples, previewed in the lane and written once on release as ONE
-undo step, with exactly the values it previewed. Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
+undo step, with exactly the values it previewed.
+
+**A hit and its bar are one value** (`DrumMachineLink.cpp`). A drag across any lane shows on the grid before release
+(the fill's height for Loudness, the [marks](#grid-marks) for the others, also on the repeats past a drum's end), and a
+loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
+the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
+eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
+cell holding several notes says "2 hits here." first (its loudness is the loudest's, and a drag sets them all). The
+previews are display only: the notes, and every path that writes them, read the stored cells.
+
+Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
 Right move between the row's hits, Up and Down change the value, each press one undo step. Undo and redo glide a hit's
 height in the grid (the fill, and the accent tick fading in or out with it) and its bars in the lanes
 ([undo glide](../layout/undo-glide.md)); a live drag does not. The grid's cell text also

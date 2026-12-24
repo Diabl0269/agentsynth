@@ -12,6 +12,8 @@
 #include "UI/Assistant/AIChatComponent/WordReplyBox.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeCard.h"
 #include "UI/DrumMachine/DrumIdeasPanel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/CardLayoutControlPanel.h"
+#include "UI/Graph/CardLayoutEditor/OnCard/OnCardControlOptions.h"
 #include "UI/ModuleViews/EQKeyList.h"
 #include "UI/PianoRoll/GrooveFeelPanel.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -115,13 +117,29 @@ const std::vector<PopoverSurface>& popoverSurfaces() {
         list.push_back({"MetronomeOptionsPanel",
                         [] { return std::make_unique<synth::ui::MetronomeOptionsPanel>(synth::MetronomeOptions{}, 0); },
                         {}});
+        list.push_back({"CardLayoutControlPanel",
+                        [] {
+                            using Panel = synth::ui::CardLayoutControlPanel;
+                            auto panel = std::make_unique<Panel>(Panel::Use::Controller);
+                            synth::ui::ControlOptions options;
+                            options.paramId = "macro1";
+                            options.widgetChoices = {synth::CardWidget::Knob, synth::CardWidget::FaderV,
+                                                     synth::CardWidget::XYPad, synth::CardWidget::Button};
+                            options.widget = synth::CardWidget::XYPad;
+                            options.macroKnob = synth::ui::ControlOptions::MacroKnob{0, "Growl", true};
+                            options.xyPartner = synth::ui::ControlOptions::XYPartner{{"macro2"}, {"M2"}, 0};
+                            options.editsYAxis = false;
+                            panel->setOptions(options);
+                            return panel;
+                        },
+                        {}});
         // Not rendered here yet: each needs its own fixture (a graph, a project, a service). They join the sweep one
         // by one; this list only shrinks (an entry that gains a maker moves up).
         for (const char* name :
-             {"ColourPickerPopup", "CardLayoutControlPanel", "ControlStylePanel", "HostedOutputsPanel",
-              "ModMatrixPicker", "CardLayoutOnCardEditor", "KeyPicker", "ActionPickerComponent", "AddControllerPopover",
-              "EQBandTypeMenu", "ShapeStackPanel", "StepGridChordPicker", "StepGridRandomizePanel",
-              "juce::ColourSelector", "DualIOPerModulePopupContent", "AccountFlowPanel", "MidiDestinationPicker"})
+             {"ColourPickerPopup", "ControlStylePanel", "HostedOutputsPanel", "ModMatrixPicker",
+              "CardLayoutOnCardEditor", "KeyPicker", "ActionPickerComponent", "AddControllerPopover", "EQBandTypeMenu",
+              "ShapeStackPanel", "StepGridChordPicker", "StepGridRandomizePanel", "juce::ColourSelector",
+              "DualIOPerModulePopupContent", "AccountFlowPanel", "MidiDestinationPicker"})
             list.push_back({name, {}, "needs a fixture the sweep does not build yet"});
         // The shape window's variant: a Select row above the shapes, lit.
         list.push_back({"DrawShapeFlyout",
@@ -246,6 +264,34 @@ TEST(ThemeSweepPopovers, TheLitGenreChipReadsAndShowsItsAccentBorderInEveryTheme
         EXPECT_LT(distance(borderOf(lit), theme.colors.accent), distance(borderOf(plain), theme.colors.accent))
             << theme.id << ": the border is the accent";
         content->setLookAndFeel(nullptr);
+    }
+}
+
+// A control's options (Edit Layout) and a Macros controller's settings are the theme's own opaque panel, and the
+// captions read on it.
+TEST(ThemeSweepPopovers, TheControlPanelIsAnOpaqueThemedPanelWithReadableCaptionsInEveryTheme) {
+    juce::MessageManager::getInstance();
+    const auto& surfaces = popoverSurfaces();
+    const auto entry = std::find_if(surfaces.begin(), surfaces.end(),
+                                    [](const auto& s) { return s.content == "CardLayoutControlPanel"; });
+    ASSERT_NE(entry, surfaces.end());
+    for (const auto& theme : sweepThemes()) {
+        SweepEnvironment env(theme);
+        auto panel = entry->make();
+        env.anchor().addAndMakeVisible(*panel);
+        const auto image = renderToImage(*panel);
+        writeSweepPng("popover-control-panel", theme.id, image);
+        const auto behind = image.getPixelAt(panel->getWidth() - 5, panel->getHeight() / 2);
+        EXPECT_EQ(behind, synth::theme::windowBackgroundFor(theme)) << theme.id;
+        int captions = 0;
+        for (auto* child : panel->getChildren())
+            if (auto* caption = dynamic_cast<juce::Label*>(child); caption != nullptr && caption->isVisible()) {
+                ++captions;
+                EXPECT_GE(contrastRatio(caption->findColour(juce::Label::textColourId), behind), kMinTextContrast)
+                    << theme.id << ": " << caption->getText();
+            }
+        EXPECT_GE(captions, 4);
+        panel->setLookAndFeel(nullptr);
     }
 }
 

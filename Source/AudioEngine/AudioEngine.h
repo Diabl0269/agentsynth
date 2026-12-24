@@ -38,6 +38,8 @@ std::shared_ptr<Transports> makeTransports();
 
 namespace synth {
 class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
+class CableProbe;        // Forward declaration (Source/AudioEngine/CableProbe.h)
+struct CableTap;         // Forward declaration (Source/AudioEngine/CableProbe.h)
 class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
@@ -378,6 +380,13 @@ public:
     // from the audio thread — it would wait on itself. See the .cpp definition.
     void drainAudioCallbacks() noexcept;
 
+    // MESSAGE THREAD. Aims the one cable probe at a cable's own output channels and keeps the module it leaves awake;
+    // call it on every UI tick while the cable is looked at (a repeat for the same cable is a few loads, a new one
+    // waits out the running block). False, and nothing watched, when the node is gone or is no ModuleBase.
+    bool watchCable(const synth::CableTap& tap);
+    void unwatchCable() noexcept;
+    synth::CableProbe& getCableProbe() noexcept { return *cableProbe_; } // its ring() is the live signal
+
     // MESSAGE THREAD. setRemoteMessageSink()'s other half for the two ScopedRemoteSinkCall sites
     // outside any render pass — see the .cpp definition for the full ordering argument. Bounded
     // exactly like drainAudioCallbacks(), for the same reason.
@@ -640,6 +649,9 @@ private:
     // Pre-allocated at construction (see AutomationUiFeed::kCapacity) — never grows, never
     // allocates from the audio thread.
     synth::AutomationUiFeed automationUiFeed_;
+    std::unique_ptr<synth::CableProbe> cableProbe_; // before the graph: a module it was aimed at keeps its address
+    std::unique_ptr<synth::CableTap> watchedTap_;   // message thread, with watchedRate_: what the probe is aimed at
+    double watchedRate_ = 0.0;
     juce::AudioProcessorGraph mainProcessorGraph;
     std::unique_ptr<synth::AuditionMonitor> auditionMonitor_; // after the graph: it goes first
     std::unique_ptr<synth::TrackWorkerRender> trackWorkers_;  // after the graph: it holds node references

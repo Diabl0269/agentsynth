@@ -220,8 +220,7 @@ bool TimelinePanelComponent::pasteClipsAtPlayhead(bool growSection) {
 
     // The pasted clips become the selection, and a selection never coexists with a range (see
     // TimelineClipLaneRange.cpp) — so a paste made from the Range tool drops the range.
-    clipLaneArea_.clearRange();
-    clipSelection_.setSelection(newIds);
+    clipLaneArea_.showArrivedClips(newIds, newIds);
     return true;
 }
 

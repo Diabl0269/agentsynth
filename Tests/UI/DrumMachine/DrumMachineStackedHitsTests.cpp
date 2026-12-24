@@ -87,12 +87,12 @@ TEST(DrumMachineStackedHitsTest, TheTooltipAndTheScreenReaderTextSayTwoHitsHere)
     f.setSteps(16);
     const auto at = [&](int step) { return centreOf(f.grid.cellBounds(f.kickRow(), step)); };
     f.grid.mouseMove(hover(f.grid, at(3)));
-    EXPECT_EQ(f.grid.getTooltip(), "2 hits here");
+    EXPECT_TRUE(f.grid.getTooltip().startsWith("2 hits here. Loudness ")) << f.grid.getTooltip();
     f.grid.setFocusCell({f.kickRow(), 3});
     EXPECT_TRUE(f.grid.getAccessibilityValueText().contains(", 2 hits here")) << f.grid.getAccessibilityValueText();
     f.setSteps(32);
     f.grid.mouseMove(hover(f.grid, at(3)));
-    EXPECT_NE(f.grid.getTooltip(), "2 hits here");
+    EXPECT_FALSE(f.grid.getTooltip().contains("hits here"));
     EXPECT_FALSE(f.grid.getAccessibilityValueText().contains("hits here"));
 }
 
@@ -103,7 +103,7 @@ TEST(DrumMachineStackedHitsTest, ThreeNotesInACellSayThreeHits) {
     f.grid.refreshFromDoc();
     EXPECT_EQ(f.grid.getStackedHitCount(f.kickRow(), 0), 3);
     f.grid.mouseMove(hover(f.grid, centreOf(f.grid.cellBounds(f.kickRow(), 0))));
-    EXPECT_EQ(f.grid.getTooltip(), "3 hits here");
+    EXPECT_TRUE(f.grid.getTooltip().startsWith("3 hits here. Loudness ")) << f.grid.getTooltip();
 }
 
 // The count is drawn: the cell's top right corner differs from the same cell holding one note, in every theme.

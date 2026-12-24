@@ -18,7 +18,6 @@
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/Layout/ScrollTween.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Timeline/EdgeScrollTimer.h"
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
 #include <array>
@@ -54,6 +53,7 @@ class RestoredColourGlide;
 class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
+class EdgeScrollTimer; // UI/Timeline/EdgeScrollTimer.h
 
 class DrumMachineComponent
     : public juce::Component
@@ -74,7 +74,7 @@ public:
     static constexpr double kRowMotionMs = 160.0;
     static constexpr double kReducedMotionMs = 80.0;
     static constexpr int kVelocityKeyStep = 10;
-    static constexpr int kLaneHeight = 72;
+    static constexpr int kLaneHeight = 48;
     static constexpr int kMinLaneHeight = 36; ///< a lane squeezes to this when the panel is short
     static constexpr int kMinGridHeight = 48; ///< the rows keep at least two rows of room above the lanes
     static constexpr int kBottomPad = 4;
@@ -323,8 +323,8 @@ public:
     static void setAnimateOffScreenForTest(bool animate);
     void finishMotionsForTest();
     /** Test seams: one tick of the edge scroll a drag held at the grid's or a lane's edge runs, and its state. */
-    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0) { edgeScroll_.frameForTest(dtSeconds); }
-    bool isEdgeScrollRunningForTest() const noexcept { return edgeScroll_.isRunning(); }
+    void tickEdgeScrollForTest(double dtSeconds = 1.0 / 30.0);
+    bool isEdgeScrollRunningForTest() const noexcept;
     double getScrollYForTest() const noexcept { return scrollY_; }
     /** The header captions' rects, and where their words are drawn: right-justified inside the rect, one caption gap
      * (theme.metrics.captionGap) short of its right edge. textLeft/textRight are 0 for a caption the width dropped. */
@@ -336,6 +336,7 @@ public:
     };
     std::vector<HeaderCaptionForTest> headerCaptionsForTest() const;
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
+    juce::Rectangle<int> getBackButtonBoundsForTest() const { return backButton_.getBounds(); }
 
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;
@@ -564,6 +565,14 @@ private:
     // DrumMachineMouse.cpp
     void endGesture(bool commit);
 
+    // DrumMachineLink.cpp
+    /** The cell's hits as shown, with any live drag's value; the stored notes are `cells_`, which every write reads. */
+    drumgrid::CellHits shownHits(int pitch, int step) const;
+    drumgrid::CellHits shownHits(drumgrid::CellKey key) const;
+    void linkGridDragToLane();
+    void showLanePreview();
+    juce::String describeHitTooltip(Cell cell) const;
+
     // DrumMachineAccessibility.cpp
     void attachStateProbe();
     void setupTabWalk();
@@ -614,8 +623,8 @@ private:
     double cellsStepBeats_ = 0.0;
     Cell focus_{0, 0};
     Gesture gesture_;
-    EdgeScrollTimer edgeScroll_{*this};
-    DrumHitLane* edgeLane_ = nullptr; ///< the lane whose ramp is held at an edge, or null for the grid
+    std::unique_ptr<EdgeScrollTimer> edgeScroll_; // forward declared: keeps the header narrow
+    DrumHitLane* edgeLane_ = nullptr;             ///< the lane whose ramp is held at an edge, or null for the grid
 
     double swing_ = synth::Clip::kStraightSwing;
     int selectedPitch_ = kDefaultSelectedPitch;

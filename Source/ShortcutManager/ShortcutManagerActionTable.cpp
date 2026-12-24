@@ -322,6 +322,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"saveProjectAs", ShortcutCategory::General},
             {"exportAudio", ShortcutCategory::General},
             {"exportPatchOnly", ShortcutCategory::General},
+            {"importMidi", ShortcutCategory::General},
             {"openProject", ShortcutCategory::General},
             {"newPatch", ShortcutCategory::General},
             {"undo", ShortcutCategory::General},
@@ -331,8 +332,7 @@ const std::vector<ShortcutManager::ActionEntry>& ShortcutManager::getActionTable
             {"toggleAiPanel", ShortcutCategory::General},
             {"toggleLibrary", ShortcutCategory::General},
             {"toggleSoundBrowser", ShortcutCategory::General},
-            // The ONE bottom-dock open/close toggle (docs/layout/chrome.md); the rows below only SHOW or SWAP a view.
-            {"toggleBottomPanel", ShortcutCategory::General},
+            {"toggleBottomPanel", ShortcutCategory::General}, // the one bottom-dock open/close; rows below show or swap
             {"toggleTimelinePanel", ShortcutCategory::General},
             {"toggleMixerPanel", ShortcutCategory::General},
             {"toggleMidiRemotePanel", ShortcutCategory::General},

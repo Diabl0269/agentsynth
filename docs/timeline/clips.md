@@ -87,7 +87,7 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 | Click a clip | Selects it, replacing the selection unless Shift/Cmd/Ctrl, which toggles just that clip |
 | Click empty lane space | Deferred: only a press that never becomes a drag clears the selection on mouse-up — the same `pendingEmptyCanvasClick` trick `GraphEditor::mouseDown/mouseUp` uses for the canvas, so a drag is never mistaken for a deselect |
 | Drag from empty lane space | Marquee — intersection hit-test (`clipHitTestMarquee`), additive with Shift. There is no drag-to-pan here (scrolling is wheel-only, see [view](view.md#wheel-and-trackpad-bindings)), so a plain drag also starts a non-additive marquee |
-| Drag a clip's body | Moves it, and every other selected clip, by one Snap-quantised beat delta shared across the whole selection, computed from the clip that was grabbed and clamped so no clip's start goes below 0, **plus** one shared track-row delta (see **Cross-track drag**) |
+| Drag a clip's body | Moves it, and every other selected clip, by one Snap-quantised beat delta shared across the whole selection, computed from the clip that was grabbed and clamped so no clip's start goes below 0 (the clips are drawn standing there, and "Starts at bar 1" shows beside the pointer while the drag asks for earlier; no toast follows), **plus** one shared track-row delta (see **Cross-track drag**) |
 | **Alt** + drag a clip's body | Copy-drag: the originals stay exactly where they are, doc and screen both; release commits a `duplicateClip` + `moveClipToTrack` per dragged clip at the destination, and the **copies** end up selected. Alt is re-read on every drag event, so it can be pressed or released mid-drag to switch between copy and move without restarting the drag. There is no Alt-**click** action — copying a clip onto itself is not something anyone asks for by clicking. A copy that would run past the end of the section it lands in makes that section longer so the whole copy fits (see below); a plain move is trimmed instead |
 | Drag within 6 px of the right edge | Resizes the clip's length, Snap-quantised, floored at 1/16 beat, and held at the end of the section placement the clip starts in (`capToPlacementEnd`; while held, "Make the section longer first" shows beside the pointer and no toast follows; no sections, no cap); the left edge likewise stops at the start of the placement the clip starts in, with the same hint; what happens to a MIDI clip's notes is the **Sizing** mode (see **Edge sizing**) |
 | Drag within 6 px of the left edge | Moves the start and shrinks or grows the length so the **end** stays fixed; the notes follow the **Sizing** mode (see **Edge sizing**). One undo step restores geometry and notes |
@@ -95,7 +95,7 @@ marquees or double-click-authors. Switching away from Select disables all of it;
 | Right-click a clip | `PopupMenu`: **Split at pointer** (enabled only when the Snap-quantised pointer lands strictly inside the clip), **Split at playhead** (Opt+X; the clicked clip, or the whole selection when it is one of several; greyed unless the playhead is strictly inside one of them), **Glue with next** (enabled only when a legal join target exists — greyed out, not hidden, so the menu's items never move around), **Duplicate**, **Duplicate linked** (greyed for an audio clip) and, on a linked clip only, **Make unique** ([linked clips](linked-clips.md)), **Fit to key** (a MIDI clip with notes and a key; moves every note to the nearest note of the clip's key as one undo step; greyed otherwise), **Fit all clips to key** (only when the clicked clip is one of two or more selected clips: fits each selected MIDI clip to its own key, the song key when it has none, as one undo step; audio clips and clips with no key are skipped; greyed when none can be fitted; `synth::fitClipsToTheirKeys`), **Mute**/**Unmute** (one toggling item, labelled for what the click will do), **Rename…**, **Delete**, and — for an audio clip only (non-empty `assetRef`), below a separator — **Relink audio…**, **Convert to melody** and, below another separator, **Reverse** and **Normalize** ([below](#reverse-and-normalize)), then, below another separator, **Render to audio track** ([render to audio track](render-to-audio.md); greyed with "(no mixer channel)" when the clip's track reaches no channel). It preserves the existing selection, the same rule `GraphEditor`'s cable and canvas menus follow |
 | Double-click a clip | Opens its editor (`onClipDoubleClicked` → `TimelinePanelComponent::openClipEditor`): an audio clip the audio clip editor (see **The audio clip editor**), a MIDI clip the drum machine on a Drum Kit track, else the piano roll |
 | Double-click empty lane space | Authors content on the row under the pointer — see **Adding content** |
-| Drop audio files from the OS | Imports the first readable one onto the audio row under the cursor — see **Adding content** |
+| Drop an audio or MIDI file from the OS | Imports the first one onto the audio or MIDI row under the cursor, or onto new tracks under the last one — see **Adding content** |
 | Delete / Backspace | Deletes every selected clip as ONE undo step; returns `false` (key falls through) when the selection is empty. Cmd+Z brings them back **selected** (and the keyboard clip on the one the delete took from keyboard mode), the view following the first; Cmd+Shift+Z deletes them again and leaves nothing selected |
 | Escape | Mid-drag (move, edge resize, stretch, marquee, range, draw): abandons the drag (`cancelDrag`): the document, preview and undo history are as before the press, the release commits nothing, and the selection is untouched (a marquee puts back the selection it replaced; a range returns to the previous range). Otherwise clears the selection; returns `false` when it is already empty |
 | P | **Loop the selection** — see **Loop the selection** below |
@@ -574,8 +574,8 @@ hums), `Tests/UI/Timeline/TimelineClipLane/ConvertToMelodyMenuTests.cpp` (the me
 
 ## Adding content
 
-Recording and the AI tools are not the only ways in: both gestures below author content directly,
-and each is ONE undo step.
+Recording and the AI tools are not the only ways in: the gestures below (and
+[Import MIDI](#importing-a-midi-file)) author content directly, and each is ONE undo step.
 
 **Double-click empty lane space.** The row under the pointer decides what happens. A **Midi** row
 gets a new clip at `floorSnappedBeatAt(x)` — the snap grid line at or *before* the click, never
@@ -641,16 +641,15 @@ answers synchronously (`juce::FileChooser`, like `showMenuAsync`, never runs in 
 and reports the choice through `onAudioFileDropped`, exactly as a file drop does. An **Automation**
 row, and a double-click below the last row, do nothing.
 
-**OS file drag-and-drop.** `TimelineClipLaneArea` is a `juce::FileDragAndDropTarget`.
-`isInterestedInFileDrag` is EXTENSION-based
-(`AudioFormatManager::findFormatForFileExtension`) — no dragged file is ever opened — and true when
-at least one file qualifies. `fileDragMove` highlights the **audio** row under the cursor with an
-accent wash, repainting only the rows involved and only when the row actually changes
-(`fileDragExit` / `filesDropped` clear it); a MIDI row, an automation row and the space below the
-last row neither highlight nor accept a drop. `filesDropped` reports the FIRST readable audio file
-— a multi-file drop makes one clip, not N.
+**OS file drag-and-drop.** `TimelineClipLaneArea` is a `juce::FileDragAndDropTarget`
+(`TimelineClipLaneFileDrop.cpp`). `isInterestedInFileDrag` is EXTENSION-based — no dragged file is ever opened — and
+true when at least one file is readable audio or a `.mid` / `.midi`. The first such file decides which rows take the
+drop: `fileDragMove` highlights the **audio** row under the cursor for audio, the **MIDI** row for a MIDI file, with
+an accent wash, repainting only the rows involved and only when the row changes (`fileDragExit` / `filesDropped` clear
+it); no other row highlights or accepts it, and a frozen one says why. `filesDropped` takes that ONE file — a
+multi-file drop does not fan out.
 
-**Under the last track.** When `onAudioFileDroppedBelowTracks` is set, the empty space under the last row (the whole area when there are no tracks) takes an audio file too: a "New audio track" strip (an outlined, rounded strip) lights up under the pointer and `MainComponentAudioImport::addAudioTrackWithClip(mc, beat, file)` makes the track, its mixer channel and the clip in ONE undo step (the file is imported first; a failed import changes nothing). A Sound dragged out of the Sounds view takes the same rows and the same strip ([sound-browser](../layout/sound-browser.md#dragging-a-sound)), through `SoundDropAdapter`. The strip needs room under the rows; a lane filled to the bottom has none.
+**Under the last track.** When `onAudioFileDroppedBelowTracks` is set, the empty space under the last row (the whole area when there are no tracks) takes a file too: a strip (outlined, rounded) reading "New audio track", or "New MIDI track" for a `.mid` ([Import MIDI](#importing-a-midi-file)), lights up under the pointer and `MainComponentAudioImport::addAudioTrackWithClip(mc, beat, file)` makes the track, its mixer channel and the clip in ONE undo step (the file is imported first; a failed import changes nothing). A Sound dragged out of the Sounds view takes the same rows and the same strip ([sound-browser](../layout/sound-browser.md#dragging-a-sound)), through `SoundDropAdapter`. The strip needs room under the rows; a lane filled to the bottom has none.
 
 **Who imports.** Neither gesture imports anything here: `onAudioFileDropped(TrackId, snappedBeat,
 File)` hands the decision outwards and `MainComponent::importAudioFileToClip` does the work, for
@@ -695,6 +694,32 @@ owner does it" division as `onAudioFileDropped` / `onRelinkAudioRequested`. Noth
 owner listening, returns `false` so the key keeps its meaning elsewhere.
 
 With the piano roll open, P loops the selected notes instead ([piano-roll](piano-roll.md#arrow-key-editing)); the roll forwards its span into this same callback.
+
+## Importing a MIDI file
+
+A `.mid` comes in by a drop on a MIDI row (at the snap line at or before the pointer), a drop on the strip under the
+last track, or **File > Import MIDI...** (command `importMidi`, unbound by default, also in the command bar; at the
+snapped playhead onto the selected MIDI track, or onto new tracks when none is selected). `MainComponentMidiImport`
+(`MainComponentImportMidi.cpp`) does the work, `MidiClipFile::importFromFile` reads the file.
+
+- **Parts.** The file's Nth part lands on the Nth MIDI track from the target downwards (audio, automation and folded-away
+  rows are passed over), so an export dropped on its first track goes back where it came from. A part past the last
+  MIDI track gets a new one (the same kind Add Track > MIDI makes, so it has no instrument of its own). With no target,
+  all of them get new tracks. A named part with no notes keeps its place and adds no clip. A drag lights every row that
+  would take a part, and the under-tracks strip when one would make a new track. If any landing track is frozen or
+  full, nothing is imported. A clip landing where a clip already is overlaps it, as a paste does.
+  Clips and new tracks take the file's track names, else the file name. A type 0 file is one clip, its notes keeping
+  their channels.
+- **Timing.** The file's beat 0 is the clip's start, so leading rests are kept and an export of the arrangement dropped
+  at bar 1 puts every note where it was. The file's tempo and time signature are ignored: the song keeps its own
+  tempo and meter, changes included, and the notes stay on their beats. A clip
+  is as long as the file's track (its end of track), so a loop that ends in silence keeps its length.
+- **Controllers** 0..119 come in as held steps in the clip's controller lanes. Pitch bend is not read.
+- **One undo step** takes away the clips and any new tracks. A clip landing on an existing track grows in as a returning
+  clip does (`showArrivedClips`; a pasted clip and a file dropped on an audio row use the same path).
+- **A file is untrusted.** Refused with a status-bar message and no change: not a readable SMF, SMPTE time, over 4 MB,
+  over 64 tracks with notes, over 16384 notes or controller points in one track, over 65536 notes in all, notes
+  ending past beat 100000, or no notes.
 
 ## Exporting the arrangement
 

@@ -238,7 +238,7 @@ juce::String canvasCardActionName(const juce::String& actionId) {
     if (actionId == "canvasEnterCard")
         return "Enter Card / Knob's Modulation Menu";
     if (actionId == "cardOpenEditor")
-        return "Open Card Editor";
+        return "Open Card Editor / Macros Controller Settings";
     if (actionId == "cardTogglePolarity")
         return "Switch Macro Between Unipolar and Bipolar";
     if (actionId == "cardTogglePolarityY")
@@ -516,6 +516,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Export Audio";
     if (actionId == "exportPatchOnly")
         return "Export Patch Only";
+    if (actionId == "importMidi")
+        return "Import MIDI";
     if (actionId == "openProject")
         return "Open Project";
     if (actionId == "newPatch")
@@ -548,9 +550,8 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
         return "Toggle Module Library";
     if (actionId == "toggleSoundBrowser")
         return "Toggle Sound Browser";
-    // Kept as "selectAllModules" (both the actionId string and the AppCommands name) so a
-    // binding a user already persisted under that key keeps working — the label is what
-    // widened when the command grew per-surface routing, not the identity.
+    // Kept as "selectAllModules" (actionId and AppCommands name) so a binding saved under it keeps working; only
+    // the label widened.
     if (actionId == "selectAllModules")
         return "Select All in Focused Editor";
     if (actionId == "saveSnippet")

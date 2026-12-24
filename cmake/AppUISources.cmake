@@ -903,6 +903,7 @@ include(cmake/AutomationLaneSources.cmake) # appends the automation lanes to APP
 include(cmake/CardLayoutLaneSources.cmake) # appends the Edit Layout lane-card drag, nudge and keys to APPUI_SOURCES
 include(cmake/CardLayoutGroupMoveSources.cmake) # appends the Edit Layout group move and rename to APPUI_SOURCES
 list(APPEND APPUI_SOURCES ${SOUND_BROWSER_UI_SOURCES}) # the Sounds view, from SoundBrowserSources.cmake
+include(cmake/ControllerPanelSources.cmake) # appends a Macros controller's settings panel to APPUI_SOURCES
 include(cmake/CanvasDragSources.cmake) # appends the edge scroll and the drag grid to APPUI_SOURCES
 include(cmake/MorphShapesCardSources.cmake) # appends the morph card and the Morph Shapes card to APPUI_SOURCES
 include(cmake/ModDotSources.cmake) # appends the mod dot panel and the modulation row parts to APPUI_SOURCES

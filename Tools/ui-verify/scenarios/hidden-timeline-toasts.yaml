@@ -50,3 +50,18 @@ steps:
   - expect: {id: "Grid: 1/8", showing: false}
   - screenshot: {name: open-no-toast}
   - mark: {check: 5, name: open-no-toast}
+  # The snap key is answered by the timeline itself; closed, it carries "Show timeline" too, and that action opens the
+  # Timeline tab even when the dock was last on the Mixer.
+  - click: {id: "dockTab:Mixer"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - expect: {id: timelineTransportLoop, showing: false, within_ms: 4000}
+  - click: {id: window, x: 700, y: 300, instant: "the canvas takes the keys"}
+  - key: {keys: j}
+  - expect: {id: "Snap off", showing: true, within_ms: 1500}
+  - expect: {id: "Show timeline", showing: true, within_ms: 1500}
+  - mark: {check: 7, name: snap-toast-closed}
+  - click: {id: "Show timeline"}
+  - expect: {id: timelineTransportLoop, showing: true, within_ms: 4000}
+  - wait: {}
+  - mark: {check: 8, name: snap-show-timeline-opens}

@@ -44,6 +44,7 @@
 #include "KeyboardSweepShell.h"
 #include "TogglePillInk.h"
 #include "UI/Chrome/ToolbarButton/ToolbarButton.h"
+#include "UI/Graph/CardWidgets/CardChipPaint.h"
 #include "UI/Layout/BottomDockComponent/BottomDockComponent.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/FocusRegion.h"
@@ -402,7 +403,11 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
         standOffOutside =
             standOffOutside && std::abs((float)inset + want + synth::ui::kFocusFillGap) <= kStandOffTolerance;
     }
-    if (!flush && !standOff && !standOffOutside)
+    // A card chip's ring is the chip's own edge, inside the larger component by its room (CardChipPaint.h).
+    bool onChipEdge = stop.getProperties()[synth::ui::kCardChipProperty];
+    for (const int inset : insets)
+        onChipEdge = onChipEdge && std::abs(inset - synth::ui::kCardChipRoom) <= 1;
+    if (!flush && !standOff && !standOffOutside && !onChipEdge)
         f.add(surface, name, "its ring is not flush with the control or at the shared gap", numbers);
 
     if (std::abs(insets[0] - insets[2]) > 1 || std::abs(insets[1] - insets[3]) > 1)
@@ -411,7 +416,9 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
     if (lit) {
         // In the middle of the band just inside the ring's stroke, at a quarter, the middle and three quarters of each
         // side, the pixel is the surface and not the accent fill. A glyph in the way hides a sample or two, never most.
-        const int depth = (int)std::floor(want + synth::ui::kFocusFillGap * 0.5f);
+        const float gap =
+            stop.getProperties()[synth::ui::kCardChipProperty] ? synth::ui::kCardChipFillGap : synth::ui::kFocusFillGap;
+        const int depth = (int)std::floor(want + gap * 0.5f);
         int hidden = 0, samples = 0;
         for (const float along : {0.25f, 0.5f, 0.75f}) {
             const int x = box.getX() + (int)((float)(box.getWidth() - 1) * along);

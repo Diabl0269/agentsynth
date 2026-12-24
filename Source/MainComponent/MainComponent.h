@@ -113,7 +113,6 @@ public:
     /** Plugin ctor: `externalEngine` is owned by the processor, must outlive this, and its lifecycle is untouched. */
     MainComponent(synth::theme::ThemeManager& tm, synth::theme::AppLookAndFeel& lf, AudioEngine& externalEngine,
                   std::unique_ptr<synth::AIProvider> provider = nullptr);
-
     /** Delegating ctor for tests/legacy call sites: lazily owns default ThemeManager + AppLookAndFeel. */
     explicit MainComponent(std::unique_ptr<synth::AIProvider> provider = nullptr,
                            synth::AIProviderRegistry registry = synth::AIProviderRegistry::createDefault(),
@@ -204,7 +203,9 @@ public:
     /** The open half of showBottomDockTab(), for sites that open without switching tabs. */
     void ensureBottomDockOpen();
     void toastHiddenTimeline(const juce::String& message);   // a closed timeline says so ("Show timeline" opens it)
+    void showTimelineMessage(const juce::String& message);   // the timeline's own toast, or the closed one's
     bool forwardGlobalSurfaceKey(const juce::KeyPress& key); // a global surface action on its owner; true if one ran
+    int toastShownCountForTest() const;                      // toasts shown since launch
     void ensureCanvasShowing(); // before a card is selected or framed: raises its window, or opens the Canvas tab
     void setCanvasDetached(bool detached); // its own window or back; refused while no view could fill the main area
     synth::ui::CanvasWindowController& getCanvasWindow() { return *canvasWindow_; }
@@ -276,13 +277,11 @@ public:
     void startPluginSleepWatch();
     synth::HostedPluginSleepGuard* getPluginSleepGuard() noexcept { return pluginSleepGuard_.get(); }
     bool hasSystemSleepWatcherForTest() const noexcept { return systemSleepWatcher_ != nullptr; }
-    /** The status-bar progress reporter both scan triggers post while a scan runs. */
-    synth::PluginScanService::ProgressFn makePluginScanProgressReporter();
+    synth::PluginScanService::ProgressFn makePluginScanProgressReporter(); // the status bar, while a scan runs
     void savePluginScanList();   // writes the scan list into appProperties under kPluginScanListKey
     void refreshPluginLibrary(); // pushes the scan list into the library sidebar's Plugins section
     /** Shared with the plugin processor, which restores the same list. */
     static constexpr const char* kPluginScanListKey = synth::kPluginScanListSettingKey;
-
     // ---- Recent projects ----
     synth::RecentProjects& getRecentProjects() noexcept { return recentProjects; }
     void saveRecentProjects(); // writes the recent-projects list into appProperties under kRecentProjectsKey
@@ -658,6 +657,7 @@ private:
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
     void importAudioFileToClip(synth::TrackId track, double startBeat, const juce::File& file, double sourceBpm = 0.0);
     friend struct MainComponentAudioImport;      // audio import and the Sounds view's load
+    friend struct MainComponentMidiImport;       // Import MIDI (File menu and lane drop)
     friend struct MainComponentConvertToMelody;  // Convert to melody: the analysis result and its one undo step
     friend struct MainComponentRenderToAudio;    // Render to audio track: the offline render and its one undo step
     friend struct MainComponentMakeASound;       // Make a sound: the flatten, its panel and the Sampler track it builds

@@ -7,6 +7,7 @@
 // (endGesture, DrumHitLane::endGesture). docs/timeline/drum-machine.md.
 
 #include "DrumMachineComponent.h"
+#include "UI/Timeline/EdgeScrollTimer.h"
 
 #include "UI/Timeline/EdgeAutoScroll.h"
 #include <cmath>
@@ -21,14 +22,14 @@ bool DrumMachineComponent::gridDragFollows() const noexcept {
 // speed.
 void DrumMachineComponent::trackGridDrag(juce::Point<int> pointer) {
     edgeLane_ = nullptr;
-    edgeScroll_.track(gridDragFollows(), pointer, gridRegion(), gesture_.kind == Gesture::Kind::Stroke);
+    edgeScroll_->track(gridDragFollows(), pointer, gridRegion(), gesture_.kind == Gesture::Kind::Stroke);
 }
 
 void DrumMachineComponent::trackLaneDrag(DrumHitLane& lane, juce::Point<int> pointer, juce::Point<int> press) {
     edgeLane_ = &lane;
-    edgeScroll_.press(press + lane.getPosition());
+    edgeScroll_->press(press + lane.getPosition());
     const auto bars = lane.getBounds().withTrimmedLeft(kLabelColumnWidth);
-    edgeScroll_.track(lane.isDragging(), pointer + lane.getPosition(), bars);
+    edgeScroll_->track(lane.isDragging(), pointer + lane.getPosition(), bars);
 }
 
 void DrumMachineComponent::edgeScrollTick() {
@@ -37,21 +38,21 @@ void DrumMachineComponent::edgeScrollTick() {
         stopEdgeScroll();
         return;
     }
-    const double rowsPx = laneDrag ? 0.0 : edgeScroll_.verticalStep();
-    if (edgeScroll_.horizontalStepPx() == 0.0 && rowsPx == 0.0)
+    const double rowsPx = laneDrag ? 0.0 : edgeScroll_->verticalStep();
+    if (edgeScroll_->horizontalStepPx() == 0.0 && rowsPx == 0.0)
         return; // easing below a pixel: nothing moves this frame
-    const double movedX = edgeScroll_.scrollView(view_);
+    const double movedX = edgeScroll_->scrollView(view_);
     const double scrollYBefore = scrollY_;
     if (rowsPx != 0.0)
         setScrollY(scrollY_ + rowsPx);
     const double movedY = scrollY_ - scrollYBefore;
     if (rowsPx != 0.0 && movedY == 0.0)
-        edgeScroll_.haltVertical(); // at the top or bottom row: a later move starts from rest
+        edgeScroll_->haltVertical(); // at the top or bottom row: a later move starts from rest
     if (movedX == 0.0 && movedY == 0.0)
         return; // pinned at beat 0 and at the top or bottom row: nothing moved, nothing to re-derive
     if (movedX != 0.0)
         notifyViewChanged();
-    const auto pointer = edgeScroll_.pointer();
+    const auto pointer = edgeScroll_->pointer();
     if (laneDrag) {
         edgeLane_->followScroll(static_cast<int>(std::lround(movedX)), pointer - edgeLane_->getPosition());
     } else if (gesture_.kind == Gesture::Kind::EdgeDrag) {
@@ -63,8 +64,12 @@ void DrumMachineComponent::edgeScrollTick() {
     repaint();
 }
 
+void DrumMachineComponent::tickEdgeScrollForTest(double dtSeconds) { edgeScroll_->frameForTest(dtSeconds); }
+
+bool DrumMachineComponent::isEdgeScrollRunningForTest() const noexcept { return edgeScroll_->isRunning(); }
+
 void DrumMachineComponent::stopEdgeScroll() {
-    edgeScroll_.stop();
+    edgeScroll_->stop();
     edgeLane_ = nullptr;
 }
 
