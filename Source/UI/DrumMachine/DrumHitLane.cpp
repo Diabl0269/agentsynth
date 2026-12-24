@@ -28,7 +28,8 @@ DrumHitLane::DrumHitLane(DrumLaneKind kind)
     setWantsKeyboardFocus(true);
 }
 
-void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide) {
+void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide,
+                          bool sameGrid) {
     const int focusStep =
         focusedHit_ >= 0 && focusedHit_ < static_cast<int>(hits_.size()) ? hits_[(size_t)focusedHit_].step : 0;
     // A bar that is still there and changed its value eases to it after an undo or redo; any other change (another row,
@@ -40,18 +41,25 @@ void DrumHitLane::setHits(std::vector<Hit> hits, const juce::String& rowName, ju
     std::map<ValueKey, int> after;
     for (const auto& hit : hits) {
         const auto values = valuesOf(hit);
-        const bool joins =
-            glide && rowName_ == rowName &&
-            std::any_of(values.begin(), values.end(), [&](const auto& value) { return before.count(value.first) > 0; });
+        const auto renamed = sameGrid ? renamedKeys(hit) : std::map<ValueKey, ValueKey>{};
+        const auto wasOf = [&](ValueKey key) {
+            const auto found = before.find(key);
+            const auto old = renamed.find(key);
+            return found == before.end() && old != renamed.end() ? before.find(old->second) : found;
+        };
+        const bool joins = glide && rowName_ == rowName &&
+                           std::any_of(values.begin(), values.end(),
+                                       [&](const auto& value) { return wasOf(value.first) != before.end(); });
         for (const auto& [key, value] : values) {
             after[key] = value;
-            const auto was = before.find(key);
+            const auto was = wasOf(key);
             if (was == before.end() ? !joins : was->second == value)
                 continue;
-            const float from = was == before.end() ? 0.0f : static_cast<float>(was->second);
+            const juce::Point<float> from =
+                was == before.end() ? juce::Point<float>{}
+                                    : valueTween_.drawnAt(was->first, {static_cast<float>(was->second), 0.0f});
             if (joins)
-                valueTween_.retarget(key, valueTween_.drawnAt(key, {from, 0.0f}), {static_cast<float>(value), 0.0f},
-                                     true);
+                valueTween_.retarget(key, from, {static_cast<float>(value), 0.0f}, true);
             else
                 valueTween_.erase(key);
         }
@@ -124,6 +132,17 @@ std::map<DrumHitLane::ValueKey, int> DrumHitLane::valuesOf(const Hit& hit) const
     if (values.empty())
         values[hit.step] = hit.value;
     return values;
+}
+
+// Restoring a linked clip can give its notes new ids: the same count of notes on the same step are the same hits, as
+// for their blocks in the grid. Maps each note of `hit` to the one that stood in its place.
+std::map<DrumHitLane::ValueKey, DrumHitLane::ValueKey> DrumHitLane::renamedKeys(const Hit& hit) const {
+    std::map<ValueKey, ValueKey> renamed;
+    const auto old = std::find_if(hits_.begin(), hits_.end(), [&](const Hit& h) { return h.step == hit.step; });
+    if (old != hits_.end() && old->cell.blocks.size() == hit.cell.blocks.size())
+        for (size_t i = 0; i < hit.cell.blocks.size(); ++i)
+            renamed[hit.cell.blocks[i].id.value] = old->cell.blocks[i].id.value;
+    return renamed;
 }
 
 DrumHitLane::BlockGlide DrumHitLane::glideOf(synth::NoteId id) const {

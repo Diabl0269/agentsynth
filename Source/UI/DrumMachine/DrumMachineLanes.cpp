@@ -72,7 +72,8 @@ void DrumMachineComponent::refreshLane() {
             hits.push_back({step, drumLaneValueOf(kind, *cell), *cell});
         // Loudness follows each note; the other lanes follow a step, which is another place on another grid.
         const bool glide = glideRestore_ && (kind == DrumLaneKind::Loudness || !gridChanged_);
-        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glide);
+        bands_[(size_t)i].lane->setHits(std::move(hits), row.name, drawnRowColour(selectedPitch_), glide,
+                                        !gridChanged_);
     }
     linkGridDragToLane();
     repaint(forBounds_);

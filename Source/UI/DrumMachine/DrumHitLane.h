@@ -57,8 +57,10 @@ public:
     void setMapping(Mapping mapping) { mapping_ = std::move(mapping); }
     /** The hits of the selected row, sorted by step. `rowName` and `colour` name and tint them. With `glide` (the
      *  refresh follows an undo or redo) a hit that kept its step and changed its value eases its bar to the new one
-     *  (160 ms; Reduce Motion lands it and fades it in; Animations Off lands it plain). */
-    void setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide = false);
+     *  (160 ms; Reduce Motion lands it and fades it in; Animations Off lands it plain). `sameGrid`: a step is the same
+     *  place as before, so hits whose notes came back with new ids are known by it. */
+    void setHits(std::vector<Hit> hits, const juce::String& rowName, juce::Colour colour, bool glide = false,
+                 bool sameGrid = true);
     const std::vector<Hit>& getHits() const noexcept { return hits_; }
     /** Retints the bars, leaving the hits and their glides alone. */
     void setColour(juce::Colour colour) {
@@ -112,6 +114,7 @@ private:
     juce::Rectangle<int> barFor(int index, double value) const;
     using ValueKey = KeyedPointTween::Key;
     std::map<ValueKey, int> valuesOf(const Hit& hit) const;
+    std::map<ValueKey, ValueKey> renamedKeys(const Hit& hit) const;
     BlockGlide glideOf(synth::NoteId id) const;
     bool hasLiveValue(int index) const;
     int reachable(const Hit& hit, int value) const;

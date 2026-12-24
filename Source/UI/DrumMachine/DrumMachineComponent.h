@@ -449,6 +449,8 @@ private:
     int stepAtX(double x) const noexcept;
     juce::Rectangle<int> columnStrip(int step) const;
     void ensureCellVisible(Cell cell);
+    double scrollPosition(int axis) const noexcept;
+    void scrollAxisBy(int axis, double deltaPx);
     void notifyViewChanged();
     void zoomHorizontalAroundX(double factor, double anchorGridX);
     void zoomVerticalAround(double factor);
@@ -715,6 +717,7 @@ private:
     AnimationDriver rowAnim_;
     AnimationDriver laneAnim_;
     WheelScrollRouter wheel_;
+    std::optional<juce::Point<double>> flyGoal_; ///< where the keyboard's scroll will rest, in px, while wheel_ runs it
 
     ClipsBackButton backButton_{"Close the drum machine and go back to the clips (Esc)"};
     CardSegmentedSwitch viewSwitch_;

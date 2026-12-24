@@ -516,6 +516,36 @@ TEST(DrumMachineStackedHitsTest, AnUndoneEditGlidesEveryBlockAndItsBarPartTogeth
     }
 }
 
+// An edit of a linked clip rewrites the notes of the other clips of its group with new ids, so undoing it brings the
+// shown clip's own ids back: the bars must know them as the same hits, as the grid does.
+TEST(DrumMachineStackedHitsTest, AnUndoThatChangesTheNoteIdsGlidesTheBarsWithTheBlocks) {
+    GlidingFixture f;
+    f.setSteps(16);
+    const auto twin = f.doc.duplicateClipLinked(f.clip);
+    ASSERT_TRUE(twin.isValid());
+    f.undo.clearUndoHistory();
+    f.undo.recordTimelineChange(f.doc, [&] {
+        const auto notes = f.doc.getClip(twin)->notes;
+        f.doc.setNoteVelocity(notes[0].id, 40);
+        f.doc.setNoteVelocity(notes[1].id, 20);
+    });
+    f.grid.refreshFromDoc();
+    auto& lane = f.loudness();
+    const auto edited = f.c().notes[0].id;
+    const int low = lane.barBounds(0).getHeight();
+    ASSERT_FALSE(lane.isGliding());
+    f.undoOnce();
+    ASSERT_NE(f.c().notes[0].id, edited) << "the undo gives the shown clip other ids";
+    const int rested = lane.barBounds(0).getHeight();
+    ASSERT_GT(rested, low);
+    EXPECT_NEAR(f.grid.drawnVelocityForTest(f.row(), 0), 40.0f, 0.5f);
+    EXPECT_NEAR(lane.drawnBarBounds(0).getHeight(), low, 1) << "the bar starts where the edit left it";
+    f.grid.stepVelocityGlideForTest(1000.0);
+    lane.stepGlideForTest(1000.0);
+    EXPECT_FALSE(lane.isGliding());
+    EXPECT_EQ(lane.drawnBarBounds(0).getHeight(), rested);
+}
+
 // The lane's parts slide with the blocks: the owner is the one clock. Two bars that fold into one keep its outer edges,
 // so the slide shows between them, where the space of the finer grid closes to one pixel.
 TEST(DrumMachineStackedHitsTest, TheBarPartsSlideWithTheirBlocksOnAStepChange) {
