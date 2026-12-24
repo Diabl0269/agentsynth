@@ -5,13 +5,13 @@
 #      Loudness lane, sets Grid to 1/32 and paints the whole Kick row, then drags every second hit of the first half down.
 #   2. Sets Grid to 1/16: the blocks slide together, two to a cell, loud and quiet (the strip shows the frames).
 #   3. Drags the second cell down: both hits and both bar parts move by the same amount.
-#   4. Shift+Up: both rise. Backspace: both go. Cmd+Z: both are back.
+#   4. Shift+Up: both rise. Backspace: both go. Cmd+Z: both are back. Shift-click: both rise by the accent; Cmd+Z.
 #   5. Sets Grid to 1/32: the same 32 hits. Cmd+Z: the slide plays back, two to a cell again.
 #   6. The same picture in all four themes, picked in Settings > Appearance.
 # Proof marks: 1 folded, 2 drag-moves-both (button still down), 3 shift-up, 4 backspace, 5 undo-restores,
-# 6 back-at-thirty-two, 7 undo-folds-again, 8 themes-<theme>.
-# Cell centres (local to the grid, 1400 px wide with a 132 px label column): at 1/32 step n is at x = 132 + 39.625 *
-# (n + 0.5), at 1/16 x = 132 + 79.25 * (n + 0.5); the Kick row is at y = 62.
+# 6 back-at-thirty-two, 7 undo-folds-again, 8 themes-<theme>, 9 accent-moves-both.
+# Cell centres (local to the grid; the bar starts at x = 120 and is 1228 px wide): at 1/32 step n is at
+# x = 120 + 38.4 * (n + 0.5), at 1/16 x = 120 + 76.8 * (n + 0.5); the Kick row is at y = 62.
 settings:
   timelinePanelHeight: 420
   themeId: obsidian
@@ -45,34 +45,32 @@ steps:
   - mouseUp: {id: timelineDrumMachine, x: 1380, y: 62}
   - wait: {settleMs: 800}
   - expect: {id: drumMachineState, hitCount: 32, stackedCells: 0, within_ms: 1500}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 191, fromY: 56, toX: 191, toY: 76, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 271, fromY: 56, toX: 271, toY: 86, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 350, fromY: 56, toX: 350, toY: 96, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 429, fromY: 56, toX: 429, toY: 106, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 508, fromY: 56, toX: 508, toY: 116, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 588, fromY: 56, toX: 588, toY: 76, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 667, fromY: 56, toX: 667, toY: 86, steps: 5}
-  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 746, fromY: 56, toX: 746, toY: 96, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 178, fromY: 56, toX: 178, toY: 76, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 254, fromY: 56, toX: 254, toY: 86, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 331, fromY: 56, toX: 331, toY: 96, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 408, fromY: 56, toX: 408, toY: 106, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 485, fromY: 56, toX: 485, toY: 116, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 561, fromY: 56, toX: 561, toY: 76, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 638, fromY: 56, toX: 638, toY: 86, steps: 5}
+  - drag: {from: timelineDrumMachine, to: timelineDrumMachine, fromX: 715, fromY: 56, toX: 715, toY: 96, steps: 5}
   - wait: {settleMs: 600}
   - screenshot: {name: thirty-two}
   - click: {id: drumGridStep}
   - wait: {settleMs: 400}
   - key: {keys: left}
-  - glide: {name: step-change, frames: 14, do: {key: {keys: return}}}
+  - glide: {name: step-change, frames: 14, crop: {x: 360, y: 524, w: 560, h: 324}, do: {key: {keys: return}}}
   - expect: {id: drumGridStep, text: "1/16", within_ms: 1500}
   - expect: {id: drumMachineState, hitCount: 16, stackedCells: 16, blocksGliding: false, within_ms: 2000}
   - expect: {id: drumMachineState, contains: {stackedLoudness: "36:0=100+70,36:1=100+55,36:2=100+40,36:3=100+25,36:4=100+10"}}
   - mark: {check: 1, name: folded}
-  - mouseDown: {id: timelineDrumMachine, x: 251, y: 56}
-  - mouseMoveHeld: {id: timelineDrumMachine, x: 251, y: 66}
-  - mouseMoveHeld: {id: timelineDrumMachine, x: 251, y: 76}
+  - mouseDown: {id: timelineDrumMachine, x: 235, y: 56}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 235, y: 66}
+  - mouseMoveHeld: {id: timelineDrumMachine, x: 235, y: 76}
   - wait: {settleMs: 300}
   - expect: {id: drumMachineState, contains: {stackedLoudness: "36:1=70+25"}}
   - mark: {check: 2, name: drag-moves-both}
-  - mouseUp: {id: timelineDrumMachine, x: 251, y: 76}
+  - mouseUp: {id: timelineDrumMachine, x: 235, y: 76}
   - wait: {settleMs: 600}
-  - key: {keys: home, target: timelineDrumMachine}
-  - key: {keys: right, target: timelineDrumMachine}
   - key: {keys: shift+up, target: timelineDrumMachine}
   - wait: {settleMs: 400}
   - expect: {id: drumMachineState, focusStep: 1, contains: {stackedLoudness: "36:1=80+35"}}
@@ -85,6 +83,13 @@ steps:
   - wait: {settleMs: 600}
   - expect: {id: drumMachineState, hitCount: 16, contains: {stackedLoudness: "36:1=80+35"}, within_ms: 1500}
   - mark: {check: 5, name: undo-restores}
+  - click: {id: timelineDrumMachine, x: 235, y: 62, mods: shift}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, hitCount: 16, contains: {stackedLoudness: "36:1=127+82"}, within_ms: 1500}
+  - mark: {check: 9, name: accent-moves-both}
+  - key: {keys: cmd+z, target: timelineDrumMachine}
+  - wait: {settleMs: 600}
+  - expect: {id: drumMachineState, contains: {stackedLoudness: "36:1=80+35"}, within_ms: 1500}
   - click: {id: drumGridStep}
   - wait: {settleMs: 400}
   - key: {keys: right}
@@ -92,7 +97,7 @@ steps:
   - wait: {settleMs: 900}
   - expect: {id: drumMachineState, hitCount: 32, stackedCells: 0, contains: {velocities: "36:0=100,36:1=70,36:2=80,36:3=35,36:4=100,36:5=40"}, within_ms: 1500}
   - mark: {check: 6, name: back-at-thirty-two}
-  - glide: {name: step-change-undone, frames: 14, do: {key: {keys: cmd+z, target: timelineDrumMachine}}}
+  - glide: {name: step-change-undone, frames: 14, crop: {x: 360, y: 524, w: 560, h: 324}, do: {key: {keys: cmd+z, target: timelineDrumMachine}}}
   - expect: {id: drumMachineState, stackedCells: 16, blocksGliding: false, within_ms: 2000}
   - mark: {check: 7, name: undo-folds-again}
   - mark: {check: 8, name: themes-obsidian}
@@ -102,7 +107,7 @@ steps:
   - wait: {}
   - click: {id: "Theme gallery", x: 200, y: 120}
   - key: {keys: up}
-  - key: {keys: return}
+  - key: {keys: return, instant: "a theme pick recolours the whole app at once"}
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
@@ -111,7 +116,7 @@ steps:
   - wait: {}
   - click: {id: "settingsTab:Appearance"}
   - wait: {}
-  - click: {id: "Theme gallery", x: 200, y: 120}
+  - click: {id: "Theme gallery", x: 200, y: 120, instant: "a theme pick recolours the whole app at once"}
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
@@ -122,7 +127,7 @@ steps:
   - wait: {}
   - click: {id: "Theme gallery", x: 200, y: 120}
   - key: {keys: down}
-  - key: {keys: return}
+  - key: {keys: return, instant: "a theme pick recolours the whole app at once"}
   - wait: {settleMs: 600}
   - key: {keys: escape}
   - wait: {settleMs: 600}
