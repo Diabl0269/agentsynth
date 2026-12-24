@@ -39,8 +39,11 @@ bool TrackActivityDot::setState(State state, const juce::String& text) {
         return false;
     state_ = state;
     setTooltip(text);
-    if (state != State::Idle) {
-        drawn_ = state;
+    if (state != State::Idle) { // Idle keeps the last shape while it fades out
+        if (fade_.isShown())
+            ring_.setShown(state == State::Filtered);
+        else
+            ring_.snapTo(state == State::Filtered);
         repaint();
     }
     fade_.setShown(state != State::Idle);
@@ -53,16 +56,18 @@ void TrackActivityDot::paint(juce::Graphics& g) {
     // A backing disc, so the dot reads over the badge's letter.
     g.setColour(colours.bg0);
     g.fillEllipse(area);
-    if (drawn_ == State::Passing) {
-        g.setColour(colours.accent);
+    const float ringAmount = ring_.value();
+    if (ringAmount < 1.0f) {
+        g.setColour(colours.accent.withMultipliedAlpha(1.0f - ringAmount));
         g.fillEllipse(area.reduced(1.0f));
-        return;
     }
-    // Told apart by shape as well as colour: a ring with a stroke through it.
-    const auto ring = area.reduced(1.2f);
-    g.setColour(colours.warning);
-    g.drawEllipse(ring, 1.3f);
-    g.drawLine(ring.getX(), ring.getBottom(), ring.getRight(), ring.getY(), 1.3f);
+    if (ringAmount > 0.0f) {
+        // Told apart by shape as well as colour: a ring with a stroke through it.
+        const auto ring = area.reduced(1.2f);
+        g.setColour(colours.warning.withMultipliedAlpha(ringAmount));
+        g.drawEllipse(ring, 1.3f);
+        g.drawLine(ring.getX(), ring.getBottom(), ring.getRight(), ring.getY(), 1.3f);
+    }
 }
 
 } // namespace synth::ui

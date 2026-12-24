@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UI/Layout/FadeAmount.h"
 #include "UI/Layout/FadeVisibility.h"
 #include <cstdint>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -43,11 +44,11 @@ private:
     bool setState(State state, const juce::String& text);
 
     State state_ = State::Idle;
-    State drawn_ = State::Passing; // what a fade-out keeps drawing
     bool armed_ = false;
     TrackInputActivity last_;
     int holdTicks_ = 0;
     FadeVisibility fade_{this};
+    FadeAmount ring_{*this}; // 0 paints the filled dot, 1 the struck ring; a swap crossfades
 };
 
 } // namespace synth::ui

@@ -37,8 +37,23 @@ steps:
   - screenshot: {name: 0-armed-nothing-arriving}
   - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - wait: {settleMs: 100}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - wait: {settleMs: 100}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
   - mark: {check: 1, name: note-on-the-tracks-channel}
+  - wait: {settleMs: 1500}                                  # keeps the next step out of this clip
   - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
+  # The pointer on the dot says the same thing, before the row has the keyboard.
+  - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
+  - hover: {id: "Oscillator 1 > trackActivityDot"}
+  - wait: {settleMs: 1500}
+  - mark: {check: 2, name: note-on-another-channel-said-on-hover}
+  - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 60, 100]}
+  - midiInject: {source: test-keys, bytes: [0x80, 60, 0]}
+  - hover: {id: window, x: 1100, y: 500}
   - click: {id: "Oscillator 1 > trackNameLabel"}                     # the keys go to the row
   - key: {keys: up}                                         # and are in use: focus marks and keyboard tips show
   - key: {keys: down}                                       # up leaves for the Add button, down is back on the row
@@ -48,10 +63,19 @@ steps:
   - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, tooltip: "Notes arriving on channel 3, track listens to channel 1", within_ms: 2000}
   - wait: {settleMs: 600}
   - mark: {check: 2, name: note-on-another-channel-said-to-the-keyboard}
+  - key: {keys: escape}                                     # Esc puts the keyboard tip away
+  - wait: {settleMs: 800}
+  - screenshot: {id: screen, name: esc-put-the-tip-away}
   - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - expect: {id: "Oscillator 1 > trackActivityDot", tooltip: "", within_ms: 2000}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - wait: {settleMs: 100}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - wait: {settleMs: 100}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - mark: {check: 3, name: a-passing-note-clears-it}
+  - wait: {settleMs: 1500}                                  # keeps the next step out of this clip
   - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
   # The same two states on the light theme.
   - look: {theme: daylight}
@@ -61,6 +85,11 @@ steps:
   - wait: {settleMs: 600}
   - mark: {check: 4, name: the-warning-ring-on-the-light-theme}
   - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - wait: {settleMs: 100}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - wait: {settleMs: 100}
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - mark: {check: 4, name: the-filled-dot-on-the-light-theme}
   - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
