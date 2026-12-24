@@ -190,14 +190,16 @@ TEST(EdgeScrollPump, NoEdgeFollowerRunsItsOwnTimer) {
     namespace scan = synth::test::source_scan;
     const std::regex oldRate(R"(kEdgeScrollHz)");
     const std::regex ownTimer(R"(juce::Timer\b|startTimer(Hz)?\s*\()");
+    const std::regex privateTimer(R"(struct\s+AutoScrollTimer\b)");
     int followers = 0;
     for (const auto& [path, text] : scan::sourceTexts()) {
-        EXPECT_FALSE(std::regex_search(text, oldRate)) << path << " still paces an edge scroll at a fixed rate";
+        EXPECT_FALSE(scan::mentionsAny(text, {"kEdgeScrollHz"}) && std::regex_search(text, oldRate))
+            << path << " still paces an edge scroll at a fixed rate";
         const bool follower = path.find("EdgeScroll") != std::string::npos;
         if (!follower || path.find("EdgeScrollPump") != std::string::npos)
             continue;
         ++followers;
-        EXPECT_FALSE(std::regex_search(text, ownTimer))
+        EXPECT_FALSE(scan::mentionsAny(text, {"juce::Timer", "startTimer"}) && std::regex_search(text, ownTimer))
             << path << " drives an edge scroll from its own timer; step it from EdgeScrollPump instead";
     }
     EXPECT_GE(followers, 10) << "the scan no longer finds the edge followers";
@@ -211,11 +213,11 @@ TEST(EdgeScrollPump, NoEdgeFollowerRunsItsOwnTimer) {
         if (!owner)
             continue;
         ++reorderOwners;
-        EXPECT_FALSE(std::regex_search(text, autoRepeat))
+        EXPECT_FALSE(scan::mentionsAny(text, {"beginDragAutoRepeat"}) && std::regex_search(text, autoRepeat))
             << path << " feeds an edge scroll from the drag auto-repeat; the follower's pump runs the frames";
     }
     EXPECT_GE(reorderOwners, 10) << "the scan no longer finds the reorder lists";
     for (const auto& [path, text] : scan::sourceTexts())
-        EXPECT_FALSE(std::regex_search(text, std::regex(R"(struct\s+AutoScrollTimer\b)")))
+        EXPECT_FALSE(scan::mentionsAny(text, {"AutoScrollTimer"}) && std::regex_search(text, privateTimer))
             << path << " has a private edge-scroll timer again";
 }

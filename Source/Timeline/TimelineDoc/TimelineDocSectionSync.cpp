@@ -152,7 +152,7 @@ std::vector<SectionGrowth> TimelineDoc::growSectionsToFit(const std::vector<std:
         slot = std::max(slot, grow);
     }
     std::vector<SectionGrowth> growth;
-    if (need.empty() || !isFinitePositive(secondsPerBeat))
+    if (need.empty() || !isFinitePositive(secondsPerBeat) || refuseTimeEdit())
         return growth;
     for (const auto& placement : placements)
         if (const auto it = need.find(placement.section.value); it != need.end())

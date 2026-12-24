@@ -42,7 +42,6 @@ TimelineAutomationLanes::TimelineAutomationLanes(TimelineViewState& viewState, j
 // dangling child pointer during the owner's own teardown.
 TimelineAutomationLanes::~TimelineAutomationLanes() {
     restoreHook_.reset();
-    foldDriver_.stop(foldUpdater_);
     glideDriver_.stop(foldUpdater_);
     dropDriver_.stop(foldUpdater_);
     blockDriver_.stop(foldUpdater_);
@@ -77,9 +76,7 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     editors_.clear();
     expanded_.clear();
     collapsedUnassigned_.clear();
-    collapsedMods_.clear();
-    foldTweens_.clear();
-    foldDriver_.stop(foldUpdater_);
+    openScales_.clear();
     glideTweens_.clear();
     glideDriver_.stop(foldUpdater_);
     blockDriver_.stop(foldUpdater_);

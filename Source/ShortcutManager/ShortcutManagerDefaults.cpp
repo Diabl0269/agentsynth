@@ -348,6 +348,14 @@ void addMetronomeOptionsBinding(std::map<juce::String, juce::KeyPress>& bindings
         'm', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::shiftModifier, 0);
 }
 
+// Punch In/Out beside the Ctrl+R / Ctrl+M transport chords on Ctrl+P; the range-setting rows stay unbound.
+void addPunchBindings(std::map<juce::String, juce::KeyPress>& bindings) {
+    bindings["transportTogglePunch"] = juce::KeyPress('p', juce::ModifierKeys::ctrlModifier, 0);
+    bindings["transportPunchToLoop"] = juce::KeyPress();
+    bindings["transportPunchToSelection"] = juce::KeyPress();
+    bindings["transportClearPunch"] = juce::KeyPress();
+}
+
 // Zoom to fit (docs/timeline/view.md#keyboard-zoom-and-grid-commands): Z the selection (Logic's and Ableton's key),
 // Shift+Z the whole song, Alt+Z the loop, Alt+Shift+Z back to the zoom before the last fit. No other binding uses 'z'
 // without Cmd (Undo, Redo and Show Undo History hold it with Cmd).
@@ -370,6 +378,7 @@ void addZoomFitBindings(std::map<juce::String, juce::KeyPress>& bindings) {
 // (Ableton's audition key). Plain Up / Down / Left / Right / Enter work inside a lane as well.
 void addTakeLaneBindings(std::map<juce::String, juce::KeyPress>& bindings, bool isMac) {
     addMetronomeOptionsBinding(bindings);
+    addPunchBindings(bindings);
     addZoomFitBindings(bindings);
     addSplitAtPlayheadBinding(bindings); // filed here: a timeline binding group that is not part of the main function
     const auto takeChord = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
@@ -715,6 +724,8 @@ void ShortcutManager::addPianoRollDefaultBindings() {
     bindings["mixerToggleSends"] =
         juce::KeyPress(defaultsPlatform == DefaultsPlatform::Mac ? 's' : 'd', mixerSectionMods, 0);
     bindings["mixerToggleEq"] = juce::KeyPress('e', mixerSectionMods, 0);
+    // The "u" of loudness: L is the take lanes'.
+    bindings["mixerResetLoudness"] = juce::KeyPress('u', mixerSectionMods, 0);
 
     // Down moves from the focused column into its insert, send and EQ rows (Tab is the app-wide region cycle, so it
     // stays free); bare E opens the focused column's EQ. Return is not free for the EQ: it already selects the focused

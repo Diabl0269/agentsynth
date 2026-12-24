@@ -48,6 +48,9 @@ When the clip's track plays a Drum Kit, the kit's pads decide the rows, not the 
 
 A clip on a track with no Drum Kit keeps the General MIDI rows above.
 
+While a pad is struck, its row name lights in the row colour, the Drum Kit card's
+[hit light](../modules/drum-kit.md#hit-light).
+
 ## Opening it
 
 Besides double-clicking a clip, a "Drum machine" button opens it from the Drum Kit card on the canvas and from the
@@ -135,20 +138,35 @@ signature):
   `drum-grid-keeps-sound.yaml`.
 
 A note belongs to the cell containing its clip-relative start beat (floor), whatever its length. Changing the grid
-keeps every note where it is in time and only changes which cell it falls in. A cell that ends up holding more than one
-note (1/32 to 1/16 puts two in each) draws their count ("2") in its top right corner; hovering it says "2
-hits here" and the screen-reader text adds ", 2 hits here". The notes are untouched, so going back to 1/32 restores the
-original look.
+keeps every note where it is in time and only changes which cell it falls in. The notes are untouched, so going back to 1/32 restores the original look.
+
+### Blocks
+
+A cell that ends up holding more than one note (1/32 to 1/16 puts two in each) draws one block per hit: it starts where
+the hit starts in the cell, runs to the next hit (the last one to the cell's end) and is as tall as the hit is loud, never
+under 3 px. One pixel of the cell shows between two blocks while both have 3 px of room; narrower blocks touch, and
+their heights still tell them apart. Of hits with the same start only the loudest shows. A single hit at the cell's start
+fills the cell; one that starts later is drawn from its start. A repeated hit is one block cut from the top at each later
+strike and joined at the foot. Where a row's colour has less than 3:1 contrast with the cell (some rows on the light
+theme), the blocks of such a cell get a darker one-pixel edge.
+
+The Loudness lane's bar for the cell splits the same way. The layout is one set of plain functions for both
+(`Source/UI/DrumMachine/DrumHitBlocks.h`); the grid's own part is `DrumMachineBlocks.cpp`.
+
+Every loudness edit of the cell (a drag, Shift+Up and Shift+Down, the Loudness lane, an accent) sets the loudest hit and
+moves the others by the same amount, and all stop when the first reaches 1 or 127 (`drumgrid::shiftLoudness`), in the
+preview as in the notes. Hovering says "2 hits here, loudness 100 and 60" and a screen reader hears "Kick, step 5, 2 hits, loudness
+100 and 60". Guard: `DrumMachineStackedHitsTest`; scenario `drum-stacked-hits.yaml`.
 
 | Gesture | Result |
 |---|---|
 | Click an empty cell | Adds one note at the cell start, one step long, velocity 100; plays it once |
 | Click a hit | Removes every note of that pitch starting in the cell |
 | Shift-click an empty cell | Adds a hit at velocity 127 |
-| Shift-click a hit | Toggles accent (127 and 100) |
+| Shift-click a hit | Toggles accent: the loudest hit of the cell goes to 127, or back to 100, and the others move with it. Twice gives the same hits back when the loudest was at 100; a very quiet hit beside an accented one can stop at 1 before the accent is gone |
 | Press an empty cell and drag | Paints: every empty cell the pointer passes gets a hit (Shift: accents), on any row |
 | Press a hit and drag sideways | Erases: every hit the pointer passes is removed, on any row |
-| Press a hit and drag up or down | Sets velocity 1 to 127, previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
+| Press a hit and drag up or down | Sets velocity 1 to 127 (every hit of the cell moves by the same amount), previewed live in the cell and in its Loudness bar, committed once on release (Escape drops it) |
 | Shift+Right / Shift+Left | The keyboard stroke: the focus moves a step and carries the cell with it (a hit paints a hit of the same loudness onto the next cell, an empty cell erases the next cell's hit) |
 
 **Strokes.** The first cell of a press decides for the whole stroke, as in FL Studio and Ableton's drum grids: started on
@@ -265,8 +283,8 @@ by its name (Kick at first); the "for <row>" note says which.
 All five are one class, `DrumHitLane` (`Source/UI/DrumMachine/DrumHitLane.h`), driven by a `DrumLaneSpec`
 (`DrumLaneSpec.h`: name, value range, key steps, bipolar or not, the options of a discrete lane, and how a value reads).
 A lane draws one bar per hit of the picked row, as tall as the hit's value, with the value on hover; a bar is at least a
-pixel tall so a value of 0 still has something to see and focus. A lane's value for a cell is the cell's first note's; an
-edit writes every note of the cell.
+pixel tall so a value of 0 still has something to see and focus. A lane's value for a cell is the cell's first note's, and an
+edit writes it to every note of the cell; Loudness shows each hit and moves them together ([blocks](#blocks)).
 
 | Lane | Range | Keys (Up / Down, Shift) | Reads as |
 |---|---|---|---|
@@ -289,7 +307,7 @@ undo step, with exactly the values it previewed.
 loudness drag on a hit moves its Loudness bar and shows the number, as do Shift+Up and Shift+Down after each press. Only
 the picked row has bars, so a drag on another row's hit moves no bar and does not change the pick. A live drag never
 eases, and Escape restores both. Hovering a hit says "Loudness 80. Drag up or down to change it" with the two keys; a
-cell holding several notes says "2 hits here." first (its loudness is the loudest's, and a drag sets them all). The
+cell holding several says "2 hits here, loudness 100 and 60". The
 previews are display only: the notes, and every path that writes them, read the stored cells.
 
 Each lane is one Tab stop titled "<Lane> lane" with a tooltip: Left and
@@ -309,10 +327,10 @@ A hit's cell shows what its settings do, small and in theme colours (`DrumCellMa
 | Setting | Mark |
 |---|---|
 | Chance below 100% | the fill is drawn dimmer and a small "%" sits at the cell's lower left |
-| Repeat above 1 | that many thin ticks across the top of the cell, below the accent tick (on a coarser grid, across the part of the cell they play in) |
+| Repeat above 1 | the hit's [block](#blocks) is cut into that many strikes, joined at the foot (on a coarser grid, across the part of the cell they play in) |
 | Flam | a short grace tick at the cell's left |
 | Condition other than always | the text ("2/4") at the lower right when the cell is wide enough, else a dot |
-| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge |
+| Nudge, or swing on an odd step of its own grid | one tick where the hit plays (swing and nudge add up); an early hit's tick sits at the cell's left edge; each hit of a cell that holds several has its own |
 
 ## Per-drum length and swing
 
@@ -357,8 +375,11 @@ jumps; with Animations off or off screen both land at once. Menus use the shared
 ## Ideas
 
 The Ideas button opens a popover grown out of it (`DrumIdeasPanel`, a `CallOutBox` with the shared reveal) holding
-four parts (starters, fills, one change amount with its two buttons, and the takes). The pattern logic is plain functions over notes in `DrumIdeas.cpp`, deterministic for a seed (real use
-seeds from the time); every result is ONE undo step. New hits grow in from left to right, 8 ms per column (none under
+starters, fills and one of two sides picked by a switch ("Change this pattern" or "Randomize a new pattern"), each with
+a slider, three takes and "Use this". The panel is one size (452 by 414) on both sides and in every state. The pattern
+logic is plain functions over notes (`DrumIdeas.cpp`, the counts in `DrumIdeasCounts.cpp`), deterministic for a seed
+(real use seeds from the time); what a side remembers is `DrumIdeasState`. Every starter, fill and "Use this" is ONE
+undo step; nothing else touches the clip. New hits grow in from left to right, 8 ms per column (none under
 Reduce Motion).
 
 **Changed-cell outline.** Any pattern change that is not your own click, stroke or velocity drag on the grid outlines the
@@ -374,7 +395,7 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   clip by duplicate, split, linked clips, copy and paste, and compared by section sync) and shown nowhere on the clip
   or the timeline: it only lights the chip when the popover opens (and after Cmd+Z or Cmd+Shift+Z, through
   `AppUndoAware`) and leans the takes. It is written inside the starter's own undo step, so one undo brings back the
-  notes and the genre together. Fills, Randomize and Pick leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
+  notes and the genre together. Fills and takes leave it alone. House, Techno, Hip hop, Trap, Drum and bass, Breakbeat, Rock, Funk, Disco, Reggaeton,
   Afrobeat, Lo-fi. A style's one-bar pattern (16 sixteenths on the default rows, Trap with hat rolls on 32nds) is
   repeated across the clip and replaces its notes. A grid that cannot hold a sixteenth (Trap: a 32nd) of the bar on its
   cells, so also a triplet or dotted one, becomes 16 (32) steps per bar in the same undo step. The tempo is not changed.
@@ -384,33 +405,49 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   of the clip's last bar; with the toggle on, of bars 4, 8, 12 and so on (the last bar when the clip is under 4 bars).
   A bar the clip cuts short keeps only the hits that start inside the clip. A grid that cannot hold
   sixteenth notes becomes 1/16 in the same undo step (1/32T holds them and stays). One undo step, the changed-cell outline, and an announcement
-  ("Added a snare roll", then ", grid set to 1/16" when it changed).
-- **Change amount**: one slider (Subtle to Wild, 40 by default) shared by two accent buttons side by side. "Make 3 takes"
-  uses it as the Vary amount and "Randomize" as its density (value / 100); a hint line under the label says so.
-- **Vary**: "Make 3 takes" shows three mini grids side by side. Pressing a mini
-  grid plays one pass of that take at the project tempo through the single-note audition path (a timer; it stops after
-  the pass or on the next press). "Pick" under a take always replaces this clip's pattern (the same path starters and Randomize use: the grid, swing,
-  humanise and per-drum length and swing stay, no clip is added, the clip stays open, and a looping "Play clip" keeps
-  going); one Cmd+Z brings the old pattern back. To keep the old pattern, duplicate the clip first. The rules move, add and remove
-  ghost hits on the snare and hats, push the kick, swap a closed hat for an open one and humanise some velocities;
-  the amount scales how many; a kick on a bar's first beat and the snare backbeats stay unless the amount is Wild.
-  With a lit style, `drumideas::vary(..., style)` then pulls each take toward that style's starter: up to
-  1 + round(amount * 5) of its hits the take lacks are added and up to half that many hits it does not have, in the
-  drums the style plays, are dropped (seeded, so repeatable); only hits that land on a step of the clip's own grid are
-  added, so a coarser grid skips the finer hits. With no style the takes are exactly as before.
-- **Randomize**: the same amount slider as its density, and "Keep kick and snare" (the last row); with it on the existing kick (35, 36) and
-  snare (38, 40) notes stay exactly as they are and only the other drums are generated.
+  ("Snare roll added", then ", grid set to 1/16" when it changed).
+- **Two sides**: the switch opens on the side picked last (for the app session). An empty clip opens on Randomize with
+  "Change this pattern" greyed (a press, the keys and a screen reader all skip it) and the hint says there is nothing to
+  change yet; an undo that empties the clip on the Change side goes to Randomize. Switching cross-fades the slider row,
+  stops a playing take and moves nothing.
+- **Hits sliders**: one per side, Few to Many, 40 by default. "Hits that change about N" is the new plus gone hits of a
+  take, averaged over 32 fixed seeds at every 5%, at least 1 and never lower than the step before; it is counted a take
+  at a time (4 ms per tick), the old number staying until the new one is ready (the first time, one take's count stands in until then). "Hits that play about N" is the sum of
+  the chances `randomize` draws from, plus the kept kick and snare.
+- **Takes**: "Make 3 takes" (then "Make 3 more takes", new seeds) shows three mini grids. Moving the slider remakes
+  them from the same seeds: a drag dims them and remakes on release, keys and the wheel remake at once. Pressing a mini
+  grid (or Space on it) plays one pass of that take at the project tempo through the single-note audition path, a line
+  moving across it, outside the transport. "Use this" replaces this clip's pattern (the grid, swing, humanise and
+  per-drum length and swing stay, the clip stays open and a looping "Play clip" keeps going) and then reads
+  "In your clip". Under each take: "3 new, 1 gone" or "same hits, new loudness" (Change), "17 hits" (Randomize),
+  counted by drum and step against the pattern the takes were made from.
+- **When takes stay**: on every change of the document, each side keeps its takes while the clip (grid and length
+  included) is still the pattern they were made from, or one of them (that one is "In your clip"), so Use, undo and redo
+  keep them; any other change clears them. Making more after using one starts from the clip as it is then.
+- **Change this pattern**: the rules move, add and remove ghost hits on the snare and hats, push the kick, swap a closed
+  hat for an open one and humanise some velocities; the slider scales how many, per bar of the clip. A kick on a bar's
+  first beat and the snare backbeats stay unless the slider is at 95 or above. With a lit style,
+  `drumideas::vary(..., style)` then pulls each take toward that style's starter: per bar up to 1 + round(amount * 5)
+  of its hits are added and up to half that many hits it does not have, in the drums the style plays, are dropped
+  (seeded, so repeatable). A hit the pattern already had is never "added", so a take cannot get back what it just took
+  out, and only hits that land on a step of the clip's own grid are added. A one-bar clip with no style gives the same
+  take per seed as before the counts scaled with the clip's length.
+- **Randomize a new pattern**: the slider is the density; "Keep kick and snare" (greyed on an empty clip) leaves the
+  existing kick (35, 36) and snare (38, 40) notes exactly as they are and generates only the other drums.
+- **What landed**: after a starter, fill or take the title row says so ("Filled with House", "Take 2 is in your clip")
+  with an Undo button, shown while that edit is the newest undo step.
 
-Up and Down step between the popover's controls (stopping at the ends) and Escape closes it, returning focus to the Ideas button; each result is announced ("Filled with House
-starter").
+Up and Down step between the popover's controls (the switch and sliders keep Left and Right), Space hears or uses a
+take without starting the transport, Cmd+Z undoes, and Escape closes it, returning focus to the Ideas button. Each
+result is announced ("Filled with House").
 
 ## Keyboard and accessibility
 
 The grid is one Tab stop titled "Drum machine grid". Arrow keys, Home and End move a focus cell (drawn with the
-focus ring); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
+focus ring), and a cell out of view flies in over 160 ms (at once under Reduce Motion and Animations Off; [motion rules](../layout/animation.md#motion-rules), "View jumps animate"); Return toggles a hit, Shift+Space plays or stops the clip (plain Space plays or stops the song), Shift+Return toggles accent, Shift+Up and Shift+Down change loudness
 by 10, Delete removes the hit (Cmd+Z puts it back and moves the focus cell onto it; a redo leaves the focus where it is), Escape closes. Return, Shift+Space (Play clip), Shift+Return, Shift+Up/Down and Alt(+Shift)+Left/Right (a drum's
-[length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent" or
-"Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
+[length](#per-drum-length-and-swing)) are rebindable (Drum Machine category in Settings). The focused cell is read out as, for example, "Kick, step 5, hit, loudness 100, accent",
+"Kick, step 5, 2 hits, loudness 100 and 60" or "Kick, step 5, empty". Opening the editor focuses the grid. Tab from the grid walks the header: Clips, View switch, Play
 clip, Show all drums (skipped while it is greyed), Grid, Swing, Humanise and Ideas, each with a name and a
 tooltip, then back to the grid; the next Tab leaves for the next region, and Shift+Tab walks backwards
 ([Clip editor Tab walk](focus.md#clip-editor-tab-walk)). Each row's name, M and S and the lanes are not on the walk:
@@ -420,8 +457,11 @@ they are reached with the pointer.
 
 Hits grow in over 110 ms and shrink out when removed; rows arriving or leaving animate too. Undo and redo take the
 same path, because the grid follows every document change: the hits an idea added shrink out and the ones it
-replaced grow back. When the change moved the grid's resolution (an idea changed the grid and Cmd+Z puts it back)
-the new grid's hits grow in and the old grid's hits shrink out at their old places (`leavingHits_`). Everything is
+replaced grow back. When the step changes, every note keeps its block: it slides from its old place to its
+new one in 160 ms with its bar in the lanes, so only the gaps close and open, while the new empty cells fade in over the
+old ones; undo plays it back, and Reduce Motion fades the blocks in at their new places. Only cells whose notes are all
+new grow in, and only cells whose notes are all gone shrink out at their old places (`leavingHits_`), as when an idea
+also changed the grid and Cmd+Z puts it back. Everything is
 time-bounded, lands in its final state at once when off screen or with Animations off, and becomes a plain 80 ms
 fade under Reduce Motion.
 

@@ -17,6 +17,7 @@
 #include "AudioEngine/AudioEngine.h"
 #include "KeyboardReachFixture.h"
 #include "KeyboardSweepShell.h"
+#include "Mixer/MasterLoudness.h"
 #include "RealKeyDelivery.h"
 #include "ShortcutManager/ShortcutScope.h"
 #include "Transport/TransportNudge.h"
@@ -32,6 +33,7 @@
 #include "UI/PianoRoll/PianoRollComponent/PianoRollComponent.h"
 #include "UI/PianoRoll/VelocityLane/PianoRollVelocityLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <map>
 
@@ -123,6 +125,20 @@ protected:
         auto was = std::make_shared<bool>(false);
         return {std::move(showing), [read, was] { *was = read(); }, [read, was] { return read() != *was; },
                 [write, was] { write(*was); }};
+    }
+
+    // The loudness reset: two seconds of a counted tone first, so there is a number to lose.
+    Probe loudnessResetProbe(std::function<bool()> showing) {
+        auto& loudness = mc_->getAudioEngine().getMasterLoudness();
+        return {std::move(showing),
+                [&loudness] {
+                    std::vector<float> tone(96000);
+                    for (size_t i = 0; i < tone.size(); ++i)
+                        tone[i] = (i / 24) % 2 == 0 ? 0.2f : -0.2f;
+                    loudness.process(tone.data(), tone.data(), (int)tone.size(), 48000.0, true);
+                    ASSERT_TRUE(std::isfinite(loudness.read().integrated));
+                },
+                [&loudness] { return !std::isfinite(loudness.read().integrated); }};
     }
 
     std::map<juce::String, Probe> probes() {
@@ -255,6 +271,7 @@ protected:
                     synth::test::flushMessageQueue(); // a click is delivered on the message loop
                 });
         }
+        p["mixerResetLoudness"] = loudnessResetProbe(mixerShows);
         // The AI panel's keys click their title-bar buttons; the clicks are counted, so no chat is cleared or exported.
         auto& bar = mc_->getAiChatComponent().getTitleBar();
         for (const auto& [id, button] : {std::pair<const char*, juce::Button*>{"aiNewChat", &bar.newChatButton()},

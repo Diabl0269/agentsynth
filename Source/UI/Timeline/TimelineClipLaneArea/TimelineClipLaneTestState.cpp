@@ -1,4 +1,5 @@
 #include "TestMode/TestModeStateSource.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "Timeline/TakeComp.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/SectionLimitHint.h"
@@ -126,6 +127,17 @@ void TimelineClipLaneArea::addTestModeProbe() {
         // `clipMix`, "Clip 1:fadeIn=1.000,fadeOut=0.000,gainDb=-3.0": every audio clip's stored fades (beats) and gain;
         // `handleReadout`: the value a held fade or gain handle shows, empty when none.
         juce::StringArray mix;
+        // `clipEdgeRamps`, "Clip 1:in=0,out=1": which edges play the automatic ramp (AudioClipEdgeDeclick.h).
+        juce::StringArray edges;
+        if (doc_ != nullptr)
+            for (const auto& track : doc_->getTracks())
+                for (const auto& clip : track.clips)
+                    if (clip.assetRef.isNotEmpty()) {
+                        const auto ramps = const_cast<TimelineClipLaneArea*>(this)->clipEdgeRamps(track, clip);
+                        edges.add(clip.name + ":in=" + (ramps.inBeats > 0.0 ? "1" : "0") +
+                                  ",out=" + (ramps.outBeats > 0.0 ? "1" : "0"));
+                    }
+        into.setProperty("clipEdgeRamps", edges.joinIntoString(";"));
         if (doc_ != nullptr)
             for (const auto& track : doc_->getTracks())
                 for (const auto& clip : track.clips)

@@ -227,6 +227,7 @@ void TimelineTrackHeaderComponent::resized() {
         bottomRow.removeFromRight(juce::roundToInt(static_cast<float>(kRowPadding) * p));
     }
     bindingChip_.setBounds(bottomRow);
+    layoutActivityDot();
 }
 
 // A folder row is one short line: swatch, chevron, folder glyph, name, then S and M at the right edge.

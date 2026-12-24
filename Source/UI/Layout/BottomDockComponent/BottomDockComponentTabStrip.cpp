@@ -8,7 +8,6 @@
 #include "UI/Layout/ReorderDrag/ReorderLiftLook.h"
 #include "UI/Layout/TabStripKeys.h"
 #include "UI/Layout/UIAnimation.h"
-#include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include <algorithm>
 #include <cmath>
@@ -443,22 +442,6 @@ std::unique_ptr<juce::AccessibilityHandler> BottomDockComponent::TabStripFocus::
         *this, juce::AccessibilityRole::group, juce::AccessibilityActions{},
         juce::AccessibilityHandler::Interfaces{std::make_unique<ReadOnlyTextValue>(
             [this] { return juce::String(owner_.hasAnyVisibleTab() ? nameForTab(owner_.activeTab_) : ""); })});
-}
-
-juce::Component* BottomDockComponent::getActivePanelRoot() noexcept {
-    if (!isTabOfferedInStrip(activeTab_))
-        return nullptr;
-    switch (activeTab_) {
-    case Tab::Mixer:
-        return mixer_.get();
-    case Tab::MidiRemote:
-        return &midiRemotePanel_;
-    case Tab::Canvas:
-        return nullptr; // no canvas panel lives in the dock yet
-    case Tab::Timeline:
-        break;
-    }
-    return &timelinePanel_;
 }
 
 // Plain Left/Right/Home/End walk the tabs that are offered, in the user's tab order, and stop at the

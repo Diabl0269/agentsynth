@@ -1,0 +1,33 @@
+# The Ideas popover's longest strings in the daylight theme, at its one size: the fill note with "Every 4th bar" on a long
+# clip, "Filled with Drum and bass" beside Undo, the lean line and the captions under the takes.
+record: true
+pop_check: {off: "the proof is still text that fits, not a motion"}
+save_project: drum-ideas-longest-daylight
+settings:
+  themeId: daylight
+  themeMode: Light
+steps:
+  - openProject: {path: "${FIXTURES}/drum-kit-track-long-clip.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+t}
+  - wait: {}
+  - click: {id: trackDrumMachineButton}
+  - wait: {}
+  - click: {id: drumIdeas}
+  - wait: {settleMs: 600}
+  - click: {id: Every 4th bar}
+  - click: {id: Drum and bass}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 1-filled, id: drumIdeasPanel}
+  - click: {id: Change this pattern}
+  - wait: {settleMs: 600}
+  - click: {id: drumIdeasMake}
+  - wait: {settleMs: 800}
+  - mark: {check: 1, name: longest-strings-daylight}
+  - screenshot: {name: 2-change-takes, id: drumIdeasPanel}
+  - click: {id: Randomize a new pattern}
+  - wait: {settleMs: 600}
+  - click: {id: drumIdeasMake}
+  - wait: {settleMs: 800}
+  - screenshot: {name: 3-randomize-takes, id: drumIdeasPanel}
+  - expect: {id: drumIdeasPanel}

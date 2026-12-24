@@ -4,6 +4,7 @@
 // clip lanes follow a track reorder. A lane only ever moves inside its own track.
 #include "UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanes.h"
 
+#include "UI/Layout/FocusRegion.h"
 #include "UI/Timeline/AutomationLanes/AutomationLaneActions.h"
 #include "UI/Timeline/AutomationLanes/PatchSections/PatchSection.h"
 #include <algorithm>
@@ -28,6 +29,7 @@ void TimelineAutomationLanes::wireHeader(AutomationLaneHeaderComponent& header, 
     header.onLaneKey = [this, id](const juce::KeyPress& key) {
         return handleLaneKey(id, key) || handleLaneHeightKey(id, key);
     };
+    header.readTabKey = [this](const juce::KeyPress& key) { return focusCycleDirection(key, shortcuts_); };
     header.onFocusMoveRequested = [this, &header](int direction) {
         if (onFocusMoveRequested)
             onFocusMoveRequested(header, direction);

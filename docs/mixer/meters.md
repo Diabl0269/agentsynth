@@ -60,7 +60,7 @@ one file. `meterLinearToDb` floors NaN, negative and zero input to `kMeterMinDb`
 20 dB/s** (`Source/UI/Mixer/MixerMeterBallistics.h`'s `advanceMeterBallistics`). The peak-hold line
 snaps to a new peak instantly.
 
-**The meter shows sample peak, not RMS or loudness.** Two sounds with equal RMS (the ear's loudness) read different dB when their crest factors differ: a sparse Wavetable table such as Bell peaks higher than Basic Shapes at the same loudness.
+**The meter shows sample peak, not RMS or loudness** (Master's loudness has [its own readouts](loudness.md)). Two sounds with equal RMS (the ear's loudness) read different dB when their crest factors differ: a sparse Wavetable table such as Bell peaks higher than Basic Shapes at the same loudness.
 
 **Rate-independent, and driven by the SAME 10 Hz poll as everything else in this area — no new
 timer.** `MixerPanelComponent::refreshMeters()` measures real elapsed time itself
@@ -156,7 +156,7 @@ Cubase's "Meter Peak Level" field: `MixerMeterReadout`, one per metered column, 
 A plain click resets that column; Option or Alt-click resets every column
 (`onResetAllRequested`, fanned out by `MixerPanelComponent::resetAllMeterReadouts()`); the mixer panel
 toolbar's "Reset Meters" button, next to "Add Bus", calls the same fan-out. `reset()` clears both the max
-and the clip colour.
+and the clip colour. The two all-meter resets also restart Master's [whole-song loudness](loudness.md).
 
 ## The Master meter and Master inserts
 

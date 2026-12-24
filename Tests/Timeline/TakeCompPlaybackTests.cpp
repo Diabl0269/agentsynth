@@ -4,6 +4,7 @@
 // few milliseconds).
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "Timeline/AudioClipStreamer.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -118,7 +119,9 @@ TEST(TakeCompPlaybackTest, AButtJoinedCompositeWouldStep) {
     const auto second = rig.doc.addClip(rig.track, 2.0, 2.0, "B");
     ASSERT_TRUE(rig.doc.setClipAsset(first, "Audio/a.wav", 0.0));
     ASSERT_TRUE(rig.doc.setClipAsset(second, "Audio/b.wav", 1.0));
+    synth::clipEdgeRampsEnabledForTest() = false; // the raw step, without the automatic edge ramps
     const auto out = rig.renderBeats(4.0);
+    synth::clipEdgeRampsEnabledForTest() = true;
     float worstStep = 0.0f;
     const float* l = out.getReadPointer(0);
     for (int i = 1; i < (int)(4.0 * kSamplesPerBeat); ++i)
@@ -152,7 +155,8 @@ TEST(TakeCompPlaybackTest, SoloingATakeRendersThatTakeAloneAndUnsoloingRendersTh
 
     // The null test: take 2 is a flat -0.5 over its whole span; the swipe and the other takes do not show.
     const auto soloed = renderThreeTakes(1);
-    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat); i += 97)
+    // (The take ends inside its file, so the last 4 ms are the automatic edge ramp.)
+    for (int i = 0; i < (int)(8.0 * kSamplesPerBeat) - 192; i += 97)
         ASSERT_NEAR(soloed.getReadPointer(0)[i], -0.5f, 1e-4f) << "sample " << i;
 
     // Un-solo (solo, then press again) is the composite, sample for sample.

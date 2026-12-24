@@ -15,6 +15,7 @@ using synth::test::hoverLabelPainters;
 using synth::test::popoverUsers;
 using synth::test::source_scan::countCallSites;
 using synth::test::source_scan::expectCountsMatch;
+using synth::test::source_scan::mentionsAny;
 using synth::test::source_scan::sourceTexts;
 
 namespace {
@@ -31,16 +32,17 @@ TEST(PopupOwnPath, NoFileOpensACallOutOutsidePopupHost) {
         {"Source/UI/Library/ModuleLibraryComponent/ModuleLibraryHelpPopover.cpp", 1}};
     const std::string skip = "Source/UI/Layout/PopupHost.";
 
-    const auto launches = countCallSites(std::regex(R"(CallOutBox::launch(?:Asynchronously)?\b)"), skip);
+    const auto launches =
+        countCallSites(std::regex(R"(CallOutBox::launch(?:Asynchronously)?\b)"), skip, {"CallOutBox::launch"});
     EXPECT_TRUE(launches.empty()) << "a CallOutBox::launch call outside PopupHost: use launchPopover (first: "
                                   << (launches.empty() ? "" : launches.begin()->first) << ")";
 
-    expectCountsMatch(
-        "direct CallOutBox construction",
-        countCallSites(std::regex(R"(new\s+juce::CallOutBox\b|make_unique<\s*juce::CallOutBox\s*>)"), skip),
-        allowedDirectBuilds, "PopupOwnPathTests.cpp (allowedDirectBuilds)");
+    expectCountsMatch("direct CallOutBox construction",
+                      countCallSites(std::regex(R"(new\s+juce::CallOutBox\b|make_unique<\s*juce::CallOutBox\s*>)"),
+                                     skip, {"juce::CallOutBox"}),
+                      allowedDirectBuilds, "PopupOwnPathTests.cpp (allowedDirectBuilds)");
 
-    const auto reveals = countCallSites(std::regex(R"(\bCalloutReveal\b)"), "");
+    const auto reveals = countCallSites(std::regex(R"(\bCalloutReveal\b)"), "", {"CalloutReveal"});
     EXPECT_TRUE(reveals.empty()) << "CalloutReveal is gone, PopupMotion animates every call-out (first: "
                                  << (reveals.empty() ? "" : reveals.begin()->first) << ")";
 }
@@ -51,7 +53,8 @@ TEST(PopupOwnPath, EveryPopoverOpenerIsRegistered) {
     const std::regex opens(R"(\blaunchPopover\s*\(|\bPopoverSlot\b)");
     std::set<std::string> found;
     for (const auto& [file, text] : sourceTexts())
-        if (file.rfind("Source/UI/Layout/PopupHost.", 0) != 0 && contains(text, opens))
+        if (file.rfind("Source/UI/Layout/PopupHost.", 0) != 0 && mentionsAny(text, {"launchPopover", "PopoverSlot"}) &&
+            contains(text, opens))
             found.insert(file);
     ASSERT_GT(found.size(), 20u) << "the scan found almost nothing: has launchPopover been renamed?";
 
@@ -74,12 +77,13 @@ TEST(PopupOwnPath, EveryPopoverOpenerIsRegistered) {
 // it as the desktop default in Main.cpp and a plugin editor installs it on its editor. A menu is only left out if
 // something installs another look and feel: another desktop default, or a look and feel set on a menu itself.
 TEST(PopupOwnPath, NoPopupMenuIsGivenALookAndFeelOfItsOwn) {
-    const auto defaults = countCallSites(std::regex(R"(setDefaultLookAndFeel\s*\(\s*(?!nullptr))"), "");
+    const auto defaults =
+        countCallSites(std::regex(R"(setDefaultLookAndFeel\s*\(\s*(?!nullptr))"), "", {"setDefaultLookAndFeel"});
     EXPECT_EQ(defaults.size(), 1u) << "only the standalone app's Main.cpp sets the desktop default look and feel";
     EXPECT_TRUE(defaults.count("Source/Main.cpp") > 0);
 
-    const auto onMenus =
-        countCallSites(std::regex(R"(\b\w*(?:[mM]enu|PopupMenu)\w*\s*(?:\.|->)\s*setLookAndFeel\s*\()"), "");
+    const auto onMenus = countCallSites(
+        std::regex(R"(\b\w*(?:[mM]enu|PopupMenu)\w*\s*(?:\.|->)\s*setLookAndFeel\s*\()"), "", {"setLookAndFeel"});
     for (const auto& [file, n] : onMenus)
         ADD_FAILURE() << file << " sets a look and feel on a pop-up menu (" << n
                       << "): it would skip PopupMotion's hook and show without the app's fade";
@@ -91,10 +95,11 @@ TEST(PopupOwnPath, NoPopupMenuIsGivenALookAndFeelOfItsOwn) {
 // a new painted label with an alpha of its own fails by name (the chip under a knob once popped because nothing faded
 // it).
 TEST(PopupOwnPath, EveryPaintedHoverLabelHasAFadeOwner) {
-    const auto drawn = countCallSites(std::regex(R"(\b(?:paintTooltipBox|drawTooltip)\s*\()"), "Source/UI/Theme/");
+    const auto drawn = countCallSites(std::regex(R"(\b(?:paintTooltipBox|drawTooltip)\s*\()"), "Source/UI/Theme/",
+                                      {"paintTooltipBox", "drawTooltip"});
     ASSERT_GE(drawn.size(), 1u) << "the scan found nothing: have paintTooltipBox and drawTooltip been renamed?";
 
-    const auto texts = sourceTexts();
+    const auto& texts = sourceTexts();
     std::set<std::string> registered;
     for (const auto& painter : hoverLabelPainters()) {
         EXPECT_TRUE(registered.insert(painter.file).second) << painter.file << " is registered twice";

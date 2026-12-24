@@ -1,6 +1,7 @@
 // Concern: TimelineRoutingPane's Input row (MIDI tracks) -- which keyboard or controller, and which MIDI channel,
 // records into the track: what the two buttons say, their menus, and the one undoable edit a choice makes.
 // docs/timeline/tracks.md#the-input-row
+#include "AudioEngine/MidiInputChoices.h"
 #include "TimelineRoutingPane.h"
 
 namespace synth::ui {
@@ -8,6 +9,14 @@ namespace synth::ui {
 namespace {
 juce::String channelText(int channel) {
     return channel == 0 ? juce::String("Any channel") : "Channel " + juce::String(channel);
+}
+
+// The connected device the track's saved input means now (a replug can change the identifier).
+juce::String resolvedInputId(const synth::Track& track, const std::vector<TrackHeaderHost::MidiInputDevice>& devices) {
+    juce::Array<juce::MidiDeviceInfo> available;
+    for (const auto& d : devices)
+        available.add({d.name, d.identifier});
+    return synth::resolveMidiInputId(track.midiInputId, track.midiInputName, available);
 }
 
 bool isConnected(const std::vector<TrackHeaderHost::MidiInputDevice>& devices, const juce::String& identifier) {
@@ -28,7 +37,7 @@ void TimelineRoutingPane::computeMidiInput(const synth::Track& track) {
     const auto devices =
         host_ != nullptr ? host_->getMidiInputDevices() : std::vector<TrackHeaderHost::MidiInputDevice>{};
     view_.inputDeviceName = track.midiInputName.isNotEmpty() ? track.midiInputName : track.midiInputId;
-    view_.inputDeviceMissing = !isConnected(devices, track.midiInputId);
+    view_.inputDeviceMissing = !isConnected(devices, resolvedInputId(track, devices));
     view_.inputDeviceText =
         view_.inputDeviceMissing ? view_.inputDeviceName + " (not connected)" : view_.inputDeviceName;
 }
@@ -60,8 +69,8 @@ void TimelineRoutingPane::openMidiInputDeviceMenu() {
     const auto devices = host_->getMidiInputDevices();
     for (size_t i = 0; i < devices.size(); ++i)
         menu.addItem(kFirstInputDeviceMenuId + static_cast<int>(i), devices[i].name, true,
-                     devices[i].identifier == track->midiInputId);
-    if (track->midiInputId.isNotEmpty() && !isConnected(devices, track->midiInputId))
+                     devices[i].identifier == resolvedInputId(*track, devices));
+    if (track->midiInputId.isNotEmpty() && !isConnected(devices, resolvedInputId(*track, devices)))
         menu.addItem(kMissingInputDeviceMenuId, view_.inputDeviceText, true, true);
     if (devices.empty() && track->midiInputId.isEmpty())
         menu.addItem(-1, "No MIDI inputs connected", false, false);

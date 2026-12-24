@@ -154,7 +154,7 @@ public:
 
         // The open file's length in PLAYBACK frames (0 when nothing is open). Published by the
         // prefetch thread before `clipId`; read by waitUntilPrimed(), which must not wait for frames
-        // that do not exist. Nothing on the audio path reads it.
+        // that do not exist. The audio thread reads it for the clip edge ramp (AudioClipEdgeDeclick.h).
         std::atomic<std::int64_t> playbackLengthFrames{0};
 
         // The opened file's header sample rate (0 until open). Diagnostics only; nothing in the
@@ -196,6 +196,8 @@ public:
 
     /** The header sample rate of `file`, or 0 when unreadable. Opens the file: message thread only. */
     static double readFileSampleRate(const juce::File& file);
+    /** The length of `file` in seconds, or 0 when unreadable. Opens the file: message thread only. */
+    static double readFileSeconds(const juce::File& file);
 
     /** Called from `AudioEngine::handleStreamFormatChange` (`audioDeviceAboutToStart` /
      *  `prepareForHost`) whenever the engine's sample rate or block size changes. Every ring's

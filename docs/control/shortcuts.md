@@ -303,7 +303,7 @@ which repairs installs where the first version kept them in memory only. `Shortc
 | `transportTogglePlayStop` | Play / Stop | **Alias, not a new action** — `AppCommands::getCommandForAction` resolves it straight to the existing `togglePlayback` command id. It is not a registered/rebindable id of its own and has no row in Settings; `togglePlayback` keeps its own Space binding untouched (see "Why the locator jumps are on plain Option+digit" above for why a default never migrates a persisted key, and why this alias is a lookup rather than a rename) |
 | `transportToggleLoop` | Toggle Looping | Bare **L** by default. Triggers the transport bar's own loop button (`setLoop(start, end, !looping)`), from any focus region. With the timeline closed a toast over the canvas says "Loop on" / "Loop off" (the state read after the click) with a "Show timeline" action; Record and Metronome do the same, and the timeline-only keys (snap grid, track step) toast what they did, "Grid: 1/8" or "Track: Bass" ([toast](../layout/chrome.md#toast)). It replaced the timeline-only surface key `timelineToggleLoop`; the one-shot `ShortcutManager::migrateLoopKeyToTransport` moves an install's saved key for that id (bare L, a rebind, or none) onto this action while it is still unbound, and removes the old id from the settings file |
 | `transportRecord` | Record | Triggers the transport bar's own Record button, so it reaches `MainComponent::handleRecordToggle`'s armed-track gate exactly as a mouse click would — never bypassed |
-| `transportToggleMetronome` / `transportMetronomeOptions` | Toggle Metronome / Metronome Options | The toggle triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative. Options (Ctrl+Alt+Shift+M) shows the Timeline and grows the options popover out of the metronome button ([`transport.md`](../timeline/transport.md#metronome-options)); a second press closes it |
+| `transportToggleMetronome` / `transportMetronomeOptions` | Toggle Metronome / Metronome Options | The toggle triggers the transport bar's own metronome button, so its persisted `timelineMetronomeEnabled` state stays authoritative. Options (Ctrl+Alt+Shift+M) shows the Timeline and grows the options popover out of the metronome button ([`transport.md`](../timeline/transport.md#metronome-options)); a second press closes it Punch In/Out sits beside them: `transportTogglePunch` on Ctrl+P, and the unbound `transportPunchToLoop`, `transportPunchToSelection`, `transportClearPunch` ([`punch.md`](../timeline/punch.md)) |
 | `transportReturnToStart` | Return to Start | `TransportService::locateBeat(0)` — relocates only, does not stop. The transport bar's Return to Start button runs this same command ([`transport.md`](../timeline/transport.md#return-to-start-button)) |
 | `setSongKey` | Set Song Key | Shift+Cmd+K. Shows the Timeline and opens the transport bar's song key picker ([`song-key.md`](../timeline/song-key.md)) |
 | `transportNudgeBackBeat` / `transportNudgeForwardBeat` | Move Cursor Back (Beat) / Move Cursor Forward (Beat) | Relocates one beat (a quarter note) back or forward from the current position, clamped at beat 0. Works playing or stopped; never starts or stops the transport |
@@ -575,7 +575,7 @@ thickness the same way a track-header row does. Clicks focus a column too: [stri
 | Left / Right | Move focus to the previous/next column (strips, then Direct, then Master), clamped at either end — never wraps. From nothing focused, either direction seeds column 0. Auto-scrolls the focused column into view |
 | Shift+Up / Shift+Down | Nudge the focused fader by 1.0 dB, or 0.1 dB with Alt added, the gain parameter's own interval (`mixerNudgeFaderUp` / `mixerNudgeFaderDown`, rebindable; the fader's tooltip names them; undo: one step, the same `parameterGestureChanged` bracket a mouse drag uses). No-op on Direct (no fader) or with nothing focused. Plain Up on a column goes back to the top bar |
 | Enter | Select the focused column's macro (or bare node, if unboxed) on the canvas — mirrors clicking the column |
-| Down | Move into the focused column's insert, send and EQ rows (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
+| Down | Move into the focused column's insert, send and EQ rows, on Master its inserts and loudness readouts (`mixerEnterRows`) — see [Mixer row navigation](#mixer-row-navigation). With no column focused, or nothing to enter, the key is left unhandled. Tab stays the app-wide region cycle |
 | E | Open the focused strip's EQ window (`mixerOpenEq`) — only while the EQ section is shown and the strip has a Parametric EQ insert |
 | Shift+B | Bypass the focused strip's EQ (`mixerToggleEqBypass`), the button beside its curve. One undo step. Same conditions as E; works in row mode too ([EQ bypass](../mixer/eq-thumbnail.md#bypassing-the-eq-from-the-strip)) |
 | C, Option+Shift+Left / Option+Shift+Right, H | The focused strip's colour picker (`mixerOpenColour`), its pan a tenth left or right per press, one undo step each (`mixerPanLeft`, `mixerPanRight`), and hiding the column, the focus moving to its neighbour (`mixerToggleChannelHidden`; in the side pane's list H shows or hides the cursor row); [strip focus](../mixer/strip-focus.md#colour) **G** (`mixerToggleChannelLink`, "Link or Unlink Mixer Channels") links the selected strips so their faders, mute and solo move together, or unlinks the focused strip when it is linked; with fewer than two selected it shows a hint ([`mixer/channel-link.md`](../mixer/channel-link.md)). |
@@ -600,7 +600,7 @@ rather than a toggle.
 With the Inserts, Sends or EQ section shown, **Down** (`mixerEnterRows`, Mixer category) moves keyboard focus from the
 focused column into its rows. Row focus is state of the panel (`MixerPanelComponent::rowFocus_`, a kind and an
 index, like `focusedColumnIndex_`), never real focus on a child, so the panel stays the single focusable leaf.
-Rows walk in layout order: the insert rows, the send rows, then the strip's EQ curve (one row, while it has an EQ). The focused row is drawn with
+Rows walk in layout order: the insert rows, the send rows, then the strip's EQ curve (one row, while it has an EQ); on Master the insert rows, then the two [loudness readouts](../mixer/loudness.md#keyboard), where Return on "Whole song" starts it over. The focused row is drawn with
 `synth::ui::paintFocusRing` and scrolled into its section's frame, and the panel's accessibility description
 announces it ("Send to Reverb Bus, -6.0 dB", "Insert 2, Compressor").
 
@@ -789,18 +789,18 @@ tool (`timelineToolRange`, bare **2**) arrived without moving any other key.
 ## Mixer
 
 The Mixer's row and column keys are surface-resolved like the piano roll's: `MixerPanelComponent::keyPressed()`
-reads them only while the mixer (the panel, a column control, or its side pane's list) has focus. The first three are
+reads them only while the mixer (the panel, a column control, or its side pane's list) has focus. The first four are
 global ([key scope](shortcuts-key-scope.md)): they work from any focus, and with the bottom panel closed a toast says
-"Sends hidden" with a Show mixer button (a focused piano roll keeps Ctrl+S for its Scale panel). They are the keyboard
+"Sends hidden" with a Show mixer button (a focused piano roll keeps Ctrl+S for its Scale panel). The first three are the keyboard
 twins of the toolbar's Inserts / Sends / EQ toggles (same `MixerSectionLayout::toggleHidden`; tooltips name the
-binding and follow a rebind). The other two are [row navigation and the EQ key](#mixer-row-navigation).
+binding and follow a rebind). The rest are [row navigation and the EQ key](#mixer-row-navigation).
 
 | Shortcut (macOS) | Windows / Linux | Action |
 |------------------|-----------------|--------|
 | Ctrl+I | Ctrl+Alt+I | Show or Hide Mixer Inserts (`mixerToggleInserts`) |
 | Ctrl+S | Ctrl+Alt+D | Show or Hide Mixer Sends (`mixerToggleSends`; Ctrl+Alt+S is Save Snippet off the Mac) |
-| Ctrl+E | Ctrl+Alt+E | Show or Hide Mixer EQ (`mixerToggleEq`) |
-| Down | Down | Enter Mixer Insert, Send and EQ Rows (`mixerEnterRows`; an install that kept the old Tab moves to Down once) |
+| Ctrl+E / Ctrl+U | Ctrl+Alt+E / Ctrl+Alt+U | Show or Hide Mixer EQ (`mixerToggleEq`) / Reset Whole-Song Loudness (`mixerResetLoudness`): Master's [whole-song LUFS number](../mixer/loudness.md) starts over |
+| Down | Down | Enter Mixer Insert, Send, EQ and Loudness Rows (`mixerEnterRows`; an install that kept the old Tab moves to Down once) |
 | Shift+Up / Shift+Down | same | Raise / Lower Mixer Fader (`mixerNudgeFaderUp`, `mixerNudgeFaderDown`); Alt added: 0.1 dB |
 | E / C / H, Option+Shift+Left / Option+Shift+Right | same | Open Mixer EQ (`mixerOpenEq`) / Change Mixer Channel Colour (`mixerOpenColour`) / Hide or Show Mixer Channel (`mixerToggleChannelHidden`), Pan Mixer Channel Left / Right (`mixerPanLeft`, `mixerPanRight`) |
 | B, Shift+B, Alt+Up / Alt+Down | same | Bypass Mixer Send or Insert (`mixerToggleRowBypass`), Bypass Mixer EQ (`mixerToggleEqBypass`), Move Mixer Row Up / Down (`mixerMoveRowUp`, `mixerMoveRowDown`) |

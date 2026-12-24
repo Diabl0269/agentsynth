@@ -804,6 +804,7 @@ void MixerPanelComponent::resetAllMeterReadouts() {
         column->resetMeterReadout();
     if (masterColumn_ != nullptr)
         masterColumn_->resetMeterReadout();
+    resetWholeSongLoudness();
 }
 
 void MixerPanelComponent::resized() {
@@ -831,6 +832,9 @@ void MixerPanelComponent::resized() {
     placeColumns(columnHeight, /*relayout=*/true);
     if (columnMotion_.isRunning() && viewport_.getBounds() != motionArea)
         columnMotion_.finishNow();
+    // A panel that got too short for the loudness readouts takes the keys off them.
+    if (rowFocus_.has_value() && rowFocus_->kind == MixerRowKind::Loudness)
+        reconcileRowFocus();
 
     toolbar_.refresh();
 }
