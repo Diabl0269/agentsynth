@@ -22,6 +22,7 @@ int DrumMachineComponent::getCellVelocity(int row, int step) const {
 
 void DrumMachineComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
+    wheel_.stop(); // the press takes the cell under it, so the view stands still from here
     edgeScroll_->press(e.getPosition());
     if (e.mods.isPopupMenu() || !clipId_.isValid())
         return;
@@ -85,10 +86,13 @@ void DrumMachineComponent::mouseDrag(const juce::MouseEvent& e) {
             return;
         }
         gesture_.kind = Gesture::Kind::Velocity;
-        velocityTween_.erase(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step)); // a drag never eases
+        forgetVelocityGlides(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step)); // a drag never eases
     }
-    const int velocity =
-        juce::jlimit(1, 127, gesture_.startVelocity + static_cast<int>(std::lround(dy * kVelocityPerPixel)));
+    const auto held = cells_.find(drumgrid::cellKey(gesture_.pitch, gesture_.cell.step));
+    if (held == cells_.end())
+        return;
+    const int velocity = drumgrid::reachableLoudest(
+        held->second, gesture_.startVelocity + static_cast<int>(std::lround(dy * kVelocityPerPixel)));
     if (velocity == gesture_.previewVelocity)
         return;
     gesture_.previewVelocity = velocity;
