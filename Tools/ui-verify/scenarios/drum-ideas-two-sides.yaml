@@ -59,6 +59,7 @@ steps:
   - key: {keys: cmd+z}
   - wait: {settleMs: 800}
   - expect: {id: drumMachineState, hits: "36:0,4,8,12;39:4,12;42:0,2,6,8,10,14;46:2,6,10,14", within_ms: 1500}
+  - expect: {id: drumIdeasUndo, visible: false, within_ms: 1500}
   - mark: {check: 6, name: undone-takes-stay}
   - screenshot: {name: 5-after-undo, id: drumIdeasPanel}
   - key: {keys: escape}

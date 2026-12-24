@@ -669,6 +669,7 @@ private:
     bool staggerNext_ = false;
     int ideasFocusReturns_ = 0;
     juce::Component::SafePointer<DrumIdeasPanel> ideasPanel_; ///< the open popover, told of every change to the clip
+    std::shared_ptr<void> ideasRestoreHook_;                  // re-reads the panel once an undo or redo has settled
     juce::String lastAnnouncement_;
     AnimationDriver changeAnim_;
     juce::VBlankAnimatorUpdater vblank_{this};

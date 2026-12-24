@@ -89,6 +89,12 @@ void DrumMachineComponent::openIdeasPanel() {
             safe->focusIdeasButton();
     };
     ideasPanel_ = panel.get();
+    // The document's own refresh runs mid-restore, while the step being undone is still the newest one in the history.
+    if (undoManager_ != nullptr)
+        ideasRestoreHook_ = undoManager_->addRestoreSettledHook([this] {
+            if (ideasPanel_ != nullptr)
+                ideasPanel_->refresh();
+        });
     if (auto& hook = test_hooks::drumIdeasPanelHookForTest()) {
         hook(std::move(panel));
         return;

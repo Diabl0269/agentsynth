@@ -232,6 +232,20 @@ TEST(DrumIdeasSidesTest, TheUndoButtonShowsOnlyWhileTheActionIsTheNewestStep) {
     EXPECT_FALSE(f.panel->getUndoButton().isVisible()) << "another edit is on top";
 }
 
+// The document tells its views about an undo before the history has moved, so the panel reads again afterwards.
+TEST(DrumIdeasSidesTest, AnUndoFromTheKeyboardHidesTheUndoButtonOfTheUndoneAction) {
+    IdeasFixture f;
+    drum_test::DocFollower follow(f.doc, f.grid);
+    f.panel->getStarterButton(Style::House).onClick();
+    f.panel->getSnareRollButton().onClick();
+    ASSERT_TRUE(f.panel->getUndoButton().isVisible());
+    ASSERT_TRUE(f.undo.undo());
+    EXPECT_FALSE(f.panel->getUndoButton().isVisible()) << "the fill under it is not what landed";
+    ASSERT_TRUE(f.undo.redo());
+    EXPECT_TRUE(f.panel->getUndoButton().isVisible());
+    EXPECT_EQ(f.panel->getDoneText(), "Snare roll added");
+}
+
 TEST(DrumIdeasSidesTest, BothSidesAndEveryStateAreOneSizeAndNothingOverlaps) {
     IdeasFixture f;
     ASSERT_TRUE(f.doc.resizeClip(f.clip, 64.0)); // the longest fill note and counts
