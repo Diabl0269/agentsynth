@@ -64,3 +64,22 @@ steps:
   - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
   - mark: {check: 4, name: the-filled-dot-on-the-light-theme}
   - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
+  # A still of the ring on the other two themes.
+  - look: {theme: neon}
+  - wait: {settleMs: 1200}
+  - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
+  - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: ring-on-neon}
+  - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
+  - look: {theme: warm}
+  - wait: {settleMs: 1200}
+  - midiInject: {source: test-keys, bytes: [0x92, 62, 100]}
+  - expect: {id: "Oscillator 1 > trackActivityDot", showing: true, within_ms: 2000}
+  - wait: {settleMs: 600}
+  - screenshot: {id: screen, name: ring-on-warm}
+  - midiInject: {source: test-keys, bytes: [0x82, 62, 0]}
+  - midiInject: {source: test-keys, bytes: [0x90, 64, 100]}
+  - midiInject: {source: test-keys, bytes: [0x80, 64, 0]}
