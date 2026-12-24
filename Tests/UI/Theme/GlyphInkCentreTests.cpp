@@ -21,9 +21,6 @@ constexpr float kTolerancePx = 0.5f;
 const std::map<Glyph, const char*>& knownOffCentre() {
     static const std::map<Glyph, const char*> entries = {
         {Glyph::Play, "optical centring: a triangle's mass sits left of its box, so it is nudged right on purpose"},
-        {Glyph::Pin, "not yet fixed: its ink sits 0.69 px below the square's centre (head high, point to the bottom)"},
-        {Glyph::LaneAutomation,
-         "not yet fixed: drawn on its 14 px grid, its ink sits 0.81 px above the square's centre"},
     };
     return entries;
 }

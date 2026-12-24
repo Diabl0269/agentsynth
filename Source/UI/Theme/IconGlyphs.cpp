@@ -92,20 +92,24 @@ void paintCross(juce::Graphics& g, juce::Rectangle<float> inner) {
     g.drawLine(inner.getX(), inner.getBottom(), inner.getRight(), inner.getY(), 1.6f);
 }
 
+// The head sits higher in the square than the point is low, so the finished ink is moved onto the square's centre. The
+// joints are round: a mitred point would spill out of the square.
 void paintPin(juce::Graphics& g, juce::Rectangle<float> area, bool pinned) {
     const auto square = centredSquare(area);
     const float headR = square.getWidth() * 0.22f;
     const auto centre = square.getCentre();
-    juce::Path p;
-    p.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
-    p.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
-                  square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path pin;
+    pin.addEllipse(centre.x - headR, square.getY() + headR * 0.4f, headR * 2.0f, headR * 2.0f);
+    pin.addTriangle(centre.x - headR * 0.7f, square.getY() + headR * 1.8f, centre.x + headR * 0.7f,
+                    square.getY() + headR * 1.8f, centre.x, square.getBottom());
+    juce::Path ink;
     if (pinned) {
-        p.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f, centre.x, centre.y));
-        g.fillPath(p);
+        ink = pin;
+        ink.applyTransform(juce::AffineTransform::rotation(juce::MathConstants<float>::pi * 0.25f));
     } else {
-        g.strokePath(p, juce::PathStrokeType(1.4f));
+        juce::PathStrokeType(1.4f, juce::PathStrokeType::curved).createStrokedPath(ink, pin);
     }
+    g.fillPath(ink, juce::AffineTransform::translation(centre - ink.getBounds().getCentre()));
 }
 
 // Three dots drawn rather than a text ellipsis, so the glyph never depends on font coverage.
@@ -223,12 +227,12 @@ void paintLaneMarker(juce::Graphics& g, juce::Rectangle<float> area, bool mod) {
         g.strokePath(path, stroke);
         return;
     }
-    path.startNewSubPath(at(1, 11));
-    path.lineTo(at(5, 4));
-    path.lineTo(at(9, 8));
-    path.lineTo(at(13, 2));
+    path.startNewSubPath(at(1, 11.5f));
+    path.lineTo(at(5, 4.5f));
+    path.lineTo(at(9, 8.5f));
+    path.lineTo(at(13, 2.5f));
     g.strokePath(path, stroke);
-    for (const auto dot : {at(5, 4), at(9, 8)})
+    for (const auto dot : {at(5, 4.5f), at(9, 8.5f)})
         g.fillEllipse(juce::Rectangle<float>(3.2f * scale, 3.2f * scale).withCentre(dot));
 }
 
