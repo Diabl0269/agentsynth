@@ -26,4 +26,5 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ClashDetectorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ChannelListenerTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/Listening/ListenPointTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Mixer/CompareChannelsTests.cpp
 )

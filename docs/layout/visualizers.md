@@ -231,6 +231,10 @@ Opening the window must never show less than the card. The card's curve draws at
 
 The hint line (`EQHintLine`, 22 px, the window only) says what the selection can do: nothing selected (or only an off band), add and box-select; one band, its mouse gestures and its solo and remove keys; several, move, add or drop, remove. Its words and keys come from `EQHints.h`, read from the live bindings; each part starts with a capital, a part that does not fit is left out whole, and a change cross-fades over 130 ms (at once under Reduce Motion or Animations Off). The "All keys" pill at its right end is a Tab stop (Return; Space stays play/stop) that opens `EQKeyList`, every gesture and key, in the shared popover: it grows from the pill and Esc closes it, leaving the window open.
 
+### Comparing with other tracks
+
+TODO
+
 ## ScopeComponent
 
 `Source/UI/ModuleViews/ScopeComponent.h`. An oscilloscope waveform display used by every module that
