@@ -272,16 +272,12 @@ public:
                     if (glideValue <= 0.0f) {
                         shSmoother.setCurrentAndTargetValue(lastRandomSample);
                     } else {
-                        // Map 0..1 to 0..0.5s glide time? Or just let it be linear.
-                        // Adjust smoother time based on glide param
+                        // 0..1 is a glide of 0..0.5 s.
                         shSmoother.reset(currentSampleRate, juce::jmax(0.001f, glideValue * 0.5f));
                         shSmoother.setTargetValue(lastRandomSample);
                     }
                 }
             }
-
-            // If we just switched to S&H or something, ensure initialized?
-            // lastRandomSample init to 0.
 
             if (!bipolarParam->get()) {
                 // Unipolar conversion: map [-1, 1] to [0, 1]
