@@ -22,7 +22,7 @@ public:
     static constexpr int kGridGap = 6;
     static constexpr int kCaptionGap = DrumPadGrid::kRingRoom; // the grid's ring room ends where the caption starts
     static constexpr int kCaptionHeight = 20;                  // the Show all chip's pill height
-    static constexpr int kControlsGap = 6;
+    static constexpr int kControlsGap = 8;
     static constexpr int kSectionGap = 8;
     static constexpr int kHintMs = 1800;
 
