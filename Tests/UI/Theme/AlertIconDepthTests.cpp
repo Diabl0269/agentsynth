@@ -451,7 +451,7 @@ TEST_F(AlertIconDepthWindows, AnAlertOpenedAtEachLevelPaintsItsOwnIcon) {
 
 // Bug kind sibling-gap: the alert box paints its icon through the Depth-aware painter and hands it the theme.
 TEST(AlertIconDepthTest, TheAlertBoxPaintsItsIconThroughTheDepthAwarePainter) {
-    const auto texts = synth::test::source_scan::sourceTexts();
+    const auto& texts = synth::test::source_scan::sourceTexts();
     const auto it = texts.find("Source/UI/Theme/AppLookAndFeel/AppLookAndFeelAlertBox.cpp");
     ASSERT_NE(it, texts.end());
     std::smatch m;
@@ -477,7 +477,8 @@ TEST(AlertDisplayFixtureGuard, EveryTestFileThatBuildsAnAlertSkipsWithoutADispla
             continue;
         const std::string text = file.loadFileAsString().toStdString();
         ++scanned;
-        if (std::regex_search(text, builds))
+        if (synth::test::source_scan::mentionsAny(text, {"Alert", "buildConfirmChoiceWindow"}) &&
+            std::regex_search(text, builds))
             EXPECT_TRUE(std::regex_search(text, skips))
                 << file.getFullPathName() << " builds an alert but never skips without a display (derive its "
                 << "fixture from NeedsDisplayTest, Tests/UI/Layout/NativeWindowTestGuard.h)";

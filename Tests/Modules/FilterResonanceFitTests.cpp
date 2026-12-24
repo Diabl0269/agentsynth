@@ -8,6 +8,8 @@
 #include "Modules/FilterModule.h"
 #include <cmath>
 #include <gtest/gtest.h>
+#include <map>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -36,6 +38,15 @@ std::vector<float> additiveSaw(double sampleRate, int numSamples, double f0 = kC
     return out;
 }
 
+// Each distinct saw is generated once; callers only read it.
+const std::vector<float>& cachedSaw(double sampleRate, int numSamples, double f0) {
+    static std::map<std::tuple<double, int, double>, std::vector<float>> saws;
+    auto& saw = saws[{sampleRate, numSamples, f0}];
+    if (saw.empty())
+        saw = additiveSaw(sampleRate, numSamples, f0);
+    return saw;
+}
+
 // The last kFftSize samples of the saw through the Filter in mono, after a second of settling.
 std::vector<float> renderThroughFilter(double sampleRate, float cutoff, float resonance, int type = 0,
                                        double f0 = kC2) {
@@ -45,7 +56,7 @@ std::vector<float> renderThroughFilter(double sampleRate, float cutoff, float re
     setParam(*filter, "filterType", (float)type);
     filter->prepareToPlay(sampleRate, 512);
     const int lead = (int)sampleRate;
-    const auto saw = additiveSaw(sampleRate, lead + kFftSize, f0);
+    const auto& saw = cachedSaw(sampleRate, lead + kFftSize, f0);
     std::vector<float> out(saw.size());
     juce::MidiBuffer midi;
     for (size_t pos = 0; pos < saw.size(); pos += 512) {
