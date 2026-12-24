@@ -223,19 +223,42 @@ the playhead's local client all include it, and opening any editor closes the ot
   keys act on.
 - **Zoom and scroll** (`AudioClipEditorViewport`). The view is the editor's own: the hidden lanes never move. Cmd+wheel and
   pinch zoom about the pointer (over the editor or its ruler); a wheel or two-finger swipe scrolls; Zoom In / Zoom Out glide
-  about the middle. Shift+Z fits the whole span, Z the current piece, Opt+Z the loop, Opt+Shift+Z goes back, the lanes' own
+  about the middle. Shift+Z fits the whole span, Z the selected part or else the current piece, Opt+Z the loop, Opt+Shift+Z goes back, the lanes' own
   keys and `TimelineViewFit` glide (160 ms; lands at once under Reduce Motion or Animations Off). Zoom goes as deep as the
   lanes' and as far out as the lanes', or further when a long recording needs it to fit; scrolling stops at the span's ends.
   **An edit never refits**: the view stays where it was put (a resize refits only a view still fitted). While playing, with
   Follow on, the view follows the playhead inside the span (Page or Smooth, as set); scrolling by hand holds it until play
-  starts again or Follow is switched back on. A fade handle held at the left or right edge scrolls.
+  starts again or Follow is switched back on. A fade handle or a selection held at the left or right edge scrolls, and
+  Follow waits until that drag is over.
 - **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
   the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
   rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
   same document, so it shows the change at once.
+- **Selecting a part** (`AudioClipEditorSelection`, `AudioClipEditorSelectionEdits.cpp`). A drag across the waveform with the
+  Select or Range tool selects a part, on the lanes' `RangeSelectionModel` and look (`RangeWash.h`): both ends snap to the
+  timeline's snap setting, then stop at the span's ends, so an off-grid clip end can still be reached. Shift+click or
+  Shift+drag moves the end that was dragged last and keeps the other; Shift+Left / Shift+Right step it one grid line, starting at
+  the playhead when it is inside the span, else at the current piece. A click lets the selection go; so does picking a tool
+  that works on whole pieces.
+  - **The press rule.** In the Select tool a handle drawn under the pointer takes the press first (a fade corner, the gain
+    or volume control, whatever `ClipFadeGainHandles::press` says it covers), and only a press no handle wants starts a
+    selection. So a control added to the handles wins its own band without a change here. In the Range tool every press
+    selects. A press with Shift is never a handle's.
+  - **The strip.** On release a small strip grows out of the part, near its foot, with **Delete**, **Keep only this** and
+    **Split at edges** (`AudioClipEditorStrip`, built from one list of actions that a new edit is added to). It follows
+    scrolling and zooming over what is on screen of the part, shows icons only where the editor is too narrow for the
+    captions, and shrinks back when the part goes. Reduce Motion fades it; Animations Off lands it.
+  - **The edits.** Delete (Delete or Backspace) removes the part and leaves its gap; Keep only this (Shift+Opt+K,
+    `timelineClipKeepSelection`) removes everything else in the span; Split at edges cuts at both ends and makes the part the
+    current piece. Nothing moves, each is one undo step, a frozen track refuses them, and the strip goes afterwards. They
+    cut the pieces shown and nothing else (`audiospan::cutAtEdges`), so another clip lying over them on the track keeps its
+    audio. New edges play the automatic 4 ms ramp of any cut into a file; a split alone changes nothing you hear. An edit with
+    nothing to do is greyed: all three over a gap, Split when both ends are already edges, Keep only this when the part is
+    everything. A right-click inside the part offers the same three.
+  - **P** loops the part, or the whole span with nothing selected.
 - **Tools and pieces** (`AudioClipEditorTools.cpp`). The timeline's tool applies inside the editor, with the same cursor:
   Split cuts the clicked piece at the pointer (snapped), Glue joins it with the next, Erase deletes it (the gap stays, so
-  the other pieces do not move) and Mute toggles it; Range and Draw do nothing here yet. Opt+X cuts the pieces shown at
+  the other pieces do not move) and Mute toggles it; Range selects a part (above) and Draw does nothing here. Opt+X cuts the pieces shown at
   the playhead, never another track's clips. The previous and next clip keys move the current piece and Delete removes it.
   A right-click, or the context-menu key, offers Split at pointer, Split at playhead, Glue with next, Mute and Delete. Every
   edit is the lane's own, so each is one undo step and a frozen track refuses it. **Glue keeps only the first piece's
@@ -243,17 +266,22 @@ the playhead's local client all include it, and opening any editor closes the ot
   same audio straight on, and have the same gain, tempo and mute, with no fade where they meet. A cut, glue, erase or mute,
   and its undo, cross-fades from the pieces as they were, with the time and curve of the lanes' cover over a split clip
   (a plain fade, so Reduce Motion keeps it, shorter; Animations Off lands).
-- **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
+- **Closing.** Escape cancels a live drag first (a selection drag goes back to what was selected before), then lets the
+  selected part go, then closes; the back chip closes too. The lanes fade back with the keyboard
   on them, the clip still selected. The editor closes itself when no piece is left in its span (an undo of the import, the last piece deleted) and when
   the project is replaced.
 - **Keyboard and screen reader.** The editor is one Tab stop (Tab from a track row reaches it while it is open); Tab walks to
-  the back chip and back. It is titled "Audio clip editor", its value is the clip's name with the readout, and the handles'
+  the strip's buttons while it shows, then the back chip, and back; Left / Right step between them and Return presses. The
+  selection's keys work from the strip too, and Space still plays. It is titled "Audio clip editor", its value is the clip's
+  name with the readout and the selected beats, and the handles'
   tooltips name their keys.
-- **Not in it yet.** A range selection inside the editor, slicing, trimming inside the editor, pitch, and warp markers (Reverse and Normalize are the clip's
+- **Not in it yet.** Slicing, trimming inside the editor, pitch, and warp markers (Reverse and Normalize are the clip's
   menu, [below](#reverse-and-normalize)).
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
-  `readout`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat`, `fitted`, `tool` and `mutedPieces`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
-  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
+  `readout`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat`, `fitted`, `tool`, `mutedPieces`, `splitPreviewBeat`,
+  `selectionStart`, `selectionEnd` (-1 with nothing selected) and `strip`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
+  and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`,
+  `audio-clip-editor-view.yaml`, `audio-clip-editor-tools.yaml`, `audio-clip-editor-select.yaml`).
 
 ## Reverse and Normalize
 
@@ -463,7 +491,7 @@ after a verb, as in Cubase.
 |---|---|
 | **Delete / Backspace** | delete the range's contents (`RangeChoice::Delete`) — clips inside go, clips crossing an edge are trimmed or split back to it |
 | **Shift+Delete** | the same, then close the gap — every later clip on the range's tracks moves left by its length (`DeleteCloseGap`); automation and markers stay put |
-| **Right-click inside the range** | the range menu: Split at range edges / Delete range / Delete range and close gap (`showRangeContextMenu`, protected virtual; headless tests drive `applyRangeChoice` instead) |
+| **Right-click inside the range** | the range menu: Split at edges / Delete / Delete and close gap (`showRangeContextMenu`, protected virtual; headless tests drive `applyRangeChoice` instead) |
 | **Cmd+C / Cmd+X** | copy / cut the range (`TimelinePanelComponent::copyRange` / `cutRange`) — see below |
 | **Cmd+V** | paste at the playhead, the same paste a clip copy uses |
 | **P** | loop exactly the range's span |
@@ -727,6 +755,7 @@ owner does it" division as `onAudioFileDropped` / `onRelinkAudioRequested`. Noth
 owner listening, returns `false` so the key keeps its meaning elsewhere.
 
 With the piano roll open, P loops the selected notes instead ([piano-roll](piano-roll.md#arrow-key-editing)); the roll forwards its span into this same callback.
+With the audio clip editor open, P loops the part selected in it, else all it shows ([above](#the-audio-clip-editor)).
 
 ## Importing a MIDI file
 

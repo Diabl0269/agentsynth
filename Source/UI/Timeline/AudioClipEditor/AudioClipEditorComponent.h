@@ -27,6 +27,7 @@ class TimelineClipLaneArea;
 class EditorTabWalk;
 class AudioClipEditorViewport;
 class AudioClipEditorCutFade;
+class AudioClipEditorSelection;
 class EdgeScrollTimer;
 
 class AudioClipEditorComponent
@@ -69,6 +70,14 @@ public:
     std::function<void()> onSplitAtPlayhead;
     juce::PopupMenu buildPieceMenu(synth::ClipId id, double pointerBeat);
     bool showContextMenuForKeyboardFocus() override;
+
+    // ---- The selected part (AudioClipEditorSelectionEdits.cpp) ----
+    enum class SelectionEdit { Delete, KeepOnly, SplitAtEdges };
+    std::optional<AudioClipSpan> selectedPart() const;
+    bool canApplySelectionEdit(SelectionEdit edit) const;
+    void applySelectionEdit(SelectionEdit edit); // one undo step; nothing without a selection it can act on
+    juce::PopupMenu buildSelectionMenu();
+    AudioClipEditorSelection& selection() noexcept { return *selection_; }
     bool isCutFadingForTest() const noexcept;
     /** The cross-fade's old picture: how opaque it is, and test seams standing in for its frames. */
     float cutFadeAlphaForTest() const noexcept;
@@ -124,7 +133,13 @@ private:
     const synth::Clip* clip() const;
     void requestClose();
     void wireViewport();
-    void trackFadeDrag(const juce::MouseEvent& e);
+    void trackEdgeDrag(const juce::MouseEvent& e);
+    bool dragScrolls() const;
+    void wireSelection();
+    void beginSelection(const juce::MouseEvent& e);
+    void stepSelection(int direction);
+    void revealBeat(double beat);
+    bool handleSelectionKey(const juce::KeyPress& key);
     void edgeScrollTick();
     void stopEdgeScroll();
     juce::Rectangle<int> playheadStrip() const;
@@ -181,6 +196,7 @@ private:
     // Shared so only the unit that makes it needs its full type.
     std::shared_ptr<EdgeScrollTimer> edgeScroll_;
     std::unique_ptr<AudioClipEditorCutFade> cutFade_;
+    std::unique_ptr<AudioClipEditorSelection> selection_;
 };
 
 } // namespace synth::ui

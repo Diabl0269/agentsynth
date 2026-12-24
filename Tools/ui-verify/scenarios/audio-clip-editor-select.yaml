@@ -1,0 +1,84 @@
+# Selecting a part inside the audio clip editor: a drag selects (Esc lets it go), the strip grows out of the part and
+# shrinks back, Delete leaves a gap and Undo fills it, Keep only this and Split at edges, P loops the part, the keyboard
+# does the same through Shift+arrows, Tab and Return, and the four themes show the strip. The probe
+# `audioClipEditorState` reads `selectionStart`, `selectionEnd`, `strip`, `pieces` and `focused`.
+record: true
+motion: true
+save_project: audio editor select
+steps:
+  - copyFixture: {name: stretch-from-original.agsproj}
+  - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - expect: {id: timelineClipPitches, clipWaveform: "Tone:columns", within_ms: 10000}
+  - click: {id: timelineClipLaneArea, x: 50, y: 40, clicks: 2}
+  - expect: {id: audioClipEditorState, open: true, pieces: 1, selectionStart: -1, strip: false, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mouseDown: {id: timelineAudioClipEditor, x: 400, y: 110}
+  - mouseMoveHeld: {id: timelineAudioClipEditor, x: 600, y: 110}
+  - mouseMoveHeld: {id: timelineAudioClipEditor, x: 780, y: 110}
+  - expect: {id: audioClipEditorState, selectionStart: 1, selectionEnd: 2, strip: false}
+  - mark: {check: 1, name: mid-drag}
+  - glide: {name: strip-grows, do: {mouseUp: {id: timelineAudioClipEditor, x: 780, y: 110}}}
+  - expect: {id: audioClipEditorState, selectionStart: 1, selectionEnd: 2, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: selected-with-strip}
+  - glide: {name: strip-shrinks, do: {key: {keys: escape, target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, open: true, selectionStart: -1, strip: false, within_ms: 1000}
+  - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - hover: {id: audioEditorSelectionKeep}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: keep-tooltip}
+  - glide: {name: delete, do: {click: {id: audioEditorSelectionDelete}}}
+  - expect: {id: audioClipEditorState, pieces: 2, strip: false, focused: editor, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: deleted}
+  - glide: {name: undo-delete, do: {key: {keys: cmd+z}}}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - key: {keys: p, target: timelineAudioClipEditor, instant: "the loop markers land where the part is"}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: part-looped}
+  - glide: {name: keep-only, do: {key: {keys: "alt+shift+k", target: timelineAudioClipEditor}}}
+  - expect: {id: audioClipEditorState, pieces: 1, strip: false, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 1, name: kept-only}
+  - glide: {name: undo-keep, do: {key: {keys: cmd+z}}}
+  - wait: {settleMs: 300}
+  - key: {keys: "shift+right", target: timelineAudioClipEditor}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - wait: {settleMs: 300}
+  - key: {keys: tab}
+  - expect: {id: audioClipEditorState, focused: Delete, within_ms: 1000}
+  - key: {keys: right}
+  - key: {keys: right}
+  - expect: {id: audioClipEditorState, focused: "Split at edges", within_ms: 1000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: keyboard-on-strip}
+  - glide: {name: split-at-edges, do: {key: {keys: return}}}
+  - expect: {id: audioClipEditorState, pieces: 2, strip: false, focused: editor, within_ms: 2000}
+  - wait: {settleMs: 300}
+  - mark: {check: 2, name: split-at-edges}
+  - key: {keys: cmd+z}
+  - expect: {id: audioClipEditorState, pieces: 1, within_ms: 2000}
+  - drag: {from: timelineAudioClipEditor, to: timelineAudioClipEditor, fromX: 400, fromY: 110, toX: 780, toY: 110, steps: 12}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - look: {theme: obsidian, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: theme-obsidian}
+  - look: {theme: neon, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: theme-neon}
+  - look: {theme: warm, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: theme-warm}
+  - look: {theme: daylight, instant: "the theme is swapped between stills"}
+  - wait: {settleMs: 300}
+  - mark: {check: 3, name: theme-daylight}

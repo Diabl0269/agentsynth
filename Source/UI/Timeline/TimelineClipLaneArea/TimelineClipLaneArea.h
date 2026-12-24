@@ -324,8 +324,7 @@ public:
     // author there). Pure: the exact strings paint() draws, so a test pins the text without
     // decoding pixels.
     static juce::String emptyRowHintFor(synth::TrackKind kind);
-    // Same, resolved against the doc: the hint the row at `trackIndex` paints, or an empty String
-    // when that row has clips (or does not exist).
+    // Same, resolved against the doc: the hint the row paints, empty when it has clips or does not exist.
     juce::String getEmptyRowHintForTest(int trackIndex) const;
 
     // A Stretch edge drop on an AUDIO clip, with its new span; the owner records it. Unset: the clip resizes instead.
@@ -340,6 +339,7 @@ public:
     std::function<void(const juce::String&)> onClipCappedBySection; // a clip trimmed or held at its section's edge
     // The panel's frozen-track state: frozen clips paint dimmed and refuse gestures (TimelineClipLaneFrozen.cpp).
     void setFreezeUi(TrackFreezeUi* ui) { freezeUi_ = ui; }
+    TrackFreezeUi* getFreezeUi() const noexcept { return freezeUi_; }
     // ---- Render to audio track (see TimelineClipLaneRenderToAudio.cpp) ----
     // Which of these tracks have a mixer channel to render from. Unset means the menu items are never offered.
     std::function<std::vector<synth::TrackId>(const std::vector<synth::TrackId>&)> renderableTracks;

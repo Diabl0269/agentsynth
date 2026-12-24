@@ -34,6 +34,18 @@ struct Followed {
  *  span with it; one that is gone hands over to the piece now under `currentStart`, else the nearest. */
 Followed follow(const synth::TimelineDoc& doc, AudioClipSpan span, synth::ClipId current, double currentStart);
 
+struct PartContents {
+    bool audio = false;        // some piece reaches into the part
+    bool audioOutside = false; // some piece, or some of one, lies outside it
+    bool cutsAPiece = false;   // an edge of the part falls inside a piece
+};
+/** What the part [part.start, part.end) of `span` holds; an edge on a piece's own edge cuts nothing. */
+PartContents contentsOf(const synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part);
+/** Splits the span's pieces at the part's edges, leaving every other clip of the track alone, and returns the pieces
+ *  then inside the part by start beat. Call it inside one undo step. */
+std::vector<synth::ClipId> cutAtEdges(synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part,
+                                      double songSecondsPerBeat);
+
 /** Why gluing `right` onto `left` would change what plays (gluing keeps only `left`'s settings), as the message to
  *  show; empty when the two play exactly as one clip. */
 juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,

@@ -89,8 +89,10 @@ namespace {
 // the piano roll or drum machine has open.
 std::optional<std::pair<double, double>> openEditorSpan(const synth::TimelineDoc& doc,
                                                         const AudioClipEditorComponent& audio, synth::ClipId openClip) {
-    if (audio.isOpen())
-        return std::make_pair(audio.getSpan().start, audio.getSpan().end);
+    if (audio.isOpen()) {
+        const auto part = audio.selectedPart().value_or(audio.getSpan()); // what is selected in it, else all of it
+        return std::make_pair(part.start, part.end);
+    }
     if (const auto* clip = doc.getClip(openClip))
         return std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
     return std::nullopt;

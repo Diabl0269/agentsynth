@@ -4,6 +4,7 @@
 #include "AudioClipEditorComponent.h"
 
 #include "AudioClipEditorCutFade.h"
+#include "AudioClipEditorSelection.h"
 
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/FocusRing.h"
@@ -40,7 +41,13 @@ juce::String AudioClipEditorComponent::headerReadout() const {
 
 juce::String AudioClipEditorComponent::getAccessibilityValueText() const {
     const auto* c = clip();
-    return c != nullptr ? c->name + ", " + headerReadout() : juce::String();
+    if (c == nullptr)
+        return {};
+    const auto part = selectedPart();
+    return c->name + ", " + headerReadout() +
+           (part.has_value()
+                ? ", selected beat " + juce::String(part->start + 1.0, 2) + " to " + juce::String(part->end + 1.0, 2)
+                : juce::String());
 }
 
 void AudioClipEditorComponent::paint(juce::Graphics& g) {
@@ -57,6 +64,7 @@ void AudioClipEditorComponent::paint(juce::Graphics& g) {
         cutFade_->notePaintedCurrent(clipId_);
         cutFade_->paint(g);
         paintSplitPreview(g);
+        selection_->paint(g);
         // Round what is on screen of the current piece, so the ring shows however far it is zoomed.
         const auto shown = clipBodyBounds().expanded(1).getIntersection(getLocalBounds().reduced(1));
         if (!shown.isEmpty())

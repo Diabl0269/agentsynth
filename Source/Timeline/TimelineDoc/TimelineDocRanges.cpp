@@ -148,6 +148,19 @@ bool TimelineDoc::trimClipEnd(ClipId id, double newEndBeat) {
     });
 }
 
+// A split at the left edge leaves `id` on the outside piece and hands the inside piece a new id, which may itself
+// straddle the right edge.
+ClipId TimelineDoc::splitClipAtRangeEdges(ClipId id, double startBeat, double endBeat, double secondsPerBeat) {
+    auto current = id;
+    if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < startBeat)
+        if (const auto parts = splitClipAtTempo(current, startBeat - clip->startBeat, secondsPerBeat);
+            parts.second.isValid())
+            current = parts.second;
+    if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < endBeat)
+        splitClipAtTempo(current, endBeat - clip->startBeat, secondsPerBeat);
+    return current;
+}
+
 // Clip ids are snapshotted per track before anything is split — every split re-seats the track's
 // clip vector — and re-resolved afterwards, so the returned ids reflect the final layout.
 std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackId>& trackIds, double startBeat,
@@ -165,17 +178,8 @@ std::vector<ClipId> TimelineDoc::splitClipsAtRangeEdges(const std::vector<TrackI
         for (const auto& clip : track->clips)
             ids.push_back(clip.id);
 
-        for (const auto id : ids) {
-            // A split at the left edge leaves `id` on the outside piece and hands the inside
-            // piece a new id, which may itself straddle the right edge.
-            auto current = id;
-            if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < startBeat)
-                if (const auto parts = splitClipAtTempo(current, startBeat - clip->startBeat, secondsPerBeat);
-                    parts.second.isValid())
-                    current = parts.second;
-            if (const auto* clip = getClip(current); clip != nullptr && clip->startBeat < endBeat)
-                splitClipAtTempo(current, endBeat - clip->startBeat, secondsPerBeat);
-        }
+        for (const auto id : ids)
+            splitClipAtRangeEdges(id, startBeat, endBeat, secondsPerBeat);
 
         if (const auto* after = findTrack(trackId))
             for (const auto& clip : after->clips)

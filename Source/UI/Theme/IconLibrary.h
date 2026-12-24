@@ -103,6 +103,8 @@ enum class Icon : int {
     SnapModeBoth,
     SnapModeTime,
     SnapModeLevel,
+    // "Keep only this" in the audio clip editor: a crop mark -- appended, as above.
+    ClipKeepOnly,
     kCount
 };
 

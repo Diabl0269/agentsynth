@@ -165,8 +165,9 @@ juce::StringArray panelActionIds() {
         "timelineRenderToAudioTrack",
         "timelineClipReverse",
         "timelineClipNormalize",
-        "timelineMakeSection", // TimelineClipLaneArea::keyPressed, with a live range
-        "timelineMoveLaneUp",  // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
+        "timelineClipKeepSelection", // AudioClipEditorComponent::keyPressed, with a selected part
+        "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
+        "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
         // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",

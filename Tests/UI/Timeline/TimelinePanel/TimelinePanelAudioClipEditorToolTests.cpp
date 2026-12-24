@@ -1,8 +1,7 @@
 // TimelinePanelAudioClipEditorToolTests.cpp -- the timeline's tools, the piece keys and the menu inside the audio clip
 // editor: what each does to the document, what it then sounds like, and that every one is its own undo step.
 
-#include "../../../Timeline/AudioClipPlaybackRig.h"
-#include "AudioClipEditorTestBed.h"
+#include "AudioClipEditorAudioBed.h"
 #include "UI/Layout/FadeVisibility.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h"
@@ -13,14 +12,6 @@ using synth::ui::EditTool;
 
 namespace audio_editor_tests {
 namespace {
-
-// Clicks the editor at `beat`, half way down the piece there.
-void clickBeat(synth::ui::AudioClipEditorComponent& editor, double beat) {
-    const auto y = (float)(editor.canvasTop() + (editor.getHeight() - editor.canvasTop()) / 2);
-    const juce::Point<float> at((float)editor.beatToX(beat), y);
-    editor.mouseDown(makeTimelineMouseEvent(editor, at, leftButton(), false, at));
-    editor.mouseUp(makeClickEvent(editor, at));
-}
 
 struct ToolBed : AudioEditorBed {
     juce::StringArray said;
@@ -223,46 +214,9 @@ TEST(AudioClipEditorTools, TheSplitLineGoesOnExitToolChangeScrollAndCut) {
 
 // ---- What each edit sounds like ----
 namespace {
-using namespace audio_clip_rig;
-
-// Renders a two-beat clip after `edit` has been done to it in the editor.
-juce::AudioBuffer<float> renderAfter(const std::function<void(synth::ui::TimelinePanelComponent&)>& edit) {
-    Fixture f;
-    EXPECT_TRUE(f.build(/*clipStartBeat=*/0.0, /*clipLengthBeats=*/2.0));
-    AppUndoManager undo;
-    {
-        synth::ui::TimelinePanelComponent panel;
-        panel.setTimelineDoc(&f.doc);
-        panel.setUndoManager(&undo);
-        panel.setSize(1200, 360);
-        panel.getViewState().snap = synth::ui::TimelineViewState::Snap::Quarter;
-        panel.openAudioClipEditor(f.clipId);
-        edit(panel);
-    }
-    f.publishAndPump();
-    EXPECT_TRUE(f.driver->getTransport().play());
-    return f.render(120);
-}
-
 void useTool(synth::ui::TimelinePanelComponent& panel, EditTool tool, double beat) {
     panel.setActiveTool(tool);
     clickBeat(panel.getAudioClipEditor(), beat);
-}
-
-// How many samples differ from the source playing over [from, to) alone. An edge that cuts into the file plays the
-// automatic 4 ms ramp; a seam inside the range plays through untouched.
-int badSamples(const juce::AudioBuffer<float>& rendered, double fromBeat, double toBeat) {
-    constexpr float kRampSamples = 192.0f;
-    const int from = sampleAt(fromBeat), to = sampleAt(toBeat);
-    return countMismatches(
-        rendered, 0,
-        [&](int i) {
-            if (i < from || i >= to)
-                return 0.0f;
-            const float rampIn = from > 0 ? std::min(1.0f, (float)(i - from) / kRampSamples) : 1.0f;
-            return sourceSample(i, 0) * rampIn * std::min(1.0f, (float)(to - i) / kRampSamples);
-        },
-        1.0e-6f);
 }
 } // namespace
 

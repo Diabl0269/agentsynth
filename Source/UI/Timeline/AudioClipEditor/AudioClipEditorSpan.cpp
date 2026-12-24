@@ -60,6 +60,47 @@ Followed follow(const synth::TimelineDoc& doc, AudioClipSpan span, synth::ClipId
     return {span, best};
 }
 
+namespace {
+struct Cuts {
+    bool overlaps, atStart, atEnd;
+};
+Cuts cutsOf(const synth::Clip& clip, const AudioClipSpan& part) noexcept {
+    const double end = clip.startBeat + clip.lengthBeats;
+    const auto within = [&](double beat) {
+        return beat > clip.startBeat + kBeatTolerance && beat < end - kBeatTolerance;
+    };
+    return {clip.startBeat < part.end - kBeatTolerance && end > part.start + kBeatTolerance, within(part.start),
+            within(part.end)};
+}
+} // namespace
+
+PartContents contentsOf(const synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part) {
+    PartContents out;
+    for (const auto id : piecesIn(doc, span)) {
+        const auto cuts = cutsOf(*doc.getClip(id), part);
+        out.audio = out.audio || cuts.overlaps;
+        out.audioOutside = out.audioOutside || !cuts.overlaps || cuts.atStart || cuts.atEnd;
+        out.cutsAPiece = out.cutsAPiece || cuts.atStart || cuts.atEnd;
+    }
+    return out;
+}
+
+// An edge that all but sits on a piece's own edge is moved right off the piece, so no sliver is ever cut.
+std::vector<synth::ClipId> cutAtEdges(synth::TimelineDoc& doc, const AudioClipSpan& span, const AudioClipSpan& part,
+                                      double songSecondsPerBeat) {
+    std::vector<synth::ClipId> inside;
+    for (const auto id : piecesIn(doc, span)) {
+        const auto clip = *doc.getClip(id);
+        const auto cuts = cutsOf(clip, part);
+        if (!cuts.overlaps)
+            continue;
+        const double from = cuts.atStart ? part.start : clip.startBeat;
+        const double to = cuts.atEnd ? part.end : clip.startBeat + clip.lengthBeats + 1.0;
+        inside.push_back(doc.splitClipAtRangeEdges(id, from, to, songSecondsPerBeat));
+    }
+    return inside;
+}
+
 juce::String glueRefusal(const synth::TimelineDoc& doc, synth::ClipId left, synth::ClipId right,
                          double songSecondsPerBeat) {
     const auto* a = doc.getClip(left);

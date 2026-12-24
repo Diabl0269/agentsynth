@@ -97,6 +97,7 @@ const std::vector<Row>& rows() {
              "timelineRenderToAudioTrack",
              "timelineClipReverse",
              "timelineClipNormalize",
+             "timelineClipKeepSelection",
              "timelineClipMoveEarlier",
              "timelineClipMoveLater",
              "timelineClipFadeInShorter",

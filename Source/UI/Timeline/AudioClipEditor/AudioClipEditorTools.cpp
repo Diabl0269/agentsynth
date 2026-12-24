@@ -4,6 +4,7 @@
 #include "AudioClipEditorComponent.h"
 
 #include "AudioClipEditorCutFade.h"
+#include "AudioClipEditorSelection.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/PointerState.h"
@@ -22,7 +23,7 @@ namespace synth::ui {
 namespace {
 using Choice = TimelineClipLaneArea::ClipContextChoice;
 
-// The tools that act on a piece when it is clicked. Range and Draw have nothing to do here yet.
+// The tools that act on a piece when it is clicked. Select and Range select; Draw has nothing to do here.
 bool actsOnClick(EditTool tool) noexcept {
     return tool == EditTool::Split || tool == EditTool::Glue || tool == EditTool::Erase || tool == EditTool::Mute;
 }
@@ -33,6 +34,8 @@ void AudioClipEditorComponent::setActiveTool(EditTool tool) {
         return;
     handles_->cancel();
     setSplitPreview(std::nullopt);
+    if (actsOnClick(tool))
+        selection_->clear(); // a cutting tool works on whole pieces
     tool_ = tool;
     setMouseCursor(juce::MouseCursor::NormalCursor);
     if (isShowing() && isMouseOver())
@@ -45,7 +48,7 @@ void AudioClipEditorComponent::updateCursor(juce::Point<int> pos) {
             setMouseCursor(juce::MouseCursor::NormalCursor);
         return;
     }
-    if (!actsOnClick(tool_) || !pieceAt(pos).isValid()) {
+    if (tool_ == EditTool::Range ? pos.y < canvasTop() : !actsOnClick(tool_) || !pieceAt(pos).isValid()) {
         setMouseCursor(juce::MouseCursor::NormalCursor);
         return;
     }
@@ -72,20 +75,23 @@ void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
     grabKeyboardFocus();
     const auto id = pieceAt(e.getPosition());
     if (e.mods.isPopupMenu()) {
-        if (id.isValid()) {
+        if (e.y >= canvasTop() && selection_->contains(view_.xToBeat((double)(e.x - kGutter))))
+            buildSelectionMenu().showMenuAsync(contextMenuOptionsAtPointer());
+        else if (id.isValid()) {
             selectPiece(id);
             buildPieceMenu(id, view_.xToBeat((double)(e.x - kGutter))).showMenuAsync(contextMenuOptionsAtPointer());
         }
         return;
     }
-    if (tool_ != EditTool::Select) {
+    if (tool_ != EditTool::Select && tool_ != EditTool::Range) {
         if (actsOnClick(tool_) && id.isValid())
             useToolAt(id, e.getPosition());
         return;
     }
     if (id.isValid())
         selectPiece(id); // before the press: a change of piece drops any handle drag
-    handles_->press(e);
+    if (tool_ == EditTool::Range || !handles_->press(e))
+        beginSelection(e);
 }
 
 void AudioClipEditorComponent::selectPiece(synth::ClipId id) {
@@ -295,7 +301,9 @@ bool AudioClipEditorComponent::showContextMenuForKeyboardFocus() {
     const auto rect = clipBodyBounds().getIntersection(getLocalBounds());
     if (rect.isEmpty())
         return false;
-    auto menu = buildPieceMenu(clipId_, view_.xToBeat((double)(rect.getCentreX() - kGutter)));
+    auto menu = selectedPart().has_value()
+                    ? buildSelectionMenu()
+                    : buildPieceMenu(clipId_, view_.xToBeat((double)(rect.getCentreX() - kGutter)));
     menu.showMenuAsync(contextMenuOptions(localAreaToGlobal(rect)));
     return true;
 }
