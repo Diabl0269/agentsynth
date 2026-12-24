@@ -10,6 +10,7 @@
 #include "UI/Layout/HearNotes.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/TakeLanes/TimelineTakeLanes.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 
@@ -124,6 +125,8 @@ void TimelinePanelComponent::setApplicationProperties(juce::ApplicationPropertie
     followPlayheadButton_.mode = follow_.mode;
     pianoRoll_.setFollowPlayhead(follow_.enabled);
     pianoRoll_.setFollowStyle(follow_.mode, follow_.pointPercent);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     refreshShortcutTooltips();
 
     // A pure forward -- the transport bar restores/persists ITS OWN two keys
@@ -232,6 +235,8 @@ void TimelinePanelComponent::setFollowPlayheadEnabled(bool enabled) {
     follow_.enabled = enabled;
     followPlayheadButton_.setToggleState(enabled, juce::dontSendNotification);
     pianoRoll_.setFollowPlayhead(enabled);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
     persistFollowPlayheadChoice();
 }
 
@@ -255,6 +260,8 @@ void TimelinePanelComponent::setScrollInverted(bool inverted) noexcept {
     // through anything shared like TimelineViewState.
     pianoRoll_.setScrollInverted(inverted);
     drum_->grid.setScrollInverted(inverted);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setScrollInverted(inverted);
 }
 
 // mouseWheelMove derives the physical gesture direction via synth::ui::wheelGestureIsUpward
@@ -265,7 +272,18 @@ void TimelinePanelComponent::setZoomScrollInverted(bool inverted) noexcept {
     zoomScrollInverted_ = inverted;
     pianoRoll_.setZoomScrollInverted(inverted); // same forwarding reason as setScrollInverted above
     drum_->grid.setZoomScrollInverted(inverted);
+    if (audioEditor_ != nullptr)
+        audioEditor_->editor.viewport().setZoomScrollInverted(inverted);
 }
+
+namespace {
+// Over the ruler while the audio editor is open: the gesture is the editor's.
+bool isOverAudioEditorRuler(const AudioClipEditorHost* host, juce::Component& panel, const juce::Component& ruler,
+                            const juce::MouseEvent& e) {
+    return host != nullptr && host->editor.isOpen() &&
+           ruler.getBounds().contains(e.getEventRelativeTo(&panel).getPosition());
+}
+} // namespace
 
 //==============================================================================
 // Implemented once here (rather than separately on the ruler) so the ruler and the lanes grid
@@ -273,6 +291,11 @@ void TimelinePanelComponent::setZoomScrollInverted(bool inverted) noexcept {
 // this override. No platform branch is needed for the zoom modifier: mods.isCommandDown() already
 // resolves to Cmd on macOS and Ctrl everywhere else, so never add an #ifdef here.
 void TimelinePanelComponent::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) {
+    // Over the audio editor's ruler the gesture belongs to the editor, not to the lanes it hides.
+    if (isOverAudioEditorRuler(audioEditor_.get(), *this, ruler_, e)) {
+        audioEditor_->editor.mouseWheelMove(e.getEventRelativeTo(&audioEditor_->editor), wheel);
+        return;
+    }
     // Reproject into the ruler's coordinate space regardless of whether the event originated on
     // this component or bubbled up from the ruler child — both share the same x == 0 origin as
     // TimelineViewState (the lanes/ruler content start), so this is exactly the anchor
@@ -336,6 +359,10 @@ void TimelinePanelComponent::mouseWheelMove(const juce::MouseEvent& e, const juc
 }
 
 void TimelinePanelComponent::mouseMagnify(const juce::MouseEvent& e, float scaleFactor) {
+    if (isOverAudioEditorRuler(audioEditor_.get(), *this, ruler_, e)) {
+        audioEditor_->editor.mouseMagnify(e.getEventRelativeTo(&audioEditor_->editor), scaleFactor);
+        return;
+    }
     // Trackpad pinch, mapped like the patch canvas: a pinch grows everything around the fingers, so
     // a plain pinch zooms time (around the pinch x) AND the track rows (around the pinch y) by the
     // same factor, and sizes grow and shrink together. A pinch reports one scale factor and no

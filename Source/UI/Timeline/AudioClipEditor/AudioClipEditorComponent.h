@@ -2,6 +2,7 @@
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Layout/ClipEditorHeader.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorSpan.h"
 #include "UI/Timeline/TimelineClipLaneArea/ClipFadeGainHandles.h"
 #include "UI/Timeline/TimelinePlayheadOverlay.h"
 #include "UI/Timeline/TimelineViewState.h"
@@ -21,6 +22,8 @@ namespace synth::ui {
 
 class TimelineClipLaneArea;
 class EditorTabWalk;
+class AudioClipEditorViewport;
+class EdgeScrollTimer;
 
 class AudioClipEditorComponent
     : public juce::Component
@@ -45,12 +48,16 @@ public:
     void openClip(synth::ClipId id); // a no-op for a missing or MIDI clip
     void closeEditor();
     bool isOpen() const noexcept { return clipId_.isValid(); }
+    // The piece the header, the handles and the keys act on; a cut leaves several in the span.
     synth::ClipId getClipId() const noexcept { return clipId_; }
-    // Called on every document change: repaints, and asks to close when the clip is gone or no longer audio.
+    const AudioClipSpan& getSpan() const noexcept { return span_; }
+    std::vector<synth::ClipId> pieces() const;
+    // Called on every document change: repaints (the view stays put), and asks to close when nothing is left to show.
     void refreshFromDoc();
     std::function<void()> onCloseRequested; // Escape, the back chip, or the clip going away; not closeEditor()
     std::function<void()> onAboutToClose;   // just before such a close, so the owner can picture it
     std::function<void()> onHorizontalViewChanged;
+    std::function<void(const juce::String&)> onShowMessage;
 
     // ---- Geometry ----
     void setRulerBandHeight(int heightPx);
@@ -58,7 +65,12 @@ public:
     int leftGutterWidth() const noexcept { return kGutter; }
     const TimelineViewState& getViewState() const noexcept { return view_; }
     double beatToX(double beat) const noexcept { return kGutter + view_.beatToX(beat); }
-    juce::Rectangle<int> clipBodyBounds() const; // where the clip is drawn, empty when closed
+    juce::Rectangle<int> clipBodyBounds() const;              // where the current piece is drawn, empty when closed
+    juce::Rectangle<int> pieceBounds(synth::ClipId id) const; // empty for a clip that is not a piece
+    AudioClipEditorViewport& viewport() noexcept { return *viewport_; }
+    void zoomHorizontal(double factor); // Zoom In / Out by key
+    void tickEdgeScrollForTest();
+    bool isEdgeScrollRunningForTest() const noexcept;
 
     // ---- LocalPlayheadClient ----
     bool isLocalPlayheadActive() const override { return isOpen(); }
@@ -79,6 +91,8 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     void mouseUp(const juce::MouseEvent& e) override;
     void mouseMove(const juce::MouseEvent& e) override;
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override;
+    void mouseMagnify(const juce::MouseEvent& e, float scaleFactor) override;
     bool keyPressed(const juce::KeyPress& key) override;
     void focusGained(FocusChangeType cause) override;
     void focusLost(FocusChangeType cause) override;
@@ -89,10 +103,13 @@ private:
     void attachStateProbe();
     const synth::Clip* clip() const;
     void requestClose();
-    void fitViewToClip();
+    void wireViewport();
+    void trackFadeDrag(const juce::MouseEvent& e);
+    void edgeScrollTick();
+    void stopEdgeScroll();
     juce::Rectangle<int> playheadStrip() const;
     void paintHeader(juce::Graphics& g, const synth::Clip* c);
-    void paintBody(juce::Graphics& g, const synth::Clip& c, const synth::Track& track);
+    void paintPiece(juce::Graphics& g, const synth::Clip& c, const synth::Track& track, bool current);
 
     // ---- ClipFadeGainHandles::Host ----
     juce::Component& surface() override { return *this; }
@@ -101,7 +118,7 @@ private:
     double pixelsPerBeat() const override { return view_.pixelsPerBeat; }
     double snappedBeatAtX(int x) const override;
     std::vector<synth::ClipId> clipsWithHandles() const override;
-    juce::Rectangle<int> clipRect(synth::ClipId id) const override;
+    juce::Rectangle<int> clipRect(synth::ClipId id) const override { return pieceBounds(id); }
     synth::ClipId keyTarget() const override { return clipId_; }
     synth::ClipEdgeRamps edgeRamps(const synth::Track& track, const synth::Clip& clip) override;
     bool keyMatches(const juce::KeyPress& key, const char* action, const juce::KeyPress& fallback) const override;
@@ -110,8 +127,10 @@ private:
     TimelineClipLaneArea& lane_;
     const TimelineViewState& timelineView_;
     synth::TransportService* transport_ = nullptr;
-    TimelineViewState view_; // this editor's own beat-to-x mapping: the whole clip fits the width
+    TimelineViewState view_; // this editor's own beat-to-x mapping, moved only through viewport_
     synth::ClipId clipId_;
+    AudioClipSpan span_;
+    double currentStart_ = 0.0; // where the current piece was, to hand over to a neighbour if it goes
     int rulerBandHeight_ = 0;
     double playheadBeat_ = 0.0;
     bool hasPlayhead_ = false;
@@ -119,6 +138,9 @@ private:
     std::unique_ptr<ClipFadeGainHandles> handles_;
     std::unique_ptr<EditorTabWalk> tabWalk_;
     std::unique_ptr<StateProbe> stateProbe_;
+    std::unique_ptr<AudioClipEditorViewport> viewport_;
+    // Shared so only the unit that makes it needs its full type.
+    std::shared_ptr<EdgeScrollTimer> edgeScroll_;
 };
 
 } // namespace synth::ui

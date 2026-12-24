@@ -84,6 +84,19 @@ bool TimelinePanelComponent::matchesAction(const juce::KeyPress& key, const juce
     return ShortcutManager::keyPressMatches(binding, key);
 }
 
+namespace {
+// What P loops with a clip editor open: all the audio editor shows (however many pieces a cut left), else the clip
+// the piano roll or drum machine has open.
+std::optional<std::pair<double, double>> openEditorSpan(const synth::TimelineDoc& doc,
+                                                        const AudioClipEditorComponent& audio, synth::ClipId openClip) {
+    if (audio.isOpen())
+        return std::make_pair(audio.getSpan().start, audio.getSpan().end);
+    if (const auto* clip = doc.getClip(openClip))
+        return std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
+    return std::nullopt;
+}
+} // namespace
+
 bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (topBarKeys_->handleKey(key))
         return true;
@@ -260,11 +273,8 @@ bool TimelinePanelComponent::keyPressed(const juce::KeyPress& key) {
     if (matchesAction(key, "timelineLoopSelection", plainKey('p')) && transport_ != nullptr) {
         std::optional<std::pair<double, double>> span;
         if (clipEditorOpen() && doc_ != nullptr) {
-            const auto openClip = pianoRoll_.isOpen()             ? pianoRoll_.getClipId()
-                                  : audioEditor_->editor.isOpen() ? audioEditor_->editor.getClipId()
-                                                                  : drum_->grid.getClipId();
-            if (const auto* clip = doc_->getClip(openClip))
-                span = std::make_pair(clip->startBeat, clip->startBeat + clip->lengthBeats);
+            span = openEditorSpan(*doc_, audioEditor_->editor,
+                                  pianoRoll_.isOpen() ? pianoRoll_.getClipId() : drum_->grid.getClipId());
         } else {
             span = clipLaneArea_.getSelectedClipSpan();
         }

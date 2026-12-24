@@ -6,6 +6,8 @@
 #include "Project/ProjectTemplates.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCableSetting.h"
 #include "UI/Layout/HearNotes.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 #include "UI/Timeline/HandWaitSetting.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 
@@ -403,7 +405,8 @@ void MainComponentCommandPalette::addZoomFitEntries() {
         entries_.push_back(entry);
         runners_.push_back([this, kind] {
             mc_.showBottomDockTabFromShortcut(Tab::Timeline);
-            mc_.timelinePanel.viewFit().run(kind);
+            auto& audio = mc_.timelinePanel.getAudioClipEditor();
+            (audio.isOpen() ? audio.viewport().fit() : mc_.timelinePanel.viewFit()).run(kind);
         });
     }
 }

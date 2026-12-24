@@ -5,6 +5,7 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorViewport.h"
 
 namespace synth::ui {
 
@@ -24,6 +25,10 @@ void TimelinePanelComponent::wireAudioClipEditor() {
             ruler_.setMappingOverride(&audioEditor_->editor.getViewState(), audioEditor_->editor.leftGutterWidth());
         ruler_.repaint();
     };
+    editor.onShowMessage = [this](const juce::String& text) {
+        if (onShowMessage)
+            onShowMessage(text);
+    };
 }
 
 void TimelinePanelComponent::openAudioClipEditor(synth::ClipId id) {
@@ -33,6 +38,9 @@ void TimelinePanelComponent::openAudioClipEditor(synth::ClipId id) {
         closeDrumMachine();
     auto& editor = audioEditor_->editor;
     editor.setTransport(transport_);
+    editor.viewport().setFollow(follow_.enabled, follow_.mode, follow_.pointPercent);
+    editor.viewport().setScrollInverted(scrollInverted_);
+    editor.viewport().setZoomScrollInverted(zoomScrollInverted_);
     editor.openClip(id);
     if (!editor.isOpen())
         return;

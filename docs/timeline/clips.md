@@ -214,14 +214,24 @@ the same leaving picture out (`FadeOutPicture`); `clipEditorOpen()`, `openClipEd
 the playhead's local client all include it, and opening any editor closes the other two.
 
 - **What it shows.** A header with the shared Clips back chip, the clip's name (`ClipEditorHeader.h`) and, on the right, the
-  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the whole
-  clip fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
+  gain and fades ("Gain -3.0 dB, fade in 2 beats, fade out 0 beats"; a live drag's values). Below the ruler band, the
+  clip, opened fitted to the width (16 px in from each side), in its track colour, with its waveform drawn by the lane's own painter
   (`TimelineClipLaneArea::paintWaveformFor`: the same peaks and sample caches, so zoomed this far it draws the real samples), as
   tall as the clip gain makes it, and the lane's fade shading and handles over it at 14 px. The playhead is drawn at the
-  editor's own x. There is no zoom or scroll of its own: both edges of the clip are always in view.
+  editor's own x. What it opened on is its **span** (`AudioClipEditorSpan.h`: the track and the clip's start and end); every
+  audio clip lying wholly inside the span is shown, and one of them is the **current piece** that the header, handles and
+  keys act on.
+- **Zoom and scroll** (`AudioClipEditorViewport`). The view is the editor's own: the hidden lanes never move. Cmd+wheel and
+  pinch zoom about the pointer (over the editor or its ruler); a wheel or two-finger swipe scrolls; Zoom In / Zoom Out glide
+  about the middle. Shift+Z fits the whole span, Z the current piece, Opt+Z the loop, Opt+Shift+Z goes back, the lanes' own
+  keys and `TimelineViewFit` glide (160 ms; lands at once under Reduce Motion or Animations Off). Zoom goes as deep as the
+  lanes' and as far out as the lanes', or further when a long recording needs it to fit; scrolling stops at the span's ends.
+  **An edit never refits**: the view stays where it was put (a resize refits only a view still fitted). While playing, with
+  Follow on, the view follows the playhead inside the span (Page or Smooth, as set); scrolling by hand holds it until play
+  starts again or Follow is switched back on. A fade handle held at the left or right edge scrolls.
 - **Edits.** The handles are the lane's (`ClipFadeGainHandles`): the same drag maths, snapped to the timeline's snap setting at
   the editor's zoom, the same preview kept apart from the document, the same one `recordTimelineChange` on release and the same
-  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the open clip. The lane reads the
+  rebindable nudge keys (Shift+Alt+Left / Right, Ctrl+Alt+Left / Right or Ctrl+Alt+Shift off the Mac, Shift+Up / Down) on the current piece. The lane reads the
   same document, so it shows the change at once.
 - **Closing.** Escape cancels a handle drag first, then closes; the back chip closes too. The lanes fade back with the keyboard
   on them, the clip still selected. The editor closes itself when its clip is gone (an undo of the import, a delete) and when
@@ -229,10 +239,10 @@ the playhead's local client all include it, and opening any editor closes the ot
 - **Keyboard and screen reader.** The editor is one Tab stop (Tab from a track row reaches it while it is open); Tab walks to
   the back chip and back. It is titled "Audio clip editor", its value is the clip's name with the readout, and the handles'
   tooltips name their keys.
-- **Not in it yet.** Slicing, trimming inside the editor, pitch, and warp markers (Reverse and Normalize are the clip's
+- **Not in it yet.** A range selection inside the editor, slicing, trimming inside the editor, pitch, and warp markers (Reverse and Normalize are the clip's
   menu, [below](#reverse-and-normalize)).
 - **Test mode.** The editor's id is `timelineAudioClipEditor`; its hidden probe `audioClipEditorState` reports `open`, `clip`,
-  `readout`, `handleReadout`, `dragging` and `focused`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
+  `readout`, `handleReadout`, `dragging`, `focused`, `pieces`, `pixelsPerBeat`, `firstBeat` and `fitted`; the hidden anchors `audioEditorHandleFadeIn`, `audioEditorHandleFadeOut`
   and `audioEditorHandleGain` sit over its handles (`Tools/ui-verify/scenarios/audio-clip-editor.yaml`).
 
 ## Reverse and Normalize

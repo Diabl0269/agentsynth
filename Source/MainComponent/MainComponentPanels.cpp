@@ -17,6 +17,7 @@
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/MidiRemote/MidiLearnMenu.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorComponent.h"
 #include "UI/Timeline/HandWaitSetting.h"
 #include "WhatsNewData.h"
 #include <algorithm>
@@ -181,6 +182,7 @@ bool MainComponent::performRepeatSelection(int count) {
         return timelinePanel.repeatSelectedClips(repeats);
     case EditSurface::PianoRoll:
         return timelinePanel.getPianoRoll().repeatSelectedNotes(repeats);
+    case EditSurface::AudioEditor:
     case EditSurface::Mixer:
     case EditSurface::AutomationLane:
     case EditSurface::Graph:
@@ -208,6 +210,7 @@ void MainComponent::promptRepeatSelection() {
         if (timelinePanel.getPianoRoll().hasNoteSelection())
             subject = "selected notes";
         break;
+    case EditSurface::AudioEditor:
     case EditSurface::Mixer:
     case EditSurface::AutomationLane:
     case EditSurface::Graph:
@@ -292,6 +295,8 @@ MainComponent::EditSurface MainComponent::resolveEditSurface() const {
             if (isOrIsChildOf(focused, timelinePanel.getPianoRoll()) ||
                 isOrIsChildOf(focused, timelinePanel.getDrumMachine()))
                 return EditSurface::PianoRoll; // the drum machine shares the roll's verbs and zoom
+            if (isOrIsChildOf(focused, timelinePanel.getAudioClipEditor()))
+                return EditSurface::AudioEditor;
             if (isOrIsChildOf(focused, timelinePanel.getClipLaneArea()))
                 return EditSurface::TimelineClips;
             if (timelinePanel.getAutomationLanes().laneOwning(focused).isValid() ||

@@ -4,6 +4,7 @@
 #include "AudioClipEditorComponent.h"
 #include "Timeline/AudioClipEdgeDeclick.h"
 
+#include "AudioClipEditorViewport.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
 #include "UI/Layout/EditorTabWalk.h"
@@ -39,6 +40,10 @@ public:
         into.setProperty("focused", focused == &owner_                                 ? juce::String("editor")
                                     : focused != nullptr && owner_.isParentOf(focused) ? focused->getTitle()
                                                                                        : juce::String());
+        into.setProperty("pieces", (int)owner_.pieces().size());
+        into.setProperty("pixelsPerBeat", owner_.view_.pixelsPerBeat);
+        into.setProperty("firstBeat", owner_.view_.firstVisibleBeat);
+        into.setProperty("fitted", owner_.viewport_->isFitted());
     }
 
 private:
@@ -74,6 +79,7 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
 
     tabWalk_->setShortcuts([this] { return lane_.getShortcutManager(); });
     tabWalk_->setStops([this] { return std::vector<juce::Component*>{&backButton_}; });
+    wireViewport();
     attachStateProbe();
 }
 
@@ -94,6 +100,7 @@ AppUndoManager* AudioClipEditorComponent::undoManager() const { return lane_.get
 //==============================================================================
 void AudioClipEditorComponent::openClip(synth::ClipId id) {
     handles_->cancel();
+    stopEdgeScroll();
     clipId_ = {};
     hasPlayhead_ = false;
     auto* d = doc();
@@ -103,8 +110,10 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
         return;
     }
     clipId_ = id;
+    span_ = audiospan::of(d->getTrackForClip(id)->id, *c);
+    currentStart_ = c->startBeat;
     tabWalk_->reset();
-    fitViewToClip();
+    viewport_->open();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
@@ -112,6 +121,8 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
 
 void AudioClipEditorComponent::closeEditor() {
     handles_->cancel();
+    stopEdgeScroll();
+    viewport_->fit().stop();
     clipId_ = {};
     hasPlayhead_ = false;
     repaint();
@@ -125,34 +136,33 @@ void AudioClipEditorComponent::requestClose() {
         onCloseRequested();
 }
 
-// The clip moved, changed length or lost its audio: the view fits it again, and a clip that is gone closes the editor
-// (an undo of the import, a delete from elsewhere), as the piano roll does.
+// A document change leaves the view where the user put it. The span only moves when its current piece left it (an undo
+// of a trim or a move); with no piece left (a delete, an undo of the import) the editor closes, as the piano roll does.
 void AudioClipEditorComponent::refreshFromDoc() {
     if (!clipId_.isValid())
         return;
-    if (clip() == nullptr) {
+    auto* d = doc();
+    const auto next = d != nullptr ? audiospan::follow(*d, span_, clipId_, currentStart_) : audiospan::Followed{};
+    if (!next.current.isValid()) {
         requestClose();
         return;
     }
-    fitViewToClip();
+    const bool moved = !(next.span == span_);
+    if (!(next.current == clipId_))
+        handles_->cancel();
+    clipId_ = next.current;
+    span_ = next.span;
+    currentStart_ = d->getClip(clipId_)->startBeat;
+    if (moved)
+        viewport_->resized();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
 }
 
-// The whole clip across the width, its start kGutter in from the left edge. No zoom or scroll of its own yet: an
-// audio clip's handles act on its edges, and both edges are always in view this way.
-void AudioClipEditorComponent::fitViewToClip() {
-    const auto* c = clip();
-    if (c == nullptr)
-        return;
-    const double width = std::max(1.0, (double)(getWidth() - kGutter - kRightPad));
-    const double ppb = c->lengthBeats > 0.0 ? width / c->lengthBeats : view_.pixelsPerBeat;
-    const bool changed = ppb != view_.pixelsPerBeat || c->startBeat != view_.firstVisibleBeat;
-    view_.pixelsPerBeat = ppb; // its own mapping, not clamped to the lanes' zoom range
-    view_.firstVisibleBeat = c->startBeat;
-    if (changed && onHorizontalViewChanged)
-        onHorizontalViewChanged();
+std::vector<synth::ClipId> AudioClipEditorComponent::pieces() const {
+    const auto* d = doc();
+    return d != nullptr && isOpen() ? audiospan::piecesIn(*d, span_) : std::vector<synth::ClipId>{};
 }
 
 void AudioClipEditorComponent::setRulerBandHeight(int heightPx) {
@@ -164,12 +174,16 @@ void AudioClipEditorComponent::setRulerBandHeight(int heightPx) {
 
 void AudioClipEditorComponent::resized() {
     backButton_.setBounds(clipsBackChipBounds(kToolbarHeight));
-    fitViewToClip();
+    if (isOpen())
+        viewport_->resized();
 }
 
-juce::Rectangle<int> AudioClipEditorComponent::clipBodyBounds() const {
-    const auto* c = clip();
-    if (c == nullptr)
+juce::Rectangle<int> AudioClipEditorComponent::pieceBounds(synth::ClipId id) const {
+    const auto* d = doc();
+    const auto* c = d != nullptr && isOpen() ? d->getClip(id) : nullptr;
+    const auto* track = c != nullptr ? d->getTrackForClip(id) : nullptr;
+    if (track == nullptr || c->assetRef.isEmpty() || track->id.value != span_.track.value ||
+        !audiospan::holds(span_, *c))
         return {};
     const int x0 = (int)std::lround(beatToX(c->startBeat));
     const int x1 = (int)std::lround(beatToX(c->startBeat + c->lengthBeats));
@@ -177,20 +191,17 @@ juce::Rectangle<int> AudioClipEditorComponent::clipBodyBounds() const {
     return {x0, top, std::max(1, x1 - x0), std::max(1, getHeight() - kBodyPad - top)};
 }
 
+juce::Rectangle<int> AudioClipEditorComponent::clipBodyBounds() const { return pieceBounds(clipId_); }
+
 //==============================================================================
 // ---- The handles' host ----
 double AudioClipEditorComponent::snappedBeatAtX(int x) const {
-    const double raw = view_.xToBeat((double)(x - kGutter));
+    // A drag past the window stops at the view's edge, so what it moves stays on screen while the view scrolls.
+    const double raw = view_.xToBeat((double)(std::clamp(x, 0, std::max(0, getWidth())) - kGutter));
     return timelineView_.snapBeat(raw, beatsPerBarFor(transport_));
 }
 
-std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const {
-    return clip() != nullptr ? std::vector<synth::ClipId>{clipId_} : std::vector<synth::ClipId>{};
-}
-
-juce::Rectangle<int> AudioClipEditorComponent::clipRect(synth::ClipId id) const {
-    return id == clipId_ ? clipBodyBounds() : juce::Rectangle<int>{};
-}
+std::vector<synth::ClipId> AudioClipEditorComponent::clipsWithHandles() const { return pieces(); }
 
 bool AudioClipEditorComponent::keyMatches(const juce::KeyPress& key, const char* action,
                                           const juce::KeyPress& fallback) const {
@@ -214,11 +225,14 @@ void AudioClipEditorComponent::mouseDown(const juce::MouseEvent& e) {
 }
 
 void AudioClipEditorComponent::mouseDrag(const juce::MouseEvent& e) {
-    if (handles_->isDragging())
+    if (handles_->isDragging()) {
         handles_->drag(e);
+        trackFadeDrag(e);
+    }
 }
 
 void AudioClipEditorComponent::mouseUp(const juce::MouseEvent&) {
+    stopEdgeScroll();
     if (handles_->isDragging())
         handles_->release();
 }
@@ -239,14 +253,17 @@ bool AudioClipEditorComponent::keyPressed(const juce::KeyPress& key) {
     if (!isOpen())
         return false;
     if (key == juce::KeyPress::escapeKey) {
-        if (handles_->isDragging())
+        if (handles_->isDragging()) {
+            stopEdgeScroll();
             handles_->cancel();
-        else
+        } else
             requestClose();
         return true;
     }
     if (tabWalk_->focusedStop() != nullptr)
         return false;
+    if (viewport_->handleKey(key, lane_.getShortcutManager()))
+        return true;
     if (handles_->handleKey(key)) {
         if (auto* handler = getAccessibilityHandler())
             handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
@@ -272,6 +289,8 @@ juce::Rectangle<int> AudioClipEditorComponent::playheadStrip() const {
 }
 
 void AudioClipEditorComponent::setPlayheadBeat(double absoluteBeat) {
+    if (std::isfinite(absoluteBeat) && isOpen())
+        viewport_->playheadMoved(absoluteBeat); // before the strips: it may move the view
     if (!std::isfinite(absoluteBeat) || (hasPlayhead_ && absoluteBeat == playheadBeat_))
         return;
     const auto before = playheadStrip();

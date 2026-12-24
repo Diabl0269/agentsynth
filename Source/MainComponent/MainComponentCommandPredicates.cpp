@@ -88,6 +88,7 @@ bool MainComponent::isEditSurfaceCommandActive(juce::CommandID id) const {
             return hasPointSelection();
         case EditSurface::Graph:
             return graphEditor.getSelectionCount() > 0;
+        case EditSurface::AudioEditor:
         case EditSurface::Mixer:
             return false; // no clipboard model on the mixer
         }
@@ -108,6 +109,7 @@ bool MainComponent::isEditSurfaceCommandActive(juce::CommandID id) const {
             return activeLaneEditor() != nullptr && activeLaneEditor()->canPastePoints();
         case EditSurface::Graph:
             return graphEditor.canPaste();
+        case EditSurface::AudioEditor:
         case EditSurface::Mixer:
             return false; // no clipboard model on the mixer
         }
@@ -123,6 +125,7 @@ bool MainComponent::isEditSurfaceCommandActive(juce::CommandID id) const {
             return activeLane().isValid(); // duplicates the lane
         case EditSurface::Graph:
             return graphEditor.getSelectionCount() > 0;
+        case EditSurface::AudioEditor:
         case EditSurface::Mixer:
             return false; // no clipboard model on the mixer
         }
@@ -139,6 +142,7 @@ bool MainComponent::isEditSurfaceCommandActive(juce::CommandID id) const {
             return timelinePanel.getPianoRoll().hasNoteSelection();
         case EditSurface::Graph:
             return graphEditor.getSelectionCount() > 0;
+        case EditSurface::AudioEditor:
         case EditSurface::Mixer:
             return false; // no clipboard model on the mixer
         }
@@ -152,6 +156,7 @@ bool MainComponent::isEditSurfaceCommandActive(juce::CommandID id) const {
         case EditSurface::PianoRoll:
             return timelinePanel.getPianoRoll().hasNoteSelection();
         case EditSurface::Graph:
+        case EditSurface::AudioEditor:
         case EditSurface::Mixer:
         case EditSurface::AutomationLane:
             return false; // no clipboard model on the mixer
@@ -171,6 +176,8 @@ bool MainComponent::isZoomCommandActive(juce::CommandID id) const {
     switch (resolveEditSurface()) {
     case EditSurface::Graph:
         return !vertical;
+    case EditSurface::AudioEditor:
+        return !vertical && isTimelineReachable(); // one row: nothing to zoom up and down
     case EditSurface::TimelineClips:
     case EditSurface::PianoRoll:
     case EditSurface::AutomationLane:
