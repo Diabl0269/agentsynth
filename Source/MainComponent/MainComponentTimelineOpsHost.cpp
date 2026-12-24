@@ -8,11 +8,18 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent.h"
-#include "Mixer/ChannelGainStaging/ChannelGainStaging.h"
+#include "Mixer/ChannelGainStaging/ChannelStagingController.h"
 #include "Timeline/TimelineOpsClear.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/NewModulePlacement/NewModulePlacement.h"
 #include <map>
+
+MainComponentTimelineOpsHost::MainComponentTimelineOpsHost(MainComponent& owner) noexcept
+    : owner_(owner) {}
+
+MainComponentTimelineOpsHost::~MainComponentTimelineOpsHost() = default;
+
+void MainComponentTimelineOpsHost::stopGainStaging() { staging_.reset(); }
 
 // The same build "Add Track -> Instrument" runs (MainComponent::buildInstrumentTrackBody), with the
 // exact name the op asked for and WITHOUT the user's default-preset lookup: the preview the user
@@ -53,26 +60,31 @@ bool MainComponentTimelineOpsHost::recordBatch(const std::function<void()>& muta
     return pushed || transportRecorded_;
 }
 
-// After a batch that added channels: the fader of each new channel whose peak is over the target comes down to it
-// (docs/ai/gain-staging.md), recorded into the batch's undo step. Nothing renders when no clip has notes.
+// After a batch that added channels: their levels are measured on a copy of the engine while the app stays usable, and
+// a fader over the target comes down as part of this batch's undo step (docs/ai/gain-staging.md). Nothing renders when
+// no clip has notes.
 void MainComponentTimelineOpsHost::stageNewChannels(const std::set<juce::AudioProcessorGraph::NodeID>& before) {
-    auto& graph = owner_.audioEngine.getGraph();
     std::set<juce::AudioProcessorGraph::NodeID> added;
-    for (const auto id : synth::gainstaging::channelStripIds(graph))
+    for (const auto id : synth::gainstaging::channelStripIds(owner_.audioEngine.getGraph()))
         if (before.count(id) == 0)
             added.insert(id);
-    for (const auto& trim : synth::gainstaging::planChannelTrims(owner_.audioEngine, owner_.timelineDoc, added)) {
-        auto* node = graph.getNodeForId(trim.strip);
-        if (node == nullptr)
-            continue;
-        for (auto* param : node->getProcessor()->getParameters())
-            if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(param);
-                ranged != nullptr && ranged->paramID == "gain") {
-                ranged->setValueNotifyingHost(ranged->convertTo0to1((float)trim.toDb));
-                owner_.undoManager.recordParameterChange(graph, trim.strip, "gain", (float)trim.fromDb,
-                                                         (float)trim.toDb);
-            }
-    }
+    if (staging_ == nullptr && added.empty())
+        return;
+    if (staging_ == nullptr)
+        staging_ = std::make_unique<synth::gainstaging::ChannelStagingController>(
+            owner_.audioEngine, owner_.undoManager,
+            [this](const juce::String& line) { owner_.statusBar.showMessage(line); });
+    staging_->stage(owner_.timelineDoc, added);
+}
+
+void MainComponentTimelineOpsHost::noteAppliedGraph(const juce::var& graph) {
+    if (staging_ != nullptr)
+        staging_->noteBuildSnapshot(graph);
+}
+
+void MainComponentTimelineOpsHost::finishGainStaging() {
+    if (staging_ != nullptr)
+        staging_->finishNow();
 }
 
 // Inside recordBatch, before a plan runs: the app's own Duplicate Track, then the copy gives up its clips. The cards

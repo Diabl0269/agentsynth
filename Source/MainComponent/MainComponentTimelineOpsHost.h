@@ -4,15 +4,25 @@
 // own adapter rather than added to MainComponent's base list. See MainComponentTimelineOpsHost.cpp.
 
 #include "Timeline/TimelineOps.h"
+#include <memory>
 #include <set>
 
 class MainComponent;
+namespace synth::gainstaging {
+class ChannelStagingController;
+}
 
 class MainComponentTimelineOpsHost final : public synth::TimelineOpsHost {
 public:
     /** `owner` must outlive this object (it is a MainComponent member). Message thread only. */
-    explicit MainComponentTimelineOpsHost(MainComponent& owner) noexcept
-        : owner_(owner) {}
+    explicit MainComponentTimelineOpsHost(MainComponent& owner) noexcept;
+    ~MainComponentTimelineOpsHost() override;
+
+    void noteAppliedGraph(const juce::var& graph) override;
+    /** Runs any level balancing still measuring to completion (a caller with no message loop). */
+    void finishGainStaging();
+    /** Drops the balancing, before the engine and undo history it works on go. */
+    void stopGainStaging();
 
     std::optional<synth::InstrumentTrackBuildResult>
     addInstrumentTrack(const juce::String& name, const juce::String& instrumentType, bool poly,
@@ -45,5 +55,6 @@ private:
 
     MainComponent& owner_;
     std::set<juce::AudioProcessorGraph::NodeID> copiedStrips_; // the running batch's copied channels: level kept
+    std::unique_ptr<synth::gainstaging::ChannelStagingController> staging_; // made by the first build with channels
     bool transportRecorded_ = false; // a setTempo or setSongKey in the running batch pushed an undo step
 };
