@@ -97,4 +97,12 @@ int ChangeCounter::at(double amount) const noexcept {
     return !notes_.empty() && ready(amount) ? table_[levelFor(amount)] : 0;
 }
 
+int ChangeCounter::rough(double amount) const {
+    if (notes_.empty())
+        return 0;
+    const double level = static_cast<double>(levelFor(amount)) / (kLevels - 1);
+    const auto diff = diffHits(notes_, detail::varyNotes(notes_, grid_, level, 1, style_), grid_.stepBeats);
+    return std::max(1, diff.added + diff.gone);
+}
+
 } // namespace synth::ui::drumideas

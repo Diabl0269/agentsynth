@@ -215,8 +215,11 @@ void DrumIdeasPanel::advanceCounts(double budgetMs) {
     if (counter_.ready(amount)) {
         stopTimer();
         sliderRows_[0]->setCount(counter_.at(amount));
-    } else if (!isTimerRunning()) {
-        startTimer(kCountTickMs);
+    } else {
+        if (sliderRows_[0]->countText().isEmpty()) // nothing to keep showing on the first count
+            sliderRows_[0]->setCount(counter_.rough(amount));
+        if (!isTimerRunning())
+            startTimer(kCountTickMs);
     }
 }
 

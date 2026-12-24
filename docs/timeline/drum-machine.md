@@ -394,7 +394,7 @@ Motion keeps the fade; Animations Off, or a grid not on screen, lands without it
   stops a playing take and moves nothing.
 - **Hits sliders**: one per side, Few to Many, 40 by default. "Hits that change about N" is the new plus gone hits of a
   take, averaged over 32 fixed seeds at every 5%, at least 1 and never lower than the step before; it is counted a take
-  at a time (4 ms per tick), the old number staying until the new one is ready. "Hits that play about N" is the sum of
+  at a time (4 ms per tick), the old number staying until the new one is ready (the first time, one take's count stands in until then). "Hits that play about N" is the sum of
   the chances `randomize` draws from, plus the kept kick and snare.
 - **Takes**: "Make 3 takes" (then "Make 3 more takes", new seeds) shows three mini grids. Moving the slider remakes
   them from the same seeds: a drag dims them and remakes on release, keys and the wheel remake at once. Pressing a mini

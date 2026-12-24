@@ -246,6 +246,15 @@ TEST(DrumIdeasSidesTest, AnUndoFromTheKeyboardHidesTheUndoButtonOfTheUndoneActio
     EXPECT_EQ(f.panel->getDoneText(), "Snare roll added");
 }
 
+TEST(DrumIdeasSidesTest, ALongClipShowsACountAtOnce) {
+    IdeasFixture f;
+    ASSERT_TRUE(f.doc.resizeClip(f.clip, 256.0));
+    f.grid.refreshFromDoc();
+    f.panel->getStarterButton(Style::DrumAndBass).onClick();
+    f.chooseSide(Side::Change);
+    EXPECT_TRUE(f.panel->getCountText().startsWith("about ")) << "blank while the full count is worked out";
+}
+
 TEST(DrumIdeasSidesTest, BothSidesAndEveryStateAreOneSizeAndNothingOverlaps) {
     IdeasFixture f;
     ASSERT_TRUE(f.doc.resizeClip(f.clip, 64.0)); // the longest fill note and counts

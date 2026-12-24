@@ -34,6 +34,8 @@ public:
     bool ready(double amount) const noexcept;
     /** The count at `amount` (0..1); 0 while not ready. */
     int at(double amount) const noexcept;
+    /** One take's new plus gone at `amount`: something to show at once while a long clip is still being counted. */
+    int rough(double amount) const;
 
 private:
     static int levelFor(double amount) noexcept;
