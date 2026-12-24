@@ -4,6 +4,7 @@
 #include "MixerSendList.h"
 
 #include "AppUndoManager.h"
+#include "Mixer/MixerGraphLookup.h"
 #include "Mixer/MixerSends/MixerSends.h"
 #include "MixerDbAccessibilityText.h"
 #include "MixerPanAccessibilityText.h"
@@ -27,11 +28,6 @@ namespace synth::ui {
 
 namespace {
 using NodeID = juce::AudioProcessorGraph::NodeID;
-
-ChannelStripModule* stripAt(juce::AudioProcessorGraph& graph, NodeID id) {
-    auto* node = graph.getNodeForId(id);
-    return node != nullptr ? dynamic_cast<ChannelStripModule*>(node->getProcessor()) : nullptr;
-}
 } // namespace
 
 void MixerSendList::setUpChildren() {
