@@ -107,6 +107,7 @@ One topic per doc, split at section boundaries. Every doc below is the mechanism
 
 - [`docs/timeline/timeline.md`](timeline/timeline.md) — hub: the panel shell, its regions, the bottom dock, panel height and the show/hide slide
 - [`docs/timeline/view.md`](timeline/view.md) — `TimelineViewState`: beat↔pixel mapping, snap divisions, the lanes grid, wheel/pinch/keyboard zoom and scroll
+- [`docs/timeline/punch.md`](timeline/punch.md) — punch in and out: the range, its flags and commands, what a take replaces
 - [`docs/timeline/ruler.md`](timeline/ruler.md) — the ruler strip: tick density, the two gesture zones, the loop brace, markers
 - [`docs/timeline/tracks.md`](timeline/tracks.md) — track header rows: binding and channel chips, M/S/R, focus, drag-to-reorder, the row context menu
 - [`docs/timeline/take-comping.md`](timeline/take-comping.md) — loop-recording passes kept as take lanes, swipe comping into plain crossfaded clips, keys, save format

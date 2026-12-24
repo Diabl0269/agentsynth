@@ -77,6 +77,10 @@ public:
     static std::uint32_t packSongKey(const std::optional<MusicalScale>& key) noexcept;
     static std::optional<MusicalScale> unpackSongKey(std::uint32_t packed);
 
+    // Message thread only. Sets the punch range (kept while off) and whether takes punch; false when asked to switch
+    // on with no range. See the .cpp for the contract: nothing reaches the audio thread.
+    bool setPunch(double startBeat, double endBeat, bool enabled);
+
     // Message thread only. The tempo, time signature, loop and song key last requested, valid immediately.
     const TransportDoc& getDocumentState() const noexcept { return documentState_; }
     // Message thread only. Sets the song key and posts time signature, bpm and loop; true if all three were queued.
