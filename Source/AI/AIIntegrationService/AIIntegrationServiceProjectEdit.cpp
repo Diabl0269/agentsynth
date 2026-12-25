@@ -84,6 +84,14 @@ juce::String describePatchPhase(const projectedit::RunResult& run) {
     return "Merges a patch that " + parts.joinIntoString(", ");
 }
 
+// Judged on the whole patch as saved, not on the sentence: that one leaves out a sequencer's pattern and where a module
+// sits, which are edits too.
+bool leavesEverythingAsItIs(const projectedit::RunResult& run) {
+    return run.opsPreview.isEmpty() && !run.module &&
+           (run.patchBefore.isVoid() ||
+            juce::JSON::toString(run.patchBefore, true) == juce::JSON::toString(run.patchAfter, true));
+}
+
 ProjectEditResult toResult(const projectedit::RunResult& run) {
     ProjectEditResult result;
     result.ok = run.ok;
@@ -97,6 +105,7 @@ ProjectEditResult toResult(const projectedit::RunResult& run) {
         result.notes.add(note.text);
         (note.kind == projectedit::PlanNote::Kind::Skipped ? result.skippedCount : result.adjustedCount)++;
     }
+    result.changesNothing = leavesEverythingAsItIs(run);
     juce::StringArray sentences;
     sentences.add(describePatchPhase(run));
     if (run.module)
@@ -305,8 +314,8 @@ ProjectEditResult AIIntegrationService::applyPatchOnlyPlan(const juce::var& root
 // by clip notes OR a sequencer wired to the track's instrument, never both, and accents get a real velocity spread, 11
 // the same with the sequencer cable on the MIDI sentinel and Run on, 12 an Oscillator or Wavetable track already
 // carries a bypassed Filter after its envelope, 13 the reply may carry up to three follow-up suggestions, 14 the plan
-// may carry a "module" request.
-static constexpr int kProjectGeneratePromptVersion = 14;
+// may carry a "module" request, 15 a question gets a root "answer" in words and changes nothing.
+static constexpr int kProjectGeneratePromptVersion = 15;
 // The vendored header carries the pinned version (and the song schema the local grammar uses); it can never lag it.
 static_assert(generated::kProjectGeneratePromptVersion == kProjectGeneratePromptVersion,
               "re-vendor Source/AI/generated/ProjectGenerate.g.h from synth-platform (codegen:project-prompt) when the "

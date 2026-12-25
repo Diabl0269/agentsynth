@@ -132,6 +132,8 @@ public:
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
+    /** The lane by its parameter and module ("Cutoff on Filter"); empty for an unknown lane. */
+    juce::String laneName(synth::LaneId lane) const;
     /** The lane editor that holds keyboard focus, or nullptr; the edit commands (Cmd+A/C/X/V) act on it. */
     AutomationLaneEditor* focusedEditor() const;
     /** The lane whose editor OR header holds keyboard focus, or an invalid id; the lane commands (Duplicate) act on it.

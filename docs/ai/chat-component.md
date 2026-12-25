@@ -60,7 +60,13 @@ There is one input and no mode selector. `sendButtonClicked()` routes by what th
   classifies as one (a module name, or an edit or arrangement word such as add, track, automate,
   modulate, notes) and, on a hosted provider, every message, since the hosted service has no
   free-text chat.
-- A local conversational question goes through `sendMessage(text, cb, false)` and gets text back.
+- **A question** (`chatquestion::isQuestion`, `ChatQuestion.h`: it opens like a question or "tell me about", "explain",
+  and no clause asks for a change, so "can you add reverb?" and "why is it muddy? fix it" are requests) never goes to a
+  song route, whatever song or style it names. The hosted service answers it through the same `project.generate`; a
+  local model gets it through `sendQuestion()`: the patch, the arrangement and the song key, and no schema, so the
+  answer is words. While a song plan waits to be built, a question neither changes nor replaces the plan; the plan's
+  facts and sections go to the model in a "[Song plan waiting to be built: ...]" block.
+- Any other local message that asks for no edit goes through `sendMessage(text, cb, false)` and gets text back.
 - With no timeline (tests, a host without one) the request is the patch request it always was:
   `sendMessage(text, cb, useStructuredOutput)`.
 
@@ -76,7 +82,12 @@ measured on gpt-oss-20b), well inside the 4-minute default.
 The answer is read once (`handleResponse()` -> `extractEditPlan()`): a fenced ```json block, or the
 whole response when the request was structured. A JSON object is a plan only when it carries a patch
 key (`nodes`, `connections`, `remove`, `modulations`, `removeModulations`) or `timelineOps`; anything
-else, including JSON that is not a plan, is shown as text. A plan is kept as `MessageData::planJson`
+else, including JSON that is not a plan, is shown as text. `presentPlan()` (`AIChatComponentAnswer.cpp`) then takes the
+optional `answer` string out: beside a real plan it is the text above the card. A plan whose preview changes nothing
+(`ProjectEditResult::changesNothing`, the saved patch before and after alike, no timeline op, no custom module) is a
+plain text turn for the chat, its history, its export and the retry: no card, the `answer` as its words, or "There is
+nothing to change in the project for this." with what the plan had left out. An empty `replace` empties the project, so
+it keeps its card. A reopened chat judges the envelope alone, since an applied plan also previews as no change. A plan is kept as `MessageData::planJson`
 and previewed ONCE by `attachPlanPreview()` through `previewProjectEdit()`, which caches the card's
 lines (`ProjectEditResult::previewLines`: the patch phase, then the timeline ops) and the per-change
 details. History restore reads saved turns the same way, so an old patch-only answer comes back as
@@ -221,13 +232,13 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Notice | When | Buttons |
 |---|---|---|
 | Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
-| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| Sign in to continue | a question typed while signed out (held, not sent; no price and nothing about creating), or the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
 | That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
 | No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
-- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+- Songs, builds and questions are not sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
 - A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
   for the sign-in.
@@ -372,13 +383,24 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 | Clips | `TimelinePanelComponent::getClipSelection`: name (its track's when it has none) and bar span | "Clip: Bass, bars 17-32" |
 | Bars | the Range tool's `getRangeSpan`, with its tracks in the tooltip | "Bars 9-16" |
 | Tracks | `selectedTracks()` (the mixer strips share it), only when no clip or range is selected: those already name their tracks | "Track: Bass" |
-| Notes | the open piano roll's selected notes | "4 notes in Bass" |
+| Notes | the open piano roll's selected notes | "4 notes in Bass"; one alone by its pitch, "C3 note in Bass" |
+| Automation points | the selected points of each lane whose curve shows | "3 points in Cutoff on Filter, bars 5-6" |
+| Sections | the section strip's selected blocks | "Section: Chorus, bars 9-16" |
+| Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Control: Cutoff on Filter" |
 
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
   with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
   the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
+- **Touched last.** `MainComponentTouchedControl` hears every press and focus change of the app's windows and keeps one
+  control or timeline marker: the last one pressed, or a control the keys reached. `asksynthy::controlAt` finds it: each
+  card, macro face, mixer strip and mod dot menu answers its own `controlAt`, and a popover or window goes on to what opened it
+  (`setOpenedFrom`, `UI/Layout/OpenedFrom.h`; a new one that shows a card's controls calls it). The chip follows: the
+  next control replaces it; pressing anything else leaves it; a click on the empty canvas, its card's deletion and a
+  project load (`startFreshUndoHistory`) clear it. It holds the node and parameter, so a rebuilt card keeps it, a rename
+  shows the new name, and a chip hidden by Send or x stays hidden until another control is touched (`Part::isStill`).
+  The same control pinned by name shows once, as the pinned chip.
 - **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
   at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
@@ -438,9 +460,9 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
   `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `LastTouchedChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
 `SelectionContextPointTests.cpp`, `AddContextButtonTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios
-`ai-selection-chips.yaml` (and `-light`, `-neon`).
+`ai-selection-chips.yaml` (and `-light`, `-neon`), `ai-touched-control.yaml`, `ai-touched-note.yaml`.
 
 ## Names in replies
 
@@ -503,7 +525,7 @@ travels as a `Point N:` line of the selection block, no request field, route or 
 - **What a box means** (`MainComponentPoint::resolveBox`). Every card, track and clip of `MainComponentNameLinks::parts()`
   whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
-  ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
+  ("Cutoff on Filter", `asksynthy::controlLabelAt`). Nothing there: the hint says "Nothing there to
   point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
   All nine chips stay on show, each with its x and Tab stop (see [Chips](#reply-on-words)).
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
@@ -563,7 +585,7 @@ Project: the whole project
 ```
 
 `parse` reads them back for a reopened chat's sent line. Chips read "Preset: Night Bass", "Sample: kick_09.wav", "Whole
-project". A message that carries the whole project routes as an edit request (`carriesProject`), not a question.
+project". A message that carries the whole project routes as an edit request (`carriesProject`) unless it is a question.
 
 **Chip lifecycle.** Added chips (`SelectionChips::addPart`) join the selection group after the points. The same kind and
 name is never added twice; at most 8 are held (`kMaxAdded`), the ninth is refused. An x or Backspace/Delete removes one
@@ -891,32 +913,7 @@ the button and shrinks back into it on every close (Esc, a click outside, pickin
 
 ## Exporting a chat
 
-**Export chat** is the third icon in the title bar, after New chat and History. It opens a save dialog (default name
-`agent-synth-chat-<yyyy-mm-dd-hhmm>.json`) and writes the open conversation as a JSON file you can inspect or attach to
-a bug report. It is a Tab stop with the accent focus ring, named "Export chat", and disabled, with a tooltip saying to send
-a message first, while the conversation has no message.
-
-The chat keeps, per live turn, the raw data it already receives, in memory only (`ChatTranscript`, `Source/AI/ChatTranscript.h`):
-the song plan reply, every build stream event, the final envelope or the model's text, the apply result and its notes, and
-the project summary sent with an edit or patch request. A conversation restored from history has no such record, so its turns
-export with the request and the response (or the stored edit plan) only, and no `plan`, `steps` or `events`. New Chat and a
-restore start a fresh record.
-
-```json
-{ "format": "agentsynth-chat", "version": 1, "exportedAt": "<ISO 8601>", "app": { "version": "..." },
-  "provider": { "kind": "remote" | "ollama", "model": "..." },
-  "turns": [ { "at": "<ISO 8601>", "request": "...", "kind": "song" | "edit" | "patch" | "chat",
-               "plan": {}, "steps": [ { "id": "", "kind": "", "label": "" } ], "events": [ {} ],
-               "envelope": {}, "response": "...", "context": {},
-               "applied": { "ok": true, "error": "...", "notes": [ "..." ] } } ] }
-```
-
-`plan`, `steps` and `events` are only on song turns (`events` is every build stream event, in order); `envelope` is the final
-edit plan or patch as received, and `response` the raw answer text when there is no envelope; `context` is the project summary
-the request carried (edit and patch turns); `at` is left out for a restored turn. `applied.ok` is false for a plan that was
-not applied (with `error` saying why, "Not applied yet." until the card's Apply succeeds), a failed, cancelled or timed-out
-request, and a build that could not finish; a text answer counts as ok. The serializer is the pure
-`ChatTranscript::toJson`, unit-tested in `Tests/AI/ChatTranscriptTests.cpp`.
+See [chat-export.md](chat-export.md).
 
 ## Panel visibility persistence
 

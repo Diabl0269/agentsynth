@@ -183,22 +183,29 @@ void AccountService::signOut() {
         startJob(PendingJob::Kind::revoke, refreshTokenToRevoke);
 }
 
+// What the account's own calls send. Empty for the test account too: a server answers its fake token with a 401, and
+// that would end the session a check is running under.
+juce::String AccountService::accountCallToken() const {
+    const auto token = getAccessToken();
+    return token == kTestAccountToken ? juce::String() : token;
+}
+
 void AccountService::refreshEntitlement() {
-    const juce::String token = getAccessToken();
+    const juce::String token = accountCallToken();
     if (token.isEmpty())
         return; // signed out — nothing to refresh
     startJob(PendingJob::Kind::refreshEntitlement, token);
 }
 
 void AccountService::refreshPromptLearningOptIn() {
-    const juce::String token = getAccessToken();
+    const juce::String token = accountCallToken();
     if (token.isEmpty())
         return; // signed out — nothing to refresh
     startJob(PendingJob::Kind::refreshPromptLearning, token);
 }
 
 void AccountService::setPromptLearningOptIn(bool optedIn) {
-    const juce::String token = getAccessToken();
+    const juce::String token = accountCallToken();
     if (token.isEmpty())
         return; // signed out — nothing to set
     startJob(PendingJob::Kind::setPromptLearningOptIn, token, optedIn);

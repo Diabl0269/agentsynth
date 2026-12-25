@@ -2,6 +2,7 @@
 
 #include "TestMode/TestModeCommands.h"
 #include "MainComponent/MainComponent.h"
+#include "MainComponent/MainComponentReviewChat.h"
 #include "MainComponent/MainComponentSnippetShareSeams.h"
 #include "Plugin/Hosting/HostedPluginBackend.h"
 #include "Plugin/Hosting/HostedPluginSleepGuard.h"
@@ -504,6 +505,13 @@ StepResult cmdSaveProject(const juce::var& args, Scratch&, int) {
         return StepResult::failed("no main window");
     if (!bundle.hasFileExtension(".agsproj"))
         return StepResult::failed("not a project bundle path: " + bundle.getFullPathName());
+    if (args["chat"]) { // the open conversation goes with it (docs/ai/history.md#a-chat-inside-a-project)
+        int messages = 0;
+        const auto problem = MainComponentReviewChat::save(*mc, bundle, messages);
+        return problem.isEmpty()
+                   ? StepResult::done(object({{"path", bundle.getFullPathName()}, {"messages", messages}}))
+                   : StepResult::failed(problem);
+    }
     return mc->saveProjectForTest(bundle) ? StepResult::done(object({{"path", bundle.getFullPathName()}}))
                                           : StepResult::failed("could not save " + bundle.getFullPathName());
 }

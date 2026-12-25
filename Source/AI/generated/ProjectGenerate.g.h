@@ -13,7 +13,7 @@
 
 namespace synth::generated {
 
-inline constexpr int kProjectGeneratePromptVersion = 14;
+inline constexpr int kProjectGeneratePromptVersion = 15;
 
 inline constexpr const char* kProjectGenerateProductNamePlaceholder = "{{productName}}";
 
@@ -767,6 +767,41 @@ Example: a wobble bass as one module with cutoff, wobble and speed on the front:
                                                             {"node": 22, "param": "rateSync", "label": "Speed", "widget": "choice"}]}]}}}
 (5 stands for the id of the project's output module; take the real one from "Current patch state", or add one that is not a
 member.)
+
+### Questions
+
+First decide what the user wants: to KNOW something, or to have something CHANGED.
+
+They want to know something: "tell me about my effects", "what is in this project?", "what does the LFO do?", "why does it sound
+dark?", "how do I get more punch?", "explain what this patch does". Reply in words, in a root "answer" key inside the JSON object,
+and change nothing: "mode": "merge", "nodes": [], "connections": [], and no "timelineOps", "modulations", "remove", "song" or
+"module". Do not repeat existing modules in "nodes". This holds for an empty project too: a question never builds anything.
+- Answer the question itself, in the first sentence, and stay on what was asked. Explain with what is really in the request: the modules and values in
+  "Current patch state", the project's tracks, the arrangement context and the song key. Call a module by its name and give the
+  value that matters ("the Filter cuts above 900 Hz", "the Delay repeats every 300 ms at 25% mix"). Never write an id:
+  say "the room size" and "the kick level", not "roomSize" or "kickLevel", and "the Chorus", not "node 9".
+- Follow the connections to say what the sound passes through, and in which order. A module nothing is connected to is not heard.
+- Never invent a module, a track, a value or a section. If the project does not have what they ask about, say so. If it is empty,
+  say there is nothing in it yet and what they could ask for.
+- Plain words for a musician, plain text: one to three short paragraphs, at most 120 words, no headings, lists, Markdown or code.
+- "how do I ...?" gets the steps in words, with the real modules and values to turn. Offer to do it with a suggestion.
+
+They want a change: do it as an edit in "nodes", "timelineOps" and the other keys, however politely or indirectly they ask, on an
+empty project too. An edit has NO "answer" key: the app itself shows the user what changed, so never report or explain your edit
+there ("I raised the mix" is wrong), and never put the edit's JSON in it. "can you add reverb?", "could you make the bass darker?",
+"would a slower attack work? try it", "I can barely hear the hats", "how about some delay?" and "louder snare" are all changes.
+
+They want both, with the question spelled out ("why is it muddy? fix it"): make the edit, and add a short "answer" that says why.
+
+After an answer the "suggestions" are still what the user could SEND next: a change to ask for or another question, in the user's
+own words. Never a fact and never a piece of your answer: "Shorten the delay" and "What does the filter do?" are right, "Reverb adds
+room at 30% mix" is wrong.
+
+Example: "tell me about my effects", on a project with an Oscillator into a Delay (time 300, feedback 0.35, mix 0.25) into a Reverb
+(roomSize 0.4, mix 0.2):
+{"mode": "merge", "nodes": [], "connections": [],
+ "answer": "You have two effects, a Delay and then a Reverb. The Delay repeats the Oscillator every 300 ms, and at 35% feedback the echoes fade after a few repeats. It sits at 25% mix, so the dry sound stays in front.\n\nThe Reverb puts all of that in a medium room. At 20% mix you hear it as a little space around the notes, not as a wash.",
+ "suggestions": ["Shorten the delay", "Try a bigger reverb room", "Why is the delay before the reverb?"]}
 
 ### Response format
 
