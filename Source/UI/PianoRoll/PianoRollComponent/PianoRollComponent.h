@@ -311,8 +311,7 @@ public:
     // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
-    // The drum view's switch and Clips chip rects, so both views match (a narrow drum header keeps only the triangle).
-    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip);
+    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;

@@ -66,9 +66,12 @@ double DrumMachineComponent::swungCells(int pitch, double cells) const {
 // Draws `marks` inside `area` (the cell, already in the hit's scaled space). Nothing on a dense grid: the cells are too
 // small to hold them.
 void DrumMachineComponent::paintCellMarks(juce::Graphics& g, juce::Rectangle<float> area, const DrumCellMarks& marks,
-                                          float alpha, bool dense) {
+                                          float alpha, bool dense, float inset) {
     if (dense || !marks.any())
         return;
+    // Marks follow a hit that stands in from the ring; whether a condition fits as text is judged on the whole cell.
+    const float cellWidth = area.getWidth();
+    area = area.reduced(inset);
     const auto ink = juce::Colours::white.withMultipliedAlpha(kMarkAlpha * alpha);
     g.setColour(ink);
     if (marks.flam)
@@ -88,7 +91,7 @@ void DrumMachineComponent::paintCellMarks(juce::Graphics& g, juce::Rectangle<flo
         g.drawText("%", corner, juce::Justification::bottomLeft, false);
     if (marks.condition.isEmpty())
         return;
-    if (area.getWidth() >= kConditionTextWidth)
+    if (cellWidth >= kConditionTextWidth)
         g.drawText(marks.condition, corner, juce::Justification::bottomRight, false);
     else
         g.fillEllipse(area.getRight() - kDotSize - 2.0f, area.getBottom() - kDotSize - 2.0f, kDotSize, kDotSize);

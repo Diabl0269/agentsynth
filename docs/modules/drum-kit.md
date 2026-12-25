@@ -99,7 +99,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     play this sound" over a pad.
   - Otherwise a one-line hint: "Click to play, right-click for a sound".
 - **Controls.**
-  - The picked pad's dot, name and **Plays on**: a note field (`CardStepper`, id `drumPadNote`) with the MIDI note that
+  - The picked pad's dot, name and **Trigger key**: a note field (`CardStepper`, id `drumPadNote`) with the MIDI note that
     triggers the pad, as a drum map's input note, e.g. "D1 (38)". It is the key a keyboard, a clip or a controller
     sends to strike the pad, never the pitch the drum makes (Tune does that). Up/Down/Left/Right step it, a double-click
     or Return types a note ("C1", "c#2" or "38"; text that is no note changes nothing), Cmd-click resets it to the pad's
@@ -107,7 +107,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     `DrumKitPadsSection::setPadNoteUndoably`, `synth::drums::parseNote`.
   - The **Sound** row: what the pad plays ("Snare, built-in", "kick.wav, audio file", "Pluck 1, instrument") on a
     button that opens the Sound menu, plus Open for an instrument pad. See [A pad's sound](#a-pads-sound).
-  - Then Level, Tune and Decay, plus Start for a file pad or Plays pitch for an instrument pad. The panel's height is
+  - Then Level, Tune and Decay, plus Start for a file pad or Sound's pitch for an instrument pad. The panel's height is
     the same for every pad.
   - Decay dims while the pad plays a recording or an instrument.
   - The last row is the **Tune scale** (`FollowKeyField`, id `drumPadTuneScale`): the key Tune lands on, "No scale · own" by
@@ -124,7 +124,7 @@ The group tabs and the Recorded switches are gone from the card (layout revision
     `easeOutCubic`; the parameter itself is final at once. A second pick or an undo mid-glide goes on from the value
     drawn. No in-between or old value is ever written to a parameter: a press, wheel turn or value key on a knob
     mid-glide first lands it on the parameter's value, so the gesture works from the real value. Level, Tune and Decay slide sideways when the new
-    pad's kind changes the column widths (a file pad has a fourth column); Start, Plays pitch and Open fade in and out
+    pad's kind changes the column widths (a file pad has a fourth column); Start, Sound's pitch and Open fade in and out
     in place (160 ms in, 110 ms out). The picked pad's mod ring fades in as the old pad's fades out and follows the
     glide. Under Reduce Motion the values land at once and the knobs fade in over 80 ms from a floor of 20%; with
     Animations Off, or off screen, everything is instant. Undo and redo of a knob change glide the same way
@@ -140,18 +140,37 @@ The group tabs and the Recorded switches are gone from the card (layout revision
   - A pick announces "Snare picked".
   - The panel is the group "Snare controls", and its knobs read "Level: Snare".
   - Escape on a knob returns focus to the grid.
-  - Plays on is a stepper like Pads, named "Plays on key for Snare"; the Tune scale field is named "Tune scale, own key" or
-    "Tune scale, following song key". Both are Tab stops with the shared focus ring (Tab goes Plays on, Sound, the knobs,
+  - Trigger key is a stepper like Pads, named "Trigger key for Snare"; the Tune scale field is named "Tune scale, own key" or
+    "Tune scale, following song key". Both are Tab stops with the shared focus ring (Tab goes Trigger key, Sound, the knobs,
     Show on card, then Tune scale).
   - The Sound button reads "Sound for Snare, Pluck 1, instrument"; Return or Space opens its menu. Open reads "Open
-    Pluck 1 on the canvas". Plays pitch is a stepper like Pads.
+    Pluck 1 on the canvas". Sound's pitch is a stepper like Pads.
   - Shift+F10 (or the context-menu key) on the grid opens the picked pad's menu.
 - **Test mode.** The grid (`drumPads`) reports `padCount`, `pickedPad`, `lastPlayedPad` (1-based, 0 for none),
   `pickedName`, `pickedKind`, `pickedSound`, `visiblePads` (the shown ones), `soundOutline` (a sound drag is over the card) and `dropTargetPad`.
   `padHits` ("1:4,3:1": pad and how often it has been struck) and `litPads` follow the [hit light](#hit-light); the
   drum machine's `drumRowLights` reports `rowHits` and `litRows` by note.
-  The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Plays pitch is `drumPadPitch`, Plays on is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
-  The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`.
+  The Sound row is `drumPadSound`, Open is `drumPadOpenInstrument`, Sound's pitch is `drumPadPitch`, Trigger key is `drumPadNote` and the Tune scale is `drumPadTuneScale`.
+  The instrument ring is `padTargetMark` on the canvas. Scenarios: `Tools/ui-verify/scenarios/drum-kit-pads.yaml`, `Tools/ui-verify/scenarios/drum-kit-pad-sound.yaml`, `drum-kit-pad-shown.yaml`, `drum-kit-pad-note.yaml`, `drum-kit-follow-key.yaml`. The grid also reports `padNotes` ("2:F#1*": pad, note, * where the key moved it); the switch is `drumFollowSongKey`, the tick `drumPadFollowKey`, the Root field `drumPadRoot`.
+
+## Following the song key
+
+The **Follow song key** switch (parameter `followSongKey`) makes each tonal pad play the note of the song key nearest
+its own, halfway going down, with the same `MusicalScale::snapPitch` the sequencers and Fit to key use.
+
+- **What moves.** An instrument pad (its Sound's pitch plus Tune), the built-in drums with a clear fundamental (kick,
+  toms, snare body) and a file pad that has a **Root** note. Rim, clap, hats, cymbals, cowbell and recorded kit sounds
+  stay put. A file pad's Root is filled from a note in the file's name ("vox A#3") when the file is chosen.
+- **Per hit, nothing is written.** The shift is added when the pad is struck; the stored pitch and Tune never change, so
+  switching off brings every note back. An instrument pad's note-off uses the pitch its strike sent, so a key change
+  while it rings still ends it. With no song key every pad plays its own note.
+- **Defaults.** On for a kit that is added (by hand or by AI); off for any saved kit without the value (a project,
+  preset, snippet or undo state from before), so old work renders the same.
+- **Per pad.** **Follow key** (the card or the pad menu) opts a pad out; saved only when off.
+- **On the card.** The switch row above the pads names the key ("No key", or "Off" with the switch off) and glows once
+  when the key changes. A following tile shows the note it sounds, in the accent when the key moved it. The picked pad
+  reads "F3 → E3", or why it stays put ("No pitch", "Recorded", "Set root"). The Tune scale row dims while the song key
+  decides the picked pad's note. The caption names two instrument pads the key put on one note.
 
 ## Hit light
 
@@ -269,7 +288,7 @@ drop, Undo or Redo (the same edit, so the keyboard animates like the mouse).
 An instrument pad sends a note to its module instead of playing a sound of its own. Choosing "Note only" was
 deliberate: the graph does not change, and the module plays wherever its cables already go.
 
-- **The note.** Pitch is the pad's Plays pitch (default C3, 60) plus Tune rounded to semitones; velocity is Level
+- **The note.** Pitch is the pad's Sound's pitch (default C3, 60) plus Tune rounded to semitones; velocity is Level
   times the hit's velocity. Decay does not apply. The note-off is sent when the hit's note ends, or 0.25 s after a
   click on the card (`kAuditionHoldSeconds`). A second hit releases the first note before it starts.
 - **Delivery.** Each module has a `NoteInbox` (`Source/Modules/NoteInbox.h`): a lock-free FIFO that

@@ -1,15 +1,17 @@
 // SamplerChordVoices.cpp -- one grain cloud per held note for the Sampler's Granular chords.
 //
-// Every voice has its own 64-sample envelope (the same ramp as the single cloud), so a note start, a release, a steal
-// and a mode switch all fade rather than click. A stolen voice keeps its envelope where it is and its sounding grains
-// (they carry their own pitch and window), so the old note's grains finish under the new note's first ones.
+// Every voice has its own envelope (the same ramps as the single cloud: 64 samples up, kGranularReleaseSeconds down),
+// so a note start, a release, a steal and a mode switch all fade rather than click. Grains keep spawning while a
+// voice sounds, so a release is the cloud fading and not just its last grains' tails. A stolen voice keeps its envelope
+// where it is and its sounding grains (they carry their own pitch and window), so the old note's grains finish under
+// the new note's first ones.
 #include "Modules/Sampler/SamplerChordVoices.h"
 #include <juce_core/juce_core.h>
 
 namespace synth::sampler {
 
 namespace {
-constexpr float kChordFadeStep = 1.0f / 64.0f;
+constexpr float kChordAttackStep = 1.0f / 64.0f;
 }
 
 void ChordVoices::reset() noexcept {
@@ -122,7 +124,7 @@ void ChordVoices::renderVoice(Voice& v, const ChordFrame& frame, juce::Random& s
         v.increment = std::pow(2.0, semis / 12.0) * frame.rateRatio;
     }
 
-    if (v.target > 0.0f && !frame.emptyRegion) {
+    if (!frame.emptyRegion) {
         GrainSpawn next = frame.spawn;
         next.increment = frame.reverse ? -v.increment : v.increment;
         next.scanOffset = v.scanOffset;
@@ -132,13 +134,12 @@ void ChordVoices::renderVoice(Voice& v, const ChordFrame& frame, juce::Random& s
     float l = 0.0f, r = 0.0f;
     v.cloud.render(frame.srcL, frame.srcR, frame.sampleFrames, frame.spawn.regionEnd, l, r);
 
-    if (v.target > 0.0f)
-        v.scanOffset = advanceScan(v.scanOffset, frame.scanStep, frame.spawn.regionLength);
+    v.scanOffset = advanceScan(v.scanOffset, frame.scanStep, frame.spawn.regionLength);
 
     if (v.envelope < v.target)
-        v.envelope = juce::jmin(v.target, v.envelope + kChordFadeStep);
+        v.envelope = juce::jmin(v.target, v.envelope + kChordAttackStep);
     else if (v.envelope > v.target)
-        v.envelope = juce::jmax(v.target, v.envelope - kChordFadeStep);
+        v.envelope = juce::jmax(v.target, v.envelope - frame.releaseStep);
 
     left += l * v.envelope;
     right += r * v.envelope;

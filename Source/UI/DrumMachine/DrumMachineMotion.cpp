@@ -161,6 +161,7 @@ void DrumMachineComponent::finishMotionsForTest() {
     changeAnim_.stop(vblank_);
     velocityTween_.completeForTest();
     blockTween_.completeForTest();
+    focusStepIn_.completeForTest();
     laneAnim_.completeForTest();
     laneScroller_->finishMotionForTest();
     rowAnim_.completeForTest();

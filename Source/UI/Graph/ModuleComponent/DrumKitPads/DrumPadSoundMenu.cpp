@@ -157,6 +157,11 @@ juce::PopupMenu DrumPadSoundMenu::buildPadMenu(const DrumKitModule& kit, int ind
     toggle.itemID = add({Kind::ToggleShown});
     toggle.shortcutKeyDescription = "H";
     menu.addItem(toggle);
+    if (kit.followsSongKey()) {
+        const auto pitched = kit.padPitch(index).pitched;
+        const bool can = pitched == synth::drums::Pitched::Yes;
+        menu.addItem(add({Kind::ToggleFollow}), "Follow song key", can, can && kit.pad(index).followsKey);
+    }
     const auto showAll = showAllText(kit.hiddenPadCount(), kit.revealedPadCount()); // the card chip's own words
     menu.addItem(add({Kind::ShowAll}), showAll.menuItem, showAll.enabled);
     menu.addSeparator();

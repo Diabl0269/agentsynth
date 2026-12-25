@@ -124,12 +124,27 @@ TEST(SelectionContext, ANameWithLineBreaksOrBracketsCannotBreakTheBlock) {
     EXPECT_TRUE(raw.contains("Cards: a b\n"));
 }
 
+// Clips, ranges, sections, markers and automation points all count bars through these two.
+TEST(SelectionContext, BarsFollowATimeSignatureChangePartWayThrough) {
+    synth::TempoChangeList changes;
+    changes.count = 1;
+    changes.items[0].bar = 4; // 3/4 for four bars, then 6/8
+    changes.items[0].numerator = 6;
+    changes.items[0].denominator = 8;
+    const synth::TempoMapData meter(120.0, 3, 4, changes);
+    EXPECT_EQ(sc::barOf(11.0, &meter), 4);
+    EXPECT_EQ(sc::barOf(12.0, &meter), 5);
+    EXPECT_EQ(sc::barOf(15.0, &meter), 6);
+    EXPECT_EQ(sc::barSpan(9.0, 18.0, &meter), (std::pair<int, int>{4, 6}));
+}
+
 TEST(SelectionContext, EachKindSaysWhatIsSelectedOnItsChip) {
     EXPECT_EQ(sc::chipText(*sc::cardsPart({"Filter", "Reverb"})), "Selected: Filter, Reverb");
-    EXPECT_EQ(sc::barSpan(32.0, 64.0, 4.0), (std::pair<int, int>{9, 16}));
-    EXPECT_EQ(sc::barSpan(0.0, 4.0, 4.0), (std::pair<int, int>{1, 1}));
-    EXPECT_EQ(sc::barSpan(6.0, 9.0, 3.0), (std::pair<int, int>{3, 3})) << "three beats a bar";
-    const auto bars = *sc::barsPart(sc::barSpan(32.0, 64.0, 4.0), {"Bass", "Lead"});
+    EXPECT_EQ(sc::barSpan(32.0, 64.0, nullptr), (std::pair<int, int>{9, 16}));
+    EXPECT_EQ(sc::barSpan(0.0, 4.0, nullptr), (std::pair<int, int>{1, 1}));
+    const synth::TempoMapData threeFour(120.0, 3, 4);
+    EXPECT_EQ(sc::barSpan(6.0, 9.0, &threeFour), (std::pair<int, int>{3, 3})) << "three beats a bar";
+    const auto bars = *sc::barsPart(sc::barSpan(32.0, 64.0, nullptr), {"Bass", "Lead"});
     EXPECT_EQ(sc::chipText(bars), "Bars 9-16");
     EXPECT_EQ(sc::fullText(bars), "Selected bars 9-16 on Bass, Lead") << "the tooltip names the tracks";
     EXPECT_EQ(sc::chipText(*sc::clipsPart({{"Bass", "Bass", {17, 32}}})), "Clip: Bass, bars 17-32");

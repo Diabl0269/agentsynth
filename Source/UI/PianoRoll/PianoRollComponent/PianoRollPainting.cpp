@@ -809,7 +809,8 @@ void PianoRollComponent::resized() {
     juce::Rectangle<int> viewSwitchBounds;
     if (drumKitTrack_ && !viewSwitchSlot_.isEmpty()) {
         const int x = std::min(viewSwitchSlot_.getX(), header.getRight() - viewSwitchSlot_.getWidth() - rest);
-        viewSwitchBounds = viewSwitchSlot_.withX(std::max(header.getX(), x));
+        // A compact drum header has no name, so its switch starts left of where the name would: follow it there.
+        viewSwitchBounds = viewSwitchSlot_.withX(std::max(std::min(header.getX(), viewSwitchSlot_.getX()), x));
         header.removeFromLeft(viewSwitchBounds.getRight() + 4 - header.getX());
     } else {
         // No switch for the name to sit before: it takes a fixed slot, which a narrow header gives up.

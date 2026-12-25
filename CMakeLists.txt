@@ -326,6 +326,7 @@ add_library(Core STATIC
     Source/Transport/PathLatency.h
     Source/Transport/StemSession.cpp
     Source/Transport/StemSession.h
+    Source/Transport/BarSpan.h
     Source/Transport/TempoMap.h
     Source/Transport/TransportDoc.cpp
     Source/Transport/TransportService.cpp

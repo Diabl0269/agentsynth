@@ -3,6 +3,7 @@
 // and the chunk mix. No allocation and no locks beyond try-locks.
 #include "DrumKitModule.h"
 #include "Modules/Sampler/SamplerInstrumentPlayer.h"
+#include "Transport/TransportService.h"
 
 namespace synth::drums {
 
@@ -128,6 +129,29 @@ void DrumKitModule::acquirePads() noexcept {
     heldPads_ = publishedPads_;
 }
 
+// Read once a block, lock-free, as the sequencers do: only our own TransportService knows the song key, so a foreign
+// host's playhead (or none) leaves every pad on its own note. Writes two plain fields; the name is never touched.
+void DrumKitModule::readSongKey() noexcept {
+    hasSongKey_ = false;
+    if (!followParam_->get())
+        return;
+    const auto* transport = dynamic_cast<synth::TransportService*>(getPlayHead());
+    const std::uint32_t packed = transport != nullptr ? transport->getSongKeyPacked() : 0u;
+    if ((packed & (1u << 16)) == 0)
+        return;
+    songKey_.rootPitchClass = (int)((packed >> 12) & 0xF);
+    songKey_.mask = (std::uint16_t)(packed & 0xFFF);
+    hasSongKey_ = true;
+}
+
+// Whole semitones a hit of a pad sounding `ownNote` moves. A shift, not a retune: a drum already on a key note keeps
+// its exact frequency, and with no key it is 0, so the render is bit for bit what it was.
+int DrumKitModule::shiftFor(bool padFollows, float ownNote) const noexcept {
+    if (!padFollows || !hasSongKey_)
+        return 0;
+    return synth::drums::keyShift(juce::roundToInt(ownNote), songKey_);
+}
+
 // Automation writes a group parameter with setValue, which tells no listener: its new value reaches the pads here,
 // the same way the message-thread listener does it.
 void DrumKitModule::pollGroupLinks() noexcept {
@@ -199,7 +223,8 @@ void DrumKitModule::triggerPad(int index, float velocity, const juce::AudioBuffe
             return;
         if (synth::drums::chokesOpenHat(e.sound))
             chokeOpenHats();
-        const float ratio = synth::drums::semitoneRatio(values.tune);
+        const int shift = e.root < 0 ? 0 : shiftFor(e.followsKey, (float)e.root + values.tune);
+        const float ratio = synth::drums::semitoneRatio(values.tune + (float)shift);
         voices_[(size_t)index].sample.trigger(e.sample, values.start, ratio,
                                               values.level * juce::jlimit(0.0f, 1.0f, velocity), values.decay,
                                               sampleRate_);
@@ -226,7 +251,11 @@ void DrumKitModule::triggerSynth(int index, int sound, float velocity, const Pad
     synth::drums::Hit hit;
     hit.velocity = juce::jlimit(0.0f, 1.0f, velocity);
     hit.gain = values.level;
-    hit.tune = synth::drums::semitoneRatio(values.tune);
+    const int tom = synth::drums::tomIndexForSound(sound);
+    const float hz = synth::drums::builtInHz(sound, tom, synth::drums::tomHzForIndex(tom));
+    const bool follows = heldPads_->pads[(size_t)index].followsKey && hz > 0.0f;
+    const int shift = follows ? shiftFor(true, synth::drums::midiOfHz(hz) + values.tune) : 0;
+    hit.tune = synth::drums::semitoneRatio(values.tune + (float)shift);
     hit.decay = values.decay;
     switch (drumForNote(sound)) {
     case Drum::Kick:

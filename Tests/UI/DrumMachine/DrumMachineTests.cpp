@@ -519,8 +519,7 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
     EXPECT_EQ(rollViewSwitch(f.panel)->getSelectedIndex(), 1) << "every open lights Piano roll again";
 }
 
-// A drum header too narrow to give the clip name the Clips chip's width puts its switch where the roll has that chip;
-// there the roll keeps the switch just after Clips.
+// Also where the drum header is too narrow to show the clip name and its switch starts where the name would.
 TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     std::set<int> sharedSpots;
     for (int width = 800; width <= 1700; width += 20) {
@@ -531,12 +530,7 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
             auto& grid = f.panel.getDrumMachine();
             const auto inPanel = [&](juce::Component& c) { return f.panel.getLocalArea(&c, c.getLocalBounds()); };
             juce::Rectangle<int> inRoll, inGrid;
-            int afterClips = 0;
-            const auto readRoll = [&] {
-                inRoll = inPanel(*rollViewSwitch(f.panel));
-                afterClips =
-                    f.panel.getLocalPoint(&roll, juce::Point<int>(roll.getBackButtonBounds().getRight() + 7, 0)).x;
-            };
+            const auto readRoll = [&] { inRoll = inPanel(*rollViewSwitch(f.panel)); };
             if (rollFirst) {
                 f.panel.openPianoRoll(f.drumClip);
                 readRoll();
@@ -551,10 +545,8 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
                 readRoll();
             }
             ASSERT_EQ(inGrid.getWidth(), 184);
-            EXPECT_EQ(inRoll, inGrid.withX(std::max(inGrid.getX(), afterClips)))
-                << "panel width " << width << (rollFirst ? ", roll opened first" : "");
-            if (inGrid.getX() >= afterClips)
-                sharedSpots.insert(inGrid.getX());
+            EXPECT_EQ(inRoll, inGrid) << "panel width " << width << (rollFirst ? ", roll opened first" : "");
+            sharedSpots.insert(inGrid.getX());
         }
     }
     EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
