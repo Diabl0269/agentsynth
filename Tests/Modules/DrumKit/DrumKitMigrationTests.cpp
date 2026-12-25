@@ -8,6 +8,7 @@
 #include "PatchDocument.h"
 #include "ProjectBundle.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
+#include "Transport/TransportService.h"
 #include <gtest/gtest.h>
 
 namespace {
@@ -205,6 +206,24 @@ TEST_F(DrumKitMigration, AProjectFromBeforePadsRendersTheSameSamplesAsTheOldKit)
         // The only allowed difference is each value's round trip through a parameter's normalised range.
         EXPECT_LT(maxDifference(expected, actual), 1.0e-4f) << firstDifference(expected, actual);
     }
+}
+
+// A project from before "Follow song key" loads with the switch off, so a song key never retunes it.
+TEST_F(DrumKitMigration, AnOldProjectRendersTheSameUnderASongKey) {
+    const auto dir = saveProjectFromBeforePads(root);
+    Loaded loaded;
+    ASSERT_TRUE(
+        synth::ProjectBundle::load(dir, loaded.graph, loaded.timeline, loaded.patch, loaded.macros, loaded.remote).ok);
+    auto* kit = findKit(loaded.graph);
+    ASSERT_NE(kit, nullptr);
+    EXPECT_FALSE(kit->followsSongKey());
+
+    synth::TransportService transport;
+    transport.setSongKey(synth::makeScale(6, 0)); // F# major holds neither the kick's G nor the toms' A
+    kit->setPlayHead(&transport);
+    legacy_drums::Kit oldKit(savedValues(), kRate);
+    EXPECT_LT(maxDifference(oldKit.render(beat(), kLength), renderModule(*kit, beat())), 1.0e-4f);
+    kit->setPlayHead(nullptr);
 }
 
 TEST_F(DrumKitMigration, TheEqualityCheckCatchesAKitThatIgnoresTheSavedValues) {

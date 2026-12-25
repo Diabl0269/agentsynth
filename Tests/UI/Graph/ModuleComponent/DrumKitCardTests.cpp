@@ -223,7 +223,7 @@ TEST(DrumKitCard, EveryNewControlHasAnAccessibleNameAndATooltip) {
     EXPECT_FALSE(pads.grid().getTooltip().isEmpty());
     auto& controls = pads.controls();
     EXPECT_TRUE(controls.noteStepper().getTooltip().contains("plays when this note arrives"));
-    EXPECT_EQ(controls.noteStepper().getTitle(), "Plays on key for " + scene.kit().pad(pads.grid().picked()).name);
+    EXPECT_EQ(controls.noteStepper().getTitle(), "Trigger key for " + scene.kit().pad(pads.grid().picked()).name);
     EXPECT_TRUE(controls.tuneKeyField().getTooltip().contains("Tune snaps to this key"));
     EXPECT_EQ(controls.tuneKeyField().getTitle(), "Tune scale, own key");
 }
