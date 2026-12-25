@@ -653,9 +653,9 @@ juce::String ShortcutManager::getActionDescription(const juce::String& actionId)
     if (const auto clip = clipKeyboardActionName(actionId); clip.isNotEmpty())
         return clip;
     if (actionId == "timelineMoveLaneUp")
-        return "Move Automation Lane Up";
+        return "Move Track or Lane Up";
     if (actionId == "timelineMoveLaneDown")
-        return "Move Automation Lane Down";
+        return "Move Track or Lane Down";
     // Labelled with the same note values the snap combo shows ("1", "1/2", …) rather than
     // "Whole"/"Half", so the shortcut list and the selector name the grid identically.
     if (actionId == "snapSetWhole")

@@ -155,7 +155,7 @@ void TimelineAutomationLanes::placeHeightHandle(const RowKey& row, const juce::S
     slot->setTooltip("Drag to resize the " + name + " only; double-click for the default height. " + heightKeysText() +
                      (row.second.isEmpty() ? "" : " Left goes to the smallest height, Right back."));
     slot->setVisible(visible);
-    slot->setBounds(0, rowBottom - kHeightHandleThickness, width, kHeightHandleThickness);
+    slot->setBounds(placingLeft_, rowBottom - kHeightHandleThickness, width, kHeightHandleThickness);
     slot->toFront(false);
 }
 

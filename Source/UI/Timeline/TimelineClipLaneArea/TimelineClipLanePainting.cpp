@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "TimelineClipLaneInternal.h"
 #include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/KeyGlide/KeyedTween.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
 
 #include "Modules/RecordTapModule.h"
@@ -339,13 +340,14 @@ void TimelineClipLaneArea::paintAutomationRows(juce::Graphics& g, const Timeline
     const int scroll = (int)std::llround(viewState_.trackScrollY);
     const auto& tracks = doc_->getTracks();
     for (int i = 0; i < (int)tracks.size(); ++i) {
-        const auto row = rowBounds(layout, i);
+        auto row = rowBounds(layout, i);
         if (tracks[(size_t)i].kind == synth::TrackKind::Automation) {
             g.setColour(sectionBg);
             g.fillRect(row);
         } else if (tracks[(size_t)i].kind == synth::TrackKind::Folder) {
             // A folder row holds no clips of its own: it shows its members' content, a lane each in its own colour
             // (FolderRowPreview.h), with the clips' drawn colours so a member's mute dims and fades its lane.
+            row = clipGlide_->drawnAt(-tracks[(size_t)i].id.value, row.toFloat()).toNearestInt(); // with its header
             g.setColour(sectionBg);
             g.fillRect(row);
             FolderPreviewSource source;

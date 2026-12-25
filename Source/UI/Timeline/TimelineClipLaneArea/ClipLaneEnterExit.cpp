@@ -53,7 +53,7 @@ ClipLaneEnterExit::Change ClipLaneEnterExit::classify(const synth::TimelineDoc& 
     seenStamp_ = stamp;
     seenReplace_ = replace;
     primed_ = true;
-    if (restored || edited) {
+    if (restored || edited || rowsMovingByKey_) {
         change.animates = true;
     } else if (stamped) {
         for (const auto id : doc.getLastStampedPlacements())
@@ -68,11 +68,13 @@ ClipLaneEnterExit::Change ClipLaneEnterExit::classify(const synth::TimelineDoc& 
 void ClipLaneEnterExit::remember(const synth::TimelineDoc& doc) {
     clips_.clear();
     tracks_.clear();
+    trackOrder_.clear();
     placements_ = placementSpansOf(doc);
     const auto& tracks = doc.getTracks();
     for (int row = 0; row < (int)tracks.size(); ++row) {
         const auto& track = tracks[(size_t)row];
         tracks_.insert(track.id.value);
+        trackOrder_.push_back(track.id);
         for (const auto& clip : track.clips)
             clips_[clip.id.value] = Ghost{clip, row, track.id, {}};
     }
@@ -127,6 +129,7 @@ void ClipLaneEnterExit::clear() {
     ghosts_.clear();
     clips_.clear();
     tracks_.clear();
+    trackOrder_.clear();
     placements_.clear();
     origins_.clear();
     returning_.clear();

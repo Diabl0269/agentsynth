@@ -71,4 +71,5 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/TimelineClipLaneArea/ClipColourGlide.h
     Source/UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.h
     Source/UI/Timeline/TimelineClipLaneArea/ClipLaneEnterExit.cpp
+    Source/UI/Timeline/TimelineClipLaneArea/ClipRowShift.h
 )
