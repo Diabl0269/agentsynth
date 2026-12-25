@@ -219,7 +219,7 @@ them. With labels off the tooltip still names the button ("Add Track: ...", "Sna
 ### Neutral chips
 
 `ToolbarButton::setLook(ToolbarButtonLook::Neutral)` is the look of the bar above the timeline and its siblings: the
-Mixer's bar, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
+Mixer's bar, the audio clip editor's selection strip, the Snap button and picker of the curve windows, the side-pane toggles and the Dock back buttons. The main
 toolbar keeps its group colours. State and metrics are in `ToolbarButtonNeutral.cpp`, the painter is
 `AppLookAndFeelNeutralButton.cpp`.
 

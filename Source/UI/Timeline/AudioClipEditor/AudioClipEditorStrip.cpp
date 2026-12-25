@@ -20,6 +20,7 @@ AudioClipEditorStrip::AudioClipEditorStrip(std::vector<Action> actions)
     for (const auto& action : actions_) {
         auto button = std::make_unique<ToolbarButton>(action.label);
         button->setComponentID(action.componentID);
+        button->setLook(ToolbarButtonLook::Neutral); // the look of the timeline bar's own tools
         button->setLayout(ToolbarButtonLayout::InlineStrip);
         button->setIcon(action.icon, ToolbarGroup::Edit);
         button->setLabel(action.label, true);

@@ -356,6 +356,22 @@ TEST(AudioClipEditorSelection, ANarrowEditorKeepsTheStripInsideAsIcons) {
 }
 
 // ---- Motion ----
+TEST(AudioClipEditorSelection, TheStripsButtonsAreWholeNeutralChipsLikeTheTimelinesTools) {
+    SelectBed bed;
+    select(bed.ed(), 2.0, 4.0);
+    auto& strip = bed.strip();
+    ASSERT_FALSE(strip.stops().empty());
+    for (auto* stop : strip.stops()) {
+        const auto* button = dynamic_cast<synth::ui::ToolbarButton*>(stop);
+        ASSERT_NE(button, nullptr);
+        EXPECT_TRUE(button->isNeutral()) << button->getTitle();
+        EXPECT_GE((float)button->getHeight(),
+                  synth::ui::neutralChipSpec(synth::ui::ToolbarButtonLayout::InlineStrip).height);
+        EXPECT_GE(button->getWidth(), button->getPreferredWidth()) << button->getTitle();
+        EXPECT_TRUE(strip.getLocalBounds().contains(button->getBounds())) << button->getTitle();
+    }
+}
+
 TEST(AudioClipEditorSelection, TheStripGrowsAndShrinksAndNeverTakesAClickWhileLeaving) {
     AnimateOffScreen animate;
     SelectBed bed;

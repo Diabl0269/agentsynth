@@ -251,8 +251,8 @@ the playhead's local client all include it, and opening any editor closes the ot
     audio thread. Shift+Left / Shift+Right follow the same rule, keeping the unmoved grid step when a crossing would hold
     the end back.
   - **The strip.** On release a small strip grows out of the part, near its foot, with **Delete**, **Keep only this**,
-    **Split at edges**, **Reverse** and **Normalize** (`AudioClipEditorStrip`, built from one list of actions that a new edit is added to). It follows
-    scrolling and zooming over what is on screen of the part, shows icons only where the editor is too narrow for the
+    **Split at edges**, **Reverse** and **Normalize** (`AudioClipEditorStrip`, built from one list of actions that a new edit
+    is added to), in the timeline bar's [neutral look](../layout/chrome.md#neutral-chips). It follows scrolling and zooming over what is on screen of the part, shows icons only where the editor is too narrow for the
     captions, and shrinks back when the part goes. Reduce Motion fades it; Animations Off lands it.
   - **The edits.** Delete (Delete or Backspace) removes the part and leaves its gap; Keep only this (Shift+Opt+K,
     `timelineClipKeepSelection`) removes everything else in the span; Split at edges cuts at both ends and makes the part the

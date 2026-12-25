@@ -26,7 +26,7 @@ public:
 
     static constexpr int kHeight = 30;
     static constexpr int kSidePad = 5;
-    static constexpr int kGap = 2;
+    static constexpr int kGap = 4;
     static constexpr float kCornerRadius = 9.0f;
 
     explicit AudioClipEditorStrip(std::vector<Action> actions);
