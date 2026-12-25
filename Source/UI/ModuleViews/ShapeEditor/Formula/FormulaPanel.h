@@ -30,7 +30,7 @@ const std::vector<FormulaExample>& formulaExamples(FormulaTarget target);
 class FormulaPanel : public juce::Component {
 public:
     static constexpr int kWidth = 290;
-    static constexpr int kHeight = 189;
+    static constexpr int kHeight = 203;
 
     explicit FormulaPanel(FormulaSetup setup);
     ~FormulaPanel() override;

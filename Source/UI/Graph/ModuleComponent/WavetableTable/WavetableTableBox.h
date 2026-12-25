@@ -9,6 +9,8 @@ namespace synth::ui {
 // items to choices by position, and a key that steps the closed box must not open anything. Message thread only.
 class WavetableTableBox : public juce::ComboBox {
 public:
+    WavetableTableBox() { setComponentID("wavetableTable"); }
+
     /** Asked each time the box opens, so it starts from the formula playing and pictures the Position knob's frame. */
     std::function<FormulaSetup()> formulaSetup;
 

@@ -87,6 +87,16 @@ TEST(FormulaPanel, WIsForWavetablesOnlyAndThePictureStandsAtTheCardsPosition) {
     EXPECT_TRUE(table.panel.getUseButton().isEnabled());
 }
 
+TEST(FormulaPanel, EveryRowHasItsFullHeightInsideTheBox) {
+    Box box;
+    const auto inside = box.panel.getLocalBounds().reduced(10);
+    for (auto* button : {&box.panel.getExamplesButton(), &box.panel.getSaveButton(), &box.panel.getUseButton()}) {
+        EXPECT_EQ(button->getHeight(), 22) << button->getTitle();
+        EXPECT_TRUE(inside.contains(button->getBounds())) << button->getTitle();
+    }
+    EXPECT_EQ(box.panel.getField().getHeight(), 24);
+}
+
 TEST(FormulaPanel, EachTargetNamesItsOwnUse) {
     EXPECT_EQ(Box(FormulaTarget::Lane).panel.getUseButton().getButtonText(), "Use on lane");
     EXPECT_EQ(Box(FormulaTarget::Lfo).panel.getUseButton().getButtonText(), "Use in the LFO");

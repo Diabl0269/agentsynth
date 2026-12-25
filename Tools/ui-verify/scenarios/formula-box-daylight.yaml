@@ -16,7 +16,7 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: timelineShapeRowFormula}
   - wait: {settleMs: 600}
-  - expect: {id: formulaField, focused: true, within_ms: 3000}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
   - type: {text: "sin(3*pi*x)*x"}
   - wait: {settleMs: 400}
   - mark: {check: 1, name: good-daylight}

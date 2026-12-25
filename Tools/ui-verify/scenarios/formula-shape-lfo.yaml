@@ -15,13 +15,14 @@ steps:
   - expect: {id: Shape curve, exists: true, within_ms: 3000}
   - click: {id: Draw}
   - wait: {settleMs: 600}
-  - expect: {id: shapeToolRowFormula, exists: true}
+  - expect: {id: timelineShapeRowFormula, exists: true}
   - mark: {check: 1, name: list-ends-in-formula}
-  - click: {id: shapeToolRowFormula}
+  - click: {id: timelineShapeRowFormula}
   - wait: {settleMs: 600}
-  - expect: {id: formulaField, focused: true, within_ms: 3000}
+  - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
+  - hover: {id: Shape curve}                     # off the menu, so the arrow keys start at its top
   - key: {keys: tab}
-  - expect: {id: formulaExamples, focused: true}
+  - expect: {id: formulaExamples, hasFocus: true}
   - key: {keys: return}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: examples}
