@@ -48,14 +48,16 @@ void click(MorphMap& map, juce::Point<float> at) {
     map.mouseUp(curveLeftClick(map, at));
 }
 
-/** How many pixels are exactly `colour` (the opaque core of a 2 px line). */
-int countPixelsOf(const juce::Image& image, juce::Colour colour) {
-    int n = 0;
-    for (int y = 0; y < image.getHeight(); ++y)
-        for (int x = 0; x < image.getWidth(); ++x)
-            if (image.getPixelAt(x, y).getARGB() == colour.withAlpha(1.0f).getARGB())
-                ++n;
-    return n;
+/** The share of columns the response changes when it is switched on over the same curve. */
+float columnsChanged(const juce::Image& a, const juce::Image& b) {
+    int columns = 0;
+    for (int x = 0; x < a.getWidth(); ++x)
+        for (int y = 0; y < a.getHeight(); ++y)
+            if (a.getPixelAt(x, y) != b.getPixelAt(x, y)) {
+                ++columns;
+                break;
+            }
+    return (float)columns / (float)juce::jmax(1, a.getWidth());
 }
 
 struct ResponseKeysGuard {
@@ -71,24 +73,25 @@ TEST(ShapeWindowResponse, TheToggleShowsTheResponseWhicheverDotOrTheCursorIsSele
     auto& curve = editor.getCurveEditor();
     auto& map = editor.getMap();
     const auto off = render(curve);
-    const auto accent = synth::theme::themeOf(editor).colors.accent;
     ASSERT_NE(editor.getResponseToggle(), nullptr);
     EXPECT_FALSE(editor.getResponseToggle()->getToggleState());
 
     map.getCursorStop()->focusGained(juce::Component::focusChangedDirectly);
     ASSERT_TRUE(map.isCursorSelected());
-    EXPECT_TRUE(sameImage(off, render(curve))) << "selecting the cursor no longer shows the response";
+    const auto blendOff = render(curve);
 
     editor.getResponseToggle()->setToggleState(true, juce::dontSendNotification);
     editor.getResponseToggle()->onClick();
-    const auto withCursor = render(curve);
-    EXPECT_GT(countPixelsOf(withCursor, accent), countPixelsOf(off, accent) + 100)
-        << "a 2 px line in the card's response colour (the accent)";
+    EXPECT_GT(columnsChanged(blendOff, render(curve)), 0.7f) << "behind the blend, right across the plot";
 
     map.getDotStop(1)->focusGained(juce::Component::focusChangedDirectly);
     EXPECT_FALSE(map.isCursorSelected());
-    EXPECT_GT(countPixelsOf(render(curve), accent), countPixelsOf(off, accent) + 100)
-        << "a selected dot keeps the response";
+    const auto dotOn = render(curve);
+    editor.getResponseToggle()->setToggleState(false, juce::dontSendNotification);
+    editor.getResponseToggle()->onClick();
+    EXPECT_GT(columnsChanged(render(curve), dotOn), 0.7f) << "a selected dot keeps the response";
+    editor.getResponseToggle()->setToggleState(true, juce::dontSendNotification);
+    editor.getResponseToggle()->onClick();
 
     map.getDotStop(0)->focusGained(juce::Component::focusChangedDirectly);
     editor.getResponseToggle()->setToggleState(false, juce::dontSendNotification);

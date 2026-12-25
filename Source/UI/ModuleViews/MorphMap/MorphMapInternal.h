@@ -52,7 +52,7 @@ public:
         if (index_ >= 0)
             owner_.select(index_);
         else if (index_ == -1)
-            owner_.setCursorSelected(true);
+            owner_.selectCursor();
         owner_.repaint();
     }
     void focusLost(FocusChangeType) override { repaint(); }

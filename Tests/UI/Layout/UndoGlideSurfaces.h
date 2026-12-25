@@ -99,6 +99,7 @@ const std::vector<Entry>& surfaces();
 std::unique_ptr<Surface> makeTimelineTrackRows();
 std::unique_ptr<Surface> makeAutomationLaneReorder();
 std::unique_ptr<Surface> makeLfoCardPoint();
+std::unique_ptr<Surface> makeLfoCardChosenShapePoint();
 /** An automation lane's line when a dot is deleted (Delete) or added (double-click): drawn() is the line's height at
  *  that dot's x (UndoGlideSurfacesLaneLine.cpp). */
 std::unique_ptr<Surface> makeLaneLineDelete();

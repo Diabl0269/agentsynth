@@ -43,13 +43,15 @@ type LFO size 316x315
   child 41 component id="" at 296,52 12x12 visible=1 title="CV output, bipolar, -1 to +1" tip="" focusOrder=0 wantsFocus=1
   child 42 component id="" at 0,0 0x0 visible=0 title="LFO custom wave" tip="Curve editor: double-click adds, Alt + arrows move a point (Ctrl + Shift + arrows: finely)" focusOrder=0 wantsFocus=1
   child 43 combo id="" at 0,0 0x0 visible=0 title="LFO custom wave grid" tip="Grid: the snap grid of the custom wave editor" focusOrder=0 wantsFocus=1
-  child 44 textButton id="" at 0,0 0x0 visible=0 title="Shapes" tip="Shapes" focusOrder=0 wantsFocus=1
-  child 45 textButton id="" at 0,0 0x0 visible=0 title="Tools" tip="Tools" focusOrder=0 wantsFocus=1
-  child 46 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
-  child 47 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
-  child 48 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
-  child 49 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes" focusOrder=0 wantsFocus=1
-  child 50 toggle id="" at 0,0 0x0 visible=0 title="3D" tip="3D needs two or more shapes: add one first" focusOrder=0 wantsFocus=0
+  child 44 textButton id="" at 0,0 0x0 visible=0 title="Shapes" tip="Replace the curve with a ready-made wave" focusOrder=0 wantsFocus=1
+  child 45 textButton id="" at 0,0 0x0 visible=0 title="Tools" tip="Invert, reverse, straighten or clear the curve" focusOrder=0 wantsFocus=1
+  child 46 button id="" at 0,0 0x0 visible=0 title="Shown shape, Shape 1" tip="Shown shape: choose which shape the curve edits, or the blend" focusOrder=0 wantsFocus=1
+  child 47 component id="morphMap" at 0,0 0x0 visible=0 title="Morph map" tip="" focusOrder=0 wantsFocus=1
+  child 48 textButton id="" at 0,0 0x0 visible=0 title="Edit shapes" tip="Open the shape editor window, or double-click the card  (E)" focusOrder=0 wantsFocus=1
+  child 49 textButton id="" at 0,0 0x0 visible=0 title="Pick shape" tip="Choose a saved or factory shape (Cmd+Z undoes it)" focusOrder=0 wantsFocus=1
+  child 50 toggle id="" at 0,0 0x0 visible=0 title="Show Morph Map" tip="Show the map of shapes and the morph cursor under Edit shapes" focusOrder=0 wantsFocus=1
+  child 51 button id="" at 0,0 0x0 visible=0 title="Show Blend Line" tip="Show Blend Line: needs two or more shapes: add one first" focusOrder=0 wantsFocus=0
+  child 52 toggle id="" at 0,0 0x0 visible=0 title="3D" tip="3D needs two or more shapes: add one first" focusOrder=0 wantsFocus=0
   in 0 26, 243
   in 1 263, 235
   in 2 191, 235

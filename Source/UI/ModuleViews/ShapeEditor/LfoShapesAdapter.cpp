@@ -60,15 +60,25 @@ int LfoShapesAdapter::getMaxShapes() const { return LfoCustomShapes::kMaxShapes;
 
 /** A copy of the blend the cursor is on, kept to the points it needs, so the new shape plays as the LFO does now. */
 ShapeItem LfoShapesAdapter::makeShapeAt(float x, float y) const {
-    const std::optional<float> z = lfo_.isMorph3D() ? std::optional(lfo_.getCurrentMorphZ()) : std::nullopt;
+    const std::optional<float> z = lfo_.getDisplayMorphZ();
     const auto table =
-        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getCurrentMorphX(), lfo_.getCurrentMorphY(), z);
+        LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(), lfo_.getModulatedMorphY(), z);
     ShapeItem item;
     item.curve = curveFromTable(table);
     item.position = {x, y};
     if (z)
         item.position.push_back(*z); // it sits where its sound was heard
     return item;
+}
+
+LfoCustomWave LfoShapesAdapter::blendCurve() const {
+    const auto table = LfoShapeBlender::blendedTable(lfo_.getCustomShapes(), lfo_.getModulatedMorphX(),
+                                                     lfo_.getModulatedMorphY(), lfo_.getDisplayMorphZ());
+    LfoCustomWave wave;
+    wave.points.reserve(table.size());
+    for (size_t k = 0; k < table.size(); ++k)
+        wave.points.push_back({(float)k / (float)LfoCustomWave::kTableSize, juce::jlimit(0.0f, 1.0f, table[k]), 0.0f});
+    return wave;
 }
 
 std::vector<ShapeStartFrom> LfoShapesAdapter::getStartFrom() const {

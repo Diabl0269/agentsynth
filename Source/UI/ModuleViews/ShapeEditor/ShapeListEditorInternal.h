@@ -120,9 +120,11 @@ private:
         setTooltip(over ? "Drop to stamp " + name + " onto " + getButtonText() : "Select " + getButtonText());
         repaint();
     }
-    void shapeDropped(const synth::shapes::LibraryShape& shape) override {
-        if (hooks_.dropped)
-            hooks_.dropped(shape);
+    bool shapeDropped(const synth::shapes::LibraryShape& shape) override {
+        if (!hooks_.dropped)
+            return false;
+        hooks_.dropped(shape);
+        return true;
     }
 
     int index_;

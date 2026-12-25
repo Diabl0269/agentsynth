@@ -60,27 +60,32 @@ TEST_F(ModuleComponentTest, CurveViewIsShownByDefaultWithSeveralShapes) {
 }
 
 // Regression test for FRO1334: the Custom card had no way to see the shape under the morph cursor.
-TEST_F(ModuleComponentTest, CurveViewShowsTheShapeTheCursorIsOn) {
+TEST_F(ModuleComponentTest, CurveViewShowsTheBlendOfTheCursorEvenOnADot) {
     CurveCardRig rig;
     const auto defaults = CustomFilterShapes::defaultShapes();
     for (int i = 0; i < 3; ++i) {
         rig.moveCursor(defaults.shapes[(size_t)i].position[0], defaults.shapes[(size_t)i].position[1]);
-        EXPECT_EQ(rig.custom().curveViewShape(), i);
-        EXPECT_EQ(rig.curve().getModel().getNumNodes(), (int)defaults.shapes[(size_t)i].curve.points.size());
+        EXPECT_EQ(rig.custom().shownShape(), -1) << "the cursor is the selection, wherever it stands";
+        EXPECT_TRUE(rig.curve().isReadOnly());
         EXPECT_TRUE(rig.curve().getTitle().isNotEmpty());
-        EXPECT_NE(rig.curve().getDescription().indexOf(defaults.shapes[(size_t)i].name), -1);
+        const auto& drawn = rig.curve().getModel();
+        for (float x = 0.05f; x < 1.0f; x += 0.1f) {
+            const auto at = drawn.playheadForX((double)x);
+            EXPECT_NEAR(drawn.valueAt(at.segment, at.progress), defaults.shapes[(size_t)i].curve.evaluate(x), 0.05f)
+                << i << " at " << x;
+        }
     }
 }
 
 TEST_F(ModuleComponentTest, CurveViewBetweenDotsShowsTheBlendAndRefusesEdits) {
     CurveCardRig rig;
     rig.moveCursor(0.5f, 0.5f);
-    EXPECT_EQ(rig.custom().curveViewShape(), -1);
+    EXPECT_EQ(rig.custom().shownShape(), -1);
     EXPECT_NE(rig.curve().getDescription().indexOf("read only"), -1);
-    bool self = true;
-    bool children = true;
-    rig.curve().getInterceptsMouseClicks(self, children);
-    EXPECT_FALSE(self);
+    EXPECT_TRUE(rig.curve().isReadOnly());
+    const auto centre = rig.curve().getLocalBounds().toFloat().getCentre();
+    rig.curve().mouseDown(curveLeftClick(rig.curve(), centre));
+    rig.curve().mouseUp(curveLeftClick(rig.curve(), centre));
 
     const int generation = rig.filter->getCustomShapesGeneration();
     const auto before = rig.filter->getCustomShapes();
@@ -94,7 +99,8 @@ TEST_F(ModuleComponentTest, DraggingAPointInTheCurveViewIsOneUndoStepAndTheSound
     CurveCardRig rig;
     const auto defaults = CustomFilterShapes::defaultShapes();
     rig.moveCursor(defaults.shapes[1].position[0], defaults.shapes[1].position[1]);
-    ASSERT_EQ(rig.custom().curveViewShape(), 1);
+    rig.custom().getMap().select(1);
+    ASSERT_EQ(rig.custom().shownShape(), 1);
     auto& curve = rig.curve();
     ASSERT_GT(curve.getWidth(), 0);
     const CurveEditorGeometry geometry(curve.getModel(), curve.plotBounds(), [] {
@@ -720,17 +726,17 @@ TEST_F(ModuleComponentTest, CurveViewShowsTheSelectedDotWhileTheCursorSitsOnAnot
     CurveCardRig rig;
     const auto defaults = CustomFilterShapes::defaultShapes();
     rig.moveCursor(defaults.shapes[0].position[0], defaults.shapes[0].position[1]);
-    ASSERT_EQ(rig.custom().curveViewShape(), 0);
+    ASSERT_EQ(rig.custom().shownShape(), -1);
 
     clickDot(rig, 2);
-    EXPECT_EQ(rig.custom().curveViewShape(), 2);
+    EXPECT_EQ(rig.custom().shownShape(), 2);
     EXPECT_EQ(rig.curve().getModel().getNumNodes(), (int)defaults.shapes[2].curve.points.size());
     EXPECT_NE(rig.curve().getDescription().indexOf(defaults.shapes[2].name), -1) << "the AX text names the dot";
     EXPECT_EQ(rig.custom().getCurveView().getDescription().indexOf(defaults.shapes[0].name), -1);
 
     // A keyboard walk selects too: a dot's stop taking focus (Tab or an arrow walk) selects that dot.
     rig.custom().getMap().getDotStop(1)->focusGained(juce::Component::focusChangedByTabKey);
-    EXPECT_EQ(rig.custom().curveViewShape(), 1) << "Tab to a dot re-reads the view";
+    EXPECT_EQ(rig.custom().shownShape(), 1) << "Tab to a dot re-reads the view";
 }
 
 TEST_F(ModuleComponentTest, DraggingInTheCurveViewWritesTheSelectedDotAndLeavesTheOneUnderTheCursor) {
@@ -757,23 +763,23 @@ TEST_F(ModuleComponentTest, DraggingInTheCurveViewWritesTheSelectedDotAndLeavesT
     EXPECT_TRUE(shapes[0] == defaults.shapes[0]) << "the dot under the cursor is untouched";
 }
 
-TEST_F(ModuleComponentTest, SelectingTheCursorAgainBringsBackTheViewThatFollowsTheCursor) {
+TEST_F(ModuleComponentTest, SelectingTheCursorAgainBringsBackTheBlend) {
     CurveCardRig rig;
     const auto defaults = CustomFilterShapes::defaultShapes();
     rig.moveCursor(0.5f, 0.5f);
-    ASSERT_EQ(rig.custom().curveViewShape(), -1);
+    ASSERT_EQ(rig.custom().shownShape(), -1);
     clickDot(rig, 2);
-    ASSERT_EQ(rig.custom().curveViewShape(), 2) << "a selected dot is editable although the cursor is between dots";
+    ASSERT_EQ(rig.custom().shownShape(), 2) << "a selected dot is editable although the cursor is between dots";
 
     auto& map = rig.custom().getMap();
     map.mouseDown(clickAt(map, map.getCursorCentre()));
     map.mouseUp(clickAt(map, map.getCursorCentre()));
     ASSERT_TRUE(map.isCursorSelected());
-    EXPECT_EQ(rig.custom().curveViewShape(), -1) << "the cursor between dots: the read-only blend again";
+    EXPECT_EQ(rig.custom().shownShape(), -1) << "the read-only blend again";
     EXPECT_NE(rig.curve().getDescription().indexOf("read only"), -1);
 
     rig.moveCursor(defaults.shapes[1].position[0], defaults.shapes[1].position[1]);
-    EXPECT_EQ(rig.custom().curveViewShape(), 1) << "and on a dot, that dot";
+    EXPECT_EQ(rig.custom().shownShape(), -1) << "and on a dot it is still the blend";
 }
 
 // The curve window's Snap and Snap mode chips keep room for their focus ring (the other inline chips are swept in

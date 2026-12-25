@@ -5,6 +5,7 @@
 #include "Modules/LFOModule.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Graph/ModuleComponent/ModuleComponent.h"
+#include "UI/Graph/ModuleComponent/MorphShapesCard/MorphShapesCard.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
 #include "UI/ModuleViews/ModCurve/ModCurvePresetStore.h"
 #include "UndoGlideSurfaces.h"
@@ -33,16 +34,26 @@ juce::MouseEvent mouseEvent(juce::Component& comp, juce::Point<float> pos, bool 
                             dragged);
 }
 
-/** A point of the card's Custom wave, dragged with the mouse; the card picks the undo up on its next poll. */
+/** A point of the card's Custom wave, dragged with the mouse; the card picks the undo up on its next poll. With
+ *  `several`, the wave is that of the second of two shapes, chosen on the map while the ring stands between them. */
 class LfoCardSurface : public Surface {
 public:
-    LfoCardSurface() {
+    explicit LfoCardSurface(bool several = false) {
         auto* lfo = new LFOModule();
+        if (several) {
+            synth::LfoCustomShapes list;
+            const auto triangle = synth::LfoCustomWave::preset(synth::LfoCustomWave::Preset::Triangle);
+            list.shapes.push_back({"one", triangle, {0.1f, 0.1f}});
+            list.shapes.push_back({"two", triangle, {0.9f, 0.9f}});
+            lfo->setCustomShapes(list);
+        }
         node_ = engine_.getGraph().addNode(std::unique_ptr<juce::AudioProcessor>(lfo));
         editor_ = std::make_unique<GraphEditor>(engine_);
         card_ = std::make_unique<ModuleComponent>(lfo, node_->nodeID, *editor_, &undo_);
         *dynamic_cast<juce::AudioParameterChoice*>(findParameterByID(lfo, "shape")) = LFOModule::kCustomShapeIndex;
         curve_ = findCurveEditor(*card_);
+        if (several)
+            card_->getMorphCard()->getMap().select(1);
         forceCurveGlides(*curve_);
     }
 
@@ -189,6 +200,8 @@ private:
 } // namespace
 
 std::unique_ptr<Surface> makeLfoCardPoint() { return std::make_unique<LfoCardSurface>(); }
+
+std::unique_ptr<Surface> makeLfoCardChosenShapePoint() { return std::make_unique<LfoCardSurface>(true); }
 
 std::unique_ptr<Surface> makeModCurveAddedDot() { return std::make_unique<ModCurveAddedDotSurface>(); }
 

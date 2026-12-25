@@ -248,8 +248,13 @@ TEST(ShapeLibraryWindow, ADroppedShapeReplacesTheCardsCurveInOneUndoStep) {
     const int serial = canvas.undo.getEditSerial();
     card->itemDropped(drag);
     EXPECT_FALSE(card->getMorphCard()->isShapeDropOver());
+    EXPECT_EQ(readShapes(), before) << "the blend is not a shape to replace";
+    EXPECT_EQ(canvas.undo.getEditSerial(), serial);
+
+    const int stamped = 1;
+    card->getMorphCard()->getMap().select(stamped);
+    card->itemDropped(drag);
     const auto after = readShapes();
-    const int stamped = synth::morph::nearestShapeIndex(after.shapes, 0.5f, 0.5f);
     EXPECT_EQ(after.shapes[(size_t)stamped].curve, ShapeLibrary::factoryShapes(ShapeKind::Filter)[6].curve);
     EXPECT_EQ(after.shapes[(size_t)stamped].name, before.shapes[(size_t)stamped].name);
     EXPECT_EQ(canvas.undo.getEditSerial(), serial + 1);
@@ -284,6 +289,10 @@ TEST(ShapeLibraryWindow, ReturnStampsTheSelectedFilterCardInOneUndoStepAndDoesNo
     EXPECT_EQ(canvas.undo.getEditSerial(), serial);
 
     canvas.editor.setSelectedNodes({filterId});
+    EXPECT_TRUE(stampShapeOnSelectedCard(canvas.editor, shape).isEmpty()) << "refused on the blend, so not reported";
+    EXPECT_EQ(readShapes(), before);
+    EXPECT_EQ(canvas.undo.getEditSerial(), serial);
+    canvas.card(filterId)->getMorphCard()->getMap().select(1);
     EXPECT_EQ(stampShapeOnSelectedCard(canvas.editor, shape), "Filter");
     EXPECT_EQ(canvas.undo.getEditSerial(), serial + 1);
     EXPECT_NE(readShapes(), before);

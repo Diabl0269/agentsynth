@@ -17,7 +17,8 @@ using Line = std::vector<juce::Point<float>>;
  *  there. 0 for an empty line. */
 float lineYAt(const Line& points, float x);
 
-/** True when two neighbouring samples sit under half a pixel apart in x (a vertical step, dots stacked at one x). */
+/** True when two neighbouring samples sit under half a pixel apart in x and a pixel or more apart in level (a vertical
+ *  step, dots stacked at one x). A smooth line sampled that densely has none. */
 bool hasVerticalStep(const Line& points);
 
 /** Both lines sampled at every fraction of their length either has, each pair blended by `w` (1 = `before`). */

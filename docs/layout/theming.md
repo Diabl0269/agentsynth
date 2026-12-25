@@ -521,7 +521,8 @@ implemented in `AppLookAndFeel`:
 - **Button states** — every button the shared drawing paints eases between its states instead of snapping:
   text buttons (`drawButtonBackground` / `drawButtonText`), `DrawableButton`s (`drawDrawableButton`), `IconButton`s
   (`drawIconButton`, all four styles) and toggle buttons (the tick box and the footer pill). The states are
-  rest, hover, press, toggled-on and disabled; hover, press and toggled-on ease, disabled stays instant. The ease
+  rest, hover, press, toggled-on and disabled; hover, press and toggled-on ease everywhere, disabled on text
+  buttons only (`Amounts::off`); elsewhere it is instant. The ease
   is `synth::ui::ButtonStateEase` (`Source/UI/Layout/ButtonStateEase.h`): the look-and-feel calls
   `ButtonStateEase::update(button, hot, down)` from its draw function and blends each colour with
   `ButtonStateEase::blend(amounts, colourFor)`, where `colourFor(on, hot, down)` is the colour that state settles

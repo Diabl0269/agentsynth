@@ -113,7 +113,7 @@ void ShapeListEditor::setPen(std::optional<DrawShape> pen) {
 }
 
 void ShapeListEditor::applyDrawShape(DrawShape shape) {
-    if (shape == DrawShape::Free || shapes_.empty())
+    if (shape == DrawShape::Free || refuseWithoutShape())
         return;
     const auto range = adapter_->getDrawRange();
     auto stroke = wholeCurveStroke(shape, shapes_[(size_t)selected_].curve, range);
@@ -128,8 +128,10 @@ void ShapeListEditor::applyDrawShape(DrawShape shape) {
 }
 
 bool ShapeListEditor::applyPenToSelection() {
-    if (!pen_.has_value() || shapes_.empty())
+    if (!pen_.has_value())
         return false;
+    if (refuseWithoutShape())
+        return true;
     if (*pen_ == DrawShape::Free) {
         showStatus("Free draws with the mouse: drag on the curve, or pick another pen to apply from the keyboard");
         return true;

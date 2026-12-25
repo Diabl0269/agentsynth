@@ -179,6 +179,16 @@ std::string duplicate(PointDriver& d) {
     return "";
 }
 
+/** After removing point 1: "" when the selection is where the editor's rule puts it. `nextPos` and `nextVal` are the
+    point that followed the removed one. */
+std::string selectionAfterDelete(PointDriver& d, double nextPos, double nextVal) {
+    if (d.position(1) != nextPos || d.value(1) != nextVal)
+        return "the next point is not in the removed one's place";
+    if (!d.deleteSelectsNext())
+        return d.selected() == 0 && d.selectedIndex() == -1 ? "" : "another point was selected";
+    return d.selected() == 1 && d.selectedIndex() == 1 ? "" : "the selection did not go to the next point";
+}
+
 std::string deleteNext(PointDriver& d) {
     d.selectPoint(1);
     const int n = d.points(), steps = d.editSteps();
@@ -189,9 +199,7 @@ std::string deleteNext(PointDriver& d) {
         return said("Delete left ", d.points(), " points, expected ", n - 1);
     if (d.editSteps() != steps + 1)
         return said("a delete was ", d.editSteps() - steps, " undo steps");
-    if (d.selected() != 1 || d.selectedIndex() != 1 || d.position(1) != nextPos || d.value(1) != nextVal)
-        return "the selection did not go to the next point";
-    return "";
+    return selectionAfterDelete(d, nextPos, nextVal);
 }
 
 // Cmd+Z of a delete brings the point back selected (the keys act on it at once), and Cmd+Shift+Z deletes it again with
@@ -216,9 +224,7 @@ std::string undoDeleteReselects(PointDriver& d) {
                     d.selectedIndex(), ")");
     if (!d.redo() || d.points() != n - 1)
         return "redo did not delete the point again";
-    if (d.selected() != 1 || d.selectedIndex() != 1 || d.position(1) != nextPos || d.value(1) != nextVal)
-        return "after redo the selection did not go to the next point";
-    return "";
+    return selectionAfterDelete(d, nextPos, nextVal);
 }
 
 // Backspace is Delete on every editor that deletes (the EQ curve once only switched the band off).
@@ -232,9 +238,7 @@ std::string backspaceDeletes(PointDriver& d) {
         return said("Backspace left ", d.points(), " points, expected ", n - 1);
     if (d.editSteps() != steps + 1)
         return said("a Backspace delete was ", d.editSteps() - steps, " undo steps");
-    if (d.selected() != 1 || d.selectedIndex() != 1 || d.position(1) != nextPos || d.value(1) != nextVal)
-        return "after Backspace the selection did not go to the next point";
-    return "";
+    return selectionAfterDelete(d, nextPos, nextVal);
 }
 
 // Delete on a middle point whose frequency is out of axis order: the selection still goes to the next point in the
@@ -280,9 +284,7 @@ std::string doubleClickDelete(PointDriver& d) {
         return said("a double-click on a dot left ", d.points(), " points, expected ", n - 1);
     if (d.editSteps() != steps + 1)
         return said("a delete was ", d.editSteps() - steps, " undo steps");
-    if (d.selected() != 1 || d.selectedIndex() != 1 || d.position(1) != nextPos || d.value(1) != nextVal)
-        return "the selection did not go to the next point";
-    return "";
+    return selectionAfterDelete(d, nextPos, nextVal);
 }
 
 /** The level of a left-to-right line at `x`, linear between its samples. */

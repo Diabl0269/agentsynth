@@ -108,15 +108,17 @@ juce::String MorphMap::getTooltip() { return tooltipAt(synth::ui::pointerIn(*thi
 void MorphMap::focusGained(FocusChangeType) { repaint(); }
 void MorphMap::focusLost(FocusChangeType) { repaint(); }
 
-/** On the map itself Down or Right steps into the first dot, so a user with arrows can reach the dots without
-    counting Tab stops; everything else is left to the stops. */
+/** On the map itself Tab, Down or Right steps into the first dot; everything else is left to the stops. A key a stop
+    leaves alone bubbles through here too, so only the map's own focus counts: Tab on the last slider goes on out. */
 bool MorphMap::keyPressed(const juce::KeyPress& key) {
-    if (hasKeyboardFocus(false) && (key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey) &&
-        !dotStops_.empty()) {
-        dotStops_.front()->grabKeyboardFocus();
-        return true;
-    }
-    return false;
+    if (!hasKeyboardFocus(false) || dotStops_.empty())
+        return false;
+    const bool arrow = key == juce::KeyPress::downKey || key == juce::KeyPress::rightKey;
+    if (!arrow && !focusCycleDirection(key, shortcuts_ ? shortcuts_() : nullptr).value_or(false))
+        return false;
+    lastWalkTarget_ = dotStops_.front().get();
+    takeFocus(*dotStops_.front());
+    return true;
 }
 
 /** One key step is one gesture bracket (one undo step), reported through the same callbacks a drag uses. */
@@ -141,14 +143,14 @@ bool MorphMap::stepStop(Stop& stop, float dx, float dy) {
     return true;
 }
 
-/** The owner refreshed the dots at once, so dot `index` is the one that followed (or the new last). */
+/** The owner refreshed the dots at once, so the selection has settled: the cursor when the selected dot went. */
 void MorphMap::deleteDotAndRefocus(int index) {
     if (!onDeleteDot)
         return;
     juce::Component::SafePointer<MorphMap> safe(this);
     onDeleteDot(index);
-    if (safe != nullptr && !safe->dotStops_.empty())
-        safe->takeFocus(*safe->dotStops_[(size_t)juce::jmin(index, (int)safe->dotStops_.size() - 1)]);
+    if (safe != nullptr)
+        safe->takeFocus(safe->selectionStop());
 }
 
 /** Ctrl+T: the new dot is the owner's to make (halfway to the next one, or somewhere free after the last), and takes

@@ -3,7 +3,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../../TestWait.h"
 #include "UI/Chrome/ToolbarButton/SnapModeButton.h"
-#include "UI/ModuleViews/ShapeEditor/PitchGrid.h"
+#include "UI/ModuleViews/ShapeEditor/PitchGridCurve.h"
 #include <gtest/gtest.h>
 
 using namespace synth::ui;
