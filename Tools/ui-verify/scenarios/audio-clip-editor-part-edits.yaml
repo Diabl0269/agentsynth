@@ -64,3 +64,7 @@ steps:
   - look: {theme: daylight, instant: "the theme is swapped between stills"}
   - wait: {settleMs: 300}
   - mark: {check: 4, name: theme-daylight}
+  - resizeWindow: {id: timelineAudioClipEditor, width: 620, height: 900}
+  - wait: {settleMs: 600}
+  - expect: {id: audioClipEditorState, strip: true, within_ms: 1000}
+  - mark: {check: 5, name: narrow-editor}
