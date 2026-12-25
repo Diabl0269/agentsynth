@@ -15,6 +15,10 @@ constexpr int kIdleWaitMs = 1000;
 // start. See RemoteProvider's kWorkerHandoverTimeoutMs.
 constexpr int kWorkerHandoverTimeoutMs = 2000;
 
+// How long the destructor lets a token refresh finish. The server rotates the refresh token as it answers, so an
+// answer thrown away signs the user out.
+constexpr int kRefreshGraceMs = 2000;
+
 // The device-sign-in poll loop sleeps for `interval` seconds between polls, but in these short
 // increments so cancelSignIn() is noticed promptly instead of blocking up to `interval` seconds.
 constexpr int kPollWaitChunkMs = 250;
@@ -72,8 +76,12 @@ AccountService::~AccountService() {
     {
         const juce::ScopedLock sl(queueLock);
         isShuttingDown = true;
+        cancelRequested.store(true); // under the lock: run() clears it there when it takes a job
     }
-    cancelRequested.store(true);
+    signalThreadShouldExit();
+    notify();
+    if (!waitForThreadToExit(kRefreshGraceMs))
+        refreshCancelled.store(true); // the transfer polls this; a force-kill inside it could leave locks held
     stopThread(2000);
 }
 
@@ -276,12 +284,11 @@ void AccountService::run() {
                 job = queuedJob;
                 queuedJob = PendingJob{};
                 jobRunning = true;
+                cancelRequested.store(isShuttingDown); // a stale cancel from a previous flow must not leak in
             }
         }
 
         if (job.kind != PendingJob::Kind::none) {
-            cancelRequested.store(false); // a stale cancel from a previous flow must not leak in
-
             switch (job.kind) {
             case PendingJob::Kind::deviceSignIn:
                 runDeviceSignInFlow();
@@ -690,8 +697,8 @@ AccountService::RefreshResult AccountService::refreshAccessToken(const juce::Str
         return {RefreshOutcome::SessionEnded, {}};
     }
 
-    const std::atomic<bool> neverCancelled{false}; // a cancelSignIn() is about sign-in, not about a live session
-    const auto result = authClient.refreshToken(stored, neverCancelled);
+    // Not cancelRequested: a cancelSignIn() is about sign-in, not about a live session.
+    const auto result = authClient.refreshToken(stored, refreshCancelled);
 
     if (result.transportError.isNotEmpty()) {
         juce::Logger::writeToLog("AccountService: token refresh skipped (transport failure).");

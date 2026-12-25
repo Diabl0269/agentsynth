@@ -1,6 +1,7 @@
 #include "AIChatComponent.h"
 #include "AIChatComponentEditWatch.h"
 #include "AIChatTitleBar.h"
+#include "Project/SafeFileWrite.h"
 #include "SelectionContext.h"
 #include "WordReplyContext.h"
 
@@ -181,7 +182,7 @@ juce::var AIChatComponent::buildChatExport() const {
 }
 
 bool AIChatComponent::writeChatExport(const juce::File& file) const {
-    return file.replaceWithText(juce::JSON::toString(buildChatExport()));
+    return writeTextSafely(file, juce::JSON::toString(buildChatExport()));
 }
 
 void AIChatComponent::exportChatClicked() {

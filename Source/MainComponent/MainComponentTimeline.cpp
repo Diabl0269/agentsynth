@@ -301,6 +301,7 @@ void MainComponent::newPatch() {
     // A new document is not the old bundle, so the next take goes to app data rather
     // than into a bundle this patch no longer belongs to.
     currentBundleDir_ = juce::File();
+    assetSourceDir_ = juce::File();
     refreshAssetRoots(); // No bundle any more, so no bundle-relative ref resolves
     // A brand-new project always starts Compensated (docs/mixer/mixer.md#pan-law) — this is
     // a direct engine write, not an undo step, the same "not itself undoable, like BPM" posture the
@@ -328,9 +329,10 @@ void MainComponent::newPatch() {
 }
 
 // Every New and Open runs this once the document is in, so it is also where the curve glyphs and the AI panel's
-// last-touched control and pins forget the old one.
+// last-touched control and pins forget the old one, and where discarded work has really been replaced.
 void MainComponent::startFreshUndoHistory() {
     undoManager.clearUndoHistory();
+    dropDiscardedAutosave();
     synth::ui::glyph_morph::forgetDocument();
     if (touchedControl_ != nullptr)
         touchedControl_->forget();
@@ -458,15 +460,21 @@ juce::String MainComponent::createTrackAudioNode(bool wireDirectlyToMasterBus) {
     return uuid;
 }
 
+// The open bundle, else the one a preset or plain patch cut the canvas loose from (assetSourceDir_).
+juce::File MainComponent::assetBundleDir() const {
+    for (const auto& dir : {currentBundleDir_, assetSourceDir_})
+        if (dir != juce::File() && synth::ProjectBundle::isBundle(dir))
+            return dir;
+    return {};
+}
+
 // Points the engine's AudioClipStreamer at the current document's asset roots: the open
 // bundle directory (invalid when the project has never been saved) plus the app-data Recordings
 // folder unsaved-project takes are written into. Called wherever `currentBundleDir_` changes.
 void MainComponent::refreshAssetRoots() {
-    // The bundle root is the open .agsproj directory, or invalid when this document has never been
-    // saved (in which case only "Recordings/" refs can resolve — see ProjectBundle's asset policy).
-    const juce::File bundleRoot =
-        (currentBundleDir_ != juce::File() && synth::ProjectBundle::isBundle(currentBundleDir_)) ? currentBundleDir_
-                                                                                                 : juce::File();
+    // Invalid when this document has never been saved (in which case only "Recordings/" refs can
+    // resolve — see ProjectBundle's asset policy).
+    const juce::File bundleRoot = assetBundleDir();
     // The SAME folder chooseTakeFiles() writes unsaved-project takes into — kept in one expression
     // on each side rather than a shared helper so a change to either is visible at the other.
     const juce::File recordingsRoot = synth::userSettingsRootDirectory().getChildFile(detail::kRecordingsFolderName);

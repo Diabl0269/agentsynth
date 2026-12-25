@@ -100,7 +100,11 @@ ModulatorRow::ModulatorRow(const ModulatorInfo& info, TrackHeaderHost* host, con
     refreshValues();
 }
 
-ModulatorRow::~ModulatorRow() = default;
+// As ~ModulatorBand: an End that names no parameter only closes the undo step.
+ModulatorRow::~ModulatorRow() {
+    if (dragging_ != nullptr)
+        edit(info_.sourceUuid, {}, 0.0f, ParameterEditPhase::End);
+}
 
 ModulatorShapeBox& ModulatorRow::getShapeCombo() noexcept { return *shape_; }
 NoteLengthBox& ModulatorRow::getSyncRateCombo() noexcept { return rateLine_->getNoteBox(); }

@@ -301,15 +301,13 @@ void ModuleComponent::parameterGestureChanged(int parameterIndex, bool gestureIs
         return;
 
     if (gestureIsStarting) {
-        // Capture full graph snapshot at gesture start
-        gestureStartValues[parameterIndex] = 1.0f; // flag that gesture is active
-        undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
+        parameterUndoGestures_[parameterIndex] = undoManager->beginGesture(owner.getAudioEngine().getGraph());
     } else {
-        auto it = gestureStartValues.find(parameterIndex);
-        if (it != gestureStartValues.end()) {
-            // Capture after snapshot and push as undo action
-            undoManager->pushSnapshotFromCapture(owner.getAudioEngine().getGraph());
-            gestureStartValues.erase(it);
+        auto it = parameterUndoGestures_.find(parameterIndex);
+        if (it != parameterUndoGestures_.end()) {
+            auto gesture = std::move(it->second);
+            parameterUndoGestures_.erase(it);
+            undoManager->endGesture(owner.getAudioEngine().getGraph(), gesture);
         }
     }
 }
@@ -676,7 +674,7 @@ void ModuleComponent::startBodyDrag(const juce::MouseEvent& e) {
     // armed yet, since Cmd can arm it mid-drag.
     owner.beginMacroDragFreeze(nodeId);
     if (undoManager)
-        undoManager->captureBeforeState(owner.getAudioEngine().getGraph());
+        bodyDragUndo_ = undoManager->beginGesture(owner.getAudioEngine().getGraph());
     dragger.startDraggingComponent(this, e);
     owner.getEdgeScroll().beginCardDrag(*this, e.getEventRelativeTo(this).getMouseDownPosition());
     // Record every selected module's origin so they can all follow this one.
@@ -896,6 +894,7 @@ void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
     if (!bodyDragActive)
         return;
     bodyDragActive = false;
+    const auto dragUndo = std::exchange(bodyDragUndo_, nullptr); // a drop takes the capture, a click lets it go
     owner.getEdgeScroll().end();
     synth::ui::endDragCursor(*this); // first: the release below may rebuild and destroy this card
 
@@ -947,7 +946,7 @@ void ModuleComponent::mouseUp(const juce::MouseEvent& e) {
     const juce::String leaveId = wasReparentArmed ? owner.getMacroDragLeaveId() : juce::String();
     const juce::String joinId = wasReparentArmed ? owner.getMacroDragJoinId() : juce::String();
     if (leaveId.isNotEmpty() || joinId.isNotEmpty() || owner.hasLiveMacroMembershipChange()) {
-        // This capture was never going to be consumed by a pushSnapshotFromCapture — the reparent
+        // This capture was never going to be consumed by an endGesture — the reparent
         // finalize below consumes it itself instead (GraphEditor::finalizeMacroMembershipDrag's
         // own comment has the full story on why it needs the ORIGINAL mousedown-time capture
         // rather than a fresh one). Finalize is the LAST thing this call does — nothing below may

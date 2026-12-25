@@ -2,174 +2,22 @@
 // as ONE undo step. Driven end to end through MainComponent with a fake 4-input device whose every input carries
 // its own constant level, so each committed take can be checked for the channel it names.
 
-#include "../../FakeAudioIODevice.h"
-#include "../../Timeline/TakeFileTestHelpers.h"
-#include "AI/AIProvider.h"
+#include "../../TestWait.h"
+#include "../../UI/Layout/NativeWindowTestGuard.h"
 #include "AudioEngine/AudioEngine.h"
 #include "MainComponent/MainComponent.h"
-#include "Modules/AudioInputModule.h"
+#include "MainComponent/QuitRequest.h"
+#include "MainComponentAudioTakesRig.h"
 #include "Modules/RecordTapModule.h"
 #include "ProjectBundle.h"
+#include "ShortcutManager/AppCommands.h"
+#include "Timeline/MidiTakeLog.h"
+#include "Transport/StemExporter.h"
 #include "UI/Chrome/StatusBarComponent.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
+#include "UI/Layout/PopupMotion.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
-#include "UserSettings.h"
 #include <gtest/gtest.h>
-#include <vector>
-
-namespace {
-
-using synth::test::FakeAudioIODevice;
-using synth::test::readTakeWav;
-using IOProcessor = juce::AudioProcessorGraph::AudioGraphIOProcessor;
-
-constexpr int kBlock = synth::test::kFakeDeviceBlockSize;
-constexpr double kRate = synth::test::kFakeDeviceSampleRate;
-constexpr int kRoundTrip = synth::test::kFakeDeviceInputLatency + synth::test::kFakeDeviceOutputLatency;
-
-float levelOf(int input) { return 0.125f * (float)(input + 1); }
-
-class MinimalProviderAT : public synth::AIProvider {
-public:
-    juce::String getProviderName() const override { return "AudioTakesMock"; }
-    void fetchAvailableModels(std::function<void(const juce::StringArray&, bool)> callback) override {
-        callback({"mock-model"}, true);
-    }
-    RequestId sendPrompt(const std::vector<Message>&, CompletionCallback callback, const juce::var&,
-                         std::function<void(const juce::String&)> = {}) override {
-        if (callback)
-            callback(AIResponse{true, "Mock response.", {}, {}});
-        return {};
-    }
-    void cancel(RequestId) override {}
-    void setModel(const juce::String& name) override { model = name; }
-    juce::String getCurrentModel() const override { return model; }
-    void setRequestTimeoutMs(int timeoutMs) override { requestTimeoutMs = timeoutMs; }
-    int getRequestTimeoutMs() const override { return requestTimeoutMs; }
-
-private:
-    juce::String model = "mock-model";
-    int requestTimeoutMs = 240000;
-};
-
-synth::AudioInputChoice deviceInput(int firstChannel, int numChannels) {
-    synth::AudioInputChoice choice;
-    choice.kind = synth::AudioInputChoice::Kind::Device;
-    choice.firstChannel = firstChannel;
-    choice.numChannels = numChannels;
-    return choice; // no device name: whatever device is open
-}
-
-synth::AudioInputChoice wholeMix() {
-    synth::AudioInputChoice choice;
-    choice.kind = synth::AudioInputChoice::Kind::WholeMix;
-    return choice;
-}
-
-synth::AudioInputChoice trackInput(synth::TrackId source) {
-    synth::AudioInputChoice choice;
-    choice.kind = synth::AudioInputChoice::Kind::Track;
-    choice.sourceTrack = source;
-    return choice;
-}
-
-} // namespace
-
-class AudioTakesFlowTest : public ::testing::Test {
-protected:
-    void resetKeys() {
-        juce::ApplicationProperties props;
-        props.setStorageParameters(synth::userSettingsOptions());
-        if (auto* s = props.getUserSettings()) {
-            s->setValue("librarySidebarVisible", "1");
-            s->setValue("aiPanelVisible", "0");
-            s->setValue("minimapVisible", "1");
-            s->setValue("bottomDockVisible", "0");
-            s->setValue("timelineCountInBars", 0);
-            s->saveIfNeeded();
-        }
-    }
-
-    void SetUp() override {
-        resetKeys();
-        bundleDir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                        .getChildFile("agentsynth_audio_takes_" + juce::Uuid().toString() + ".agsproj");
-        bundleDir.deleteRecursively();
-        mc = std::make_unique<MainComponent>(std::make_unique<MinimalProviderAT>());
-        mc->setSize(1600, 900);
-        mc->getAudioEngine().suspendDeviceCallback();
-    }
-    void TearDown() override {
-        if (device != nullptr)
-            mc->getAudioEngine().audioDeviceStopped();
-        mc.reset();
-        resetKeys();
-        bundleDir.deleteRecursively();
-    }
-
-    // Audio Input -> Audio Output, so a Whole mix take hears the input through the master.
-    void buildInputPatch() {
-        auto& graph = mc->getAudioEngine().getGraph();
-        mc->getGraphEditor().detachAllModuleComponents();
-        graph.clear();
-        graph.setPlayConfigDetails(4, 2, kRate, kBlock);
-        auto in = graph.addNode(std::make_unique<AudioInputModule>());
-        auto out = graph.addNode(std::make_unique<IOProcessor>(IOProcessor::audioOutputNode));
-        for (int channel = 0; channel < 2; ++channel)
-            graph.addConnection({{in->nodeID, channel}, {out->nodeID, channel}});
-    }
-
-    void startDevice(int inputs) {
-        device = std::make_unique<FakeAudioIODevice>(inputs, 2);
-        mc->getAudioEngine().audioDeviceAboutToStart(device.get());
-        numInputs = inputs;
-    }
-
-    void driveBlocks(int blocks) {
-        std::vector<std::vector<float>> in((std::size_t)numInputs);
-        std::vector<const float*> inputs;
-        for (int channel = 0; channel < numInputs; ++channel) {
-            in[(std::size_t)channel].assign((std::size_t)kBlock, levelOf(channel));
-            inputs.push_back(in[(std::size_t)channel].data());
-        }
-        std::vector<float> outL((std::size_t)kBlock), outR((std::size_t)kBlock);
-        float* outputs[] = {outL.data(), outR.data()};
-        for (int block = 0; block < blocks; ++block)
-            mc->getAudioEngine().audioDeviceIOCallbackWithContext(inputs.data(), numInputs, outputs, 2, kBlock, {});
-    }
-
-    synth::TrackId armedAudioTrack(const juce::String& name, const synth::AudioInputChoice& input) {
-        auto& doc = mc->getTimelineDoc();
-        const auto track = doc.addTrack(synth::TrackKind::Audio, name);
-        EXPECT_TRUE(doc.setTrackAudioInput(track, input));
-        EXPECT_TRUE(doc.setTrackArmed(track, true));
-        return track;
-    }
-
-    // A Poly MIDI on an empty canvas, then an Oscillator instrument track whose clip holds one note on beat 1.
-    synth::TrackId addInstrumentTrackPlayingOnBeatOne() {
-        mc->getGraphEditor().newPatch();
-        mc->getGraphEditor().addModuleAtCanvasPosition("Poly MIDI", {200, 200}, {});
-        mc->simulateAddInstrumentTrackClick(synth::ui::TimelinePanelComponent::kAddInstrumentOscillatorMenuId);
-        auto& doc = mc->getTimelineDoc();
-        EXPECT_EQ(doc.getTracks().size(), 1u);
-        const auto lead = doc.getTracks().front().id;
-        const auto clip = doc.addClip(lead, 0.0, 4.0, "Note");
-        synth::MidiNote note;
-        note.startBeat = 1.0;
-        note.lengthBeats = 2.0;
-        note.pitch = 69;
-        EXPECT_TRUE(doc.addNote(clip, note).isValid());
-        return lead;
-    }
-
-    void pressRecord() { mc->getTimelinePanel().getTransportBar().getRecordButton().onClick(); }
-
-    std::unique_ptr<MainComponent> mc;
-    std::unique_ptr<FakeAudioIODevice> device;
-    int numInputs = 0;
-    juce::File bundleDir;
-};
 
 // Regression test for FRO1123: only the first armed audio track recorded, and it recorded the master mix.
 TEST_F(AudioTakesFlowTest, TwoArmedTracksRecordTheirOwnInputsInOneUndoStep) {
@@ -385,4 +233,143 @@ TEST_F(AudioTakesFlowTest, PunchedTakeReplacesOnlyTheRangeAndUndoRestoresIt) {
     mc->simulateUndoClick();
     ASSERT_EQ(doc.getTrack(track)->clips.size(), 1u) << "one undo takes back the punch";
     EXPECT_EQ(doc.getTrack(track)->clips[0].assetRef, firstAsset);
+}
+
+// Regression test for FRO3265: quitting during a take on a saved project did not ask, and the take was lost.
+TEST_F(AudioTakesFlowTest, QuittingDuringAnAudioTakeAsksAndSaveKeepsTheTake) {
+    buildInputPatch();
+    const auto vox = armedAudioTrack("Vox", deviceInput(1, 1));
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    startDevice(2);
+    synth::test::flushMessageQueue();
+    ASSERT_FALSE(mc->isProjectDirty());
+
+    pressRecord();
+    ASSERT_TRUE(mc->isRecordingActiveForTest());
+    driveBlocks(20);
+    int quits = 0;
+    EXPECT_EQ(quitAnsweringSave(quits), 1) << "a take in flight is unsaved work";
+    EXPECT_EQ(quits, 1);
+
+    EXPECT_EQ(mc->getTimelineDoc().getTrack(vox)->clips.size(), 1u) << "the take became a clip";
+    const auto clips = savedClips();
+    ASSERT_EQ(clips.size(), 1u) << "and Save wrote it";
+    EXPECT_TRUE(bundleDir.getChildFile(clips.front().assetRef).existsAsFile());
+}
+
+// Regression test for FRO3265: quitting during a MIDI take lost it, and it only existed in memory.
+TEST_F(AudioTakesFlowTest, QuittingDuringAMidiTakeAsksAndSaveKeepsTheTake) {
+    auto& doc = mc->getTimelineDoc();
+    const auto lead = doc.addTrack(synth::TrackKind::Midi, "Lead");
+    ASSERT_TRUE(doc.setTrackArmed(lead, true));
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    startDevice(2);
+    synth::test::flushMessageQueue();
+    ASSERT_FALSE(mc->isProjectDirty());
+
+    pressRecord();
+    ASSERT_TRUE(mc->isRecordingActiveForTest());
+    driveBlocks(4);
+    const auto send = [this](juce::MidiMessage message) {
+        message.setTimeStamp(juce::Time::getMillisecondCounterHiRes() * 0.001);
+        mc->getAudioEngine().handleIncomingMidiMessageFromSource("test-keys", message);
+    };
+    send(juce::MidiMessage::noteOn(1, 60, (juce::uint8)90));
+    driveBlocks(10);
+    send(juce::MidiMessage::noteOff(1, 60));
+    driveBlocks(4);
+    mc->getMidiRecorderForTest().drainLive();
+    ASSERT_FALSE(mc->getMidiRecorderForTest().livePreview().empty()) << "the note reached the take";
+    int quits = 0;
+    EXPECT_EQ(quitAnsweringSave(quits), 1) << "a take in flight is unsaved work";
+    EXPECT_EQ(quits, 1);
+
+    EXPECT_EQ(doc.getTrack(lead)->clips.size(), 1u) << "the take became a clip";
+    const auto clips = savedClips();
+    ASSERT_EQ(clips.size(), 1u) << "and Save wrote it";
+    EXPECT_EQ(clips.front().notes.size(), 1u);
+}
+
+// Regression test for FRO3265: a take still running when another project opened landed in that project.
+TEST_F(AudioTakesFlowTest, OpeningAnotherProjectMidTakeKeepsTheTakeOutOfIt) {
+    const auto otherDir = bundleDir.getSiblingFile(bundleDir.getFileNameWithoutExtension() + "_other.agsproj");
+    synth::TrackId otherTrack;
+    {
+        MainComponent other(std::make_unique<MinimalProviderAT>());
+        other.getAudioEngine().suspendDeviceCallback();
+        otherTrack = other.getTimelineDoc().addTrack(synth::TrackKind::Audio, "Other");
+        ASSERT_TRUE(other.saveProjectForTest(otherDir));
+    }
+    buildInputPatch();
+    const auto vox = armedAudioTrack("Vox", deviceInput(1, 1));
+    ASSERT_EQ(vox, otherTrack) << "both projects number their first track the same";
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    startDevice(2);
+
+    pressRecord();
+    ASSERT_TRUE(mc->isRecordingActiveForTest());
+    driveBlocks(20);
+    bool opened = false;
+    mc->unsavedChangesPrompt = [](const juce::String&,
+                                  std::function<void(MainComponent::UnsavedChangesChoice)> onChoice) {
+        onChoice(MainComponent::UnsavedChangesChoice::Discard);
+    };
+    mc->guardUnsavedChanges("Open Project", [&] { opened = mc->openProjectForTest(otherDir); });
+    EXPECT_TRUE(opened);
+    if (mc->isRecordingActiveForTest())
+        pressRecord(); // a take that survived the open commits here
+
+    const auto* track = mc->getTimelineDoc().getTrack(otherTrack);
+    EXPECT_NE(track, nullptr);
+    if (track != nullptr)
+        EXPECT_TRUE(track->clips.empty()) << "the take belongs to the project it was recorded in";
+    otherDir.deleteRecursively();
+}
+
+// Regression test for FRO3265: Save As during a take left the take's file in the old project.
+TEST_F(AudioTakesFlowTest, SaveAsDuringAnAudioTakeGivesAProjectThatHasTheTakesFile) {
+    const auto copyDir = bundleDir.getSiblingFile(bundleDir.getFileNameWithoutExtension() + "_copy.agsproj");
+    buildInputPatch();
+    const auto vox = armedAudioTrack("Vox", deviceInput(1, 1));
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    startDevice(2);
+
+    pressRecord();
+    ASSERT_TRUE(mc->isRecordingActiveForTest());
+    driveBlocks(20);
+    EXPECT_TRUE(mc->saveProjectForTest(copyDir));
+    if (mc->isRecordingActiveForTest())
+        pressRecord();
+
+    const auto* track = mc->getTimelineDoc().getTrack(vox);
+    EXPECT_EQ(track->clips.size(), 1u);
+    if (track->clips.size() == 1)
+        EXPECT_TRUE(copyDir.getChildFile(track->clips[0].assetRef).existsAsFile()) << track->clips[0].assetRef;
+    copyDir.deleteRecursively();
+}
+
+// An export started during a take renders offline blocks into the take and commits it into the exported timeline.
+// Regression test for FRO3280: an export could start during a take and damaged both.
+TEST_F(AudioTakesFlowTest, ExportIsUnavailableWhileATakeIsRecording) {
+    if (juce::Desktop::getInstance().getDisplays().getPrimaryDisplay() == nullptr)
+        GTEST_SKIP() << "needs a display";
+    if (nativeWindowsAbortHere())
+        GTEST_SKIP() << "native windows abort the process under the ASAN job's Xvfb";
+    addInstrumentTrackPlayingOnBeatOne();
+    ASSERT_TRUE(synth::StemExporter::hasChannelStrips(mc->getAudioEngine())) << "stems would refuse for another reason";
+    const bool motionWasOn = synth::ui::PopupMotion::isEnabled();
+    synth::ui::PopupMotion::setEnabled(false); // a dialog shows at once
+    mc->setAudioTakeCapturingForTest(true);
+
+    for (const auto command : {AppCommands::exportAudio, AppCommands::exportStems}) {
+        juce::ApplicationCommandInfo info(command);
+        mc->getCommandManager().getTargetForCommand(command, info);
+        EXPECT_NE(info.flags & juce::ApplicationCommandInfo::isDisabled, 0) << "command " << command;
+        mc->getCommandManager().invokeDirectly(command, false);
+        EXPECT_TRUE(synth::ui::PopupMotion::openDialogsForTest().empty()) << "command " << command;
+        synth::ui::deleteOpenModalDialogs();
+    }
+
+    mc->setAudioTakeCapturingForTest(false);
+    synth::ui::PopupMotion::setEnabled(motionWasOn);
 }

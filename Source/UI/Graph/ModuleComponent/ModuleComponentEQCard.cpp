@@ -105,14 +105,17 @@ void ModuleComponent::setEqChipBadges(const std::vector<int>& channels) {
 
 void ModuleComponent::wireEqGestureCallbacks(EQCurveComponent& curve) {
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
-    auto capture = [safeThis](bool isStart) {
-        if (safeThis == nullptr || safeThis->undoManager == nullptr || safeThis->module == nullptr)
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the curve if its end never comes
+    auto capture = [safeThis, gesture](bool isStart) {
+        if (safeThis == nullptr || safeThis->undoManager == nullptr || safeThis->module == nullptr) {
+            gesture->reset();
             return;
+        }
         auto& graph = safeThis->owner.getAudioEngine().getGraph();
         if (isStart)
-            safeThis->undoManager->captureBeforeState(graph);
+            *gesture = safeThis->undoManager->beginGesture(graph);
         else
-            safeThis->undoManager->pushSnapshotFromCapture(graph);
+            safeThis->undoManager->endGesture(graph, *gesture);
     };
     curve.setUndoManager(undoManager); // an undo or redo glides the dots and the curve
     curve.onGestureStart = [capture] { capture(true); };
@@ -147,14 +150,16 @@ void ModuleComponent::openEqWindow() {
 
     auto content = std::make_unique<EQWindow>(*eqMod);
     juce::Component::SafePointer<ModuleComponent> safeThis(this);
+    auto gesture = std::make_shared<AppUndoManager::Gesture>(); // let go with the window if its end never comes
     content->setGestureCallbacks(
-        [safeThis] {
+        [safeThis, gesture] {
             if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                safeThis->undoManager->captureBeforeState(safeThis->owner.getAudioEngine().getGraph());
+                *gesture = safeThis->undoManager->beginGesture(safeThis->owner.getAudioEngine().getGraph());
         },
-        [safeThis] {
+        [safeThis, gesture] {
             if (safeThis != nullptr && safeThis->undoManager != nullptr && safeThis->module != nullptr)
-                safeThis->undoManager->pushSnapshotFromCapture(safeThis->owner.getAudioEngine().getGraph());
+                safeThis->undoManager->endGesture(safeThis->owner.getAudioEngine().getGraph(), *gesture);
+            gesture->reset();
         });
 
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);

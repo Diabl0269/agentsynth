@@ -2,6 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AI/PatchEval.h"
 #include "AI/PlanRejectionReasons.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Layout/LayoutUtil.h"
@@ -168,7 +169,7 @@ Result saveAs(const juce::File& folder, const juce::String& rawName, const juce:
         result.message = "The preset folder could not be created.";
         return result;
     }
-    if (!file.replaceWithText(juce::JSON::toString(result.preset))) {
+    if (!writeTextSafely(file, juce::JSON::toString(result.preset))) {
         result.ok = false;
         result.message = "The preset file could not be written.";
         return result;

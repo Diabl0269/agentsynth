@@ -441,7 +441,7 @@ void MainComponent::updateRoundTripLatencyReadout() {
 
 // ---- Hosted-plugin latency compensation ----
 
-// Installs MainComponent's onLatencyChanged / onInstancePublished callbacks on every
+// Installs MainComponent's onLatencyChanged / onInstanceGoing / onInstancePublished callbacks on every
 // HostedPluginModule in the graph. Idempotent, run from GraphEditor::onGraphStructureChanged —
 // the one hook every node-adding path already goes through. Never touches onInstanceChanged,
 // which HostedPluginEditorWindow owns.
@@ -453,7 +453,7 @@ void MainComponent::installHostedPluginObservers() {
         if (hosted == nullptr)
             continue;
 
-        // Two SEPARATE slots, neither of them onInstanceChanged — that one belongs to
+        // SEPARATE slots, none of them onInstanceChanged — that one belongs to
         // HostedPluginEditorWindow and reassigning it here would close the user's plugin
         // window on the next graph change.
         hosted->onLatencyChanged = [this] { rebuildGraphForLatencyChange(); };
@@ -462,9 +462,21 @@ void MainComponent::installHostedPluginObservers() {
             // so re-run the reconcile when an async load completes — otherwise the lane sits
             // orphaned until some unrelated graph edit happens to trigger the next pass.
             reconcileTimelineBindingsOnly();
+            // Always, not only when the reconcile changed the doc: a plugin back from sleep or a reload finds its
+            // lanes as they were, and they still have to be bound to the new instance's parameters.
+            publishTimelineAndRebindRecorder();
             // ...and a publish takes the node's latency 0 -> N, so the graph's compensation delays
             // are stale for exactly the same reason a runtime change leaves them stale.
             rebuildGraphForLatencyChange();
+        };
+        hosted->onInstanceGoing = [this] {
+            // The instance no longer resolves, so each re-bind leaves its parameters out while they are still alive to
+            // be unhooked from. The doc is not touched: its lanes wait for the next instance. The drain comes last:
+            // when it returns, no block still runs on a table that names them.
+            publishTimelineAndRebindRecorder();
+            remoteEngine.endAllGestures();
+            remoteEngine.reconcile(audioEngine.getGraph());
+            audioEngine.drainAudioCallbacks();
         };
         hosted->onModSlotsUnresolved = [this, nodeId = node->nodeID](const juce::StringArray& paramIds) {
             removeUnresolvedHostedModCables(nodeId, paramIds);
@@ -575,13 +587,17 @@ void MainComponent::simulateLoadFactoryPresetForTest(int index) {
 // menu and simulateLoadFactoryPresetForTest.
 void MainComponent::loadFactoryPresetAtIndex(int index) {
     ProgrammaticApplyScope guard(*this);
-    graphEditor.loadFactoryPreset(index);
+    const bool loaded = graphEditor.loadFactoryPreset(index);
     reconcileTimelineAfterGraphChange();
     // A factory preset is not the bundle that was open, so the next Cmd+S must prompt for a new
     // location rather than silently overwrite it — same reasoning as the newPatch case's "A new
-    // document is not the old bundle" comment.
+    // document is not the old bundle" comment. The timeline stays, so its audio files are still in that bundle.
+    if (currentBundleDir_ != juce::File())
+        assetSourceDir_ = currentBundleDir_;
     currentBundleDir_ = juce::File();
     refreshAssetRoots();
+    if (loaded)
+        dropDiscardedAutosave();
     // NOT markDocumentClean(), unlike newPatch/open/save. A factory preset replaces the GRAPH and
     // leaves the live timeline exactly where it was, so "this document now matches something on
     // disk" would be a lie the moment the timeline holds anything: an unsaved arrangement would
@@ -757,7 +773,10 @@ void MainComponent::performSaveProject(bool forceChooser, std::function<void(boo
 // currentBundleDir_, or touches isDirty_ — it's a side export, not a change of what document is
 // open.
 void MainComponent::exportPatchOnly(const juce::File& file) {
-    graphEditor.savePreset(file);
+    if (!graphEditor.savePreset(file)) {
+        statusBar.showMessage("Export failed: could not write " + file.getFileName());
+        return;
+    }
     countUsage(synth::telemetry::Feature::PresetSaved); // a user exported a patch file
     statusBar.showMessage("Exported patch: " + file.getFileNameWithoutExtension());
 }
@@ -782,6 +801,8 @@ void MainComponent::promptExportPatchOnly() {
     });
 }
 
+static constexpr const char* kNoExportWhileRecording = "Can't export while recording";
+
 // The offline bounce/export flow: show the options dialog, then drive a BounceRunner from
 // what it reports. See Source/Transport/BounceRunner.h and Source/UI/Chrome/ExportAudioDialog.h for why
 // the render is chunked rather than blocking, and docs/architecture/project-bundle.md#autosave-and-crash-recovery for
@@ -790,6 +811,10 @@ void MainComponent::promptExportPatchOnly() {
 void MainComponent::promptExportAudio() {
     if (isBounceInProgress_)
         return; // the command is reported inactive while one is running - see getCommandInfo.
+    if (isRecordingActive()) {
+        statusBar.showMessage(kNoExportWhileRecording);
+        return;
+    }
 
     const double arrangementEndBeat = timelineDoc.getArrangementEndBeat();
     const auto position = audioEngine.getTransport().getPositionSnapshot();
@@ -830,6 +855,10 @@ void MainComponent::promptExportAudio() {
             bounceRunner_->cancel();
     };
     dialog->onExport = [this, dialog](synth::BounceOptions bounceOptions, juce::File destination) {
+        if (isRecordingActive()) { // a take can start while the dialog is open
+            statusBar.showMessage(kNoExportWhileRecording);
+            return;
+        }
         // Publish unconditionally right before rendering rather than gate on "was it ever
         // published": publishTimeline is cheap and always correct to re-call (see its own header
         // comment), and this makes a stale-binding bug impossible instead of merely detected.
@@ -874,6 +903,10 @@ void MainComponent::promptExportAudio() {
 void MainComponent::promptExportStems() {
     if (isBounceInProgress_)
         return; // the command is reported inactive while one is running - see getCommandInfo.
+    if (isRecordingActive()) {
+        statusBar.showMessage(kNoExportWhileRecording);
+        return;
+    }
 
     // A patch with no mixer channels has nothing to export - tell the user why instead of opening
     // a dialog whose render would just fail with the same message once Export is pressed.
@@ -910,6 +943,10 @@ void MainComponent::promptExportStems() {
             stemRunner_->cancel();
     };
     dialog->onExport = [this, dialog](synth::BounceOptions bounceOptions, juce::File destinationFolder) {
+        if (isRecordingActive()) { // a take can start while the dialog is open
+            statusBar.showMessage(kNoExportWhileRecording);
+            return;
+        }
         publishTimelineAndRebindRecorder();
 
         isBounceInProgress_ = true;

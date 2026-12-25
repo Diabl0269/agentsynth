@@ -272,8 +272,8 @@ or a stereo pair, Whole mix, or another track. One Record press records every ar
   (`setLiveTapBuffer`) pointing at a fixed stereo buffer of a strip slot of the same `InputTakeRecorder`
   (`startStripSlot`); `AudioEngine` pushes those buffers into their writers right after the graph renders
   (`pushStripSlots`, same block start sample as the device slots) and clears them, so a block the strip did not run
-  records silence. The source is an internal one with no round trip through the device, so the take is placed with
-  latency 0. A source track that was removed or has no mixer channel records nothing and the status bar says so
+  records silence. The source is an internal one with no round trip through the device, so the only
+  latency taken off is the delay of the source's own effects up to its strip (`synth::PathLatency`). A source track that was removed or has no mixer channel records nothing and the status bar says so
   ("Rec: its source track was removed", "Rec: its source track has no mixer channel"); one channel feeds at most one
   take per press. At commit every strip is scanned and disarmed (an undo mid-take may have rebuilt the graph).
 - **Nothing to record from.** No input, or an input that is not connected (picked on another device, or turned

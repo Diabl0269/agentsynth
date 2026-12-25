@@ -45,18 +45,19 @@ void RecordTapModule::processModuleBlock(juce::AudioBuffer<float>& buffer, juce:
         return;
 
     // Pass-through is literally nothing: the graph hands us the input in the same buffer it wants the output in.
-    // The capture only READS it. The anchor is the transport's block-start sample, looked up only until the
-    // first block is captured; a failed downcast (a bare unit test, a foreign host) leaves it invalid.
+    // The capture only READS it. The anchor is the transport's block-start sample; a failed downcast (a bare unit
+    // test, a foreign host) leaves it invalid.
     if (numSamples > 0 && capture_.isCapturing()) {
         juce::int64 blockStart = 0;
         bool anchorValid = false;
-        if (capture_.needsAnchor()) {
-            if (auto* transport = dynamic_cast<synth::TransportService*>(getPlayHead())) {
-                blockStart = transport->getCurrentBlockInfo().blockStartSample;
-                anchorValid = true;
-            }
+        bool loopOn = true;
+        if (auto* transport = dynamic_cast<synth::TransportService*>(getPlayHead())) {
+            blockStart = transport->getCurrentBlockInfo().blockStartSample;
+            loopOn = transport->getCurrentBlockInfo().looping;
+            anchorValid = true;
         }
-        capture_.push(buffer.getArrayOfReadPointers(), buffer.getNumChannels(), numSamples, blockStart, anchorValid);
+        capture_.push(buffer.getArrayOfReadPointers(), buffer.getNumChannels(), numSamples, blockStart, anchorValid,
+                      loopOn);
     }
 
     // Activity LED: the block's peak, same shape as every other audio module's meter feed.
