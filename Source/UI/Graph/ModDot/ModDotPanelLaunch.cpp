@@ -3,6 +3,7 @@
 
 #include "ModDotPanelLaunch.h"
 #include "UI/Layout/AppShortcutRelay.h"
+#include "UI/Layout/OpenedFrom.h"
 
 namespace synth::ui {
 
@@ -11,6 +12,7 @@ ModDotPanelFrame* launchInFrame(std::unique_ptr<juce::Component> content, juce::
     const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect(anchorScreenBounds);
     const auto area =
         display != nullptr ? display->userArea : juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
+    setOpenedFrom(*content, &anchor);
     auto* frame = new ModDotPanelFrame(std::move(content), anchor, anchorScreenBounds, area);
     // The window sits outside the app window's tree: it takes the anchor's look (a plugin editor scopes its own) and
     // needs a tooltip window of its own.

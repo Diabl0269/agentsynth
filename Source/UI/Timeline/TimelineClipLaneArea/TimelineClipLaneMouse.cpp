@@ -500,6 +500,8 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
                             spans.emplace_back(clips[i].originalStart + delta,
                                                clips[i].originalStart + delta + clips[i].lengthBeats);
                     grown = doc_->growSectionsToFit(spans, currentBeatsPerBar(), secondsPerBeat());
+                    if (grown.empty() && doc_->hasRefusal())
+                        return; // the section cannot grow now: the whole drop is refused
                 }
                 for (std::size_t i = 0; i < clips.size(); ++i) {
                     const auto& origin = clips[i];
@@ -555,10 +557,10 @@ void TimelineClipLaneArea::mouseUp(const juce::MouseEvent& e) {
             const double newStart = previewStart_;
             const double newLength = previewLength_;
             // ONE undo step, through the sizing rule the preview painted with (TimelineDoc::resizeClipEdge); an
-            // audio clip moves its start and resizes so the end stays fixed.
+            // audio clip under Carry contents (or a Stretch with no renderer) moves and resizes, its audio with it.
             const auto mode = dragSizingMode();
             auto mutate = [this, id, newStart, newLength, mode] {
-                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart)) {
+                if (!doc_->resizeClipEdge(id, synth::ClipEdge::Left, mode, newStart, &songTempo(transport_))) {
                     doc_->moveClip(id, newStart);
                     doc_->resizeClip(id, newLength);
                 }

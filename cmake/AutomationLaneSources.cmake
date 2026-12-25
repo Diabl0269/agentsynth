@@ -20,6 +20,9 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderMenu.cpp
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderControls.cpp
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderParameterPicker.cpp
+    Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/AutomationLaneHeaderHand.cpp
+    Source/UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.h
+    Source/UI/Timeline/AutomationLanes/LaneHand/LaneHandMark.cpp
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h
     Source/UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.cpp
     Source/UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlChip.h
@@ -47,7 +50,7 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesBlockMotion.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesHeight.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulators.cpp
-    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorFold.cpp
+    Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorOrder.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesModulatorDrag.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesDragGap.cpp
     Source/UI/Timeline/AutomationLanes/TimelineAutomationLanes/TimelineAutomationLanesReorder.cpp
@@ -59,6 +62,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoFromRange.cpp
+    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.h
+    Source/UI/Timeline/AutomationLanes/LaneShapes/CustomLfoWaveFit.cpp
     Source/UI/Timeline/AutomationLanes/LaneShapes/AutomationLaneShapeGesture.cpp
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.h
     Source/UI/Timeline/AutomationLanes/LaneShapes/DrawShapeIcons.cpp
@@ -75,6 +80,10 @@ list(APPEND APPUI_SOURCES
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRow.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRowEdits.cpp
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.h
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorRateLine.cpp
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.h
+    Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeBox.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.h
     Source/UI/Timeline/AutomationLanes/Modulators/ModulatorShapeIcon.cpp
     Source/UI/Timeline/AutomationLanes/Modulators/RemoveLfoConfirm.h

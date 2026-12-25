@@ -31,8 +31,10 @@ public:
                          std::function<void(const juce::String&)> = {}) override {
         return {};
     }
-    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var&, CompletionCallback cb) override {
+    RequestId sendCapabilityRequest(const juce::String& capability, const juce::var& body,
+                                    CompletionCallback cb) override {
         capabilityCalls.push_back(capability);
+        capabilityPrompts.add(body["userPrompt"].toString());
         AIResponse response;
         response.success = failure.kind == AIErrorKind::None;
         response.content = capabilityContent;
@@ -112,6 +114,7 @@ public:
     int planStatus = 200;
     std::vector<juce::String> planAnswers;
     std::vector<juce::String> routes, capabilityCalls;
+    juce::StringArray capabilityPrompts; // each request's text as the model reads it
     std::vector<juce::var> planBodies;
     juce::var buildBody;
     std::vector<uint64_t> cancelled;

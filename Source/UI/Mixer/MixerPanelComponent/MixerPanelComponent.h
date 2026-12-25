@@ -254,10 +254,6 @@ public:
     void pressStripHeaderForTest(int index, juce::ModifierKeys mods);
     /** Test seam: the same press at `localPoint` of strip column `index`, on whatever part of the strip is there. */
     void pressStripAtForTest(int index, juce::Point<int> localPoint, juce::ModifierKeys mods);
-    /** Test seam: the tracks Option+Left/Right would move one place, as the new track order; empty when none. */
-    std::vector<synth::TrackId> trackOrderAfterMoveForTest(int direction) const {
-        return trackOrderAfterMove(direction);
-    }
 
     /** The ShortcutManager the M/S/R keys resolve their rebindable bindings against
      *  ("timelineMuteFocusedTrack"/"timelineSoloFocusedTrack"/"timelineArmFocusedTrack" -- the
@@ -560,6 +556,7 @@ private:
     bool toggleFocusedLink(); // the link key: unlinks the focused strip, or links it with the selected strips
     juce::StringArray linkedNamesFor(const juce::String& channelId) const;
     juce::String linkShortcutText() const;
+    juce::String loudnessShortcutText() const;
     bool toggleFocusedMuted();
     bool toggleFocusedSoloed();
     bool armFocusedTrack();
@@ -578,7 +575,7 @@ private:
     bool toggleFocusedTrackSelection(); // Cmd+Space
     bool moveSelectedStrips(int direction); // Option+Left / Option+Right
     void selectFocusedStripTrack();         // arrow keys: the selection follows the focused strip
-    std::vector<synth::TrackId> trackOrderAfterMove(int direction) const;
+    std::vector<synth::TrackId> tracksToMove() const;
     void settleColumnsAfterMove(const std::vector<juce::String>& uuids);
     // A rebuild that only reorders strips (MixerPanelColumnDrag.cpp): where they stood, then their glide.
     struct StripPlace {
@@ -606,6 +603,7 @@ private:
     std::vector<MixerRowRef> focusedRows() const;
     MixerColumnComponent* focusedEqColumn() const;
     MixerColumnComponent* focusedOutputColumn() const;
+    MixerMasterColumn* focusedLoudnessColumn() const;
     bool enterRows();
     void exitRows();
     bool handleRowKey(const juce::KeyPress& key);
@@ -616,6 +614,7 @@ private:
     bool removeFocusedRow();
     bool toggleFocusedRowBypass();
     bool toggleFocusedEqBypass();
+    bool resetWholeSongLoudness(); // its key, from any focus
     bool moveFocusedRow(int delta);
     bool openFocusedRow();
     bool openFocusedEq();

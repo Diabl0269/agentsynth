@@ -7,7 +7,10 @@
 // clip-relative in the document, so every cell maps through clip->startBeat.
 
 #include "DrumMachineComponent.h"
+
 #include "AppUndoManager.h"
+#include "DrumIdeasPanel.h"
+#include "DrumLaneScroller.h"
 #include "Modules/Envelope/NoteLength.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/ClipLoopPreview.h"
@@ -257,6 +260,8 @@ void DrumMachineComponent::closeGrid() {
     stopClipPreview();
     wheel_.stop();
     endGesture(false);
+    velocityTween_.clear();
+    blockTween_.clear();
     motionAnim_.stop(vblank_);
     rowAnim_.stop(vblank_);
     hitMotions_.clear();
@@ -320,6 +325,8 @@ void DrumMachineComponent::refreshFromDoc() {
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+    if (ideasPanel_ != nullptr)
+        ideasPanel_->refresh();
 }
 
 // Undo and redo hand focus to the first hit they bring back (a redo that deletes returns none, so focus stays put).

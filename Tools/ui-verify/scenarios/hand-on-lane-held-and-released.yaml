@@ -1,0 +1,39 @@
+# Feature: turn a knob while its Read lane plays and your hand wins; the lane shows your hand while you hold it, then
+# waits a moment and glides back by itself.
+#
+# What a user does: opens a project whose Filter Cutoff lane holds 2000 Hz (fixture lane-hold.agsproj), presses Play and
+# drags the Cutoff knob up. The lane header shows the value under the hand and a hand in place of the Read picture, in
+# the warning colour, and a dashed line crosses the lane at that height. Lets go: a quarter second later the sound
+# glides back to 2000 Hz, the hand and the line fade with it, and the header is a plain Read lane again. Nothing is
+# written: the lane still has its one point.
+record: true
+motion: true
+save_project: hand-on-lane
+steps:
+  - openProject: {path: "${FIXTURES}/lane-hold.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleAiPanel, width: 1600, height: 1000}   # setup: room for the Filter card above the whole lane
+  - click: {id: toggleBottomPanel}
+  - wait: {settleMs: 800}
+  - drag: {from: dockResizeHandle, fromX: 200, fromY: 2, to: window, toX: 200, toY: 640, steps: 20}
+  - wait: {settleMs: 600}
+  - drag: {from: "Patch canvas", to: "Patch canvas", fromX: 700, fromY: 150, toX: 700, toY: -50}
+  - wait: {}
+  - expect: {id: "card:Filter > Cutoff", showing: true, within_ms: 3000}
+  - key: {keys: space}
+  - expect: {id: timelineTransportPlayStop, toggleState: true, within_ms: 3000}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 3000}
+  - slow_motion: {factor: 2}   # the fade in is 160 ms: half speed, or the film shows only a few steps of it
+  - mouseDown: {id: "card:Filter > Cutoff"}
+  - glide: {crop: {x: 0, y: 790, w: 480, h: 170}, name: hand-fades-in, frames: 28, do: {mouseMoveHeld: {id: "card:Filter > Cutoff", y: -30}}}
+  - wait: {settleMs: 600}
+  - expect: {id: "card:Filter > Cutoff", above: {value: 2500}}
+  - expect: {id: laneHandLine, showing: true, phase: held, amount: 1.0, within_ms: 2000}
+  - mark: {check: 1, name: held}
+  - slow_motion: {factor: 1}
+  - glide: {crop: {x: 0, y: 790, w: 480, h: 170}, name: glides-back, frames: 16, do: {mouseUp: {id: "card:Filter > Cutoff", y: -30}}}
+  - expect: {id: "card:Filter > Cutoff", value: 2000.0, within_ms: 4000}
+  - expect: {id: laneHandLine, phase: none, amount: 0.0, within_ms: 2000}
+  - expect: {id: automationLaneState, points: 1}
+  - wait: {settleMs: 400}
+  - mark: {check: 2, name: released}

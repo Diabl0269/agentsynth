@@ -14,8 +14,8 @@ UI_VERIFY = os.path.dirname(HERE)
 CHILD = """
 import signal, sys, time
 sys.path.insert(0, sys.argv[1])
-if sys.argv[3] == "nohup":
-    signal.signal(signal.SIGHUP, signal.SIG_IGN)
+# Set both ways: a run started under nohup hands an ignored hangup down to every child.
+signal.signal(signal.SIGHUP, signal.SIG_IGN if sys.argv[3] == "nohup" else signal.SIG_DFL)
 import runner_signals
 runner_signals.exit_on_signals()
 try:

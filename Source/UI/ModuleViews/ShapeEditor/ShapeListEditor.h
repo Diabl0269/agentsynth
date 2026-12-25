@@ -232,6 +232,7 @@ private:
     std::shared_ptr<ShapeListAdapter> adapter_;
     std::vector<ShapeItem> shapes_;
     int selected_ = 0;
+    bool laidOut3D_ = false;
     int lastGeneration_ = -1;
     RestoreWatch curveWatch_;
     RestoreWatch chipsWatch_;

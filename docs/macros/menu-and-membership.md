@@ -338,7 +338,7 @@ transaction.
 
 The graph "before" half of that transaction is deliberately NOT `recordGraphAndMacroChange`'s own
 default fresh `graphToJSON()` capture: it is whatever `ModuleComponent::mouseDown`'s
-`captureBeforeState()` stashed, handed back via `AppUndoManager::takeCapturedGraphBeforeState()` and
+`beginGesture()` stashed, handed back via `AppUndoManager::takeCapturedGraphBeforeState()` and
 passed as the `graphBeforeOverride` parameter. **This is load-bearing.**
 `ModuleComponent::moved()` fires on EVERY position change, including every live `mouseDrag` tick, and
 unconditionally writes the module's current, mid-drag, unsnapped position into its graph node's
@@ -346,8 +346,8 @@ properties right then — not only once at finalize. By the time `finalizeMacroM
 fresh capture would already see that contaminated mid-drag position as "before", and the combined undo
 would land the module wherever the live drag last released it rather than at its true pre-drag
 position. Consuming the mousedown-time capture is what every ordinary body drag already relies on via
-the plain `captureBeforeState()`/`pushSnapshotFromCapture()` pair. `ModuleComponent::mouseUp` must
-NOT also call `pushSnapshotFromCapture()` on the reparent path — that would push a SECOND,
+the plain `beginGesture()`/`endGesture()` pair. `ModuleComponent::mouseUp` must
+NOT also call `endGesture()` on the reparent path — that would push a SECOND,
 position-only undo step from the same capture — and it does not need to discard it either, since
 `finalizeMacroMembershipDrag` consumes it via `takeCapturedGraphBeforeState()`, which clears it as a
 side effect.

@@ -22,7 +22,7 @@ UI_ONLY_FIELDS = {"showing", "visible", "hasFocus", "bounds", "tooltip", "select
                   "selectedInView", "cursor", "topBarRing", "focusRingShown", "cableFlowPhase", "cableEndGliding", "outlinedSteps", "animationMode",
                   "enabled", "heldKey", "litKeys", "landingOutline", "modHoverChip", "modHoverChipRows", "focusedColumn",
                   "focusedRow", "focusedRowIndex", "zonesCursor", "outlinedStrip", "tipText", "tipAtPointer", "message",
-                  "pickedPad", "pickedKind", "modDots", "modHoverChipAlpha", "cableEndOnKnob", "nameFits", "compactLook",
+                  "pickedPad", "pickedKind", "modDots", "modHoverChipAlpha", "cableEndOnKnob", "nameFits", "lineOpacity",
                   "pixelsPerSemitone", "frameRunning", "frameCount", "firstRowText", "firstStopText", "severity",
                   "filterSpectrumAtFloor", "dotsOutsideView", "headerNameX"}
 # Components of the window's view, not of the project: an editor, panel or pop-up a fresh app does not have open (or

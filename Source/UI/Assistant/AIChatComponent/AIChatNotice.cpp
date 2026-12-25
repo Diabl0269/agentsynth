@@ -133,7 +133,7 @@ void AIChatNotice::setUpButtons() {
         set(primary_, "Sign in to create", "Sign in, then this request goes out", Glyph::Person, actions_.primary);
         break;
     case Kind::signInContinue:
-        set(primary_, "Sign in", "Sign in, then this request is sent again", Glyph::Person, actions_.primary);
+        set(primary_, "Sign in", "Sign in, then your message is sent", Glyph::Person, actions_.primary);
         break;
     case Kind::quotaFree:
         set(primary_, "Upgrade to Pro", "See Pro plans in your browser", std::nullopt, actions_.primary);

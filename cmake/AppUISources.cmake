@@ -13,6 +13,8 @@ set(APPUI_SOURCES
     Source/MainComponent/MainComponentTimelineOpsHost.cpp
     Source/MainComponent/MainComponentTimelineOpsHostSounds.cpp
     Source/MainComponent/MainComponentSetup.cpp
+    Source/MainComponent/HandOnLaneWiring.h
+    Source/MainComponent/HandOnLaneWiring.cpp
     Source/MainComponent/MainComponentAddList.cpp
     Source/MainComponent/MainComponentSetupToolbar.cpp
     Source/MainComponent/MainComponentSetupTimeline.cpp
@@ -153,7 +155,10 @@ set(APPUI_SOURCES
     Source/UI/Mixer/MixerMeter.cpp
     Source/UI/Mixer/MixerMeterReadout.h
     Source/UI/Mixer/MixerMeterReadout.cpp
+    Source/UI/Mixer/MixerLoudnessReadouts.h
+    Source/UI/Mixer/MixerLoudnessReadouts.cpp
     Source/UI/Mixer/MixerValueField.h
+    Source/UI/Mixer/MixerStripText.cpp
     Source/UI/Mixer/MixerValueField.cpp
     Source/UI/Mixer/MixerFaderTaper.h
     Source/UI/Mixer/MixerFaderSlider.h
@@ -286,6 +291,8 @@ set(APPUI_SOURCES
     Source/UI/Layout/ExitEnterRowSlots.h
     Source/UI/Layout/FocusRing.h
     Source/UI/Layout/FocusRing.cpp
+    Source/UI/Layout/HitLight.h
+    Source/UI/Layout/HitLight.cpp
     Source/UI/Layout/FocusVisible.h
     Source/UI/Layout/FocusVisible.cpp
     Source/UI/Layout/KeyRing.h
@@ -569,6 +576,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/MidiRemotePanel/MidiRemotePanelControllers.cpp
     Source/UI/MidiRemote/Detect/DetectModeController.h
     Source/UI/MidiRemote/Detect/DetectModeController.cpp
+    Source/UI/MidiRemote/Detect/DetectTypeRow.cpp
     Source/UI/MidiRemote/AddController/AddControllerPopover.h
     Source/UI/MidiRemote/AddController/AddControllerPopover.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h
@@ -584,6 +592,7 @@ set(APPUI_SOURCES
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceGroupDrag.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceMotion.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceView.cpp
+    Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceFollow.cpp
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.h
     Source/UI/MidiRemote/ControllerSurface/ControllerSurfaceCell.cpp
     Source/UI/MidiRemote/Inspector/ControlInspectorComponent.h

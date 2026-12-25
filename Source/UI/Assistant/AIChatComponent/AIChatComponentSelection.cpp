@@ -107,8 +107,8 @@ void AIChatComponent::SelectionChips::poll() {
     // A kind whose selection changed (or went) since it was sent or removed shows again.
     hidden_.erase(std::remove_if(hidden_.begin(), hidden_.end(),
                                  [this](const auto& part) {
-                                     return std::find(live_.parts.begin(), live_.parts.end(), part) ==
-                                            live_.parts.end();
+                                     return std::none_of(live_.parts.begin(), live_.parts.end(),
+                                                         [&](const auto& now) { return now.isStill(part); });
                                  }),
                   hidden_.end());
     sync();
@@ -117,7 +117,7 @@ void AIChatComponent::SelectionChips::poll() {
 void AIChatComponent::SelectionChips::sync() {
     shown_ = {};
     for (const auto& part : live_.parts)
-        if (std::find(hidden_.begin(), hidden_.end(), part) == hidden_.end())
+        if (!isHidden(part) && !isPinned(part)) // a control asked about by name has that one chip, not two
             shown_.parts.push_back(part);
     // What the user asked about by name is no selection, so the poll never reads it away: it stays after the live
     // parts until it is sent or removed.
@@ -178,6 +178,7 @@ void AIChatComponent::SelectionChips::remove(int index) {
     if (selectionctx::isAdded(removed.kind))
         added_.erase(std::remove(added_.begin(), added_.end(), removed), added_.end());
     else if (removed.kind == selectionctx::Kind::pinned) {
+        hidePinnedControl();
         pinned_.clear();
         keyPin_.clear();
     } else
@@ -209,9 +210,23 @@ bool AIChatComponent::SelectionChips::liveWasShown() const {
 }
 
 bool AIChatComponent::SelectionChips::selectionOn() const {
-    return !live_.empty() && std::none_of(live_.parts.begin(), live_.parts.end(), [this](const auto& part) {
-        return std::find(hidden_.begin(), hidden_.end(), part) != hidden_.end();
-    });
+    return !live_.empty() &&
+           std::none_of(live_.parts.begin(), live_.parts.end(), [this](const auto& part) { return isHidden(part); });
+}
+
+bool AIChatComponent::SelectionChips::isHidden(const selectionctx::Part& part) const {
+    return std::any_of(hidden_.begin(), hidden_.end(), [&](const auto& gone) { return gone.isStill(part); });
+}
+
+bool AIChatComponent::SelectionChips::isPinned(const selectionctx::Part& part) const {
+    return part.kind == selectionctx::Kind::control && pinned_.contains(part.full);
+}
+
+// The pinned chip stands for the control touched last too: when it goes, that control's own chip does not take over.
+void AIChatComponent::SelectionChips::hidePinnedControl() {
+    for (const auto& part : live_.parts)
+        if (isPinned(part))
+            replaceKind(hidden_, part);
 }
 
 // Taking off leaves the keys where they are (the knob or canvas the user is on), unless their chip just left.
@@ -229,9 +244,10 @@ void AIChatComponent::SelectionChips::toggle(const std::optional<selectionctx::P
     ++asks_;
     const bool off = panelWasOpen && pinned_.contains(name);
     const bool hadKeys = chipRow->hasKeyboardFocus(true);
-    if (off)
+    if (off) {
+        hidePinnedControl();
         pinned_.removeString(name);
-    else
+    } else
         pinned_.addIfNotAlreadyThere(name);
     keyPin_ = name;
     sync();
@@ -274,6 +290,7 @@ void AIChatComponent::SelectionChips::armChips() {
         if (part.kind != selectionctx::Kind::pinned && part.kind != selectionctx::Kind::point &&
             !selectionctx::isAdded(part.kind))
             replaceKind(hidden_, part);
+    hidePinnedControl();
     pinned_.clear(); // a sent pin travels in armed_
     keyPin_.clear();
     added_.clear(); // and so do the added presets, samples and project

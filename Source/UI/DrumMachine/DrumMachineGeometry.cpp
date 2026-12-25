@@ -3,6 +3,7 @@
 
 #include "DrumMachineComponent.h"
 
+#include "UI/Layout/ReducedMotion.h"
 #include "UI/Timeline/ScrollPolicy.h"
 #include <algorithm>
 #include <cmath>
@@ -14,10 +15,13 @@ constexpr double kZoomWheelSensitivity = 2.0;
 constexpr double kScrollPixelsPerWheelUnit = 200.0;
 constexpr double kRowScrollPixelsPerWheelUnit = 80.0;
 constexpr int kCellInset = 2;
+constexpr double kKeyScrollMs = 160.0;
+constexpr double kInViewSlackPx = 0.01; // a view that flew here is off by float rounding only
 } // namespace
 
 void DrumMachineComponent::setRulerBandHeight(int heightPx) {
     rulerBandHeight_ = std::max(0, heightPx);
+    layoutBottom(); // the lanes' room follows the ruler
     layoutRows();
     layoutToolbar();
 }
@@ -150,27 +154,63 @@ bool DrumMachineComponent::rowSilenced(int pitch) const {
     return !c->soloPitches.empty() && !std::binary_search(c->soloPitches.begin(), c->soloPitches.end(), pitch);
 }
 
-// Scrolls just far enough that the cell is whole inside the grid, on both axes.
+// The view's place on an axis (0 the beats, 1 the rows), in pixels: the scroll tweens' rest and clamp thresholds are
+// pixel sizes, so beats convert here.
+double DrumMachineComponent::scrollPosition(int axis) const noexcept {
+    return axis == 0 ? view_.firstVisibleBeat * view_.pixelsPerBeat : scrollY_;
+}
+
+void DrumMachineComponent::scrollAxisBy(int axis, double deltaPx) {
+    if (axis != 0) {
+        setScrollY(scrollY_ + deltaPx);
+        return;
+    }
+    const double before = view_.firstVisibleBeat;
+    view_.scrollBeats(deltaPx / view_.pixelsPerBeat);
+    if (view_.firstVisibleBeat != before) // clamped at the start: nothing moved, nothing to repaint
+        notifyViewChanged();
+}
+
+// Scrolls just far enough that the cell is whole inside the grid, on both axes. The view flies there, as every view
+// jump does (docs/layout/animation.md#motion-rules); a key pressed mid-flight measures from where the view will rest,
+// so a held arrow scrolls as far as separate presses.
 void DrumMachineComponent::ensureCellVisible(Cell cell) {
     const auto* c = clip();
     if (c == nullptr || slotIndexForRow(cell.row) < 0)
         return;
     const auto grid = gridRegion();
+    const bool flying = flyGoal_.has_value() && wheel_.isActive();
+    const juce::Point<double> from = flying ? *flyGoal_ : juce::Point<double>(scrollPosition(0), scrollPosition(1));
+    auto goal = from;
     const double stepLen = getStepBeats();
-    const double startBeat = c->startBeat + cell.step * stepLen;
-    const double endBeat = startBeat + stepLen;
-    const double visibleBeats = static_cast<double>(grid.getWidth()) / view_.pixelsPerBeat;
-    if (startBeat < view_.firstVisibleBeat)
-        setHorizontalView(view_.pixelsPerBeat, startBeat);
-    else if (endBeat > view_.firstVisibleBeat + visibleBeats)
-        setHorizontalView(view_.pixelsPerBeat, std::max(0.0, endBeat - visibleBeats));
+    const double left = (c->startBeat + cell.step * stepLen) * view_.pixelsPerBeat;
+    const double right = left + stepLen * view_.pixelsPerBeat;
+    if (left < from.x - kInViewSlackPx)
+        goal.x = left;
+    else if (right > from.x + grid.getWidth() + kInViewSlackPx)
+        goal.x = std::max(0.0, right - grid.getWidth());
 
-    const int top = rowTop(cell.row);
+    const int top = rowTop(cell.row) + static_cast<int>(std::lround(scrollY_) - std::lround(from.y));
     const int height = rowHeightOf(slots_[(size_t)cell.row]);
     if (top < grid.getY())
-        setScrollY(scrollY_ - (grid.getY() - top));
+        goal.y = from.y - (grid.getY() - top);
     else if (top + height > grid.getBottom())
-        setScrollY(scrollY_ + (top + height - grid.getBottom()));
+        goal.y = from.y + (top + height - grid.getBottom());
+    goal.y = juce::jlimit(0.0, maxScrollY(), goal.y);
+    if (goal == from)
+        return; // already in view, or on its way there
+
+    wheel_.settle();
+    const auto delta = goal - juce::Point<double>(scrollPosition(0), scrollPosition(1));
+    flyGoal_ = goal;
+    if (prefersReducedMotion() || animationsOff() ||
+        !wheel_.tween().flyBy(
+            *this, delta.x, delta.y, kKeyScrollMs, [this](int axis) { return scrollPosition(axis); },
+            [this](int axis, double px) { scrollAxisBy(axis, px); })) {
+        flyGoal_.reset();
+        scrollAxisBy(0, delta.x);
+        scrollAxisBy(1, delta.y);
+    }
 }
 
 //==============================================================================
@@ -208,18 +248,6 @@ void DrumMachineComponent::mouseWheelMove(const juce::MouseEvent& e, const juce:
     }
     const bool eased = !wheel.isSmooth && !wheel.isInertial;
     const bool horizontal = e.mods.isShiftDown() || std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
-    // The router works in pixels (its rest and clamp thresholds are pixel sizes): beats convert at the edge.
-    const auto read = [this](int axis) { return axis == 0 ? view_.firstVisibleBeat * view_.pixelsPerBeat : scrollY_; };
-    const auto scroll = [this](int axis, double delta) {
-        if (axis == 0) {
-            const double before = view_.firstVisibleBeat;
-            view_.scrollBeats(delta / view_.pixelsPerBeat);
-            if (view_.firstVisibleBeat != before) // clamped at the start: nothing moved, nothing to repaint
-                notifyViewChanged();
-        } else {
-            setScrollY(scrollY_ + delta);
-        }
-    };
     int axis = 1;
     double amount = 0.0;
     if (horizontal) {
@@ -232,9 +260,12 @@ void DrumMachineComponent::mouseWheelMove(const juce::MouseEvent& e, const juce:
     }
     if (amount == 0.0)
         return;
-    if (wheel_.route(*this, axis, amount, eased, read, scroll))
+    flyGoal_.reset();
+    if (wheel_.route(
+            *this, axis, amount, eased, [this](int a) { return scrollPosition(a); },
+            [this](int a, double px) { scrollAxisBy(a, px); }))
         return;
-    scroll(axis, amount);
+    scrollAxisBy(axis, amount);
 }
 
 } // namespace synth::ui

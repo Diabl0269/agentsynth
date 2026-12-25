@@ -129,6 +129,7 @@ public:
     SelectionChips& selectionChips() { return *selection_; } // the app wires Point through it
     struct EditVersions; // editing a sent message, and its versions (AIChatComponentEditVersions.h)
     EditVersions& editVersionsForTesting() { return *editVersions_; }
+    struct SavedChat; // the chat as a saved conversation, and inside a project (AIChatComponentSavedChat.h)
     /** Where the project's selection is read from (the app); unset, no selection chip shows. */
     void setSelectionProvider(std::function<selectionctx::Snapshot()> provider);
     /** The ask-about-selection key and the "Ask Synthy about this" item: the chips show again and the keys go to the
@@ -675,7 +676,8 @@ private:
         juce::String replyTitle;           // that card's title, as it read when the reply was sent
         std::shared_ptr<const std::vector<wordreply::Item>> wordReplies; // replies to quoted words (WordReplies)
         std::shared_ptr<const selectionctx::Snapshot> selection;         // the selection it carried (SelectionChips)
-        bool fromAgent = false; // sent by an outside agent (AgentAsks): the bubble says so
+        bool fromAgent = false;            // sent by an outside agent (AgentAsks): the bubble says so
+        std::shared_ptr<PlaceState> place; // where the plan's new part goes (Placing)
     };
     static inline const juce::String kPlanAppliedMarker = "\n<!-- edit-plan-applied -->";
     // Saved after an answer's content so a reopened chat still knows how long the answer took ("\n<!-- took-ms:21100
@@ -744,6 +746,7 @@ private:
         std::function<std::vector<planrevert::Conflict>()> probeUndo;
         std::function<void(bool keepMine)> onUndo;
         std::function<void(int lengthIndex, int detailIndex)> onReplan;
+        std::function<void(planplace::Choice)> onPlace;
         std::function<std::optional<juce::Colour>(const juce::String&)> trackColour; // the dots
         std::function<bool()> melodyClipPresent;                                     // the Details' Show clip
         std::function<bool()> onShowMelodyClip;
@@ -772,7 +775,7 @@ private:
     void accountChanged();
     bool needsSignIn() const;
     void startSignIn();
-    bool askToSignInForSong(const juce::String& text);
+    bool askToSignInFirst(const juce::String& text, bool question);
     bool holdBuildForSignIn(const std::shared_ptr<SongSession>& session);
     void resumeAfterSignIn();
     std::shared_ptr<ChatNotice> noticeFor(const AIProvider::AIError& error) const;
@@ -796,6 +799,8 @@ private:
     std::unique_ptr<PlanRetry> planRetry_;
     struct AgentAsks; // an outside agent's requests, sent as chat messages (AIChatComponentAgentAsk.h)
     std::unique_ptr<AgentAsks> agentAsks_;
+    struct Placing; // where a plan's new part goes, and plans that apply by themselves (AIChatComponentPlacement.h)
+    std::unique_ptr<Placing> placing_;
     juce::String lastRequestText_;
     void dispatchRequest(const juce::String& text, bool projectPlan, bool editRequest);
     // The song build in flight (an index into messages), or -1; its card replaces the waiting label and the timeout.
@@ -806,8 +811,11 @@ private:
     // response that is all JSON is read as a plan rather than shown as text.
     void handleResponse(const AIProvider::AIResponse& response, bool wantsPlan);
 
-    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson.
-    void attachPlanPreview(MessageData& data, const juce::var& plan);
+    // Previews `plan` (the parsed planJson) once and caches the card's text in data; no-op without data.planJson. True
+    // when the plan applies and would change nothing.
+    bool attachPlanPreview(MessageData& data, const juce::var& plan);
+    // An answer's words and its plan's card (AIChatComponentAnswer.cpp): a plan with no edit in it becomes plain text.
+    void presentPlan(MessageData& data, juce::var& plan, bool live);
 
     // The card's Apply for messages[index]; false when nothing was applied.
     bool applyEditPlan(size_t index);
@@ -949,14 +957,9 @@ private:
     // opened on local or cached rows). Does nothing once the list has closed.
     void refreshHistoryPopup(std::vector<LocalConversationSummary> list, bool isCloud);
 
-    // Fetches the full conversation (from whichever backend showHistoryPopup() was built
-    // against) and replays it into `messages` via replayMessagesFrom(). Also clears aiService's
-    // own chatHistory (aiService.clearHistory()) and adopts `id` as currentLocalConversationId, so
-    // subsequent exchanges in this session continue THIS conversation locally; for a cloud (Pro)
-    // restore, also calls aiService.setConversationId(id) so the server continues the same thread.
-    // Deliberately does NOT attempt to re-seed aiService's chatHistory with the restored turns
-    // (there is no API for that — see docs/ai/history.md#restoring), so the
-    // model has no memory of the restored conversation until new turns accumulate.
+    // Fetches the full conversation (from whichever backend showHistoryPopup() was built against), replays it, gives
+    // the model its turns back and adopts `id`, so the next exchanges continue THIS conversation; for a cloud (Pro)
+    // restore the server's thread too (docs/ai/history.md#restoring).
     void restoreConversation(const juce::String& id, bool isCloud);
 
     // "Clear my history" — shows an AlertWindow confirmation (mirrors ShortcutsSettingsTab's

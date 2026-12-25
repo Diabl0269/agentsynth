@@ -255,6 +255,7 @@ public:
 
     /** Asynchronous: `proceed` runs only if the user Saves/Discards, never on Cancel or a failed save. */
     void guardUnsavedChanges(const juce::String& actionLabel, std::function<void()> proceed);
+    void dropDiscardedAutosave();
 
     void openPresetFromFile();
     void openProjectFromFile();
@@ -372,7 +373,7 @@ public:
     void nameProjectIfUnnamed(const juce::String& suggested); // only while "Default"/"Untitled"/empty
     juce::String insertTrackPresetFromFileForTest(const juce::File& file);
     synth::AIIntegrationService& getAiService() { return aiService; }
-    synth::TimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
+    MainComponentTimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
     synth::ui::ProjectLoadPipeline& getProjectLoadPipeline() { return *projectLoad_; } // never null after construction
 
 private:
@@ -590,8 +591,8 @@ private:
     std::vector<std::vector<synth::ui::ModulatorInfo>>
     getModulatorsForLanes(const std::vector<std::pair<juce::String, juce::String>>& lanes) override;
     bool canModulate(const juce::String& nodeUuid, const juce::String& paramId) override;
-    std::optional<double> normaliseParameterValue(const juce::String& nodeUuid, const juce::String& paramId,
-                                                  double value) override;
+    std::optional<double> cvForParameterValue(const juce::String& nodeUuid, const juce::String& paramId, double base,
+                                              double value) override;
     bool createCustomLfoFromRange(synth::LaneId lane, double startBeat, double endBeat) override;
     juce::String addNewModulator(const juce::String& nodeUuid, const juce::String& paramId,
                                  const juce::String& typeName, int sourceChannel) override;
@@ -635,6 +636,7 @@ private:
     getMidiDestinationOptions(synth::TrackId forTrack) override;
     void setMidiDestinationConnected(synth::TrackId forTrack, juce::uint32 nodeUid, bool connect) override;
     std::vector<synth::ui::TrackHeaderHost::MidiInputDevice> getMidiInputDevices() override;
+    void readTrackInputActivity(synth::TrackId track, synth::ui::TrackInputActivity& activity) override;
     void auditionTrackNote(synth::TrackId forTrack, int pitch, int velocity, bool noteOn) override;
     bool drumKitRows(synth::TrackId track, synth::ui::KitRows* rows) const override;
     bool anyDrumKit() const override;
@@ -652,6 +654,7 @@ private:
     juce::String createTrackInNode();
     juce::String createTrackAudioNode(bool wireDirectlyToMasterBus = true);
     void refreshAssetRoots();
+    juce::File assetBundleDir() const; // where "Audio/" refs live; invalid while nothing was saved
     // ---- Asset management (import/relink/collect-clean/adopt-on-save) ----
     void promptRelinkClipAsset(synth::ClipId id);
     void relinkClipAsset(synth::ClipId id, const juce::File& chosenFile);
@@ -665,6 +668,7 @@ private:
     friend struct MainComponentCommandPalette;   // Cmd+K: finds and runs actions, views, modules, tracks and settings
     friend struct MainComponentUndoHistory;      // the Undo History panel: every step, a click jumps there
     friend struct MainComponentProjectTemplates; // Save as Template and New from Template
+    friend struct MainComponentReviewChat;       // the chat a project bundle carries for a reviewer
     int cleanUnusedAssets();
     juce::AudioProcessorGraph::Node* findNodeByUuid(const juce::String& uuid) const;
     /** The node a track's "module" is: its instrument when it has one, else its bound node; null when unbound. */
@@ -709,9 +713,7 @@ private:
     void newPatch();
     void launchOpenPresetChooser();
     void launchOpenProjectChooser();
-
     void changeListenerCallback(juce::ChangeBroadcaster* source) override;
-
     void globalFocusChanged(juce::Component* focusedComponent) override;
 
     /** The Settings dialog; `initialiseTabName` empty = the last-used tab. */
@@ -805,7 +807,7 @@ private:
     synth::MidiRecorder midiRecorder;
 
     AppUndoManager undoManager;
-
+    AppUndoManager::Gesture nodeParameterGesture_; // setNodeParameter's drag, from its Begin to its End
     std::unique_ptr<AudioEngine> ownedAudioEngine; // standalone paths only
     AudioEngine& audioEngine;                      // the single access point either way
     mutable synth::NodeUuidCache nodeUuidCache;    // findNodeByUuid's lookups
@@ -877,8 +879,9 @@ private:
     bool wasTransportPlaying_ = false;          // playing->stopped edge for the MIDI recorder's auto-commit
     synth::TransportNudgeState transportNudge_; // message-thread memory of the last cursor-move request
 
-    std::vector<AudioTake> audioTakes_; // every take rolling now, one per recording Audio track
-    juce::File currentBundleDir_;       // invalid File = never saved; decides where a take is written
+    std::vector<AudioTake> audioTakes_;                // every take rolling now, one per recording Audio track
+    juce::File currentBundleDir_;                      // invalid File = never saved; decides where a take is written
+    juce::File assetSourceDir_, discardedAutosaveDir_; // both usually invalid; see MainComponent.cpp
 
     std::vector<std::unique_ptr<ProgrammaticApplyScope>> programmaticApplyScopes; // stack: undo/redo restore span
     std::unique_ptr<ProgrammaticApplyScope> aiApplyScope; // AI apply span; own slot, the pair may be unbalanced
@@ -937,13 +940,10 @@ private:
     void playMainViewSwapMotion();
     // True while `view` (Timeline or MIDI Remote) is in the main area or is the open dock's active tab.
     bool isViewOnScreen(synth::ui::BottomDockComponent::Tab view) const;
-    // Focuses the main view's region when it is open (a main area left empty has none open).
-    void focusMainViewIfOpen();
-    void raiseMainWindow(); // toFront(true); counted for tests
-    // Greys out the Minimap toggle (tooltip "Needs a taller canvas") while the canvas is under the size floor.
-    void refreshMinimapButton();
-    // Restores the zoom and pan the canvas had in the main area (see canvasMainView_).
-    void restoreCanvasMainView();
+    void focusMainViewIfOpen();   // a main area left empty has no region open
+    void raiseMainWindow();       // toFront(true); counted for tests
+    void refreshMinimapButton();  // greys the toggle out while the canvas is under the size floor
+    void restoreCanvasMainView(); // the zoom and pan it had in the main area (canvasMainView_)
     // Applies a loaded project's canvas view; while the canvas sits in the panel it becomes the main-area view.
     void applyLoadedCanvasView(const synth::ViewDoc& view);
     void wireKnowledge();                 // makes each Knowledge edit an undo step (MainComponentKnowledge.cpp)
@@ -953,10 +953,9 @@ private:
     // The canvas's zoom and pan as the main area had them, kept while it sits in the panel so it returns as it was.
     std::optional<synth::ViewDoc> canvasMainView_;
 
-    // Focuses the "dockTabs" region when it is open (docked tabs showing); otherwise does nothing.
-    void focusDockTabStripIfShowing();
-    void wireCanvasWindow(); // MainComponentCanvasWindow.cpp: the canvas's own window and its dock-back
-    void reattachCanvas();   // puts the toolbar and canvas back under the dock, at their old z-order
+    void focusDockTabStripIfShowing(); // the "dockTabs" region; does nothing while it is closed
+    void wireCanvasWindow();           // MainComponentCanvasWindow.cpp: the canvas's own window and its dock-back
+    void reattachCanvas();             // puts the toolbar and canvas back under the dock, at their old z-order
     std::unique_ptr<synth::ui::CanvasWindowController> canvasWindow_; // borrows the canvas: reset first in the dtor
     synth::ui::FocusRegionRegistry focusRegions_;                     // a plain member, not a Desktop-global singleton
 #if JUCE_MAC || JUCE_WINDOWS
@@ -988,6 +987,7 @@ private:
     std::unique_ptr<synth::ToastHost> toast_; // transient message + Undo, over the surface its source names
     std::unique_ptr<struct MainComponentCommandPalette> commandPalette_; // Cmd+K (MainComponentCommandPalette.cpp)
     std::unique_ptr<struct MainComponentUndoHistory> undoHistory_;       // MainComponentUndoHistory.cpp
+    std::unique_ptr<class MainComponentTouchedControl> touchedControl_;  // the AI panel's last-touched chip
     std::unique_ptr<struct MainComponentNameLinks> nameLinks_; // names in Synthy's replies (MainComponentNameLinks.cpp)
 
     // Constructed last so all child components exist. Do NOT set tooltips here.

@@ -83,8 +83,10 @@ void TimelinePanelComponent::timerCallback() {
     if (!isVisible())
         return;
     for (auto* header : trackHeaderList_.headers)
-        if (header != nullptr)
+        if (header != nullptr) {
             header->tickChannelMeter();
+            header->tickInputActivity();
+        }
     tickRoutingPane();
     clipLaneArea_.refreshKitRows();
     if (drum_ != nullptr && drum_->grid.isOpen())
@@ -408,7 +410,9 @@ void TimelinePanelComponent::timelineChanged(const synth::TimelineDoc&) {
     takeLanes().sync(true); // after the doc pointer is set (takeLanes() hands it the panel's)
     pushAutomationGeometry();
     syncTrackHeaders();
-    refreshRoutingPane(); // a binding, name or colour change shows in the routing pane too
+    for (auto* header : trackHeaderList_.headers)
+        header->describeRow(); // a folder moved, renamed or gone changes what its rows say
+    refreshRoutingPane();      // a binding, name or colour change shows in the routing pane too
     clipLaneArea_.refreshFromDoc();
     // The ruler's marker flags come straight off the doc, so a mutation is the ONLY thing that can
     // move them — this is the repaint that replaces polling them (see TimelineRulerComponent). The
@@ -866,7 +870,7 @@ bool TimelinePanelComponent::handleAddTrackButtonKey(const juce::KeyPress& key) 
         topBarKeys_->enter();
         return true;
     }
-    focusedTrackIndex_ = count - 1;
+    focusedTrackIndex_ = std::max(0, stepVisibleRow(count, -1)); // the last row not folded away
     addTrackFocusRecorded_ = false;
     trackSelection_->selectOnly(trackHeaderList_.headers.getUnchecked(focusedTrackIndex_)->getTrackId());
     applyTrackSelectionToHeaders();

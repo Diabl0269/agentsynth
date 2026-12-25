@@ -1,0 +1,33 @@
+# Signed out, a question only asks to sign in: no "create", no price, nothing sent. Signing in sends the same question
+# once and its answer is text.
+#
+# `aiServer` stands in for the hosted service (no network); `accountUsage` sets the account.
+record: true
+motion: true
+test_account: true
+pop_check: {off: "the proofs are the notice and the answer, which the chat redraw builds whole"}
+save_project: FRO3098 test
+settings:
+  themeId: obsidian
+  themeMode: Dark
+  aiProvider: remote
+steps:
+  - openProject: {path: "${FIXTURES}/macros.agsproj"}
+  - wait: {}
+  - click: {id: toggleAiPanel}
+  - wait: {}
+  - aiServer: {mode: ok, text: '{"answer":"Your song has no effects yet, so the Oscillators sound dry.","mode":"merge","nodes":[],"connections":[]}'}
+  - accountUsage: {state: signedOut}
+  - click: {id: "Message to the AI assistant"}
+  - type: {text: "tell me about the fx in our song"}
+  - expect: {id: aiSendButton, enabled: true, within_ms: 5000}
+  - glide: {name: asks-to-sign-in, do: {key: {keys: return}}}
+  - expect: {id: noticePrimary, contains: {text: "Sign in"}, within_ms: 3000}
+  - expect: {id: chatNotice, contains: {title: "Sign in to continue"}}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: signed-out-only-sign-in}
+  - glide: {name: signed-in-sends, frames: 40, do: {accountUsage: {state: free, used: 7}}}
+  - expect: {id: "Assistant: Your song has no effects yet, so the Oscillators sound dry. > chatMessageText", showing: true, within_ms: 8000}
+  - expect: {id: "Apply edit plan", exists: false}
+  - wait: {settleMs: 900}
+  - mark: {check: 1, name: signed-in-answered}

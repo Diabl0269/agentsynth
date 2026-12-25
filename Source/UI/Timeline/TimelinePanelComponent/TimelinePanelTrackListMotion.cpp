@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "TimelinePanelComponent.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Timeline/TrackFolderFold.h"
 #include <algorithm>
 #include <cmath>
 
@@ -143,7 +144,9 @@ void TimelinePanelComponent::finishTrackListChange() {
             ExitEnterListPlan::moveWithSpace(job.items, trackMotionMemory_.newKeys);
         }
     }
-    trackListMotion_.start(std::move(job));
+    // The picture shows the rows that stay where they were (their indent, a folder's fold): those change after it.
+    if (trackListMotion_.start(std::move(job)))
+        foldState().holdFor(trackListMotion_.timeline().totalMs());
 }
 
 } // namespace synth::ui

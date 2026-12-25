@@ -28,16 +28,19 @@ namespace {
  * the copy's cards and keeps every other card (rebuilding all of them was most of that undo's cost). A step with no
  * `preRemove` (an AI patch, whose hook is the AI listeners') and the fallback, which frees everything, run
  * `preRestore`, which detaches all of it.
+ *
+ * `pluginsChanged` (uuids) are the hosted plugins the step itself changed; every other one keeps its live state.
  */
 void restoreGraph(const juce::var& state, juce::AudioProcessorGraph& graph, const std::function<void()>& preRestore,
-                  const std::function<void(const NodeIDs&)>& preRemove) {
+                  const std::function<void(const NodeIDs&)>& preRemove,
+                  const std::set<juce::String>& pluginsChanged = {}) {
     auto beforeRemoval = [&preRestore, &preRemove](const NodeIDs& doomed) {
         if (preRemove)
             preRemove(doomed);
         else if (preRestore)
             preRestore();
     };
-    if (!synth::AIStateMapper::applySnapshotPreservingNodes(state, graph, beforeRemoval)) {
+    if (!synth::AIStateMapper::applySnapshotPreservingNodes(state, graph, beforeRemoval, pluginsChanged)) {
         if (preRestore)
             preRestore();
         synth::AIStateMapper::applyJSONToGraph(state, graph, true, true);
@@ -54,7 +57,7 @@ public:
     SnapshotAction(const juce::var& beforeState, const juce::var& afterState, juce::AudioProcessorGraph& graph,
                    std::function<void()> preRestore, std::function<void()> postRestore,
                    std::function<void()> beforeRestore = {}, std::function<void()> afterRestore = {},
-                   std::function<void(const NodeIDs&)> preRemove = {})
+                   std::function<void(const NodeIDs&)> preRemove = {}, std::set<juce::String> pluginsChanged = {})
         : beforeState(beforeState)
         , afterState(afterState)
         , graph(graph)
@@ -62,7 +65,8 @@ public:
         , postRestore(postRestore)
         , beforeRestore(std::move(beforeRestore))
         , afterRestore(std::move(afterRestore))
-        , preRemove(std::move(preRemove)) {}
+        , preRemove(std::move(preRemove))
+        , pluginsChanged(std::move(pluginsChanged)) {}
 
     bool perform() override {
         if (firstPerform) {
@@ -86,7 +90,7 @@ private:
         if (beforeRestore)
             beforeRestore();
 
-        restoreGraph(state, graph, preRestore, preRemove);
+        restoreGraph(state, graph, preRestore, preRemove, pluginsChanged);
 
         if (postRestore)
             postRestore();
@@ -104,6 +108,7 @@ private:
     std::function<void()> beforeRestore;
     std::function<void()> afterRestore;
     std::function<void(const NodeIDs&)> preRemove;
+    std::set<juce::String> pluginsChanged;
     bool firstPerform = true;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SnapshotAction)
@@ -472,7 +477,8 @@ bool AppUndoManager::performAction(juce::UndoableAction* action, const undo_labe
 
 juce::UndoableAction* AppUndoManager::createGraphSnapshotAction(juce::AudioProcessorGraph& graph,
                                                                 const juce::var& beforeState,
-                                                                const juce::var& afterState) {
+                                                                const juce::var& afterState,
+                                                                std::set<juce::String> pluginsChanged) {
     juce::Component::SafePointer<GraphEditor> ge(graphEditor);
     return new SnapshotAction(
         beforeState, afterState, graph,
@@ -488,7 +494,8 @@ juce::UndoableAction* AppUndoManager::createGraphSnapshotAction(juce::AudioProce
         [ge](const NodeIDs& doomed) {
             if (ge)
                 ge->detachModuleComponentsFor(doomed);
-        });
+        },
+        std::move(pluginsChanged));
 }
 
 void AppUndoManager::setLaneRehomer(synth::TimelineDoc* doc, LaneRehomer rehomer) {
@@ -613,71 +620,16 @@ bool AppUndoManager::recordAIPatchWithMacros(juce::AudioProcessorGraph& graph, s
     return true;
 }
 
-void AppUndoManager::captureBeforeState(juce::AudioProcessorGraph& graph) {
-    capturedBeforeState = captureGraph(graph);
-    capturedRehome_ = prepareLaneRehome({});
-}
-
-void AppUndoManager::pushSnapshotFromCapture(juce::AudioProcessorGraph& graph) {
-    if (capturedBeforeState.isVoid())
-        return;
-
-    auto afterState = captureGraph(graph);
-
-    if (!synth::sameJson(capturedBeforeState, afterState)) {
-        beginTransaction();
-        LaneRehome lanes(*this, std::move(capturedRehome_));
-        performAction(createGraphSnapshotAction(graph, capturedBeforeState, afterState),
-                      undo_label::forGraph(capturedBeforeState, afterState, &graph));
-        lanes.push();
-    }
-
-    capturedBeforeState = juce::var();
-    capturedRehome_ = nullptr;
-}
-
-// For an edit session that applies live and records once when it ends (the card layout editor):
-// the shared captureBeforeState() slot cannot be held that long, since any gesture in between would
-// overwrite it, so the session keeps its own "before" and hands it in here.
-bool AppUndoManager::recordGraphChangeSince(juce::AudioProcessorGraph& graph, const juce::var& beforeState) {
-    if (beforeState.isVoid())
-        return false;
-    auto afterState = captureGraph(graph);
-    if (synth::sameJson(beforeState, afterState))
-        return false;
-    beginTransaction();
-    performAction(createGraphSnapshotAction(graph, beforeState, afterState),
-                  undo_label::forGraph(beforeState, afterState, &graph));
-    return true;
-}
-
-// Consumes a captureBeforeState() capture for a DIFFERENT recording mechanism.
-//
-// For a gesture that captures "before" state expecting the plain snapshot path above, then
-// discovers mid-gesture it needs recordGraphAndMacroChange's combined transaction instead — a
-// Cmd/Ctrl-drag that turns out to cross a macro hull boundary. A fresh graphToJSON() taken at
-// FINALIZE time is too late to stand in for the true pre-drag state: every intervening mouseDrag
-// tick already wrote the live (unsnapped) drag position into the moved node's graph properties via
-// ModuleComponent::moved(), so recordGraphAndMacroChange's own default capture would only ever see
-// that already-contaminated position. Pass the return value as recordGraphAndMacroChange's
-// `graphBeforeOverride` instead. Clears the capture as a side effect (same as discarding it) —
-// never left live for the NEXT unrelated captureBeforeState/pushSnapshotFromCapture pair to
-// wrongly diff against. Void if nothing was captured.
-juce::var AppUndoManager::takeCapturedGraphBeforeState() {
-    juce::var result = capturedBeforeState;
-    capturedBeforeState = juce::var();
-    takenCapture_ = result;
-    takenRehome_ = std::exchange(capturedRehome_, nullptr);
-    return result;
-}
-
 bool AppUndoManager::recordTimelineChange(synth::TimelineDoc& doc, const std::function<void()>& mutation) {
     if (!mutation)
         return false;
 
     const juce::var beforeState = doc.toVar();
 
+    doc.takeRefusal(); // drop one left by an edit made outside this seam
     mutation();
+    if (const auto refusal = doc.takeRefusal(); refusal.isNotEmpty() && onTimelineEditRefused)
+        onTimelineEditRefused(refusal);
 
     const juce::var afterState = doc.toVar();
 
@@ -848,7 +800,7 @@ bool AppUndoManager::recordGraphAndMacroChange(juce::AudioProcessorGraph& graph,
 
     // graphBeforeOverride wins when supplied, INSTEAD of a fresh graphToJSON(graph)
     // capture — for a caller whose live gesture already wrote intermediate state into the graph
-    // before this ever runs (typically ModuleComponent's own captureBeforeState(), handed back via
+    // before this ever runs (typically ModuleComponent's own beginGesture(), handed back via
     // takeCapturedGraphBeforeState() just above — see its own comment for why a fresh capture here
     // would be too late). Every other caller passes the default and keeps today's behaviour exactly.
     const juce::var graphBefore = graphBeforeOverride.isVoid() ? captureGraph(graph) : graphBeforeOverride;

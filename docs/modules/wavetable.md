@@ -343,7 +343,8 @@ it:
   model-authored JSON must never name a file for the app to open (the same guard as the Sampler).
 - `getStateInformation`/`setStateInformation` also carry the path, for the plain
   `juce::AudioProcessor` contract; `setStateInformation` reloads the file first so the restored
-  `table` choice stays authoritative, and silently skips a file that no longer exists.
+  `table` choice stays authoritative. A restored file that cannot be read (an unplugged drive) leaves the
+  current table playing, and its path stays in the state until another file loads, so a save keeps it.
 
 ## Thread-safe table handoff
 

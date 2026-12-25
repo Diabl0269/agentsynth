@@ -117,7 +117,7 @@ below for the Mixer region's own keyboard behaviour.
   before. Details: [`layout/chrome.md`](../layout/chrome.md#toolbar-keyboard-access) and
   [`layout/chrome.md`](../layout/chrome.md#tab-strip-keyboard-and-screen-reader-access).
 - **Tab inside the Timeline** — before leaving, Tab walks into the region: from the root to the focused track row,
-  from a row to its clips, and from an open clip editor's grid through its header controls and back
+  from a row to its clips, from an automation lane header or a modulator row through its controls, and from an open clip editor's grid through its header controls and back
   ([`timeline/focus.md`](../timeline/focus.md#clip-keyboard-mode), [clip editor Tab walk](../timeline/focus.md#clip-editor-tab-walk)).
 - **The Timeline's two side panes** — Tab goes track list, routing pane, scale pane, each only while it is on screen
   (Shift+Tab reverses), like any region. Each pane root takes focus and draws the panel outline (the Timeline's own
@@ -129,8 +129,8 @@ below for the Mixer region's own keyboard behaviour.
   `Source/UI/Layout/FocusStepWithin.h` (`PaneKeys`). The AI panel and the MIDI Remote panel follow the same rule (the
   AI panel's message box keeps its Up/Down and Escape leaves it; the controller surface shows the shared focus ring). The
   Mod Matrix keeps its own grid keys (`ModMatrixKeyboard.h`) and is a region only while it is on screen.
-- **The Timeline's top bar** (side-pane toggle, tool strip, Sizing, Snap, Follow, the transport buttons, count-in,
-  tempo, time signature, song Key) — focus stays on the Timeline root. Up on the root raises a ring on the first
+- **The Timeline's top bar** (side-pane toggle, the transport buttons, Follow,
+  tempo, time signature, song Key, tool strip, Sizing, Snap) — focus stays on the Timeline root. Up on the root raises a ring on the first
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
   (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
   Escape drops back to the root, and a chord or a tool digit still reaches the panel. The main Toolbar and the Canvas

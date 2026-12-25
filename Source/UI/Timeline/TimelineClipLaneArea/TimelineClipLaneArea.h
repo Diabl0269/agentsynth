@@ -30,7 +30,8 @@ class ShortcutManager; // Forward declaration (Source/ShortcutManager/ShortcutMa
 
 namespace synth {
 class TransportService; // Forward declaration (Source/Transport/TransportService.h)
-}
+struct ClipEdgeRamps;
+} // namespace synth
 
 // TimelineClipLaneArea — the clip-lane region of the timeline panel (below the ruler, filling
 // TimelinePanelComponent::getLanesBounds() minus the ruler strip), with drag/trim/split/duplicate
@@ -69,6 +70,7 @@ template <typename T>
 class KeyedTween;
 using KeyedRectTween = KeyedTween<juce::Rectangle<float>>;
 class ClipLaneEnterExit;
+class ClipRowShift;
 class EdgeScrollTimer;
 class SectionLimitHint;
 class FadeAmount;
@@ -430,27 +432,23 @@ public:
     void refreshKitRows();
     // ---- Waveform peaks (committed clips) ----
 
-    // Non-owning; may be unset (paint() then simply never draws a waveform). Installing a new
-    // resolver invalidates the cache (a different resolver may resolve the same ref differently).
-    // See TimelineClipLaneArea.cpp for what MainComponent wires this to.
+    // May be unset (no waveform is drawn). Installing one invalidates the cache.
     void setPeaksResolver(std::function<juce::File(const juce::String& assetRef)> resolver);
 
-    // Drops every cached synth::PeaksFile::Data and repaints. Called automatically by
-    // refreshFromDoc(); public so a caller that knows only a peaks FILE changed underneath an
-    // unchanged assetRef can still force a re-read without waiting for a doc mutation.
+    // Drops every cached file read and repaints (refreshFromDoc() does too); for a file changed under its ref.
     void invalidatePeaksCache();
 
     // Asset ref -> the file's header sample rate (0 = unknown); see TimelineClipLaneArea.cpp.
     void setAssetSampleRateResolver(std::function<double(const juce::String& assetRef)> resolver);
+    void setAssetSecondsResolver(std::function<double(const juce::String&)> resolver);
+    synth::ClipEdgeRamps clipEdgeRamps(const synth::Track& track, const synth::Clip& clip);
 
     void setAssetSamplesResolver(
         std::function<bool(const juce::String&, std::int64_t, int, juce::AudioBuffer<float>&)> resolver);
     WaveformSource getLastWaveformSourceForTest() const noexcept { return lastWaveformSource_; }
     // ---- Missing-asset placeholder ----
 
-    // Non-owning; may be unset (paint() then assumes every non-empty assetRef resolves). Installing
-    // a new resolver invalidates both this cache and the peaks one, same as setPeaksResolver. See
-    // TimelineClipLaneArea.cpp for what MainComponent wires this to.
+    // May be unset (every non-empty assetRef then resolves). Installing one invalidates the caches.
     void setAssetExistsResolver(std::function<bool(const juce::String& assetRef)> resolver);
 
     // ---- The live-recording strip ----
@@ -575,18 +573,16 @@ public:
     // False over a track's automation lanes and over the Automation track's section row.
     bool hitTest(int x, int y) override;
 
-    // The live rect for a clip id, using its CURRENT doc geometry (never a mid-drag preview) —
-    // what tests use to compute where to synthesize a mouse event. Returns an empty rect if the id
-    // does not resolve (doc null, or no such clip).
+    void setRowsMovingByKey(bool on); // on around a move-key edit: its clips glide with their rows
+    // The live rect for a clip id from its CURRENT doc geometry (never a mid-drag preview): where a test aims a mouse
+    // event. Empty if the id does not resolve (doc null, or no such clip).
     juce::Rectangle<int> getClipRect(synth::ClipId id) const;
 
     bool isMarqueeActiveForTest() const noexcept { return dragMode_ == DragMode::Marquee; }
 
     // ---- Tool-gesture test hooks (preview state is otherwise only observable as pixels) ----
 
-    // The Split tool's hover preview: the hovered clip and the SNAPPED beat the line is drawn at,
-    // or nullopt when nothing is previewed. The pair is the repaint gate — see
-    // requestToolPreviewRepaint.
+    // The Split tool's hovered clip and SNAPPED beat; the pair is the repaint gate (requestToolPreviewRepaint).
     struct SplitPreview {
         synth::ClipId clip;
         double beat = 0.0;
@@ -849,6 +845,7 @@ private:
     using NoteStartsById = std::map<std::int64_t, std::vector<synth::ClipNoteStart>>;
     void glideChangedClips(const ClipLaneChange& change, const std::map<std::int64_t, ClipPlace>& now,
                            const NoteStartsById& noteStartsNow);
+    void glideFolderPreviews(const ClipRowShift& rows, double glideMs);
     // The notes' relative starts at the same sync, and how a restore's glide moves each clip's notes (ClipNoteGlide).
     std::map<std::int64_t, std::vector<synth::ClipNoteStart>> clipNoteStarts_;
     std::map<std::int64_t, synth::ClipNoteGlide> noteGlide_;
@@ -975,6 +972,9 @@ private:
     // ---- Asset-existence cache (see setAssetExistsResolver) ----
     std::function<bool(const juce::String& assetRef)> assetExistsResolver_;
     std::map<juce::String, bool> assetExistsCache_;
+    double assetSeconds(const juce::String& assetRef); // cached like assetExistsCache_
+    std::function<double(const juce::String&)> assetSecondsResolver_;
+    std::map<juce::String, double> assetSecondsCache_;
     std::map<std::int64_t, int> linkGroupSizes_; // rebuilt at the top of every paint()
 
     // ---- The live-recording strip ----

@@ -69,6 +69,7 @@ TimelineTakeLanes& TimelinePanelComponent::takeLanes() {
         const double bpm = transport_ != nullptr ? transport_->getPositionSnapshot().bpm : 120.0;
         return 60.0 / (bpm > 0.0 ? bpm : 120.0);
     };
+    lanes.tempoMap = [this] { return transport_ != nullptr ? &transport_->getTempoMap() : nullptr; };
     lanes.beatsPerBar = [this] { return beatsPerBarFor(transport_); };
     lanes.playheadBeat = [this] { return transport_ != nullptr ? transport_->getPositionSnapshot().ppq : 0.0; };
     automationLanes_.takeBlockHeight = [this](synth::TrackId id) { return takeLanes().blockHeight(id); };

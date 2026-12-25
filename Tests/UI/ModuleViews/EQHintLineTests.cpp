@@ -173,7 +173,7 @@ TEST(EQHintLine, TheAllKeysLinkOpensTheListFromTheKeyboard) {
     auto* list = dynamic_cast<EQKeyList*>(opened.get());
     ASSERT_NE(list, nullptr);
     EXPECT_TRUE(list->growsFromOpener()) << "it grows out of the link and shrinks back into it";
-    EXPECT_EQ(list->getSections().size(), 2u);
+    EXPECT_EQ(list->getSections().size(), 3u);
     synth::ui::test_hooks::popoverLauncherForTest() = {};
 }
 

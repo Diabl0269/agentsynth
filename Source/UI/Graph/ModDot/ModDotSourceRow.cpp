@@ -303,6 +303,11 @@ bool ModDotSourceRow::keyPressed(const juce::KeyPress& key) {
         onNavigate(*this, key.isKeyCode(juce::KeyPress::upKey) ? -1 : 1);
         return true;
     }
+    if (editor_ == nullptr && onRemove &&
+        (key.isKeyCode(juce::KeyPress::deleteKey) || key.isKeyCode(juce::KeyPress::backspaceKey))) {
+        onRemove(*this);
+        return true;
+    }
     return false;
 }
 

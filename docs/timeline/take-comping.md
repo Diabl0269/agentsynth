@@ -4,9 +4,9 @@ Loop-recording on an audio track keeps every pass as a **take** and lets you bui
 
 ## What is kept
 
-When an audio take is committed and the transport was looping at record-on, the capture (one continuous file) is cut into one pass per trip round the loop (`splitIntoPasses`): the first pass runs from where recording started to the loop end, later ones are whole loops, and the last runs as long as it lasted (under 1/32 beat it is dropped). One pass commits a plain clip as before. Two or more commit a **take set** on the track (`Track::takeSets`, at most 64 takes a set) and the latest pass plays everywhere to begin with.
+When an audio take is committed and the transport was looping at record-on, the capture (one continuous file) is cut into one pass per trip round the loop (`splitIntoPasses`): the first pass runs from where recording started to the loop end, later ones are whole loops, and the last runs as long as it lasted (under 1/32 beat it is dropped). The cuts are measured in time through the tempo map frozen at record-on, so tempo changes inside or after the loop keep every pass whole. One pass commits a plain clip as before. Two or more commit a **take set** on the track (`Track::takeSets`, at most 64 takes a set; a longer recording keeps its newest 64 passes as takes, and the file keeps all of it) and the latest pass plays everywhere to begin with.
 
-The loop is frozen at record-on (`AudioTake::captureLooping`, `captureLoopStartBeat`, `captureLoopEndBeat`), like the capture rate and tempo, so changing the loop mid-take does not move the cuts.
+The loop is frozen at record-on (`AudioTake::captureLooping`, `captureLoopStartBeat`, `captureLoopEndBeat`), like the capture rate and tempo, so changing the loop mid-take does not move the cuts. Turning the loop off is different, because the playhead then stops folding back: the pass that was playing runs on past the loop end to the end of the recording (`TakeResult::loopToggleFrames` says where in the file the loop went off and on).
 
 ## The composite is ordinary clips
 
@@ -14,7 +14,7 @@ A set holds its takes and a list of comp segments (a beat range and the take tha
 
 A comp clip is recognised, never listed: a clip whose `assetRef` is one of the set's takes and whose start lies in the set's span (`isCompClipOf`). So it survives split, duplicate and section stamping, and a stale id list cannot exist.
 
-Takes that are not in the composite still count as assets: `forEachStoredVariationClip` / `remapStoredAssetRefs` visit their refs, so unused-asset cleanup, adopting recordings and bundling keep them.
+Takes that are not in the composite still count as assets: `TimelineDoc::forEachAssetRef` / `remapAssetRefs` visit their refs, so unused-asset cleanup, adopting recordings and bundling keep them.
 
 ## Saved and loaded
 
@@ -44,3 +44,7 @@ The panel's tiles are **Play as grains**, **Looped instrument**, **Cut into slic
 ## Limits
 
 A swipe stays in one lane, and does not auto-scroll at the view edge (use the keys for a range outside the view). Duplicating or pasting a track copies its takes and comp picks with it (one undo step, the audio files stay shared; take-set ids are per track, so the copy keeps them). A section does not carry them: stamping or duplicating a section copies the composite clips as plain clips, because takes belong to the track, not to a section's stored music.
+
+## Punch
+
+A punch recording over a take set keeps the composite (`keepTakeComposite`) before clearing the range, so the take set's span never leaves a stale comp; see [punch](punch.md).

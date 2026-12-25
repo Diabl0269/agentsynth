@@ -2,6 +2,7 @@
 #include "Modules/ParameterText.h"
 
 #include "ModCurve.h"
+#include "Modules/ModulationLaws.h"
 
 // Kept out of the header: nearly every card reaches this module, and few of them need the curve.
 struct AttenuverterModule::CurveState {
@@ -66,4 +67,10 @@ void AttenuverterModule::applyCurve(float* audioData, int numSamples) noexcept {
 
     for (int i = 0; i < numSamples; ++i)
         audioData[i] = synth::ModCurve::lookup(state.activeTable, audioData[i]);
+}
+
+float AttenuverterModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    if (&param == amountParam)
+        return synth::modlaw::offsetCv(base, value, 1.0f);
+    return ModuleBase::cvForModulatedValue(param, base, value);
 }

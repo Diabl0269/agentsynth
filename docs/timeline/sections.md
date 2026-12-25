@@ -235,8 +235,8 @@ were rewritten.
 - Removing a track or lane erases it from every `ownTracks` and `stored`.
 - `getVariation(section, letter)`, `forEachStoredVariationClip(visit)` (clips of unplayed variations only).
 
-**Audio files.** An audio clip held only by an unplayed variation is on no track, so `AssetManager` visits
-`forEachStoredVariationClip` too when it collects unused files and when it adopts recordings; its files are kept.
+**Audio files.** An audio clip held only by an unplayed variation is on no track. `TimelineDoc::forEachAssetRef`, which
+`AssetManager` uses to collect unused files, adopt recordings and carry files, visits it too; its files are kept.
 
 **File keys** (additive, `kFormatVersion` stays 1). A section with variations beyond A writes
 `"variations": [{"letter", "ownTracks": [ids], "stored"}]` for letters 1..25 (A is implied); `"stored"` is written
@@ -294,7 +294,8 @@ anything changes, so a copy that covers another member's original still places i
 section only when its span has the same length and identical content, otherwise it becomes "Chorus 2").
 `insertTime` and `deleteTime` edit the whole song: clips, lane points, markers and placements all move; a
 placement that strictly contains an insert point stops being a placement and keeps its music. Every op
-validates first and changes nothing when it rejects. Ops that may split or trim audio take `secondsPerBeat`.
+validates first and changes nothing when it rejects. While any track is frozen, every op that moves time or sections is
+refused and says why ([locking](freeze.md#locking)). Ops that may split or trim audio take `secondsPerBeat`.
 
 ## Motion
 

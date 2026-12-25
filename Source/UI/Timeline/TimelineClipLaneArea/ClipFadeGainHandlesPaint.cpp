@@ -5,7 +5,9 @@
 // so the picture and the sound read the same numbers.
 
 #include "ClipFadeGainHandles.h"
+#include "Timeline/AudioClipEdgeDeclick.h"
 #include "TimelineClipLaneArea.h"
+#include "Transport/TransportService.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineZoomDepth.h"
@@ -121,6 +123,13 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         }
     }
 
+    // An edge with no fade may still ramp by itself (AudioClipEdgeDeclick.h); the handles stay on the stored fades.
+    const auto ramps = host_.edgeRamps(track, clip);
+    if (!(fadeIn > 0.0))
+        fadeIn = ramps.inBeats;
+    if (!(fadeOut > 0.0))
+        fadeOut = ramps.outBeats;
+
     {
         const auto body = clipRect.reduced(1);
         const double inWidth = std::min(fadeIn * ppb, (double)body.getWidth());
@@ -180,6 +189,59 @@ void ClipFadeGainHandles::paintOver(juce::Graphics& g, const synth::Clip& clip, 
         g.setFont(font);
         g.drawText(text, pill, juce::Justification::centred, false);
     }
+}
+
+// The same plan and rule playback uses, over this track's stored clips.
+synth::ClipEdgeRamps TimelineClipLaneArea::clipEdgeRamps(const synth::Track& track, const synth::Clip& clip) {
+    if (clip.muted || clip.assetRef.isEmpty())
+        return {};
+    std::vector<synth::CrossfadeSpan> spans;
+    std::vector<synth::CrossfadeFades> own;
+    for (const auto& other : track.clips) {
+        spans.push_back({other.startBeat, other.lengthBeats, !other.muted && !other.assetRef.isEmpty()});
+        own.push_back({other.fadeInBeats, other.fadeOutBeats});
+    }
+    const auto fades = synth::crossfadedFades(spans, own);
+    std::vector<synth::TimelineSnapshot::AudioClipInfo> infos;
+    std::size_t mine = 0;
+    for (std::size_t i = 0; i < track.clips.size(); ++i) {
+        const auto& other = track.clips[i];
+        if (!spans[i].active)
+            continue;
+        synth::TimelineSnapshot::AudioClipInfo info;
+        info.startBeat = other.startBeat;
+        info.lengthBeats = other.lengthBeats;
+        other.assetRef.copyToUTF8(info.assetRef, sizeof(info.assetRef));
+        info.gainLinear = (float)other.gainDb; // only compared between clips here
+        info.fadeInBeats = fades[i].fadeInBeats;
+        info.fadeOutBeats = fades[i].fadeOutBeats;
+        info.sourceStartSeconds = other.sourceStartSeconds;
+        info.sourceBpm = other.sourceBpm;
+        if (other.id == clip.id)
+            mine = infos.size();
+        infos.push_back(info);
+    }
+    if (infos.empty())
+        return {};
+    synth::planClipEdges(infos.data(), (int)infos.size());
+    constexpr double kAnyRate = 48000.0; // the rule is in seconds; any rate gives the same beats
+    return synth::clipEdgeRamps(infos[mine], 60.0 / secondsPerBeat(), kAnyRate,
+                                transport_ != nullptr ? &transport_->getTempoMap() : nullptr,
+                                assetSeconds(clip.assetRef) * kAnyRate);
+}
+
+double TimelineClipLaneArea::assetSeconds(const juce::String& assetRef) {
+    if (!assetSecondsResolver_)
+        return 0.0;
+    auto found = assetSecondsCache_.find(assetRef);
+    if (found == assetSecondsCache_.end())
+        found = assetSecondsCache_.emplace(assetRef, assetSecondsResolver_(assetRef)).first;
+    return found->second;
+}
+
+void TimelineClipLaneArea::setAssetSecondsResolver(std::function<double(const juce::String&)> resolver) {
+    assetSecondsResolver_ = std::move(resolver);
+    invalidatePeaksCache();
 }
 
 } // namespace synth::ui

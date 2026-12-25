@@ -2,6 +2,7 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Music/NoteNames.h"
 #include "PresetManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SoundBrowser/SoundIndex.h"
@@ -15,6 +16,7 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Library/LibrarySidebarViews.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
+#include "UI/Timeline/TimelineSectionStrip/SelectedSections.h"
 #include <set>
 
 // Concern: reading the project's selection for the AI panel's chips (docs/ai/chat-component.md#selection-as-context).
@@ -96,7 +98,38 @@ std::optional<Part> notesOf(synth::ui::TimelinePanelComponent& timeline, const s
             const auto* track = doc.getTrackForClip(roll.getClipId());
             return track != nullptr ? track->id : synth::TrackId();
         }());
-    return notesPart(roll.getSelectedNoteCount(), name);
+    const auto only = roll.getFocusedNote(); // the one selected note; invalid when there are several
+    const auto* note = only.isValid() ? doc.getNote(only) : nullptr;
+    return note == nullptr ? notesPart(roll.getSelectedNoteCount(), name)
+                           : notesPart(1, name, synth::noteNameWithOctave(note->pitch), juce::String(only.value));
+}
+
+// The points selected in each automation lane that shows its curve, and where they lie.
+std::optional<Part> pointsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
+                             double beatsPerBar) {
+    juce::StringArray each;
+    for (const auto& track : doc.getTracks())
+        for (const auto& lane : track.lanes) {
+            const auto* editor = timeline.getAutomationLanes().editorFor(lane.id);
+            const auto beats = editor != nullptr ? editor->getPointSelection().getSelected() : std::vector<double>();
+            if (!beats.empty())
+                each.add(pointsText((int)beats.size(), timeline.getAutomationLanes().laneName(lane.id),
+                                    {barOf(beats.front(), beatsPerBar), barOf(beats.back(), beatsPerBar)}));
+        }
+    return automationPart(each);
+}
+
+std::optional<Part> sectionsOf(synth::ui::TimelinePanelComponent& timeline, const synth::TimelineDoc& doc,
+                               double beatsPerBar) {
+    std::vector<ClipRef> sections;
+    for (const auto id : synth::ui::selectedSections(timeline.getSectionStrip()))
+        if (const auto* placement = doc.getPlacement(id))
+            if (const auto* section = doc.getSection(placement->section))
+                sections.push_back(
+                    {section->name,
+                     {},
+                     barSpan(placement->startBeat, placement->startBeat + section->lengthBeats, beatsPerBar)});
+    return sectionsPart(sections);
 }
 } // namespace
 
@@ -116,6 +149,8 @@ synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::Tim
         add(snapshot, tracksPart(tracks));
     }
     add(snapshot, notesOf(timeline, doc));
+    add(snapshot, pointsOf(timeline, doc, beatsPerBar));
+    add(snapshot, sectionsOf(timeline, doc, beatsPerBar));
     return snapshot;
 }
 
@@ -139,10 +174,7 @@ void toggleAISelectionContext(synth::AIChatComponent& chat, const juce::String& 
 }
 
 juce::String focusedControlLabel() {
-    auto* focused = juce::Component::getCurrentlyFocusedComponent();
-    if (const auto card = synth::ui::asksynthy::cardControlLabel(focused); card.isNotEmpty())
-        return card;
-    return synth::ui::asksynthy::mixerControlLabel(focused);
+    return synth::ui::asksynthy::controlLabelAt(juce::Component::getCurrentlyFocusedComponent());
 }
 
 // Concern: what the AI panel's + menu can offer from the app (docs/ai/chat-component.md#selection-as-context): the

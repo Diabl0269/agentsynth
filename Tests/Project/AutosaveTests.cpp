@@ -295,7 +295,7 @@ TEST_F(AutosaveTest, RestoringTheSidecarLoadsItAndLeavesTheDocumentDirty) {
     EXPECT_TRUE(promptShown);
     EXPECT_EQ(reloaded->getTimelineDoc().getTracks().size(), 1u) << "restored from the sidecar, not project.json";
     EXPECT_TRUE(reloaded->isProjectDirty()) << "the recovered state diverges from what's on disk";
-    EXPECT_FALSE(synth::ProjectBundle::hasAutosave(bundleDir)) << "consumed by the recovery answer";
+    EXPECT_TRUE(synth::ProjectBundle::hasAutosave(bundleDir)) << "kept until a save or an explicit Discard";
 }
 
 TEST_F(AutosaveTest, DiscardingTheSidecarLoadsTheSavedProjectAndClearsIt) {
@@ -428,4 +428,56 @@ TEST_F(AutosaveTest, DiscardingUnsavedChangesAlsoDiscardsAnyPendingAutosaveForTh
 
     EXPECT_FALSE(synth::ProjectBundle::hasAutosave(bundleDir))
         << "Discard must not leave a sidecar behind that reoffers the same discarded edit";
+}
+
+// Regression test for FRO3267: Discard deleted the autosave before anything replaced the unsaved work.
+TEST_F(AutosaveTest, DiscardFollowedByACancelledChooserKeepsTheAutosave) {
+    auto mc = makeComponentWithAutosaveOn();
+    const auto bundleDir = tempRoot.getChildFile("CancelledChooser.agsproj");
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    mc->simulateAddMidiTrackClick();
+    synth::test::waitUntil([&] { return mc->isProjectDirty(); });
+    mc->setAutosaveElapsedMsForTest(999999);
+    mc->runAutosaveTickForTest();
+    ASSERT_TRUE(synth::ProjectBundle::hasAutosave(bundleDir));
+
+    mc->unsavedChangesPrompt = [](const juce::String&,
+                                  std::function<void(MainComponent::UnsavedChangesChoice)> onChoice) {
+        onChoice(MainComponent::UnsavedChangesChoice::Discard);
+    };
+    mc->guardUnsavedChanges("Open Project", [] {}); // the chooser that follows is cancelled: nothing is replaced
+
+    EXPECT_EQ(mc->getTimelineDoc().getTracks().size(), 1u);
+    EXPECT_TRUE(synth::ProjectBundle::hasAutosave(bundleDir)) << "the unsaved work has no other copy";
+}
+
+// Regression test for FRO3267: restoring deleted the autosave, so a second crash lost the recovered work.
+TEST_F(AutosaveTest, RecoveredWorkIsStillOfferedAfterASecondCrash) {
+    auto mc = makeComponentWithAutosaveOn();
+    const auto bundleDir = tempRoot.getChildFile("SecondCrash.agsproj");
+    ASSERT_TRUE(mc->saveProjectForTest(bundleDir));
+    mc->simulateAddMidiTrackClick();
+    synth::test::waitUntil([&] { return mc->isProjectDirty(); });
+    mc->setAutosaveElapsedMsForTest(999999);
+    mc->runAutosaveTickForTest();
+    ASSERT_TRUE(synth::ProjectBundle::hasAutosave(bundleDir));
+
+    int offers = 0;
+    const auto openAndRestore = [&] {
+        auto next = std::make_unique<MainComponent>(std::make_unique<MockProviderAutosave>());
+        next->setSize(1600, 900);
+        next->getAudioEngine().suspendDeviceCallback();
+        next->autosaveRecoveryPrompt = [&offers](std::function<void(MainComponent::AutosaveRecoveryChoice)> onChoice) {
+            ++offers;
+            onChoice(MainComponent::AutosaveRecoveryChoice::Restore);
+        };
+        EXPECT_TRUE(next->openProjectForTest(bundleDir));
+        return next;
+    };
+    openAndRestore().reset(); // gone without a save
+    ASSERT_EQ(offers, 1);
+
+    const auto third = openAndRestore();
+    EXPECT_EQ(offers, 2) << "the recovered work was never saved";
+    EXPECT_EQ(third->getTimelineDoc().getTracks().size(), 1u);
 }

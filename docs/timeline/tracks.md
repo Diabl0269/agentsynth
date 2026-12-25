@@ -182,7 +182,7 @@ outline checks — includes descendants.
 
 ## Folder rows
 
-A `TrackKind::Folder` row groups the tracks under it: one short row (swatch, chevron, folder glyph, name, S, M),
+A `TrackKind::Folder` row groups the tracks and folders under it, each level indented: one short row (swatch, chevron, folder glyph, name, S, M),
 collapsible, with a folder mute and solo. The model, repair rules, audio and keys are in
 [track folders](track-folders.md); a folder row has no binding, arm, monitor or Duplicate. A heavy track can be frozen to audio and unfrozen: [freeze](freeze.md).
 
@@ -390,6 +390,22 @@ consumer in the app follows. It is identity chrome, not a control.
 track's kind never changes after creation, so this is a one-time paint decision, not something
 `refreshFromDoc()` has to re-derive.
 
+## The input dot
+
+An armed MIDI or audio track shows a small dot on the top-right corner of its kind badge while input arrives
+(`TrackActivityDot`, fed by the panel's 15 Hz meter tick through `TrackHeaderHost::readTrackInputActivity`).
+
+- **Filled accent**: notes the track takes are arriving (on an audio track, signal above about -48 dBFS on its device
+  input). It stays lit for about 200 ms after the last one.
+- **Struck ring in the `warning` colour**: notes arrive from the track's input, but on a channel the track does not
+  listen to. It stays until a note passes, the input or channel changes, or the track is disarmed, so it can be
+  pointed at. The row's tooltip, its screen-reader description and, for a keyboard user on the row, a tip beside it
+  say "Notes arriving on channel 3, track listens to channel 1". Shape and colour both differ from the filled dot.
+- **Motion.** The dot fades in and out (`FadeVisibility`, so it follows Settings > Animations). It takes no mouse and
+  no keyboard stop, and it moves nothing on the row.
+- In the plugin the host's notes light it; there is no per-device input there. A Track or Whole mix audio input has
+  no dot.
+
 ## Colour
 
 Colour resolves *only* through `synth::ui::resolveTrackColour`
@@ -400,7 +416,7 @@ and dimmed, same hue.
 ### Muted looks
 
 Whether a surface draws a track muted is one rule, `DrawnMuteStates` in `Source/UI/Timeline/DrawnMuted.h`: a track is
-drawn muted when its own M is on (for a track linked to a channel strip, the strip's M), when its folder's M is on, or
+drawn muted when its own M is on (for a track linked to a channel strip, the strip's M), when the M of any folder around it is on, or
 when another track is soloed and this one is not (it is silent the same way, so it reads the same way). A clip is also
 drawn muted by its own clip mute. Every surface that colours by mute asks this rule: the header's swatch and stripe, the
 clips and the audio clip editor, the takes rows, the automation lane's stripe, curve and modulator tag, the mixer strip's
@@ -412,7 +428,7 @@ undo; any other colour change keeps its own rule (lands at once, eases on undo).
 it.
 
 The M itself has two looks. Solid (filled, the theme's `trackMuteOn`) is the track's own mute. **Ringed** (a 2 px edge
-and the M in the mute colour, the middle empty) is a track muted by its folder (`showMuteState`, `FolderMuteLook.h`,
+and the M in the mute colour, the middle empty) is a track muted by a folder around it (`showMuteState`, `FolderMuteLook.h`,
 `ButtonStateEase::kRingProperty`). The fill and the ring each ease like the button's other states (110 ms in).
 
 **Why the palette is fixed rather than theme-derived.** The add-track flow *writes* the resolved
@@ -677,7 +693,8 @@ controllers) can record into two tracks at once. The row is built in
   track's input. The button names it, "Old Keyboard (not connected)", in the `warning` colour, and
   its menu lists it ticked; picking it again changes nothing. A take records nothing from it until
   it is back. It is never swapped for "All MIDI inputs" behind the user's back. The identifier is
-  matched exactly, as MIDI Remote matches its controllers. The row re-reads on
+  matched first; when it is gone, the one connected device with the saved name is used (a replug can give a new
+  identifier), and the take records from it (`synth::resolveMidiInputId`). The row re-reads on
   `AudioEngine::onMidiDevicesChanged`, so a replug clears the warning.
 - **Accessibility.** Both buttons are pane keyboard stops in visual order (Canvas node, device,
   channel, MIDI destinations): Up/Down move between them and Return opens the menu. Each has the

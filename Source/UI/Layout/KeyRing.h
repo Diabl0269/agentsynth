@@ -46,6 +46,7 @@ public:
 
 private:
     void moveRingTo(juce::Component* stop);
+    void markStop(juce::Component* stop) const;
     void activate(juce::Component& stop);
     void announce() const;
 
@@ -54,6 +55,7 @@ private:
     Order order_;
     bool active_ = false;
     juce::Component::SafePointer<juce::Component> ringed_;
+    mutable juce::Component::SafePointer<juce::Component> marked_; // the KeyRingStop that was told it is ringed
 };
 
 /** A hidden child for the owner to add: test mode reads it by `componentId` as {"topBarRing": the ringed control's

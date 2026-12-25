@@ -1,0 +1,28 @@
+# Sync on an LFO's mod row changes the rate in its own space and moves nothing else.
+#
+# What a user does:
+#   1. Opens the lane-rows project (a Cutoff lane with two LFO mod rows), shows the timeline and opens the automation.
+#   2. Clicks the LFO 1 row's Sync button (a note between two beat lines): the Hz bar and the note menu swap in place.
+#   3. Clicks it again: they swap back. The row, its name, chips, amount and wave button never move.
+record: true
+motion: true
+save_project: lfo-lane-sync
+steps:
+  - openProject: {path: "${FIXTURES}/lane-rows.agsproj"}
+  - wait: {}
+  - key: {keys: cmd+j}
+  - wait: {}
+  - click: {id: Show Timeline in the main area}
+  - wait: {}
+  - click: {id: trackAutomationFoldArrow}
+  - wait: {settleMs: 600}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - screenshot: {id: "LFO 1 mod lane on Cutoff", scale: 4, name: before}
+  - glide: {name: sync-first, frames: 14, crop: {x: 200, y: 230, w: 260, h: 48}, do: {click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO sync"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - mark: {check: 1, name: sync-swaps-the-rate-in-place}
+  - glide: {name: sync-second, frames: 14, crop: {x: 200, y: 230, w: 260, h: 48}, do: {click: {id: "LFO 1 mod lane on Cutoff > Cutoff LFO sync"}}}
+  - wait: {settleMs: 400}
+  - expect: {id: LFO 1 mod lane on Cutoff, bounds: {x: 200, y: 234, w: 240, h: 40}}
+  - mark: {check: 2, name: sync-swaps-back}

@@ -10,7 +10,8 @@
 // Asserted for each stop that paints a ring itself:
 // 1. Thickness. Across the middle of each of the ring's four sides the accent's coverage adds up to
 //    synth::ui::focusRingThickness(theme), within kThicknessTolerance.
-// 2. Gap. The ring's outer edge is flush with the control's bounds (kFlushInset), or stands off by exactly the shared
+// 2. Gap. The ring's outer edge is flush with the control's bounds (its visible chip, for a neutral toolbar button)
+//    within kFlushInset, or stands off by exactly the shared
 //    kFocusRingGap for a control that draws a stand-off ring. Anything else is its own gap.
 // 3. Centred. The ring's box is centred on the control's bounds, within one pixel on each axis.
 // 4. Clear of text. No two pixels of the ring lie on pixels of the control's text (a Button's text, a Label's, a
@@ -375,6 +376,10 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
         ++census.litMeasured;
 
     const float want = synth::ui::focusRingThickness(theme);
+    // A neutral toolbar button's ring runs along its visible chip, which may be shorter than the button.
+    auto home = stop.getLocalBounds();
+    if (const auto* button = dynamic_cast<synth::ui::ToolbarButton*>(&stop); button != nullptr && button->isNeutral())
+        home = synth::theme::toolbarChipBounds(*button).toNearestInt();
     const int w = stop.getWidth(), h = stop.getHeight();
     const auto& box = m->box;
     const std::string numbers = theme.id.toStdString() + ": thickness " + std::to_string(m->thickness[0]) + "/" +
@@ -393,8 +398,8 @@ bool checkStop(SweepFindings& f, Census& census, const std::string& surface, juc
 
     // The control sits at (kMargin, kMargin) in the images: an inset is the ring's outer edge's distance inside the
     // control's bounds, negative where the ring stands off outside them.
-    const int insets[4] = {box.getX() - kMargin, box.getY() - kMargin, w + kMargin - box.getRight(),
-                           h + kMargin - box.getBottom()};
+    const int insets[4] = {box.getX() - kMargin - home.getX(), box.getY() - kMargin - home.getY(),
+                           home.getRight() + kMargin - box.getRight(), home.getBottom() + kMargin - box.getBottom()};
     const bool flush = *std::max_element(insets, insets + 4) <= kFlushInset;
     bool standOff = true, standOffOutside = true;
     for (const int inset : insets) {
@@ -651,6 +656,7 @@ TEST_F(FocusRingSweepCards, EveryPlotOfEveryModuleCardKeepsItsContentInsideTheRi
     }
     census.print();
     EXPECT_TRUE(census.plotClasses.count("EQCurveComponent") > 0) << "the sweep is not reaching the EQ curve";
+    EXPECT_TRUE(census.plotClasses.count("DrumPadGrid") > 0) << "the sweep is not reaching the drum pads";
     findings.expectOnlyKnownGaps();
 }
 

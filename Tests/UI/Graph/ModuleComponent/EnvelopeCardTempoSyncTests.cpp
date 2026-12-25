@@ -16,6 +16,7 @@
 #include "UI/Layout/MotionFramePump.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
 #include "UI/ModuleViews/CurveEditor/CurveEditorComponent.h"
+#include "UI/ModuleViews/CurveEditor/CurveMarkerStyle.h"
 #include <cmath>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -413,13 +414,14 @@ TEST_F(ModuleComponentTest, EnvelopeGraphFollowsAMovingStageOnPumpFramesThatStop
     adsr->prepareToPlay(48000.0, 64);
     auto* curve = openGraph(comp);
     ASSERT_NE(curve, nullptr);
-    auto* pump = comp.getEnvelopePump();
-    ASSERT_NE(pump, nullptr);
     comp.timerCallback();
-    EXPECT_FALSE(pump->isRunning()) << "a graph at rest runs no frames";
+    EXPECT_TRUE(comp.getMarkerPump() == nullptr || !comp.getMarkerPump()->isRunning())
+        << "a graph at rest runs no frames";
 
     renderWithCv(*adsr, {{kAttackCv, 0.2f}});
     comp.timerCallback();
+    auto* pump = comp.getMarkerPump(); // made on the first movement
+    ASSERT_NE(pump, nullptr);
     EXPECT_TRUE(pump->isRunning()) << "the tick notices the moving stage and starts the frames";
 
     renderWithCv(*adsr, {{kAttackCv, 0.4f}});
@@ -469,4 +471,43 @@ TEST_F(ModuleComponentTest, DraggingAModulatedEnvelopeNodeShiftsOnlyItsKnobAndKe
     EXPECT_FLOAT_EQ(storedValue(*adsr, "decay"), 0.1f) << "an undragged modulated stage keeps its knob";
 
     curve->mouseUp(mouseAt(*curve, to, true, from));
+}
+
+// --- The marker style from the envelope curve ------------------------------------------------------------
+
+namespace {
+bool pickItem(juce::PopupMenu& menu, const juce::String& text) {
+    for (juce::PopupMenu::MenuItemIterator it(menu, true); it.next();)
+        if (it.getItem().text == text && it.getItem().action != nullptr) {
+            it.getItem().action();
+            return true;
+        }
+    return false;
+}
+} // namespace
+
+TEST_F(ModuleComponentTest, EnvelopeCurveOffersTheSameMarkerItemsOnRightClick) {
+
+    AudioEngine engine;
+    GraphEditor editor(engine);
+    ADSRModule adsr;
+    ModuleComponent comp(&adsr, juce::AudioProcessorGraph::NodeID(1), editor);
+    auto* curve = openGraph(comp);
+    ASSERT_NE(curve, nullptr);
+    juce::PopupMenu captured;
+    comp.setShowContextMenuHookForTest([&](juce::PopupMenu& m) { captured = m; });
+    curve->mouseDown(juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), {},
+                                      juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier), 0.0f, 0.0f, 0.0f,
+                                      0.0f, 0.0f, curve, curve, juce::Time::getCurrentTime(), {},
+                                      juce::Time::getCurrentTime(), 1, false));
+    const juce::ScopeGuard restore{[] { synth::ui::setCurveMarkerStyle(synth::ui::CurveMarkerStyle::dotAndLine); }};
+    ASSERT_TRUE(pickItem(captured, "Line only"));
+    EXPECT_EQ(synth::ui::curveMarkerStyle(), synth::ui::CurveMarkerStyle::line);
+}
+
+TEST(CurveMarkerStyle, SavedNamesComeBackAndAnUnknownOneIsTheDefault) {
+    using namespace synth::ui;
+    for (const auto style : {CurveMarkerStyle::dotAndLine, CurveMarkerStyle::dot, CurveMarkerStyle::line})
+        EXPECT_EQ(curveMarkerStyleFromString(curveMarkerStyleToString(style)), style);
+    EXPECT_EQ(curveMarkerStyleFromString({}), CurveMarkerStyle::dotAndLine);
 }

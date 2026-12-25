@@ -47,6 +47,7 @@ struct CurveHitResult;       // Forward declaration — see UI/ModuleViews/Curve
 class CurveEditorComponent;  // Forward declaration — see UI/ModuleViews/CurveEditor/CurveEditorComponent.h
 class CardStepper;           // Forward declaration — see UI/Graph/CardWidgets/CardStepper.h
 class MotionFramePump;       // Forward declaration — see UI/Layout/MotionFramePump.h
+class PlayheadFollower;      // Forward declaration — see UI/ModuleViews/CurveEditor/PlayheadFollower.h
 class MorphShapesCard;       // Forward declaration — see MorphShapesCard/MorphShapesCard.h
 class ShapedOutputRing;      // Forward declaration — see ShapedOutputRing.h
 struct ShapedOutput;         // Forward declaration — see ShapedOutputRing.h
@@ -55,6 +56,9 @@ class NoteLengthBox;         // Forward declaration — see UI/Layout/NoteLength
 class HostedOutputsStrip;    // Forward declaration — see UI/Graph/HostedOutputs/HostedOutputsStrip.h
 } // namespace synth::ui
 
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::theme {
 class AppLookAndFeel; // Forward declaration — see Theme/AppLookAndFeel.h
 }
@@ -212,6 +216,8 @@ public:
 
     std::optional<Port> getPortForPoint(juce::Point<int> localPoint);
     juce::Point<int> getPortCenter(int index, bool isInput);
+    /** Where a cable being dragged from jack `index` starts: a knob-only target's own landing, not a clamped jack. */
+    juce::Point<int> cableDragAnchor(int index, bool isInput);
 
     /** Drawn/hit-tested visible INPUT jack indices, packed (gap-free) order. See .cpp. */
     std::vector<int> drawnInputJackIndices() const;
@@ -238,7 +244,18 @@ private:
     const juce::Slider* tabbedKnobFor(const ModulationTarget& target) const; // shown or not; null when untabbed
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedPlaceFor(const ModulationTarget& target) const;
     std::optional<std::pair<juce::Rectangle<int>, int>> parkedTabPlaceFor(const juce::Slider& knob) const;
-    bool pickUpParkedDot(const juce::MouseEvent& e);
+    // A press on a parked dot: a release without a drag opens its panel, a drag picks the cable up.
+    bool pressParkedDot(const juce::MouseEvent& e);
+    void dragParkedDot(const juce::MouseEvent& e);
+    bool releaseParkedDot();
+    struct ParkedPress {
+        int slot = 0;
+        int channel = 0;         // the cable connected last, the one a drag picks up
+        juce::Point<int> downAt; // on screen
+        bool dragging = false;
+    };
+    std::optional<ParkedPress> parkedPress_;
+    juce::OwnedArray<synth::ui::ModDotButton> parkedDotButtons_; // the keyboard face of each parked tab / tile dot
     juce::Point<int> gutterInputJackCentre(const std::vector<int>& drawn, int clamped) const;
 
 public:
@@ -273,8 +290,8 @@ public:
     void setShapedOutputs(const std::map<int, synth::ui::ShapedOutput>& now, bool enabled);
     bool tickModulationRings(); // follows the routings and repaints each ring that draws differently; true if any did
     synth::ui::MorphShapesCard* getMorphCard() const noexcept { return morphCard_.get(); }
-    /** The ADSR graph's display-rate frames (null on other cards); tests step them. */
-    synth::ui::MotionFramePump* getEnvelopePump() const noexcept { return envelopePump.get(); }
+    /** The display-rate frames of the card's curve marker (null until it first moves); tests step them. */
+    synth::ui::MotionFramePump* getMarkerPump() const noexcept { return markerPump.get(); }
     synth::ui::ShapeDropTarget* shapeDropTarget() override;
     /** A SamplerChrome or DrumKitChrome; null unless the module is a Sampler or a Drum Kit. */
     synth::ui::InstrumentChrome* getInstrumentChrome() const noexcept { return instrumentChrome_.get(); }
@@ -315,6 +332,17 @@ public:
     std::optional<juce::Point<float>> parkedCableEnd(int destChannel, int rank) const;
     int parkedCableSlot(int destChannel) const;
     std::optional<int> parkedDotChannelAt(juce::Point<int> local) const;
+    /** The knob channels parked on the tab or tile `slot`, its tab title or pad name, and where the keys go once its
+     *  dot is gone (the strip or the pad grid). */
+    std::vector<int> parkedChannels(int slot) const;
+    juce::String parkedName(int slot) const;
+    juce::Component* parkedFocusFallback(int slot) const;
+    /** Brings the parked knob on `destChannel` back into view (its tab, or its pad) and returns it. */
+    juce::Component* revealParkedKnob(int destChannel);
+    bool hasTabbedBody() const;
+    /** Keeps one focusable button on each parked tab or tile dot; cheap and idempotent. */
+    void syncParkedDotButtons();
+    synth::ui::ModDotButton* getParkedDotButton(int slot) const;
     /** Call just before something moves this card's cable ends without a fade of its own (a tab or pad pick). */
     void glideCableEnds();
     /** Diameter of the knob cable-landing dot. See GraphEditorCables.cpp's paintOverChildren. */
@@ -351,8 +379,9 @@ public:
      *  for tests, which cannot see a popup headless. */
     juce::PopupMenu buildModuleContextMenu();
 
-    /** "<control> on <card title>" for the learnable control that is or holds `control`; empty when it is none. */
-    juce::String askLabelFor(const juce::Component* control) const;
+    /** This card, and the learnable control on it that is or holds a component, for the AI panel. */
+    synth::ui::asksynthy::ControlRef controlOwner() const;
+    std::optional<synth::ui::asksynthy::ControlRef> controlAt(const juce::Component& within) const;
 
     /** A macro port node's right-click menu: "Delete Port", plus "Rename Port..." and "Configure I/O..." while its
      *  macro is live. Public for tests, like buildModuleContextMenu. */
@@ -589,7 +618,8 @@ private:
     bool envelopeCurveGestureActive = false;
     std::array<double, 5> envelopeShown{}; // attack, hold, decay, release, sustain last handed to the graph
     double envelopeAxisSeconds = 0.0;      // the time axis grown to hold modulated stages; 0 = fit the knobs
-    std::unique_ptr<synth::ui::MotionFramePump> envelopePump; // display-rate frames while a stage moves
+    std::unique_ptr<synth::ui::MotionFramePump> markerPump; // display-rate frames while the marker or a stage moves
+    std::unique_ptr<synth::ui::PlayheadFollower> markerFollower;
     int envelopeRestPolls = 0; // follow polls in a row with no stage modulated; enough of them drop the growth
 
     // --- LFO custom-waveform card -- see ModuleComponentLfoCard.cpp ---
@@ -644,7 +674,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> octaveAttachment_;
 
     AppUndoManager* undoManager = nullptr;
-    std::map<int, float> gestureStartValues;
+    std::map<int, std::shared_ptr<void>> parameterUndoGestures_; // open ones, by parameter index
+    std::shared_ptr<void> bodyDragUndo_, modAmountUndo_;         // AppUndoManager::Gesture, while each drag runs
     juce::Point<int> dragStartPosition;
 
     // True only between a body mouseDown that armed the ComponentDragger and its mouseUp. A Shift-click toggles
@@ -917,9 +948,16 @@ private:
     // a curve editor. With followModulation it redraws (gliding) only when a modulated value moved since last drawn.
     // True when it drew (always, outside the follow); `countsAsPoll` is false for the display-rate frames.
     bool syncEnvelopeCurveFromParams(bool followModulation = false, bool countsAsPoll = true);
-    // Polls ADSRModule's lock-free playhead accessors and maps EnvelopeStage -> the curve's segment/progress, and
-    // redraws the graph at the modulated stage values; called from the existing gated 15 Hz timerCallback.
+    // Redraws the graph at the modulated stage values and moves its marker; called from the gated 15 Hz tick.
     void updateEnvelopePlayhead();
+
+    // --- The moving curve marker, LFO and envelope (ModuleComponentEnvelopeCard.cpp) ---
+    synth::ui::CurveEditorComponent* markerEditor() const;
+    bool stepCurveMarker();
+    void pollCurveMarker(bool curveMoved = false);
+    juce::PropertiesFile* markerStyleSettings() const;
+    void showEnvelopeMarkerMenu();
+    bool showCurveMenuFor(juce::Component& focused); // Shift+F10 on the LFO or envelope curve
 
     // --- LFO custom-waveform card (ModuleComponentLfoCard.cpp) ---
     void createLfoCardControls();          // toolbar + Free-mode curve editor; LFO only
@@ -927,8 +965,8 @@ private:
     void writeLfoWaveFromCurve();          // forward sync: graph -> module
     void syncLfoCurveFromModule();         // reverse sync: module -> graph (no-op mid-gesture)
     void syncLfoCustomSectionVisibility(); // show/hide + fill baseline + relayout; message thread only
-    void showLfoWaveContextMenu(const juce::MouseEvent& e, synth::ui::CurveHitResult hit);
-    void updateLfoWavePlayhead(); // gated 15 Hz poll of LFOModule's phase, visible-only
+    void showLfoWaveContextMenu(synth::ui::CurveHitResult hit);
+    void updateLfoWavePlayhead(); // gated 15 Hz tick: follows the edited shape, then the marker
     int layoutLfoCustomWaveSection(int y, int contentX, int contentW, bool apply); // no-op if hidden
 
     // Apply SVG icons to bypass/mute/delete DrawableButtons from the active LnF.

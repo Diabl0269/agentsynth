@@ -33,6 +33,21 @@ void blendWeights(const float* xs, const float* ys, int count, float x, float y,
         out[s] /= sum;
 }
 
+void blendWeights3D(const float* xs, const float* ys, const float* zs, int count, float x, float y, float z,
+                    float* out) noexcept {
+    float sum = 0.0f;
+    for (int s = 0; s < count; ++s) {
+        const float dx = x - xs[s];
+        const float dy = y - ys[s];
+        const float dz = z - zs[s];
+        const float d = juce::jmax(kMinDistance, std::sqrt(dx * dx + dy * dy + dz * dz));
+        out[s] = 1.0f / std::pow(d, kDistancePower);
+        sum += out[s];
+    }
+    for (int s = 0; s < count; ++s)
+        out[s] /= sum;
+}
+
 bool hasReadableCurve(const juce::var& v) {
     const auto* obj = v.getDynamicObject();
     if (obj == nullptr)

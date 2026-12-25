@@ -42,7 +42,6 @@ TimelineAutomationLanes::TimelineAutomationLanes(TimelineViewState& viewState, j
 // dangling child pointer during the owner's own teardown.
 TimelineAutomationLanes::~TimelineAutomationLanes() {
     restoreHook_.reset();
-    foldDriver_.stop(foldUpdater_);
     glideDriver_.stop(foldUpdater_);
     dropDriver_.stop(foldUpdater_);
     blockDriver_.stop(foldUpdater_);
@@ -67,6 +66,7 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     discardLaneDrag();
     discardModulatorDrag();
     rowOrigin_.clear();
+    rowLeft_.clear();
     modulators_.clear();
     routings_.clear();
     amountLanes_.clear();
@@ -76,9 +76,7 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     editors_.clear();
     expanded_.clear();
     collapsedUnassigned_.clear();
-    collapsedMods_.clear();
-    foldTweens_.clear();
-    foldDriver_.stop(foldUpdater_);
+    openScales_.clear();
     glideTweens_.clear();
     glideDriver_.stop(foldUpdater_);
     blockDriver_.stop(foldUpdater_);
@@ -388,6 +386,14 @@ juce::Colour TimelineAutomationLanes::unassignedColour() const {
 AutomationLaneEditor* TimelineAutomationLanes::editorFor(synth::LaneId lane) const {
     const auto it = editors_.find(lane);
     return it != editors_.end() ? it->second.get() : nullptr;
+}
+
+juce::String TimelineAutomationLanes::laneName(synth::LaneId id) const {
+    const auto* lane = doc_ != nullptr ? doc_->getLane(id) : nullptr;
+    if (lane == nullptr)
+        return {};
+    const auto labels = laneLabelsFor(*lane, host_);
+    return labels.module.isEmpty() ? labels.parameter : labels.parameter + " on " + labels.module;
 }
 
 AutomationLaneEditor* TimelineAutomationLanes::focusedEditor() const {

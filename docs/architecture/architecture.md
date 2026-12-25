@@ -31,6 +31,7 @@ The detail for each component below lives in its own doc, linked from the anchor
 
 - [AudioEngine](audio-engine.md#audioengine) — the realtime render graph, host modes, device callback
 - [TransportService (the one clock)](audio-engine.md#transportservice-the-one-clock) — bounce/export, stem export, metronome, input monitoring, mixer solo gate
+- [Channel listening](channel-listening.md) — the live spectrum of any channels, and where two of them clash
 - [TimelineDoc (the timeline document model)](timeline.md#timelinedoc-the-timeline-document-model)
 - [TimelineSnapshot (the audio thread's view of the timeline)](timeline.md#timelinesnapshot-the-audio-threads-view-of-the-timeline) — AutomationKernel, AutomationApplier, AutomationRecorder, UI reflection
 - [ProjectBundle (.agsproj)](project-bundle.md#projectbundle-agsproj) — open/save, recent projects, dirty state, autosave, welcome screen

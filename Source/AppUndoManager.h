@@ -44,6 +44,12 @@ public:
     /** Appends a UI-only action to the open transaction; its perform() runs now. */
     bool recordUiAction(std::unique_ptr<juce::UndoableAction> action);
 
+    /** An edit that joins an already recorded step landed late (gain staging): the document changed without a push. */
+    void noteDeferredEdit() {
+        ++editSerial_;
+        undoManager.sendChangeMessage();
+    }
+
     /**
      * @brief Records a graph-structural mutation (add/remove module, connect/disconnect).
      *
@@ -126,14 +132,25 @@ public:
                                  const juce::String& actionName, std::function<bool()> mutation,
                                  std::function<void()> preRestore, std::function<void()> postRestore);
 
-    // Snapshot-based parameter/position change recording.
-    // Call captureBeforeState at gesture start, then pushSnapshotFromCapture at gesture end.
+    // Snapshot-based change recording for an edit that ends in the same call: capture, change, push. Inside an open
+    // gesture (below) the edit joins that gesture's step.
     void captureBeforeState(juce::AudioProcessorGraph& graph);
     void pushSnapshotFromCapture(juce::AudioProcessorGraph& graph);
 
+    /** One control's gesture, from its start until endGesture(). Dropping it (reset, or its owner destroyed) lets go
+     *  without recording, so keep it in the object that would send the end. */
+    using Gesture = std::shared_ptr<void>;
+    /** Overlapping gestures are one undo step: the first to begin captures, the last to end records. */
+    [[nodiscard]] Gesture beginGesture(juce::AudioProcessorGraph& graph);
+    /** Ends and resets `gesture`; nothing happens when it is empty or its capture was already taken or cleared. */
+    void endGesture(juce::AudioProcessorGraph& graph, Gesture& gesture);
+    /** Says the open gesture changes the hosted plugin at `nodeId` itself, so undoing its step puts the plugin's own
+     *  state back too. Every other step leaves a plugin's state as it is. */
+    void gestureChangesPluginState(juce::AudioProcessorGraph& graph, juce::AudioProcessorGraph::NodeID nodeId);
+
     /** @brief Consumes a captureBeforeState() capture for recordGraphAndMacroChange's
      *  `graphBeforeOverride` instead of the plain snapshot path — see the .cpp definition
-     *  for why. Clears the capture as a side effect; void if nothing was captured. */
+     *  for why. Clears the capture and every open gesture's share of it; void if nothing was captured. */
     juce::var takeCapturedGraphBeforeState();
 
     /** Pushes one graph undo step from an earlier graphToJSON to now; false (none) when they match. */
@@ -163,6 +180,9 @@ public:
      * @return true if the mutation changed the doc and an undo entry was pushed, false if it was a no-op.
      */
     bool recordTimelineChange(synth::TimelineDoc& doc, const std::function<void()>& mutation);
+
+    /** A refused part of a timeline edit (a frozen song), reported once per edit. */
+    std::function<void(const juce::String&)> onTimelineEditRefused;
 
     /**
      * @brief Records a project-level MIDI Remote assignment change (create via Learn, edit,
@@ -292,6 +312,8 @@ public:
     bool canRedo() const { return undoManager.canRedo(); }
     bool undo();
     bool redo();
+    /** Asked before every undo, redo and history jump, which do nothing while it returns true. */
+    void setUndoBlocker(std::function<bool()> isBlocked) { undoBlocker_ = std::move(isBlocked); }
 
     /** What a node an edit adds is: one that was here before, or a new module. */
     enum class NewNodes { comeBack, areNew };
@@ -320,7 +342,7 @@ public:
     bool isLatestStepRestore() const noexcept { return restoring_ || editSerial_ == editSerialAtRestore_; }
     /** True inside an undo/redo step whose after-restore hook will run (an action has fired fireBeforeRestore()). */
     bool isRestoringWithAfterHook() const noexcept { return restoring_ && stepHooksOpen_; }
-    void clearUndoHistory() { undoManager.clearUndoHistory(); }
+    void clearUndoHistory(); // and the open capture: it belongs to the document the history was about
     void beginNewTransaction() { beginTransaction(); }
 
     /** Folds every undo step pushed while it lives into ONE: it opens a transaction and, until the outermost scope
@@ -411,6 +433,14 @@ private:
     juce::Component::SafePointer<GraphEditor> graphEditor;
     juce::UndoManager undoManager{30000000, 50}; // 30MB limit, 50 min transactions
     juce::var capturedBeforeState;
+    std::vector<std::weak_ptr<void>> openGestures_; // expired = its owner let go without an end
+    int openEdits_ = 0;                             // captureBeforeState() calls not pushed yet
+    std::set<juce::String> capturedPlugins_;        // uuids, see gestureChangesPluginState()
+    void openCapture(juce::AudioProcessorGraph& graph);
+    void closeCapture(juce::AudioProcessorGraph& graph);
+    void dropCapture();
+    bool isCaptureHeld();
+    std::function<bool()> undoBlocker_;
     synth::GraphSnapshotCache graphSnapshots_;
     // See getEditSerial(). Incremented by performAction() and by a successful undo/redo.
     int editSerial_ = 0;
@@ -447,7 +477,8 @@ private:
     // pre/post-restore lambda plumbing recordStructuralChange, pushSnapshotFromCapture, and the
     // graph half of recordCombinedChange all share, so it isn't duplicated three times.
     juce::UndoableAction* createGraphSnapshotAction(juce::AudioProcessorGraph& graph, const juce::var& beforeState,
-                                                    const juce::var& afterState);
+                                                    const juce::var& afterState,
+                                                    std::set<juce::String> pluginsChanged = {});
 
     // The graph+macro push logic recordGraphAndMacroChange and recordGraphTimelineAndMacroChange both
     // need, factored out so it isn't duplicated: picks GraphAndMacroSnapshotAction when both domains

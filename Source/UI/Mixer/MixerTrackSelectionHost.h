@@ -17,8 +17,8 @@ struct MixerTrackSelectionHost {
     /** The delete key and the menu's Delete: the selected set when `track` is one of several, else `track`. The host
      *  asks first (the timeline's question and its "ask before deleting" setting) and deletes in one undo step. */
     std::function<void(synth::TrackId track, bool fromMenu)> deleteTracks;
-    /** The whole new track order after a keyboard move; one undo step. */
-    std::function<void(const std::vector<synth::TrackId>&)> reorderTracks;
+    /** A keyboard move: each of `tracks` past the next track that way (TimelineDoc::stepTracks); one undo step. */
+    std::function<void(const std::vector<synth::TrackId>& tracks, int direction)> moveTracks;
     /** Every selected track, in timeline order. */
     std::function<std::vector<synth::TrackId>()> selected;
     /** A short sentence for a key that had nothing to act on (the link key with fewer than two strips selected),

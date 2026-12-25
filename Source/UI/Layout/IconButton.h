@@ -50,10 +50,6 @@ public:
 
     void paintButton(juce::Graphics& g, bool highlighted, bool down) override;
 
-    /** Framed only: paints a mark of the button's own over its fill and under its border (a side menu's notch);
-     *  `chip` is the framed box and `radius` its corner. Nothing by default. */
-    virtual void paintUnderBorder(juce::Graphics& g, juce::Rectangle<float> chip, float radius) const;
-
 private:
     synth::theme::Glyph glyph_;
     std::optional<synth::theme::Glyph> glyphWhenOn_;

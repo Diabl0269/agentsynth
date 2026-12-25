@@ -53,6 +53,7 @@ namespace synth {
 class TransportService;
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 namespace ui {
+class EditToolStrip;    // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
 class ClipSizingButton; // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
 class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
 class DrumMachineComponent;
@@ -92,6 +93,7 @@ class ListSelectionModel; // Forward declaration (Source/UI/Timeline/ListSelecti
 // with the ruler; getViewState() exposes it so every consumer maps beats to pixels identically.
 // Headless-safe: paint()/resized() fall back to literal colours when the themed LnF is absent.
 namespace synth::ui {
+class TrackDropPreview;
 class TrackFolderFold;
 class TrackFreezeUi; // UI/Timeline/TrackFreezeUi.h
 class TimelineTakeLanes;
@@ -168,6 +170,7 @@ public:
     EditTool getActiveTool() const noexcept { return activeTool_; }
     /** The strip button for a tool. Never null once the panel is constructed. */
     juce::DrawableButton* getToolButton(EditTool tool) const noexcept;
+    EditToolStrip& getToolStrip() noexcept { return *toolStrip_; }
     /** Every button this panel owns that has a keyboard shortcut, with its action id: the hint overlay's targets. */
     std::vector<std::pair<juce::Component*, juce::String>> getShortcutHintTargets();
 
@@ -177,7 +180,7 @@ public:
     /** Picks Draw and `shape`, and stamps it over the lane range when there is one: a shape button or key. */
     void pickDrawShape(DrawShape shape);
     /** The Draw tool button: shows the current shape, opens the flyout (corner click, hold or shape-menu key). */
-    DrawPenButton& getDrawPenButton() noexcept { return *penButton_; }
+    DrawPenButton& getDrawPenButton() noexcept;
     /** Opens the pen's shape flyout (a toggle: a second call closes it). */
     void openShapeFlyout();
     TimelineAutomationLanes& getAutomationLanes() noexcept { return automationLanes_; }
@@ -548,6 +551,7 @@ public:
     void ungroupFolder(synth::TrackId folder); // dissolve it; its members stay where they are
     void toggleFolderCollapsed(synth::TrackId folder);
     TrackFolderFold& getFolderFoldForTest() noexcept { return foldState(); }
+    TrackDropPreview& dropPreview(); // where a row drag would land
     /** The frozen tracks' shared look, toggle and edit lock; the host sets its callbacks (TimelinePanelFreeze.cpp). */
     TrackFreezeUi& freezeUi();
     TimelineTakeLanes& takeLanes(); // the take lanes under audio tracks with takes; made on first use
@@ -616,6 +620,8 @@ private:
     bool handleDrawShapeKey(const juce::KeyPress& key);
     // Lays out the transport row (snap, follow, tool strip, transport bar).
     void layoutTransportRow();
+    bool barCaptionsFit() const;
+    void showBarCaptions(bool shown);
 
     // ---- Side pane (TimelinePanelSidePane.cpp) ----
     void initSidePane();
@@ -644,12 +650,9 @@ private:
     std::unique_ptr<ListSelectionModel<synth::TrackId>> trackSelection_; // built in the constructor
     // A plain press on one of several selected tracks: they collapse to it on release, so the press can drag them all.
     synth::TrackId pendingClickCollapse_;
-    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down) -- see its definition
-    // in TimelinePanelTrackHeaders.cpp for the clamping rule.
+    // onFocusMoveRequested's destination: `direction` is -1 (Up) or +1 (Down), clamped.
     void moveFocusedTrack(int direction);
-    // Brings row `index` fully inside the header viewport's visible window -- see its definition in
-    // TimelinePanelTrackHeaders.cpp for why it reads trackScrollY rather than the viewport's own
-    // cached visible area.
+    // Brings row `index` fully inside the header viewport's visible window.
     void ensureTrackVisible(int index);
     int focusedTrackIndex_ = -1;
     void stepTrackFocusFromHeader(int direction);
@@ -674,16 +677,13 @@ private:
     // ---- Instrument -> Plugin submenu click-resolution snapshot ----
     // The exact option list `buildAddTrackMenu()` used to populate the "Plugin" sub-submenu, so
     // `applyAddTrackMenuChoice` resolves `kAddInstrumentPluginMenuIdBase + index` against what the
-    // user actually saw rather than re-running collectInstrumentPluginMenuOptions() (which can have
-    // changed — see kAddInstrumentPluginNoneMenuId's comment). Left as-is between menu builds
-    // (never cleared on dismiss/apply): a stale snapshot from a menu that was shown but never acted
-    // on is harmless, since nothing indexes it until another click arrives.
+    // user actually saw (see kAddInstrumentPluginNoneMenuId's comment). Never cleared: nothing indexes it until
+    // another click arrives.
     std::vector<synth::PluginIdentity> instrumentPluginMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> audioTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> instrumentTrackPresetMenuSnapshot_;
     std::vector<synth::TrackPresetInfo> busTrackPresetMenuSnapshot_; // same contract
-    // ---- track-reorder drag: raw screen Y from the row feeds the shared ReorderDragAnimator
-    // (TimelinePanelTrackDrag.cpp)
+    // ---- track-reorder drag (TimelinePanelTrackDrag.cpp) ----
     void beginTrackDrag(synth::TrackId trackId, int screenY);
     void updateTrackDrag(int screenY);
     void endTrackDrag();
@@ -711,7 +711,11 @@ private:
     int stepVisibleRow(int from, int direction) const; // the next row not folded away, or -1
     bool isRowHiddenInFolder(int index) const;
     bool handleFolderKey(const juce::KeyPress& key);
-    std::unique_ptr<TrackFolderFold> folderFold_; // made on first use (keeps its header out of this one)
+    void moveSelectedRows(int direction);        // the move keys (Alt+Up / Down by default) on a track row
+    void leaveFoldedRows(synth::TrackId folder); // selection and cursor off rows that fold away, onto `folder`
+    bool movingRowsByKey_ = false;
+    std::unique_ptr<TrackDropPreview> dropPreview_; // made on the first drag
+    std::unique_ptr<TrackFolderFold> folderFold_;   // made on first use (keeps its header out of this one)
     TrackFolderFold& foldState();
     std::unique_ptr<TrackFreezeUi> freezeUi_;      // made on first use (TimelinePanelFreeze.cpp)
     std::unique_ptr<TimelineTakeLanes> takeLanes_; // made on first use (TimelinePanelTakes.cpp)
@@ -778,15 +782,10 @@ private:
 
     // ---- Edit-tool strip ----
     EditTool activeTool_ = EditTool::Select;
-    // Seven radio-group icon buttons, indexed by EditTool. unique_ptrs because juce::DrawableButton
-    // has no default constructor (it needs a name and a style up front).
-    std::array<std::unique_ptr<juce::DrawableButton>, kAllEditTools.size()> toolButtons_;
-    // Re-applies the strip icons and highlight from the LookAndFeel (constructor, lookAndFeelChanged, parent change).
-    void applyToolStripTheme();
+    std::unique_ptr<EditToolStrip> toolStrip_;
+    bool toolbarLabelsShown_ = true; // the preference; a narrow bar still drops its captions
     void announceTool(EditTool tool);
     void lookAndFeelChanged() override;
-    // Needed beside lookAndFeelChanged(): see TimelinePanelStrips.cpp.
-    void parentHierarchyChanged() override;
 
     // The Viewport's content: a plain container whose height is (track count * row height). Also
     // draws the track-reorder gap marker -- see its paint() definition in
@@ -982,7 +981,6 @@ private:
     synth::LaneId selectedAutomationLane_;
 
     DrawShape drawShape_ = DrawShape::Free;
-    DrawPenButton* penButton_ = nullptr;                        // the Draw entry of toolButtons_
     std::unique_ptr<PopoverSlot> shapeFlyoutSlot_;              // made on first use
     juce::Component::SafePointer<DrawShapeFlyout> shapeFlyout_; // the open flyout (or the test hook's)
     juce::Rectangle<int> transportBarBounds_;

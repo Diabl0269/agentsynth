@@ -111,6 +111,7 @@ add_executable(Tests
     Timeline/TimelineDoc/TimelineDocSerializationTests.cpp
     Timeline/TimelineDoc/TimelineDocMarkersTests.cpp
     Timeline/TimelineDoc/TimelineDocRangesTests.cpp
+    Timeline/TimelineDoc/TimelineDocAudioLeftTrimTests.cpp
     Timeline/TimelineDoc/ClipStretchOriginTests.cpp
     Timeline/TimelineDoc/ClipLiveWarpTests.cpp
     Timeline/TimelineClipEditing/TimelineClipEditingNotesTests.cpp
@@ -151,7 +152,6 @@ add_executable(Tests
     Timeline/RecordTapTests.cpp
     Mixer/ChannelStripTests.cpp
     Mixer/MixerPanLawTests.cpp
-    Mixer/PeakMeterLatchTests.cpp
     Mixer/MixerSoloTests.cpp
     Mixer/SidechainKeyGraphTests.cpp
     Mixer/ProjectLoadStripGainTests.cpp
@@ -204,7 +204,7 @@ add_executable(Tests
     Mixer/Sends/MixerKeySendTests.cpp
     Mixer/Sends/MixerKeySendDuckingTests.cpp
     Engine/LatencyAlignmentTests.cpp
-    Timeline/AudioClipPlaybackTests.cpp
+    Timeline/AudioClipPlaybackTests.cpp Timeline/AudioClipEdgeDeclickTests.cpp
     Plugin/PluginCardLayoutStoreTests.cpp
     Plugin/ModuleCardLayoutStoreTests.cpp
     Plugin/PluginScan/PluginScanLifecycleTests.cpp
@@ -820,7 +820,6 @@ add_executable(Tests
     Mixer/MixerModel/MixerModelMasterInsertTests.cpp
     Mixer/MixerModel/MixerModelMasterRecTapTests.cpp
     UI/Mixer/MixerMasterColumnInsertTests.cpp
-    Engine/OutputMeterTapTests.cpp
     UI/Layout/KeyboardContextMenuTests.cpp
     UI/Layout/MenuPlacementTests.cpp
     # Piano roll focused note, spoken value, names and keyboard reach
@@ -976,6 +975,7 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/MacroFoldTests.cmake) # the macro fold motio
 include(${CMAKE_CURRENT_SOURCE_DIR}/MacroCardCableDropTests.cmake) # a cable dragged onto a folded macro card
 include(${CMAKE_CURRENT_SOURCE_DIR}/InsertBetweenTests.cmake) # a module dropped between cards
 include(${CMAKE_CURRENT_SOURCE_DIR}/SharedOutputCvTests.cmake) # cables on Level, Pan and the shared Mix
+include(${CMAKE_CURRENT_SOURCE_DIR}/OutputMeterTests.cmake) # the master output's peak and loudness
 include(${CMAKE_CURRENT_SOURCE_DIR}/MixerRowTests.cmake) # mixer insert/send rows and focusable controls
 include(${CMAKE_CURRENT_SOURCE_DIR}/ParametricEQTests.cmake) # the Parametric EQ engine, saved model and hidden bands
 include(${CMAKE_CURRENT_SOURCE_DIR}/MotionPolishTests.cmake) # the last instant changes that now animate

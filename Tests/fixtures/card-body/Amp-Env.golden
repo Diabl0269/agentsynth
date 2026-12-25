@@ -16,7 +16,7 @@ type Amp Env size 396x543
   child 14 label id="" at 269,375 40x15 visible=1 title="" tip="Release" focusOrder=0 wantsFocus=0
   child 15 slider id="Hold" at 98,396 40x96 visible=1 title="Hold" tip="Hold" focusOrder=0 wantsFocus=1
   child 16 label id="" at 98,375 40x15 visible=1 title="" tip="Hold" focusOrder=0 wantsFocus=0
-  child 17 toggle id="Sync" at 46,371 36x24 visible=1 title="Sync" tip="Sync to tempo" focusOrder=0 wantsFocus=1
+  child 17 toggle id="Sync" at 46,371 36x24 visible=1 title="Sync" tip="Sync: the speed follows the song tempo" focusOrder=0 wantsFocus=1
   child 18 slider id="Attack Div" at 27,396 40x96 visible=0 title="Attack Div" tip="Attack Div" focusOrder=0 wantsFocus=1
   child 19 label id="" at 12,375 32x15 visible=0 title="" tip="Attack Div" focusOrder=0 wantsFocus=0
   child 20 slider id="Hold Div" at 98,396 40x96 visible=0 title="Hold Div" tip="Hold Div" focusOrder=0 wantsFocus=1

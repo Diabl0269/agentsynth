@@ -42,6 +42,9 @@ namespace synth::ui {
 
 class TrackFreezeButton; // UI/Timeline/TrackFreezeButton.h
 class TrackTakesButton;  // UI/Timeline/TrackTakesButton.h
+class TrackActivityDot;  // UI/Timeline/TrackActivityDot.h
+struct TrackInputActivity;
+class KeyboardTip;       // UI/Layout/KeyboardTip.h
 enum class FolderAction; // TrackFolderAction.h
 class MidiDestinationPicker;
 class PluginOffBadge; // UI/Mixer/MixerHeader/PluginOffBadge.h
@@ -56,6 +59,9 @@ struct KitRows;       // the Drum Kit rows (UI/DrumMachine/DrumLanes.h); only a 
  */
 struct TrackHeaderHost {
     virtual ~TrackHeaderHost() = default;
+
+    /** Fills in what has arrived for `track`'s input, for its input dot. Read at the panel's meter rate. */
+    virtual void readTrackInputActivity(synth::TrackId /*track*/, TrackInputActivity& /*activity*/) {}
 
     /** One entry in the binding chip's menu: a live "Track In" node the track could bind to. */
     struct BindingOption {
@@ -197,30 +203,17 @@ struct TrackHeaderHost {
      *  getMidiDestinationOptions below). */
     virtual std::vector<synth::PluginIdentity> getInstrumentPluginOptions() const { return {}; }
 
-    /** True while a plugin scan is running. The menu shows a disabled "Scanning for plugins..." row
-     *  instead of an empty submenu while this holds and getInstrumentPluginOptions() above is still
-     *  empty (once it finds anything, whether or not the scan is still going, the real rows show
-     *  instead — same "list is visible immediately, regardless of scan state" contract
-     *  PluginScanService::ensureScanned documents). Non-pure default: never scanning. */
+    /** True while a plugin scan runs: the menu shows a disabled "Scanning for plugins..." row while nothing has been
+     *  found yet. */
     virtual bool isPluginScanInProgress() const { return false; }
 
-    /** Kicks off (or no-ops past the first call this session — see PluginScanService::
-     *  ensureScanned) the scan that populates getInstrumentPluginOptions() above. Called once when
-     *  the "Add Track" menu opens, never on every keystroke or click. MainComponent delegates to its
-     *  own maybeStartEagerPluginScan(), so opening this menu inside a hosted DAW build never
-     *  re-launches the host binary — the same guard the eager startup scan and the library
-     *  sidebar's manual "Scan for plugins..." row both already honour. Non-pure no-op default. */
+    /** Starts the scan that fills getInstrumentPluginOptions() (once per session, when the "Add Track" menu opens),
+     *  behind the same guard as the startup scan, so a hosted build never re-launches its host. */
     virtual void ensureInstrumentPluginsScanned() {}
 
-    /** "Add Track -> Instrument -> Plugin -> <name>" — builds the same
-     *  Track In -> instrument -> default chain (EQ bypassed -> Compressor bypassed -> Channel
-     *  Strip) -> Master flow addInstrumentTrack() builds for a factory instrument, boxed into one
-     *  collapsed macro, as ONE undo step — except the instrument is a hosted plugin instance loaded
-     *  ASYNCHRONOUSLY rather than a factory module created on the spot. Nothing touches the graph or
-     *  the undo stack until the load either succeeds (the whole chain lands in one step) or fails /
-     *  the identity no longer resolves (nothing lands at all — see MainComponent's implementation).
-     *  No ADSR+VCA is added: a hosted synth has its own envelope. Non-pure no-op default, same
-     *  reasoning as the two methods above. */
+    /** "Add Track -> Instrument -> Plugin -> <name>": addInstrumentTrack()'s chain around a hosted plugin, which
+     *  loads ASYNCHRONOUSLY: nothing touches the graph or the undo stack until the load succeeds (one step) or
+     *  fails (nothing lands). No ADSR+VCA: a hosted synth has its own envelope. */
     virtual void addInstrumentPluginTrack(const synth::PluginIdentity& identity) { juce::ignoreUnused(identity); }
 
     /** One parameter with no automation lane yet — an "Add lane..." entry of the panel's lane
@@ -310,10 +303,10 @@ struct TrackHeaderHost {
     }
     /** True when the parameter has a CV jack an LFO can be cabled into. */
     virtual bool canModulate(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/) { return false; }
-    /** `value` (in the parameter's own units) as a position in the parameter's normalised 0..1 range, skew included;
-     *  nullopt when the parameter does not resolve. */
-    virtual std::optional<double> normaliseParameterValue(const juce::String& /*nodeUuid*/,
-                                                          const juce::String& /*paramId*/, double /*value*/) {
+    /** The CV on the parameter's modulation input that moves it from `base` to `value` (both in its own units), by its
+     *  module's law; nullopt when the parameter does not resolve. */
+    virtual std::optional<double> cvForParameterValue(const juce::String& /*nodeUuid*/, const juce::String& /*paramId*/,
+                                                      double /*base*/, double /*value*/) {
         return std::nullopt;
     }
     /** "Create custom LFO": turns the movement of lane `lane` between `startBeat` and `endBeat` into a new LFO whose
@@ -726,8 +719,7 @@ public:
      *  kNewTrackInNodeMenuId creates a node and binds to it, kMidiDestinationsMenuId opens the
      *  MIDI-destinations picker. Anything else is ignored. */
     void applyBindingMenuChoice(int menuId);
-    /** Whether showBindingMenu() would add the "MIDI destinations..." entry (a seam for a menu that cannot open
-     * headless). */
+    /** Whether showBindingMenu() would add "MIDI destinations..." (a seam for a menu that cannot open headless). */
     bool offersMidiDestinationsMenuEntryForTest() const;
     /** Replaces what kMidiDestinationsMenuId does in place of openMidiDestinationsPicker() (a CallOutBox cannot run
      * headless). */
@@ -743,6 +735,10 @@ public:
      *  switched-off-plugin badge when a plugin's switched-off state changed. True only when the chip actually
      *  repainted, the gate that keeps this off the "unconditional per-tick repaint" list. */
     bool tickChannelMeter();
+    /** One meter tick of the armed track's input dot (docs/timeline/tracks.md#the-input-dot). */
+    void tickInputActivity();
+    void describeRow();                 // for a screen reader: the folder the row is in, and what its input dot says
+    juce::String getTooltip() override; // the filtered-note text while the dot shows it
 
     /** Applies a header context-menu choice (kDeleteTrackMenuId today). Same test seam as applyBindingMenuChoice. */
     void applyContextMenuChoice(int menuId);
@@ -987,6 +983,10 @@ private:
     float lift_ = 0.0f;
     // Set in resized(); only a hit-rect for tests (the badge is drawn straight from track()->kind).
     juce::Rectangle<int> kindBadgeBounds_;
+    std::unique_ptr<TrackActivityDot> activityDot_;
+    std::unique_ptr<KeyboardTip> keyboardTip_; // the filtered text, while the keys are on the row
+    void layoutActivityDot();
+    void showKeyboardTip();                // shows or hides it to match the dot
     juce::Rectangle<int> laneBadgeBounds_; // the section header's "N lanes" badge; empty when not shown
     bool automationExpanded_ = false;
     int hiddenLaneCount_ = 0, patchVoiceCount_ = 0;

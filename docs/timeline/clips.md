@@ -131,8 +131,13 @@ from their places to the drag's, and pressing it eases them back home. Plain und
 While stretching, a small pill on the clip's top right shows the new length as a percentage of the original audio's
 length (`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
 once it is back at the original length.
-An **audio** clip under Trim or Carry contents keeps its audio and only changes span; its left edge moves the start and
-keeps the end, as it always has. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
+An **audio** clip under **Trim** keeps its sound where it is in the song. Dragging its left edge hides or uncovers its
+beginning (the end stays): `sourceStartSeconds` moves with the edge by the playback mapping
+(`sourcePositionForClipBeat`, so a clip that follows the song's tempo and a tempo change are both right), and the edge
+stops where the asset begins (source 0). The waveform stands still under the moving edge, in the drag preview, the glide
+and undo. A fade keeps its length, shortened only when the clip becomes shorter than it. A reversed clip is a new file
+read from 0, so it can be trimmed and uncovered again, but not extended past that file. Under **Carry contents** the
+audio travels with the left edge, so the clip only changes span. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
 the same pitch, with the Signalsmith engine the Sounds view uses for loops: on the drop the lanes hand the new span to
 `onAudioClipStretchRequested`, and `MainComponentAudioImport::stretchAudioClip` renders the audio the clip plays now
 (`synth::audioStretchWindow`: from its source offset for its length at the current tempo) with
@@ -189,7 +194,17 @@ audio clip editor answers for itself, so both surfaces share the drag maths, com
   `Source/Timeline/AudioClipCrossfade.h`). `TimelineSnapshot::buildFrom` raises the played fades and the lane shades them from the same
   function; the stored fades are never rewritten, and a longer fade of the clip's own is kept. A clip lying inside another or starting
   at the same beat has no meeting edge and simply sums, as before. Muted clips are left out.
-- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain) and `handleReadout`; the hidden
+- **Automatic edge ramp.** An edge that cuts into its file (the start of a clip that starts inside it, the end of a clip that
+  stops before the file does) plays a 4 ms linear ramp, so a trim or a split in the middle of a sound does not click. It is
+  never stored: it applies only where the edge has no fade or crossfade, and never at a seam where the neighbouring clip
+  carries on the same file at the same gain and `sourceBpm` (an untouched split plays sample for sample like the unsplit
+  clip). Change the tempo so the seam no longer lines up and both sides ramp. A clip too short for two ramps shares its
+  length between them. `Source/Timeline/AudioClipEdgeDeclick.h`: the snapshot records which edges are eligible and which
+  clips meet them; `TimelineAudioSourceModule` and the lane read `synth::clipEdgeRamps`, so the drawn shade (visible once
+  zoomed in far enough for 4 ms to be a pixel) is what plays. The handles stay on the stored fades. A frozen track's
+  playback gets none: the ramps are already in its file.
+- **Test mode.** The lane's state probe reports `clipMix` (each audio clip's stored fades and gain), `clipEdgeRamps` (which
+  edges ramp) and `handleReadout`; the hidden
   anchors `clipHandleFadeIn`, `clipHandleFadeOut` and `clipHandleGain` sit over the first selected audio clip's handles
   (`Tools/ui-verify/scenarios/audio-clip-fade-gain-handles.yaml`).
 

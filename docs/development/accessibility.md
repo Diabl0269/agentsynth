@@ -73,8 +73,8 @@ the slider).
 A track row also takes Cmd+D (rebindable `timelineDuplicateFocusedTrack`) to duplicate its track, named in the row's tooltip and
 beside "Duplicate Track" in its menu; focus follows the copy. It takes Ctrl+E (`timelineShowFocusedTrackModule`) to show its module on the canvas and Ctrl+Cmd+E (Ctrl+Alt+E off the Mac, `timelineToggleFocusedTrackPluginWindow`) to open or close a hosted plugin's window, both named in its tooltip; the row's target button does the same, is a Tab stop with the focus ring, and is named "Show <track> module" (the mixer column header has the same button, "Edit <channel> on canvas"). A row that has a menu (a track row, an automation lane header, a modulator row) has no "..." button: the menu is a
 right-click, Shift+F10 (`KeyboardContextMenuProvider`) or Return on the focused row, the row is named for what it is
-("Cutoff automation lane") and its tooltip lists the three ways in. A picture that only shows state (the modulator
-shape icon) is named and tooltipped but is not a Tab stop; the control it mirrors stays the one that edits.
+("Cutoff automation lane") and its tooltip lists the three ways in. A modulator row's wave button is its Shape menu (a
+Tab stop whose tooltip and spoken value name the shape); controls its height has faded out are no Tab stops.
 A lane header's control chips, its "+" button and the "+" row's buttons are Tab stops with a name and a tooltip ("Name: what it does"); in Edit controls Left/Right walk the chips and Alt+Left/Right move one, as the arrows of a list of controls ([`lane-controls.md`](../timeline/lane-controls.md)).
 
 The question that Backspace or Delete on a track row (or mixer strip) asks is an alert window: Delete is the default button (focused on open, so Return confirms; Cmd+Z undoes it),
@@ -203,7 +203,8 @@ entry in `Tests/UI/Accessibility/AccessibilityBaseline.h`:
 
 A panel that keeps real focus on its root while a ring moves across its top bar uses `synth::ui::KeyRing`
 (`Source/UI/Layout/KeyRing.h`): the Timeline's and the Mixer's top bars. The ring is a painted box (`paintFocusRingAlways`,
-drawn in `paintOverChildren`), so it tells a screen reader nothing by itself: the owner returns
+drawn in `paintOverChildren`), or, on a [neutral toolbar button](../layout/chrome.md#neutral-chips), drawn by the button inside its own chip: `KeyRingStop`),
+so it tells a screen reader nothing by itself: the owner returns
 `KeyRing::createAccessibilityHandler()` from its own `createAccessibilityHandler()` (role group, value = the ringed
 control's name, empty when off) and the ring notifies `valueChanged` on every enter, move and leave. The owner's
 `focusLost` calls `leave()`. Down leaves the ring and then runs the owner's optional `KeyRing::onDown`, which puts focus on the first control below the bar (the Timeline's Add Track, the Mixer's strip), so the key never ends on a panel root that draws no ring; Escape only leaves. The Timeline sorts stops by on-screen X; the Mixer passes `Order::given` because its
