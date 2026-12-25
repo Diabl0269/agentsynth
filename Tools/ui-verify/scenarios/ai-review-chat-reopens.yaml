@@ -88,6 +88,9 @@ steps:
   - expect: {id: aiHistoryList, exists: false, within_ms: 3000}
   - expect: {id: "Assistant: The saw has more high tones than the sine.", exists: false, within_ms: 3000}
   - expect: {id: "You: Explain what this patch does", exists: true}
+  # A fresh start: opening over the changed project would ask about saving first.
+  - restart: {}
+  - wait: {}
   - openProject: {path: "${OUT}/review chat.agsproj"}
   - expect: {id: planUndo, exists: true, within_ms: 4000}
   - expect: {id: "Message to the AI assistant", hasFocus: true, within_ms: 4000}

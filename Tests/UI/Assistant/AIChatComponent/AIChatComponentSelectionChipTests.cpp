@@ -140,6 +140,9 @@ TEST(SelectionContext, EachKindSaysWhatIsSelectedOnItsChip) {
     EXPECT_EQ(sc::chipText(*sc::tracksPart({"Bass", "Drums"})), "Tracks: Bass, Drums");
     EXPECT_EQ(sc::chipText(*sc::notesPart(4, "Bass")), "4 notes in Bass");
     EXPECT_EQ(sc::chipText(*sc::notesPart(1, "")), "1 note");
+    EXPECT_EQ(sc::chipText(*sc::notesPart(1, "Bass", "C3", "7")), "C3 note in Bass") << "one note goes by its pitch";
+    EXPECT_FALSE(sc::notesPart(1, "Bass", "C3", "7")->isStill(*sc::notesPart(1, "Bass", "C3", "8")))
+        << "another C3 is another note, so its chip shows after the first was sent";
     EXPECT_FALSE(sc::cardsPart({}).has_value());
     EXPECT_FALSE(sc::notesPart(0, "Bass").has_value());
     EXPECT_FALSE(sc::tracksPart({"", " "}).has_value()) << "blank names name nothing";

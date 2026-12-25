@@ -2,6 +2,7 @@
 #include "AI/PartNames.h"
 #include "AudioEngine/AudioEngine.h"
 #include "AudioEngine/ModuleTitle.h"
+#include "Music/NoteNames.h"
 #include "PresetManager.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "SoundBrowser/SoundIndex.h"
@@ -97,7 +98,10 @@ std::optional<Part> notesOf(synth::ui::TimelinePanelComponent& timeline, const s
             const auto* track = doc.getTrackForClip(roll.getClipId());
             return track != nullptr ? track->id : synth::TrackId();
         }());
-    return notesPart(roll.getSelectedNoteCount(), name);
+    const auto only = roll.getFocusedNote(); // the one selected note; invalid when there are several
+    const auto* note = only.isValid() ? doc.getNote(only) : nullptr;
+    return note == nullptr ? notesPart(roll.getSelectedNoteCount(), name)
+                           : notesPart(1, name, synth::noteNameWithOctave(note->pitch), juce::String(only.value));
 }
 
 // The points selected in each automation lane that shows its curve, and where they lie.
