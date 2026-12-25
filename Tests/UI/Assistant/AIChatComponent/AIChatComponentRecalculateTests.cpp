@@ -55,6 +55,16 @@ struct RecalcRig : WatchRig {
     juce::String text(size_t index) { return rig.chat->getMessageTextForTesting(index); }
     bool card(size_t index) { return rig.chat->hasEditPlanCardForTesting(index); }
     auto& chips() { return rig.chat->selectionForTesting(); }
+    // An applied card keeps its Apply button, hidden, so the next card's is not the first one by that title.
+    void pressShownApply() {
+        for (auto* found : rig.findTitled("Apply edit plan"))
+            if (auto* apply = dynamic_cast<juce::Button*>(found); apply != nullptr && apply->isVisible()) {
+                apply->onClick();
+                synth::test::flushMessageQueue(100);
+                return;
+            }
+        FAIL() << "no card shows Apply edit plan";
+    }
 };
 
 } // namespace
@@ -128,7 +138,7 @@ TEST_F(AIChatComponentTest, RecalculateSendsWhatTheMessageWentWithAsItIsNow) {
 TEST_F(AIChatComponentTest, ARecalculatedOlderCardIsReplacedWhereItStands) {
     RecalcRig t(/*signedIn=*/true);
     t.unusableCard();
-    const juce::String longAnswer = juce::String::repeatedString("What kind of sound do you have in mind? ", 60);
+    const juce::String longAnswer = juce::String::repeatedString("What kind of sound do you have in mind? ", 150);
     for (int i = 0; i < 3; ++i) {
         t.ask("what goes well with a bass?");
         t.answer(longAnswer);
@@ -209,7 +219,7 @@ TEST_F(AIChatComponentTest, WhatAnotherCardChangedIsNotSaidToBeTheUsersEdit) {
     t.press("Apply edit plan");
     const double applied = param(t.node(t.filter), "cutoff");
     ASSERT_GT(std::abs(applied - 2000.0), 100.0) << "one card is applied";
-    t.press("Apply edit plan"); // the other card
+    t.pressShownApply(); // the other card
     EXPECT_EQ(param(t.node(t.filter), "cutoff"), applied) << "asked about first";
     EXPECT_EQ(t.line(), "Filter changed after this answer. Recalculate with the change?");
 }
@@ -222,7 +232,7 @@ TEST_F(AIChatComponentTest, AnEditOfTheUsersBesideACardsIsSaidToBeTheirs) {
     t.answer(t.filterPlan(3000.0));
     t.press("Apply edit plan");
     t.turn(t.filter, "cutoff", 5000.0);
-    t.press("Apply edit plan");
+    t.pressShownApply();
     EXPECT_EQ(t.line(), "You changed Filter after this answer. Recalculate with your change?");
 }
 

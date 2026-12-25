@@ -466,6 +466,8 @@ TEST_F(AIChatComponentTest, NoRefusalPutsAnIdAFieldNameOrAPositionInTheChat) {
         EXPECT_NE(plain, juce::String(synth::planrejection::kGeneric)) << "no rule for: " << result.message;
         if (!json.startsWith(R"({"mode":"merge")"))
             continue; // an answer in no plan's shape is shown as text and has no card
+        if (json.contains(R"("addInstrumentTrack","name":"Twin")"))
+            continue; // the card numbers a new track's taken name (docs/ai/plan-placement.md), so it refuses nothing
         t.rig.chat->showAssistantAnswerForTesting(json, 5);
         synth::test::flushMessageQueue(20);
         EXPECT_NE(t.button("Apply is off"), nullptr) << result.message;

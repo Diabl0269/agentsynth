@@ -76,7 +76,7 @@ TEST_F(AIChatComponentTest, APlanThatUsesWhatTheUserChangedDoesNotApplyByItself)
 
 TEST_F(AIChatComponentTest, OnlyTheTrackThePlanGoesToCounts) {
     PlacedRig t;
-    t.ask("write a beat");
+    t.ask("write a drum part");
     t.addToDrums();
     t.answer(drumPlan(16, 16, 50));
     ASSERT_TRUE(asks(*t.rig.chat));
@@ -99,7 +99,7 @@ TEST_F(AIChatComponentTest, OnlyTheTrackThePlanGoesToCounts) {
 
 TEST_F(AIChatComponentTest, ChangingThePlaceKeepsTheOffer) {
     PlacedRig t;
-    t.ask("write a beat and close the filter");
+    t.ask("write a drum part and close the filter");
     t.turn(t.filter, "cutoff", 5000.0);
     t.answer(t.bothPlan());
     const juce::String line = "You changed Filter while I was working. Recalculate with your change?";
@@ -116,7 +116,7 @@ TEST_F(AIChatComponentTest, ChangingThePlaceKeepsTheOffer) {
 
 TEST_F(AIChatComponentTest, AnAnswerThatCannotBeUsedNamesBarsAndCanStillBeMoved) {
     PlacedRig t;
-    t.ask("write a beat and close the filter");
+    t.ask("write a drum part and close the filter");
     t.deleteModule(t.filter);
     t.answer(t.bothPlan());
     ASSERT_NE(t.note(), nullptr);
@@ -136,7 +136,7 @@ TEST_F(AIChatComponentTest, RecalculatingKeepsThePlaceThatWasPicked) {
     const std::vector<std::pair<bool, bool>> cases = {{false, false}, {true, false}, {true, true}};
     for (const auto& [picked, fails] : cases) {
         PlacedRig t;
-        t.ask("write a beat and close the filter");
+        t.ask("write a drum part and close the filter");
         t.turn(t.filter, "cutoff", 5000.0);
         t.answer(t.bothPlan());
         if (picked)
@@ -164,7 +164,7 @@ TEST_F(AIChatComponentTest, RecalculatingKeepsThePlaceThatWasPicked) {
 
 TEST_F(AIChatComponentTest, ARecalculatedAnswerWithNothingInItsWayAsksNothing) {
     PlacedRig t;
-    t.ask("write a beat and close the filter");
+    t.ask("write a drum part and close the filter");
     t.turn(t.filter, "cutoff", 5000.0);
     t.answer(t.bothPlan());
     pickByKeys(t.row(), 1);
@@ -199,7 +199,7 @@ TEST_F(AIChatComponentTest, ARecalculatedAnswerIsPlacedByItsOwnRequestsWords) {
 // "Merge into Drums" with Drums gone would otherwise make a new track without a word.
 TEST_F(AIChatComponentTest, DeletingTheTrackThePlanMergesIntoIsAskedAboutAtApply) {
     PlacedRig t;
-    t.ask("write a beat");
+    t.ask("write a drum part");
     t.answer(drumPlan(16, 16, 50));
     pickByKeys(t.row(), 2);
     t.deleteDrums();
