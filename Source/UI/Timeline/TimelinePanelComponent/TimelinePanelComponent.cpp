@@ -589,6 +589,11 @@ void TimelinePanelComponent::updateFromTransport(const synth::TransportService::
     if (!hasRulerState_) {
         hasRulerState_ = true;
         rulerState_ = state;
+        // The panel polls only while the timeline shows, so this can be the first look after a load: draw what the
+        // song holds, at once.
+        ruler_.adoptTempoChips();
+        tempoLane_->sync();
+        repaint();
         return;
     }
     if (state == rulerState_)
