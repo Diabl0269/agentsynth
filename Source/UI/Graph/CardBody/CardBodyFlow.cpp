@@ -19,12 +19,13 @@ constexpr int kColumnGap = 15;    // between two columns, the hairline in its mi
 constexpr int kMinColumn = 125;   // the least a column is given: decides how many stand side by side
 constexpr int kMaxColumns = 3;    // on the widest card too
 constexpr int kCellGap = 6;       // between two cells of a line
-constexpr int kInkRoom = 3;       // more beside a cell drawn out to its edges, so no two outlines in Edit Layout touch
+constexpr int kInkRoom = 5;       // more beside a cell drawn out to its edges, so no two outlines in Edit Layout touch
 constexpr int kMaxLine = 200;     // the longest line a column asks room for: three knobs
 constexpr int kLeadCellGap = 22;  // between the macro's own knobs, which stand alone across the card
 constexpr int kStackedKnob = 82;  // a knob's cell on a card one column wide: a third of it
 constexpr int kStackedWide = 200; // a dropdown there, the width such cards give theirs
 constexpr int kDividerInset = 4;
+constexpr int kSyncRise = 8; // how far a Sync button in a caption, with its outline, stands above the other captions
 
 struct FlowCell {
     Cell cell;
@@ -52,7 +53,8 @@ struct FlowBlock {
     std::vector<FlowLine> lines;
     int cellGap = kCellGap;
     bool centred = false;
-    int height = 0; // header row included
+    int titleRoom = 0; // between the title and a first line that stands higher than its captions
+    int height = 0;    // header row included
 };
 
 bool isWide(const FlowCell& cell) {
@@ -62,17 +64,20 @@ bool isWide(const FlowCell& cell) {
            cell.cell.runKind == Kind::Stepper || cell.cell.runKind == Kind::FaderH;
 }
 
-// A knob keeps clear of its cell's sides; a box, a pill and a caption with a Sync button beside it reach them.
-bool reachesItsSides(const CardBodyPlan& plan, const FlowCell& cell) {
+bool hasSyncButton(const CardBodyPlan& plan, const FlowCell& cell) {
     const auto& c = cell.cell;
-    if (cell.wide || (c.group < 0 && c.item >= 0 && plan.items[(size_t)c.item].pill))
-        return true;
     const auto members = c.group >= 0 ? plan.swapGroups[(size_t)c.group].members : std::vector<int>{c.item};
     return std::any_of(plan.items.begin(), plan.items.end(), [&](const CardBodyItem& item) {
         return item.isLaneSync(plan) && std::any_of(item.syncHosts.begin(), item.syncHosts.end(), [&](int host) {
                    return std::find(members.begin(), members.end(), host) != members.end();
                });
     });
+}
+
+// A knob keeps clear of its cell's sides; a box, a pill and a caption with a Sync button beside it reach them.
+bool reachesItsSides(const CardBodyPlan& plan, const FlowCell& cell) {
+    const auto& c = cell.cell;
+    return cell.wide || (c.group < 0 && c.item >= 0 && plan.items[(size_t)c.item].pill) || hasSyncButton(plan, cell);
 }
 
 std::vector<FlowCell> flowCellsOf(const CardBodyPlan& plan, const Section& section, bool stacked) {
@@ -116,7 +121,11 @@ FlowBlock blockOf(const CardBodyPlan& plan, int index, int width, bool lead, boo
     const bool oneLine =
         !stacked && section.flow == CardRowFlow::Lines && linesOf(cells, width, block.cellGap, false).size() <= 1;
     block.lines = linesOf(cells, width, block.cellGap, !oneLine);
-    block.height = section.hasHeader() ? cardbody::kSectionHeaderHeight : 0;
+    if (section.hasHeader() && !block.lines.empty() &&
+        std::any_of(block.lines.front().cells.begin(), block.lines.front().cells.end(),
+                    [&](const FlowCell& cell) { return hasSyncButton(plan, cell); }))
+        block.titleRoom = kSyncRise;
+    block.height = (section.hasHeader() ? cardbody::kSectionHeaderHeight : 0) + block.titleRoom;
     for (size_t i = 0; i < block.lines.size(); ++i)
         block.height += block.lines[i].height + (i > 0 ? cardbody::kBlockGap : 0);
     if (block.lines.empty())
@@ -166,6 +175,7 @@ void placeBlock(const CardBodyPlan& plan, juce::AudioProcessor* module, const Fl
     }
     section.cellTop = y;
     section.cellBottom = area.getBottom();
+    y += block.titleRoom;
     for (const auto& line : block.lines) {
         int x = area.getX() + (block.centred ? (area.getWidth() - line.width(block.cellGap)) / 2 : 0);
         for (size_t i = 0; i < line.cells.size(); ++i) {

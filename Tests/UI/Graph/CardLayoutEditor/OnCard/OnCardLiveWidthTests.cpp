@@ -10,6 +10,8 @@
 #include "UI/Graph/CardBody/CardBodyLaneView.h"
 #include "UI/Graph/CardGlideAnimator/CardGlideAnimator.h"
 #include "UI/Layout/EdgeResizeHandle.h"
+#include "UI/Layout/FadeAmount.h"
+#include "UI/Layout/FadeVisibility.h"
 #include "UI/Layout/ReducedMotion.h"
 
 using namespace oncard_test;
@@ -103,6 +105,19 @@ private:
     juce::MouseEvent mouse(int screenDelta, int mods) {
         const auto at = handle().getLocalPoint(nullptr, pressAt.translated((float)screenDelta, 0.0f));
         return cardbody_test::mouseAt(handle(), at, juce::ModifierKeys(mods));
+    }
+};
+
+/** Fades run off screen and are stepped by hand while this lives. */
+struct FadeGuard {
+    FadeGuard() { synth::ui::FadeVisibility::setAnimateOffScreenForTest(true); }
+    ~FadeGuard() {
+        step(1.0f);
+        synth::ui::FadeVisibility::setAnimateOffScreenForTest(false);
+    }
+    void step(float t) const {
+        synth::ui::FadeVisibility::stepAllForTest(t);
+        synth::ui::FadeAmount::stepAllForTest(t);
     }
 };
 
@@ -264,6 +279,80 @@ TEST(OnCardLiveWidth, EscapeWhileTheEdgeIsHeldPutsEverythingBackAndEditLayoutGoe
             EXPECT_EQ(w.model(), modelBefore);
             EXPECT_FALSE(w.editor->isClosed()) << "only the drag was cancelled";
         }
+}
+
+// The tag naming the width and the lit edge went away in the frame of the release.
+TEST(OnCardLiveWidth, TheWidthTagAndTheLitEdgeFadeInAndOut) {
+    enum class End { Release, Escape, StrayClick, Cancel };
+    for (const auto end : {End::Release, End::Escape, End::StrayClick, End::Cancel}) {
+        SCOPED_TRACE((int)end);
+        LiveRig w("Delay");
+        ASSERT_NE(w.editor, nullptr);
+        const FadeGuard fades;
+        auto* tag = w.editor->findChildWithID("cardWidthTag");
+        ASSERT_NE(tag, nullptr);
+        w.press();
+        EXPECT_TRUE(tag->isVisible());
+        EXPECT_LT(tag->getAlpha(), 0.1f) << "it fades in";
+        EXPECT_LT(w.handle().litAmount(), 0.1f);
+        fades.step(1.0f);
+        EXPECT_FLOAT_EQ(tag->getAlpha(), 1.0f);
+        EXPECT_FLOAT_EQ(w.handle().litAmount(), 1.0f);
+        const int delta = end == End::StrayClick ? 0 : 420 - w.card().getWidth();
+        if (delta != 0) {
+            w.pullTo(delta);
+            w.land();
+        }
+        if (end == End::Escape)
+            ASSERT_TRUE(w.editor->sendEscapeToDragForTest());
+        else if (end == End::Cancel)
+            w.editor->cancel();
+        else
+            w.release(delta);
+        EXPECT_TRUE(tag->isVisible()) << "still there in the frame of the end";
+        EXPECT_GT(tag->getAlpha(), 0.9f);
+        EXPECT_GT(w.handle().litAmount(), 0.9f);
+        fades.step(0.5f);
+        EXPECT_NEAR(tag->getAlpha(), 0.5f, 0.05f);
+        EXPECT_NEAR(w.handle().litAmount(), 0.5f, 0.05f);
+        fades.step(1.0f);
+        EXPECT_FALSE(tag->isVisible());
+        EXPECT_FLOAT_EQ(w.handle().litAmount(), 0.0f);
+    }
+}
+
+// The tag covered the header's buttons, half a pencil showing under it.
+TEST(OnCardLiveWidth, TheWidthTagHidesNoHeaderButton) {
+    for (const auto& type : kCards) {
+        SCOPED_TRACE(type);
+        LiveRig w(type);
+        ASSERT_NE(w.editor, nullptr);
+        auto* tag = w.editor->findChildWithID("cardWidthTag");
+        ASSERT_NE(tag, nullptr);
+        w.press();
+        w.pullTo(700 - w.card().getWidth());
+        w.land();
+        ASSERT_TRUE(tag->isVisible());
+        const auto at = w.card().getLocalArea(tag, tag->getLocalBounds());
+        EXPECT_TRUE(w.card().getLocalBounds().contains(at));
+        for (auto* child : w.card().getChildren())
+            if (dynamic_cast<juce::Button*>(child) != nullptr && child->isVisible())
+                EXPECT_FALSE(child->getBounds().intersects(at)) << child->getTitle();
+        w.release(700 - w.card().getWidth());
+    }
+}
+
+// A press let go where it was left the drag running: its tag stayed and the next Esc went to it.
+TEST(OnCardLiveWidth, APressLetGoWithoutMovingEndsTheDrag) {
+    LiveRig w("Delay");
+    ASSERT_NE(w.editor, nullptr);
+    const auto modelBefore = w.model();
+    w.press();
+    ASSERT_GT(w.editor->getWidthDragStepForTest(), 0.0);
+    w.release(0);
+    EXPECT_EQ(w.editor->getWidthDragStepForTest(), 0.0);
+    EXPECT_FALSE(w.editor->sendEscapeToDragForTest());
+    EXPECT_EQ(w.model(), modelBefore);
 }
 
 TEST(OnCardLiveWidth, ReduceMotionShowsEachStepAtOnce) {

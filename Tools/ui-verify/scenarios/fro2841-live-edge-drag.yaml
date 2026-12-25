@@ -14,6 +14,8 @@ steps:
   - copyFixture: {name: wobble-bass-folded.agsproj}
   - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
   - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
   - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
   - key: {keys: down, instant: "the menu highlight moves"}

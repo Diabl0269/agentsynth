@@ -22,9 +22,9 @@ void EdgeResizeHandle::paint(juce::Graphics& g) {
     juce::Colour accent = juce::Colours::white;
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
         accent = lf->getTheme().colors.accent;
-    if (isHighlighted()) {
-        g.fillAll(accent.withAlpha(0.18f));
-        g.setColour(accent);
+    if (const float lit = lit_.value(); lit > 0.0f) {
+        g.fillAll(accent.withAlpha(0.18f * lit));
+        g.setColour(accent.withMultipliedAlpha(lit));
         if (axis_ == Axis::Vertical)
             g.fillRect(0, getHeight() / 2, getWidth(), 1);
         else
@@ -37,7 +37,7 @@ void EdgeResizeHandle::mouseEnter(const juce::MouseEvent&) {
     if (hovered_)
         return;
     hovered_ = true;
-    repaint();
+    lit_.setShown(true);
 }
 
 void EdgeResizeHandle::mouseExit(const juce::MouseEvent&) {
@@ -46,8 +46,7 @@ void EdgeResizeHandle::mouseExit(const juce::MouseEvent&) {
     if (!hovered_)
         return;
     hovered_ = false;
-    if (!dragging_)
-        repaint(); // stays lit mid-drag even once the strip has moved out from under the pointer
+    lit_.setShown(isHighlighted()); // stays lit mid-drag even once the strip has moved out from under the pointer
 }
 
 // Measured in SCREEN pixels from the press: the owner moves this strip on every step, so a
@@ -61,7 +60,7 @@ void EdgeResizeHandle::mouseDown(const juce::MouseEvent& e) {
     pressScreen_ = alongAxis(e.getScreenPosition());
     if (onDragStarted)
         onDragStarted();
-    repaint();
+    lit_.setShown(isHighlighted());
 }
 
 void EdgeResizeHandle::mouseDrag(const juce::MouseEvent& e) {
@@ -80,9 +79,11 @@ void EdgeResizeHandle::mouseUp(const juce::MouseEvent&) {
         return;
     dragging_ = false;
     quietAfterDrag_ = moved_;
-    repaint();
+    lit_.setShown(isHighlighted());
     if (moved_ && onDragEnded)
-        onDragEnded(); // a stray click commits nothing
+        onDragEnded();
+    else if (!moved_ && onPressReleased)
+        onPressReleased(); // a stray click commits nothing
 }
 
 void EdgeResizeHandle::cancelDrag() {
@@ -90,7 +91,7 @@ void EdgeResizeHandle::cancelDrag() {
         return;
     dragging_ = false;
     quietAfterDrag_ = moved_;
-    repaint();
+    lit_.setShown(isHighlighted());
 }
 
 void EdgeResizeHandle::mouseDoubleClick(const juce::MouseEvent&) {

@@ -10,6 +10,8 @@ steps:
   - copyFixture: {name: wobble-bass-folded.agsproj}
   - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
   - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
   - click: {id: "card:Reverb", x: 60, y: 10, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
   - key: {keys: down, instant: "the menu highlight moves"}
@@ -17,9 +19,10 @@ steps:
   - key: {keys: down, instant: "the menu highlight moves"}
   - key: {keys: down, instant: "the menu highlight moves"}
   - key: {keys: down, instant: "the menu highlight moves"}
-  - screenshot: {name: menu, instant: "the menu"}
+  - key: {keys: down, instant: "the menu highlight moves"}
   - key: {keys: return, instant: "the menu closes as the editor opens"}
   - wait: {settleMs: 1200}
+  - screenshot: {name: rest, instant: "Edit Layout open"}
   - slow_motion: {factor: 2}
   - mouseDown: {id: "Card width"}
   - glide: {name: to-two, frames: 26, do: {mouseMoveHeld: {id: "card:Reverb", x: 560, y: 120}}}

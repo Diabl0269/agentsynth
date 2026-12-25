@@ -18,6 +18,7 @@ constexpr int kHandleWidth = 8;
 constexpr int kHandleTopRoom = 28;   // below the card's header corner
 constexpr int kHandleBottomRoom = 8; // above its bottom corner
 constexpr int kChipGap = 6;
+constexpr int kHeaderButtons = 16; // a button that starts above this is one of the card's header
 
 juce::String columnsText(double step) {
     const auto text = juce::String(step, 1);
@@ -38,6 +39,7 @@ void CardLayoutOnCardEditor::setUpWidthHandle() {
     widthHandle_->onDragStarted = [this] { beginWidthDrag(); };
     widthHandle_->onDragged = [this](int deltaPx) { dragWidthBy(deltaPx); };
     widthHandle_->onDragEnded = [this] { endWidthDrag(); };
+    widthHandle_->onPressReleased = [this] { endWidthDrag(); };
     widthHandle_->onKeyboardStep = [this](int direction) { stepWidth(direction); };
     widthHandle_->onResetRequested = [this] { resetWidth(); };
     addAndMakeVisible(*widthHandle_);
@@ -145,22 +147,22 @@ void CardLayoutOnCardEditor::cancelWidthDrag() {
     announce("Card width as it was");
 }
 
-// The chip naming the step, inside the card's right edge as it is drawn: the drop chip the other drags use.
+// The tag naming the step, inside the card's right edge as it is drawn and under the header's buttons. It keeps to the
+// edge while it fades out, so it never stands still beside a card that is gliding back.
 void CardLayoutOnCardEditor::showWidthGuide() {
-    if (!widthDrag_.active) {
-        if (slot_.isEmpty()) {
-            dropChip_.setVisible(false);
-            dropChip_.setAlpha(1.0f);
-        }
+    if (widthDrag_.active)
+        widthTag_.setText(stepName(widthDrag_.step));
+    widthTagFade_.setShown(widthDrag_.active);
+    if (!widthTag_.isVisible() || card_ == nullptr)
         return;
-    }
-    dropChip_.setText(stepName(widthDrag_.step));
-    dropChip_.setAlpha(1.0f);
-    const int width = dropChip_.preferredWidth();
-    dropChip_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kChipGap), cardArea().getY() + kChipGap,
-                                   width, CardLayoutDropChip::kHeight}));
-    dropChip_.setVisible(true);
-    dropChip_.toFront(false);
+    int top = 0;
+    for (const auto* child : card_->getChildren())
+        if (dynamic_cast<const juce::Button*>(child) != nullptr && child->isVisible() && child->getY() < kHeaderButtons)
+            top = std::max(top, child->getBottom());
+    const int width = widthTag_.preferredWidth();
+    widthTag_.setBounds(toOverlay({std::max(2, cardArea().getRight() - width - kChipGap),
+                                   cardArea().getY() + top + kChipGap, width, CardLayoutDropChip::kHeight}));
+    widthTag_.toFront(false);
 }
 
 // An arrow steps to the next width in that direction (never under what the content needs, never past the widest); the

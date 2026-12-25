@@ -84,6 +84,8 @@ CardLayoutOnCardEditor::CardLayoutOnCardEditor(GraphEditor& editor, std::unique_
     renameLabel_.onTextChange = [this] { commitRename(renameLabel_.getText()); };
     addChildComponent(renameLabel_);
     addChildComponent(dropChip_);
+    widthTag_.setComponentID("cardWidthTag");
+    addChildComponent(widthTag_);
     setUpWidthHandle();
 }
 

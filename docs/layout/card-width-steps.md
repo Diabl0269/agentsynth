@@ -32,9 +32,10 @@ reflow their cells, so a wider card never leaves a gap.
 - **A drag of the edge** (`EdgeResizeHandle`, horizontal, on the card's right edge in Edit Layout) shows the card itself
   at the step nearest the pointer, never narrower than the controls need (`snapToStep`), while the button is held: at
   each new step the card, its controls, views, jacks and cables, and the cards around it glide to where a release would
-  leave them. A chip on the card's right edge names the step ("1.5 card widths"). Nothing is written until the release;
-  it writes one undo step and nothing on screen moves for it. **Esc** while the edge is held glides everything back to
-  the press, writes nothing and leaves Edit Layout open.
+  leave them. A tag by the card's right edge, under the header's buttons, names the step ("1.5 card widths"); it and
+  the lit edge fade in at the press and out at the release or Esc. Nothing is written until the release; it writes one
+  undo step and nothing on screen moves for it. **Esc** while the edge is held glides everything back to the press,
+  writes nothing and leaves Edit Layout open.
 - **Keys:** the handle is a Tab stop (named "Card width", with a tooltip) just after the bar. Right and Left step to the
   next width in that direction (`stepBy`; Left stops at the narrowest the controls allow, Right at 2.5, both say so),
   Return or a double-click removes the step (the width the controls give). Each press is one undo step.

@@ -11,6 +11,8 @@ steps:
   - copyFixture: {name: wobble-bass-folded.agsproj}
   - openProject: {path: "${SCRATCH}/wobble-bass-folded.agsproj"}
   - wait: {settleMs: 800}
+  - click: {id: "Hide Minimap", instant: "the minimap would cover the card in the stills"}
+  - wait: {settleMs: 500}
   - click: {id: "macroCard:Wobble Bass", x: 100, y: 16, button: right, instant: "the card menu opens"}
   - wait: {settleMs: 500}
   - key: {keys: down, instant: "the menu highlight moves"}
@@ -58,12 +60,15 @@ steps:
   - key: {keys: right}
   - wait: {settleMs: 700}
   - screenshot: {name: switch-focused}
-  - click: {id: "Card width"}
   - look: {motion: reduced}
+  - key: {keys: tab}
+  - key: {keys: tab}
+  - key: {keys: tab}
   - key: {keys: left}
   - wait: {settleMs: 400}
   - key: {keys: left}
   - wait: {settleMs: 400}
+  - expect: {id: "macroCard:Wobble Bass", faceWidthStep: 1}
   - screenshot: {name: narrowest-edge-focused}
   - mouseDown: {id: "Card width"}
   - mouseMoveHeld: {id: "macroCard:Wobble Bass", x: 560, y: 120}

@@ -181,6 +181,47 @@ TEST(MacroFaceMotion, TheEdgeShowsEachWidthWhileHeldAndTheReleaseMovesNothing) {
     }
 }
 
+// The output jack was placed by the saved width, so it stood in the middle of a wider card and vanished off a narrower
+// one until the release.
+TEST(MacroFaceMotion, TheOutputJackAndItsCableStayOnTheEdgeInEveryFrameOfADrag) {
+    for (const bool saved : {false, true}) {
+        SCOPED_TRACE(saved ? "a saved face" : "the suggested face");
+        MotionRig w(saved);
+        ASSERT_NE(w.editor, nullptr);
+        auto& controller = w.rig.editor.getMacroController();
+        const auto fromEdge = [&] {
+            std::vector<int> out;
+            for (const auto& port : controller.macroCardPortLayout(w.rig.macroId))
+                out.push_back(port.isInput ? port.jackPos.x : w.rig.card()->getWidth() - port.jackPos.x);
+            return out;
+        };
+        const auto cableFromEdge = [&] {
+            for (const auto& cable : w.rig.editor.buildVisibleCables())
+                if (cable.destNodeId == kReverbNode.uid)
+                    return w.rig.card()->getRight() - juce::roundToInt(cable.p1.x);
+            return -1000;
+        };
+        const auto atRest = fromEdge();
+        const int cableAtRest = cableFromEdge();
+        ASSERT_GE(atRest.size(), 2u);
+        ASSERT_NE(cableAtRest, -1000);
+        w.press();
+        for (const int width : {700, 420, 280, 560}) {
+            SCOPED_TRACE(width);
+            w.pullTo(width - 560);
+            for (const float ms : {0.0f, 40.0f, 110.0f}) {
+                w.frame(ms);
+                EXPECT_EQ(fromEdge(), atRest);
+                EXPECT_EQ(cableFromEdge(), cableAtRest);
+            }
+            w.land();
+            EXPECT_EQ(fromEdge(), atRest);
+            EXPECT_EQ(cableFromEdge(), cableAtRest);
+        }
+        w.release(0);
+    }
+}
+
 TEST(MacroFaceMotion, EscapeWhileTheEdgeIsHeldPutsTheFaceAndItsNeighboursBack) {
     for (const bool saved : {false, true}) {
         MotionRig w(saved);

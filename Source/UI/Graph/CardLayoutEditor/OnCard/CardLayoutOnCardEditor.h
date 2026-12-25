@@ -697,6 +697,8 @@ private:
         CardShape press;
     };
     WidthDrag widthDrag_;
+    CardLayoutDropChip widthTag_; ///< Names the step while the edge is held.
+    synth::ui::FadeVisibility widthTagFade_{&widthTag_};
     bool fitWidthOnWrite_ = true;                          ///< False while a write sets the width itself.
     juce::OwnedArray<CardLayoutGroupHandle> groupHandles_; ///< One per titled group that can move or be renamed.
     NonModalLabel renameLabel_;                            ///< The inline title editor, over the group's title.

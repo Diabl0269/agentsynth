@@ -113,6 +113,38 @@ TEST(MacroFaceSuggestion, OneRateWithItsSyncButtonWhateverSyncIs) {
     }
 }
 
+// With the LFO's Shape taken off, the Rate led its group and its box, taller by the Sync button, ran through the title.
+TEST(MacroFaceSuggestion, NoBoxRunsThroughAGroupsTitleWhicheverControlLeads) {
+    FaceRig rig(kWobbleBass);
+    ASSERT_NE(rig.open(), nullptr);
+    juce::String lead;
+    for (const auto& item : rig.card()->getCardBody()->getPlan().items)
+        if (item.shown && item.captionText() == "Shape")
+            lead = item.key();
+    ASSERT_TRUE(lead.isNotEmpty());
+    ASSERT_TRUE(rig.remove(lead));
+    rig.onCard()->finishMotionForTest();
+    rig.onCard()->runQueuedSyncForTest();
+    ASSERT_EQ(groups(rig).back().controls[0], "Rate");
+    for (const bool rows : {false, true}) {
+        SCOPED_TRACE(rows ? "rows" : "columns");
+        if (rows)
+            pressKey(arrangeSwitch(rig), juce::KeyPress::leftKey);
+        const auto& plan = rig.card()->getCardBody()->getPlan();
+        for (const auto& section : plan.sections)
+            for (int i : section.items) {
+                const auto& item = plan.items[(size_t)i];
+                auto* outline = rig.onCard()->getOutlineForTest(item.key());
+                if (section.header == nullptr || !item.shown || outline == nullptr || outline->isPassThrough())
+                    continue;
+                // The title is one line of small capitals, 4 px either side of its middle.
+                const auto box =
+                    rig.card()->getLocalArea(outline, outline->getOutlineArea().getSmallestIntegerContainer());
+                EXPECT_GE(box.getY(), section.header->getBounds().getCentreY() + 5) << item.captionText();
+            }
+    }
+}
+
 TEST(MacroFaceSuggestion, OneModuleHasNoTitleAndNoSwitch) {
     FaceRig rig(kWobbleBass, [](juce::var& project) { dropMembers(project, {kFilter, kLfo, kBank}); });
     ASSERT_NE(rig.open(), nullptr);

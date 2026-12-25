@@ -398,22 +398,28 @@ TEST(MacroFaceEditor, TheNewKnobRowStaysInViewWhateverTheListScrollsTo) {
     EXPECT_EQ(panel->getRowForTest("+knob")->getParentComponent(), panel);
 }
 
-// Regression test for FRO2800: the dashed boxes round the LFO's Bipolar and Retrig overlapped a few pixels.
+// Regression test for FRO2800: the dashed boxes round the LFO's Bipolar and Retrig overlapped a few pixels. Boxes that
+// stood edge to edge read as one, so there is room between any two, in both arrangements.
 TEST(MacroFaceEditor, NoTwoOutlinesOnTheSuggestedFaceTouch) {
     FaceRig rig;
-    auto* open = rig.open();
-    ASSERT_NE(open, nullptr);
-    std::vector<std::pair<juce::String, juce::Rectangle<float>>> areas;
-    for (const auto& key : rig.drawn())
-        if (auto* outline = open->getOutlineForTest(key); outline != nullptr && !outline->isPassThrough())
-            areas.emplace_back(key,
-                               outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY()));
-    ASSERT_GT(areas.size(), 3u);
-    for (size_t i = 0; i < areas.size(); ++i)
-        for (size_t j = i + 1; j < areas.size(); ++j)
-            EXPECT_FALSE(areas[i].second.expanded(0.99f).intersects(areas[j].second))
-                << areas[i].first << " " << areas[i].second.toString() << " and " << areas[j].first << " "
-                << areas[j].second.toString() << " touch or overlap";
+    ASSERT_NE(rig.open(), nullptr);
+    for (const bool rows : {false, true}) {
+        SCOPED_TRACE(rows ? "rows" : "columns");
+        if (rows)
+            ASSERT_TRUE(rig.onCard()->getEditBarForTest().getArrangeSwitch().keyPressed(
+                juce::KeyPress(juce::KeyPress::leftKey)));
+        std::vector<std::pair<juce::String, juce::Rectangle<float>>> areas;
+        for (const auto& key : rig.drawn())
+            if (auto* outline = rig.onCard()->getOutlineForTest(key); outline != nullptr && !outline->isPassThrough())
+                areas.emplace_back(
+                    key, outline->getOutlineArea().translated((float)outline->getX(), (float)outline->getY()));
+        ASSERT_GT(areas.size(), 3u);
+        for (size_t i = 0; i < areas.size(); ++i)
+            for (size_t j = i + 1; j < areas.size(); ++j)
+                EXPECT_FALSE(areas[i].second.expanded(1.99f).intersects(areas[j].second))
+                    << areas[i].first << " " << areas[i].second.toString() << " and " << areas[j].first << " "
+                    << areas[j].second.toString() << " touch or overlap";
+    }
 }
 
 // The outline was stroked at the theme's radius over a card with its own, so a second corner showed.
