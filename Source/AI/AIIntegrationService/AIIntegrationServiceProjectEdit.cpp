@@ -28,6 +28,14 @@ std::set<juce::uint32> liveNodeUids(const juce::AudioProcessorGraph& graph) {
     return uids;
 }
 
+std::set<juce::uint32> savedNodeUids(const juce::var& graph) {
+    std::set<juce::uint32> uids;
+    if (const auto* nodes = graph.getProperty("nodes", {}).getArray())
+        for (const auto& node : *nodes)
+            uids.insert((juce::uint32)(juce::int64)node.getProperty("id", 0));
+    return uids;
+}
+
 // The newest user turn: the words the plan answers.
 juce::String lastUserRequest(const std::vector<AIProvider::Message>& history) {
     for (auto it = history.rbegin(); it != history.rend(); ++it)
@@ -140,13 +148,22 @@ int nonAutomationTrackCount(const TimelineDoc& doc) {
 // computePatchPreview does), the doc is copied through its own toVar/fromVar, and the SAME
 // runPlan the apply uses runs all three phases against the copies. Track builds go to a stand-in
 // host (StandInHost: the doc track plus unwired nodes of the right types), because the graph side
-// of an instrument track cannot be dry-run; every other check is the real one.
-ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root,
-                                                           const planplace::Request* placement) const {
+// of an instrument track cannot be dry-run; every other check is the real one. `asOf` swaps the live project for an
+// earlier snapshot of it and changes nothing else, so "fitted then, refused now" means an edit in between is the cause.
+ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root, const planplace::Request* placement,
+                                                           const planrevert::PlanSnapshot* asOf) const {
+    TimelineDoc scratchDoc;
+    const bool docCopied =
+        timelineDoc == nullptr || scratchDoc.fromVar(asOf != nullptr ? asOf->timeline : timelineDoc->toVar());
+    juce::AudioProcessorGraph scratchGraph;
+    prepareGraphForPatchEval(scratchGraph);
+    if (asOf != nullptr) // before the plan is read: where its parts go depends on the project it is read against
+        AIStateMapper::applyJSONToGraph(asOf->graph, scratchGraph, /*clearExisting=*/true, /*trusted=*/true);
     projectedit::Plan plan;
-    const auto placed = placeWith(plan, placement);
-    if (const auto error = projectedit::readPlan(root, liveNodeUids(audioGraph), plan, lastUserRequest(chatHistory),
-                                                 timelineDoc != nullptr ? nonAutomationTrackCount(*timelineDoc) : 0);
+    const auto placed = placeWith(plan, placement, scratchDoc, asOf != nullptr ? scratchGraph : audioGraph);
+    if (const auto error =
+            projectedit::readPlan(root, asOf != nullptr ? savedNodeUids(asOf->graph) : liveNodeUids(audioGraph), plan,
+                                  lastUserRequest(chatHistory), nonAutomationTrackCount(scratchDoc));
         error.isNotEmpty())
         return rejected(error);
     // The model saw a patch with tracks left out, so a replace would delete them: run it as a merge. So does a local
@@ -161,12 +178,10 @@ ProjectEditResult AIIntegrationService::previewProjectEdit(const juce::var& root
     if (plan.module && (timelineOpsHost == nullptr || !timelineOpsHost->canBuildCustomModules()))
         return rejected("This build cannot build a custom module from here.");
 
-    TimelineDoc scratchDoc;
-    if (timelineDoc != nullptr && !scratchDoc.fromVar(timelineDoc->toVar()))
+    if (!docCopied)
         return rejected("The timeline could not be copied for validation, so nothing was checked or applied.");
-    juce::AudioProcessorGraph scratchGraph;
-    prepareGraphForPatchEval(scratchGraph);
-    replayLiveGraphTrusted(scratchGraph);
+    if (asOf == nullptr)
+        replayLiveGraphTrusted(scratchGraph);
 
     projectedit::StandInHost standIn(scratchDoc, scratchGraph);
     const auto copied = projectedit::describeCopies(plan.copies, scratchDoc);
@@ -216,7 +231,7 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root, 
     if (!preview.ok)
         return preview;
     projectedit::Plan plan;
-    placeWith(plan, placement);
+    placeWith(plan, placement, *doc, audioGraph);
     const auto uidsBefore = liveNodeUids(audioGraph);
     if (const auto error =
             projectedit::readPlan(root, uidsBefore, plan, lastUserRequest(chatHistory), nonAutomationTrackCount(*doc));

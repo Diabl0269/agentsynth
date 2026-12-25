@@ -183,6 +183,14 @@ public:
      *  the caller's edit) and republishes. `editLabel` names the history step ("Move control").
      *  Returns false if `profile.id` doesn't match a known profile. */
     bool updateProfile(const ControllerProfile& profile, const juce::String& editLabel = "Edit controller");
+    /** updateProfile for a run of edits that undo as ONE step (a Detect session): consecutive calls with the
+     *  same `mergeKey` join the step the first one recorded, until an undo, a redo or another edit. `labelFor`
+     *  gets the profile as it was before the whole run and as it is now. Project assignments of the profile's
+     *  controls are brought up to date too (Detect can retype a control that is already assigned). */
+    using RunLabel = std::function<juce::String(const ControllerProfile& before, const ControllerProfile& after)>;
+    bool updateProfileInRun(const ControllerProfile& profile, const juce::String& mergeKey, const RunLabel& labelFor);
+    /** Counts applied undo and redo steps, so state about recent edits knows when to drop. */
+    int getProfileHistorySerial() const noexcept { return historySerial_; }
 
     /** Adds a brand-new profile (Add controller, Detect-from-scratch). Saved, published to
      *  the engine and announced via onChanged. Returns false if `profile.id` is empty or already known. */
@@ -344,6 +352,8 @@ private:
     ControllerProfileStore profileStore_;
     std::vector<ControllerProfile> profiles_;
     ProfileEditHistory profileHistory_;
+    juce::String pendingMergeKey_; // set only while updateProfileInRun records
+    int historySerial_ = 0;
     // Unset until setHandshakeFeedbackSink() runs -- see MidiLearnControllerHandshake.cpp.
     std::optional<ControllerHandshakeCoordinator> handshakeCoordinator_;
     // Unset means reconcileHandshakes() uses the real juce::MidiOutput enumeration -- see

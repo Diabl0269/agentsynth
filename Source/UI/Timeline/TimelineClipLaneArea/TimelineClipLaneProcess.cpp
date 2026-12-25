@@ -87,26 +87,49 @@ void ClipProcess::sync() {
 
 // While a Reverse, Normalize or relink (or its undo) fades, the old shape is drawn over the new one at the fade's
 // strength, each in its own layer so the two never add up.
+// The part of the asset an audio clip shows as drawn: the live edge drag's preview, and, while a trimmed left edge
+// glides to it (a snapped drag step, an undo or redo), the window that keeps the waveform still under the edge.
+synth::Clip ClipProcess::drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect,
+                                     juce::Rectangle<int> restingRect) const {
+    synth::Clip look = clip;
+    if (const auto preview = lane_.resizePreviewFor(clip)) {
+        look.startBeat = preview->startBeat;
+        look.lengthBeats = preview->lengthBeats;
+        look.sourceStartSeconds = preview->sourceStartSeconds;
+    }
+    const bool trimDrag = lane_.dragMode_ == TimelineClipLaneArea::DragMode::ResizeLeft &&
+                          lane_.activeClip_ == clip.id && lane_.dragSizingMode() == synth::ClipSizingMode::Trim;
+    const double ppb = lane_.viewState_.pixelsPerBeat;
+    if (rect == restingRect || !(ppb > 0.0) || !(trimDrag || morph_.isTrimmed(clip.id)))
+        return look;
+    const double beats = (double)(rect.getX() - restingRect.getX()) / ppb;
+    look.sourceStartSeconds += beats * synth::clipSecondsPerBeat(look, lane_.secondsPerBeat());
+    look.startBeat += beats;
+    look.lengthBeats = (double)rect.getWidth() / ppb;
+    return look;
+}
+
 void ClipProcess::paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
-                                juce::Colour onLane) {
+                                juce::Rectangle<int> restingRect, juce::Colour onLane) {
+    const auto drawn = drawnWindow(clip, rect, restingRect);
     const auto paintLook = [&](const synth::Clip& look) {
         juce::Graphics::ScopedSaveState state(g); // the waveform is as tall as the clip's gain makes it
         lane_.handles_->applyWaveformGain(g, look, rect);
         lane_.paintWaveform(g, look, rect, onLane);
     };
-    morph_.notePainted(clip, lane_.handles_->valuesFor(clip).gainDb);
+    morph_.notePainted(drawn, lane_.handles_->valuesFor(clip).gainDb);
     const auto* from = morph_.from(clip.id);
     if (from == nullptr) {
-        paintLook(clip);
+        paintLook(drawn);
         return;
     }
     const float old = juce::jlimit(0.0f, 1.0f, morph_.oldAmount());
-    synth::Clip before = clip;
+    synth::Clip before = drawn;
     before.assetRef = from->assetRef;
     before.sourceStartSeconds = from->sourceStartSeconds;
     before.gainDb = from->gainDb;
     g.beginTransparencyLayer(1.0f - old);
-    paintLook(clip);
+    paintLook(drawn);
     g.endTransparencyLayer();
     g.beginTransparencyLayer(old);
     paintLook(before);

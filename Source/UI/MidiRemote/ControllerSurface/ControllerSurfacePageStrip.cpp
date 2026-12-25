@@ -33,6 +33,12 @@ public:
     }
 
     int getPage() const noexcept { return page_; }
+    // A live theme switch: the accent is copied onto the button, so copy the new one.
+    void lookAndFeelChanged() override {
+        juce::TextButton::lookAndFeelChanged();
+        setActive(getToggleState());
+    }
+
     // The active page gets the theme's accent colour, same token every other selected-state paint
     // in this panel reads (ControllerSurfaceCell.cpp, ControllersListComponent.cpp) -- never a
     // hard-coded colour that would ignore a user's theme override.

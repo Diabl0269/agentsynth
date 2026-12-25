@@ -67,6 +67,7 @@ void AIChatComponent::presentPlan(MessageData& data, juce::var& plan, bool live)
     data.planPlayed = juce::var();
     data.planSkippedCount = 0;
     data.planDetails = {};
+    data.planEdits = nullptr;
     data.text = words.isNotEmpty() ? words : kNothingToChange + (leftOut.isEmpty() ? juce::String() : "\n\n" + leftOut);
     plan = juce::var();
 }

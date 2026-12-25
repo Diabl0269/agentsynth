@@ -178,8 +178,8 @@ void AutomationLaneHeaderComponent::mouseDown(const juce::MouseEvent& e) {
         showMenuAt(contextMenuOptionsAtPoint(e.getScreenPosition()));
         return;
     }
-    if (!e.mods.isLeftButtonDown())
-        return;
+    if (!e.mods.isLeftButtonDown() || (e.eventComponent == &readout_ && readout_.isButton()))
+        return; // the value slot takes its own press
     pressed_ = true;
     pressedOnName_ = nameArea_.contains(local.getPosition());
     if (onDragPress)

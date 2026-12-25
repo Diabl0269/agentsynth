@@ -91,7 +91,7 @@ thread is never blocked and timers and animations run in between.
 | `aiThinking` | `on?` (true) | `{shown}`; the chat shows Synthy thinking (three LED dots pulsing in turn) as a request in flight does, with no request behind it; `{on: false}` ends it. The AI panel must be showing |
 | `songCard` | `phase` (`plan`, `replanning`, `building`, `built`), `plan?` (a plan reply's data JSON; default a 6-section, 5-track plan at 174 BPM in A minor), `steps?` (30), `done?` (12, steps finished while `building`) | `{shown}`; puts a song card into the chat as the build would leave it, see [aiAnswer](#aianswer). The AI panel must be showing |
 | `accountUsage` | `state` (`signedOut`, `free`, `pro`), `used?` (0), `limit?` (30 Free, 500 Pro), `periodStart?` (`2026-12-01`) | `{state, used, limit}`; sets the account the AI panel reads (`AIChatComponent::setAccountSnapshotForTesting`), so the title bar usage widget shows the signed-out pill, the pie or the full red pie, see [songCard](#songcard). Needs a test-mode launch; no network |
-| `aiServer` | `mode?` (`ok`, `network`, `server`, `quota`, `auth`, `stall`), `text?` (the answer when ok), `texts?` (a list: request N gets item N, the last repeats), `hosted?` (`true`) | `{mode}`; stands in for the hosted AI service with no network, see [songCard](#songcard). Needs `--test-account` |
+| `aiServer` | `mode?` (`ok`, `network`, `server`, `quota`, `auth`, `stall`), `text?` (the answer when ok), `texts?` (a list: request N gets item N, the last repeats), `delayMs?` (how long an answer takes, `700`), `hosted?` (`true`) | `{mode}`; stands in for the hosted AI service with no network, see [songCard](#songcard). Needs `--test-account` |
 | `cloudHistory` | `titles?` (server row names) | `{scripted}`; stands in for a Pro account's server history, which keeps no songs. Needs `--test-account` |
 | `look` | `theme?` (a theme id), `depth?` (`flat`, `soft`, `rich`), `motion?` (`followSystem`, `full`, `reduced`, `off`) | `{theme, depth, motion}`; sets the theme, the Appearance Depth level and the Animations preference while the app runs. Send it before the state to prove: a pulse reads them when it starts |
 | `quit` | | quits at once, without the unsaved-changes prompt |
@@ -351,7 +351,8 @@ hands one raw message to `AudioEngine::handleIncomingMidiMessageFromSource`, the
 through, keyed by `source` as if the input with that identifier had sent it. A Mackie Control profile whose input
 identifier is `source` hears it through the MIDI Remote router exactly as from hardware, and its drain tick applies it
 within a frame: `{source: "fake-mcu", bytes: [0xE0, 0, 96]}` is a pitch bend on channel 1, the first strip's fader
-(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). The bytes must be exactly one message; sysex includes its
+(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). From the first inject on, `source` also counts as
+an open input, so MIDI Remote's Detect hears it on a profile bound to it (`scenarios/detect-types-rows.yaml`). The bytes must be exactly one message; sysex includes its
 `F0` and `F7` (`Source/TestMode/TestModeMidiInject.cpp`).
 
 ### feedVisual
@@ -384,7 +385,7 @@ next is running, `built` the finished card with its details and thumbs (`sentMel
 gives the Sign in pill, `free` or `pro` the pie (full and red at `used` equal to `limit`), and the details card opens from it
 (`Tools/ui-verify/scenarios/ai-usage-widget.yaml`; `ai-usage-widget-shapes.yaml` saves the pill and the pie's round focus ring and hover wash).
 
-`aiServer {mode?, text?, texts?, hosted?}` installs a scripted provider, hosted unless `hosted: false` (a local model), (`Source/TestMode/TestModeScriptedProvider.cpp`), so a
+`aiServer {mode?, text?, texts?, delayMs?, hosted?}` installs a scripted provider, hosted unless `hosted: false` (a local model), (`Source/TestMode/TestModeScriptedProvider.cpp`), so a
 request typed into the chat takes its real path: `ok` answers with `text` (a plan request gets a 7-use plan, and a build
 stays running; a `text` plan JSON with a `suggestions` list gets the follow-up row), `stall` never answers (set `settings: {aiRequestTimeoutMs: ...}` for a short wait, `scenarios/ai-notices-no-answer.yaml`), the other modes fail every request that way, after 700 ms. `texts: [..]` answers request N with item N (the last repeats), counted from the call that sets it, so a refused plan can be followed by a valid one (`scenarios/ai-refused-plan-retry.yaml`). A later call changes what the next request
 gets. Sign-in presses then open no window; `accountUsage` plays the sign-in (`Tools/ui-verify/scenarios/ai-notices-*.yaml`).

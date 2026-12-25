@@ -320,8 +320,9 @@ void TimelineAutomationLanes::tickHands() {
 }
 
 // The header's slot shows the keyboard-cursor point's value when that point is selected, else the
-// first selected point's. Read from the doc (a drag commits on release), when the selection or the
-// doc changed; a selection that empties and refills within one doc notification repaints nothing.
+// first selected point's; with several selected it reads "3 points". Read from the doc (a drag commits on release),
+// when the selection or the doc changed; a selection that empties and refills within one doc notification repaints
+// nothing.
 void TimelineAutomationLanes::updateSelectedReadout(synth::LaneId lane) {
     auto* header = headerFor(lane);
     if (header == nullptr)
@@ -329,7 +330,9 @@ void TimelineAutomationLanes::updateSelectedReadout(synth::LaneId lane) {
     std::optional<juce::String> text;
     const auto* editor = editorFor(lane);
     const auto* data = doc_ != nullptr ? doc_->getLane(lane) : nullptr;
-    if (editor != nullptr && data != nullptr) {
+    if (editor != nullptr && data != nullptr && editor->getPointSelection().size() > 1) {
+        text = juce::String(editor->getPointSelection().size()) + " points";
+    } else if (editor != nullptr && data != nullptr) {
         const auto& selection = editor->getPointSelection();
         const auto cursor = selection.getCursor();
         const auto chosen =
