@@ -40,6 +40,10 @@ juce::String transportAndSelectionActionName(const juce::String& actionId) {
         return "Set Punch Range to Selection";
     if (actionId == "transportClearPunch")
         return "Clear Punch Range";
+    if (actionId == "transportTapTempo")
+        return "Tap Tempo";
+    if (actionId == "transportCycleTimeDisplay")
+        return "Cycle Time Display";
     // Cursor moves and loop-locator jumps.
     if (actionId == "transportNudgeBackBeat")
         return "Move Cursor Back (Beat)";

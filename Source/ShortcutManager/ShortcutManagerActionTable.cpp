@@ -144,7 +144,9 @@ void spliceSongKeyRow(std::vector<Entry>& rows) {
                                       Entry{"transportTogglePunch", ShortcutCategory::General},
                                       Entry{"transportPunchToLoop", ShortcutCategory::General},
                                       Entry{"transportPunchToSelection", ShortcutCategory::General},
-                                      Entry{"transportClearPunch", ShortcutCategory::General}};
+                                      Entry{"transportClearPunch", ShortcutCategory::General},
+                                      Entry{"transportTapTempo", ShortcutCategory::General},
+                                      Entry{"transportCycleTimeDisplay", ShortcutCategory::General}};
     rows.insert(at + 1, added.begin(), added.end());
     rows.insert(
         std::find_if(rows.begin(), rows.end(),

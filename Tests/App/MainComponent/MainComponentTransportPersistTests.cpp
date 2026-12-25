@@ -169,3 +169,38 @@ TEST_F(MainComponentTest, ATimeSignatureChangeRepublishesTheTimelineSoSwingFollo
     ASSERT_TRUE(mc.getAudioEngine().getTransport().setTimeSignature(3, 4));
     EXPECT_NEAR(publishedStart(), 0.1875 + 0.1875 * 0.5, 1e-9) << "no timeline edit in between";
 }
+
+// A tap series is one undo step although each tap is recorded on its own; an edit that is not a tap stays its own step.
+TEST_F(MainComponentTest, ATapSeriesIsOneUndoStepAndALaterLoopSwitchIsItsOwn) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    auto& transport = mc.getAudioEngine().getTransport();
+    auto& bar = mc.getTimelinePanel().getTransportBar();
+    double nowMs = 10000.0;
+    juce::uint32 pollMs = kStart;
+    bar.setTapClockForTest([&nowMs] { return nowMs; });
+    const auto commit = [&] {
+        mc.pollTransportEditsForTest(pollMs);
+        mc.pollTransportEditsForTest(pollMs + kHeld);
+        pollMs += 2 * kHeld;
+    };
+    ASSERT_TRUE(transport.setBpm(90.0));
+    commit();
+
+    bar.tapTempo();
+    for (const double gap : {600.0, 500.0, 400.0}) {
+        nowMs += gap;
+        bar.tapTempo();
+        commit();
+    }
+    ASSERT_DOUBLE_EQ(transport.getDocumentState().bpm, 120.0);
+    ASSERT_TRUE(transport.setLoop(0.0, 8.0, true));
+    commit();
+
+    mc.getUndoManager().undo();
+    EXPECT_FALSE(transport.getDocumentState().loopEnabled);
+    EXPECT_DOUBLE_EQ(transport.getDocumentState().bpm, 120.0) << "the loop switch joined nothing";
+    mc.getUndoManager().undo();
+    EXPECT_DOUBLE_EQ(transport.getDocumentState().bpm, 90.0) << "one undo takes back the whole series";
+}

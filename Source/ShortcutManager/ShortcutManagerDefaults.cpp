@@ -179,18 +179,18 @@ void ShortcutManager::addGeneralDefaultBindings() {
     // Shift+Cmd+K: Cmd+K is the command palette and Opt+Cmd+K the minimap.
     bindings["setSongKey"] =
         juce::KeyPress('k', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0);
-    // Cursor moves and loop jumps -- same unbound-by-default reasoning as above.
     bindings["transportNudgeBackBeat"] = juce::KeyPress();
     bindings["transportNudgeForwardBeat"] = juce::KeyPress();
     bindings["transportNudgeBackBar"] = juce::KeyPress();
     bindings["transportNudgeForwardBar"] = juce::KeyPress();
     bindings["transportJumpToLoopStart"] = juce::KeyPress();
     bindings["transportJumpToLoopEnd"] = juce::KeyPress();
-    // Jump to the next/previous timeline marker -- same unbound-by-default reasoning.
     bindings["transportJumpToNextMarker"] = juce::KeyPress();
     bindings["transportJumpToPreviousMarker"] = juce::KeyPress();
     bindings["transportEditTempoAtPlayhead"] = juce::KeyPress();
     bindings["transportToggleTempoLane"] = juce::KeyPress();
+    bindings["transportTapTempo"] = juce::KeyPress();
+    bindings["transportCycleTimeDisplay"] = juce::KeyPress();
     // Selection stepping -- unbound like the transport family, reachable from MIDI Remote.
     bindings["selectNextModule"] = juce::KeyPress();
     bindings["selectPreviousModule"] = juce::KeyPress();
