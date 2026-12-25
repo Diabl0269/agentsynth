@@ -595,8 +595,8 @@ TEST_F(MidiRemoteDetectSessionTest, TheEmptyMessageSaysWhatToDoWithDetectOnAndOf
     EXPECT_EQ(surface.getEmptyMessage(), "Move a control to add it.");
     move(20, 64);
     ASSERT_TRUE(controller_->undoProfileEdit());
-    panel_.refreshActivity();
-    EXPECT_EQ(surface.getEmptyMessage(), "Move a control to add it.");
+    // An undo's refresh is deferred.
+    EXPECT_TRUE(synth::test::waitUntil([&] { return surface.getEmptyMessage() == "Move a control to add it."; }));
     panel_.setDetectActive(false);
     EXPECT_EQ(surface.getEmptyMessage(), "No controls yet. Press Detect to add them.");
 }
