@@ -66,6 +66,7 @@ void TimelineAutomationLanes::setTimelineDoc(synth::TimelineDoc* doc) {
     discardLaneDrag();
     discardModulatorDrag();
     rowOrigin_.clear();
+    rowLeft_.clear();
     modulators_.clear();
     routings_.clear();
     amountLanes_.clear();

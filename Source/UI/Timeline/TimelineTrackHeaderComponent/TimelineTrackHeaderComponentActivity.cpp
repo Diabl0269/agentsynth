@@ -24,7 +24,7 @@ void TimelineTrackHeaderComponent::tickInputActivity() {
     const int channel = t != nullptr && t->kind == synth::TrackKind::Midi ? t->midiInputChannel : 0;
     if (!activityDot_->tick(activity, armed && activity.inputKey.isNotEmpty(), channel))
         return;
-    setDescription(activityDot_->getTooltip());
+    describeRow();
     showKeyboardTip();
 }
 

@@ -59,7 +59,7 @@ public:
     /** Places the lane headers of `track` with the first one's top at content y `firstY` (the track row's bottom edge)
      *  and refreshes its Takes button. `shown` is false while the track's own row is folded away (a closed folder),
      *  `alpha` its row's presence. */
-    void placeHeadersFor(synth::TrackId track, int firstY, int width, bool shown, float alpha);
+    void placeHeadersFor(synth::TrackId track, int firstY, juce::Range<int> across, bool shown, float alpha);
     /** Places every lane row from `layout`, offset by the vertical scroll. */
     void placeBodies(const TimelineRowLayout& layout);
 
