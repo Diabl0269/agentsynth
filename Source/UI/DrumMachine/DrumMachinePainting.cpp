@@ -426,7 +426,7 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const CellPaint& cell
     }
 }
 
-std::optional<std::int64_t> DrumMachineComponent::focusRingKey() const {
+std::optional<drumgrid::CellKey> DrumMachineComponent::focusRingKey() const {
     if (!showsFocusRing(*this) || !clipId_.isValid() || focus_.row < 0 || focus_.row >= static_cast<int>(slots_.size()))
         return std::nullopt;
     return drumgrid::cellKey(slots_[(size_t)focus_.row].lane.pitch, focus_.step);
