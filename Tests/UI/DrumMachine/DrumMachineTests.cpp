@@ -575,6 +575,16 @@ TEST(DrumMachinePanelTest, TheClipsChipAndNameSitInTheSameSpotInBothViews) {
         (gridChip.getWidth() < 40 ? sawCompact : sawFull) = true;
     }
     EXPECT_TRUE(sawCompact && sawFull) << "the sweep crosses the threshold";
+
+    // Resizing with the roll already open (drum view hidden) follows the new width too.
+    PanelFixture f;
+    f.panel.setSize(1700, 360);
+    f.panel.openPianoRoll(f.drumClip);
+    for (const int width : {600, 1700}) {
+        f.panel.setSize(width, 360);
+        const auto rollChip = f.panel.getPianoRoll().getBackButtonBounds();
+        EXPECT_EQ(rollChip.getWidth() < 40, width == 600) << "panel width " << width;
+    }
 }
 
 TEST(DrumMachinePanelTest, ANarrowRollHeaderMovesTheSwitchLeftRatherThanClippingTheValueBox) {

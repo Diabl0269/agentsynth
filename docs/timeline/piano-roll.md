@@ -77,7 +77,7 @@ A drawn "◀ Clips" back button (top-left of the header strip) and Escape (when 
 a first Escape only clears the selection) both call the roll's own `requestClose()`, which closes
 itself immediately, so `isOpen()` is accurate even with no owner wired, and fires
 `onCloseRequested`; the panel wires that to `closePianoRoll()`, which re-shows `clipLaneArea_`. The chip and the
-clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`).
+clip name after it are shared with the drum machine's header (`UI/Layout/ClipEditorHeader.h`). On a Drum Kit clip the roll uses the drum view's chip rect, so a narrow window shrinks it to the triangle in both views.
 
 If the edited clip disappears from the doc — any mutation, from any path, since
 `TimelinePanelComponent::timelineChanged()` calls `pianoRoll_.refreshFromDoc()` on every doc
