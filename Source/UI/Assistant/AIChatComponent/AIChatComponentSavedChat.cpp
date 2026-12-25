@@ -2,6 +2,7 @@
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
 #include "MacroSet.h"
 #include "Project/ModuleFileRefs.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -35,10 +36,12 @@ void AIChatComponent::SavedChat::replay(AIChatComponent& chat, const LocalConver
     chat.editVersions_->restoreAll(saved.messages);
 
     // The model gets the restored turns back verbatim (a stored answer keeps its fenced json block unsplit, exactly as
-    // the service's own history holds it), but never the saved time or the saved song card.
+    // the service's own history holds it), but never the saved time, the saved place or the saved
+    // song card.
     std::vector<AIProvider::Message> turns;
     for (auto& pair : pairs) {
         takeDurationMarker(pair.second);
+        Placing::takeMarker(pair.second);
         takeSongMarker(pair.second);
         turns.push_back({pair.first, pair.second});
     }

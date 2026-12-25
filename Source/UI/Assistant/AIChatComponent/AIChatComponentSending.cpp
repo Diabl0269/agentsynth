@@ -3,6 +3,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -320,6 +321,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     inputField.grabKeyboardFocus();
     focusNewestRetry();
     agentAsks_->answered(answerIndex, error, retryReason.has_value());
+    placing_->applyByItself(answerIndex, retryReason.has_value());
     if (retryReason)
         planRetry_->retry(turn, *retryReason);
 }
@@ -345,7 +347,7 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     if (data.planJson.isEmpty())
         return false;
 
-    const auto preview = aiService.previewProjectEdit(plan);
+    const auto preview = placing_->preview(data, plan);
     data.planOk = preview.ok;
     if (!preview.ok) {
         data.planPreviewLines = {"This plan was rejected and was not applied: " + preview.message};

@@ -157,6 +157,9 @@ the same card (the engine treats it as a plan with no ops).
   plan's JSON is not shown (a full song's is megabytes and froze the UI thread when laid out); it is
   only kept in `MessageData::planJson` for Apply and the feedback record.
 
+A plan whose new part meets music that is there shows the **Place** row (New track, Replace, Merge), and a setting lets
+plans with nothing in the way apply by themselves: [plan-placement.md](plan-placement.md).
+
 The card has no entrance animation, like the patch and timeline cards it replaces:
 `updateChatDisplay()` rebuilds every bubble on each redraw, so a tween would replay on every
 rating or apply.
@@ -187,6 +190,17 @@ focus ring and stop at the ends, and the screen reader gets the ringed item's ti
 announcement. The summary itself passes clicks through; only the blocks and
 dots take the mouse. `SongCardTipsTests` holds every block and dot on both cards to having a tooltip. When the keyboard is on either row, the ringed mark's tooltip shows beside the row (`synth::ui::KeyboardTip`): it
 follows Left and Right, goes with Escape or the focus, never shows for a mouse click, and obeys Show info tooltips.
+
+**Section details.** A click on a section block, or Return on the ringed one, opens that section's details under the
+strip on either card; another block switches them, the same block or Escape closes them, Left and Right take them
+along, and Space is left to the transport. The lines, in order, are Bars, Feel (`EnergyWords`, no number), Key (the
+section's own, else the song's), Chords, Plays and What; a line without data is left out. In a plan where no section has
+chords, key, note or tracks (an old saved chat) a click only moves the ring and the tip stays. `SongSectionStrip` owns which section is open,
+`SongSectionDetails` (one component for both cards, ids `songPlanSectionDetails` and `songSummaryDetails`) draws
+it, and `SongSession::openSection` keeps it through a chat redraw; Build song closes it. The open block is outlined and
+has no tooltip; the outline and the hover wash ease (`FadeAmount`). The area grows down from the strip and folds back in 160 ms, the card's height following; a switch
+cross-fades the lines while the height glides. Under Reduce Motion only the fade moves. A new Length or Detail that
+removes the open section closes it. Tests: `SongSectionDetailsTests.cpp`.
 
 **Details rows.** The built card's Details fold shows `SongDetailsRows` (id `songDetailsRows`), not a text box: on the same inset as the edit-plan card's panel, a `You asked` row (muted label, the request cut at 400 characters), a melody row when the plan says the server built around a given melody, one row per built track, then the sections and automation as muted lines. The melody row has the Note glyph on the theme accent and reads `Your melody "<name>" plays on <track>`, the track in its colour behind a dot, with a `Show clip` pill (id `songCardShowMelodyClip`, title "Show your melody clip") under it. A part row is a dot in the track's colour, the track's name in that colour and the modules and note count muted; the melody track's row also carries the Note glyph. Colours are read from the timeline at paint time through the card's `trackColour` lookup (palette order when the card has no project), a track that is gone is muted grey, and the name is pushed toward black or white until it reads on the panel (`readableOn`, 4.5:1) so a pale track colour holds on Daylight. The rows are one Tab stop with the focus ring; Cmd+C (or a right click, "Copy details") copies `SongDetails::plainText`, which is also the accessible description. The edit-plan card keeps its text panel: its lines are free-form changes, not per-track parts.
 
@@ -899,32 +913,7 @@ the button and shrinks back into it on every close (Esc, a click outside, pickin
 
 ## Exporting a chat
 
-**Export chat** is the third icon in the title bar, after New chat and History. It opens a save dialog (default name
-`agent-synth-chat-<yyyy-mm-dd-hhmm>.json`) and writes the open conversation as a JSON file you can inspect or attach to
-a bug report. It is a Tab stop with the accent focus ring, named "Export chat", and disabled, with a tooltip saying to send
-a message first, while the conversation has no message.
-
-The chat keeps, per live turn, the raw data it already receives, in memory only (`ChatTranscript`, `Source/AI/ChatTranscript.h`):
-the song plan reply, every build stream event, the final envelope or the model's text, the apply result and its notes, and
-the project summary sent with an edit or patch request. A conversation restored from history has no such record, so its turns
-export with the request and the response (or the stored edit plan) only, and no `plan`, `steps` or `events`. New Chat and a
-restore start a fresh record.
-
-```json
-{ "format": "agentsynth-chat", "version": 1, "exportedAt": "<ISO 8601>", "app": { "version": "..." },
-  "provider": { "kind": "remote" | "ollama", "model": "..." },
-  "turns": [ { "at": "<ISO 8601>", "request": "...", "kind": "song" | "edit" | "patch" | "chat",
-               "plan": {}, "steps": [ { "id": "", "kind": "", "label": "" } ], "events": [ {} ],
-               "envelope": {}, "response": "...", "context": {},
-               "applied": { "ok": true, "error": "...", "notes": [ "..." ] } } ] }
-```
-
-`plan`, `steps` and `events` are only on song turns (`events` is every build stream event, in order); `envelope` is the final
-edit plan or patch as received, and `response` the raw answer text when there is no envelope; `context` is the project summary
-the request carried (edit and patch turns); `at` is left out for a restored turn. `applied.ok` is false for a plan that was
-not applied (with `error` saying why, "Not applied yet." until the card's Apply succeeds), a failed, cancelled or timed-out
-request, and a build that could not finish; a text answer counts as ok. The serializer is the pure
-`ChatTranscript::toJson`, unit-tested in `Tests/AI/ChatTranscriptTests.cpp`.
+See [chat-export.md](chat-export.md).
 
 ## Panel visibility persistence
 
