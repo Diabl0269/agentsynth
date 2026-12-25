@@ -6,6 +6,7 @@
 #include "Timeline/Melody/HumToMelody.h"
 #include "Timeline/Melody/VoiceTakeMelody.h"
 #include "Timeline/MidiRecorder.h"
+#include "Timeline/MidiTakeLog.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Transport/TransportService.h"
 #include <cmath>
