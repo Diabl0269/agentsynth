@@ -26,7 +26,7 @@ steps:
   - expect: {id: timelineRoutingPane, showing: true, within_ms: 2000}
   - drag: {from: dockResizeHandle, to: window, fromX: 800, fromY: 2, toX: 800, toY: 300}
   - wait: {}
-  - click: {id: window, x: 95, y: 594}                        # the Voice in select
+  - click: {id: window, x: 95, y: 594, instant: "the dock handle's drag highlight ends with this press"}  # the Voice in select
   - wait: {settleMs: 500}
   - screenshot: {name: 0-menu}
   - key: {keys: down}                                         # No input
