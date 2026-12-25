@@ -1,6 +1,7 @@
 // Monophonic pitch tracking (YIN) for a sung or hummed take: mono audio in, one frame of pitch, clarity and level per
-// 10 ms out. Pure DSP: no JUCE types, no document types, no allocation per frame. The stateful PitchTracker takes
-// audio in blocks of any size and gives the same frames as one call, so a live monitor can stream into it later.
+// 10 ms out. Pure DSP: no JUCE types, no document types, no allocation per frame or per push. The stateful PitchTracker
+// takes audio in blocks of any size and gives the same frames as one call, so a live monitor streams into it
+// (LiveHumFollower).
 #pragma once
 
 #include <cstddef>
@@ -35,7 +36,8 @@ public:
     /** Starts a new take at `sampleRate`; forgets all audio and the loudest level seen. */
     void reset(double sampleRate);
     /** Appends the frames `numSamples` more mono samples complete to `out`. Voicing uses the loudest frame so far, so
-     *  it is decided the same way however the audio is split into blocks. */
+     *  it is decided the same way however the audio is split into blocks. Allocates nothing when `out` has capacity
+     *  for the new frames (audio-thread safe after reset()). */
     void push(const float* mono, int numSamples, std::vector<PitchFrame>& out);
 
     /** Re-applies the relative level gate against the loudest frame of the whole take. */
@@ -59,7 +61,8 @@ private:
     double inputIndex_ = 0.0;
     double nextPosition_ = 0.0;
     double previous_ = 0.0;
-    std::vector<float> buffer_;
+    std::vector<float> buffer_; // sized in reset(); never grows
+    std::size_t bufferFill_ = 0;
     std::size_t bufferStart_ = 0;
     long long frameCount_ = 0;
     int minLag_ = 0;

@@ -162,6 +162,7 @@ void MidiRecorder::startRecording(const std::vector<TakeTarget>& targets, double
     for (int t = 0; t < count; ++t) {
         const auto& target = targets[(size_t)t];
         targetTracks_[(size_t)t] = target.track;
+        targetVoice_[(size_t)t] = target.voice;
         targetSources_[(size_t)t].store(target.source, std::memory_order_relaxed);
         targetChannels_[(size_t)t].store(target.channel, std::memory_order_relaxed);
     }
@@ -177,16 +178,39 @@ void MidiRecorder::drainLive() {
     });
 }
 
-// One target's clip from the take so far: its notes paired (a still-held one closes at `stopAt`), cut to the punch
-// range when there is one, and boxed as the clip. A punched take's clip is the range itself, from where it began to
-// where it stopped (a take that stopped before the range's end leaves the rest of the range alone). False: nothing to
-// commit.
-bool MidiRecorder::clipForTarget(int target, const TakePosition& stopAt, TakeClip& out) const {
+// One target's notes from the events captured so far; a still-held one closes at `stopAt`.
+std::vector<RecordedNote> MidiRecorder::capturedNotes(int target, const TakePosition& stopAt) const {
     const auto& events = take_->events();
     std::vector<MidiTakeEvent> own;
     std::copy_if(events.begin(), events.end(), std::back_inserter(own),
                  [target](const MidiTakeEvent& e) { return e.target == target; });
-    auto notes = pairNotes(own, stopAt, kMinNoteLengthBeats);
+    return pairNotes(own, stopAt, kMinNoteLengthBeats);
+}
+
+// What the clip gets. A voice target asks its take source, in absolute beats; notes before the take's start are dropped
+// like a keyboard's pre-roll. When the source has nothing, the live lane's notes stand in, as for any other input. Only
+// the commit may ask: the source hands a take out once, so the live preview draws the follower's notes instead.
+std::vector<RecordedNote> MidiRecorder::committedNotes(int target, const TakePosition& stopAt) const {
+    std::vector<VoiceTakeNote> voiceNotes;
+    if (!targetVoice_[(size_t)target] || !voiceTakeSource_ ||
+        !voiceTakeSource_(targetTracks_[(size_t)target], voiceNotes))
+        return capturedNotes(target, stopAt);
+    // The take's start is a whole sample, so a note sung right on it can sit a fraction of one before the beat.
+    constexpr double kSampleRoundingBeats = 1.0e-3;
+    const double takeStart = punch_->active() ? punch_->startBeat : punchInBeat_.load(std::memory_order_relaxed);
+    std::vector<RecordedNote> notes;
+    for (const auto& n : voiceNotes)
+        if (n.startBeat >= takeStart - kSampleRoundingBeats)
+            notes.push_back({std::max(n.startBeat, takeStart), std::max(n.lengthBeats, kMinNoteLengthBeats), n.pitch,
+                             n.velocity, 1});
+    return notes;
+}
+
+// One target's clip from its notes, cut to the punch range when there is one, and boxed as the clip. A punched take's
+// clip is the range itself, from where it began to where it stopped (a take that stopped before the range's end leaves
+// the rest of the range alone). False: nothing to commit.
+bool MidiRecorder::clipFromNotes(int target, std::vector<RecordedNote> notes, const TakePosition& stopAt,
+                                 TakeClip& out) const {
     if (punch_->active())
         clipNotesToPunch(notes, *punch_, kMinNoteLengthBeats);
     if (notes.empty())
@@ -201,7 +225,8 @@ bool MidiRecorder::clipForTarget(int target, const TakePosition& stopAt, TakeCli
     return true;
 }
 
-// The same per-target pairing stopAndCommit runs, closed at the same latest position.
+// The same per-target pairing stopAndCommit runs, closed at the same latest position; a voice target's clip is then
+// rebuilt from the whole take (committedNotes).
 std::vector<TakeClip> MidiRecorder::livePreview() const {
     std::vector<TakeClip> clips;
     if (take_->events().empty())
@@ -209,7 +234,7 @@ std::vector<TakeClip> MidiRecorder::livePreview() const {
     const int targetCount = targetCount_.load(std::memory_order_relaxed);
     for (int t = 0; t < targetCount; ++t) {
         TakeClip clip;
-        if (!clipForTarget(t, take_->now(), clip))
+        if (!clipFromNotes(t, capturedNotes(t, take_->now()), take_->now(), clip))
             continue;
         clip.liveEnd = punch_->active() ? std::min(take_->now().beat, punch_->endBeat) : take_->now().beat;
         clips.push_back(std::move(clip)); // the preview's box follows the playhead; the commit rounds up
@@ -222,11 +247,8 @@ bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
 
     // The rest of the ring joins the very list the live preview drew from. Message thread only.
     drainLive();
-    const auto& events = take_->events();
 
-    if (events.empty())
-        return false;
-
+    // No early return on an empty list: a voice target's notes come from its take source, not from the ring.
     // A still-held note closes where the take is now (its last position mark), as the preview drew it.
     const TakePosition stopAt = take_->now();
 
@@ -234,7 +256,7 @@ bool MidiRecorder::stopAndCommit(TimelineDoc& doc, AppUndoManager& undo) {
     const int targetCount = targetCount_.load(std::memory_order_relaxed);
     for (int t = 0; t < targetCount; ++t) {
         TakeClip clip;
-        if (clipForTarget(t, stopAt, clip))
+        if (clipFromNotes(t, committedNotes(t, stopAt), stopAt, clip))
             clips.push_back(std::move(clip));
     }
     if (clips.empty())

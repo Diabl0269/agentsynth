@@ -43,6 +43,10 @@ struct Menu {
                 return true;
         return false;
     }
+    // The same input list as a MIDI track's Voice in menu.
+    void showVoiceMenu(const synth::AudioInputChoice& choice = {}) {
+        menu = synth::ui::buildVoiceInputMenu(choice, now, &switches);
+    }
 };
 
 constexpr int kMono = AudioInputMenuIds::kFirstMono;
@@ -158,4 +162,16 @@ TEST(AudioInputMenuSwitch, TheTurnOnRowGivesNoReasonOnceItsInterfaceIsGone) {
         EXPECT_TRUE(turnOn->getTooltip().isEmpty());
         EXPECT_EQ(turnOn->accessibleName(), "Turn on all its inputs");
     }
+}
+
+TEST(AudioInputMenuSwitch, TheVoiceInMenuSwitchesInputsOnInPlaceLikeAnAudioTracks) {
+    Menu m(scarlett(0b0001));
+    m.showVoiceMenu(input(1, 1));
+    ASSERT_NE(m.row(kMono + 1), nullptr);
+    EXPECT_FALSE(m.row(kMono + 1)->getState().on);
+    EXPECT_FALSE(m.hasItem(AudioInputMenuIds::kNotConnected)) << "its own row already shows the picked, off input";
+    m.row(kMono + 1)->flipSwitch();
+    ASSERT_EQ(m.flips.size(), 1u);
+    EXPECT_EQ(m.flips[0], (std::pair<int, int>{1, 1}));
+    EXPECT_FALSE(m.hasItem(AudioInputMenuIds::kWholeMix));
 }

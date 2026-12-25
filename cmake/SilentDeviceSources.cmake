@@ -3,6 +3,8 @@
 target_sources(Core PRIVATE
     Source/AudioEngine/SilentAudioDevice.cpp
     Source/AudioEngine/SilentAudioDevice.h
+    Source/AudioEngine/SilentAudioTestInput.cpp
+    Source/AudioEngine/SilentAudioTestInput.h
     Source/AudioEngine/SilentAudioDeviceInputs.cpp
     Source/AudioEngine/SilentAudioDeviceInputs.h
 )

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes hum-melody.agsproj/Audio/hum.wav: a synthetic hummed melody (C major scale, 0.5 s a note) as mono 16-bit
-22050 Hz, so the Convert to melody scenario has a take whose notes are known. Standard library only."""
+22050 Hz, so the Convert to MIDI scenario has a take whose notes are known. Standard library only."""
 import math
 import random
 import struct

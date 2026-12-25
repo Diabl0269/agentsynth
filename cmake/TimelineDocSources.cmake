@@ -13,5 +13,7 @@ target_sources(Core PRIVATE
     Source/Timeline/TimelineDoc/TimelineDocScaleSerialization.cpp
     Source/Timeline/TimelineDoc/TimelineDocSerialization.cpp
     Source/Timeline/TimelineDoc/TimelineDocStretchOriginSerialization.cpp
+    Source/Timeline/TimelineDoc/TimelineDocTrackInputSerialization.cpp
     Source/Timeline/TimelineDoc/TimelineDocTracks.cpp
+    Source/Timeline/TimelineDoc/TimelineDocVarReaders.h
 )

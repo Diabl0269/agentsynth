@@ -18,6 +18,7 @@
 #include "TestMode/TestModePopWatch.h"
 #include "TestMode/TestModePresentedFrame.h"
 #include "TestMode/TestModeScreenFrame.h"
+#include "TestMode/TestModeTestInput.h"
 #include "UI/Assistant/KnowledgeCard/KnowledgeImport.h"
 #include "UI/Layout/KeyGlide/KeyGlideHost.h"
 #include "UI/Layout/PointerState.h"
@@ -699,6 +700,7 @@ CommandTable CommandTable::standard() {
     registerPopWatchCommands(table);
     registerAudioDeviceCommands(table);
     registerAudioPumpCommands(table);
+    registerTestInputCommands(table);
     registerMidiInjectCommands(table);
     registerAiAnswerCommands(table);
     registerFeedVisualCommands(table);

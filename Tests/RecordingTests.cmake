@@ -16,6 +16,9 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/App/MainComponent/MainComponentAudioTakesLimitsTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocTrackMonitorTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TimelineDoc/TimelineDocVoiceInputTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Timeline/TrackInVoiceTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Engine/LiveHumMonitorTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackInputMonitoringTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/TrackInputMonitorClipTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/StemRenderOptionsTests.cpp

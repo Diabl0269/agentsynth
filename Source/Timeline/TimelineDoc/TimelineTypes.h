@@ -288,4 +288,30 @@ struct CcLane {
     bool operator==(const CcLane&) const = default;
 };
 
+// One named position in the arrangement, drawn as a flag on the ruler.
+struct Marker {
+    MarkerId id;
+    double beat = 0.0;
+    juce::String text;
+    juce::uint32 colourArgb = 0xffE0A33D; // amber; the editor overwrites this from the theme
+};
+
+// One place a section plays: [startBeat, startBeat + the section's length). Placements never overlap.
+struct SectionPlacement {
+    PlacementId id;
+    SectionId section;
+    double startBeat = 0.0;
+    int variation = 0; // a letter present in its section
+};
+
+// Time opened at one placement's end when a section grows to hold a clip (TimelineDoc::growSectionsToFit): everything
+// from `atBeat` on moved later by `lengthBeats`.
+struct SectionGrowth {
+    double atBeat = 0.0;
+    double lengthBeats = 0.0;
+};
+
+// What to do with the music already at a drop target.
+enum class SectionDropMode { MakeRoom, Cover };
+
 } // namespace synth

@@ -15,11 +15,13 @@ TEST_F(TimelineDocTest, NewAudioTrackMonitorsOnAuto) {
     EXPECT_EQ(doc.getTrack(id)->monitorMode, MonitorMode::Auto);
 }
 
-TEST_F(TimelineDocTest, SetTrackMonitorModeRefusesTracksThatHaveNoAudioInput) {
-    const auto midi = doc.addTrack(TrackKind::Midi, "Keys");
-    EXPECT_FALSE(doc.setTrackMonitorMode(midi, MonitorMode::On));
-    EXPECT_EQ(doc.getTrack(midi)->monitorMode, MonitorMode::Auto);
+TEST_F(TimelineDocTest, SetTrackMonitorModeRefusesTracksThatHaveNoInput) {
+    const auto automation = doc.addTrack(TrackKind::Automation, "Auto");
+    EXPECT_FALSE(doc.setTrackMonitorMode(automation, MonitorMode::On));
     EXPECT_FALSE(doc.setTrackMonitorMode(synth::TrackId{999}, MonitorMode::On));
+    const auto midi = doc.addTrack(TrackKind::Midi, "Keys"); // its voice input is monitored the same way
+    EXPECT_TRUE(doc.setTrackMonitorMode(midi, MonitorMode::On));
+    EXPECT_EQ(doc.getTrack(midi)->monitorMode, MonitorMode::On);
 }
 
 TEST_F(TimelineDocTest, SetTrackMonitorModeNotifiesOnlyOnAChange) {

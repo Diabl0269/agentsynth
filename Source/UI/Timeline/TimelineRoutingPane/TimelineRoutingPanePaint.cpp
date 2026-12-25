@@ -80,8 +80,10 @@ void TimelineRoutingPane::paint(juce::Graphics& g) {
     if (!layout_.midiInputHeading.isEmpty())
         drawHeading(g, layout_.midiInputHeading, "Input", colours, layout_.inputAlpha);
     if (!layout_.audioInputHeading.isEmpty()) {
-        drawHeading(g, layout_.audioInputHeading, "Input", colours, layout_.audioAlpha);
+        drawHeading(g, layout_.audioInputHeading, view_.inputHeading, colours, layout_.audioAlpha);
         drawHeading(g, layout_.monitorHeading, "Monitor", colours, layout_.audioAlpha);
+        if (!layout_.voiceNotesHeading.isEmpty())
+            drawHeading(g, layout_.voiceNotesHeading, "Notes", colours, layout_.voiceAlpha);
     }
     if (!layout_.audioInputNote.isEmpty()) {
         g.setColour(colours.warning.withMultipliedAlpha(layout_.audioAlpha));

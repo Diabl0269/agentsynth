@@ -1,6 +1,7 @@
 // Concern: the routing pane's input level meter -- the gated level update and the banded bars.
 #include "UI/Timeline/TimelineRoutingPane/InputLevelMeter.h"
 
+#include "UI/Layout/LaneStateProbe.h"
 #include "UI/Mixer/MeterColourStops.h"
 #include "UI/Mixer/MixerMeterScale.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
@@ -25,7 +26,17 @@ InputLevelMeter::InputLevelMeter() {
     setInterceptsMouseClicks(false, false);
     setWantsKeyboardFocus(false);
     setAccessible(false);
+    // Test mode reads `bars` (1 or 2) and the drawn fractions `level0` / `level1` of the bars from a 1x1 probe, so this
+    // header stays free of the test-mode interface.
+    stateProbe_ = makeLaneStateProbe("audioInputLevelMeterState", [this](juce::DynamicObject& into) {
+        into.setProperty("bars", channels_);
+        into.setProperty("level0", (double)fractions_[0]);
+        into.setProperty("level1", (double)fractions_[1]);
+    });
+    addAndMakeVisible(*stateProbe_);
 }
+
+void InputLevelMeter::resized() { stateProbe_->setBounds(0, 0, 1, 1); }
 
 void InputLevelMeter::setChannelCount(int count) {
     const int clamped = count > 1 ? 2 : 1;

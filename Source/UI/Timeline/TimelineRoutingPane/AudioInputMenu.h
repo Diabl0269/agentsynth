@@ -63,6 +63,11 @@ juce::PopupMenu buildAudioInputMenu(const synth::AudioInputChoice& choice, const
                                     const std::vector<AudioInputTrackSource>& sources = {},
                                     const AudioInputSwitches* switches = nullptr);
 
+/** The Voice in menu of a MIDI track: No input and the device's inputs only (no other track, no whole mix: a voice is
+ *  a microphone). Same ids, switches, "Turn on its inputs" and "Audio settings..." rows. */
+juce::PopupMenu buildVoiceInputMenu(const synth::AudioInputChoice& choice, const synth::AudioInputStatus& status,
+                                    const AudioInputSwitches* switches = nullptr);
+
 /** What a menu id asks for. A Pick carries the new choice; anything unknown, a turned-off input, or the ticked
  *  not-connected entry, is Nothing. */
 struct AudioInputMenuAction {

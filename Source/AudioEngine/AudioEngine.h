@@ -40,6 +40,7 @@ namespace synth {
 class AuditionMonitor;   // Forward declaration (Source/AudioEngine/AuditionMonitor.h)
 class CableProbe;        // Forward declaration (Source/AudioEngine/CableProbe.h)
 struct CableTap;         // Forward declaration (Source/AudioEngine/CableProbe.h)
+class LiveHumMonitor;    // Forward declaration (Source/AudioEngine/LiveHumMonitor.h)
 class TrackWorkerRender; // Forward declaration (Source/AudioEngine/TrackWorkerRender.h)
 class MidiRecorder;      // Forward declaration (Source/Timeline/MidiRecorder.h)
 class TimelineDoc;       // Forward declaration (Source/Timeline/TimelineDoc/TimelineDoc.h)
@@ -610,6 +611,8 @@ public:
     juce::Array<juce::MidiDeviceInfo> getAvailableMidiInputs() const;
     // Which device each recorded note came from; lanes are handed out on the message thread.
     synth::MidiInputSources& getMidiInputSources() noexcept { return midiInputSources_; }
+    // The instrument-follows-your-voice monitor of MIDI tracks with a voice input (key suggestion, sounding pitch).
+    synth::LiveHumMonitor& getLiveHumMonitor() noexcept { return *liveHum_; }
     // MESSAGE THREAD. Settings > Audio's MIDI input switches: every input is on until switched off here.
     bool isMidiInputOn(const juce::MidiDeviceInfo& info) const;
     void setMidiInputOn(const juce::MidiDeviceInfo& info, bool on);
@@ -963,6 +966,7 @@ private:
     juce::MidiMessageCollector midiMessageCollector;
     synth::MidiInputSources midiInputSources_;
     synth::MidiInputSources::Block midiSourcedBlock_; // this device callback's per-device notes, audio thread only
+    std::unique_ptr<synth::LiveHumMonitor> liveHum_;  // runs in renderPass, before the MIDI capture
     std::vector<std::unique_ptr<juce::MidiInput>> midiInputs;
     std::vector<juce::String> injectedMidiSources_; // test mode only: identifiers midiInject has used
     // Taken by driver threads and the message thread, never the audio thread.

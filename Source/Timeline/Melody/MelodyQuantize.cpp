@@ -70,11 +70,15 @@ std::vector<MelodyNote> snapped(const std::vector<CutNote>& notes, const MelodyO
 
 } // namespace
 
+MusicalScale detectKeyFromWeights(const std::array<double, 12>& weights) {
+    return detectKey(weights).value_or(MusicalScale{});
+}
+
 MusicalScale detectHumKey(const std::vector<CutNote>& notes) {
     std::array<double, 12> weights{};
     for (const auto& note : notes)
         weights[(size_t)(nearestPitch(note.midi) % 12)] += std::max(0.0, note.endSec - note.startSec);
-    return detectKey(weights).value_or(MusicalScale{});
+    return detectKeyFromWeights(weights);
 }
 
 std::vector<MelodyNote> notesToMelody(const std::vector<CutNote>& notes, const MelodyOptions& options,

@@ -17,6 +17,8 @@ struct Spec {
     double leadSec = 0.0; // silence before the first note
     double vibCents = 20.0;
     double vibHz = 5.5;
+    double scoopSec = 0.08;    // the first note rises from a semitone below over this long; 0 = none
+    double centsOffset = 0.0;  // added to every note, to put a pitch between two semitones
     double detuneCents = 10.0; // standard deviation, clamped to +-45 cents so every note stays nearest its own pitch
     double breath = 0.0;
     double roomNoise = 0.0;
@@ -54,7 +56,8 @@ inline std::vector<float> render(const Spec& spec, Truth* truth = nullptr) {
 
     std::vector<double> pitch((size_t)count);
     for (int i = 0; i < count; ++i)
-        pitch[(size_t)i] = spec.notes[(size_t)i] + std::clamp(gauss() * spec.detuneCents, -45.0, 45.0) / 100.0;
+        pitch[(size_t)i] =
+            spec.notes[(size_t)i] + (spec.centsOffset + std::clamp(gauss() * spec.detuneCents, -45.0, 45.0)) / 100.0;
     if (truth != nullptr)
         *truth = {};
 
@@ -70,8 +73,8 @@ inline std::vector<float> render(const Spec& spec, Truth* truth = nullptr) {
             const double into = local - index * (spec.noteSec + spec.gapSec);
             if (into < spec.noteSec) {
                 amp = std::min({1.0, into / 0.03, (spec.noteSec - into) / 0.03});
-                if (index == 0 && into < 0.08)
-                    midi = pitch[0] - 1.0 * (1.0 - into / 0.08);
+                if (index == 0 && into < spec.scoopSec)
+                    midi = pitch[0] - 1.0 * (1.0 - into / spec.scoopSec);
                 else if (index > 0 && spec.gapSec == 0.0 && into < 0.06)
                     midi = pitch[(size_t)index - 1] + (pitch[(size_t)index] - pitch[(size_t)index - 1]) * (into / 0.06);
             }

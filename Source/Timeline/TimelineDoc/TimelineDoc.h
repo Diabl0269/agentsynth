@@ -220,9 +220,17 @@ struct Track {
     juce::String midiInputId;   // the device's stable identifier; empty = all MIDI inputs
     juce::String midiInputName; // the device's display name, kept to name it while it is not connected
     int midiInputChannel = 0;   // 0 = any channel, else 1..kMaxMidiInputChannel
-    bool recordsEveryMidiInput() const noexcept { return midiInputId.isEmpty() && midiInputChannel == 0; }
-    AudioInputChoice audioInput;                 // Audio tracks only; None records nothing
-    MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks only
+    bool recordsEveryMidiInput() const noexcept {
+        return !hasVoiceInput() && midiInputId.isEmpty() && midiInputChannel == 0;
+    }
+    AudioInputChoice audioInput; // Audio tracks: what a take records (None records nothing). MIDI tracks: a Device
+                                 // choice is the voice input
+    MonitorMode monitorMode = MonitorMode::Auto; // Audio tracks and MIDI tracks with a voice input
+    bool voiceSnapToKey = false;                 // voice input: notes snap to the song key (false = exact pitch)
+    /** A MIDI track hearing a device input follows the voice: its instrument plays the notes hummed into it. */
+    bool hasVoiceInput() const noexcept {
+        return kind == TrackKind::Midi && audioInput.kind == AudioInputChoice::Kind::Device;
+    }
     std::vector<Clip> clips;
     std::vector<TakeSet> takeSets; // Audio tracks: recorded takes and their comps (Timeline/TakeComp.h)
     std::vector<AutomationLane> lanes;
@@ -232,14 +240,6 @@ struct Track {
     // that field's comment for the full unbound-vs-orphaned distinction. Never written by toVar,
     // always false after fromVar, and the only writer is TimelineDoc::reconcileBindings.
     bool orphaned = false;
-};
-
-// One named position in the arrangement, drawn as a flag on the ruler.
-struct Marker {
-    MarkerId id;
-    double beat = 0.0;
-    juce::String text;
-    juce::uint32 colourArgb = 0xffE0A33D; // amber; the editor overwrites this from the theme
 };
 
 // A placement's music, relative to its start and ignoring ids: clips by track, breakpoints by lane.
@@ -266,24 +266,6 @@ struct Section {
     double lengthBeats = 16.0;
     std::vector<SectionVariation> variations = std::vector<SectionVariation>(1); // never empty; [0] is letter 0
 };
-
-// One place a section plays: [startBeat, startBeat + the section's length). Placements never overlap.
-struct SectionPlacement {
-    PlacementId id;
-    SectionId section;
-    double startBeat = 0.0;
-    int variation = 0; // a letter present in its section
-};
-
-// Time opened at one placement's end when a section grows to hold a clip (TimelineDoc::growSectionsToFit): everything
-// from `atBeat` on moved later by `lengthBeats`.
-struct SectionGrowth {
-    double atBeat = 0.0;
-    double lengthBeats = 0.0;
-};
-
-// What to do with the music already at a drop target.
-enum class SectionDropMode { MakeRoom, Cover };
 
 // True when two clips hold the same music and settings, ignoring ids and link groups; startBeat is compared as given.
 bool sameClipContent(const Clip& a, const Clip& b);
@@ -389,10 +371,13 @@ public:
     bool resetTrackHeightScales();
     // MIDI tracks only; `channel` in [0, Track::kMaxMidiInputChannel]. An empty `deviceId` means all inputs.
     bool setTrackMidiInput(TrackId id, const juce::String& deviceId, const juce::String& deviceName, int channel);
-    // Audio tracks only; refuses an invalid choice. A non-Device choice drops the channels and device name.
+    // Audio tracks, and MIDI tracks for a Device or None choice (the voice input); refuses an invalid choice. A
+    // non-Device choice drops the channels and device name.
     bool setTrackAudioInput(TrackId id, const AudioInputChoice& choice);
-    // Audio tracks only.
+    // Audio tracks and MIDI tracks.
     bool setTrackMonitorMode(TrackId id, MonitorMode mode);
+    // MIDI tracks only: whether the voice input's notes snap to the song key.
+    bool setTrackVoiceSnap(TrackId id, bool snapToKey);
     // Binds the track to a graph node by its "uuid" property. Pass an empty string to unbind.
     bool setTrackBinding(TrackId id, const juce::String& nodeUuid);
     bool setTrackFreeze(TrackId id, const TrackFreeze& freeze); // freeze.md; an inactive one unfreezes

@@ -8,6 +8,8 @@ target_sources(AppUI PRIVATE
     Source/TestMode/TestModeAudioDevice.h
     Source/TestMode/TestModeAudioPump.cpp
     Source/TestMode/TestModeAudioPump.h
+    Source/TestMode/TestModeTestInput.cpp
+    Source/TestMode/TestModeTestInput.h
     Source/TestMode/TestModeCommands.cpp
     Source/TestMode/TestModeCommands.h
     Source/TestMode/TestModeComponents.cpp

@@ -195,6 +195,12 @@ bool readRowSteps(const juce::DynamicObject& obj, Clip::DrumRow& row, const Clip
 void writeClipSteps(juce::DynamicObject& obj, const Clip& clip);
 bool readClipSteps(const juce::DynamicObject& obj, Clip& clip);
 
+// -- track inputs (TimelineDocTrackInputSerialization.cpp) ----------------------
+// Follows the loader rule: absent = default, present but malformed fails. The writer covers the audio input, monitor
+// mode and voice snap, each left out at its default; toVar writes the MIDI input keys itself.
+bool readTrackInputFields(const juce::DynamicObject& trackObj, Track& track);
+void writeTrackInputFields(juce::DynamicObject& trackObj, const Track& track);
+
 // -- track freeze (TimelineDocFreeze.cpp) ---------------------------------------
 // Writes "freeze" only for a frozen track. The reader is tolerant: a malformed freeze loads as not frozen and never
 // fails the load, so it always returns true.

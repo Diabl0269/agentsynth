@@ -103,6 +103,7 @@ TrackId TimelineDoc::duplicateTrack(TrackId source, const juce::String& name, ju
         copy.midiInputChannel = original->midiInputChannel;
         copy.audioInput = original->audioInput;
         copy.monitorMode = original->monitorMode;
+        copy.voiceSnapToKey = original->voiceSnapToKey;
         copy.folder = original->folder; // lands right below the source, so it stays inside the same folder block
         // Take-set ids are per track, so the copy keeps them. Its comp clips below sit at the same positions on the
         // same assets, which is all isCompClipOf asks.
@@ -275,7 +276,12 @@ bool TimelineDoc::setTrackMidiInput(TrackId id, const juce::String& deviceId, co
 // (nothing sounds there); it is checked here only, so a source deleted later stays named and reads as removed.
 bool TimelineDoc::setTrackAudioInput(TrackId id, const AudioInputChoice& choice) {
     auto* track = findTrack(id);
-    if (track == nullptr || track->kind != TrackKind::Audio || !choice.isValid())
+    if (track == nullptr || !choice.isValid())
+        return false;
+    // A MIDI track takes only a device input (its voice) or none: a mix or another track is not a voice.
+    const bool voiceChoice =
+        choice.kind == AudioInputChoice::Kind::Device || choice.kind == AudioInputChoice::Kind::None;
+    if (track->kind != TrackKind::Audio && !(track->kind == TrackKind::Midi && voiceChoice))
         return false;
     if (choice.kind == AudioInputChoice::Kind::Track) {
         const auto* source = findTrack(choice.sourceTrack);
@@ -299,12 +305,24 @@ bool TimelineDoc::setTrackAudioInput(TrackId id, const AudioInputChoice& choice)
 
 bool TimelineDoc::setTrackMonitorMode(TrackId id, MonitorMode mode) {
     auto* track = findTrack(id);
-    if (track == nullptr || track->kind != TrackKind::Audio)
+    if (track == nullptr || (track->kind != TrackKind::Audio && track->kind != TrackKind::Midi))
         return false;
     if (track->monitorMode == mode)
         return true;
     return applyMutation([&] {
         track->monitorMode = mode;
+        return true;
+    });
+}
+
+bool TimelineDoc::setTrackVoiceSnap(TrackId id, bool snapToKey) {
+    auto* track = findTrack(id);
+    if (track == nullptr || track->kind != TrackKind::Midi)
+        return false;
+    if (track->voiceSnapToKey == snapToKey)
+        return true;
+    return applyMutation([&] {
+        track->voiceSnapToKey = snapToKey;
         return true;
     });
 }

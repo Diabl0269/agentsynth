@@ -52,7 +52,10 @@ void PitchTracker::reset(double sampleRate) {
     inputIndex_ = 0.0;
     nextPosition_ = 0.0;
     previous_ = 0.0;
-    buffer_.clear();
+    // Room for the window being filled and the one before it: pushAnalysed slides the tail back instead of growing, so
+    // a live push allocates nothing however long the take runs.
+    buffer_.assign((std::size_t)settings_.window * 2 + (std::size_t)settings_.hop, 0.0f);
+    bufferFill_ = 0;
     bufferStart_ = 0;
     frameCount_ = 0;
     peakDb_ = kSilenceDb;
@@ -82,16 +85,20 @@ void PitchTracker::push(const float* mono, int numSamples, std::vector<PitchFram
 }
 
 void PitchTracker::pushAnalysed(float sample, std::vector<PitchFrame>& out) {
-    buffer_.push_back(sample);
+    if (bufferFill_ == buffer_.size()) {
+        // Full: the consumed head goes (a frame is taken as soon as a window is in, so the unread tail is under one
+        // window and the head is at least one window).
+        const auto kept = bufferFill_ - bufferStart_;
+        std::copy(buffer_.begin() + (std::ptrdiff_t)bufferStart_, buffer_.begin() + (std::ptrdiff_t)bufferFill_,
+                  buffer_.begin());
+        bufferFill_ = kept;
+        bufferStart_ = 0;
+    }
+    buffer_[bufferFill_++] = sample;
     const auto window = (std::size_t)settings_.window;
-    while (buffer_.size() - bufferStart_ >= window) {
+    while (bufferFill_ - bufferStart_ >= window) {
         analyseFrame(buffer_.data() + bufferStart_, out);
         bufferStart_ += (std::size_t)settings_.hop;
-    }
-    // Drop consumed audio now and then so a long take does not keep every sample.
-    if (bufferStart_ > 16384) {
-        buffer_.erase(buffer_.begin(), buffer_.begin() + (std::ptrdiff_t)bufferStart_);
-        bufferStart_ = 0;
     }
 }
 

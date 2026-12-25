@@ -250,6 +250,22 @@ AudioInputRowText describeAudioInput(const synth::AudioInputChoice& choice, cons
     return row;
 }
 
+juce::PopupMenu buildVoiceInputMenu(const synth::AudioInputChoice& choice, const synth::AudioInputStatus& status,
+                                    const AudioInputSwitches* switches) {
+    juce::PopupMenu menu;
+    menu.addItem(Ids::kNoInput, "No input", true, choice.kind == Kind::None);
+    menu.addSeparator();
+    addDeviceInputs(menu, choice, status, switches);
+    if (choice.kind == Kind::Device && !synth::isAudioInputConnected(choice, status) &&
+        !hasSwitchRow(switches, choice, status))
+        menu.addItem(Ids::kNotConnected, describeAudioInput(choice, status).text, true, true);
+    if (!status.hosted) {
+        menu.addSeparator();
+        menu.addItem(Ids::kAudioSettings, "Audio settings...");
+    }
+    return menu;
+}
+
 juce::PopupMenu buildAudioInputMenu(const synth::AudioInputChoice& choice, const synth::AudioInputStatus& status,
                                     const std::vector<AudioInputTrackSource>& sources,
                                     const AudioInputSwitches* switches) {

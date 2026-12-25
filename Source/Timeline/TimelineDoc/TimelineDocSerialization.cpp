@@ -2,100 +2,18 @@
 #include "Modules/LegacyParamIds.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
+#include "TimelineDocVarReaders.h"
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <set>
 
 namespace synth {
 
 using namespace detail;
+using namespace detail::vars;
 
 namespace {
-
-// -- juce::var readers ---------------------------------------------------------
-// Loader rule: an ABSENT property takes the field's default; a PRESENT property must be
-// well-typed and in range or the whole load fails. That keeps hand-authored files ergonomic
-// without ever letting malformed data through.
-
-bool readInt(const juce::var& v, int& out) {
-    if (v.isInt()) {
-        out = static_cast<int>(v);
-        return true;
-    }
-    if (v.isInt64()) {
-        // Route through juce::int64: on LP64 Linux std::int64_t is `long`, which juce::var can
-        // convert to via BOTH its int and int64 operators — a direct cast is ambiguous there.
-        const auto wide = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        if (wide < std::numeric_limits<int>::min() || wide > std::numeric_limits<int>::max())
-            return false;
-        out = static_cast<int>(wide);
-        return true;
-    }
-    return false;
-}
-
-bool readInt64(const juce::var& v, std::int64_t& out) {
-    if (v.isInt() || v.isInt64()) {
-        out = static_cast<std::int64_t>(static_cast<juce::int64>(v));
-        return true;
-    }
-    return false;
-}
-
-// Accepts ints too: a JSON writer is free to emit 4 rather than 4.0 for a whole-numbered beat.
-bool readDouble(const juce::var& v, double& out) {
-    if (v.isDouble() || v.isInt() || v.isInt64()) {
-        out = static_cast<double>(v);
-        return true;
-    }
-    return false;
-}
-
-bool readBool(const juce::var& v, bool& out) {
-    if (!v.isBool())
-        return false;
-    out = static_cast<bool>(v);
-    return true;
-}
-
-bool readString(const juce::var& v, juce::String& out) {
-    if (!v.isString())
-        return false;
-    out = v.toString();
-    return true;
-}
-
-bool readOptionalInt(const juce::var& v, int& out) { return v.isVoid() || readInt(v, out); }
-bool readOptionalInt64(const juce::var& v, std::int64_t& out) { return v.isVoid() || readInt64(v, out); }
-bool readOptionalDouble(const juce::var& v, double& out) { return v.isVoid() || readDouble(v, out); }
-bool readOptionalBool(const juce::var& v, bool& out) { return v.isVoid() || readBool(v, out); }
-bool readOptionalString(const juce::var& v, juce::String& out) { return v.isVoid() || readString(v, out); }
-
-bool readOptionalFloat(const juce::var& v, float& out) {
-    if (v.isVoid())
-        return true;
-    double asDouble = 0.0;
-    if (!readDouble(v, asDouble) || !std::isfinite(asDouble))
-        return false;
-    out = static_cast<float>(asDouble);
-    return true;
-}
-
-// A required, strictly positive id, bounded above so the next `id + 1` allocation can never
-// signed-overflow.
-bool readId(const juce::var& v, std::int64_t& out) {
-    return readInt64(v, out) && out > 0 && out <= TimelineDoc::kMaxIdValue;
-}
-
-// An optional next-id counter: absent leaves the caller's default, present must be in
-// [1, kMaxIdValue] for the same overflow reason as readId.
-bool readOptionalCounter(const juce::var& v, std::int64_t& out) {
-    if (v.isVoid())
-        return true;
-    return readInt64(v, out) && out >= 1 && out <= TimelineDoc::kMaxIdValue;
-}
 
 // A clip's optional link group: absent leaves 0 (not linked), present must be in [0, kMaxIdValue].
 bool readOptionalLinkGroup(const juce::var& v, std::int64_t& out) {
@@ -359,98 +277,6 @@ void writeLaneHeights(juce::DynamicObject& l, const AutomationLane& lane) {
     }
 }
 
-// A track's MIDI input: absent keys keep "all inputs, any channel" (files written before the field existed). A
-// channel is a recording filter, not display data, so one out of range fails the load instead of being clamped.
-bool readTrackMidiInput(const juce::DynamicObject& tObj, Track& track) {
-    if (!readOptionalString(tObj.getProperty("midiInputId"), track.midiInputId) ||
-        !readOptionalString(tObj.getProperty("midiInputName"), track.midiInputName) ||
-        !readOptionalInt(tObj.getProperty("midiInputChannel"), track.midiInputChannel))
-        return false;
-    return track.midiInputChannel >= 0 && track.midiInputChannel <= Track::kMaxMidiInputChannel;
-}
-
-// A track's audio input: absent = None (files written before the field existed). Like the MIDI channel it is a
-// recording setting, so an unknown kind or channels out of range fail the load. Read only for Audio tracks. A
-// "track" source is only checked to be a valid id: it may name a track deleted since, which the pane shows as removed.
-bool readTrackAudioInput(const juce::DynamicObject& tObj, Track& track) {
-    const juce::var v = tObj.getProperty("audioInput");
-    if (v.isVoid() || track.kind != TrackKind::Audio)
-        return true;
-    const auto* obj = v.getDynamicObject();
-    juce::String kind;
-    if (obj == nullptr || !readString(obj->getProperty("kind"), kind))
-        return false;
-    AudioInputChoice choice;
-    if (kind == "mix") {
-        choice.kind = AudioInputChoice::Kind::WholeMix;
-    } else if (kind == "track") {
-        std::int64_t source = 0;
-        if (!readId(obj->getProperty("track"), source))
-            return false;
-        choice.kind = AudioInputChoice::Kind::Track;
-        choice.sourceTrack = TrackId{source};
-    } else if (kind == "device") {
-        int channel = 0;
-        int channels = 1;
-        if (!readInt(obj->getProperty("channel"), channel) ||
-            !readOptionalInt(obj->getProperty("channels"), channels) ||
-            !readOptionalString(obj->getProperty("device"), choice.deviceName) ||
-            !readOptionalString(obj->getProperty("name"), choice.inputName))
-            return false;
-        if (channel < 1 || channel > AudioInputChoice::kMaxChannel)
-            return false;
-        choice.kind = AudioInputChoice::Kind::Device;
-        choice.firstChannel = channel - 1;
-        choice.numChannels = channels;
-        if (!choice.isValid())
-            return false;
-    } else {
-        return false;
-    }
-    track.audioInput = choice;
-    return true;
-}
-
-void writeTrackAudioInput(juce::DynamicObject& t, const Track& track) {
-    const auto& input = track.audioInput;
-    if (input.kind == AudioInputChoice::Kind::None)
-        return; // left out at the default, like the MIDI input keys
-    juce::DynamicObject::Ptr obj = new juce::DynamicObject();
-    if (input.kind == AudioInputChoice::Kind::WholeMix) {
-        obj->setProperty("kind", "mix");
-    } else if (input.kind == AudioInputChoice::Kind::Track) {
-        obj->setProperty("kind", "track");
-        obj->setProperty("track", static_cast<juce::int64>(input.sourceTrack.value));
-    } else {
-        obj->setProperty("kind", "device");
-        obj->setProperty("channel", input.firstChannel + 1);
-        obj->setProperty("channels", input.numChannels);
-        obj->setProperty("device", input.deviceName);
-        if (input.inputName.isNotEmpty())
-            obj->setProperty("name", input.inputName);
-    }
-    t.setProperty("audioInput", juce::var(obj.get()));
-}
-
-// An Audio track's monitor mode: absent = Auto; anything but "on"/"off" fails the load, like the input kind.
-bool readTrackMonitorMode(const juce::DynamicObject& tObj, Track& track) {
-    const juce::var v = tObj.getProperty("monitor");
-    if (v.isVoid() || track.kind != TrackKind::Audio)
-        return true;
-    juce::String mode;
-    if (!readString(v, mode))
-        return false;
-    if (mode == "on")
-        track.monitorMode = MonitorMode::On;
-    else if (mode == "off")
-        track.monitorMode = MonitorMode::Off;
-    else if (mode == "auto")
-        track.monitorMode = MonitorMode::Auto;
-    else
-        return false;
-    return true;
-}
-
 // A track's folder keys: absent = top level, expanded (every file written before folders existed). The reference is
 // repaired after the whole list is read (settleFolderMembership), so a dangling or out-of-place one loads as top level.
 bool readTrackFolderFields(const juce::DynamicObject& tObj, Track& track) {
@@ -480,8 +306,7 @@ bool readTrackFields(const juce::DynamicObject& tObj, Track& track) {
         return false;
     track.colourArgb = static_cast<juce::uint32>(colourValue);
     track.heightScale = std::clamp(track.heightScale, Track::kMinHeightScale, Track::kMaxHeightScale);
-    return readTrackMidiInput(tObj, track) && readTrackAudioInput(tObj, track) && readTrackMonitorMode(tObj, track) &&
-           readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
+    return readTrackInputFields(tObj, track) && readTrackFolderFields(tObj, track) && readTrackFreeze(tObj, track) &&
            detail::readTakeSets(tObj.getProperty("takeSets"), track.takeSets);
 }
 
@@ -719,9 +544,7 @@ juce::var TimelineDoc::toVar() const {
         }
         if (track.midiInputChannel != 0)
             t->setProperty("midiInputChannel", track.midiInputChannel);
-        writeTrackAudioInput(*t, track);
-        if (track.monitorMode != MonitorMode::Auto)
-            t->setProperty("monitor", track.monitorMode == MonitorMode::On ? "on" : "off");
+        writeTrackInputFields(*t, track);
 
         juce::Array<juce::var> clipVars;
         for (const auto& clip : track.clips) {

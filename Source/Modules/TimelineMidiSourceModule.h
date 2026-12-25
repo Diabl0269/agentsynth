@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Timeline/TimelineSnapshot.h"
+#include "../Timeline/TrackInVoice.h"
 #include "../Transport/TransportService.h"
 #include "ModuleBase.h"
 #include "TimelineControllerSender.h"
@@ -193,6 +194,7 @@ public:
             // DISCARDED rather than queued: replaying a stale click the moment bypass comes off
             // would be a note nobody asked for. The flush above already released whatever was held.
             discardAuditionEvents();
+            voice_.release(midiMessages, 0);
             dropClipPreview();
             restartPending_ = false; // the flush above released everything there was to resume
             haveLastBlock_ = false;  // resuming is a discontinuity, not a continuation
@@ -212,6 +214,7 @@ public:
             flushActiveNotes(midiMessages);
             controllers_.release(midiMessages);
             discardAuditionEvents();
+            voice_.release(midiMessages, 0);
             dropClipPreview();
             restartPending_ = false;
             haveLastBlock_ = false;
@@ -278,6 +281,7 @@ public:
 
         drainAuditionEvents(midiMessages);
         runClipPreview(info, snapshot, numSamples, midiMessages);
+        mergeVoice(*transport, snapshot, numSamples, midiMessages); // plays with the transport stopped, like audition
 
         if (!info.playing)
             controllers_.release(midiMessages);
@@ -329,6 +333,8 @@ public:
     int getActiveNoteCount() const noexcept { return numActive_; }
 
 private:
+    synth::TrackInVoice voice_;
+
     struct ActiveNote {
         int pitch = 0;
         int channel = 1;
@@ -350,6 +356,15 @@ private:
                 return &track;
 
         return nullptr;
+    }
+
+    // The live hum monitor's notes for this node's track (a voice input), released whenever the track cannot sound.
+    void mergeVoice(const synth::TransportService& transport, const synth::TimelineSnapshot* snapshot, int numSamples,
+                    juce::MidiBuffer& midiMessages) noexcept {
+        const auto* track = snapshot != nullptr ? findMyTrack(*snapshot) : nullptr;
+        const bool play = track != nullptr && !(track->muted || (snapshot->anySoloed && !track->soloed));
+        const auto* table = transport.getVoiceNotes();
+        voice_.apply(play && table != nullptr ? table->find(track->trackId) : nullptr, play, numSamples, midiMessages);
     }
 
     // One block = one beat range, or two when it wraps the loop. See the class comment.

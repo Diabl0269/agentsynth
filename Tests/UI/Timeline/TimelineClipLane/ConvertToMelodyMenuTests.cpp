@@ -1,4 +1,4 @@
-// ConvertToMelodyMenuTests.cpp -- the two "Convert to melody" items on an audio clip's context menu: offered for an
+// ConvertToMelodyMenuTests.cpp -- the two "Convert to MIDI" items on an audio clip's context menu: offered for an
 // audio clip when the host listens, never for a MIDI clip, and each hands the host the clip and its snap choice.
 #include "TimelineClipLaneTestFixture.h"
 
@@ -53,12 +53,12 @@ const juce::PopupMenu::Item* find(const std::vector<juce::PopupMenu::Item>& item
 TEST(ConvertToMelodyMenuTests, AudioClipOffersBothItemsAndEachCallsTheHost) {
     Rig rig;
     const auto items = rig.lane.itemsFor(rig.audio);
-    const auto* sung = find(items, "Convert to melody (as sung)");
-    const auto* snapped = find(items, "Convert to melody (snap to key and grid)");
-    ASSERT_NE(sung, nullptr);
+    const auto* exact = find(items, "Convert to MIDI");
+    const auto* snapped = find(items, "Convert to MIDI, snapped");
+    ASSERT_NE(exact, nullptr);
     ASSERT_NE(snapped, nullptr);
-    ASSERT_TRUE(sung->action);
-    sung->action();
+    ASSERT_TRUE(exact->action);
+    exact->action();
     snapped->action();
     ASSERT_EQ(rig.calls.size(), 2u);
     EXPECT_EQ(rig.calls[0], std::make_pair(rig.audio, false));
@@ -67,8 +67,8 @@ TEST(ConvertToMelodyMenuTests, AudioClipOffersBothItemsAndEachCallsTheHost) {
 
 TEST(ConvertToMelodyMenuTests, MidiClipAndUnwiredHostGetNoItems) {
     Rig rig;
-    EXPECT_EQ(find(rig.lane.itemsFor(rig.midi), "Convert to melody (as sung)"), nullptr);
-    EXPECT_EQ(find(rig.lane.itemsFor(rig.midi), "Convert to melody (snap to key and grid)"), nullptr);
+    EXPECT_EQ(find(rig.lane.itemsFor(rig.midi), "Convert to MIDI"), nullptr);
+    EXPECT_EQ(find(rig.lane.itemsFor(rig.midi), "Convert to MIDI, snapped"), nullptr);
     rig.lane.onConvertToMelodyRequested = nullptr;
-    EXPECT_EQ(find(rig.lane.itemsFor(rig.audio), "Convert to melody (as sung)"), nullptr);
+    EXPECT_EQ(find(rig.lane.itemsFor(rig.audio), "Convert to MIDI"), nullptr);
 }

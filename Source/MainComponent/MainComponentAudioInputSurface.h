@@ -25,6 +25,10 @@ public:
     void setDeviceInputsUsed(int firstJack, int numJacks, bool used) override;
     void openAudioSettings() override;
     bool trackHasMixerChannel(synth::TrackId id) override;
+    synth::ui::VoiceMonitorInfo getVoiceMonitorInfo(synth::TrackId id) override;
+    void clearVoiceKeyWeights(synth::TrackId id) override;
+    std::optional<synth::MusicalScale> getSongKey() override;
+    void setSongKey(const std::optional<synth::MusicalScale>& key) override;
 
 private:
     AudioEngine& engine_;

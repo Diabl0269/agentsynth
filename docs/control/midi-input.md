@@ -37,6 +37,13 @@ It never reads the `ExternalMidiModule::pushMidiMessage()` copies from the *othe
 
 **Caveat on "future" timestamps:** `MidiMessageCollector::removeNextBlockOfMessages()` unconditionally drains and clears its *entire* queue on every call — it does not hold back events whose timestamp lies beyond the current block. A message queued long before it's actually due gets flushed (position-clamped into the current block) on the very next drain, regardless of how far "in the future" its timestamp claims to be. This matches real usage: a `juce::MidiInput` callback delivers a message when it physically arrives, timestamped at (approximately) that same moment — it never hands you a message seconds ahead of time. Sample-accurate placement therefore depends on `pushMidiMessage()` being called close to a message's timestamp, as a real MIDI thread does.
 
+### Recording a voice
+
+A MIDI track with a device input records its hummed notes through its own lane `voice:<trackId>` in
+`MidiInputSources`, merged into the same sourced block the recorder reads. It records nothing from external MIDI
+(`Track::recordsEveryMidiInput` is false for it), and a MIDI keyboard take records nothing from the voice.
+See [live hum monitor](../architecture/audio-engine.md#live-hum-monitor).
+
 ## MIDI timestamp handling audit
 
 A survey of every MIDI producer/consumer in the codebase and how each handles a MIDI event's sample position within a block:
