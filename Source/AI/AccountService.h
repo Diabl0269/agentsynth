@@ -240,6 +240,8 @@ private:
     // AuthClient calls made during that flow. Reset at the start of every job so a stale cancel
     // from a previous flow can't abort the next one.
     std::atomic<bool> cancelRequested{false};
+    // Set by the destructor only: ends a token refresh that outlasts its grace period.
+    std::atomic<bool> refreshCancelled{false};
 
     juce::CriticalSection queueLock;
     PendingJob queuedJob; // guarded by queueLock

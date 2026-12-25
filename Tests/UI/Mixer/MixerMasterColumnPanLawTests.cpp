@@ -5,6 +5,7 @@
 #include "AppUndoManager.h"
 #include "AudioEngine/AudioEngine.h"
 #include "Modules/MasterModule.h"
+#include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Mixer/MixerMasterColumn.h"
 
@@ -119,4 +120,18 @@ TEST(MixerMasterColumnPanLawTests, UndoRestoresThePreviousLaw) {
 
     fixture.undoManager.getUndoManager().undo();
     EXPECT_EQ(fixture.engine.getMixerPanLaw(), synth::MixerPanLaw::Balance);
+}
+
+// Regression test for FRO3288: the pan-law change joined the previous undo step, so one undo took back both.
+TEST(MixerMasterColumnPanLawTests, UndoingThePanLawLeavesTheEditBeforeItInPlace) {
+    synth::TimelineDoc doc; // outlives the fixture's undo history
+    MasterColumnPanLawFixture fixture;
+    ASSERT_TRUE(fixture.undoManager.recordTimelineChange(doc, [&] { doc.addTrack(synth::TrackKind::Midi, "Bass"); }));
+
+    const auto menu = fixture.openPanLawMenu();
+    ASSERT_TRUE(MasterColumnPanLawFixture::pick(menu, "Compensated"));
+    ASSERT_TRUE(fixture.undoManager.undo());
+
+    EXPECT_EQ(fixture.engine.getMixerPanLaw(), synth::MixerPanLaw::Balance);
+    EXPECT_EQ(doc.getTracks().size(), 1u) << "undoing the pan law also undid the track added before it";
 }

@@ -203,7 +203,8 @@ entry in `Tests/UI/Accessibility/AccessibilityBaseline.h`:
 
 A panel that keeps real focus on its root while a ring moves across its top bar uses `synth::ui::KeyRing`
 (`Source/UI/Layout/KeyRing.h`): the Timeline's and the Mixer's top bars. The ring is a painted box (`paintFocusRingAlways`,
-drawn in `paintOverChildren`), so it tells a screen reader nothing by itself: the owner returns
+drawn in `paintOverChildren`), or, on a [neutral toolbar button](../layout/chrome.md#neutral-chips), drawn by the button inside its own chip: `KeyRingStop`),
+so it tells a screen reader nothing by itself: the owner returns
 `KeyRing::createAccessibilityHandler()` from its own `createAccessibilityHandler()` (role group, value = the ringed
 control's name, empty when off) and the ring notifies `valueChanged` on every enter, move and leave. The owner's
 `focusLost` calls `leave()`. Down leaves the ring and then runs the owner's optional `KeyRing::onDown`, which puts focus on the first control below the bar (the Timeline's Add Track, the Mixer's strip), so the key never ends on a panel root that draws no ring; Escape only leaves. The Timeline sorts stops by on-screen X; the Mixer passes `Order::given` because its

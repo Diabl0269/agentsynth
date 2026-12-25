@@ -352,6 +352,10 @@ RemoteProvider::~RemoteProvider() {
     {
         const juce::ScopedLock sl(queueLock);
         isShuttingDown = true;
+        // The transfer polls this flag, never the thread's exit flag: without it stopThread() below force-kills the
+        // worker inside the transfer.
+        for (auto& entry : inFlight)
+            entry.second->cancelled.store(true);
     }
 
     // Wakes run() (stopThread signals the exit flag and notify()s the thread's event), then

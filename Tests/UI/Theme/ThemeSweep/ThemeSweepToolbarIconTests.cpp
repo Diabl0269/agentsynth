@@ -26,7 +26,8 @@ TEST(ThemeSweepToolbarIcons, ClipSizingAndPlainToolbarButtonsTakeTheRootsThemeCo
         sizing->setBounds(0, 0, sizing->getFixedWidth(), 28);
         plain->setBounds(200, 0, 40, 40);
         const auto hue = synth::ui::toolbarGroupHue(themes[i], ToolbarGroup::Edit);
-        EXPECT_GT(solidPixelsOf(renderToImage(*sizing), hue), 0) << themes[i].id << ": clip sizing";
+        EXPECT_GT(solidPixelsOf(renderToImage(*sizing), themes[i].colors.textPrimary), 0)
+            << themes[i].id << ": clip sizing";
         EXPECT_GT(solidPixelsOf(renderToImage(*plain), hue), 0) << themes[i].id << ": plain button";
     }
 }

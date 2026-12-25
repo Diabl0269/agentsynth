@@ -62,6 +62,7 @@ class ClipLoopPreview; // UI/Layout/ClipLoopPreview.h
 class HearNotes;       // UI/Layout/HearNotes.h
 class EditorTabWalk;
 class EdgeScrollTimer; // UI/Timeline/EdgeScrollTimer.h
+class DrumLaneScroller;
 
 class DrumMachineComponent
     : public juce::Component
@@ -84,7 +85,7 @@ public:
     static constexpr int kVelocityKeyStep = 10;
     static constexpr int kLaneHeight = 48;
     static constexpr int kMinLaneHeight = 36; ///< a lane squeezes to this when the panel is short
-    static constexpr int kMinGridHeight = 48; ///< the rows keep at least two rows of room above the lanes
+    static constexpr int kMinGridHeight = 72; ///< the rows' room the lanes leave, down to one lane's window
     static constexpr int kBottomPad = 4;
     static constexpr double kLaneMotionMs = 160.0;
     static constexpr int kDefaultSelectedPitch = 36;
@@ -233,9 +234,11 @@ public:
     void setLaneShown(DrumLaneKind kind, bool shown);
     DrumHitLane& getLane(DrumLaneKind kind) noexcept { return *bands_[(size_t)kind].lane; }
     LaneChipRow& getLaneChips() noexcept { return chips_; }
+    DrumLaneScroller& getLaneScroller() noexcept { return *laneScroller_; }
     /** The height the lane band takes right now (it grows and folds with the lanes). */
     int bottomBandHeight() const noexcept;
     bool isLaneMotionRunning() const noexcept { return laneAnim_.isRunning(); }
+    void stepLaneMotionForTest(double ms) { laneAnim_.stepForTest(ms); }
     /** What the cell at (row, step) shows beyond its fill; nothing for an empty cell. */
     DrumCellMarks getCellMarks(int row, int step) const;
 
@@ -562,6 +565,8 @@ private:
     void startLaneMotion();
     int laneUnitHeight() const noexcept;
     int laneHeightOf(DrumLaneKind kind) const noexcept;
+    int laneViewportCap() const noexcept;
+    int laneViewportHeight() const noexcept;
     int gridHeight() const noexcept;
     juce::Range<int> stepXRange(int step) const;
 
@@ -737,6 +742,7 @@ private:
     LaneChipRow chips_;
     std::unique_ptr<EditorTabWalk> tabWalk_; // UI/Layout/EditorTabWalk.h
     std::array<LaneBand, kDrumLaneKindCount> bands_;
+    std::unique_ptr<DrumLaneScroller> laneScroller_; // the lanes' parent: declared after them, destroyed first
     DrumRowLabels labels_;
     juce::Rectangle<int> nameBounds_, stepsCaptionBounds_, swingCaptionBounds_, forBounds_;
     juce::Rectangle<int> humaniseCaptionBounds_;

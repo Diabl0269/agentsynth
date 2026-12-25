@@ -1,6 +1,10 @@
 // The song's tempo and meter map: converting beats, bars and seconds through every change, the transport setters and
 // readouts that use it, saving, and the things that lay clips and snap against it.
 
+#include "../App/MainComponent/MainComponentTestFixture.h"
+#include "../TestWait.h"
+#include "AudioEngine/AudioEngine.h"
+#include "Modules/RecordTapModule.h"
 #include "Timeline/MidiClipFile.h"
 #include "Timeline/TakePlacement.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -25,7 +29,90 @@ TempoChangeList changesOf(std::initializer_list<TempoChange> items) {
         list.put(item);
     return list;
 }
+
+// Records `seconds` of the whole mix over the loop beats 0-loopEnd of a song with `changes`, feeding the master tap by
+// hand, and returns the takes the recording was cut into.
+void recordLoopTakes(const juce::File& bundleDir, double loopEnd, const TempoChangeList& changes, double seconds,
+                     std::vector<synth::Take>& takes) {
+    MainComponent mc(std::make_unique<MockProvider>());
+    mc.setSize(1600, 900);
+    mc.getAudioEngine().suspendDeviceCallback();
+    ASSERT_TRUE(mc.saveProjectForTest(bundleDir));
+
+    auto& doc = mc.getTimelineDoc();
+    const auto track = doc.addTrack(synth::TrackKind::Audio, "Audio 1");
+    ASSERT_TRUE(doc.setTrackAudioInput(track, {synth::AudioInputChoice::Kind::WholeMix}));
+    ASSERT_TRUE(doc.setTrackArmed(track, true));
+    auto& transport = mc.getAudioEngine().getTransport();
+    ASSERT_TRUE(transport.setTempoChanges(changes));
+    ASSERT_TRUE(transport.setLoop(0.0, loopEnd, true));
+    transport.tick(512);
+
+    auto& bar = mc.getTimelinePanel().getTransportBar();
+    bar.setCountInBars(0);
+    bar.getRecordButton().onClick();
+    RecordTapModule* tap = nullptr;
+    for (auto* node : mc.getAudioEngine().getGraph().getNodes())
+        if (auto* found = dynamic_cast<RecordTapModule*>(node->getProcessor()))
+            tap = found;
+    ASSERT_NE(tap, nullptr);
+    ASSERT_TRUE(tap->isCapturing());
+
+    const double rate = transport.getPositionSnapshot().sampleRate;
+    ASSERT_GT(rate, 0.0);
+    const auto frames = (juce::int64)std::llround(seconds * rate);
+    juce::MidiBuffer midi;
+    std::vector<std::pair<float, float>> peaks;
+    for (juce::int64 pushed = 0; pushed < frames;) {
+        juce::AudioBuffer<float> buffer(2, (int)std::min((juce::int64)512, frames - pushed));
+        buffer.clear();
+        tap->processBlock(buffer, midi);
+        pushed += buffer.getNumSamples();
+        // Faster than real time: let the writer drain before the ring can fill.
+        if (pushed % (64 * 512) == 0)
+            ASSERT_TRUE(synth::test::waitUntil([&] {
+                tap->copyLivePeaks(peaks);
+                return (juce::int64)(peaks.size() / 2) * RecordTapModule::kPeakBucketSize >= pushed - 512;
+            }));
+    }
+    ASSERT_FALSE(tap->hadOverrun());
+    bar.getRecordButton().onClick();
+
+    const auto* recorded = doc.getTrack(track);
+    ASSERT_NE(recorded, nullptr);
+    ASSERT_EQ(recorded->takeSets.size(), 1u);
+    takes = recorded->takeSets.front().takes;
+}
+
+void expectWholePasses(const std::vector<synth::Take>& takes, std::size_t count, double passSeconds, double loopEnd) {
+    ASSERT_EQ(takes.size(), count);
+    for (std::size_t i = 0; i < count; ++i) {
+        EXPECT_NEAR(takes[i].sourceStartSeconds, (double)i * passSeconds, 0.02) << "take " << i;
+        EXPECT_NEAR(takes[i].lengthBeats, loopEnd, 0.05) << "take " << i;
+    }
+}
 } // namespace
+
+// Regression test for FRO3292: a slower tempo after the loop lost the last pass of a loop recording.
+TEST_F(MainComponentTest, ASlowerTempoAfterTheLoopKeepsEveryRecordedPass) {
+    std::vector<synth::Take> takes;
+    recordLoopTakes(tempRoot.getChildFile("Slow.agsproj"), 4.0, changesOf({{2, 60.0, 0, 0}}), 8.0, takes);
+    expectWholePasses(takes, 4, 2.0, 4.0);
+}
+
+// Regression test for FRO3292: a faster tempo after the loop cut takes past the end of the recording.
+TEST_F(MainComponentTest, AFasterTempoAfterTheLoopAddsNoTakesPastTheRecording) {
+    std::vector<synth::Take> takes;
+    recordLoopTakes(tempRoot.getChildFile("Fast.agsproj"), 4.0, changesOf({{2, 240.0, 0, 0}}), 8.0, takes);
+    expectWholePasses(takes, 4, 2.0, 4.0);
+}
+
+// Regression test for FRO3292: a tempo change inside the loop cut the last pass short.
+TEST_F(MainComponentTest, ATempoChangeInsideTheLoopCutsWholePasses) {
+    std::vector<synth::Take> takes;
+    recordLoopTakes(tempRoot.getChildFile("Inside.agsproj"), 8.0, changesOf({{1, 60.0, 0, 0}}), 12.0, takes);
+    expectWholePasses(takes, 2, 6.0, 8.0);
+}
 
 TEST(TempoMapDataTest, BeatsSecondsAndBarsRunThroughEveryChange) {
     const TempoMapData map(120.0, 4, 4, changesOf({{8, 60.0, 0, 0}, {10, 0.0, 3, 4}}));

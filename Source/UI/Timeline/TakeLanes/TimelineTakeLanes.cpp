@@ -103,6 +103,7 @@ void TimelineTakeLanes::makeLane(const Key& key) {
     lane.header = std::make_unique<TakeHeader>();
     lane.body = std::make_unique<TakeBody>(
         viewState_, [this] { return beatsPerBar ? beatsPerBar() : 4.0; }, [this] { return secondsPerBeatNow(); });
+    lane.body->tempoMap = [this] { return tempoMapNow(); };
     const auto [trackValue, setId, take] = key;
     const synth::TrackId track{trackValue};
     lane.header->onPress = [body = lane.body.get()] { body->grabKeyboardFocus(); };
@@ -332,7 +333,7 @@ bool TimelineTakeLanes::swipe(synth::TrackId track, int setId, int take, double 
         return false;
     bool changed = false;
     const double spb = secondsPerBeatNow();
-    edit([&] { changed = synth::swipeTakeComp(*doc_, track, setId, from, to, take, spb); });
+    edit([&] { changed = synth::swipeTakeComp(*doc_, track, setId, from, to, take, spb, tempoMapNow()); });
     return changed;
 }
 

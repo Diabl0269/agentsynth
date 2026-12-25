@@ -1,6 +1,6 @@
 // TimelinePanelStrips.cpp
 //
-// The edit-tool strip (getToolButton/setActiveTool/applyToolStripTheme), the piano-roll
+// The edit-tool strip (getToolButton/setActiveTool), the piano-roll
 // open/close pair and the snap selector's setup.
 // TimelinePanelComponent is declared in TimelinePanelComponent.h; sibling
 // TimelinePanel*.cpp files in this directory hold the rest of the class.
@@ -9,44 +9,19 @@
 #include "TimelinePanelComponent.h"
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/EditToolStrip.h"
 
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineSnapNames.h"
 
 namespace synth::ui {
 
-namespace {
-// The icon each edit tool's button paints — the SAME glyph synth::ui::makeToolCursor renders the
-// tool's cursor from, so button and cursor can never disagree.
-synth::theme::Icon iconForEditTool(synth::ui::EditTool tool) noexcept {
-    using synth::theme::Icon;
-    switch (tool) {
-    case synth::ui::EditTool::Select:
-        return Icon::ToolSelect;
-    case synth::ui::EditTool::Range:
-        return Icon::ToolRange;
-    case synth::ui::EditTool::Split:
-        return Icon::ToolSplit;
-    case synth::ui::EditTool::Glue:
-        return Icon::ToolGlue;
-    case synth::ui::EditTool::Erase:
-        return Icon::ToolErase;
-    case synth::ui::EditTool::Mute:
-        return Icon::ToolMute;
-    case synth::ui::EditTool::Draw:
-        return Icon::ToolDraw;
-    }
-    return Icon::ToolSelect;
-}
-} // namespace
-
 //==============================================================================
 // ---- Edit-tool strip ----
 
-// The seven buttons are built in the constructor, unconditionally (a headless build simply has no
-// icon to draw in them). Exposed so a test can click one rather than synthesise a key press.
+// Exposed so a test can click one rather than synthesise a key press.
 juce::DrawableButton* TimelinePanelComponent::getToolButton(EditTool tool) const noexcept {
-    return toolButtons_[(std::size_t)tool].get();
+    return &toolStrip_->getButton(tool);
 }
 
 // Owned here (rather than by the clip-lane area or the roll individually) because the two share a
@@ -63,13 +38,9 @@ void TimelinePanelComponent::setActiveTool(EditTool tool) {
     pianoRoll_.setActiveTool(tool);
     // The automation lanes have no tool row of their own either (see automationToolFor).
     automationLanes_.setEditTool(tool);
-    // Every button is set explicitly rather than leaning on the radio group to untoggle its
-    // siblings: this method is also reached from the number keys and from MainComponent, where no
-    // button was clicked at all. dontSendNotification, or setting the state would re-enter here
-    // through the button's own onClick.
-    for (auto candidate : kAllEditTools)
-        if (auto* button = getToolButton(candidate))
-            button->setToggleState(candidate == tool, juce::dontSendNotification);
+    // Set explicitly rather than leaning on the radio group: this method is also reached from the number keys and from
+    // MainComponent, where no button was clicked at all.
+    toolStrip_->showActive(tool);
     if (changed)
         announceTool(tool);
 }
@@ -91,68 +62,9 @@ void TimelinePanelComponent::announceTool(EditTool tool) {
                              : juce::String(editToolName(tool)) + " tool (" + key + ")");
 }
 
-void TimelinePanelComponent::applyToolStripTheme() {
-    auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel());
-    for (auto tool : kAllEditTools) {
-        auto* button = getToolButton(tool);
-        if (button == nullptr)
-            continue;
-        // Null-guarded on BOTH counts: a headless build has no themed LnF, and even with one
-        // getIcon returns nullptr when the asset library isn't linked in. The button stays
-        // imageless but fully functional in either case.
-        if (lf != nullptr) {
-            // The pen paints the current shape's icon itself (DrawPenButton).
-            if (tool != EditTool::Draw)
-                if (auto icon = lf->getIcon(iconForEditTool(tool)))
-                    button->setImages(icon.get());
-            // The active tool's highlight is the look-and-feel's button-on fill (drawButtonBackground), read at paint
-            // time, not a different icon tint: the glyph is the same in both states (see
-            // AppLookAndFeel::retintIcons).
-        }
-    }
-
-    // Same theme re-skin for the follow-playhead toggle: null-guarded on both counts (no themed
-    // LnF in a headless build; getIcon returns nullptr when the asset library isn't linked in), so
-    // the button stays imageless but fully functional either way.
-    if (lf != nullptr) {
-        // Muted at rest, full ink on hover, and the dark `iconInk` while following: a toggled-on
-        // juce::DrawableButton with a background style is filled SOLID accent (TextButton::
-        // buttonOnColourId, via drawButtonBackground), and the glyph on a light fill is `iconInk`
-        // by the same rule the toolbar buttons' lit state follows. An accent glyph on that accent
-        // fill vanished.
-        if (auto base = lf->getIcon(synth::theme::Icon::FollowPlayhead)) {
-            const auto& colours = lf->getTheme().colors;
-            auto hover = base->createCopy();
-            hover->replaceColour(colours.textMuted, colours.textPrimary);
-            auto on = base->createCopy();
-            on->replaceColour(colours.textMuted, colours.iconInk);
-            followPlayheadButton_.setImages(base.get(), hover.get(), hover.get(), nullptr, on.get(), on.get(),
-                                            on.get());
-        }
-        followPlayheadButton_.setColour(juce::DrawableButton::backgroundOnColourId, lf->getTheme().colors.toolActive);
-    }
-}
-
-// The one thing this panel needs to redo on a theme switch (every other colour it uses is read at
-// paint time through the same dynamic_cast) -- a theme switch re-tints every icon and can move the
-// `toolActive` token, and both live in the LnF rather than in a per-button copy.
 void TimelinePanelComponent::lookAndFeelChanged() {
-    applyToolStripTheme();
     placeRollViewSwitch(); // the drum toolbar's text widths follow the theme
 }
-
-// The complement to lookAndFeelChanged() above: re-applies the tool-strip icons whenever this
-// component's ANCESTOR CHAIN changes, not just when its resolved LookAndFeel does. A themed
-// LookAndFeel change (setLookAndFeel/sendLookAndFeelChange) only reaches components that are
-// ALREADY attached as children at the moment it fires; the plugin editor calls
-// setLookAndFeel(&processor.getLookAndFeel()) on itself BEFORE it adds its MainComponent (and this
-// panel, several levels further down) as a child -- see AgentSynthPluginEditor's constructor -- so
-// that notification never reaches an unattached TimelinePanelComponent, and its constructor-time
-// applyToolStripTheme() call found no themed LookAndFeel on the ancestor chain yet either. When the
-// panel IS attached moments later (addAndMakeVisible), JUCE fires parentHierarchyChanged() down the
-// newly-added subtree -- not lookAndFeelChanged() -- so this is the one hook guaranteed to run at
-// that point. Idempotent and cheap either way.
-void TimelinePanelComponent::parentHierarchyChanged() { applyToolStripTheme(); }
 
 //==============================================================================
 void TimelinePanelComponent::openPianoRoll(synth::ClipId id) {

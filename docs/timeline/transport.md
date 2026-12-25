@@ -8,14 +8,12 @@ left-aligned in the transport-bar strip. The snap combo stays docked right
 
 ## Layout and glyphs
 
-Buttons are **square** — `min(26 px, the strip height after padding)`, centred in their slot — with
-`kGap = 7 px` between them and `kGap * 2` between groups; the two editable labels and the readout
-follow, in that order. `kButtonSize` (26) and `Metrics::timelineTransportBarHeight` (35) are sized
-together so the glyphs render at their intended size instead of being clamped back down by
-`min(kButtonSize, bounds.getHeight())`.
+Every playback button is a [neutral chip](../layout/chrome.md#neutral-chips), 28 x 24 px and centred in the bar, 4 px
+from the next: return to start, play/stop, record, loop, metronome and [Follow](playhead.md#follow-playhead). 12 px
+further on come the two editable labels, the song key and the readout. Follow is the panel's button, lent to the bar.
 
-**No SVG assets.** Every button is one `GlyphButton`, a thin wrapper over the shared
-`synth::ui::IconButton` (Framed style, [`theming.md`](../layout/theming.md#themed-widgets)). The
+**No SVG assets.** Every button but Follow is one `GlyphButton`, a neutral `ToolbarButton` that draws its own glyph
+(`paintOwnGlyph`). The
 glyphs are plain `juce::Path` shapes in `Source/UI/Theme/IconGlyphs.cpp` — a triangle/square for
 play-stop, a circle for record, an open arc with an arrowhead for loop, a filled ellipse notehead
 plus a `juce::Rectangle` stem for the metronome. This mirrors the `Source/UI/CLAUDE.md` rule that themes
@@ -26,29 +24,25 @@ side, inset by `kGlyphInsetRatio` (24%, in `IconGlyphs.cpp`) on each edge — ne
 both axes, which flattens all four glyphs once the strip gets short. Everything scales off that square (the
 loop arc's stroke and arrowhead, the note's head and stem), so the row stays legible at any strip
 height.
-`Tests/UI/Timeline/TimelineTransportBarTests.cpp::GlyphButtonsAreSquareAndSpaced` pins squareness
+`Tests/UI/Timeline/TimelineTransportBarTests.cpp::GlyphButtonsShareOneSizeAndGap` pins the size
 and the gaps at both the full strip height and a shorter one.
 
 ## Record red
 
-An engaged record button is `TimelineTransportBar::kRecordRedArgb` (`0xFFE53935`) — a filled red
-circle, a red border and a faint red wash behind it — **whatever the theme's accent is**, and
-themes may not override it.
+An engaged record button is a chip filled with `TimelineTransportBar::kRecordRedArgb` (`0xFFE53935`), its dot in the ink
+that reads on it, **whatever the theme's accent is**, and themes may not override it.
 
 **Why.** A hardware record LED is red on every desk; drawn in a cyan or green accent, "armed" stops
 reading as armed at all. It is the one colour on this bar that is not a theme token — every other
-lit glyph (play/stop, loop, metronome) still uses `colors.accent`. Idle record is a neutral outline
-(`colors.textMuted`, the shared icon-button rest colour), not a dim red one. Record is
-`IconButton::setOnColour(kRecordRedArgb)`; `IconButton::glyphColour()` is the single source for both
-the paint and the `getRecordGlyphColourForTest()` seam.
+lit button (play/stop, loop, metronome, Follow) is `colors.accent`. Idle record is an outlined dot on the plain ground,
+not a dim red one. The button sets it with `ToolbarButton::setLitColour`.
 
 ## The transport is the truth
 
 Every button click and every editor commit reads `TransportService::getPositionSnapshot()` **at the
 moment of the action**, rather than from a value this bar remembers between polls:
 
-- **Play/Stop** — one `GlyphButton` whose glyph flips between the two icons on `getToggleState()`
-  (`IconButton::setGlyphWhenOn`).
+- **Play/Stop** — one `GlyphButton` whose glyph flips between the two icons on `getToggleState()`.
   The click reads `getPositionSnapshot().playing` to decide `play()` vs `stop()`, so it works
   correctly even if nothing has polled `updateFromTransport()` since the last click.
 - **Loop** — the click reads the CURRENT `loopStartPpq` / `loopEndPpq` off the snapshot and
@@ -278,8 +272,8 @@ or a stereo pair, Whole mix, or another track. One Record press records every ar
   (`setLiveTapBuffer`) pointing at a fixed stereo buffer of a strip slot of the same `InputTakeRecorder`
   (`startStripSlot`); `AudioEngine` pushes those buffers into their writers right after the graph renders
   (`pushStripSlots`, same block start sample as the device slots) and clears them, so a block the strip did not run
-  records silence. The source is an internal one with no round trip through the device, so the take is placed with
-  latency 0. A source track that was removed or has no mixer channel records nothing and the status bar says so
+  records silence. The source is an internal one with no round trip through the device, so the only
+  latency taken off is the delay of the source's own effects up to its strip (`synth::PathLatency`). A source track that was removed or has no mixer channel records nothing and the status bar says so
   ("Rec: its source track was removed", "Rec: its source track has no mixer channel"); one channel feeds at most one
   take per press. At commit every strip is scanned and disarmed (an undo mid-take may have rebuilt the graph).
 - **Nothing to record from.** No input, or an input that is not connected (picked on another device, or turned
@@ -431,8 +425,8 @@ order: whichever runs SECOND is what makes the persisted enabled value real, sin
 last-known value to the metronome pointer if the other has already been supplied.
 
 **Corner menu** — the metronome button carries the shared side-menu notch in its lower-right corner, like the Draw,
-Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its framed chip under the
-border (`IconButton::paintUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
+Clip sizing and Snap buttons ([the notch](edit-tools.md#the-side-menu-notch)), painted on its chip
+(`ToolbarButton::paintMarkUnderBorder`, `TimelineTransportBarMetronomeButton.cpp`). A plain click toggles the click; a
 left press in the corner, or one held 400 ms (`SideMenuGesture`), opens the options popover below and is never a
 click. A right-click is the one exception to the shared gesture: it opens only the transport buttons' context menu
 (Metronome Options..., MIDI Learn, Ask), whose Metronome Options... item opens the same popover. The metronome button is

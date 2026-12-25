@@ -5,6 +5,7 @@
 #include "Mixer/MixerSends/MixerSends.h"
 #include "Mixer/TrackChannelLink.h"
 #include "OfflineTransportDriver.h"
+#include "PathLatency.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include <algorithm>
 #include <cmath>
@@ -213,6 +214,19 @@ StemSession::StemSession(AudioEngine& engine, const juce::File& destinationFolde
         stems_.push_back(std::move(sw));
     }
 
+    // A strip behind a latent effect sounds late against one without, and the graph only evens that out where they
+    // meet, past the taps. Each file drops its own strip's delay instead. A strip's INPUT tap keeps it: that recording
+    // is played back at the very same point, ahead of the same compensation.
+    if (!sessionOptions_.tapStripInput) {
+        PathLatency latency(graph);
+        int latest = 0;
+        for (auto& stem : stems_) {
+            stem.skipRemaining = latency.at(stem.nodeId);
+            latest = juce::jmax(latest, stem.skipRemaining);
+        }
+        flushBlocks_ = (latest + options_.blockSize - 1) / options_.blockSize;
+    }
+
     // Every writer opened cleanly - only now arm the taps. A partial failure above must never leave
     // any strip's tap pointing at a buffer this session is about to destroy.
     for (auto& stem : stems_) {
@@ -318,8 +332,24 @@ void StemSession::restoreTransportAndEngine() {
     if (deviceWasAttached_)
         engine_.resumeDeviceCallback();
     else if (previousSampleRate_ > 0.0 && previousBlockSize_ > 0)
-        engine_.prepareForHost(previousSampleRate_, previousBlockSize_, previousInputChannels_,
+        engine_.prepareOffline(previousSampleRate_, previousBlockSize_, previousInputChannels_,
                                previousOutputChannels_);
+}
+
+// One rendered block into every stem, less what each still has to drop at the start and past the files' length.
+bool StemSession::writeStems(int numSamples) {
+    for (auto& stem : stems_) {
+        const int skipped = juce::jmin(stem.skipRemaining, numSamples);
+        stem.skipRemaining -= skipped;
+        const int frames = (int)juce::jmin((juce::int64)(numSamples - skipped), fileLength_ - stem.framesWritten);
+        if (frames <= 0)
+            continue;
+        if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, skipped, frames))
+            return false;
+        stem.framesWritten += frames;
+    }
+    samplesWritten_ = juce::jmin(samplesWritten_ + numSamples, fileLength_);
+    return true;
 }
 
 bool StemSession::stepRange(int maxBlocks) {
@@ -337,15 +367,11 @@ bool StemSession::stepRange(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        for (auto& stem : stems_) {
-            if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, 0, block.getNumSamples())) {
-                writeFailed_ = true;
-                engine_.getTransport().stop();
-                return;
-            }
+        if (!writeStems(block.getNumSamples())) {
+            writeFailed_ = true;
+            engine_.getTransport().stop();
+            return;
         }
-
-        samplesWritten_ += block.getNumSamples();
 
         if (progress_ && !progress_(progressFraction())) {
             cancelled_ = true;
@@ -439,14 +465,10 @@ bool StemSession::stepTail(int maxBlocks) {
         if (cancelled_ || writeFailed_)
             return;
 
-        for (auto& stem : stems_) {
-            if (!stem.writer->writeFromAudioSampleBuffer(stem.tapBuffer, 0, block.getNumSamples())) {
-                writeFailed_ = true;
-                return;
-            }
+        if (!writeStems(block.getNumSamples())) {
+            writeFailed_ = true;
+            return;
         }
-
-        samplesWritten_ += block.getNumSamples();
 
         if (progress_ && !progress_(progressFraction()))
             cancelled_ = true;
@@ -455,6 +477,8 @@ bool StemSession::stepTail(int maxBlocks) {
 
     if (!tailSetupDone_) {
         tailSetupDone_ = true;
+        fileLength_ = samplesWritten_ + (juce::int64)tailBlocksRemaining_ * options_.blockSize;
+        tailBlocksRemaining_ += flushBlocks_;
         if (cancelled_ || writeFailed_)
             tailBlocksRemaining_ = 0;
         else if (tailBlocksRemaining_ > 0)

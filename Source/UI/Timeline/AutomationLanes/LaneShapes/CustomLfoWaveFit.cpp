@@ -273,7 +273,7 @@ void dropIdlePoints(const RangeCurve& curve, std::vector<Knot>& knots, std::vect
 
 std::vector<WavePoint> fitWavePoints(const RangeCurve& curve, int maxPoints) {
     const auto budget = (size_t)std::max(2, maxPoints);
-    const bool sparse = (int)curve.breaks.size() <= kSparseBreaks;
+    const bool sparse = !curve.freehand && (int)curve.breaks.size() <= kSparseBreaks;
     auto knots = sparse ? readingsOf(curve, kStepHeight) : freehandKnots(curve, budget);
     std::vector<Stretch> stretches;
     for (size_t i = 0; i + 1 < knots.size(); ++i)

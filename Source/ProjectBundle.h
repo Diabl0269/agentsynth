@@ -87,7 +87,7 @@ struct ProjectLoadResult {
  * the recovery prompt that reads it -- see docs/architecture/project-bundle.md#autosave-and-crash-recovery.
  *
  * ### Autosave backup history
- * Before each autosave overwrites `autosave.json`, the PREVIOUS sidecar is rotated into a numbered
+ * Once a new autosave is complete on disk, the PREVIOUS sidecar is rotated into a numbered
  * history — `autosave-1.json` (most recent), `autosave-2.json`, ... up to `maxBackups` — classic
  * logrotate: `autosave-<maxBackups>.json` is evicted, everything else shifts up by one, then the old
  * `autosave.json` becomes `autosave-1.json`. `maxBackups <= 0` disables rotation entirely (plain
@@ -155,7 +155,7 @@ public:
      *  `project.json` (same "timeline set last" ordering), to a SEPARATE sidecar file.
      *  `project.json` and `Audio/`/`Peaks/` are never touched. `bundleDir` must already exist (an
      *  unsaved project has no bundle yet, so MainComponent never calls this before the first
-     *  explicit save — see docs/architecture/project-bundle.md#autosave-and-crash-recovery). Before writing, the
+     *  explicit save — see docs/architecture/project-bundle.md#autosave-and-crash-recovery). Once written, the
      *  PREVIOUS `autosave.json` (if any) is rotated into the numbered backup history — see the class comment's
      *  "Autosave backup history" section. `maxBackups <= 0` disables rotation (plain overwrite). */
     static ProjectLoadResult
@@ -177,9 +177,8 @@ public:
                                           MixerViewDoc* outMixerView = nullptr, TransportDoc* outTransport = nullptr,
                                           ViewDoc* outView = nullptr, KnowledgeProjectDoc* outKnowledge = nullptr);
 
-    /** Deletes `<bundleDir>/autosave.json` if present. A no-op if it doesn't exist. Called once a
-     *  pending sidecar has been resolved: after the user answers the recovery prompt (either arm),
-     *  and after any subsequent explicit save (a fresh save supersedes it). */
+    /** Deletes `<bundleDir>/autosave.json` if present. A no-op if it doesn't exist. Call only once its content is
+     *  saved, or the user discarded it and another document has replaced it: it may be the last copy of that work. */
     static void discardAutosave(const juce::File& bundleDir);
 
 private:

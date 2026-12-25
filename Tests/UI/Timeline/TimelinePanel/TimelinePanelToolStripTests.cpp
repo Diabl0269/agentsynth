@@ -17,6 +17,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Timeline/EdgeAutoScroll.h"
+#include "UI/Timeline/EditToolStrip.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
 #include "UI/Timeline/TrackColour.h"
 #include "UserSettings.h"
@@ -773,8 +774,9 @@ juce::Colour toolButtonFill(synth::ui::TimelinePanelComponent& panel, synth::ui:
         juce::Graphics g(img);
         panel.paintEntireComponent(g, true);
     }
-    auto* button = panel.getToolButton(tool);
-    const auto bounds = panel.getLocalArea(button, button->getLocalBounds()); // the button may sit in a child strip
+    const auto& button = panel.getToolStrip().getButton(tool);
+    const auto chip = synth::theme::toolbarChipBounds(button).toNearestInt();
+    const auto bounds = panel.getLocalArea(&button, chip); // the button sits in a child strip
     return img.getPixelAt(bounds.getCentreX(), bounds.getY() + 3);
 }
 } // namespace
