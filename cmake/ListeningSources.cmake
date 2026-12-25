@@ -12,4 +12,6 @@ target_sources(Core PRIVATE
     Source/AudioEngine/Listening/ListenHub.cpp
     Source/AudioEngine/Listening/ListenPointLookup.h
     Source/AudioEngine/Listening/ListenPointLookup.cpp
+    Source/Mixer/CompareChannels.h
+    Source/Mixer/CompareChannels.cpp
 )

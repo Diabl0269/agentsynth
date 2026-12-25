@@ -62,6 +62,8 @@ void EQCurveComponent::paint(juce::Graphics& g) {
         // The spectrum is drawn first so it reads as a backdrop behind the curve.
         if (showSpectrum)
             paintSpectrum(g, w, h, colors.accent2);
+        if (paintBehindCurve)
+            paintBehindCurve(g, w, h);
         paintGrid(g, w, h);
         paintCurve(g, w, h);
         if (eqModule.getEnabledBandCount() == 0 && w >= 150.0f) {
