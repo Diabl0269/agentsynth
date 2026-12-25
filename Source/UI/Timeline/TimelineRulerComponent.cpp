@@ -30,7 +30,7 @@ constexpr float kBeatLabelFontHeight = 9.0f;
 constexpr float kBeatLabelAlpha = 0.65f;
 constexpr int kBarLabelWidth = 40;
 constexpr int kBeatLabelWidth = 34;
-constexpr int kFineLabelWidth = 76; // "12.4 +250 ms"
+constexpr int kFineHeaderTextHeight = 11; // the pinned position covers only its own text, clear of the ticks
 constexpr float kLoopBraceHeight = 4.0f;
 constexpr float kLoopBraceTickHeight = 8.0f;
 // Hover affordance: just enough tint to read which half is armed, not enough to fight the ticks.
@@ -710,29 +710,35 @@ void TimelineRulerComponent::reArmLoopIfClickOnInactiveBrace(const juce::MouseEv
 }
 
 // Past the default zoom ceiling no beat line may be on screen at all: ticks every few milliseconds or samples, each
-// labelled with the bar.beat it counts from, keep the strip readable. A label that would run into the next beat's own
-// is left out.
+// labelled with its offset, and the bar.beat they count from pinned at the left edge (layoutFineRulerLabels).
 void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBar, int labelRowHeight,
                                             const juce::Font& font, juce::Colour labelColour) const {
     if (transport_ == nullptr)
         return;
     const auto snap = transport_->getPositionSnapshot();
     const auto& meter = transport_->getTempoMap();
-    const auto border = synth::theme::themeOf(*this).colors.border;
-    g.setFont(font);
-    const auto paintTick = [&](const FineTick& tick, const FineTickPlan& plan) {
-        const int x = (int)std::llround(mapBeatToX(tick.beat));
-        g.setColour(border.withAlpha(0.4f));
-        g.drawVerticalLine(x, (float)getHeight() * 0.5f, (float)getHeight());
-        const double roomPx = ((double)tick.wholeBeat + 1.0 - tick.beat) * mapPixelsPerBeat();
-        if (roomPx < (double)kFineLabelWidth)
-            return;
-        g.setColour(labelColour);
-        g.drawText(fineTickLabel(tick, plan, beatsPerBar, &meter), x + 3, 0, kFineLabelWidth, labelRowHeight,
-                   juce::Justification::centredLeft, false);
-    };
+    const auto& colors = synth::theme::themeOf(*this).colors;
+    g.setColour(colors.border.withAlpha(0.4f));
     forEachFineTick(meter, mapPixelsPerBeat(), snap.sampleRate, mapFirstVisibleBeat(), mapXToBeat((double)getWidth()),
-                    paintTick);
+                    [&](const FineTick& tick, const FineTickPlan&) {
+                        g.drawVerticalLine((int)std::llround(mapBeatToX(tick.beat)), (float)getHeight() * 0.5f,
+                                           (float)getHeight());
+                    });
+    std::vector<juce::Range<float>> flags;
+    for (const auto& chip : buildTempoChips())
+        flags.push_back(chip.bounds.getHorizontalRange());
+    g.setFont(font);
+    for (const auto& label : layoutFineRulerLabels(meter, mapPixelsPerBeat(), snap.sampleRate, beatsPerBar,
+                                                   mapXToBeat(0.0), (double)getWidth(), flags)) {
+        const juce::Rectangle<float> row(label.x, 0.0f, label.width, (float)labelRowHeight);
+        if (label.header) {
+            g.setColour(colors.surface.withAlpha(label.alpha));
+            g.fillRect(row.withSizeKeepingCentre(label.width + 2.0f, (float)kFineHeaderTextHeight));
+        }
+        g.setColour(label.header ? colors.textMuted.withMultipliedAlpha(label.alpha)
+                                 : labelColour.withMultipliedAlpha(label.alpha));
+        g.drawText(label.text, row, juce::Justification::centredLeft, false);
+    }
 }
 
 //==============================================================================
