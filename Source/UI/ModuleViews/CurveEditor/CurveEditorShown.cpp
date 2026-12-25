@@ -286,7 +286,7 @@ void CurveEditorComponent::paintReferenceLine(juce::Graphics& g, const CurveEdit
             const juce::Point<float> at(
                 geometry.xForTime(reference_->getNode(seg).x + (double)progress * reference_->segmentDuration(seg)),
                 geometry.yForLevel(reference_->valueAt(seg, progress)));
-            if (line.isEmpty())
+            if (seg == 0 && step == 0) // a path of one point still counts as empty
                 line.startNewSubPath(at);
             else
                 line.lineTo(at);

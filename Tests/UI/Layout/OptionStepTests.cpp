@@ -46,6 +46,14 @@ bool isPointItem(const juce::Component& c) {
     return c.findParentComponentOfClass<synth::ui::EQBandStrip>() != nullptr && c.getTitle().startsWith("Band ");
 }
 
+// The nearest stop after (step 1) or before (step -1) `from` that can be used now, or -1.
+int usableStop(const std::vector<juce::Component*>& stops, size_t from, int step) {
+    for (int i = static_cast<int>(from) + step; i >= 0 && i < static_cast<int>(stops.size()); i += step)
+        if (stops[static_cast<size_t>(i)]->isVisible() && stops[static_cast<size_t>(i)]->isEnabled())
+            return i;
+    return -1;
+}
+
 class OptionStepDialogs : public KeyboardReachDialogFixture {};
 
 } // namespace
@@ -106,17 +114,26 @@ TEST_F(OptionStepDialogs, OptionDownAndUpStepFromEveryControlOfEveryDialog) {
         for (size_t i = 0; i + 1 < stops.size(); ++i) {
             if (isPointItem(*stops[i]) || !takeFocus(*stops[i]))
                 continue;
+            // Focus can grey other stops: on a morph map's ring it shows the blend, and the buttons that act on one
+            // shape go off. So the expected neighbour is the nearest one that is usable at the moment of the press.
+            const int next = usableStop(stops, i, 1);
+            if (next < 0)
+                continue;
+            auto& after = *stops[static_cast<size_t>(next)];
             ++walked;
             deliver(*stops[i], kOptionDown);
             auto* focused = juce::Component::getCurrentlyFocusedComponent();
-            EXPECT_TRUE(holds(*stops[i + 1], focused))
-                << surface.name << " / " << nameOf(*stops[i]) << ": Option+Down did not reach " << nameOf(*stops[i + 1])
-                << " (" << typeid(*stops[i + 1]).name() << ")";
-            if (!holds(*stops[i + 1], focused) || isPointItem(*stops[i + 1]))
+            EXPECT_TRUE(holds(after, focused))
+                << surface.name << " / " << nameOf(*stops[i]) << ": Option+Down did not reach " << nameOf(after) << " ("
+                << typeid(after).name() << ")";
+            if (!holds(after, focused) || isPointItem(after))
                 continue;
-            deliver(*stops[i + 1], kOptionUp);
-            EXPECT_TRUE(holds(*stops[i], juce::Component::getCurrentlyFocusedComponent()))
-                << surface.name << " / " << nameOf(*stops[i + 1]) << ": Option+Up did not come back";
+            const int back = usableStop(stops, static_cast<size_t>(next), -1);
+            ASSERT_GE(back, 0) << surface.name << " / " << nameOf(after);
+            deliver(after, kOptionUp);
+            EXPECT_TRUE(holds(*stops[static_cast<size_t>(back)], juce::Component::getCurrentlyFocusedComponent()))
+                << surface.name << " / " << nameOf(after) << ": Option+Up did not come back to "
+                << nameOf(*stops[static_cast<size_t>(back)]);
         }
     }
     EXPECT_GT(walked, 20) << "the sweep walked the dialogs";
