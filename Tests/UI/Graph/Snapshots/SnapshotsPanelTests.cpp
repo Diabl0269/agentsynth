@@ -34,8 +34,11 @@ TEST(SnapshotsButton, IsOnTheCardsWhoseModuleHoldsSnapshotsAndOnNoOther) {
         auto* card = canvas.card(id);
         if (card == nullptr)
             continue;
-        const bool has = named(*card, "snapshotsButton") != nullptr;
+        const auto* button = named(*card, "snapshotsButton");
+        const bool has = button != nullptr;
         EXPECT_EQ(has, with.contains(type)) << type;
+        if (has) // a card straight from the library, before anything lays it out again
+            EXPECT_GE(button->getWidth(), 18) << type;
         found += has ? 1 : 0;
     }
     EXPECT_EQ(found, with.size());

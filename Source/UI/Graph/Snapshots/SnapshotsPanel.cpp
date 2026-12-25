@@ -44,13 +44,12 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     setComponentID("snapshotsPanel");
     setTitle("Snapshots");
     setDescription("Saved knob positions on a map; the ring blends the ones around it");
-    setSize(kBodyWidth + 2 * kMargin, kBodyHeight + 2 * kMargin);
 
     for (auto* label : {&title_, &status_, &hint_}) {
         label->setInterceptsMouseClicks(false, false);
         addAndMakeVisible(*label);
     }
-    title_.setFont(synth::theme::AppLookAndFeel::uiFont(13.0f).boldened());
+    title_.setFont(synth::theme::AppLookAndFeel::uiSemiBoldFont(13.0f));
     status_.setFont(synth::theme::AppLookAndFeel::uiFont(12.0f));
     status_.setInterceptsMouseClicks(true, false); // its tooltip carries the text a long name cuts
     status_.setMinimumHorizontalScale(1.0f);
@@ -79,6 +78,7 @@ SnapshotsPanel::SnapshotsPanel(SnapshotsCard& owner)
     addChildComponent(map_);
     buildKnobs();
     wireMap();
+    setSize(kBodyWidth + 2 * kMargin, kBodyHeight + 2 * kMargin); // lays out what was built above
     sync(false);
 }
 

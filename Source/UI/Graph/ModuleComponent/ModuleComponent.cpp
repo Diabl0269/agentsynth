@@ -317,6 +317,7 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
         detail::insetHeaderIcons({bypassButton.get(), muteButton.get(), deleteButton.get(), dualIOButton.get()});
     }
 
+    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this); // with the header's chips: the first layout places it
     createSamplerControls();
     createWavetableControls();
 
@@ -343,7 +344,6 @@ ModuleComponent::ModuleComponent(juce::AudioProcessor* m, juce::AudioProcessorGr
     if (getType(module) == ModuleType::LFO)
         createLfoCardControls();
     createMorphShapesCard();
-    snapshotsCard_ = synth::ui::SnapshotsCard::createFor(*this);
     if (auto* bank = dynamic_cast<ModuleBase*>(module); bank != nullptr && getType(module) == ModuleType::MacroControl)
         heightGlideForTest().jacksAt(bank->getVisibleOutputPortCount()); // the jacks fade with the count
     wireSequencerCard();

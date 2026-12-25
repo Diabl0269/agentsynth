@@ -65,6 +65,9 @@ SnapshotBlend::SnapshotBlend(std::vector<juce::RangedAudioParameter*> params, co
 // The generation goes first: the audio thread may then see it without its table (it plays on with the one it has), but
 // never a table it would ignore because it still reads 0.
 void SnapshotBlend::publish(std::unique_ptr<SnapshotTable> table) {
+    if (!isActive()) // a turn made while nothing blended is over; a hand still on its knob keeps it
+        for (auto& slot : slots_)
+            slot.touched.store(false, std::memory_order_relaxed);
     generation_.store(table->generation, std::memory_order_release);
     handoff_.publish(std::move(table));
 }
