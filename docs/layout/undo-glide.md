@@ -170,6 +170,10 @@ from its old drawn place to the new one. An ordinary edit keeps landing at once.
   drag **scales** each note from the old span to the new one through the gliding rectangle, and a Trim drag leaves the notes
   where they are so the edge slides over them. `UndoGlideSurfaces` registers a clip-contents surface for every sizing mode and
   both edges in which the notes change place, and a second test holds the rest still. An undo, redo or version step that only cuts a clip shorter keeps the cut notes drawn until the edge lands (`ClipLaneEnterExit::notesToDraw`).
+  A glide starts where the clip's **track row** stood, not at its old row number (`ClipRowShift`): when a row came or went
+  the list's own motion carries the rows in one picture, so the clips in them do not glide on their own; when rows changed
+  places (an undone or redone reorder, or the move keys on a track row, `setRowsMovingByKey`) the clips and a folder row's
+  preview glide from the old row's place, a key's over the header rows' 140 ms. A mouse drop of a row lands them at once.
   A **snapped drag step** glides through the same tween: while an edge or body drag is live, each time the snapped preview
   jumps (a step of 1 px or more) `updateDragPreviewFromLastPointer` retargets `clipGlide_` from the clip's drawn place to the
   new line and sets the notes' `ClipNoteGlide` from the sizing mode, the preview staying final at once. The offsets carry

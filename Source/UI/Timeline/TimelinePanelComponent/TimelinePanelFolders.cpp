@@ -172,7 +172,9 @@ void TimelinePanelComponent::moveSelectedRows(int direction) {
     if (!synth::planTrackStep(synth::trackRowsOf(doc_->getTracks()), moving, direction, /*pastTracks=*/false))
         return;
     const juce::ScopedValueSetter<bool> glide(movingRowsByKey_, true);
+    clipLaneArea_.setRowsMovingByKey(true); // the clips go with the rows, as an undo of the move takes them back
     runEdit(trackHeaderHost_, [&] { doc_->stepTracks(moving, direction); });
+    clipLaneArea_.setRowsMovingByKey(false);
     if (juce::isPositiveAndBelow(focusedTrackIndex_, trackHeaderList_.headers.size()))
         ensureTrackVisible(focusedTrackIndex_);
 }

@@ -140,5 +140,5 @@ is also a Tab stop.
 `timelineMoveLaneUp` / `timelineMoveLaneDown` (Alt+Up / Alt+Down, "Move Track or Lane Up / Down") move the focused row, or
 the whole selection it is in, one place: past its neighbour, into an open folder it meets (a collapsed one is passed
 whole), and at the end of a folder out of it by one level, so a row three folders deep takes three presses to reach the
-top level. Up undoes Down. The rows glide, the keyboard stays on the row, and each press is one undo step. All of these
+top level. Up undoes Down. The rows glide with their clips, the keyboard stays on the row, and each press is one undo step. All of these
 are rebindable Timeline actions, claimed only by a focused track row.
