@@ -24,10 +24,11 @@ namespace synth::ui {
 struct ControllerCellLook {
     enum class State { automatic, idle, own };
     State state = State::automatic;
-    juce::Colour labelColour; // the name under an automatic control
-    juce::Colour valueColour; // the arc, the fader's fill or the lit button
-    bool centred = false;     // the value starts from the middle (pan)
-    juce::String spoken;      // "Kick, Pan": what a screen reader and the tooltip say
+    juce::Colour labelColour;  // the name under an automatic control
+    juce::Colour valueColour;  // the arc, the fader's fill or the lit button
+    bool centred = false;      // the value starts from the middle (pan)
+    bool followsTarget = true; // shows where what it drives stands; false: where the hardware was last seen
+    juce::String spoken;       // "Kick, Pan": what a screen reader and the tooltip say
 
     bool operator==(const ControllerCellLook&) const = default;
 };

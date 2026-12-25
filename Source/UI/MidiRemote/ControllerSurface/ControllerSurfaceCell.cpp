@@ -101,8 +101,8 @@ void ControllerSurfaceCell::setSelected(bool selected) {
 // the decoded state doesn't actually change, per the header's contract and this codebase's
 // no-unconditional-repaint rule (Source/UI/CLAUDE.md).
 void ControllerSurfaceCell::noteActivity(synth::midi::RemoteEventKind kind, float value) {
-    if (look_ && look_->state != ControllerCellLook::State::own)
-        return; // an automatic control shows what it drives (setJobValue), not where the hardware stands
+    if (look_ && look_->followsTarget)
+        return; // such a control shows what it drives (setJobValue), not where the hardware stands
     switch (kind) {
     case synth::midi::RemoteEventKind::absolute: {
         const float clamped = juce::jlimit(0.0f, 1.0f, value);

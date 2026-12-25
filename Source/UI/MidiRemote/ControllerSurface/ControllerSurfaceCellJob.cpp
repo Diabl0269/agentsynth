@@ -86,7 +86,7 @@ void ControllerSurfaceCell::describe() {
             does = "nothing to do";
         else if (look_->spoken.isNotEmpty())
             does = look_->spoken;
-        if (look_->state == State::automatic && valueText_.isNotEmpty())
+        if (look_->state != State::idle && look_->followsTarget && valueText_.isNotEmpty())
             does << ", " << valueText_;
     }
     if (auto* widget = getWidgetForTest())

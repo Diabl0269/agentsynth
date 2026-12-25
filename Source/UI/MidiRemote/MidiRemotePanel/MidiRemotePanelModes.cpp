@@ -41,7 +41,16 @@ juce::Colour valueColourOf(const Job& job, const decltype(synth::theme::Theme::c
     }
 }
 
-float shownValueOf(const Job& job, int index) { return index < lcxl::kTopButton ? job.value : (job.lit ? 1.0f : 0.0f); }
+// A control with nothing to do rests at zero, unlit.
+float shownValueOf(const Job& job, int index) {
+    if (!job.available)
+        return 0.0f;
+    return index < lcxl::kTopButton ? job.value : (job.lit ? 1.0f : 0.0f);
+}
+
+// The user's own assignment of a parameter shows the parameter, like an automatic job; one of a command has nothing to
+// stand at, so it shows the hardware.
+bool followsTarget(const Job& job) { return !job.own || (job.available && job.valueText.isNotEmpty()); }
 
 juce::String shownTextOf(const Job& job, int index) {
     if (index < lcxl::kTopButton)
@@ -73,6 +82,12 @@ void MidiRemotePanelComponent::setSurfaceController(synth::midi::SurfaceControll
         rebuildFromProfiles();
 }
 
+// The cells hold colours taken from the theme, so a new theme lays them out again.
+void MidiRemotePanelComponent::lookAndFeelChanged() {
+    if (surfaces_ != nullptr && learnController_ != nullptr)
+        refreshSurfaceForSelectedProfile();
+}
+
 void MidiRemotePanelComponent::showModes(const synth::ControllerProfile& profile) {
     const auto* jobs = surfaces_ != nullptr ? surfaces_->jobsFor(profile.id) : nullptr;
     pageStrip_.setModesShown(jobs != nullptr, profile.id == shownModesProfileId_);
@@ -100,6 +115,11 @@ void MidiRemotePanelComponent::applyJob(const synth::Control& control,
         if (job.setting.isNotEmpty() && !cell.isWarning)
             cell.assignmentLabel = job.setting;
         cell.isMapped = true;
+        look.followsTarget = followsTarget(job);
+        if (look.followsTarget) {
+            cell.initialValue = shownValueOf(job, index);
+            cell.valueText = shownTextOf(job, index);
+        }
         cell.look = look;
         return;
     }
@@ -155,7 +175,7 @@ void MidiRemotePanelComponent::refreshJobs() {
         if (index < 0)
             continue;
         const auto& job = jobs->controls[(size_t)index];
-        if (!job.own && job.available)
+        if (job.available && followsTarget(job))
             controllerSurface_.setJobValue(control.id, shownValueOf(job, index), shownTextOf(job, index));
     }
 }

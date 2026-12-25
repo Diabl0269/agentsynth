@@ -270,6 +270,7 @@ public:
     void clickPortFixForTest() { toolbar_.onPortFixRequested(); }
 
     void resized() override;
+    void lookAndFeelChanged() override;
     void paintOverChildren(juce::Graphics& g) override;
     /** Up and Down step through the panel's controls, Escape returns to the panel (FocusStepWithin.h). The controller
      *  surface keeps Escape for clearing its selection, so its keys bubble here instead of through paneKeys_. */

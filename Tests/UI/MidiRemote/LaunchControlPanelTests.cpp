@@ -12,6 +12,8 @@
 #include "Modules/ChannelStripModule.h"
 #include "UI/Graph/CardWidgets/CardSegmentedSwitch.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/BuiltInThemes.h"
 
 #include <functional>
 
@@ -331,6 +333,28 @@ TEST_F(LaunchControlPanelTest, AMoveOnTheDeviceMovesTheCellAndKeepsIt) {
     EXPECT_EQ(panel_.getSurfaceForTest().getRowNamesForTest()[4].name, "Record arm");
 }
 
+TEST_F(LaunchControlPanelTest, AControlWithNothingToDoRestsUnlit) {
+    for (const int index : {lcxl::kTrackLeft, lcxl::kTrackRight, lcxl::kPageUp}) {
+        EXPECT_EQ(cell(index).getLook()->state, ControllerCellLook::State::idle);
+        auto* button = dynamic_cast<juce::TextButton*>(cell(index).getWidgetForTest());
+        ASSERT_NE(button, nullptr);
+        EXPECT_FALSE(button->getToggleState()) << index;
+    }
+    cc(7, 30, 2);
+    EXPECT_EQ(cell(16).getLook()->state, ControllerCellLook::State::idle);
+    synth::test::waitUntil([&] { return cell(16).getShownValueForTest() < 0.01f; });
+    EXPECT_NEAR(cell(16).getShownValueForTest(), 0.0f, 0.01f) << "a resting knob keeps no arc";
+}
+
+TEST_F(LaunchControlPanelTest, ANewThemeRecoloursTheCells) {
+    const auto before = cell(lcxl::kSoloArm).getLook()->valueColour;
+    synth::theme::AppLookAndFeel lf;
+    lf.applyTheme(synth::theme::makeNeon());
+    panel_.setLookAndFeel(&lf);
+    EXPECT_NE(cell(lcxl::kSoloArm).getLook()->valueColour, before);
+    panel_.setLookAndFeel(nullptr);
+}
+
 TEST_F(LaunchControlPanelTest, AnOwnAssignmentTurnsVioletAndClearingItBringsTheJobBack) {
     const auto id = idOf(16);
     panel_.selectForTest("xl", id);
@@ -347,6 +371,13 @@ TEST_F(LaunchControlPanelTest, AnOwnAssignmentTurnsVioletAndClearingItBringsTheJ
     EXPECT_EQ(cell(16).getLook()->state, ControllerCellLook::State::own);
     EXPECT_TRUE(cell(16).getAssignmentLabelForTest().containsIgnoreCase("cutoff"));
     EXPECT_TRUE(jobNote().contains("Used in Mixer and Control")) << jobNote();
+    auto* cutoff = findParameterByID(node_->getProcessor(), "cutoff");
+    ASSERT_NE(cutoff, nullptr);
+    cutoff->setValueNotifyingHost(0.75f);
+    remoteEngine_.drain();
+    panel_.refreshActivity();
+    synth::test::waitUntil([&] { return std::abs(cell(16).getShownValueForTest() - 0.75f) < 0.02f; });
+    EXPECT_NEAR(cell(16).getShownValueForTest(), 0.75f, 0.02f) << "it shows the cutoff, not where the knob was";
     auto* clear = dynamic_cast<juce::TextButton*>(findById(panel_.getInspectorForTest(), "assignmentForgetButton0"));
     ASSERT_NE(clear, nullptr);
     EXPECT_EQ(clear->getButtonText(), "Clear");

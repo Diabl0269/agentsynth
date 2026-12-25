@@ -110,7 +110,7 @@ Code: `MidiRemotePanelModes.cpp`, `ControllerSurfaceJobs.cpp`, `ControllerSurfac
 - A **Mode** switch (Mixer, Control) stands before the pages, which are then labelled "Yours". In a Custom mode
   neither half is lit.
 - Each control names its channel in the channel's colour; an unused one rests; the user's own reads violet with its
-  target. Each row's job is written to its right, as long as its controls still sit side by side.
+  target, and stands where that target stands (one of a command shows the hardware). Each row's job is written to its right, as long as its controls still sit side by side.
 - The inspector says what an automatic control does. Over an own assignment it says "Used in Mixer and Control" and
   Forget reads **Clear**.
 - **Motion:** the switch's fill slides; labels and row names cross-fade; knobs and faders glide to a jump. The cells

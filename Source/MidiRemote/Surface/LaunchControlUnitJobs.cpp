@@ -2,6 +2,7 @@
 // live half (values, lit buttons), read once per drain tick.
 #include "LaunchControlUnit.h"
 
+#include "MidiRemote/ContinuousTarget.h"
 #include "MidiRemote/Surface/StripActions.h"
 #include "Mixer/MixerModel/MixerModel.h"
 #include "Modules/ChannelStripModule.h"
@@ -212,9 +213,6 @@ void LaunchControlUnit::layOutRows() {
                      juce::String("Mute/Select button: ") + (bottomRowSelects_ ? "mute" : "select")};
 }
 
-// The user's own assignments, read from the very table the MIDI thread routes by, so the lights, the panel and the
-// routing cannot disagree about whose control it is. The shipped Play and Record do what the automatic job does, so
-// they read as automatic.
 // Asked the way the MIDI path asks while the port is open. An unplugged controller has no source in the table, but its
 // assignments still stand and the panel still shows them, so then the slots themselves answer.
 int LaunchControlUnit::ownSlotFor(int index, const RemoteMappingSnapshot& snapshot) const {
@@ -227,6 +225,9 @@ int LaunchControlUnit::ownSlotFor(int index, const RemoteMappingSnapshot& snapsh
     return slot != snapshot.slots.end() ? static_cast<int>(slot - snapshot.slots.begin()) : -1;
 }
 
+// The user's own assignments, read from the very table the MIDI thread routes by, so the lights, the panel and the
+// routing cannot disagree about whose control it is. The shipped Play and Record do what the automatic job does, so
+// they read as automatic.
 void LaunchControlUnit::applyOwnAssignments(const RemoteMappingSnapshot* snapshot) {
     if (snapshot == nullptr)
         return;
@@ -243,7 +244,9 @@ void LaunchControlUnit::applyOwnAssignments(const RemoteMappingSnapshot* snapsho
         target.available = !slot.orphaned;
         target.label = "Yours";
         target.colour = target.litColour = kOwnLight;
-        if (slot.param != nullptr && !slot.orphaned)
+        if (slot.target.isContinuous())
+            target.setting = continuousTargetDisplayName(slot.target.continuous.kind);
+        else if (slot.param != nullptr && !slot.orphaned)
             target.setting = slot.param->getName(lcxl::kScreenTextLength);
         binding(i) = {};
         binding(i).ownSlot = slotIndex;
