@@ -10,9 +10,20 @@
 #include "UI/Graph/GraphEditor/GraphEditor.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
-// What a surface's buttons do beyond the graph, each through the path its on-screen button takes.
-void MainComponent::wireSurfaceHooks() {
-    auto& hooks = controlSurfaces_->controller.hooks;
+// Called last from wireMidiRemoteEngine(): nothing may reach the sink before the engine and the
+// surfaces have their profiles. The feedback sink is standalone only, like RemoteEngine's own.
+void MainComponent::wireControlSurfaces() {
+    controlSurfaces_ = std::make_unique<synth::midi::ControlSurfaces>(remoteEngine, audioEngine, remoteActionInvoker_);
+    auto& surfaces = controlSurfaces_->controller;
+    if (!audioEngine.isHosted())
+        surfaces.setFeedbackSink(&remoteFeedbackOutputs_);
+    surfaces.setUndoManager(&undoManager);
+    surfaces.setColumnsProvider([this] {
+        return synth::buildMixerSnapshot(audioEngine.getGraph(), timelineDoc, graphEditor.getMacros()).columns;
+    });
+
+    // What a surface's buttons do beyond the graph, each through the path its on-screen button takes.
+    auto& hooks = surfaces.hooks;
     hooks.selectNode = [this](juce::AudioProcessorGraph::NodeID node) {
         graphEditor.selectModule(node, /*additive=*/false);
         bottomDock.getMixerPanel().revealColumn(node); // scrolls an open mixer; never opens the dock
@@ -28,20 +39,7 @@ void MainComponent::wireSurfaceHooks() {
     };
     hooks.isPlaying = [this] { return audioEngine.getTransport().getPositionSnapshot().playing; };
     hooks.isRecording = [this] { return recordPendingPlay_ || isRecordingActive(); };
-}
 
-// Called last from wireMidiRemoteEngine(): nothing may reach the sink before the engine and the
-// surfaces have their profiles. The feedback sink is standalone only, like RemoteEngine's own.
-void MainComponent::wireControlSurfaces() {
-    controlSurfaces_ = std::make_unique<synth::midi::ControlSurfaces>(remoteEngine, audioEngine, remoteActionInvoker_);
-    auto& surfaces = controlSurfaces_->controller;
-    if (!audioEngine.isHosted())
-        surfaces.setFeedbackSink(&remoteFeedbackOutputs_);
-    surfaces.setUndoManager(&undoManager);
-    surfaces.setColumnsProvider([this] {
-        return synth::buildMixerSnapshot(audioEngine.getGraph(), timelineDoc, graphEditor.getMacros()).columns;
-    });
-    wireSurfaceHooks();
     midiLearnController_.onProfilesPublished = [this](const std::vector<synth::ControllerProfile>& profiles) {
         controlSurfaces_->controller.setProfiles(profiles);
     };

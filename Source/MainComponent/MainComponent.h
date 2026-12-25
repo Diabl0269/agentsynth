@@ -731,7 +731,6 @@ private:
     void wireCommandsAndShortcuts();
     void wireMidiRemoteEngine();
     void wireControlSurfaces(); // the control surfaces' router and controller, from wireMidiRemoteEngine()
-    void wireSurfaceHooks();    // what a surface's buttons do beyond the graph
     void addCanvasAndPanels();
     void addToolbarChrome();
     void addFileButtons();
