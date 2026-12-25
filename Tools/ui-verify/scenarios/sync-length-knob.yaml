@@ -32,7 +32,7 @@ steps:
   - wait: {settleMs: 800}
   - key: {keys: escape, instant: "setup: typing in the module search"}
   - expect: {id: "card:Delay", exists: true, within_ms: 3000}
-  - drag: {from: "card:Delay", fromX: 100, fromY: 10, to: "card:Audio Output", toX: 250, toY: 100}
+  - drag: {from: "card:Delay", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -50, toY: 100}
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: cards-added}
   # A new LFO is synced, so the flip starts by turning Sync off.
@@ -58,28 +58,31 @@ steps:
   # T and D keep the length; the arrows step the length and keep the feel.
   - glide: {name: feel-t, do: {click: {id: "card:LFO > feel:rateSync", x: 24, y: 9}}}
   - expect: {id: "card:LFO > feel:rateSync > T", toggleState: true}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
   - wait: {settleMs: 500}
   - glide: {name: feel-d, do: {click: {id: "card:Delay > feel:timeDiv", x: 40, y: 9}}}
   - expect: {id: "card:Delay > feel:timeDiv > D", toggleState: true}
   - wait: {settleMs: 500}
+  - glide: {name: lfo-feel-d, do: {click: {id: "card:LFO > feel:rateSync", x: 40, y: 9}}}
+  - expect: {id: "card:LFO > feel:rateSync > D", toggleState: true}
+  - wait: {settleMs: 500}
   - mark: {check: 4, name: triplet-and-dotted}
   # Past 1/1 only the straight lengths exist: T and D are dimmed and say why.
-  - key: {keys: right, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: end, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
+  - key: {keys: right, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: left, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: end, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
   - wait: {settleMs: 500}
   - hover: {id: "card:LFO > feel:rateSync", x: 24, y: 9}
   - wait: {settleMs: 1200}
   - mark: {check: 5, name: past-one-bar}
   - hover: {id: window, x: 60, y: 700}
-  - key: {keys: home, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
-  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "the keyboard focus ring comes back at once after a click"}
+  - key: {keys: home, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
+  - key: {keys: up, target: "card:LFO > Sync Rate", instant: "a key step turns a card knob at once, as on every knob"}
   - wait: {settleMs: 600}
   - mark: {check: 6, name: theme-obsidian}
   - look: {theme: neon}
