@@ -39,7 +39,8 @@ which count bars, beats and finer divisions rather than repeating a time on each
 (`TimelineZoomDepth.h`) is the pure rule, with widths from character counts, and `paintFineTicks()` only draws it:
 
 - A whole beat keeps its usual `"1.4"` or bar number. As that line reaches the pinned label it pushes it out, and
-  carries the unit (`"1.4 · smp"`) until it takes over the left edge.
+  carries the unit (`"1.4 · smp"`) until it takes over the left edge. A number the pinned label
+  would sit on is not drawn.
 - An offset fades out as it scrolls up to the pinned label, and is left out where it would touch a line's number, a
   tempo flag or the label before it. The pinned label moves past a flag at the left edge.
 - Offsets count from the line that is drawn, so after a bar of 7/8 they start at its half beat.

@@ -30,7 +30,6 @@ constexpr float kBeatLabelFontHeight = 9.0f;
 constexpr float kBeatLabelAlpha = 0.65f;
 constexpr int kBarLabelWidth = 40;
 constexpr int kBeatLabelWidth = 34;
-constexpr int kFineHeaderTextHeight = 11; // the pinned position covers only its own text, clear of the ticks
 constexpr float kLoopBraceHeight = 4.0f;
 constexpr float kLoopBraceTickHeight = 8.0f;
 // Hover affordance: just enough tint to read which half is armed, not enough to fight the ticks.
@@ -731,10 +730,6 @@ void TimelineRulerComponent::paintFineTicks(juce::Graphics& g, double beatsPerBa
     for (const auto& label : layoutFineRulerLabels(meter, mapPixelsPerBeat(), snap.sampleRate, beatsPerBar,
                                                    mapXToBeat(0.0), (double)getWidth(), flags)) {
         const juce::Rectangle<float> row(label.x, 0.0f, label.width, (float)labelRowHeight);
-        if (label.header) {
-            g.setColour(colors.surface.withAlpha(label.alpha));
-            g.fillRect(row.withSizeKeepingCentre(label.width + 2.0f, (float)kFineHeaderTextHeight));
-        }
         g.setColour(label.header ? colors.textMuted.withMultipliedAlpha(label.alpha)
                                  : labelColour.withMultipliedAlpha(label.alpha));
         g.drawText(label.text, row, juce::Justification::centredLeft, false);
@@ -794,9 +789,24 @@ void TimelineRulerComponent::paint(juce::Graphics& g) {
     const int labelRowHeight = (int)std::llround(rulerLabelRowHeight(getHeight()));
 
     const auto chips = buildTempoChips();
-    const auto underChip = [&chips](int x, int width, int height) {
-        return std::any_of(chips.begin(), chips.end(), [&](const TempoChip& chip) {
-            return chip.bounds.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
+    // What a bar or beat number would be drawn under: the tempo flags, and past the default ceiling the position
+    // pinned at the left edge (translucent themes rule out painting over the number).
+    std::vector<juce::Rectangle<float>> covers;
+    for (const auto& chip : chips)
+        covers.push_back(chip.bounds);
+    if (transport_ != nullptr) {
+        std::vector<juce::Range<float>> flags;
+        for (const auto& chip : chips)
+            flags.push_back(chip.bounds.getHorizontalRange());
+        for (const auto& label : layoutFineRulerLabels(transport_->getTempoMap(), mapPixelsPerBeat(),
+                                                       transport_->getPositionSnapshot().sampleRate, beatsPerBar,
+                                                       mapXToBeat(0.0), widthPx, flags))
+            if (label.header)
+                covers.push_back({label.x, 0.0f, label.width, (float)labelRowHeight});
+    }
+    const auto underChip = [&covers](int x, int width, int height) {
+        return std::any_of(covers.begin(), covers.end(), [&](const auto& cover) {
+            return cover.intersects(juce::Rectangle<int>(x, 0, width, height).toFloat());
         });
     };
 

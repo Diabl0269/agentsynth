@@ -18,18 +18,21 @@ steps:
   - glide:
       name: zoom-in
       frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
       do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - screenshot: {id: screen, name: 1-offsets-in-ms}
   - glide:
       name: scroll-across-a-beat
       frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
       do: {wheel: {id: timelineClipLaneArea, x: 300, y: 28, dy: -0.06, mods: [shift], count: 30, everyMs: 90}}
   - wait: {}
   - screenshot: {id: screen, name: 2-after-scrolling-across}
   - glide:
       name: zoom-to-samples
       frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
       do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: 0.12, mods: [cmd], count: 20, everyMs: 90}}
   - wait: {}
   - expect: {id: timelineClipPitches, waveformSource: line, within_ms: 5000}
@@ -50,6 +53,7 @@ steps:
   - glide:
       name: zoom-back-out
       frames: 24
+      crop: {x: 440, y: 100, w: 1160, h: 72}
       do: {wheel: {id: timelineClipLaneArea, x: 46, y: 28, dy: -0.3, mods: [cmd], count: 16, everyMs: 90}}
   - wait: {}
   - screenshot: {id: screen, name: 4-zoomed-back-out}
