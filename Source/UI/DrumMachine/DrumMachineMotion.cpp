@@ -6,6 +6,7 @@
 
 #include "DrumLaneScroller.h"
 #include "DrumMachineComponent.h"
+#include "DrumSelectionState.h"
 
 #include "UI/Layout/FadeVisibility.h"
 #include <algorithm>
@@ -116,6 +117,10 @@ float DrumMachineComponent::hitScaleAt(drumgrid::CellKey key, float& alphaOut) c
         return 1.0f;
     const float p = juce::jlimit(0.0f, 1.0f, static_cast<float>((nowMs() - it->second.startMs) / hitMotionDuration()));
     const bool growing = it->second.growing;
+    if (it->second.settling) {
+        alphaOut = 0.55f + 0.45f * p;
+        return 1.0f;
+    }
     if (prefersReducedMotion()) {
         alphaOut = growing ? p : 1.0f - p;
         return 1.0f;
@@ -159,6 +164,12 @@ void DrumMachineComponent::finishMotionsForTest() {
     ghostFades_.clear();
     changed_.clear();
     changeAnim_.stop(vblank_);
+    selection_->fade.stop(vblank_);
+    selection_->previewFade.stop(vblank_);
+    if (gesture_.kind != Gesture::Kind::CopyDrag)
+        selection_->preview.clear();
+    selection_->leaving.clear();
+    selection_->alpha = selection_->previewAlpha = 1.0f;
     velocityTween_.completeForTest();
     blockTween_.completeForTest();
     focusStepIn_.completeForTest();

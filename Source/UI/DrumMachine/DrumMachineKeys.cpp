@@ -1,8 +1,9 @@
 // DrumMachineComponent: the keyboard. The grid is one Tab stop; the arrows move a focus cell, and the cell's verbs
-// (toggle a hit, toggle accent, louder, softer, play the clip) are rebindable actions resolved through
+// (toggle a hit, toggle accent, louder, softer, select, play the clip) are rebindable actions resolved through
 // matchesAction. Delete/Backspace, the arrows, Home/End and Escape are fixed conventions.
 
 #include "DrumMachineComponent.h"
+#include "DrumSelectionState.h"
 #include "UI/Layout/ClipLoopPreview.h"
 #include "UI/Layout/EditorTabWalk.h"
 
@@ -48,13 +49,17 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
         return false;
     const auto none = juce::ModifierKeys();
     const auto shift = juce::ModifierKeys(juce::ModifierKeys::shiftModifier);
+    const auto command = juce::ModifierKeys(juce::ModifierKeys::commandModifier);
     const int pitch = getLanePitch(focus_.row);
 
     // A key bubbling from a focused header control (one the control did not use) must not edit the grid's focus cell:
     // only Escape (close) and Play clip work from there.
     if (tabWalk_->focusedStop() != nullptr) {
         if (key == juce::KeyPress::escapeKey) {
-            requestClose();
+            if (selection_->cells.empty())
+                requestClose();
+            else
+                clearSelection();
             return true;
         }
         return clipLoop_->handleKey(key);
@@ -78,25 +83,36 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
         announceFocus();
         return true;
     }
-    if (matchesAction(key, "drumMachineLouder", juce::KeyPress(juce::KeyPress::upKey, shift, 0)))
+    if (matchesAction(key, "drumMachineLouder", juce::KeyPress(juce::KeyPress::upKey, command, 0)))
         return nudgeFocusedVelocity(kVelocityKeyStep) || true;
-    if (matchesAction(key, "drumMachineSofter", juce::KeyPress(juce::KeyPress::downKey, shift, 0)))
+    if (matchesAction(key, "drumMachineSofter", juce::KeyPress(juce::KeyPress::downKey, command, 0)))
         return nudgeFocusedVelocity(-kVelocityKeyStep) || true;
 
-    if (matchesAction(key, "drumMachineCarryRight", juce::KeyPress(juce::KeyPress::rightKey, shift, 0)))
+    if (matchesAction(key, "drumMachineCarryRight", juce::KeyPress(juce::KeyPress::rightKey, command, 0)))
         return carryFocus(1);
-    if (matchesAction(key, "drumMachineCarryLeft", juce::KeyPress(juce::KeyPress::leftKey, shift, 0)))
+    if (matchesAction(key, "drumMachineCarryLeft", juce::KeyPress(juce::KeyPress::leftKey, command, 0)))
         return carryFocus(-1);
+    if (handleSelectionKey(key))
+        return true;
 
     if (key == juce::KeyPress::escapeKey) {
         if (gesture_.kind != Gesture::Kind::None) {
             endGesture(false);
             return true;
         }
+        if (!selection_->cells.empty()) {
+            clearSelection();
+            announceSelection();
+            return true;
+        }
         requestClose();
         return true;
     }
     if (key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey) {
+        if (!selection_->cells.empty()) {
+            removeSelectedHits();
+            return true;
+        }
         if (pitch >= 0)
             removeHits(pitch, focus_.step);
         announceFocus();
@@ -104,6 +120,9 @@ bool DrumMachineComponent::keyPressed(const juce::KeyPress& key) {
     }
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
+    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey || key == juce::KeyPress::upKey ||
+        key == juce::KeyPress::downKey || key == juce::KeyPress::homeKey || key == juce::KeyPress::endKey)
+        clearSelection(); // a plain move of the focus drops the selection
     if (key == juce::KeyPress::leftKey)
         return moveFocus(0, -1);
     if (key == juce::KeyPress::rightKey)
