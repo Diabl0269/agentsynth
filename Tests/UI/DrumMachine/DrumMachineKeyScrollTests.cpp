@@ -6,7 +6,7 @@
 // Animations Off.
 
 #include "DrumMachineGrooveFixture.h"
-#include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/FocusRing.h"
 
 using drumtest::AnimationModeGuard;
 using drumtest::GrooveFixture;
