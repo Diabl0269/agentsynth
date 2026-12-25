@@ -311,7 +311,7 @@ public:
     // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
-    void setViewSwitchSlot(juce::Rectangle<int> slot); // the drum view's switch rect, so both views match
+    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -899,7 +899,6 @@ private:
     bool quantiseLengthFlash_ = false;
 
     // ---- Scale assist panel ----
-    //
     // A child component, always present (addChildComponent — so it starts invisible), toggled by
     // the header's "Scale" button and restored from PropertiesFile in setPropertiesFile. Owned by
     // value: it outlives openClip/closeRoll exactly like the note clipboard, so switching clips
@@ -955,6 +954,7 @@ private:
 
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
+    juce::Rectangle<int> drumBackChip_;   // the drum view's Clips chip, handed over with the slot
     bool drumKitTrack_ = false;
     juce::Rectangle<int> quantiseButtonBounds_;       // note STARTS to the grid; an action
     juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin

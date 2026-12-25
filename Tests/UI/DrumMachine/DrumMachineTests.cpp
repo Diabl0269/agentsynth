@@ -519,8 +519,7 @@ TEST(DrumMachinePanelTest, SwitchingToPianoRollAndBackKeepsTheSameClip) {
     EXPECT_EQ(rollViewSwitch(f.panel)->getSelectedIndex(), 1) << "every open lights Piano roll again";
 }
 
-// A drum header too narrow to give the clip name the Clips chip's width puts its switch where the roll has that chip;
-// there the roll keeps the switch just after Clips.
+// Also where the drum header is too narrow to show the clip name and its switch starts where the name would.
 TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
     std::set<int> sharedSpots;
     for (int width = 800; width <= 1700; width += 20) {
@@ -531,11 +530,7 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
             auto& grid = f.panel.getDrumMachine();
             const auto inPanel = [&](juce::Component& c) { return f.panel.getLocalArea(&c, c.getLocalBounds()); };
             juce::Rectangle<int> inRoll, inGrid;
-            int afterClips = 0;
-            const auto readRoll = [&] {
-                inRoll = inPanel(*rollViewSwitch(f.panel));
-                afterClips = f.panel.getLocalPoint(&roll, juce::Point<int>(64, 0)).x;
-            };
+            const auto readRoll = [&] { inRoll = inPanel(*rollViewSwitch(f.panel)); };
             if (rollFirst) {
                 f.panel.openPianoRoll(f.drumClip);
                 readRoll();
@@ -550,31 +545,37 @@ TEST(DrumMachinePanelTest, TheViewSwitchSitsInTheSameSpotInBothViews) {
                 readRoll();
             }
             ASSERT_EQ(inGrid.getWidth(), 184);
-            EXPECT_EQ(inRoll, inGrid.withX(std::max(inGrid.getX(), afterClips)))
-                << "panel width " << width << (rollFirst ? ", roll opened first" : "");
-            if (inGrid.getX() >= afterClips)
-                sharedSpots.insert(inGrid.getX());
+            EXPECT_EQ(inRoll, inGrid) << "panel width " << width << (rollFirst ? ", roll opened first" : "");
+            sharedSpots.insert(inGrid.getX());
         }
     }
     EXPECT_GT(sharedSpots.size(), 2u) << "the sweep covers widths where the switch's x follows the toolbar's width";
 }
 
-TEST(DrumMachinePanelTest, TheClipNameStartsAtTheSameXInBothViews) {
-    // Both clip editors start the name one gap after their back chip (clipEditorNameLeft).
-    for (int width = 800; width <= 1700; width += 20) {
+TEST(DrumMachinePanelTest, TheClipsChipAndNameSitInTheSameSpotInBothViews) {
+    // Narrow headers shrink the chip to its triangle in both views; wide ones keep the word in both.
+    bool sawCompact = false, sawFull = false;
+    for (int width = 500; width <= 1700; width += 4) {
         PanelFixture f;
         f.panel.setSize(width, 360);
         auto& roll = f.panel.getPianoRoll();
         auto& grid = f.panel.getDrumMachine();
         f.panel.openDrumMachine(f.drumClip);
-        // Each editor's name relative to its own left edge: the roll sits in the lanes, not at the panel's left.
-        // A drum header too narrow for the full Clips chip shrinks it to a triangle; the roll keeps its full chip.
-        if (grid.getBackButtonBoundsForTest().getWidth() < 40)
-            continue;
-        const int gridName = synth::ui::clipEditorNameLeft(grid.getBackButtonBoundsForTest());
+        const auto gridChip = grid.getBackButtonBounds();
         f.panel.openPianoRoll(f.drumClip);
-        const int rollName = synth::ui::clipEditorNameLeft(roll.getBackButtonBounds());
-        EXPECT_EQ(gridName, rollName) << "panel width " << width;
+        ASSERT_EQ(roll.getBackButtonBounds(), gridChip) << "panel width " << width;
+        (gridChip.getWidth() < 40 ? sawCompact : sawFull) = true;
+    }
+    EXPECT_TRUE(sawCompact && sawFull) << "the sweep crosses the threshold";
+
+    // Resizing with the roll already open (drum view hidden) follows the new width too.
+    PanelFixture f;
+    f.panel.setSize(1700, 360);
+    f.panel.openPianoRoll(f.drumClip);
+    for (const int width : {600, 1700}) {
+        f.panel.setSize(width, 360);
+        const auto rollChip = f.panel.getPianoRoll().getBackButtonBounds();
+        EXPECT_EQ(rollChip.getWidth() < 40, width == 600) << "panel width " << width;
     }
 }
 

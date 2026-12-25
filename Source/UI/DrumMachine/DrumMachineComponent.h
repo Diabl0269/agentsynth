@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DrumCellMarks.h"
+#include "DrumFocusStepIn.h"
 #include "DrumGrid.h"
 #include "DrumHitLane.h"
 #include "DrumIdeas.h"
@@ -326,6 +327,8 @@ public:
     /** Tests: slide the blocks as if the grid were on screen, and step the slide's clock. */
     void forceBlockGlideForTest(bool force) noexcept { blockTween_.forceAnimateForTest(force); }
     void stepBlockGlideForTest(double ms) { blockTween_.stepForTest(ms); }
+    /** Tests: the easing of the focused hit in from the ring. */
+    drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     /** Tests: run the velocity glide as if the grid were on screen, and step its clock. */
     void forceVelocityGlideForTest(bool force) noexcept { velocityTween_.forceAnimateForTest(force); }
     void stepVelocityGlideForTest(double ms) { velocityTween_.stepForTest(ms); }
@@ -353,7 +356,7 @@ public:
     };
     std::vector<HeaderCaptionForTest> headerCaptionsForTest() const;
     WheelScrollRouter& getWheelForTest() noexcept { return wheel_; }
-    juce::Rectangle<int> getBackButtonBoundsForTest() const { return backButton_.getBounds(); }
+    juce::Rectangle<int> getBackButtonBounds() const { return backButton_.getBounds(); }
 
     // ---- juce::Component ----
     void paint(juce::Graphics& g) override;
@@ -533,9 +536,12 @@ private:
     void paintCellHit(juce::Graphics& g, const CellPaint& cell);
     juce::Path paintCellBlocks(juce::Graphics& g, const CellPaint& cell, const juce::AffineTransform& scaled,
                                float alpha, float fillAlpha);
-    /** DrumMachineMarks.cpp: the marks of one hit, drawn in `area` (the cell, in the hit's scaled space). */
+    /** DrumMachineMarks.cpp: the marks of one hit, drawn in `area` (the cell, in the hit's scaled space) pulled in by
+     *  `inset` px. */
     void paintCellMarks(juce::Graphics& g, juce::Rectangle<float> area, const DrumCellMarks& marks, float alpha,
-                        bool dense);
+                        bool dense, float inset);
+    /** The cell key that shows the keyboard ring now, if any. */
+    std::optional<drumgrid::CellKey> focusRingKey() const;
     void paintPlayhead(juce::Graphics& g);
     void paintLaneCaption(juce::Graphics& g);
     void layoutToolbar();
@@ -711,9 +717,10 @@ private:
     /** The drawn velocity of each hit (x) and accent tick strength (y), keyed by note: an undo or redo that changes a
      *  hit's velocity eases the fill and the tick to the restored value (DrumMachineBlocks.cpp). */
     KeyedPointTween velocityTween_{*this};
-    KeyedRectTween blockTween_{*this}; ///< each hit's block (`drumblocks::Block::shape`), keyed by note
-    bool gridChanged_ = false;         ///< the last rebuild changed the step
-    double fadingStepBeats_ = 0.0;     ///< the grid the cells under the blocks fade out from, and the ones with a hit
+    drumcell::FocusStepIn focusStepIn_{*this}; ///< keyed by cell (drumgrid::cellKey)
+    KeyedRectTween blockTween_{*this};         ///< each hit's block (`drumblocks::Block::shape`), keyed by note
+    bool gridChanged_ = false;                 ///< the last rebuild changed the step
+    double fadingStepBeats_ = 0.0; ///< the grid the cells under the blocks fade out from, and the ones with a hit
     std::set<drumgrid::CellKey> fadingHits_;
     bool ownEditPending_ = false; ///< the next refresh follows this grid's own click or stroke
     double staggerTailMs_ = 0.0;

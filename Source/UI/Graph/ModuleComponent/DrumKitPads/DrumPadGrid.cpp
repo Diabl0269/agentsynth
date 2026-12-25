@@ -184,6 +184,7 @@ void DrumPadGrid::refresh() {
             cell.setTitle(padTitle(i));
     }
     retargetMarks();
+    refreshNotes();
     refreshColours();
     if (picked_ >= count_)
         pick(count_ - 1, false);
@@ -299,8 +300,9 @@ juce::String DrumPadGrid::padTitle(int index) const {
         const auto module = linkedModule(index);
         words << (module.isNotEmpty() ? ", plays " + module + " on your canvas" : juce::String(", removed, silent"));
     }
-    return kit_.pad(index).name + " pad, " + words + ", " + juce::String(slotOf(index) + 1) + " of " +
-           juce::String(visibleCount());
+    const auto note = noteShown(index);
+    return kit_.pad(index).name + " pad, " + words + (note.isEmpty() ? juce::String() : ", sounds " + note) + ", " +
+           juce::String(slotOf(index) + 1) + " of " + juce::String(visibleCount());
 }
 
 juce::String DrumPadGrid::padTooltip(int index) const {
@@ -716,6 +718,7 @@ void DrumPadGrid::paintPad(juce::Graphics& g, int index, juce::Rectangle<int> ar
     g.setColour(c.textPrimary);
     g.setFont(synth::theme::AppLookAndFeel::uiFont(kNameFont));
     g.drawText(pad.name, nameBounds(area), juce::Justification::centredLeft, true);
+    paintNote(g, index, area);
 }
 
 // The picked pad's accent ring (sliding between pads) and, while the grid holds keyboard focus, the focus ring
@@ -760,6 +763,11 @@ void DrumPadGrid::addTestModeState(juce::DynamicObject& into) const {
     for (const int i : order_)
         colours.add(juce::String(i + 1) + ":" + padColour(i, kit_.pad(i)).toDisplayString(false));
     into.setProperty("padColours", colours.joinIntoString(","));
+    juce::StringArray notes; // "pad:note", with a * where the song key moved it
+    for (const int i : order_)
+        if (noteShown(i).isNotEmpty())
+            notes.add(juce::String(i + 1) + ":" + noteShown(i) + (noteMoved(i) ? "*" : ""));
+    into.setProperty("padNotes", notes.joinIntoString(","));
     into.setProperty("padCount", count_);
     into.setProperty("visiblePads", visibleCount());
     into.setProperty("pickedPad", picked_ + 1);

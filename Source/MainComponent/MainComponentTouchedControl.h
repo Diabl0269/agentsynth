@@ -28,7 +28,7 @@ public:
         synth::ui::TimelineRulerComponent& ruler;
         const synth::TimelineDoc& doc;
         std::function<juce::Component*()> mixer; ///< the panel that holds the strips
-        std::function<double()> beatsPerBar;
+        std::function<const synth::TempoMapData*()> meter;
     };
     explicit MainComponentTouchedControl(Sources sources);
     ~MainComponentTouchedControl() override;

@@ -25,7 +25,7 @@ class TimelinePanelComponent;
  * range is selected: those lines name their tracks already) and the piano roll's selected notes. Message thread only.
  */
 synth::selectionctx::Snapshot readAISelection(GraphEditor& graph, synth::ui::TimelinePanelComponent& timeline,
-                                              const synth::TimelineDoc& doc, double beatsPerBar);
+                                              const synth::TimelineDoc& doc, const synth::TempoMapData* meter);
 
 /** Every card of the patch by the name the AI panel gives it (its title, numbered "Filter 1", "Filter 2" when two cards
  *  share one), as (node uid, name) in graph order. The selection chips, the edit-plan rows and the links in a reply's
@@ -41,7 +41,7 @@ struct AISelectionSources {
     GraphEditor& graph;
     synth::ui::TimelinePanelComponent& timeline;
     const synth::TimelineDoc& doc;
-    std::function<double()> barLength;                    ///< beats per bar
+    std::function<const synth::TempoMapData*()> meter;    ///< the song's bar lines
     std::function<void(const juce::String&)> notify = {}; ///< a short notice to the user
 };
 

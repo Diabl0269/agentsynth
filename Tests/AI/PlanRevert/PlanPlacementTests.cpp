@@ -398,3 +398,53 @@ TEST(PlanPlacementTests, APreviewLineNamesBarsForAPersonAndLeavesNamesAlone) {
     EXPECT_EQ(beatsAsBars("clears bars 5-8 on 1 track (Drums), removing 1 clip"),
               "clears bars 5-8 on 1 track (Drums), removing 1 clip");
 }
+
+namespace {
+
+const synth::TempoMapData kThreeFour(120.0, 3, 4);
+
+// 3/4 for eight bars (beats 0-24), then 4/4.
+synth::TempoMapData changingMeter() {
+    synth::TempoChangeList changes;
+    changes.count = 1;
+    changes.items[0].bar = 8;
+    changes.items[0].numerator = 4;
+    changes.items[0].denominator = 4;
+    return synth::TempoMapData(120.0, 3, 4, changes);
+}
+
+} // namespace
+
+TEST(PlanPlacementTests, BarsFollowTheSongsTimeSignature) {
+    EXPECT_EQ(barsText(wholeBars({{12, 24}}, &kThreeFour), &kThreeFour), "bars 5-8");
+    EXPECT_EQ(barsText(wholeBars({{13, 23}}, &kThreeFour), &kThreeFour), "bars 5-8") << "part of a bar is the bar";
+    const synth::TempoMapData sixEight(120.0, 6, 8); // three quarter-note beats a bar
+    EXPECT_EQ(barsText(wholeBars({{3, 6}}, &sixEight), &sixEight), "bar 2");
+    const auto changing = changingMeter();
+    EXPECT_EQ(barsText(wholeBars({{21, 28}}, &changing), &changing), "bars 8-9");
+    EXPECT_EQ(beatsAsBars("Places 1 clip at 24-32 on \"Drums\".", &changing),
+              "Places 1 clip in bars 9-10 on \"Drums\".");
+}
+
+TEST(PlanPlacementTests, ReplaceInThreeFourClearsExactlyTheBarsItNames) {
+    auto there = project({track("Drums", {{0, 36}})});
+    there.meter = kThreeFour;
+    const auto placed = placePlan(newDrums(12, 12), there, pick(Choice::replace));
+    EXPECT_EQ(placed.current().line, "Clears bars 5-8 on Drums, then puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["startBeat"], 12.0);
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 24.0);
+}
+
+TEST(PlanPlacementTests, ReplaceInSixEightAndAcrossAChangeClearsExactlyTheBarsItNames) {
+    auto there = project({track("Drums", {{0, 40}})});
+    there.meter = synth::TempoMapData(120.0, 6, 8);
+    auto placed = placePlan(newDrums(12, 12), there, pick(Choice::replace));
+    EXPECT_EQ(placed.current().line, "Clears bars 5-8 on Drums, then puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 24.0);
+
+    there.meter = changingMeter();
+    placed = placePlan(newDrums(21, 7), there, pick(Choice::replace));
+    EXPECT_EQ(placed.current().line, "Clears bars 8-9 on Drums, then puts the new part there");
+    EXPECT_EQ((double)op(placed.plan, 0)["startBeat"], 21.0);
+    EXPECT_EQ((double)op(placed.plan, 0)["endBeat"], 28.0);
+}
