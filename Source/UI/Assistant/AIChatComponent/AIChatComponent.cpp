@@ -383,7 +383,7 @@ void AIChatComponent::attachPaneKeys() {
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
              &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
-             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
+             selection_->chipRow.get(), selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
