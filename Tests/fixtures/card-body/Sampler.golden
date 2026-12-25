@@ -8,8 +8,8 @@ type Sampler size 400x507
   child 6 component id="" at 12,93 376x72 visible=1 title="Sample waveform" tip="Sample waveform: the loaded sample and its playhead" focusOrder=0 wantsFocus=0
   child 7 textButton id="" at 100,173 100x24 visible=1 title="Load Sample..." tip="Load an audio file (WAV, AIFF, FLAC, Ogg) into this Sampler" focusOrder=0 wantsFocus=1
   child 8 label id="" at 206,173 94x24 visible=1 title="" tip="" focusOrder=0 wantsFocus=0
-  child 9 slider id="Start" at 7,93 15x72 visible=0 title="Start" tip="Start: where playback begins. Drag it (Command places it freely) or use the arrow keys." focusOrder=0 wantsFocus=1
-  child 10 slider id="End" at 378,93 15x72 visible=0 title="End" tip="End: where playback stops. Drag it (Command places it freely) or use the arrow keys." focusOrder=0 wantsFocus=1
+  child 9 slider id="Start" at 7,93 15x72 visible=0 title="Start" tip="Start: where playback begins. Drag it (Ctrl places it freely) or use the arrow keys." focusOrder=0 wantsFocus=1
+  child 10 slider id="End" at 378,93 15x72 visible=0 title="End" tip="End: where playback stops. Drag it (Ctrl places it freely) or use the arrow keys." focusOrder=0 wantsFocus=1
   child 11 button id="" at 12,93 298x24 visible=0 title="Instrument, none" tip="Choose an instrument (Enter)" focusOrder=0 wantsFocus=1
   child 12 textButton id="" at 316,93 72x24 visible=0 title="Edit map" tip="See and edit the recordings, or double-click the card  (E)" focusOrder=0 wantsFocus=1
   child 13 label id="" at 12,121 376x16 visible=0 title="" tip="" focusOrder=0 wantsFocus=0

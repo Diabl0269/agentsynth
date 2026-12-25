@@ -1,6 +1,7 @@
 // SampleRegionHandle.cpp -- placing, painting, hit testing, the drag (with the zero-crossing settle), the keys and the
 // typed value.
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
+#include "ShortcutManager/ShortcutManager.h"
 #include "UI/Graph/RestoreGlideKey.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
@@ -27,9 +28,8 @@ SampleRegionHandle::SampleRegionHandle(Edge edge, SamplerModule& sampler, juce::
     , caption_({}, param.getName(100)) {
     setComponentID(param.getName(100));
     setTitle(param.getName(100));
-    setTooltip(edge == Edge::Start
-                   ? "Start: where playback begins. Drag it (Command places it freely) or use the arrow keys."
-                   : "End: where playback stops. Drag it (Command places it freely) or use the arrow keys.");
+    setTooltip(juce::String(edge == Edge::Start ? "Start: where playback begins." : "End: where playback stops.") +
+               " Drag it (" + platformCommandKeyName() + " places it freely) or use the arrow keys.");
     setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
     setWantsKeyboardFocus(true);
     attachment_ = std::make_unique<juce::SliderParameterAttachment>(param, *this);

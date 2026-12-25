@@ -187,7 +187,7 @@ void SamplerChrome::refreshSampleLabel(const juce::String& fallbackMessage) {
                        juce::dontSendNotification);
     nameLabel_.setTooltip(name);
     if (handleFade_ != nullptr)
-        syncHandles(false);
+        syncHandles(true); // the fade lands at once on a card that is not on screen
     host_.card->repaint();
 }
 

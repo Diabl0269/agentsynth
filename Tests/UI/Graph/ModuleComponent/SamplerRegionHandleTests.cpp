@@ -11,6 +11,7 @@
 #include "UI/Graph/CardBody/ModuleCardLayoutResolver.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SampleRegionHandle.h"
 #include "UI/Graph/ModuleComponent/SamplerChrome/SamplerChrome.h"
+#include "UI/Layout/FadeVisibility.h"
 
 using namespace cardbody_test;
 using synth::ui::SamplerChrome;
@@ -297,4 +298,35 @@ TEST(SamplerRegionHandle, AMacroFaceStillShowsAStartKnob) {
     });
     ASSERT_EQ(plan.items.size(), 1u);
     EXPECT_EQ(plan.items[0].param->paramID, "start");
+}
+
+TEST(SamplerRegionHandle, FadeInWhenASampleArrivesAndOnlyThen) {
+    Scene scene(false);
+    synth::ui::FadeVisibility::setAnimateOffScreenForTest(true);
+    const juce::ScopeGuard restore{[] { synth::ui::FadeVisibility::setAnimateOffScreenForTest(false); }};
+    const auto load = [&scene] {
+        scene.sampler().installSample(
+            sampler_test::makeSample(kFrames, 1, 44100.0, [](int, int i) { return 0.5f * std::sin((float)i * 0.03f); }),
+            false);
+        scene.chrome().poll();
+    };
+
+    load();
+    EXPECT_TRUE(scene.start().isVisible());
+    EXPECT_EQ(scene.start().getAlpha(), 0.0f) << "no pop: the first frame of the fade";
+    EXPECT_EQ(scene.end().getAlpha(), 0.0f);
+    synth::ui::FadeVisibility::stepAllForTest(1.0f);
+    EXPECT_EQ(scene.start().getAlpha(), 1.0f);
+
+    load(); // another sample: the handles were already there
+    EXPECT_EQ(scene.start().getAlpha(), 1.0f) << "a refresh that changes no visibility starts no fade";
+    EXPECT_EQ(scene.end().getAlpha(), 1.0f);
+}
+
+TEST(SamplerRegionHandle, TheLineDragsWhereACableWouldLandWhileNothingIsCabled) {
+    Scene scene;
+    drag(scene.start(), 0.3, scene.start().landingPoint().y);
+    EXPECT_NEAR(scene.value("start"), 0.3f, 0.01f) << "no cable, no dot: the line is the handle's";
+    drag(scene.end(), 0.7, scene.end().landingPoint().y);
+    EXPECT_NEAR(scene.value("end"), 0.7f, 0.01f);
 }
