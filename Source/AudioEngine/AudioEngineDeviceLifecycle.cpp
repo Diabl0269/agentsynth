@@ -245,6 +245,8 @@ void AudioEngine::changeListenerCallback(juce::ChangeBroadcaster* source) {
     if (isHosted() || source != &deviceManager)
         return;
 
+    replaceFallbackBluetoothInput();
+
     if (onDeviceStateChanged) {
         // createStateXml() itself can come back naming an input device the user never
         // actually enabled (JUCE's updateXml() always writes audioInputDeviceName, and its own

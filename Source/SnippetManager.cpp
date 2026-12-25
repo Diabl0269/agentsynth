@@ -7,6 +7,7 @@
 #include "Modules/CardLayout.h"
 #include "Modules/ModuleBase.h"
 #include "Modules/Snapshots/ModuleSnapshots.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager/SnippetManagerInternal.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -911,7 +912,7 @@ bool SnippetManager::saveSnippet(const juce::File& dir, const juce::String& name
         obj->setProperty("name", safe);
 
     auto file = dir.getChildFile(safe + kFileExtension);
-    return file.replaceWithText(juce::JSON::toString(stored));
+    return writeTextSafely(file, juce::JSON::toString(stored));
 }
 
 juce::var SnippetManager::loadSnippet(const juce::File& file) {

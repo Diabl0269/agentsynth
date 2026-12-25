@@ -157,6 +157,8 @@ public:
     ModDotTooltip& getTooltip() noexcept { return tooltip_; }
 
 private:
+    void endUndoGesture(std::shared_ptr<void>& undo);
+
     struct Gesture {
         juce::AudioProcessorGraph::NodeID card;
         int destChannel = 0;
@@ -167,7 +169,8 @@ private:
         std::shared_ptr<synth::ui::FineDrag> fine; // Shift slows the amount drag
         float startAmount = 0.0f;
         bool started = false;
-        bool doubleClick = false; // handled on the press; the rest of the press does nothing
+        std::shared_ptr<void> undo; // AppUndoManager::Gesture, open once `started`
+        bool doubleClick = false;   // handled on the press; the rest of the press does nothing
     };
 
     ModDotPanelFrame* launchPopoverFrame(std::unique_ptr<juce::Component> content, juce::Component& anchor);

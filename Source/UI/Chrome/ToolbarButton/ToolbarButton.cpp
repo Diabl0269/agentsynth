@@ -52,6 +52,8 @@ ToolbarButton::~ToolbarButton() {
     press_.driver.stop(updater_);
     lit_.driver.stop(updater_);
     loop_.driver.stop(updater_);
+    ring_.driver.stop(updater_);
+    caption_.driver.stop(updater_);
     cycle_.stop(updater_);
 }
 
@@ -75,13 +77,21 @@ float ToolbarButton::getInlineContentOffset() const {
 
 void ToolbarButton::setLabel(const juce::String& name, bool captionShown) {
     setTitle(name);
-    setButtonText(captionShown ? name : juce::String());
+    setCaption(captionShown ? name : juce::String());
+}
+
+void ToolbarButton::setCaption(const juce::String& caption) {
+    setButtonText(caption);
+    if (isNeutral())
+        slideCaption(caption);
     repaint();
 }
 
 int ToolbarButton::getPreferredWidth() const { return getPreferredWidthFor(getButtonText()); }
 
 int ToolbarButton::getPreferredWidthFor(const juce::String& text) const {
+    if (isNeutral())
+        return neutralWidthFor(text);
     const auto spec = toolbarChipSpec(layout_);
     if (!isInline())
         return (int)std::ceil(spec.chipWidth) + 4;
@@ -118,6 +128,9 @@ std::array<juce::Colour, 7> ToolbarButton::artColoursNow() const {
     if (lf == nullptr)
         return {};
     const auto& theme = lf->getTheme();
+    if (isNeutral())
+        return {theme.colors.textPrimary, neutralGround(theme),     theme.colors.bg0,   theme.colors.iconInk,
+                theme.colors.iconPaper,   getNeutralLitFill(theme), theme.colors.accent};
     return {toolbarGroupHue(theme, group_),
             theme.colors.iconInk,
             theme.colors.iconPaper,
@@ -134,6 +147,10 @@ void ToolbarButton::buildArt() {
     artLookAndFeel_ = &getLookAndFeel();
     artColours_ = artColoursNow();
     if (lf != nullptr && icon_ != synth::theme::Icon::kCount) {
+        if (isNeutral()) {
+            buildNeutralArt(*lf);
+            return;
+        }
         const auto& c = lf->getTheme().colors;
         const auto hue = toolbarGroupHue(lf->getTheme(), group_);
         const synth::theme::IconRoleColours rest{hue, hue.withMultipliedAlpha(synth::theme::kRoleSoftAlpha), c.iconInk,
@@ -253,7 +270,7 @@ void ToolbarButton::retarget(Fade& fade, float target, double inMs, double outMs
     if (!isShowing()) {
         fade.driver.stop(updater_);
         fade.value = target;
-        repaint();
+        stateFrame();
         return;
     }
     const float from = fade.value;
@@ -262,11 +279,15 @@ void ToolbarButton::retarget(Fade& fade, float target, double inMs, double outMs
         updater_, arriving ? inMs : outMs, arriving ? easeOutCubic : easeInCubic,
         [this, &fade, from, target](float t) {
             fade.value = from + (target - from) * t;
-            repaint();
+            stateFrame();
+            if (&fade == &caption_ && onWidthChanged)
+                onWidthChanged();
         },
         [this, &fade] {
             fade.value = fade.target;
-            repaint();
+            stateFrame();
+            if (&fade == &caption_ && onWidthChanged)
+                onWidthChanged();
             if (&fade == &loop_)
                 updateLoop(); // the keyframes are gone: stop the cycle
         });
@@ -274,15 +295,17 @@ void ToolbarButton::retarget(Fade& fade, float target, double inMs, double outMs
 
 juce::AffineTransform ToolbarButton::getPartTransform(int index) const {
     const auto i = (size_t)index;
-    if (!motionEnabled_ || index < 0 || index > 1 || restArt_.parts[i] == nullptr)
+    if (!motionEnabled_ || isNeutral() || index < 0 || index > 1 || restArt_.parts[i] == nullptr)
         return {};
     return toolbarPartTransform(motion_[i], restArt_.partBounds[i], hover_.value, hover_.target > 0.5f);
 }
 
-float ToolbarButton::getIconLift() const { return motionEnabled_ ? kHoverLiftPx * hover_.value : 0.0f; }
+// A neutral chip changes only its colours on hover and press: in a joined strip a lifted or squashed glyph would shift
+// against its dividers.
+float ToolbarButton::getIconLift() const { return motionEnabled_ && !isNeutral() ? kHoverLiftPx * hover_.value : 0.0f; }
 
 juce::Point<float> ToolbarButton::getChipSquash() const {
-    if (!motionEnabled_)
+    if (!motionEnabled_ || isNeutral())
         return {1.0f, 1.0f};
     return {1.0f - kPressSquashX * press_.value, 1.0f - kPressSquashY * press_.value};
 }
@@ -293,6 +316,13 @@ void ToolbarButton::paintButton(juce::Graphics& g, bool shouldDrawButtonAsHighli
     // repaint.
     if (artIsStale())
         buildArt();
+    if (isNeutral()) {
+        // A caption set through setButtonText alone (setLabel slides it) is caught up here.
+        if (getButtonText().isNotEmpty() != (caption_.target > 0.5f) ||
+            (caption_.target > 0.5f && shownCaption_ != getButtonText()))
+            slideCaption(getButtonText());
+        syncRing();
+    }
     if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
         lf->drawToolbarButton(g, *this, shouldDrawButtonAsHighlighted, shouldDrawButtonAsDown);
     else

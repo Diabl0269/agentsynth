@@ -41,12 +41,13 @@ juce::Colour iconButtonGlyphColour(const Theme& theme, const synth::ui::IconButt
 
 // Paints a synth::ui::ToolbarButton (ground, group chip, glyph, caption, focus ring) from `theme`.
 void paintToolbarButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+// The same for a neutral one (AppLookAndFeelNeutralButton.cpp), with its chip and its glyph's place; the functions
+// here call them for a button with that look.
+void paintNeutralButton(juce::Graphics& g, const synth::ui::ToolbarButton& button, const Theme& theme);
+juce::Rectangle<float> neutralChipBounds(const synth::ui::ToolbarButton& button);
+juce::AffineTransform neutralIconTransform(const synth::ui::ToolbarButton& button);
 // The chip a toolbar button's icon sits on, in the button's coordinates, before any press squash.
 juce::Rectangle<float> toolbarChipBounds(const synth::ui::ToolbarButton& button);
-// The chip of an icon-only inline toolbar button standing in `full` (its local bounds): centred both ways, the size
-// every transport-bar chip has. toolbarChipBounds uses it, and so does any other button that draws that chip itself
-// (the timeline's Follow button), so they stay the same height and in the same rows.
-juce::Rectangle<float> toolbarIconChipIn(juce::Rectangle<float> full);
 // The colour (with its alpha) the chip is filled with right now: the group colour at the rest / hover tint, easing to
 // the group's solid lit fill as the toggle lights. The menu notch derives its ink from this, over the bar it sits on.
 juce::Colour toolbarChipColour(const synth::ui::ToolbarButton& button, const Theme& theme);

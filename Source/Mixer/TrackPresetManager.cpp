@@ -2,6 +2,7 @@
 
 #include "Mixer/ChannelFlows/ChannelFlows.h"
 #include "Modules/ChannelStripModule.h"
+#include "Project/SafeFileWrite.h"
 #include "SnippetManager.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -204,7 +205,7 @@ bool TrackPresetManager::saveTrackPreset(const juce::File& dir, const juce::Stri
         obj->setProperty("name", safe);
 
     auto file = dir.getChildFile(safe + kFileExtension);
-    return file.replaceWithText(juce::JSON::toString(stored));
+    return writeTextSafely(file, juce::JSON::toString(stored));
 }
 
 juce::var TrackPresetManager::loadTrackPreset(const juce::File& dir, const juce::String& name) {

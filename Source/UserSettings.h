@@ -148,5 +148,7 @@ inline constexpr const char* kSoundBrowserMatchKeySettingKey = "soundBrowserMatc
 
 /** Whether the AI chat offers follow-up suggestions under its latest reply ("1", the default) or not ("0"). */
 inline constexpr const char* kShowFollowUpSuggestionsSettingKey = "showFollowUpSuggestions";
+// Settings, AI: an edit plan with nothing in its way goes into the project as it arrives. Off to begin with.
+inline constexpr const char* kApplyPlansByThemselvesSettingKey = "applyPlansByThemselves";
 
 } // namespace synth

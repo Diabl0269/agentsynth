@@ -183,6 +183,58 @@ TEST(MidiRemoteEngineReconcileTest, ReaddingANodeWithTheSameUuidResolvesAgain) {
 }
 
 // ============================================================================
+// A node that goes while a knob is being turned takes the open gesture with it
+// ============================================================================
+
+// Regression test for FRO3281: deleting a module mid-turn left a gesture open on its freed parameter.
+TEST(MidiRemoteEngineReconcileTest, DeletingTheNodeMidGestureDropsTheGesture) {
+    juce::AudioProcessorGraph::Node::Ptr node; // outlives the engine, so a gesture left open stays safe to end
+    juce::AudioProcessorGraph graph;
+    node = graph.addNode(std::make_unique<FilterModule>());
+    setUuid(*node, kNodeUuid);
+
+    RemoteEngine engine;
+    engine.setClock([] { return 1000.0; }); // the gesture never expires by itself
+    engine.setProfiles({makeProfile({makeControl("c", MessageType::cc, 1, 10, Encoding::abs7)})});
+    engine.setSources({juce::String(kSource)});
+    engine.setAssignments({makeParamAssignment("a1", "c", MessageType::cc, 1, 10, Encoding::abs7, "cutoff")});
+    engine.reconcile(graph);
+    ASSERT_TRUE(engine.handleMessage(kSource, juce::MidiMessage::controllerEvent(1, 10, 127)));
+    engine.drain();
+    ASSERT_EQ(engine.activeGestureCount(), 1);
+
+    ASSERT_NE(graph.removeNode(node->nodeID), nullptr);
+    engine.reconcile(graph);
+
+    EXPECT_EQ(engine.activeGestureCount(), 0) << "the gesture still points at the deleted module's parameter";
+}
+
+// Regression test for FRO3281: a module rebuilt under the same uuid kept the gesture on the old parameter.
+TEST(MidiRemoteEngineReconcileTest, ReplacingTheNodeUnderTheSameUuidMidGestureDropsTheGesture) {
+    juce::AudioProcessorGraph::Node::Ptr node;
+    juce::AudioProcessorGraph graph;
+    node = graph.addNode(std::make_unique<FilterModule>());
+    setUuid(*node, kNodeUuid);
+
+    RemoteEngine engine;
+    engine.setClock([] { return 1000.0; });
+    engine.setProfiles({makeProfile({makeControl("c", MessageType::cc, 1, 10, Encoding::abs7)})});
+    engine.setSources({juce::String(kSource)});
+    engine.setAssignments({makeParamAssignment("a1", "c", MessageType::cc, 1, 10, Encoding::abs7, "cutoff")});
+    engine.reconcile(graph);
+    ASSERT_TRUE(engine.handleMessage(kSource, juce::MidiMessage::controllerEvent(1, 10, 127)));
+    engine.drain();
+    ASSERT_EQ(engine.activeGestureCount(), 1);
+
+    ASSERT_NE(graph.removeNode(node->nodeID), nullptr);
+    auto replacement = graph.addNode(std::make_unique<FilterModule>());
+    setUuid(*replacement, kNodeUuid);
+    engine.reconcile(graph);
+
+    EXPECT_EQ(engine.activeGestureCount(), 0) << "the gesture still points at the old module's parameter";
+}
+
+// ============================================================================
 // A setter alone (setAssignments/setProfiles) is NOT a graph change
 // ============================================================================
 

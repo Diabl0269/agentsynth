@@ -793,6 +793,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
         {synth::ui::kSoundRowShowBarsKey, "Sound list: show bars", "sounds browser loop row", true, nullptr},
         {synth::ui::kSoundRowShowLengthKey, "Sound list: show length", "sounds browser duration row", true, nullptr},
         {synth::ui::kSoundRowShowKeyKey, "Sound list: show key", "sounds browser loop scale row", true, nullptr},
+        {synth::kApplyPlansByThemselvesSettingKey, "Apply plans by themselves",
+         "ai assistant chat auto apply edit plan automatically", false, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.

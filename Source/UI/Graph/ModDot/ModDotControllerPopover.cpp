@@ -187,7 +187,10 @@ void ModDotController::dotDoubleClicked(juce::AudioProcessorGraph::NodeID card, 
         open->setRemoveHighlighted(true);
 }
 
+// The tick also ends the undo step of a drag whose control was destroyed under the pointer: no release will come.
 void ModDotController::tickPopover() {
+    if (gesture_.has_value() && gesture_->knob == nullptr)
+        endUndoGesture(gesture_->undo);
     if (auto* open = getPopover())
         open->syncFromGraph();
     if (auto* open = getTabPanel())

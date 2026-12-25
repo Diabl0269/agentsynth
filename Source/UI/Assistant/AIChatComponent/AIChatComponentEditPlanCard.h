@@ -3,6 +3,8 @@
 #include "AIChatComponent.h"
 #include "CardUndoConflict.h"
 #include "CardUndoState.h"
+#include "PictureFadeOut.h"
+#include "PlaceState.h"
 #include "PlanRowView.h"
 #include "SelectableChatText.h"
 #include "SongCardThumbs.h"
@@ -10,6 +12,8 @@
 #include "UI/Layout/TextLinkButton.h"
 
 namespace synth {
+
+class PlaceRow;
 
 // The one card an answer that changes the project renders: what the plan would do (one row per change of the patch,
 // "Filter 1 | Cutoff | 2.0 kHz -> 800 Hz", then one line per timeline phase), and one Apply that hands the whole plan
@@ -37,11 +41,14 @@ public:
     // with no snapshots it then offers Apply again instead of Undo.
     EditPlanCard(const MessageData& data, std::function<bool()> onApply, RateCallback onRate,
                  CardUndoHooks undoHooks = {});
+    ~EditPlanCard() override;
 
     // Where the card stands; setPhase() follows the project when Cmd+Z or Shift+Cmd+Z moved it.
     CardPhase getPhase() const { return phase; }
     void setPhase(CardPhase newPhase, bool animateIcons);
     bool isConflictShown() const { return conflictFade_.isShown(); }
+    PlaceRow& placeRowForTesting() { return *placeRow; }
+    juce::String previewTextForTesting() const { return previewLines.joinIntoString("\n"); }
     // The snapshots this card's Undo worked from are gone (a project was opened): Apply again is all that is left.
     void snapshotsDropped();
 
@@ -83,6 +90,11 @@ private:
     void pressApplyAgain();
     bool undoAvailable() const { return undoHooks.canUndo && undoHooks.canUndo(); }
     void showPhase();
+    void showPreview(const MessageData& data);
+    void pickPlace(planplace::Choice choice);
+    void layoutPreview(juce::Rectangle<int> area);
+    int previewBlockHeight(int width) const;
+    int previewBlockNow(int width) const;
     juce::Component* primaryButton();
     void startSavePreset();
     void showPresetSaved();
@@ -137,6 +149,12 @@ private:
     std::vector<std::unique_ptr<synth::ui::StepIconView>> rowIcons; // one per preview line, none for a refused plan
     int textInset() const { return rowIcons.empty() ? 0 : kIconSize + kIconGap; }
     SelectableChatText notesLabel;
+    // Another choice of place brings other rows: the old ones fade out as a picture while these fade in.
+    PictureFadeOut previewWas;
+    int previewHeightWas = 0;
+    const std::int64_t messageId;
+    std::shared_ptr<PlaceState> place;
+    std::unique_ptr<PlaceRow> placeRow;
     synth::ui::TextLinkButton detailsButton{"Show details", juce::Justification::centredLeft,
                                             synth::ui::TextLinkRole::Secondary};
     std::unique_ptr<juce::TextButton> applyButton;

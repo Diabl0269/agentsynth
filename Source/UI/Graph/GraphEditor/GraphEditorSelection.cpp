@@ -635,6 +635,7 @@ void GraphEditor::cancelLiveDragGestures() {
     // highlighted forever — no-op when nothing was armed, same as the two clears above.
     clearMacroDragCandidate();
     macroController_.clearMacroNestCandidate(); // a macro body drag's nest target, likewise
+    macroDragUndo_.reset();
 }
 
 // ---- Macro card drag (MacroCardComponent's own ComponentDragger calls these) -------------------
@@ -649,7 +650,7 @@ void GraphEditor::beginMacroCardDrag(const juce::String& macroId) {
     macroController_.selectMacroForDrag(macroId); // a macro already selected with others drags them all
     // Every drag tick writes the members' live positions into the graph, so undo's "before" is taken here, not at drop.
     if (undoManager)
-        undoManager->captureBeforeState(audioEngine.getGraph());
+        macroDragUndo_ = undoManager->beginGesture(audioEngine.getGraph());
     beginSelectionDrag();
     macroController_.beginMacroUnitDrag(macroId); // holds the parent's border still while it drags
 }
@@ -751,8 +752,7 @@ bool GraphEditor::cancelMacroUnitDrag() {
         if (card != nullptr && card->isBodyDragActive())
             card->abandonBodyDrag();
     macroController_.clearMacroNestCandidate();
-    if (undoManager)
-        undoManager->takeCapturedGraphBeforeState(); // discard the unused "before" capture
+    macroDragUndo_.reset(); // nothing moved: let the "before" capture go
     edgeScroll_->end();
     cancelSelectionDrag();
     repaintCanvas();
@@ -763,8 +763,7 @@ bool GraphEditor::cancelMacroUnitDrag() {
 // multi-selection so a drag could move it; a plain click selects just this macro, as a click on a module does.
 void GraphEditor::cancelMacroCardDrag(const juce::String& macroId) {
     macroController_.clearMacroNestCandidate();
-    if (undoManager)
-        undoManager->takeCapturedGraphBeforeState(); // discard the unused "before" capture
+    macroDragUndo_.reset(); // nothing moved: let the "before" capture go
     cancelSelectionDrag();
     if (!macroController_.isMacroSelected(macroId))
         macroController_.selectMacro(macroId, false);

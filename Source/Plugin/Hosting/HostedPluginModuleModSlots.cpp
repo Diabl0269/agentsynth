@@ -296,4 +296,53 @@ bool HostedPluginModule::applyStateInPlace(const PluginIdentity& identity, const
     return true;
 }
 
+// The slot table of a step that is undone or redone while the parameters stay as they are now. A slot the target lacks
+// settles its parameter at its resting value, as unplugging its cable does; one that stays keeps the resting value it
+// has now; one that comes back rests wherever its parameter is (no "base": modSlotsFromVar reads it).
+void HostedPluginModule::modSlotsFromVarKeepingValues(const juce::var& slots) {
+    std::array<juce::String, kMaxModSlots> wanted;
+    juce::Array<juce::var> entries;
+    if (auto* array = slots.getArray()) {
+        for (const auto& entry : *array) {
+            const int slot = entry.getProperty("slot", -1);
+            if (slot < 0 || slot >= kMaxModSlots)
+                continue;
+            wanted[(size_t)slot] = entry.getProperty("paramId", {}).toString();
+            auto* kept = new juce::DynamicObject();
+            kept->setProperty("slot", slot);
+            kept->setProperty("paramId", wanted[(size_t)slot]);
+            const float base = modSlotBase_[(size_t)slot].load(std::memory_order_relaxed);
+            if (base >= 0.0f && wanted[(size_t)slot] == modSlotParamIds_[(size_t)slot])
+                kept->setProperty("base", base);
+            entries.add(juce::var(kept));
+        }
+    }
+    if (wanted == modSlotParamIds_)
+        return; // the audio thread owns the resting values: leave them alone
+    for (int k = 0; k < kMaxModSlots; ++k)
+        if (wanted[(size_t)k] != modSlotParamIds_[(size_t)k])
+            releaseModSlot(kModChannelBase + k);
+    modSlotsFromVar(juce::var(entries));
+}
+
+// No instance yet (asleep, loading, or a plugin that is not here): the state it will load stays the one this module
+// holds, and a load in flight carries on.
+bool HostedPluginModule::applyStateKeepingPluginEdits(const juce::var& state) {
+    auto* object = state.getDynamicObject();
+    if (object == nullptr || !identity_.isValid() || !(PluginIdentity::fromVar(state) == identity_))
+        return false;
+
+    setCardLayoutOverride(object->getProperty("cardLayout"));
+    modSlotsFromVarKeepingValues(object->getProperty(kModSlotsKey));
+
+    const bool folded = static_cast<bool>(object->getProperty("outputsFolded"));
+    const bool foldChanged = folded != outputsFolded_;
+    outputsFolded_ = folded;
+    if (object->hasProperty("outputs"))
+        applySavedOutputs(object->getProperty("outputs"), /*keyPresent*/ true, foldChanged);
+    else if (foldChanged && onOutputsChanged)
+        onOutputsChanged();
+    return true;
+}
+
 } // namespace synth

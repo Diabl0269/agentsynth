@@ -81,39 +81,37 @@ and the tripwire test that guards it.
 The piano roll deliberately does not handle the digits at all: that binding belongs to the panel,
 so the roll and the panel can never disagree about which tool is active.
 
-## The strip
+## The tool strip
 
-Seven `juce::DrawableButton`s (`ImageOnButtonBackground`), built unconditionally in
-`TimelinePanelComponent`'s constructor — a headless build simply has no icon to draw in them, and
-`getToolButton(tool)` is never null once the panel exists. One shared radio group id means clicking
-one un-toggles the rest, and each carries a tooltip with the digit (`"Split (3)"`, from
-`editToolName(tool) + " (" + editToolKeyDigit(tool) + ")"`). `kEditToolButtonWidth` is 28 px.
+`EditToolStrip` (`Source/UI/Timeline/EditToolStrip.h`), left of the Sizing field in the bar: the seven tools joined into
+one shape, in `kAllEditTools` order (1, 2, 3, 4, 5, 7, 8). They sit beside Sizing and Snap because all of them say how the
+next edit behaves.
 
-Laid out left-to-right in `kAllEditTools` order (1, 2, 3, 4, 5, 7, 8) immediately left of the snap
-combo and toggle in the transport bar: both are "how the next edit behaves" chrome, so they read as
-one group without pushing the transport controls off their left-aligned home. While Draw is the active
-tool, the Draw shape buttons slide out between the Draw button and the follow-playhead toggle
-([automation](automation.md#draw-shapes-and-the-lane-range)).
+- **Shape**: one ground 24 px high with 7 px corners, seven 28 px cells with no gap, and a 1 px divider between two
+  cells, 5 px short of the ground's top and bottom. Colours are the [neutral chips'](../layout/chrome.md#neutral-chips);
+  the divider is the text colour at 16%.
+- **Cells** are neutral `ToolbarButton`s in one radio group (`setStripCell`). Hover, press and lit fill the cell with
+  7 px corners; the focus ring runs inside the cell.
+- **Nothing touches a divider.** A divider fades out by the strongest of lit, hover, press and ring on the cell on
+  either side of it (`getDividerAmount`, `ToolbarButton::getActivity`), on the same tweens, and its column belongs to
+  neither cell. Guard: `EditToolStripPaintTest` in `TimelineBarPaintTests.cpp`, every state on every cell in every theme.
+- **Icons** are the glyphs the tools' cursors are drawn from. Draw is the `DrawPenButton`: it paints the current shape's
+  icon and the [menu notch](#the-side-menu-notch).
 
-`applyToolStripTheme()` (constructor plus `lookAndFeelChanged()`) re-applies each icon from
-`AppLookAndFeel::getIcon`. The active-tool highlight is a **background**, not a different icon tint: the look-and-feel's
-`drawButtonBackground` paints the lit fill (the button-on colour, the theme accent) at paint time, so it follows the theme
-with no per-button colour to refresh — the glyph reads the same lit or not; see
-[`layout/icons.md`](../layout/icons.md). Null-guarded on both a headless LnF and a headless icon
-library.
-The Draw button is the exception that paints its own glyph (the current shape's icon in the theme's primary ink, or the best-contrasting theme ink while lit, then the shared [menu notch](#the-side-menu-notch)). Its background is the same `drawButtonBackground` call (button / button-on colours) the other
-tool buttons go through, so its lit and unlit fills equal theirs in every built-in theme. (It used to fill from
-`colors.toolActive`, a literal the built-in themes do not override, which is why it stayed blue after a theme switch.)
+The panel's `getToolButton(tool)` is never null; without icon assets the cells are blank and still work. Each has the
+tooltip `editToolName(tool) + " (" + key + ")"`. No cell takes keyboard focus on a click: Cut and Copy go to whatever holds
+focus, which stays in the clip lanes. The keys reach the cells through the bar's
+[key ring](../control/focus-regions.md).
 
 ## The Sizing field
 
-`ClipSizingButton` (`Source/UI/Timeline/ClipSizingButton.h`), right of the tool buttons: a `ToolbarButton` (Edit group,
-`ToolbarButtonLayout::Inline`) like Add Track and Snap, so it has their chip, caption, hover tween and focus ring. Its
+`ClipSizingButton` (`Source/UI/Timeline/ClipSizingButton.h`), right of the tool strip: a [neutral](../layout/chrome.md#neutral-chips)
+`ToolbarButton` like Snap, so it has its chip, caption, hover tween and focus ring. Its
 icon is the mode: `Icon::ClipSizingTrim` (a clip edge cutting a note, the part past it faded), `ClipSizingCarry` (one
 arrow over the notes and the edge: they travel together) and `ClipSizingStretch` (a spring pulled between two edges),
 the way Cubase badges its sizing modes on the selection tool. With "Show button labels" on (`setToolbarLabelsShown`) the
-caption is the short mode name ("Trim", "Carry", "Stretch"); off, the button is the chip alone. Either way its width is
-`getFixedWidth()`: the widest caption's width (just the chip with labels off), so choosing a mode never resizes it or moves its
+caption is the short mode name ("Trim", "Carry", "Stretch"); off, the chip holds the icon alone, and the width slides between the two. Either way its width is
+`getFixedWidth()`: the widest caption's width (28 px with labels off), so choosing a mode never resizes it or moves its
 neighbours. The icon is the state: the chip is the same in every mode (it is never lit), so Trim never looks switched off. A small notch in the chip's lower-right corner marks the menu ([the notch](#the-side-menu-notch)); it never touches the glyph, which keeps its full size and centred place, and it is the same with labels off.
 A click (or Enter while it has focus; Space stays transport play/stop), a right-click, a press in the corner notch or a press held for 400 ms opens a menu (the last three never change the mode) of the three modes, each its full name and one short
 clause on what it does to the clip ("Stretch to fit: notes and audio scale"), and a closing tip about Option. The menu is as wide as its longest row,
@@ -129,8 +127,7 @@ and its tooltip (the only name with labels off) starts "Clip sizing: <full mode 
 
 Both bars are built of `ToolbarButton`s: `TimelineTopBarRingTests` walks the Timeline transport row and the
 Mixer toolbar and fails on any visible `juce::TextButton` outside a short allow-list of controls that are not toolbar
-buttons. The follow-playhead button and the edit tools are icon-only `DrawableButton`s with their own painting (the
-follow button's right-click mode menu, the tools' lit fill), left as they are.
+buttons.
 
 ## Range menu
 

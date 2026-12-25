@@ -4,6 +4,7 @@
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
@@ -22,6 +23,7 @@
 #include "UI/Layout/FocusRegionOutlineFade.h"
 #include "UI/Layout/FocusStepWithin.h"
 #include "UI/Layout/ReducedMotion.h"
+#include "UI/Layout/TextFit.h"
 #include "UI/Layout/TextLinkButton.h"
 #include "UI/Theme/PanelEdge.h"
 #include <cmath>
@@ -52,6 +54,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     selection_ = std::make_unique<SelectionChips>(*this);
     editVersions_ = std::make_unique<EditVersions>(*this);
     planRetry_ = std::make_unique<PlanRetry>(*this);
+    placing_ = std::make_unique<Placing>(*this);
     agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
     // Makes grabKeyboardFocus() on THIS component (the "aiPanel" focus region's root) succeed
@@ -597,18 +600,8 @@ juce::String AIChatComponent::formatResponseTime(int ms) {
     return juce::String(minutes) + "m " + juce::String(seconds) + "s";
 }
 
-// Measured with a juce::GlyphArrangement (the wrapping drawFittedText()/drawLabel() use) and rounded up, so a box that
-// lands exactly on a line boundary gets the extra line rather than one short: a fixed single-line height clipped the
-// "Preview unavailable..." status line and truncated the downgrade notice.
 int AIChatComponent::computeWrappedTextHeight(const juce::Font& font, const juce::String& text, int width) {
-    if (text.isEmpty())
-        return (int)std::ceil(font.getHeight());
-
-    juce::GlyphArrangement ga;
-    ga.addJustifiedText(font, text, 0.0f, 0.0f, (float)juce::jmax(20, width), juce::Justification::left);
-    const int wrapped = (int)std::ceil(ga.getBoundingBox(0, -1, true).getHeight());
-    // +2px slack for the line-boundary rounding case described in the header doc comment.
-    return juce::jmax((int)std::ceil(font.getHeight()), wrapped) + 2;
+    return synth::ui::wrappedTextHeight(font, text, width);
 }
 
 int AIChatComponent::getLastAssistantResponseMs() const {

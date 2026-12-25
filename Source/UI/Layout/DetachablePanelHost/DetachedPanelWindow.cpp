@@ -7,7 +7,7 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kDefaultWidth = 640;
+constexpr int kDefaultWidth = 960; // the timeline's bar shows every button, its captions and the tempo
 constexpr int kDefaultHeight = 420;
 
 // A persisted rect this small (or smaller) is never something a user actually resized to --

@@ -4,6 +4,7 @@ target_sources(Tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/App/ProjectOpenProfileTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Engine/LoadGateTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Project/DeferredAssetLoadsTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Project/ProjectBundleDurabilityTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ProjectLoad/LoadRevealTimelineTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ProjectLoad/ProjectLoadPipelineTests.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/UI/Graph/ProjectLoad/SignalFlowOrderTests.cpp

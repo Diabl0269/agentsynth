@@ -74,6 +74,24 @@ TEST(DeferredAssetLoads, InsideAScopeASampleDecodesLaterAndKeepsItsPath) {
     EXPECT_FALSE(loads.hasPending());
 }
 
+// Regression test for FRO3266: a background decode that found no file forgot the path.
+TEST(DeferredAssetLoads, AMissingFileKeepsItsPathAfterTheDecodeFails) {
+    const auto missing = synth::test::uniqueTempPath("deferred-missing", ".wav");
+    synth::DeferredAssetLoads loads;
+    loads.holdDecodesForTest(true);
+    SamplerModule sampler;
+    WavetableOscillatorModule wavetable;
+    {
+        const synth::DeferredAssetLoads::Scope scope(&loads);
+        sampler.setExtraState(stateFor(synth::module_file_keys::kSampleFile, missing));
+        wavetable.setExtraState(stateFor(synth::module_file_keys::kWavetableFile, missing));
+    }
+    loads.finishAllForTest();
+
+    EXPECT_EQ(sampler.getExtraState()[synth::module_file_keys::kSampleFile].toString(), missing.getFullPathName());
+    EXPECT_EQ(wavetable.getExtraState()[synth::module_file_keys::kWavetableFile].toString(), missing.getFullPathName());
+}
+
 TEST(DeferredAssetLoads, ALaterLoadWinsOverAPendingDecode) {
     TempWav first(4800), second(9600);
     synth::DeferredAssetLoads loads;

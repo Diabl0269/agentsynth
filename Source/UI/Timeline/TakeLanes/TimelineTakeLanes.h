@@ -32,7 +32,8 @@ public:
     /** Runs an edit as one undo step (the track header host's). Unset runs it as it is. */
     std::function<void(const std::function<void()>&)> performEdit;
     std::function<bool(juce::Graphics&, const Clip&, juce::Rectangle<int>, juce::Colour)> paintWaveform;
-    std::function<double()> secondsPerBeat; // the song's, for what a beat of a take's file lasts
+    std::function<double()> secondsPerBeat;               // the song's, for what a beat of a take's file lasts
+    std::function<const synth::TempoMapData*()> tempoMap; // the song's, or null; used where its tempo changes
     std::function<double()> beatsPerBar;
     std::function<double()> playheadBeat;
     /** A lane took keyboard focus: the panel's selected track follows. */
@@ -111,6 +112,7 @@ private:
 
     std::vector<Key> rowsOf(synth::TrackId track) const;
     double secondsPerBeatNow() const { return secondsPerBeat ? secondsPerBeat() : 0.5; }
+    const synth::TempoMapData* tempoMapNow() const { return tempoMap ? tempoMap() : nullptr; }
     void edit(const std::function<void()>& mutation);
     void makeLane(const Key& key);
     void refreshLane(const Key& key, const synth::Track& track, int trackIndex);

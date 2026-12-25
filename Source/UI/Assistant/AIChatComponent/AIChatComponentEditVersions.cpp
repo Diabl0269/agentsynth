@@ -1,6 +1,7 @@
 #include "AIChatComponentEditVersions.h"
 #include "AI/PlanRevert/PlanRevert.h"
 #include "AIChatComponentCardReply.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "CardUndoState.h"
@@ -330,6 +331,7 @@ std::vector<AIProvider::Message> AIChatComponent::EditVersions::historyUpTo(size
             continue;
         auto content = reconstructMessageContent(m);
         takeDurationMarker(content);
+        Placing::takeMarker(content);
         takeSongMarker(content);
         turns.push_back({m.role, content});
     }
@@ -531,6 +533,7 @@ AIChatComponent::MessageData AIChatComponent::EditVersions::replayed(const juce:
         }
     }
     const int tookMs = takeDurationMarker(content);
+    auto place = Placing::takeMarker(content);
     const auto savedSong = takeSongMarker(content);
     const bool applied = content.contains(kPlanAppliedMarker);
     juce::String cleanText;
@@ -544,9 +547,12 @@ AIChatComponent::MessageData AIChatComponent::EditVersions::replayed(const juce:
         data.wordReplies = std::make_shared<const std::vector<wordreply::Item>>(std::move(wordReplies));
     data.planApplied = applied && !planJson.isEmpty();
     data.responseMs = role == "assistant" ? tookMs : -1;
+    data.place = std::move(place);
     chat.attachPlanPreview(data, plan);
     if (role == "assistant")
         restoreBuiltSong(data, savedSong);
+    if (data.song != nullptr)
+        data.song->place = std::exchange(data.place, nullptr);
     return data;
 }
 

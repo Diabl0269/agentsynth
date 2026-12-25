@@ -22,7 +22,7 @@ class AppUndoManager;
 // (see docs/mixer/fader.md).
 //
 // Undo: a juce::AudioProcessorParameter::Listener on the bound param brackets ONE
-// captureBeforeState()/pushSnapshotFromCapture() pair per drag gesture -- the exact mechanism
+// AppUndoManager gesture per drag -- the exact mechanism
 // ModuleComponent::parameterGestureChanged already uses for every module's own knobs
 // (Source/UI/Graph/ModuleComponent/ModuleComponentInteraction.cpp), just triggered from the
 // mixer's own slider instead of a module card's. MixerFaderSlider has no direct access to
@@ -129,6 +129,7 @@ private:
     AppUndoManager* undoManager_ = nullptr;
     juce::AudioParameterFloat* param_ = nullptr;
     bool gestureActive_ = false;
+    std::shared_ptr<void> undoGesture_; // open while gestureActive_
 
     struct LinkedPeer {
         juce::AudioParameterFloat* param = nullptr;

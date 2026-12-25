@@ -25,7 +25,7 @@
 TEST_SLOT_TIMEOUT_STATUS=75
 
 test_shards_cores() {
-    (command -v nproc >/dev/null 2>&1 && nproc) || sysctl -n hw.ncpu 2>/dev/null || echo 4
+    (command -v nproc >/dev/null 2>&1 && nproc) || sysctl -n hw.ncpu 2>/dev/null || /usr/sbin/sysctl -n hw.ncpu 2>/dev/null || echo 4
 }
 
 # test_slots_dir <repo_root> -- the slot folder every worktree of <repo_root> shares.

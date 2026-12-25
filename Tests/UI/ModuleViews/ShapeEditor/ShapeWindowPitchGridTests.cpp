@@ -5,7 +5,7 @@
 #include "../../../TestSettingsHelpers.h"
 #include "../../../TestWait.h"
 #include "../../Accessibility/TabOrderHelpers.h"
-#include "../../Layout/ChipSweepSupport.h"
+#include "../../Layout/ChipSweepLitChip.h"
 #include "../../Layout/SnapButtonExpect.h"
 #include "Modules/Filter/CustomFilterBlend.h"
 #include "Modules/Filter/CustomFilterShapes.h"

@@ -102,7 +102,7 @@ void InputTakeRecorder::latchHaltIfRateDiffers(double sampleRate) noexcept {
 // One pass's slice of the input for every capturing slot. A selected channel the device did not deliver this pass
 // is pushed as silence rather than skipped, so frame f of every take stays at its anchor + f.
 void InputTakeRecorder::push(const float* const* inputs, int numInputs, int numSamples,
-                             juce::int64 blockStartTimelineSample, bool anchorValid) noexcept {
+                             juce::int64 blockStartTimelineSample, bool anchorValid, bool loopOn) noexcept {
     if (!isAnyCapturing() || numSamples <= 0)
         return;
     const int available = inputs != nullptr ? numInputs : 0;
@@ -112,13 +112,14 @@ void InputTakeRecorder::push(const float* const* inputs, int numInputs, int numS
         const int first = slot.firstChannel.load(std::memory_order_relaxed);
         const float* pair[TakeCaptureWriter::kMaxChannels] = {first < available ? inputs[first] : nullptr,
                                                               first + 1 < available ? inputs[first + 1] : nullptr};
-        slot.writer->push(pair, TakeCaptureWriter::kMaxChannels, numSamples, blockStartTimelineSample, anchorValid);
+        slot.writer->push(pair, TakeCaptureWriter::kMaxChannels, numSamples, blockStartTimelineSample, anchorValid,
+                          loopOn);
     }
 }
 
 // A pass longer than the buffer records its first kStripBufferFrames frames and silence for the rest, so frame f of the
 // take stays at its anchor + f. The anchor is the pass's block start, like a device slot's.
-void InputTakeRecorder::pushStripSlots(int numSamples, juce::int64 blockStartTimelineSample) noexcept {
+void InputTakeRecorder::pushStripSlots(int numSamples, juce::int64 blockStartTimelineSample, bool loopOn) noexcept {
     if (!isAnyCapturing() || numSamples <= 0)
         return;
     const int filled = juce::jmin(numSamples, kStripBufferFrames);
@@ -128,10 +129,10 @@ void InputTakeRecorder::pushStripSlots(int numSamples, juce::int64 blockStartTim
         const float* const channels[TakeCaptureWriter::kMaxChannels] = {slot.stripBuffer.getReadPointer(0),
                                                                         slot.stripBuffer.getReadPointer(1)};
         slot.writer->push(channels, TakeCaptureWriter::kMaxChannels, filled, blockStartTimelineSample,
-                          /*anchorValid*/ true);
+                          /*anchorValid*/ true, loopOn);
         if (numSamples > filled)
             slot.writer->push(nullptr, 0, numSamples - filled, blockStartTimelineSample + filled,
-                              /*anchorValid*/ false);
+                              /*anchorValid*/ false, loopOn);
         slot.stripBuffer.clear(0, filled);
     }
 }

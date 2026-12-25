@@ -785,6 +785,10 @@ public:
     void forEachStoredVariationClip(const std::function<void(const Clip&)>& visit) const;
     // Rewrites the audio refs of those clips (and their stretch origins) through `rewrite`; false when none matched.
     bool remapStoredAssetRefs(const std::map<juce::String, juce::String>& rewrite);
+    // Calls `visit` for every audio file ref the document holds, wherever it sits; a ref may come more than once.
+    void forEachAssetRef(const std::function<void(const juce::String&)>& visit) const;
+    // Rewrites every one of those refs through `rewrite`, frozen tracks included; false when none matched.
+    bool remapAssetRefs(const std::map<juce::String, juce::String>& rewrite);
     // Turns each marker into a section up to the next marker (the last up to endBeat); returns placements made.
     int makeSectionsFromMarkers(double endBeat, const std::function<juce::uint32(int index)>& colourFor,
                                 double secondsPerBeat);

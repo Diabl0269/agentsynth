@@ -6,6 +6,7 @@
 #include "UI/Layout/ReadingFocusOrder.h"
 #include "UI/Layout/UIAnimation.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
+#include "UI/Theme/IconGlyphs.h"
 #include "UI/Timeline/MetronomeOptionsPanel.h"
 #include <algorithm>
 #include <cmath>
@@ -13,15 +14,11 @@
 namespace synth::ui {
 
 namespace {
-// 26 (was 22): timeline-panel button-size sweep, paired with growing
-// Metrics::timelineTransportBarHeight (28->34) so the glyphs actually render larger instead of
-// being clamped straight back down by resized()'s `min(kButtonSize, bounds.getHeight())`.
-constexpr int kButtonSize = 26;
-// Inter-control spacing. Widened from 4 px: the row read as one dense block of glyphs rather than
-// four separate buttons. Group separations are kGap * 2.
-constexpr int kGap = 7;
-// The bar's own padding inside its strip. This is plain breathing room — kept tight vertically so
-// the square buttons get as much of the 34 px strip as possible.
+// Every button is a neutral chip (neutralChipSpec) with this much between two of a group; groups stand kGroupGap apart.
+constexpr int kButtonGap = 4;
+constexpr int kGroupGap = 12;
+constexpr int kGap = 7; // between the readouts
+// The bar's own padding inside its strip.
 constexpr int kEdgePaddingX = 4;
 constexpr int kEdgePaddingY = 2;
 constexpr int kBpmLabelWidth = 52;
@@ -53,32 +50,35 @@ double beatsPerBarFrom(int numerator, int denominator) noexcept {
 
 //==============================================================================
 TimelineTransportBar::GlyphButton::GlyphButton(const juce::String& name, Glyph glyph)
-    : synth::ui::midilearn::RightClickSafeButton<synth::ui::IconButton>(name, synth::theme::Glyph::Play,
-                                                                        synth::ui::IconButton::Style::Framed)
+    : synth::ui::midilearn::RightClickSafeButton<SpaceClaimingButton<ToolbarButton>>(name)
     , glyph_(glyph) {
-    using synth::theme::Glyph;
-    switch (glyph) {
-    case GlyphButton::Glyph::PlayStop:
-        setGlyph(Glyph::Play);
-        setGlyphWhenOn(Glyph::Stop);
-        break;
-    case GlyphButton::Glyph::Record:
-        setGlyph(Glyph::RecordIdle);
-        setGlyphWhenOn(Glyph::RecordOn);
-        // Record is the exception to "lit == accent": engaged is always kRecordRedArgb, whatever the
-        // theme says.
-        setOnColour(juce::Colour(kRecordRedArgb));
-        break;
-    case GlyphButton::Glyph::Loop:
-        setGlyph(Glyph::Loop);
-        break;
-    case GlyphButton::Glyph::Metronome:
-        setGlyph(Glyph::Metronome);
-        break;
-    case GlyphButton::Glyph::ReturnToStart:
-        setGlyph(Glyph::ReturnToStart);
-        break;
-    }
+    setCaption({});
+    setLook(ToolbarButtonLook::Neutral);
+    setLayout(ToolbarButtonLayout::Inline);
+    // Record is the exception to "lit == accent": engaged is always kRecordRedArgb, whatever the theme says.
+    if (glyph == Glyph::Record)
+        setLitColour(juce::Colour(kRecordRedArgb));
+}
+
+void TimelineTransportBar::GlyphButton::paintOwnGlyph(juce::Graphics& g, juce::Rectangle<float> cell, juce::Colour ink,
+                                                      bool lit) const {
+    using Shape = synth::theme::Glyph;
+    const auto shape = [this, lit] {
+        switch (glyph_) {
+        case Glyph::PlayStop:
+            return lit ? Shape::Stop : Shape::Play;
+        case Glyph::Record:
+            return lit ? Shape::RecordOn : Shape::RecordIdle;
+        case Glyph::Loop:
+            return Shape::Loop;
+        case Glyph::Metronome:
+            return Shape::Metronome;
+        case Glyph::ReturnToStart:
+            break;
+        }
+        return Shape::ReturnToStart;
+    }();
+    synth::theme::paintGlyph(g, shape, cell, ink);
 }
 
 //==============================================================================
@@ -226,6 +226,14 @@ TimelineTransportBar::TimelineTransportBar()
     synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
                                      &metronomeButton_, &bpmLabel_, &timeSigLabel_, &songKeyField_});
     refreshMetronomeTooltip();
+}
+
+void TimelineTransportBar::setFollowButton(juce::Component& button) {
+    followButton_ = &button;
+    addAndMakeVisible(button);
+    synth::ui::setReadingFocusOrder({&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                     &metronomeButton_, &button, &bpmLabel_, &timeSigLabel_, &songKeyField_});
+    resized();
 }
 
 //==============================================================================
@@ -383,39 +391,52 @@ juce::String TimelineTransportBar::formatBarBeat(double ppq, int tsNumerator, in
 }
 
 //==============================================================================
+// What the playback buttons, the tempo and the time signature need; the key field and the readout take what is left.
+int TimelineTransportBar::getWidthToTimeSignature() const {
+    return kEdgePaddingX + getButtonsWidth() + kGroupGap + kBpmLabelWidth + kGap + kTimeSigLabelWidth;
+}
+
+int TimelineTransportBar::getButtonsWidth() const {
+    const int buttons = followButton_ != nullptr ? 6 : 5;
+    return buttons * ((int)neutralChipSpec(ToolbarButtonLayout::Inline).iconCell + kButtonGap) - kButtonGap;
+}
+
 void TimelineTransportBar::resized() {
     auto bounds = getLocalBounds().reduced(kEdgePaddingX, kEdgePaddingY);
 
-    // Buttons stay SQUARE and centred in their slot: the glyphs are drawn inside a square, and a
-    // wide-but-short slot is exactly what squashed them before. Never taller than the strip allows.
-    const int buttonSize = std::min(kButtonSize, bounds.getHeight());
-    auto placeButton = [&bounds, buttonSize](juce::Component& button) {
-        button.setBounds(bounds.removeFromLeft(buttonSize).withSizeKeepingCentre(buttonSize, buttonSize));
+    // Whole or not at all: a very narrow bar drops what no longer fits, last first, rather than cutting it.
+    const auto take = [&bounds](int width) {
+        if (bounds.getWidth() >= width)
+            return bounds.removeFromLeft(width);
+        bounds.removeFromLeft(bounds.getWidth());
+        return bounds;
+    };
+    const auto centred = [](juce::Rectangle<int> slot, int height) {
+        return slot.withSizeKeepingCentre(slot.getWidth(), height);
     };
 
-    placeButton(returnToStartButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(playStopButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(recordButton_);
-    bounds.removeFromLeft(kGap);
-    placeButton(loopButton_);
-    bounds.removeFromLeft(kGap * 2);
-
-    // The metronome stands alone (its options and the count-in are under its corner menu), a group gap either side.
-    placeButton(metronomeButton_);
-    bounds.removeFromLeft(kGap * 2);
+    // The playback buttons: what the song does while it plays. The metronome's options and count-in are under its
+    // corner menu; Follow is the panel's, borrowed.
+    const auto spec = neutralChipSpec(ToolbarButtonLayout::Inline);
+    const int buttonHeight = std::min((int)spec.height, getHeight());
+    const int buttonY = (getHeight() - buttonHeight) / 2;
+    for (juce::Component* button :
+         std::initializer_list<juce::Component*>{&returnToStartButton_, &playStopButton_, &recordButton_, &loopButton_,
+                                                 &metronomeButton_, followButton_.getComponent()}) {
+        if (button == nullptr)
+            continue;
+        button->setBounds(take((int)spec.iconCell).withY(buttonY).withHeight(buttonHeight));
+        bounds.removeFromLeft(kButtonGap);
+    }
+    bounds.removeFromLeft(kGroupGap - kButtonGap);
 
     const int labelHeight = std::max(0, bounds.getHeight() - kLabelHeightInset);
-    bpmLabel_.setBounds(bounds.removeFromLeft(kBpmLabelWidth).withSizeKeepingCentre(kBpmLabelWidth, labelHeight));
+    bpmLabel_.setBounds(centred(take(kBpmLabelWidth), labelHeight));
     bounds.removeFromLeft(kGap);
-    timeSigLabel_.setBounds(
-        bounds.removeFromLeft(kTimeSigLabelWidth).withSizeKeepingCentre(kTimeSigLabelWidth, labelHeight));
+    timeSigLabel_.setBounds(centred(take(kTimeSigLabelWidth), labelHeight));
     bounds.removeFromLeft(kCaptionGap);
     // The field takes what a short bar has left rather than overlapping the time signature.
-    const auto songKeySlot = bounds.removeFromLeft(kSongKeyFieldWidth);
-    songKeyField_.setBounds(
-        songKeySlot.withSizeKeepingCentre(songKeySlot.getWidth(), std::min(24, bounds.getHeight())));
+    songKeyField_.setBounds(centred(bounds.removeFromLeft(kSongKeyFieldWidth), std::min(24, bounds.getHeight())));
     bounds.removeFromLeft(kGap * 2);
 
     readoutBounds_ = bounds.removeFromLeft(kReadoutWidth);

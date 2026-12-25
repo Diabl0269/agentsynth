@@ -7,6 +7,7 @@
 
 #include "TimelinePanelComponent.h"
 #include "UI/Layout/PopupHost.h"
+#include "UI/Timeline/EditToolStrip.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 
@@ -29,10 +30,10 @@ juce::KeyPress shapeMenuFallbackKey() {
 } // namespace
 
 void TimelinePanelComponent::initDrawShapes() {
-    penButton_->onOpenFlyout = [this] { openShapeFlyout(); };
-    penButton_->setShape(drawShape_);
+    toolStrip_->getPen().onOpenFlyout = [this] { openShapeFlyout(); };
+    toolStrip_->getPen().setShape(drawShape_);
     // A hold that opened the flyout and ends over one of its rows picks that row, like a long-press menu.
-    penButton_->onHoldReleased = [this](juce::Point<int> screenPoint) {
+    toolStrip_->getPen().onHoldReleased = [this](juce::Point<int> screenPoint) {
         if (shapeFlyout_ != nullptr)
             shapeFlyout_->pickAtScreenPoint(screenPoint);
     };
@@ -44,6 +45,8 @@ void TimelinePanelComponent::initDrawShapes() {
     // A press anywhere in the clip lanes is a "click elsewhere" for the lane range, a clip range included.
     clipLaneArea_.onPressed = [this] { automationLanes_.getLaneRange().clear(); };
 }
+
+DrawPenButton& TimelinePanelComponent::getDrawPenButton() noexcept { return toolStrip_->getPen(); }
 
 // The flyout opens under the pen from a corner press, a right-click, a held press or the shape-menu key. Opening while
 // it is open closes it. A pick runs pickDrawShape after the flyout has closed; the panel may be gone by then, hence the
@@ -75,18 +78,18 @@ void TimelinePanelComponent::openShapeFlyout() {
         return;
     }
     // The press that opened a hold is still down until its release; that release must not dismiss the flyout.
-    juce::Component::SafePointer<DrawPenButton> pen(penButton_);
+    juce::Component::SafePointer<DrawPenButton> pen(&toolStrip_->getPen());
     if (shapeFlyoutSlot_ == nullptr)
         shapeFlyoutSlot_ = std::make_unique<PopoverSlot>();
-    shapeFlyoutSlot_->open(
-        makeFlyout, penButton_->getScreenBounds(), penButton_,
-        {.trigger = penButton_, .holdGestureDown = [pen] { return pen != nullptr && pen->isHoldGestureDown(); }});
+    shapeFlyoutSlot_->open(makeFlyout, toolStrip_->getPen().getScreenBounds(), &toolStrip_->getPen(),
+                           {.trigger = &toolStrip_->getPen(),
+                            .holdGestureDown = [pen] { return pen != nullptr && pen->isHoldGestureDown(); }});
 }
 
 void TimelinePanelComponent::setDrawShape(DrawShape shape) {
     drawShape_ = shape;
     automationLanes_.setDrawShape(shape);
-    penButton_->setShape(shape);
+    toolStrip_->getPen().setShape(shape);
 }
 
 // The lane range survives the switch to Draw (tools never clear it), so Range-drag, then a shape, stamps
@@ -112,9 +115,9 @@ void TimelinePanelComponent::refreshShapeTooltips() {
         drawKey);
     if (menuKey.isNotEmpty())
         tip += juce::String::fromUTF8(" \xc2\xb7 shapes: ") + menuKey;
-    penButton_->setTooltip(tip);
+    toolStrip_->getPen().setTooltip(tip);
     // A screen reader hears what the pen opens and its key.
-    penButton_->setDescription(synth::ui::formatShortcutHint("More shapes", menuKey));
+    toolStrip_->getPen().setDescription(synth::ui::formatShortcutHint("More shapes", menuKey));
 }
 
 // With Draw active `[` and `]` belong to the app from every focus owner of the timeline: they step the box being

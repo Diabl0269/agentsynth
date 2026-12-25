@@ -56,7 +56,7 @@ a **note path only** ([`midi-input.md`](midi-input.md)):
   lock-free `AutomationUiFeed` ring), and every mouse gesture
   (`juce::SliderParameterAttachment`, message thread, `beginChangeGesture` /
   `setValueNotifyingHost` / `endChangeGesture`, one undo snapshot per gesture via
-  `AppUndoManager::captureBeforeState` / `pushSnapshotFromCapture`).
+  `AppUndoManager::beginGesture` / `endGesture`).
 - `synth::TransportService` producers (`play/stop/locateBeat/setLoop/setBpm`) are
   **message-thread only**. `ShortcutManager` is a real action registry (dozens of named actions), but
   only *command-dispatched* actions carry a `juce::CommandID` (`AppCommands::getCommandForAction`);
@@ -207,7 +207,8 @@ hundreds. A button press is begin+set+end in one drain.
 `~RemoteEngine()` ends whatever is still open. So an owner whose `RemoteEngine` outlives the graph
 calls `RemoteEngine::endAllGestures()` after detaching the message sink and before the graph is
 cleared. `~MainComponent()` does this before `audioEngine.shutdown()`. Without it, quitting within
-250 ms of turning a mapped knob was a use-after-free.
+250 ms of turning a mapped knob was a use-after-free. A reconcile that finds the module gone or
+rebuilt ends the gesture only when the graph still has that parameter, and otherwise just drops it.
 
 *Interaction with the automation-record claim:* `AutomationRecorder::isClaimed(param)` /
 `ScopedProgrammaticApply` treat the parameter as "hand on the knob" for the gesture's duration,

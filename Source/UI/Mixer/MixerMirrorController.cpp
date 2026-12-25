@@ -3,14 +3,16 @@
 // directly (there is no dock slot to reparent it out of -- see the class comment).
 #include "MixerMirrorController.h"
 
+#include "UI/Layout/DetachablePanelHost/DockBackButton.h"
 #include "UI/Mixer/MixerPanelComponent/MixerPanelComponent.h"
 
 namespace synth::ui {
 
 MixerMirrorController::MixerMirrorController(juce::ApplicationProperties& appProperties, ConfigureFn configure)
     : appProperties_(appProperties)
-    , configure_(std::move(configure)) {
-    dockBackButton_.onClick = [this] { close(); };
+    , configure_(std::move(configure))
+    , dockBackButton_(std::make_unique<DockBackButton>()) {
+    dockBackButton_->onClick = [this] { close(); };
 }
 
 MixerMirrorController::~MixerMirrorController() = default;
@@ -81,7 +83,7 @@ void MixerMirrorController::open(MixerPanelComponent& sourcePanel, synth::theme:
 
     window_ = std::make_unique<DetachedPanelWindow>(*mirror_, "Mixer", "mixerMirrorWindowBounds", &appProperties_,
                                                     lookAndFeel, shortcutManager);
-    mirror_->setDockBackButton(&dockBackButton_);
+    mirror_->setDockBackButton(dockBackButton_.get());
     window_->onCloseRequested = [this] { close(); };
     window_->onAppShortcut = std::move(appShortcutFallback);
     window_->registerHostedPanelFocusRegion("mixerMirror", *mirror_);

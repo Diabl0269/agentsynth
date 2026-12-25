@@ -1,6 +1,6 @@
 // The Filter card's small curve view of the shape under the morph cursor: on a dot it shows and edits that shape
 // (one undo step per drag), between dots it shows the blend and refuses edits, and the Show Curve pill is remembered.
-#include "../../Layout/ChipSweepSupport.h"
+#include "../../Layout/ChipSweepLitChip.h"
 #include "../../ModuleViews/CurveEditor/CurveEditorSurfaces.h"
 #include "../../ModuleViews/ShapeEditor/ShapeEditorTestHelpers.h"
 #include "ModuleComponentTestFixture.h"

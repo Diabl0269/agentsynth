@@ -23,6 +23,12 @@ exactly like Export Audio. The two pieces both paths would otherwise duplicate
 (`synth::validateBounceOptions`, and the metronome and external-MIDI RAII guards) are factored into
 `Source/Transport/BounceGuards.h`, so `BounceExporter`'s own behaviour and tests are unchanged.
 
+**Every stem lines up with the others.** A strip behind a latent effect sounds late at its tap, because the graph
+delays parallel paths to match only where they meet, past the taps. So each file drops the first
+`synth::PathLatency::at(strip)` samples (`Source/Transport/PathLatency.h`) and the session renders that much more after
+the tail, which leaves the file length unchanged. `tapStripInput` renders are not shifted: a freeze plays its file back
+at that same point of the chain.
+
 **Strips are enumerated from the graph in ascending node-id order** — the "else node id" fallback,
 whose ORDER has no dependency on the timeline or track model — and named `"NN - <name>.<ext>"`, where `<ext>` follows the chosen format (`wav`, `aiff`, `flac` or `mp3`; 32-bit float is WAV only).
 

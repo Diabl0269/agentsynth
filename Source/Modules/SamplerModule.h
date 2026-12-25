@@ -204,7 +204,10 @@ public:
     bool loadSampleFile(const juce::File& file, bool fromRestoredState = false) {
         ++fileLoadSerial; // a decode still pending for an earlier file no longer applies
         pendingPath.clear();
-        return installSample(decodeSampleFile(file), fromRestoredState);
+        const bool installed = installSample(decodeSampleFile(file), fromRestoredState);
+        if (!installed && fromRestoredState)
+            missingPath = file.getFullPathName();
+        return installed;
     }
 
     /** Reads `file` into memory; null when it is missing, unreadable or too short. Any thread: it touches no module. */
@@ -435,7 +438,8 @@ private:
     juce::String loadedPath;                                 // message thread only
     juce::String loadedName;                                 // message thread only
     juce::String pendingPath;                                // message thread only: a deferred decode in flight
-    int fileLoadSerial = 0;                                  // message thread only: bumped by every load request
+    juce::String missingPath; // message thread only: a restored file that would not load; saved until one does
+    int fileLoadSerial = 0;   // message thread only: bumped by every load request
     std::atomic<int> sampleGeneration{0};
 
     double currentSampleRate = 44100.0;

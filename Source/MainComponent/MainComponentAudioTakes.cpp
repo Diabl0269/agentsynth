@@ -11,6 +11,7 @@
 #include "Timeline/PunchReplace.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TakePlacement.h"
+#include "Transport/PathLatency.h"
 #include "UserSettings.h"
 #include <algorithm>
 
@@ -79,23 +80,36 @@ synth::TakePlacement placeTake(const AudioTake& take, const TakeResult& result) 
     return synth::computeTakePlacement(input);
 }
 
+// Whether the loop was on when the playhead reached the wrap `sourceSeconds` into the file. The audio of that beat was
+// captured one round trip after the transport passed it, so the latency comes off first; the one-frame slack is a wrap
+// rounded to the first sample of the block that turned the loop off.
+bool loopWasOnAt(const AudioTake& take, const TakeResult& result, double sourceSeconds) {
+    const double frame = sourceSeconds * take.captureSampleRate - (double)take.captureRecordingLatencySamples;
+    const auto& toggles = result.loopToggleFrames;
+    const auto before =
+        std::count_if(toggles.begin(), toggles.end(), [frame](juce::int64 at) { return (double)at < frame - 1.0; });
+    return before % 2 == 0;
+}
+
 // A recording that rolled over the loop keeps every pass as a take of one set on its track, the comp starting as the
-// latest pass everywhere. False for a recording of one pass, which commits the plain clip it always did.
-bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const synth::TakePlacement& placement) {
-    const auto& map = take.captureTempoMap;
-    // One rate for the whole loop: the loop's own average when the tempo changes inside it.
-    const double secondsPerBeat =
-        60.0 /
-        (map.hasTempoChanges() ? map.averageBpm(take.captureLoopStartBeat, take.captureLoopEndBeat) : take.captureBpm);
-    const auto passes = synth::splitIntoPasses(
+// latest pass everywhere; past what a set holds, the oldest passes are left out (their audio stays in the file). False
+// for a recording of one pass, which commits the plain clip it always did.
+bool addPassesAsTakes(synth::TimelineDoc& doc, const AudioTake& take, const TakeResult& result,
+                      const synth::TakePlacement& placement) {
+    const auto* map = &take.captureTempoMap;
+    const double secondsPerBeat = 60.0 / take.captureBpm;
+    auto passes = synth::splitIntoPasses(
         placement.clipStartBeat, placement.clipLengthBeats, placement.sourceStartSeconds, take.captureLooping,
-        take.captureLoopStartBeat, take.captureLoopEndBeat, secondsPerBeat, detail::kMinAudioClipLengthBeats);
+        take.captureLoopStartBeat, take.captureLoopEndBeat, secondsPerBeat, detail::kMinAudioClipLengthBeats, map,
+        [&](double sourceSeconds) { return loopWasOnAt(take, result, sourceSeconds); });
     if (passes.size() < 2)
         return false;
+    if (passes.size() > (std::size_t)synth::TakeSet::kMaxTakes)
+        passes.erase(passes.begin(), passes.end() - synth::TakeSet::kMaxTakes);
     std::vector<synth::Take> takes;
     for (const auto& pass : passes)
         takes.push_back({take.assetRef, pass.sourceStartSeconds, pass.startBeat, pass.lengthBeats, {}});
-    return synth::addTakeSet(doc, take.track, std::move(takes), secondsPerBeat) > 0;
+    return synth::addTakeSet(doc, take.track, std::move(takes), secondsPerBeat, map) > 0;
 }
 
 } // namespace
@@ -284,9 +298,10 @@ bool MainComponent::startAudioTakes(std::vector<AudioTake>& takes, double punchI
         take.captureLooping = position.looping && position.loopEndPpq > position.loopStartPpq;
         take.captureLoopStartBeat = position.loopStartPpq;
         take.captureLoopEndBeat = position.loopEndPpq;
-        // An internal source has no round trip through the device, so nothing is shifted back for it.
-        take.captureRecordingLatencySamples =
-            take.source == AudioTake::Source::Track ? 0 : audioEngine.getRecordingLatencySamples();
+        // An internal source has no round trip through the device; its strip sounds late by its own effects' delay.
+        take.captureRecordingLatencySamples = take.source == AudioTake::Source::Track
+                                                  ? synth::PathLatency(graph).at(take.stripNode)
+                                                  : audioEngine.getRecordingLatencySamples();
     }
     audioTakes_ = takes;
     return true;
@@ -306,21 +321,24 @@ void MainComponent::commitAudioRecording() {
 
     struct Placed {
         const AudioTake* take;
+        TakeResult result;
         synth::TakePlacement placement;
     };
     std::vector<Placed> placed;
     bool overran = false;
+    bool writeFailed = false;
     for (const auto& take : takes) {
         const auto result = stopTakeCapture(take, findMasterRecordTap(take.tapNode), audioEngine.getInputRecorder(),
                                             audioEngine.getGraph());
         overran = overran || result.overran;
+        writeFailed = writeFailed || result.writeFailed;
         // Nothing captured (record disengaged during the count-in, or the capture never armed), or everything sits
         // before the punch: the file stays, no clip -- MidiRecorder's "an empty take commits nothing" rule.
         if (!result.ok || result.lengthSamples <= 0)
             continue;
         const auto placement = placeTake(take, result);
         if (placement.hasContent)
-            placed.push_back({&take, placement});
+            placed.push_back({&take, result, placement});
     }
 
     timelinePanel.getTransportBar().setRecordingState(false);
@@ -335,7 +353,7 @@ void MainComponent::commitAudioRecording() {
                     synth::clearRangeForPunch(timelineDoc, entry.take->track, entry.placement.clipStartBeat,
                                               entry.placement.clipStartBeat + entry.placement.clipLengthBeats,
                                               60.0 / entry.take->captureBpm);
-                if (addPassesAsTakes(timelineDoc, *entry.take, entry.placement))
+                if (addPassesAsTakes(timelineDoc, *entry.take, entry.result, entry.placement))
                     continue;
                 const auto clip = timelineDoc.addClip(entry.take->track, entry.placement.clipStartBeat,
                                                       entry.placement.clipLengthBeats, "Take");
@@ -348,7 +366,9 @@ void MainComponent::commitAudioRecording() {
         });
     }
 
-    if (overran)
+    if (writeFailed)
+        statusBar.showMessage("Recording cut short: the disk is full or cannot be written");
+    else if (overran)
         statusBar.showMessage("Dropped audio during recording");
 }
 

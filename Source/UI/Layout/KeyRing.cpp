@@ -1,6 +1,7 @@
 #include "UI/Layout/KeyRing.h"
 
 #include "TestMode/TestModeStateSource.h"
+#include "UI/Chrome/ToolbarButton/ToolbarButton.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
@@ -89,12 +90,25 @@ void KeyRing::leave() {
     if (!active_)
         return;
     active_ = false;
+    markStop(nullptr);
     owner_.repaint();
     announce();
 }
 
+// A stop that draws its own ring (KeyRingStop) is told when the ring comes and goes; the last one told is told off.
+void KeyRing::markStop(juce::Component* stop) const {
+    if (marked_ == stop)
+        return;
+    if (auto* before = dynamic_cast<KeyRingStop*>(marked_.getComponent()))
+        before->setKeyRingMarked(false);
+    marked_ = stop;
+    if (auto* now = dynamic_cast<KeyRingStop*>(stop))
+        now->setKeyRingMarked(true);
+}
+
 void KeyRing::moveRingTo(juce::Component* stop) {
     ringed_ = stop;
+    markStop(stop);
     owner_.repaint();
     announce();
 }
@@ -167,9 +181,13 @@ void KeyRing::activate(juce::Component& stop) {
 }
 
 void KeyRing::paintRing(juce::Graphics& g) const {
-    if (!active_ || !focusMarksShown())
+    if (!active_)
         return;
-    if (const auto* stop = getRingedStop())
+    auto* stop = getRingedStop();
+    markStop(stop); // the ringed control may have gone since, which hands the ring on
+    if (const auto* own = dynamic_cast<const KeyRingStop*>(stop); own != nullptr && own->paintsKeyRing())
+        return;
+    if (stop != nullptr && focusMarksShown())
         paintFocusRingAlways(g, boundsInOwner(*stop, owner_).expanded(kRingOutset).toFloat(), owner_, 4.0f);
 }
 

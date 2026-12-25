@@ -6,6 +6,14 @@
 
 namespace synth {
 
+/** Which section is open: by name, and which one of that name, since a plan may repeat a name. Empty name: none. */
+struct SongSectionRef {
+    juce::String name;
+    int nth = 0;
+};
+
+struct PlaceState; // PlaceState.h
+
 // Everything the two song cards show, kept in the chat message (MessageData::song) and never in a card: the chat
 // rebuilds its bubbles on a redraw, so a card is only a view of this.
 struct SongSession {
@@ -28,6 +36,8 @@ struct SongSession {
     bool waitingForSignIn = false; // Build was pressed while signed out: a sign-in builds this card
     songsteps::BuildModel model;
     bool listOpen = false;
+    std::shared_ptr<PlaceState> place; // where the song goes when music is in the way (AIChatComponentPlacement.h)
+    SongSectionRef openSection;        // the section whose details are open on the card
     // The built song described in plain words (SongDetailsText), kept once the build is done; "Show details" reads it.
     juce::String detailsText;
     // The same details as data, which the card draws as rows (SongDetails in SongDetailsText.h); detailsText is its

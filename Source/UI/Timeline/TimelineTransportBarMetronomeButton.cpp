@@ -2,6 +2,7 @@
 // metronome's options. docs/timeline/transport.md#metronome-and-count-in.
 
 #include "UI/Chrome/ToolbarButton/SideMenuMark.h"
+#include "UI/Chrome/ToolbarButton/ToolbarMenuNotch.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Timeline/TimelineTransportBar.h"
 
@@ -10,7 +11,7 @@ namespace synth::ui {
 TimelineTransportBar::MetronomeButton::MetronomeButton()
     : GlyphButton("timelineTransportMetronome", Glyph::Metronome)
     , gesture_(std::make_unique<SideMenuGesture>()) {
-    gesture_->chipBounds = [this] { return getLocalBounds(); };
+    gesture_->chipBounds = [this] { return synth::theme::toolbarChipBounds(*this).toNearestInt(); };
     gesture_->onOpen = [this] {
         if (onOpenOptions)
             onOpenOptions();
@@ -22,13 +23,8 @@ TimelineTransportBar::MetronomeButton::~MetronomeButton() = default;
 
 bool TimelineTransportBar::MetronomeButton::isHoldGestureDown() const noexcept { return gesture_->isHoldGestureDown(); }
 
-// The notch is the Draw and Stretch buttons' one, on the framed chip: inside its border (stroked on the chip's edge, so
-// half its width stands inside), in the theme's notch ink in every state.
-void TimelineTransportBar::MetronomeButton::paintUnderBorder(juce::Graphics& g, juce::Rectangle<float> chip,
-                                                             float radius) const {
-    const auto& theme = synth::theme::themeOf(*this);
-    paintSideMenuNotch(g, chip, radius, {1.0f, 1.0f}, sideMenuNotchInk(theme), isEnabled(),
-                       theme.metrics.borderWidth * 0.5f);
+void TimelineTransportBar::MetronomeButton::paintMarkUnderBorder(juce::Graphics& g) const {
+    paintToolbarMenuNotch(g, *this);
 }
 
 // A right-click never reaches the gesture (which would open the options too): the bar's mouse listener shows the

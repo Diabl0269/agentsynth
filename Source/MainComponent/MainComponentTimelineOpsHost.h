@@ -38,6 +38,8 @@ public:
     void placeNewModules(const std::vector<juce::AudioProcessorGraph::NodeID>& created) override;
     void assignLanesToOwners() override;
     bool canBuildCustomModules() const override { return true; }
+    bool canDuplicateTracks() const override { return true; }
+    bool duplicateTrackSound(synth::TrackId source, const juce::String& name) override;
     bool buildCustomModule(const juce::String& name, const std::vector<juce::String>& memberUuids,
                            const synth::MacroFace& face) override;
     bool canSetTempo() const override { return true; }
@@ -52,6 +54,7 @@ private:
     void stageNewChannels(const std::set<juce::AudioProcessorGraph::NodeID>& before);
 
     MainComponent& owner_;
+    std::set<juce::AudioProcessorGraph::NodeID> copiedStrips_; // the running batch's copied channels: level kept
     std::unique_ptr<synth::gainstaging::ChannelStagingController> staging_; // made by the first build with channels
     bool transportRecorded_ = false; // a setTempo or setSongKey in the running batch pushed an undo step
 };

@@ -128,8 +128,19 @@ void PluginScanService::loadFromXml(const juce::XmlElement& xml) {
 //==============================================================================
 
 void PluginScanService::setChildLauncher(ChildLauncher launcher) {
+    CancellableChildLauncher adapted;
+    if (launcher)
+        adapted = [plain = std::move(launcher)](const juce::String& formatName, const juce::String& fileOrIdentifier,
+                                                int timeoutMs, juce::String& xmlOut, const CancelCheck&) {
+            return plain(formatName, fileOrIdentifier, timeoutMs, xmlOut);
+        };
+    setChildLauncher(std::move(adapted));
+}
+
+void PluginScanService::setChildLauncher(CancellableChildLauncher launcher) {
     const std::lock_guard<std::mutex> lock(mutex_);
-    childLauncher_ = launcher ? std::move(launcher) : ChildLauncher(&PluginScanService::launchScanChildProcess);
+    childLauncher_ =
+        launcher ? std::move(launcher) : CancellableChildLauncher(&PluginScanService::launchScanChildProcess);
 }
 
 void PluginScanService::setCandidateSource(CandidateSource source) {
@@ -235,7 +246,7 @@ void PluginScanService::scanAsync(const juce::StringArray& formatNames, Progress
 void PluginScanService::runScan(juce::StringArray formatNames, ProgressFn progress, CompletionFn completion,
                                 bool skipAlreadyKnown) {
     // Snapshot the seams once: they are message-thread state and must not be read per candidate.
-    ChildLauncher launcher;
+    CancellableChildLauncher launcher;
     CandidateSource candidateSource;
     int timeoutMs = kDefaultScanTimeoutMs;
     {
@@ -307,8 +318,13 @@ void PluginScanService::runScan(juce::StringArray formatNames, ProgressFn progre
         }
 
         juce::String xmlText;
-        const bool ok =
-            launcher != nullptr && launcher(candidate.format, candidate.fileOrIdentifier, timeoutMs, xmlText);
+        const bool ok = launcher != nullptr && launcher(candidate.format, candidate.fileOrIdentifier, timeoutMs,
+                                                        xmlText, [this] { return cancelRequested_.load(); });
+        if (!ok && cancelRequested_.load()) {
+            // We gave up on it, it did not fail: blacklisting it would lose a good plugin for good.
+            result.cancelled = true;
+            break;
+        }
         const XmlFold fold = ok ? addTypesFromXml(xmlText) : XmlFold{};
 
         // A crash, a timeout, a non-zero exit and "ran fine but described nothing" all land here and
@@ -424,8 +440,22 @@ juce::StringArray PluginScanService::defaultCandidatesForFormat(const juce::Stri
     return {};
 }
 
+namespace {
+
+/** A scan child and what it printed. Shared with the thread that reads it, which can outlive the launch: a process the
+ *  plugin started inherits the pipe and may hold it open after the child is gone. */
+struct ScanChild {
+    juce::ChildProcess process;
+    juce::String output; // written by the reader, readable once `finished` is true
+    std::atomic<bool> finished{false};
+};
+
+} // namespace
+
+// The scan thread only polls, so a deadline or a cancel is answered at once whatever holds the pipe. It is the one
+// thread that signals and reaps the child, always in that order: a reaped pid may already be someone else's process.
 bool PluginScanService::launchScanChildProcess(const juce::String& formatName, const juce::String& fileOrIdentifier,
-                                               int timeoutMs, juce::String& xmlOut) {
+                                               int timeoutMs, juce::String& xmlOut, const CancelCheck& isCancelled) {
     const auto executable = juce::File::getSpecialLocation(juce::File::currentExecutableFile);
     if (!executable.existsAsFile())
         return false;
@@ -440,42 +470,34 @@ bool PluginScanService::launchScanChildProcess(const juce::String& formatName, c
     command.add(fileOrIdentifier);
     command.add(token);
 
-    juce::ChildProcess child;
+    auto child = std::make_shared<ScanChild>();
     // stdout only: a plugin's own stderr chatter stays on our stderr instead of being interleaved
     // into the document we are about to parse.
-    if (!child.start(command, juce::ChildProcess::wantStdOut))
+    if (!child->process.start(command, juce::ChildProcess::wantStdOut))
         return false;
 
-    // readAllProcessOutput() blocks until the pipe closes, which is exactly the hang we are guarding
-    // against — so a watchdog kills the child on the deadline, closing the pipe and freeing the read.
-    // Reading in the scanning thread rather than the watchdog keeps the pipe drained, so a chatty
-    // plugin cannot deadlock by filling the buffer while we wait.
-    std::atomic<bool> finished{false};
-    std::atomic<bool> timedOut{false};
-    std::thread watchdog([&child, &finished, &timedOut, timeoutMs] {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
-        while (!finished.load()) {
-            if (std::chrono::steady_clock::now() >= deadline) {
-                timedOut.store(true);
-                child.kill();
-                return;
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    // Read as it comes, so a chatty plugin cannot deadlock by filling the pipe while we wait.
+    std::thread([child] {
+        child->output = child->process.readAllProcessOutput();
+        child->finished.store(true, std::memory_order_release);
+    }).detach();
+
+    constexpr int kReapMs = 1000;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (!child->finished.load(std::memory_order_acquire)) {
+        if ((isCancelled != nullptr && isCancelled()) || std::chrono::steady_clock::now() >= deadline) {
+            child->process.kill();
+            child->process.waitForProcessToFinish(kReapMs);
+            return false;
         }
-    });
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
 
-    const juce::String output = child.readAllProcessOutput();
-    finished.store(true);
-    watchdog.join();
-
-    if (timedOut.load())
+    child->process.waitForProcessToFinish(kReapMs);
+    if (child->process.getExitCode() != 0)
         return false;
 
-    child.waitForProcessToFinish(1000);
-    if (child.getExitCode() != 0)
-        return false;
-
-    const auto xml = extractChildXml(output, token);
+    const auto xml = extractChildXml(child->output, token);
     if (xml.isEmpty())
         return false;
 

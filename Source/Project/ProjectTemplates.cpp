@@ -1,5 +1,6 @@
 #include "Project/ProjectTemplates.h"
 
+#include "Project/SafeFileWrite.h"
 #include "Timeline/AssetManager.h"
 #include "UserSettings.h"
 #include <algorithm>
@@ -39,14 +40,15 @@ bool moveIntoPlace(const juce::File& built, const juce::File& target) {
 }
 
 // "solo" on a Channel Strip would silence a project that starts from the template (the same scrub a track preset gets).
-void scrubSolo(const juce::File& projectJson) {
+// False when the file could not be written.
+bool scrubSolo(const juce::File& projectJson) {
     auto root = juce::JSON::parse(projectJson);
     if (auto* nodes = root.getProperty("nodes", {}).getArray())
         for (auto& node : *nodes)
             if (auto* nodeObj = node.getDynamicObject())
                 if (auto* state = nodeObj->getProperty("state").getDynamicObject())
                     state->removeProperty("solo");
-    projectJson.replaceWithText(juce::JSON::toString(root));
+    return writeTextSafely(projectJson, juce::JSON::toString(root));
 }
 
 } // namespace
@@ -150,11 +152,12 @@ TemplateSaveResult ProjectTemplates::save(const juce::File& dir, const juce::Str
     const auto building = dir.getChildFile(juce::String(kSavingMarker) + result.name);
     building.deleteRecursively();
     // Audio goes in first: the copies rewrite the clips of `work` (never the open project's) to the template's Audio/.
+    // The project's own files before the recordings: once adopted, a recording reads like one of them.
     if (keepClips) {
         const auto assetRoot = building;
         assetRoot.createDirectory();
-        AssetManager::adoptRecordingsAssets(work, source.recordingsRoot, assetRoot);
         AssetManager::carryAssetsToBundle(work, source.sourceBundleDir, assetRoot);
+        AssetManager::adoptRecordingsAssets(work, source.recordingsRoot, assetRoot);
     }
 
     const auto saved =
@@ -165,7 +168,11 @@ TemplateSaveResult ProjectTemplates::save(const juce::File& dir, const juce::Str
         result.message = saved.message;
         return result;
     }
-    scrubSolo(building.getChildFile(ProjectBundle::kProjectFileName));
+    if (!scrubSolo(building.getChildFile(ProjectBundle::kProjectFileName))) {
+        building.deleteRecursively();
+        result.message = "The template could not be written";
+        return result;
+    }
 
     if (!moveIntoPlace(building, target)) {
         building.deleteRecursively();

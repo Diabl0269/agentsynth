@@ -172,8 +172,8 @@ The mouse handlers are thin wrappers over public `addPointAt` / `removeBand` /
 (`EQCurvePointEditingTests.cpp`) (`EQCurveInteraction.*`).
 
 **Undo.** `onGestureStart` / `onGestureEnd` bracket every parameter-changing gesture;
-`ModuleComponent::wireEqGestureCallbacks` binds them to `AppUndoManager::captureBeforeState` /
-`pushSnapshotFromCapture`, so one drag is one undo step. They are deliberately *not* opened on
+`ModuleComponent::wireEqGestureCallbacks` binds them to `AppUndoManager::beginGesture` /
+`endGesture`, so one drag is one undo step. They are deliberately *not* opened on
 `mouseDown` — a click that never becomes a drag would otherwise push an empty undo entry.
 `dragBandTo` itself does no bracketing, since it is called repeatedly during a drag. Both are wired
 through a `Component::SafePointer`, so a pop-out window that outlives its card becomes a no-op

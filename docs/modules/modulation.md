@@ -527,7 +527,7 @@ The drag itself goes through `GraphEditor::beginModAmountGesture()` /
 `adjustModAmount(attenuverterNodeID, delta)` / `commitModAmountGesture()`
 (`GraphEditorModAmount.cpp`) — the SAME path the cable's own midpoint amount knob
 (`docs/layout/cables.md`) has always used, so the two gestures can never diverge: same delta/clamp
-math, same undo shape (`captureBeforeState` on the first mouseDown, `pushSnapshotFromCapture` on
+math, same undo shape (`beginGesture` on the first mouseDown, `endGesture` on
 mouseUp).
 
 ### A target binds to its parameter, never to a label

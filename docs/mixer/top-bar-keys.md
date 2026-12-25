@@ -9,7 +9,8 @@ is the app's key for the timeline's transport bar: the mixer's arrows ignore Cmd
 past them ([focus regions](../control/focus-regions.md)).
 
 The ring is `synth::ui::KeyRing` (`Source/UI/Layout/KeyRing.{h,cpp}`), the same class the Timeline's top bar uses
-([focus regions](../control/focus-regions.md)); `MixerPanelKeyboard.cpp` owns the stop list and the key wiring.
+([focus regions](../control/focus-regions.md)); each toolbar button draws it inside its own
+[chip](../layout/chrome.md#neutral-chips), so the bar never cuts it off. `MixerPanelKeyboard.cpp` owns the stop list and the key wiring.
 
 ## Stops
 

@@ -12,10 +12,13 @@ namespace synth::ui {
 // beside the chip's edge in every state.
 void paintToolbarMenuNotch(juce::Graphics& g, const ToolbarButton& button) {
     const auto& theme = synth::theme::themeOf(button);
-    // Only a Rich tile strokes a border round the chip (paintIconTileOver's 1 px ring).
-    const float border = theme.treatment.depth == synth::theme::DepthLevel::Rich ? 1.0f : 0.0f;
-    paintSideMenuNotch(g, synth::theme::toolbarChipBounds(button), toolbarChipSpec(button.getLayout()).chipRadius,
-                       button.getChipSquash(), sideMenuNotchInk(theme), button.isEnabled(), border);
+    const bool neutral = button.isNeutral();
+    // Only a Rich tile strokes a border round the chip (paintIconTileOver's 1 px ring); a neutral chip has none.
+    const float border = !neutral && theme.treatment.depth == synth::theme::DepthLevel::Rich ? 1.0f : 0.0f;
+    const float radius =
+        neutral ? neutralChipSpec(button.getLayout()).radius : toolbarChipSpec(button.getLayout()).chipRadius;
+    paintSideMenuNotch(g, synth::theme::toolbarChipBounds(button), radius, button.getChipSquash(),
+                       sideMenuNotchInk(theme), button.isEnabled(), border);
 }
 
 } // namespace synth::ui

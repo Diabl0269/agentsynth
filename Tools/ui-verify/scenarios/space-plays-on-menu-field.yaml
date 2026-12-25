@@ -25,6 +25,7 @@ steps:
   - key: {keys: right, target: timelinePanel}
   - key: {keys: right, target: timelinePanel}
   - key: {keys: right, target: timelinePanel}
+  - key: {keys: right, target: timelinePanel}
   - expect: {id: timelineTopBarRing, topBarRing: "Song key"}
   - wait: {}
   - screenshot: {name: 1-key-field-ringed}

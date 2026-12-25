@@ -57,39 +57,56 @@ juce::String peaksRefForAudioRef(const juce::String& audioRef) {
     return ref.upToLastOccurrenceOf(".", false, false) + ".agpk";
 }
 
-// Rewrites every clip (and stretch origin, and stored variation clip) whose ref is a key of `rewrite`.
-// A PLAIN, direct mutation per clip: deliberately NOT wrapped in AppUndoManager::recordTimelineChange,
-// because saving must never create undo history (the callers are the save-time passes below).
-void applyAssetRewrite(TimelineDoc& doc, const std::map<juce::String, juce::String>& rewrite) {
-    // Snapshot every clip that needs rewriting BEFORE mutating anything — a TimelineDoc
-    //    reference/pointer does not survive a mutation (see TimelineDoc::getClip's own contract),
-    //    so the id + the field to preserve are captured first rather than iterating getTracks()
-    //    while calling setClipAsset on it.
-    struct Update {
-        ClipId id;
-        juce::String newRef;
-        double sourceStartSeconds;
-        std::optional<Clip::StretchOrigin> origin; // its ref rewritten too
-    };
-    std::vector<Update> updates;
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips) {
-            const auto it = rewrite.find(clip.assetRef);
-            const auto originIt = clip.stretchOrigin ? rewrite.find(clip.stretchOrigin->assetRef) : rewrite.end();
-            if (it == rewrite.end() && originIt == rewrite.end())
-                continue;
-            Update update{clip.id, it != rewrite.end() ? it->second : clip.assetRef, clip.sourceStartSeconds,
-                          clip.stretchOrigin};
-            if (originIt != rewrite.end())
-                update.origin->assetRef = originIt->second;
-            updates.push_back(std::move(update));
+// Copies `source` into `destDir` under a free name, or reuses a same-named file already there when its content is
+// identical. Returns the bare name, empty on failure (see `error`). Whatever the file holds: the project's own files
+// are carried as they are, since leaving one behind would lose it.
+juce::String copyUnderFreeName(const juce::File& source, const juce::File& destDir, juce::String& error) {
+    if (!destDir.exists() && !destDir.createDirectory().wasOk()) {
+        error = "Could not create \"" + destDir.getFullPathName() + "\".";
+        return {};
+    }
+
+    const juce::String stem = source.getFileNameWithoutExtension();
+    const juce::String ext = source.getFileExtension(); // includes the leading '.', or empty
+    const juce::int64 sourceSize = source.getSize();
+
+    for (int n = 0; n < kMaxImportNameAttempts; ++n) {
+        const juce::String candidateName = n == 0 ? (stem + ext) : (stem + "-" + juce::String(n + 1) + ext);
+        const auto candidate = destDir.getChildFile(candidateName);
+
+        if (!candidate.existsAsFile()) {
+            if (source.copyFileTo(candidate))
+                return candidateName;
+            error = "Could not copy to \"" + candidate.getFullPathName() + "\".";
+            return {};
         }
 
-    for (const auto& update : updates) {
-        doc.setClipAsset(update.id, update.newRef, update.sourceStartSeconds);
-        doc.setClipStretchOrigin(update.id, update.origin); // setClipAsset forgot it
+        // Same name already taken: reuse it if the content is IDENTICAL (cheap check first), else
+        // keep counting up for a free name.
+        if (candidate.getSize() == sourceSize && fnv1a64File(candidate) == fnv1a64File(source))
+            return candidateName;
     }
-    doc.remapStoredAssetRefs(rewrite);
+
+    error = "Too many same-named imports in \"" + destDir.getFullPathName() + "\".";
+    return {};
+}
+
+// The bundle-relative ref of `source` once copied into the bundle's Audio/, empty when it could not be.
+juce::String copyIntoBundle(const juce::File& source, const juce::File& bundleRoot) {
+    juce::String error;
+    const auto name = copyUnderFreeName(source, bundleRoot.getChildFile(ProjectBundle::kAudioSubdirName), error);
+    return name.isEmpty() ? name : juce::String(ProjectBundle::kAudioSubdirName) + "/" + name;
+}
+
+// Every distinct ref in `doc` that starts with `prefix`, in first-seen order.
+std::vector<juce::String> distinctRefsUnder(const TimelineDoc& doc, const juce::String& prefix) {
+    std::vector<juce::String> refs;
+    std::set<juce::String> seen;
+    doc.forEachAssetRef([&](const juce::String& ref) {
+        if (ref.startsWith(prefix) && seen.insert(ref).second)
+            refs.push_back(ref);
+    });
+    return refs;
 }
 
 } // namespace
@@ -114,30 +131,9 @@ juce::String AssetManager::importAudioFileToDirectory(const juce::File& source, 
             return fail("Not a readable audio file: " + source.getFileName());
     }
 
-    if (!destDir.exists() && !destDir.createDirectory().wasOk())
-        return fail("Could not create \"" + destDir.getFullPathName() + "\".");
-
-    const juce::String stem = source.getFileNameWithoutExtension();
-    const juce::String ext = source.getFileExtension(); // includes the leading '.', or empty
-    const juce::int64 sourceSize = source.getSize();
-
-    for (int n = 0; n < kMaxImportNameAttempts; ++n) {
-        const juce::String candidateName = n == 0 ? (stem + ext) : (stem + "-" + juce::String(n + 1) + ext);
-        const auto candidate = destDir.getChildFile(candidateName);
-
-        if (!candidate.existsAsFile()) {
-            if (!source.copyFileTo(candidate))
-                return fail("Could not copy to \"" + candidate.getFullPathName() + "\".");
-            return candidateName;
-        }
-
-        // Same name already taken: reuse it if the content is IDENTICAL (cheap check first), else
-        // keep counting up for a free name.
-        if (candidate.getSize() == sourceSize && fnv1a64File(candidate) == fnv1a64File(source))
-            return candidateName;
-    }
-
-    return fail("Too many same-named imports in \"" + destDir.getFullPathName() + "\".");
+    juce::String copyError;
+    const auto name = copyUnderFreeName(source, destDir, copyError);
+    return name.isEmpty() ? fail(copyError) : name;
 }
 
 juce::String AssetManager::importAudioFile(const juce::File& source, const juce::File& bundleRoot,
@@ -157,19 +153,7 @@ juce::StringArray AssetManager::collectUnusedAssets(const TimelineDoc& doc, cons
         return unused;
 
     std::set<juce::String> referenced;
-    const auto reference = [&](const Clip& clip) {
-        if (clip.assetRef.isNotEmpty()) {
-            referenced.insert(clip.assetRef);
-            // A stretched clip keeps its original: the next stretch and undo both read it.
-            if (clip.stretchOrigin)
-                referenced.insert(clip.stretchOrigin->assetRef);
-        }
-    };
-    for (const auto& track : doc.getTracks())
-        for (const auto& clip : track.clips)
-            reference(clip);
-    // A section variation no placement plays keeps its music off the tracks; its files are still in use.
-    doc.forEachStoredVariationClip(reference);
+    doc.forEachAssetRef([&](const juce::String& ref) { referenced.insert(ref); });
 
     for (const auto& file : audioDir.findChildFiles(juce::File::findFiles, false)) {
         const juce::String ref = juce::String(ProjectBundle::kAudioSubdirName) + "/" + file.getFileName();
@@ -202,19 +186,7 @@ int AssetManager::adoptRecordingsAssets(TimelineDoc& doc, const juce::File& reco
     const juce::String prefix = AudioClipStreamer::kRecordingsRefPrefix;
 
     // 1. Every DISTINCT old ref, in first-seen order — read-only pass, nothing mutated yet.
-    std::vector<juce::String> oldRefs;
-    {
-        std::set<juce::String> seen;
-        const auto collect = [&](const Clip& clip) {
-            for (const auto* ref : {&clip.assetRef, clip.stretchOrigin ? &clip.stretchOrigin->assetRef : nullptr})
-                if (ref != nullptr && ref->startsWith(prefix) && seen.insert(*ref).second)
-                    oldRefs.push_back(*ref);
-        };
-        for (const auto& track : doc.getTracks())
-            for (const auto& clip : track.clips)
-                collect(clip);
-        doc.forEachStoredVariationClip(collect);
-    }
+    const auto oldRefs = distinctRefsUnder(doc, prefix);
     if (oldRefs.empty())
         return 0;
 
@@ -233,8 +205,7 @@ int AssetManager::adoptRecordingsAssets(TimelineDoc& doc, const juce::File& reco
         if (!sourceFile.existsAsFile())
             continue;
 
-        juce::String error;
-        const auto newRef = importAudioFile(sourceFile, bundleRoot, &error);
+        const auto newRef = copyIntoBundle(sourceFile, bundleRoot);
         if (newRef.isEmpty())
             continue;
 
@@ -254,7 +225,7 @@ int AssetManager::adoptRecordingsAssets(TimelineDoc& doc, const juce::File& reco
     if (rewrite.empty())
         return 0;
 
-    applyAssetRewrite(doc, rewrite);
+    doc.remapAssetRefs(rewrite); // a plain mutation: saving must never create undo history
 
     return (int)rewrite.size();
 }
@@ -270,31 +241,18 @@ int AssetManager::carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBun
 
     const juce::String audioPrefix = juce::String(ProjectBundle::kAudioSubdirName) + "/";
 
-    // Every DISTINCT bundle-relative ref (clip asset and stretch origin), read-only pass.
-    std::vector<juce::String> oldRefs;
-    {
-        std::set<juce::String> seen;
-        const auto collect = [&](const Clip& clip) {
-            for (const auto* ref : {&clip.assetRef, clip.stretchOrigin ? &clip.stretchOrigin->assetRef : nullptr})
-                if (ref != nullptr && ref->startsWith(audioPrefix) && seen.insert(*ref).second)
-                    oldRefs.push_back(*ref);
-        };
-        for (const auto& track : doc.getTracks())
-            for (const auto& clip : track.clips)
-                collect(clip);
-        doc.forEachStoredVariationClip(collect);
-    }
+    // Every DISTINCT bundle-relative ref, read-only pass.
+    const auto oldRefs = distinctRefsUnder(doc, audioPrefix);
 
     // Copy each into the new bundle (never deleting the old one). A ref whose source is gone, or that
-    // fails to import, stays as it was: the same "missing asset" case as before the save.
+    // could not be copied, stays as it was: the same "missing asset" case as before the save.
     std::map<juce::String, juce::String> rewrite;
     for (const auto& oldRef : oldRefs) {
         const auto sourceFile = oldBundleRoot.getChildFile(oldRef);
         if (!sourceFile.existsAsFile())
             continue;
 
-        juce::String error;
-        const auto newRef = importAudioFile(sourceFile, newBundleRoot, &error);
+        const auto newRef = copyIntoBundle(sourceFile, newBundleRoot);
         if (newRef.isEmpty())
             continue;
         if (newRef != oldRef)
@@ -307,7 +265,7 @@ int AssetManager::carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBun
             oldPeaksFile.copyFileTo(newPeaksFile);
         }
     }
-    applyAssetRewrite(doc, rewrite);
+    doc.remapAssetRefs(rewrite);
     return (int)oldRefs.size();
 }
 
@@ -317,19 +275,7 @@ int AssetManager::carryAssetsToBundle(TimelineDoc& doc, const juce::File& oldBun
 int AssetManager::carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bundleRoot,
                                           const juce::File& recordingsRoot) {
     const juce::String audioPrefix = juce::String(ProjectBundle::kAudioSubdirName) + "/";
-    std::vector<juce::String> oldRefs;
-    {
-        std::set<juce::String> seen;
-        const auto collect = [&](const Clip& clip) {
-            for (const auto* ref : {&clip.assetRef, clip.stretchOrigin ? &clip.stretchOrigin->assetRef : nullptr})
-                if (ref != nullptr && ref->startsWith(audioPrefix) && seen.insert(*ref).second)
-                    oldRefs.push_back(*ref);
-        };
-        for (const auto& track : doc.getTracks())
-            for (const auto& clip : track.clips)
-                collect(clip);
-        doc.forEachStoredVariationClip(collect);
-    }
+    const auto oldRefs = distinctRefsUnder(doc, audioPrefix);
     const juce::String recordingsPrefix = AudioClipStreamer::kRecordingsRefPrefix;
     std::map<juce::String, juce::String> rewrite;
     for (const auto& oldRef : oldRefs) {
@@ -337,7 +283,7 @@ int AssetManager::carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bu
         if (!sourceFile.existsAsFile())
             continue;
         juce::String error;
-        const auto name = importAudioFileToDirectory(sourceFile, recordingsRoot, &error);
+        const auto name = copyUnderFreeName(sourceFile, recordingsRoot, error);
         if (name.isEmpty())
             continue;
         const auto newRef = recordingsPrefix + name;
@@ -347,7 +293,7 @@ int AssetManager::carryAssetsToRecordings(TimelineDoc& doc, const juce::File& bu
         if (oldPeaks.existsAsFile() && !newPeaks.existsAsFile())
             oldPeaks.copyFileTo(newPeaks);
     }
-    applyAssetRewrite(doc, rewrite);
+    doc.remapAssetRefs(rewrite);
     return (int)rewrite.size();
 }
 

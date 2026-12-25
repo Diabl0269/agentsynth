@@ -159,7 +159,9 @@ void TakeBody::paint(juce::Graphics& g) {
             clip.startBeat = first;
             clip.lengthBeats = std::max(0.0, last - first);
             clip.sourceStartSeconds =
-                take.sourceStartSeconds + (first - take.startBeat) * (secondsPerBeat_ ? secondsPerBeat_() : 0.5);
+                take.sourceStartSeconds + takeSecondsBetween(take.startBeat, first,
+                                                             secondsPerBeat_ ? secondsPerBeat_() : 0.5,
+                                                             tempoMap ? tempoMap() : nullptr);
             paintWaveform(g, clip, span.reduced(0, 2), drawnColour());
         }
         // What the comp does not play from this take is dimmed, so the played stretches read as lit.

@@ -7,7 +7,8 @@
 namespace synth::ui {
 
 namespace {
-constexpr int kToggleGap = 2;
+constexpr int kButtonGap = 4;
+constexpr int kGroupGap = 12;
 constexpr int kSideInset = 4;
 
 MixerSection sectionAt(size_t index) { return (MixerSection)(int)index; }
@@ -15,14 +16,16 @@ constexpr synth::theme::Icon kSectionIcons[MixerSectionLayout::kSectionCount] = 
     synth::theme::Icon::MixerInserts, synth::theme::Icon::MixerSends, synth::theme::Icon::MixerEq};
 } // namespace
 
-// Every button is a ToolbarButton in its compact inline layout (a 24 x 20 chip with the name to its right, so the
-// bar keeps its height); the section toggles light like the top bar's toggles. Every button is its own Tab stop that
+// Every button is a ToolbarButton in its compact inline layout with the neutral look (one 20 px chip
+// holding icon and name); the section toggles light in the accent. Every button is its own Tab stop that
 // acts on Return and Space; the focused column's keys stay with the panel because a key a button does not use bubbles
 // up to it.
 MixerPanelToolbar::MixerPanelToolbar() {
     setWantsKeyboardFocus(false);
     for (size_t i = 0; i < toggles_.size(); ++i) {
         auto& toggle = toggles_[i];
+        toggle.setLook(ToolbarButtonLook::Neutral);
+        toggle.onWidthChanged = [this] { resized(); };
         toggle.setIcon(kSectionIcons[i], ToolbarGroup::View);
         toggle.setClickingTogglesState(false); // the layout is the source of truth, see refresh()
         toggle.setWantsKeyboardFocus(true);
@@ -34,7 +37,10 @@ MixerPanelToolbar::MixerPanelToolbar() {
         addAndMakeVisible(toggle);
     }
     addAndMakeVisible(paneButton_);
+    paneButton_.setLayout(ToolbarButtonLayout::InlineCompact);
     for (auto* button : {&resetMetersButton_, &addBusButton_}) {
+        button->setLook(ToolbarButtonLook::Neutral);
+        button->onWidthChanged = [this] { resized(); };
         button->setClickingTogglesState(false);
         button->setWantsKeyboardFocus(true);
         addAndMakeVisible(*button);
@@ -90,20 +96,20 @@ void MixerPanelToolbar::refresh() {
 void MixerPanelToolbar::resized() {
     auto area = getLocalBounds().withTrimmedBottom(1).reduced(kSideInset, 0);
     if (paneButton_.isVisible()) {
-        paneButton_.setBounds(area.removeFromLeft(SidePaneToggleButton::kWidth));
-        area.removeFromLeft(kToggleGap * 2);
+        paneButton_.setBounds(area.removeFromLeft(paneButton_.getPreferredWidth()));
+        area.removeFromLeft(kGroupGap);
     }
     for (size_t i = 0; i < toggles_.size(); ++i) {
-        toggles_[i].setBounds(area.removeFromLeft(toggles_[i].getPreferredWidth()));
-        area.removeFromLeft(kToggleGap);
+        toggles_[i].setBounds(area.removeFromLeft(toggles_[i].getEasedWidth()));
+        area.removeFromLeft(kButtonGap);
     }
     if (dockBack_ != nullptr) {
-        dockBack_->setBounds(area.removeFromRight(DockBackSlot::kButtonWidth).reduced(0, 1));
-        area.removeFromRight(kToggleGap * 2);
+        dockBack_->setBounds(area.removeFromRight(DockBackSlot::kButtonWidth));
+        area.removeFromRight(kGroupGap);
     }
-    addBusButton_.setBounds(area.removeFromRight(addBusButton_.getPreferredWidth()));
-    area.removeFromRight(kToggleGap);
-    resetMetersButton_.setBounds(area.removeFromRight(resetMetersButton_.getPreferredWidth()));
+    addBusButton_.setBounds(area.removeFromRight(addBusButton_.getEasedWidth()));
+    area.removeFromRight(kButtonGap);
+    resetMetersButton_.setBounds(area.removeFromRight(resetMetersButton_.getEasedWidth()));
 }
 
 void MixerPanelToolbar::paint(juce::Graphics& g) {

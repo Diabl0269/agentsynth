@@ -3,6 +3,7 @@
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
 #include "AIChatComponentKnowledgeParts.h"
+#include "AIChatComponentPlacement.h"
 #include "AIChatComponentSelection.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
@@ -409,7 +410,7 @@ private:
         const bool planning = phase == SongSession::Phase::ready || phase == SongSession::Phase::replanning ||
                               phase == SongSession::Phase::dismissed;
         if (planning) {
-            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan};
+            SongPlanCard::Actions actions{hooks.onBuild, hooks.onReplan, hooks.onCancelPlan, hooks.onPlace};
             songPlanCard = std::make_unique<SongPlanCard>(*session, std::move(actions));
             songCard = songPlanCard.get();
         } else {
@@ -884,6 +885,11 @@ AIChatComponent::SongHooks AIChatComponent::makeSongHooks(size_t i) {
     };
     hooks.onReplan = [later, i](int length, int detail) {
         later([i, length, detail](AIChatComponent& c) { c.replanSong(i, length, detail, {}, {}); });
+    };
+    // At once, unlike the rest: the card stays, and a second arrow press has to start from the first one's choice.
+    hooks.onPlace = [safeThis, i](planplace::Choice choice) {
+        if (auto* self = safeThis.getComponent())
+            self->placing_->pickSong(i, choice);
     };
     return hooks;
 }

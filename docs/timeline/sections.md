@@ -235,8 +235,8 @@ were rewritten.
 - Removing a track or lane erases it from every `ownTracks` and `stored`.
 - `getVariation(section, letter)`, `forEachStoredVariationClip(visit)` (clips of unplayed variations only).
 
-**Audio files.** An audio clip held only by an unplayed variation is on no track, so `AssetManager` visits
-`forEachStoredVariationClip` too when it collects unused files and when it adopts recordings; its files are kept.
+**Audio files.** An audio clip held only by an unplayed variation is on no track. `TimelineDoc::forEachAssetRef`, which
+`AssetManager` uses to collect unused files, adopt recordings and carry files, visits it too; its files are kept.
 
 **File keys** (additive, `kFormatVersion` stays 1). A section with variations beyond A writes
 `"variations": [{"letter", "ownTracks": [ids], "stored"}]` for letters 1..25 (A is implied); `"stored"` is written

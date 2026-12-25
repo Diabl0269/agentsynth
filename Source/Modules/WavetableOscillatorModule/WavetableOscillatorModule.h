@@ -914,13 +914,13 @@ private:
     juce::SmoothedValue<float> smoothedFm;
 
     // Table handoff
-    juce::SpinLock tableLock;    // guards pendingTable / retiredTable only
-    TablePtr pendingTable;       // message thread -> audio thread
-    TablePtr retiredTable;       // audio thread -> message thread
-    TablePtr audioLoadedTable;   // audio thread only
-    TablePtr messageLoadedTable; // message thread only (UI queries, state save)
-    juce::File pendingFile;      // message thread only: a deferred decode in flight (deferWavetableLoad)
-    int fileLoadSerial = 0;      // message thread only: bumped by every load request
+    juce::SpinLock tableLock;            // guards pendingTable / retiredTable only
+    TablePtr pendingTable;               // message thread -> audio thread
+    TablePtr retiredTable;               // audio thread -> message thread
+    TablePtr audioLoadedTable;           // audio thread only
+    TablePtr messageLoadedTable;         // message thread only (UI queries, state save)
+    juce::File pendingFile, missingFile; // message thread only: a decode in flight; a restored file that would not load
+    int fileLoadSerial = 0;              // message thread only: bumped by every load request
 
     // Wavetable folder browser (message thread only)
     juce::File wavetableFolder;

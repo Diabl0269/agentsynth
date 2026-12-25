@@ -91,13 +91,15 @@ std::optional<synth::ModCurve> ModCurveEditTarget::read() const {
 }
 
 void ModCurveEditTarget::beginGesture() {
-    if (exists())
-        editor_->beginModAmountGesture();
+    if (!exists())
+        return;
+    if (auto* undo = editor_->getUndoManager())
+        undoGesture_ = undo->beginGesture(editor_->getAudioEngine().getGraph());
 }
 
 void ModCurveEditTarget::commitGesture() {
-    if (editor_ != nullptr)
-        editor_->commitModAmountGesture();
+    if (auto* undo = editor_ != nullptr ? editor_->getUndoManager() : nullptr)
+        undo->endGesture(editor_->getAudioEngine().getGraph(), undoGesture_);
 }
 
 void ModCurveEditTarget::apply(const synth::ModCurve& curve) {

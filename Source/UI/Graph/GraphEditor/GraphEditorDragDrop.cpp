@@ -25,6 +25,7 @@
 #include "CanvasAccessibilityClip.h"
 #include "GraphEditorInternal.h"
 #include "Modules/AttenuverterModule.h"
+#include "Modules/AudioInputModule.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CanvasEdgeScroll/CanvasEdgeScrollDriver.h"
 #include "UI/Graph/CardBody/CardBodyMeasure.h"
@@ -362,6 +363,17 @@ void GraphEditor::dropRoutingsOnHiddenJacks(juce::AudioProcessorGraph::NodeID no
     if (mb == nullptr)
         return;
 
+    // No input is open: no other device took the jacks away, so the cables wait for one, on jacks that stay visible.
+    if (auto* input = dynamic_cast<AudioInputModule*>(mb);
+        input != nullptr && audioEngine.getDeviceInputChannelCount() == 0) {
+        int cabled = 0;
+        for (const auto& c : graph.getConnections())
+            if (c.source.nodeID == nodeId && !c.source.isMIDI())
+                cabled = juce::jmax(cabled, c.source.channelIndex + 1);
+        input->keepJacksWhileClosed(cabled);
+        return;
+    }
+
     // A raw channel is hidden when no visible jack owns it. Jack index == raw channel only holds for a module whose
     // jacks are a prefix of its channels (Audio Input); a Hosted Plugin can hide the middle of its outputs.
     const int visible = mb->getVisibleOutputPortCount();
@@ -494,7 +506,7 @@ void GraphEditor::finalizeModuleDrag(ModuleComponent* module) {
 
     // Apply proximity suggestions before the drag-preview teardown clears them. Group drags never
     // reach here with multi-select (finalizeSelectionDrag handles those). Connections join the
-    // surrounding module-drag undo snapshot (captureBeforeState / pushSnapshotFromCapture).
+    // surrounding module-drag undo snapshot (beginGesture / endGesture).
     // shouldOfferSmartConnections/smartSuggestions moved onto SmartConnectionEngine —
     // same two conditions, read through the engine instead of GraphEditor's own former fields.
     if (smartConnections_.shouldOfferSmartConnections(dragDropController_.buildDragPreviewState()) &&
@@ -765,7 +777,7 @@ void GraphEditor::setMacroDropCandidate(const juce::String& macroId) {
 // set) is the leave followed by the join inside that same lambda.
 //
 // The graph "before" state is NOT recordGraphAndMacroChange's own default fresh capture — it is
-// whatever ModuleComponent::mouseDown's captureBeforeState() stashed, taken back via
+// whatever ModuleComponent::mouseDown's beginGesture() stashed, taken back via
 // takeCapturedGraphBeforeState(). This is load-bearing, not a style choice: ModuleComponent::
 // moved() (fired on EVERY position change, including every live mouseDrag tick, not only at
 // finalize) already wrote the dragged module's mid-drag position into its graph node's properties
@@ -774,7 +786,7 @@ void GraphEditor::setMacroDropCandidate(const juce::String& macroId) {
 // wherever the live drag last released it, never at its true PRE-drag position. Consuming the
 // mousedown-time capture instead is what makes "one undo restores both position and membership"
 // actually mean the position from BEFORE the whole gesture started, matching the plain
-// captureBeforeState()/pushSnapshotFromCapture() pair every ordinary body-drag already relies on
+// beginGesture()/endGesture() pair every ordinary body-drag already relies on
 // for exactly the same reason (see ModuleComponent::mouseUp's plain-finalize branch).
 //
 // Ordering inside the lambda still matters, independent of the point above: `finalizeModuleDrag`

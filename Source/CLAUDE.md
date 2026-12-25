@@ -2,7 +2,7 @@
 
 Loaded for any work under `Source/`; the area files (`Modules/`, `Timeline/`, `AI/`, `UI/`, `Plugin/`) add to it. One rule per bullet; mechanism and history live in the linked docs.
 
-- **`HostMode::Hosted` never touches hardware** (no audio device, no MIDI input); drive it only via `prepareForHost`/`processHostBlock`/`releaseFromHost`. → [plugin-layer](../docs/architecture/plugin-layer.md#host-modes-audioenginehostmode)
+- **`HostMode::Hosted` never touches hardware** (no audio device, no MIDI input); drive it only via `prepareForHost`/`processHostBlock`/`releaseFromHost` (an offline render: suspend first, then the `prepareOffline`/`processOfflineBlock`/`releaseOffline` twins). → [plugin-layer](../docs/architecture/plugin-layer.md#host-modes-audioenginehostmode)
 - **The device callback never allocates, and audio input stays opt-in** (restore requests 0 input channels); Core never touches `ApplicationProperties`. → [audio-engine](../docs/architecture/audio-engine.md#audioengine)
 - **An input device is only ever auto-picked by `synth::chooseInputDeviceOf`/`chooseInputDeviceToEnable`** (Bluetooth last: opening a Bluetooth microphone ruins playback; guard `BluetoothInputTest.OnlyTheChooserPicksADefaultInput`). → [settings](../docs/layout/settings-preferences.md#the-audio-tab)
 - **A device/sample-rate change goes through `AudioEngine::handleStreamFormatChange` only; a take never spans it** (`AudioTake` freezes its capture rate/bpm/latency at record-on). → [app-wiring](../docs/architecture/app-wiring.md#device--sample-rate-changes)

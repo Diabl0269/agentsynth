@@ -387,6 +387,7 @@ void GraphEditor::mouseDoubleClick(const juce::MouseEvent& e) {
         if (macroChipDragId.isNotEmpty()) {
             cancelSelectionDrag();
             macroChipDragId.clear();
+            macroDragUndo_.reset(); // the release no longer lets it go
             macroController_.clearMacroNestCandidate();
         }
         promptRenameMacro(macroId);

@@ -519,13 +519,16 @@ void WavetableOscillatorModule::getStateInformation(juce::MemoryBlock& destData)
         if (auto* p = dynamic_cast<juce::AudioProcessorParameterWithID*>(param))
             state.setProperty(p->paramID, p->getValue(), nullptr);
 
-    state.setProperty(synth::module_file_keys::kWavetableFile, getWavetableFile().getFullPathName(), nullptr);
+    state.setProperty(synth::module_file_keys::kWavetableFile,
+                      getExtraState().getProperty(synth::module_file_keys::kWavetableFile, {}).toString(), nullptr);
     state.setProperty(synth::module_file_keys::kWavetableFolder, wavetableFolder.getFullPathName(), nullptr);
     copyXmlToBinary(*state.createXml(), destData);
 }
 
+// A restored file that could not be read (an unplugged drive) is still the one to save, until another one loads.
 juce::var WavetableOscillatorModule::getExtraState() const {
-    const juce::File file = getWavetableFile();
+    const juce::File file =
+        pendingFile == juce::File() && missingFile != juce::File() ? missingFile : getWavetableFile();
     if (file == juce::File() && wavetableFolder == juce::File())
         return {};
     juce::DynamicObject::Ptr state = new juce::DynamicObject();
@@ -540,10 +543,11 @@ juce::var WavetableOscillatorModule::getExtraState() const {
 // folder entry matches the loaded table, so a folder set first would leave the cursor at -1 on
 // every project open, undo and collect.
 void WavetableOscillatorModule::setExtraState(const juce::var& state) {
+    missingFile = juce::File();
     if (auto* obj = state.getDynamicObject()) {
         const juce::String path = obj->getProperty(synth::module_file_keys::kWavetableFile).toString();
-        if (path.isNotEmpty() && !deferWavetableLoad(juce::File(path)))
-            loadWavetableFile(juce::File(path));
+        if (path.isNotEmpty() && !deferWavetableLoad(juce::File(path)) && !loadWavetableFile(juce::File(path)))
+            missingFile = juce::File(path);
 
         const juce::String folder = obj->getProperty(synth::module_file_keys::kWavetableFolder).toString();
         if (folder.isNotEmpty())
@@ -582,11 +586,9 @@ void WavetableOscillatorModule::setStateInformation(const void* data, int sizeIn
     synth::restoreLegacyUnisonDefaults([&](const char* key) { return state.hasProperty(key); }, *detuneParam,
                                        *blendParam, *widthParam, *randomPhaseParam);
 
-    if (path.isNotEmpty()) {
-        const juce::File file(path);
-        if (file.existsAsFile())
-            loadWavetableFile(file);
-    }
+    missingFile = juce::File();
+    if (path.isNotEmpty() && !loadWavetableFile(juce::File(path)))
+        missingFile = juce::File(path);
 
     // The folder goes last, for the same cursor reason as setExtraState.
     const juce::String folder = state.getProperty(synth::module_file_keys::kWavetableFolder, juce::String()).toString();
@@ -608,6 +610,7 @@ bool WavetableOscillatorModule::loadWavetableFile(const juce::File& file) {
     auto table = decodeWavetableFile(file, currentImportMode());
     if (table == nullptr)
         return false;
+    missingFile = juce::File();
     messageLoadedTable = table;
     publishLoadedTable(std::move(table));
     return true;
@@ -626,11 +629,12 @@ bool WavetableOscillatorModule::deferWavetableLoad(const juce::File& file) {
     juce::WeakReference<WavetableOscillatorModule> self(this);
     loads->enqueue(synth::DeferredAssetLoads::Kind::Wavetable, this, [self, serial, file, mode] {
         auto table = decodeWavetableFile(file, mode);
-        return synth::DeferredAssetLoads::Install([self, serial, table] {
+        return synth::DeferredAssetLoads::Install([self, serial, table, file] {
             auto* module = self.get();
             if (module == nullptr || module->fileLoadSerial != serial)
                 return;
             module->pendingFile = juce::File();
+            module->missingFile = table == nullptr ? file : juce::File();
             if (table == nullptr)
                 return;
             module->messageLoadedTable = table;

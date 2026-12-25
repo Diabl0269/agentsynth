@@ -111,63 +111,48 @@ TEST(TimelineFollowPlayheadTest, ChoicePersistsAndIsRestored) {
     EXPECT_TRUE(panel2.getFollowPlayheadButtonForTest().getToggleState());
 }
 
-// The follow-playhead button re-skins on a theme switch — the SAME sequence (the theme mutates in
-// place, then the app broadcasts via sendLookAndFeelChange(), with no doc/view change in between)
-// TimelineTrackHeaderTest::ThemeSwitchReappliesChipAndMSRColoursWithNoDocChange locks for the
-// track header's chip/M/S/R colours. applyToolStripTheme() is the seam both the constructor and
-// lookAndFeelChanged() run through, and backgroundOnColourId is the exact colour it writes for
-// this button (see TimelinePanelComponent::applyToolStripTheme).
+// The follow-playhead button wears the theme it hangs under, in both orders that set one: a theme switch while it is in
+// the window, and (the plugin editor's order) a parent that has its look-and-feel before the panel is added to it, when
+// only parentHierarchyChanged reaches the button. In both its lit chip is that theme's accent.
+namespace {
+juce::Colour litFollowFill(synth::ui::TimelinePanelComponent& panel) {
+    panel.setFollowPlayheadEnabled(true);
+    auto& button = panel.getFollowPlayheadButtonForTest();
+    return button.createComponentSnapshot(button.getLocalBounds(), false).getPixelAt(3, button.getHeight() / 2);
+}
+} // namespace
+
 TEST(TimelineFollowPlayheadTest, ThemeSwitchReskinsTheFollowPlayheadButton) {
     synth::ui::TimelinePanelComponent panel;
     panel.setSize(1200, 320);
-
     synth::theme::AppLookAndFeel lf;
-    const auto themeA = synth::theme::makeObsidian();
-    const auto themeB = synth::theme::makeNeon();
-
-    lf.applyTheme(themeA);
-    panel.setLookAndFeel(&lf); // installing triggers lookAndFeelChanged() once already
-    EXPECT_EQ(panel.getFollowPlayheadButtonForTest().findColour(juce::DrawableButton::backgroundOnColourId),
-              themeA.colors.toolActive);
-
-    // Theme mutates in place, then the app broadcasts the switch — no doc/view change at all, only
-    // lookAndFeelChanged() to notice the button needs re-tinting.
-    lf.applyTheme(themeB);
-    panel.sendLookAndFeelChange();
-
-    EXPECT_EQ(panel.getFollowPlayheadButtonForTest().findColour(juce::DrawableButton::backgroundOnColourId),
-              themeB.colors.toolActive);
-
+    panel.setLookAndFeel(&lf);
+    for (const auto& theme : synth::theme::builtInThemes()) {
+        lf.applyTheme(theme);
+        panel.sendLookAndFeelChange();
+        EXPECT_EQ(litFollowFill(panel).toDisplayString(false), theme.colors.accent.toDisplayString(false))
+            << theme.name;
+    }
     panel.setLookAndFeel(nullptr);
 }
 
-// Regression test for the reported bug: the follow-playhead button never appearing in the running
-// app. Reproduces AgentSynthPluginEditor's EXACT construction order (see PluginEditor.cpp's ctor):
-// a parent has setLookAndFeel() called on it BEFORE the timeline panel is added as its child. At
-// panel-CONSTRUCTION time there is therefore no themed LookAndFeel anywhere on its (nonexistent)
-// ancestor chain, so applyToolStripTheme()'s constructor-time call is a no-op for every icon,
-// including this button's — and juce::Component::sendLookAndFeelChange() only walks components
-// ALREADY in a child list at the moment it fires, so installing the LnF on `parent` first never
-// reaches `panel` either. Only parentHierarchyChanged(), fired when `panel` is attached moments
-// later, can pick the theme up — this is what proves that hook actually does.
 TEST(TimelineFollowPlayheadTest, AttachingUnderAnAncestorThatAlreadyHasAThemedLookAndFeelStillAppliesTheIcon) {
     synth::ui::TimelinePanelComponent panel;
     panel.setSize(1200, 320);
 
     juce::Component parent;
     synth::theme::AppLookAndFeel lf;
-    const auto theme = synth::theme::makeObsidian();
+    const auto theme = synth::theme::makeNeon();
     lf.applyTheme(theme);
-    parent.setLookAndFeel(&lf); // installed BEFORE panel is a child — the plugin editor's order
-
+    parent.setLookAndFeel(&lf); // installed BEFORE panel is a child: the plugin editor's order
     parent.addAndMakeVisible(panel);
 
-    EXPECT_EQ(panel.getFollowPlayheadButtonForTest().findColour(juce::DrawableButton::backgroundOnColourId),
-              theme.colors.toolActive)
-        << "parentHierarchyChanged() must re-run applyToolStripTheme() once attached under an "
-           "ancestor that already has a themed LookAndFeel — otherwise the icon/background this "
-           "button needs never gets applied at all";
-
+    EXPECT_EQ(litFollowFill(panel).toDisplayString(false), theme.colors.accent.toDisplayString(false));
+#ifdef HAS_FONT_ASSETS
+    auto* follow = dynamic_cast<synth::ui::ToolbarButton*>(&panel.getFollowPlayheadButtonForTest());
+    ASSERT_NE(follow, nullptr);
+    EXPECT_TRUE(follow->getArt(false).isValid()) << "the icon must appear once the panel is in the window";
+#endif
     parent.setLookAndFeel(nullptr);
 }
 
@@ -186,10 +171,10 @@ bool snapshotHasColour(const juce::Image& img, juce::Colour target, int tol = 12
 }
 } // namespace
 
-// The glyph paints in the muted ink at rest and in the dark icon ink while following (never the
+// The glyph paints in the text ink at rest and in the dark icon ink while following (never the
 // accent: the lit state's own fill is the accent, so an accent glyph vanished on it), and in both
 // states it actually draws pixels.
-TEST(TimelineFollowPlayheadTest, IconPaintsMutedWhenOffAndIconInkWhenOn) {
+TEST(TimelineFollowPlayheadTest, IconPaintsTextInkWhenOffAndIconInkWhenOn) {
     synth::ui::TimelinePanelComponent panel;
     synth::theme::AppLookAndFeel lf;
     const auto theme = synth::theme::makeObsidian();
@@ -207,9 +192,9 @@ TEST(TimelineFollowPlayheadTest, IconPaintsMutedWhenOffAndIconInkWhenOn) {
     const auto on = button.createComponentSnapshot(button.getLocalBounds(), false, 2.0f);
 
 #ifdef HAS_FONT_ASSETS
-    EXPECT_TRUE(snapshotHasColour(off, theme.colors.textMuted)) << "off: glyph in the muted ink";
+    EXPECT_TRUE(snapshotHasColour(off, theme.colors.textPrimary)) << "off: glyph in the text ink";
     EXPECT_TRUE(snapshotHasColour(on, theme.colors.iconInk)) << "on: glyph in the ink for a light fill";
-    EXPECT_FALSE(snapshotHasColour(on, theme.colors.textMuted)) << "on: the muted ink is gone";
+    EXPECT_FALSE(snapshotHasColour(on, theme.colors.textPrimary)) << "on: the text ink is gone";
 #endif
 
     panel.setLookAndFeel(nullptr);
@@ -229,7 +214,7 @@ TEST(TimelineFollowPlayheadTest, ButtonHasRealNonOverlappingBoundsAndIsVisibleAt
     panel.setSize(1200, 320);
 
     auto& button = panel.getFollowPlayheadButtonForTest();
-    const auto bounds = button.getBounds();
+    const auto bounds = panel.getLocalArea(&button, button.getLocalBounds());
     EXPECT_FALSE(bounds.isEmpty()) << "follow-playhead button got a zero-area bounds";
     EXPECT_TRUE(panel.getLocalBounds().contains(bounds)) << "follow-playhead button bounds fall outside the panel";
 
@@ -443,7 +428,8 @@ double followButtonGlyphContrast(synth::ui::TimelinePanelComponent& panel) {
         juce::Graphics g(img);
         panel.paintEntireComponent(g, true);
     }
-    const auto area = panel.getFollowPlayheadButtonForTest().getBounds().reduced(4);
+    auto& button = panel.getFollowPlayheadButtonForTest();
+    const auto area = panel.getLocalArea(&button, button.getLocalBounds()).reduced(4, 8);
     std::map<juce::uint32, int> histogram;
     for (int y = area.getY(); y < area.getBottom(); ++y)
         for (int x = area.getX(); x < area.getRight(); ++x)

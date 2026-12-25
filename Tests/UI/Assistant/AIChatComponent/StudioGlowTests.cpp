@@ -3,8 +3,8 @@
 // song card shows, the Play button's keyboard and mouse paths, and the look of the card in every theme.
 #include "../../../TestWait.h"
 #include "../../Layout/MainPopoverKeys.h"
+#include "../../Theme/ThemeSweep/ThemeSweepRoot.h"
 #include "../../Theme/ThemeSweep/ThemeSweepSupport.h"
-#include "../../Theme/ThemeSweep/ThemeSweepToolbarHelpers.h"
 #include "AIChatComponentTestFixture.h"
 #include "UI/Assistant/AIChatComponent/BuildStepsCard.h"
 #include "UI/Assistant/AIChatComponent/ChatEmptyState.h"

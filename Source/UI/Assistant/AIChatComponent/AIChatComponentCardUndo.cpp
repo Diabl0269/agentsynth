@@ -1,8 +1,8 @@
 #include "AI/PlanRevert/PlanRevert.h"
-#include "AI/PlanRevert/PlanTrackRename.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentEditPlanCard.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentPlacement.h"
 #include "CardActionRow.h"
 #include "CardUndoConflict.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -115,18 +115,13 @@ bool AIChatComponent::restoreCard(size_t index, bool putBack, bool keepMine) {
 bool AIChatComponent::applyEditPlanAgain(size_t index) {
     if (index >= messages.size() || isWaitingForResponse)
         return false;
-    std::vector<juce::String> existing;
-    if (const auto* doc = aiService.getTimelineDoc())
-        for (const auto& track : doc->getTracks())
-            existing.push_back(track.name);
-    const auto renamed = planrevert::renameClashingTracks(juce::JSON::parse(messages[index].planJson), existing);
-    const auto result = aiService.applyProjectEdit(renamed.plan);
+    const auto [result, added] = placing_->applyAgain(messages[index]);
     juce::Logger::writeToLog("Edit plan apply again: " + (result.ok ? juce::String("applied") : result.message));
     recordApplied(messages[index], result);
     juce::String text;
     if (result.ok) {
         rememberApplied(messages[index], result);
-        text = planrevert::addedOnTopNotice(renamed);
+        text = added;
     } else {
         text = "Could not apply this edit plan again: " +
                (result.message.isNotEmpty() ? result.message : juce::String("unknown error"));

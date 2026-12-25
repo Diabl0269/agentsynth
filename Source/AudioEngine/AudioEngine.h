@@ -47,6 +47,7 @@ class DirectOutBus;      // Forward declaration (Source/AudioEngine/DirectOutBus
 class MasterLoudness;    // Forward declaration (Source/Mixer/MasterLoudness.h)
 class MidiInputChoices;  // Forward declaration (Source/AudioEngine/MidiInputChoices.h)
 struct OutputPair;       // Forward declaration (Source/Mixer/OutputPair.h)
+class PluginScanService; // Forward declaration (Source/Plugin/Hosting/PluginScanService.h)
 
 namespace midi {
 class RemoteMessageSink; // Forward declaration (Source/MidiRemote/RemoteEngine/RemoteMessageSink.h)
@@ -141,7 +142,18 @@ public:
     void processHostBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
     void releaseFromHost();
 
-    // ---- Device-callback attachment (Standalone only) ----
+    // MESSAGE THREAD, nothing else clocking the graph. The same three for an offline render: they work while
+    // suspendDeviceCallback() holds the host off. synth::OfflineTransportDriver is the caller.
+    void prepareOffline(double sampleRate, int blockSize, int numInputChannels, int numOutputChannels);
+    void processOfflineBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages);
+    void releaseOffline();
+
+    // MESSAGE THREAD. The scan service of the plugin instance this engine belongs to; null when standalone. Borrowed:
+    // it must outlive the engine. The engine only carries it, for the editor built on this engine.
+    void setPluginScanService(synth::PluginScanService* service) noexcept { pluginScanService_ = service; }
+    synth::PluginScanService* getPluginScanService() const noexcept { return pluginScanService_; }
+
+    // ---- Taking the graph off its clock ----
     // True exactly while this engine is registered as an AudioIODeviceCallback on its own
     // AudioDeviceManager — i.e. between initialise() and shutdown() in Standalone mode, minus any
     // window a caller has explicitly suspended. Always false in Hosted mode (the host owns the
@@ -153,11 +165,12 @@ public:
     // synth::OfflineTransportDriver and synth::BounceExporter.
     bool isReceivingDeviceCallbacks() const noexcept { return deviceCallbackAttached_; }
 
-    // MESSAGE THREAD. Detaches this engine from the device callback; whoever suspends owns
-    // re-preparing the graph for whatever it renders next. See the .cpp definition.
+    // MESSAGE THREAD. Takes the graph off its clock, the device or (Hosted) the host, whose blocks are then silent;
+    // false when it was not running or is already suspended. Whoever suspends owns re-preparing the graph for
+    // whatever it renders next. See the .cpp definition.
     bool suspendDeviceCallback();
 
-    // MESSAGE THREAD. Undoes suspendDeviceCallback(); see the .cpp definition.
+    // MESSAGE THREAD. Undoes suspendDeviceCallback() and re-prepares; see the .cpp definition.
     void resumeDeviceCallback();
 
     // ---- External MIDI interlock (Standalone only) ----
@@ -755,6 +768,40 @@ private:
     std::atomic<std::uint64_t> renderPassesStarted_{0};
     std::atomic<std::uint64_t> renderPassesFinished_{0};
 
+    // Any thread; counts one pass in and out for drainAudioCallbacks(). No allocation, no lock. seq_cst on the way in,
+    // or the pass could read a borrowed pointer (or the host gate) before the draining thread can see it started.
+    struct ScopedRenderPass {
+        explicit ScopedRenderPass(AudioEngine& engine) noexcept
+            : finished_(engine.renderPassesFinished_) {
+            engine.renderPassesStarted_.fetch_add(1, std::memory_order_seq_cst);
+        }
+        ~ScopedRenderPass() { finished_.fetch_add(1, std::memory_order_release); }
+        ScopedRenderPass(const ScopedRenderPass&) = delete;
+        ScopedRenderPass& operator=(const ScopedRenderPass&) = delete;
+
+    private:
+        std::atomic<std::uint64_t>& finished_;
+    };
+
+    // Hosted only. While the gate is closed the host's prepare and release are kept here instead of applied; the
+    // request and the gate's writes are under the lock, which the audio thread never takes.
+    struct HostRequest {
+        enum class Kind { None, Prepare, Release };
+        Kind kind = Kind::None;
+        double sampleRate = 0.0;
+        int blockSize = 0;
+        int numInputs = 0;
+        int numOutputs = 0;
+        int serial = 0;
+    };
+    bool deferHostRequest(HostRequest request);
+    bool closeHostGate();
+    void reopenHostGate();
+    std::atomic<bool> hostGateClosed_{false};
+    std::mutex hostRequestLock_;
+    HostRequest hostRequest_;
+    synth::PluginScanService* pluginScanService_ = nullptr;
+
     void createDefaultPatch();
 
     // The one consolidated prepare-path hook, called from BOTH audioDeviceAboutToStart and
@@ -884,6 +931,7 @@ private:
     void storeInputPeaks(int channels, int numSamples) noexcept;
     int countDeviceInputs(const juce::String& deviceName);
     juce::String applyInputEnabledSetup();
+    void replaceFallbackBluetoothInput();
     // AUDIO THREAD, once per callback, BEFORE the graph runs. Copies the caller's input channels
     // into deviceInputSnapshot_ and records how many landed there.
     void captureDeviceInput(const float* const* inputChannelData, int numInputChannels, int numSamples) noexcept;
