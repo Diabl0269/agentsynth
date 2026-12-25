@@ -221,6 +221,7 @@ void DrumMachineComponent::paint(juce::Graphics& g) {
     g.fillAll(theme.colors.bg1);
     paintToolbar(g);
     paintLaneCaption(g);
+    focusStepIn_.follow(focusRingKey());
     {
         juce::Graphics::ScopedSaveState state(g);
         g.reduceClipRegion(gridRegion());
@@ -415,13 +416,20 @@ void DrumMachineComponent::paintCellHit(juce::Graphics& g, const CellPaint& cell
         // The marks move with the hit and may sit just outside its body (an early tick), so they are not clipped to it.
         juce::Graphics::ScopedSaveState state(g);
         g.addTransform(scaled);
-        paintCellMarks(g, cell.area, marks, alpha, cell.dense);
+        paintCellMarks(g, cell.area, marks, alpha, cell.dense,
+                       drumcell::focusInset(cell.area, focusStepIn_.amount(cell.key)));
     }
     const float flash = flashAmount(cell.key);
     if (flash > 0.0f) {
         g.setColour(juce::Colours::white.withAlpha(kFlashAlpha * flash * alpha));
         g.fillPath(blocks);
     }
+}
+
+std::optional<std::int64_t> DrumMachineComponent::focusRingKey() const {
+    if (!showsFocusRing(*this) || !clipId_.isValid() || focus_.row < 0 || focus_.row >= static_cast<int>(slots_.size()))
+        return std::nullopt;
+    return drumgrid::cellKey(slots_[(size_t)focus_.row].lane.pitch, focus_.step);
 }
 
 //==============================================================================
@@ -438,8 +446,10 @@ void DrumMachineComponent::paintOverChildren(juce::Graphics& g) {
     if (rect.isEmpty() || !gridRegion().intersects(rect))
         return;
     juce::Graphics::ScopedSaveState state(g);
-    g.reduceClipRegion(gridRegion());
     const auto& theme = synth::theme::themeOf(*this);
+    // A narrow cell's ring stands further out, so at the grid's edge it needs that much room past the grid.
+    const bool outside = drumcell::gapStandsOutside(rect.toFloat());
+    g.reduceClipRegion(gridRegion().expanded(outside ? drumcell::focusRingSpill(theme) : 0));
     drumcell::strokeFocusRing(g, theme, rect.toFloat(), cellRadius(getStepBeats()));
 }
 

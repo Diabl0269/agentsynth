@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DrumFocusStepIn.h"
 #include "DrumLaneSpec.h"
 #include "UI/Layout/KeyGlide/KeyedTween.h"
 #include <functional>
@@ -83,6 +84,8 @@ public:
     /** Tests: glide as if the lane were on screen, and step the glide's clock. */
     void forceGlideForTest(bool force) noexcept { valueTween_.forceAnimateForTest(force); }
     void stepGlideForTest(double ms) { valueTween_.stepForTest(ms); }
+    /** Tests: the easing of the focused bar in from the ring. */
+    drumcell::FocusStepIn& focusStepInForTest() noexcept { return focusStepIn_; }
     juce::String getAccessibilityValueText() const;
     bool isDragging() const noexcept { return dragging_; }
     /** The value a live drag across the lane gives the hit on `step`; none without a drag. */
@@ -140,6 +143,7 @@ private:
     /** The drawn value of each bar (x), keyed by step, or by note where a hit has a bar part of its own: an undo or
      * redo eases it instead of popping. */
     KeyedPointTween valueTween_{*this};
+    drumcell::FocusStepIn focusStepIn_{*this}; ///< keyed by step
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(DrumHitLane)
 };
