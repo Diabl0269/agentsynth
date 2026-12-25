@@ -1,4 +1,5 @@
 // Concern: clips, including their audio (streamed-asset) fields.
+#include "Timeline/ClipPitch.h"
 #include "Timeline/ControllerLanes.h"
 #include "TimelineDoc.h"
 #include "TimelineDocInternal.h"
@@ -449,6 +450,7 @@ std::pair<ClipId, ClipId> TimelineDoc::splitClipImpl(ClipId id, double atBeat, d
         right.fadeOutBeats = clip->fadeOutBeats;
         right.sourceStartSeconds = clip->sourceStartSeconds;
         right.sourceBpm = clip->sourceBpm;
+        right.pitchSemitones = clip->pitchSemitones;
         // A warped clip knows its own beat length, so it advances even without a song tempo.
         if (clip->assetRef.isNotEmpty() && (secondsPerBeat > 0.0 || clip->sourceBpm > 0.0))
             right.sourceStartSeconds += atBeat * clipSecondsPerBeat(*clip, secondsPerBeat);
@@ -565,6 +567,7 @@ ClipId TimelineDoc::duplicateClipImpl(ClipId id, bool linked) {
         dup.fadeOutBeats = clip->fadeOutBeats;
         dup.sourceStartSeconds = clip->sourceStartSeconds;
         dup.sourceBpm = clip->sourceBpm;
+        dup.pitchSemitones = clip->pitchSemitones;
         // Copied field by field rather than by struct assignment (the ids must not be), so `muted`
         // has to be listed here explicitly — a duplicate of a muted clip is muted.
         dup.muted = clip->muted;
@@ -613,6 +616,9 @@ bool TimelineDoc::setClipAsset(ClipId id, const juce::String& assetRef, double s
         // A clip pointed at another asset no longer plays what the origin was stretched into.
         if (clip->assetRef != assetRef)
             clip->stretchOrigin = std::nullopt;
+        // Nothing left to shift: a pitch without audio would make the file unloadable.
+        if (assetRef.isEmpty())
+            clip->pitchSemitones = 0.0;
         clip->assetRef = assetRef;
         clip->sourceStartSeconds = sourceStartSeconds;
         return true;
@@ -643,6 +649,21 @@ bool TimelineDoc::setClipSourceBpm(ClipId id, double sourceBpm) {
         return true;
     return applyMutation([&] {
         clip->sourceBpm = sourceBpm;
+        return true;
+    });
+}
+
+bool TimelineDoc::setClipPitchSemitones(ClipId id, double semitones) {
+    if (!isValidClipPitch(semitones))
+        return false;
+    auto* clip = findClip(id);
+    if (clip == nullptr || clip->assetRef.isEmpty())
+        return false;
+    const double kept = clampedClipPitch(semitones);
+    if (clip->pitchSemitones == kept)
+        return true;
+    return applyMutation([&] {
+        clip->pitchSemitones = kept;
         return true;
     });
 }

@@ -114,8 +114,8 @@ void AudioClipStreamer::syncToSnapshot(const TimelineSnapshot& snapshot) {
             if (file == juce::File())
                 continue;
 
-            desired.push_back(
-                {clip.clipId, file, clip.sourceStartSeconds, clip.startBeat, clip.lengthBeats, clip.sourceBpm});
+            desired.push_back({clip.clipId, file, clip.sourceStartSeconds, clip.startBeat, clip.lengthBeats,
+                               clip.sourceBpm, clip.pitchSemitones});
         }
     }
 
@@ -263,10 +263,11 @@ AudioClipStreamer::PrimeTargets AudioClipStreamer::primeTargetsForBeat(double be
         const double clipEnd = assignment.startBeat + juce::jmax(0.0, assignment.lengthBeats);
         const double clipBeat = juce::jlimit(assignment.startBeat, juce::jmax(assignment.startBeat, clipEnd), beat);
 
-        targets[(std::size_t)slot] = {assignment.clipId,
-                                      sourceFrameForClipBeat(assignment.startBeat, assignment.sourceStartSeconds,
-                                                             assignment.sourceBpm, clipBeat, bpm, sampleRate, map),
-                                      warpedFramesAhead(assignment.sourceBpm, bpm, sampleRate, framesAhead)};
+        targets[(std::size_t)slot] = {
+            assignment.clipId,
+            sourceFrameForClipBeat(assignment.startBeat, assignment.sourceStartSeconds, assignment.sourceBpm, clipBeat,
+                                   bpm, sampleRate, map),
+            warpedFramesAhead(assignment.sourceBpm, assignment.pitchSemitones != 0.0, bpm, sampleRate, framesAhead)};
     }
 
     return targets;
@@ -547,7 +548,7 @@ void AudioClipStreamer::applyPendingAssignments() {
         auto& stream = streams_[(std::size_t)slot];
         const auto& want = wanted[(std::size_t)slot];
 
-        stream.warpWanted = want.sourceBpm > 0.0;
+        stream.warpWanted = want.sourceBpm > 0.0 || want.pitchSemitones != 0.0;
         if (want.clipId == stream.assignedClipId && want.file == stream.assignedFile)
             continue;
 

@@ -105,7 +105,7 @@ accepts, smuggles it into a patch, and asserts `validatePatch` still refuses it.
      heightScale bindingUuid midiInputId midiInputName midiInputChannel audioInput monitor clips
      lanes`; clips: `id name linkGroup startBeat lengthBeats muted assetRef gainDb fadeInBeats
      fadeOutBeats sourceStartSeconds sourceBpm stepsPerBar drumStep swing swingStep humanise humaniseStep
-     drumStyle drumRows mutedPitches soloPitches scale scaleVisible noteRange stretchOrigin notes`; notes: `id
+     drumStyle drumRows mutedPitches soloPitches scale scaleVisible noteRange stretchOrigin pitchSemitones notes`; notes: `id
      startBeat lengthBeats pitch velocity channel muted chance repeat flam nudge condition repeatStep nudgeStep`),
      so a document the app produced always passes. A key is added to a set only together with the writer that emits it.
      Lanes and breakpoints stay open. The reasoning is check 1's, one level down.

@@ -14,6 +14,8 @@ namespace synth {
 namespace {
 // A fixed seed: a bounce of the same song renders the same audio.
 constexpr long kStretchSeed = 0x5eed;
+// SignalsmithStretch's default tonality limit; passing it with a factor of 1 restores the untransposed state exactly.
+constexpr float kDefaultTonalityLimit = 0.5f;
 } // namespace
 
 struct ClipWarp::Stretch {
@@ -35,6 +37,8 @@ void ClipWarp::prepare(double sampleRate) {
     s.presetDefault(2, (float)sampleRate, true);
     const double widestLead = (double)s.inputLatency() + kMaxRatio * (double)s.outputLatency();
     const auto scratch = (std::size_t)std::ceil(widestLead + kMaxRatio * (double)kChunkFrames) + 16;
+    s.setTransposeFactor(1.0f, kDefaultTonalityLimit); // the engine's own default, so pitch 0 changes nothing
+    appliedPitch_ = 0.0;
     inLeft_.assign(scratch, 0.0f);
     inRight_.assign(scratch, 0.0f);
     running_ = false;
@@ -67,8 +71,8 @@ bool ClipWarp::seekTo(const ClipWarpSource& source, double position, double rati
 // A block that starts within kContinueToleranceFrames of where the last one ended continues it (taking the new
 // position, so rounding never builds up); anything else (a locate, a loop wrap, the clip's first block, another clip
 // in this slot) seeks.
-int ClipWarp::render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, float* left,
-                     float* right, int numFrames) noexcept {
+int ClipWarp::render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio,
+                     double pitchSemitones, float* left, float* right, int numFrames) noexcept {
     if (numFrames <= 0 || left == nullptr || right == nullptr)
         return 0;
     const auto silence = [&] {
@@ -79,6 +83,16 @@ int ClipWarp::render(const ClipWarpSource& source, std::int64_t clipId, double p
     const juce::SpinLock::ScopedTryLockType tryLock(lock_);
     if (!tryLock.isLocked() || stretch_ == nullptr || preparedRate_.load(std::memory_order_acquire) <= 0.0)
         return silence();
+
+    // Set only on a change (the slot is reused by other clips, so a pitch-0 clip puts the default state back), and
+    // before a seek, so the pre-roll is already at the clip's pitch.
+    if (pitchSemitones != appliedPitch_) {
+        if (pitchSemitones == 0.0)
+            stretch_->s.setTransposeFactor(1.0f, kDefaultTonalityLimit);
+        else
+            stretch_->s.setTransposeSemitones((float)pitchSemitones);
+        appliedPitch_ = pitchSemitones;
+    }
 
     const double r = juce::jlimit(1.0 / kMaxRatio, kMaxRatio, ratio);
     const bool continues =

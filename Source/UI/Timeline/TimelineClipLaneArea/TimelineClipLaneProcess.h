@@ -1,7 +1,7 @@
-// TimelineClipLaneProcess.h -- Reverse and Normalize as the clip lanes offer them (see docs/timeline/clips.md): the
-// two menu items, their rebindable keys, and the waveform that fades from its old shape to the new one.
-// A friend of the lane, so it reads the document, selection and shortcuts the way the lane does. The lane never reads
-// audio files: the work is handed to the host through onReverse and onNormalize, as Render to audio track is.
+// TimelineClipLaneProcess.h -- Reverse, Normalize and Pitch as the clip lanes offer them (see docs/timeline/clips.md):
+// the two menu items, their rebindable keys, and the waveform that fades from its old shape to the new one. A friend of
+// the lane, so it reads the document, selection and shortcuts the way the lane does. The lane never reads audio files:
+// the work is handed to the host through onReverse and onNormalize, as Render to audio track is.
 #pragma once
 
 #include "Timeline/TimelineDoc/TimelineDoc.h"
@@ -57,6 +57,14 @@ public:
     bool reverseSelected();
     bool normalizeSelected();
 
+    /** Pitch up or down by `deltaSemitones` on every selected audio clip (each keeps its own offset from the others),
+     *  or back to 0 with `resetPitchSelected`; one undo step. False, with nothing changed, when no clip can take it. */
+    bool nudgePitchSelected(double deltaSemitones);
+    bool resetPitchSelected();
+    /** The same on named clips (the menu's and the editor's own). */
+    bool nudgePitch(const std::vector<synth::ClipId>& ids, double deltaSemitones);
+    bool setPitch(const std::vector<synth::ClipId>& ids, double semitones);
+
     /** Reverse and Normalize for the clip menu, on the clicked clip or the selection it belongs to. */
     void addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked);
     bool handleKey(const juce::KeyPress& key);
@@ -75,6 +83,8 @@ private:
     synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
+    bool applyPitch(const std::vector<synth::ClipId>& ids, double value, bool absolute);
+    void addPitchMenuItems(juce::PopupMenu& menu, const std::vector<synth::ClipId>& ids);
 
     TimelineClipLaneArea& lane_;
     WaveformMorph morph_;

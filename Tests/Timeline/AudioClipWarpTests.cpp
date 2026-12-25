@@ -1,11 +1,12 @@
-// Topic: an audio clip that follows the song's tempo (Clip::sourceBpm) keeps its musical length and its pitch at any
-// song tempo, stretched live while it plays.
+// Topic: the live stretch of an audio clip. One that follows the song's tempo (Clip::sourceBpm) keeps its musical
+// length and its pitch at any song tempo; a pitch-shifted one (Clip::pitchSemitones) keeps its length and speed.
 
 #include "../Engine/BounceExporter/BounceExporterTestHelpers.h"
 #include "Timeline/AudioClipStreamer.h"
 #include "Timeline/AudioClipWarp.h"
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 
 namespace {
 
@@ -68,12 +69,15 @@ struct WarpRender {
 };
 
 /** Bounces a 4-beat clip of the two-tone loop (sourceBpm `clipBpm`, 0 = plays at its own speed) at `songBpm`. */
-WarpRender bounceLoopAt(double songBpm, double clipBpm, double clipLengthBeats = 4.0) {
+WarpRender bounceLoopAt(double songBpm, double clipBpm, double clipLengthBeats = 4.0,
+                        const std::function<void(TimelineDoc&, synth::ClipId)>& edit = {}) {
     AudioClipFixture f;
     WarpRender out;
     if (!f.build(/*pausePrefetch=*/true, 0.0, clipLengthBeats, kBeatSamples) ||
         !writeTwoToneWav(f.bundle.dir.getChildFile(kClipAssetRef)) || !f.doc.setClipSourceBpm(f.clipId, clipBpm))
         return out;
+    if (edit)
+        edit(f.doc, f.clipId);
     f.engine.publishTimeline(f.doc);
     f.engine.getTransport().setBpm(songBpm);
 
@@ -86,8 +90,9 @@ WarpRender bounceLoopAt(double songBpm, double clipBpm, double clipLengthBeats =
     out.wav = readWav(file.file);
     // A listening copy for a reviewer when asked for: the render is otherwise deleted with the temp file.
     if (const char* keep = std::getenv("AGENTSYNTH_KEEP_WARP_RENDERS"); keep != nullptr && *keep != 0)
-        file.file.copyFileTo(juce::File(keep).getChildFile("loop-120bpm-at-" + juce::String((int)songBpm) + "bpm-" +
-                                                           (clipBpm > 0.0 ? "follows" : "own-speed") + ".wav"));
+        file.file.copyFileTo(juce::File(keep).getChildFile(
+            "loop-120bpm-at-" + juce::String((int)songBpm) + "bpm-" + (clipBpm > 0.0 ? "follows" : "own-speed") +
+            "-pitch" + juce::String(f.doc.getClip(f.clipId)->pitchSemitones) + ".wav"));
     return out;
 }
 
@@ -225,4 +230,128 @@ TEST(AudioClipWarpTest, ALocateIntoTheLoopPlaysFromThere) {
         streamer.pumpForTest();
     }
     EXPECT_NEAR(estimateHz(outL.data(), kBlock * 2, kBlock * 14, kSampleRate), kHighHz, kHighHz * 0.01);
+}
+
+namespace {
+
+const double kThreeSemitones = std::pow(2.0, 3.0 / 12.0);
+
+std::function<void(TimelineDoc&, synth::ClipId)> shift(double semitones) {
+    return [semitones](TimelineDoc& doc, synth::ClipId id) { doc.setClipPitchSemitones(id, semitones); };
+}
+
+/** The largest step between neighbouring samples in [begin, end): a click shows as one far above the tone's own. */
+float largestStep(const float* data, int begin, int end) {
+    float step = 0.0f;
+    for (int i = begin + 1; i < end; ++i)
+        step = std::max(step, std::abs(data[i] - data[i - 1]));
+    return step;
+}
+
+} // namespace
+
+TEST(ClipPitchAudioTest, ThreeSemitonesUpRaisesARecordingWithoutChangingItsLength) {
+    const auto render = bounceLoopAt(kLoopBpm, 0.0, 4.0, shift(3.0));
+    ASSERT_EQ(render.result, 1);
+    ASSERT_TRUE(render.wav.ok);
+    const float* data = render.wav.audio.getReadPointer(0);
+    const double rate = render.wav.sampleRate;
+    // Both halves stay where they were in time, each 3 semitones higher.
+    EXPECT_NEAR(estimateHz(data, (int)(0.1 * rate), (int)(0.9 * rate), rate), kLowHz * kThreeSemitones, kLowHz * 0.01);
+    EXPECT_NEAR(estimateHz(data, (int)(1.1 * rate), (int)(1.9 * rate), rate), kHighHz * kThreeSemitones,
+                kHighHz * 0.01);
+    EXPECT_GT(rms(data, (int)(0.01 * rate), (int)(0.1 * rate)), 0.2) << "sounds from the clip's start";
+    EXPECT_GT(rms(data, (int)(1.9 * rate), (int)(1.98 * rate)), 0.2) << "and to its end";
+    EXPECT_LT(rms(data, (int)(2.05 * rate), (int)(2.4 * rate)), 1.0e-3) << "but no further";
+}
+
+TEST(ClipPitchAudioTest, ALoopThatFollowsTheTempoIsShiftedAndStillFillsItsBeats) {
+    const auto render = bounceLoopAt(240.0, kLoopBpm, 4.0, shift(-5.0));
+    ASSERT_EQ(render.result, 1);
+    ASSERT_TRUE(render.wav.ok);
+    const float* data = render.wav.audio.getReadPointer(0);
+    const double rate = render.wav.sampleRate;
+    const double down = std::pow(2.0, -5.0 / 12.0);
+    EXPECT_NEAR(estimateHz(data, (int)(0.1 * rate), (int)(0.4 * rate), rate), kLowHz * down, kLowHz * 0.015);
+    EXPECT_NEAR(estimateHz(data, (int)(0.6 * rate), (int)(0.9 * rate), rate), kHighHz * down, kHighHz * 0.015);
+    EXPECT_LT(rms(data, (int)(1.05 * rate), (int)(1.4 * rate)), 1.0e-3);
+}
+
+TEST(ClipPitchAudioTest, BackAtZeroTheRenderIsSampleForSampleTheOneBeforeAnyShift) {
+    const auto shiftedAndBack = [](TimelineDoc& doc, synth::ClipId id) {
+        doc.setClipPitchSemitones(id, 3.0);
+        doc.setClipPitchSemitones(id, 0.0);
+    };
+    for (const double clipBpm : {0.0, kLoopBpm}) {
+        const auto before = bounceLoopAt(240.0, clipBpm);
+        const auto after = bounceLoopAt(240.0, clipBpm, 4.0, shiftedAndBack);
+        ASSERT_EQ(before.result, 1);
+        ASSERT_EQ(after.result, 1);
+        ASSERT_EQ(before.wav.audio.getNumSamples(), after.wav.audio.getNumSamples());
+        int different = 0;
+        for (int i = 0; i < before.wav.audio.getNumSamples(); ++i)
+            different += before.wav.audio.getSample(0, i) != after.wav.audio.getSample(0, i) ? 1 : 0;
+        EXPECT_EQ(different, 0) << "clip tempo " << clipBpm;
+    }
+}
+
+TEST(ClipPitchAudioTest, BothHalvesOfASplitClipPlayShiftedWithARampNotAClickAtTheCut) {
+    const auto split = [](TimelineDoc& doc, synth::ClipId id) {
+        doc.setClipPitchSemitones(id, 3.0);
+        doc.splitClipAtTempo(id, 1.0, 0.5);
+    };
+    const auto render = bounceLoopAt(kLoopBpm, 0.0, 4.0, split);
+    ASSERT_EQ(render.result, 1);
+    ASSERT_TRUE(render.wav.ok);
+    const float* data = render.wav.audio.getReadPointer(0);
+    const double rate = render.wav.sampleRate;
+    const int cut = (int)(0.5 * rate); // one beat in, inside the low tone
+    EXPECT_NEAR(estimateHz(data, (int)(0.6 * rate), (int)(0.9 * rate), rate), kLowHz * kThreeSemitones, kLowHz * 0.01);
+    // Each half fades over the 4 ms edge ramp (192 samples); the sound is whole right up to those ramps.
+    for (int at = cut - 960; at < cut + 960; at += 240)
+        if (at + 240 <= cut - 192 || at >= cut + 192) {
+            EXPECT_GT(rms(data, at, at + 240), 0.2) << "5 ms window at sample " << at;
+        }
+    // A sine of this amplitude moves at most 2*pi*f*a/rate per sample; twice that is a step, not the tone.
+    const double toneStep = 2.0 * juce::MathConstants<double>::pi * kLowHz * kThreeSemitones * kAmplitude / rate;
+    EXPECT_LT(largestStep(data, cut - 960, cut + 960), 2.0 * toneStep);
+}
+
+TEST(ClipPitchAudioTest, ShiftingAPlayingClipSoundsAgainAfterOnePrefetchPassAndSurvivesALoopWrap) {
+    synth::AudioClipStreamer streamer;
+    ScopedTempDir root{"agentsynth_clip_pitch_stream"};
+    ASSERT_TRUE(writeTwoToneWav(root.dir.getChildFile(kClipAssetRef)));
+    TimelineDoc doc;
+    const auto track = doc.addTrack(TrackKind::Audio, "A");
+    const auto clip = doc.addClip(track, 0.0, 4.0, "c");
+    ASSERT_TRUE(doc.setClipAsset(clip, kClipAssetRef, 0.0));
+
+    streamer.setPrefetchPausedForTest(true);
+    streamer.setAssetRoots(root.dir, juce::File());
+    streamer.setEngineSampleRate(kSampleRate);
+    streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+    streamer.pumpForTest();
+    const auto* handle = streamer.acquire(clip.value);
+    ASSERT_NE(handle, nullptr);
+
+    ASSERT_TRUE(doc.setClipPitchSemitones(clip, 3.0));
+    streamer.syncToSnapshot(*TimelineSnapshot::buildFrom(doc));
+    streamer.pumpForTest();
+
+    constexpr int kBlock = 512;
+    constexpr int kBlocks = 32;
+    std::vector<float> left(kBlock * kBlocks), right(kBlock * kBlocks);
+    const auto play = [&] {
+        for (int b = 0; b < kBlocks; ++b) {
+            EXPECT_EQ(streamer.readWarpedFrames(handle, (double)b * kBlock, 1.0, left.data() + b * kBlock,
+                                                right.data() + b * kBlock, kBlock, 3.0),
+                      kBlock)
+                << "block " << b;
+            streamer.pumpForTest();
+        }
+        EXPECT_NEAR(estimateHz(left.data(), kBlock * 4, kBlock * 28, kSampleRate), kLowHz * kThreeSemitones,
+                    kLowHz * 0.01);
+    };
+    play();
+    play(); // the second pass starts back at 0: the jump a loop wrap makes
 }

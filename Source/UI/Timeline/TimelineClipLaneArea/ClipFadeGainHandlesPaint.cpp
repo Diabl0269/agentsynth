@@ -72,6 +72,14 @@ int ClipFadeGainHandles::nameInset(juce::Rectangle<int> clipRect, bool selected,
     return rectsFor(clip, clipRect).fadeIn.getRight() - clipRect.getX();
 }
 
+int ClipFadeGainHandles::labelRight(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const {
+    if (!selected || clip.assetRef.isEmpty() || !rectsFor(clip, clipRect).shown)
+        return clipRect.getRight();
+    const auto fadeOut = rectsFor(clip, clipRect).fadeOut;
+    // A handle dragged well inside the clip is not at the label's end.
+    return fadeOut.getRight() < clipRect.getRight() - size_ ? clipRect.getRight() : fadeOut.getX();
+}
+
 void ClipFadeGainHandles::applyWaveformGain(juce::Graphics& g, const synth::Clip& clip,
                                             juce::Rectangle<int> clipRect) const {
     const double db = valuesFor(clip).gainDb;
@@ -217,6 +225,7 @@ synth::ClipEdgeRamps TimelineClipLaneArea::clipEdgeRamps(const synth::Track& tra
         info.fadeOutBeats = fades[i].fadeOutBeats;
         info.sourceStartSeconds = other.sourceStartSeconds;
         info.sourceBpm = other.sourceBpm;
+        info.pitchSemitones = other.pitchSemitones;
         if (other.id == clip.id)
             mine = infos.size();
         infos.push_back(info);

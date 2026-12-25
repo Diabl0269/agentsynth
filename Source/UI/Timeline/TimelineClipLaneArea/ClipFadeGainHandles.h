@@ -123,6 +123,8 @@ public:
     void applyWaveformGain(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> clipRect) const;
     // How far in from its left edge the clip's name starts so the fade-in handle does not cover it.
     int nameInset(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
+    // Where the label must end so the fade-out handle at the right edge does not cover it.
+    int labelRight(juce::Rectangle<int> clipRect, bool selected, const synth::Clip& clip) const;
 
     // Three invisible children of the lane, ids clipHandleFadeIn / clipHandleFadeOut / clipHandleGain, laid over the
     // handles of the first selected audio clip so a test-mode scenario can press them by id. They take no clicks.

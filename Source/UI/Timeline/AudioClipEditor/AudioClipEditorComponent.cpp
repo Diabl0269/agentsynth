@@ -7,15 +7,19 @@
 #include "AudioClipEditorCutFade.h"
 #include "AudioClipEditorSelection.h"
 #include "AudioClipEditorViewport.h"
+#include "ClipPitchField.h"
 #include "ShortcutManager/ShortcutManager.h"
 #include "TestMode/TestModeStateSource.h"
+#include "Timeline/ClipPitch.h"
 #include "UI/Layout/EditorTabWalk.h"
 #include "UI/Layout/PointerState.h"
 #include "UI/Timeline/TimelineBeatsPerBar.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
+#include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include "UI/Timeline/ToolCursors.h"
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace synth::ui {
 
@@ -38,6 +42,8 @@ public:
         into.setProperty("open", owner_.isOpen());
         into.setProperty("clip", c != nullptr ? c->name : juce::String());
         into.setProperty("readout", owner_.headerReadout());
+        into.setProperty("pitch", c != nullptr ? synth::clipPitchText(c->pitchSemitones) : juce::String());
+        into.setProperty("pitchBox", owner_.pitchBox_->getText());
         into.setProperty("handleReadout", owner_.handles_->readout());
         into.setProperty("dragging", owner_.handles_->isDragging());
         auto* focused = juce::Component::getCurrentlyFocusedComponent();
@@ -91,11 +97,29 @@ AudioClipEditorComponent::AudioClipEditorComponent(TimelineClipLaneArea& lane, c
         std::array<const char*, 3>{"audioEditorHandleFadeIn", "audioEditorHandleFadeOut", "audioEditorHandleGain"});
     handles_->addAnchors();
 
+    pitchBox_ = std::make_unique<ClipPitchField>();
+    addChildComponent(*pitchBox_);
+    pitchBox_->setComponentID("audioEditorPitchBox");
+    pitchBox_->setTitle("Pitch of the clip, in semitones");
+    pitchBox_->setDescription("Type semitones such as +3 or -1.5 and press Return; Up and Down step a semitone, Shift "
+                              "with them ten cents. The speed does not change");
+    pitchBox_->onApply = [this](double semitones) {
+        if (clipId_.isValid())
+            lane_.clipProcess().setPitch({clipId_}, semitones);
+        syncPitchBox();
+    };
+    pitchBox_->onDone = [this] {
+        if (isShowing())
+            grabKeyboardFocus(); // typing is done: the editor's own keys work again
+    };
+
     tabWalk_->setShortcuts([this] { return lane_.getShortcutManager(); });
+    tabWalk_->watch(*pitchBox_); // a text box: Left/Right move its caret, so Alt+Left/Right step along the header
     wireSelection();
     tabWalk_->setStops([this] {
         auto stops = selection_->strip().stops();
         stops.push_back(&backButton_);
+        stops.push_back(pitchBox_.get());
         return stops;
     });
     tabWalk_->setArrowRing([this] { return selection_->strip().stops(); });
@@ -139,6 +163,8 @@ void AudioClipEditorComponent::openClip(synth::ClipId id) {
     tabWalk_->reset();
     viewport_->open();
     syncCutFade(false);
+    pitchBox_->setVisible(true);
+    syncPitchBox();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
@@ -151,6 +177,7 @@ void AudioClipEditorComponent::closeEditor() {
     cutFade_->stop();
     selection_->reset();
     setSplitPreview(std::nullopt);
+    pitchBox_->setVisible(false);
     clipId_ = {};
     hasPlayhead_ = false;
     repaint();
@@ -190,9 +217,26 @@ void AudioClipEditorComponent::refreshFromDoc() {
     selection_->relayout();
     syncCutFade(!moved);
     dropStaleSplitPreview();
+    syncPitchBox();
     if (auto* handler = getAccessibilityHandler())
         handler->notifyAccessibilityEvent(juce::AccessibilityEvent::valueChanged);
     repaint();
+}
+
+void AudioClipEditorComponent::syncPitchBox() {
+    juce::String keys;
+    if (const auto* shortcuts = lane_.getShortcutManager())
+        keys = " On the clip: " + shortcuts->getBinding("timelineClipPitchUp").getTextDescriptionWithIcons() + " / " +
+               shortcuts->getBinding("timelineClipPitchDown").getTextDescriptionWithIcons() + " step a semitone.";
+    pitchBox_->setTooltip("Pitch: type semitones and press Return, or step with Up / Down (Shift: ten cents)." + keys);
+    if (const auto* c = clip())
+        pitchBox_->showPitch(c->pitchSemitones);
+}
+
+// The label and the box at the right end of the header, the box centred in the strip.
+juce::Rectangle<int> AudioClipEditorComponent::pitchSlot() const {
+    return juce::Rectangle<int>(getWidth() - kPitchBoxWidth - kPitchLabelWidth - 6, 0,
+                                kPitchBoxWidth + kPitchLabelWidth, kToolbarHeight);
 }
 
 std::vector<synth::ClipId> AudioClipEditorComponent::pieces() const {
@@ -213,6 +257,7 @@ void AudioClipEditorComponent::resized() {
         viewport_->resized();
         selection_->relayout();
     }
+    pitchBox_->setBounds(pitchSlot().withTrimmedLeft(kPitchLabelWidth).reduced(0, 2));
 }
 
 juce::Rectangle<int> AudioClipEditorComponent::boundsFor(const synth::Clip& c) const {
@@ -310,6 +355,18 @@ bool AudioClipEditorComponent::keyPressed(const juce::KeyPress& key) {
         return true;
     if (tabWalk_->focusedStop() != nullptr)
         return key == juce::KeyPress::deleteKey || key == juce::KeyPress::backspaceKey;
+    // The pitch keys act on the open clip itself, whatever the lane has selected.
+    for (const auto& [action, fallbackKey, delta] :
+         {std::tuple{"timelineClipPitchUp", juce::KeyPress::upKey, 1.0},
+          std::tuple{"timelineClipPitchDown", juce::KeyPress::downKey, -1.0}}) {
+        const juce::KeyPress fallback(
+            fallbackKey, juce::ModifierKeys(juce::ModifierKeys::shiftModifier | juce::ModifierKeys::altModifier), 0);
+        if (keyMatches(key, action, fallback)) {
+            lane_.clipProcess().nudgePitch({clipId_}, delta);
+            syncPitchBox();
+            return true;
+        }
+    }
     if (viewport_->handleKey(key, lane_.getShortcutManager()) || handlePieceKey(key))
         return true;
     if (handles_->handleKey(key)) {

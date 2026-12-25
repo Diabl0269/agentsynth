@@ -267,7 +267,10 @@ private:
         // A clip that follows the song's tempo reads `warpRatio` source frames per output frame, stretched at the same
         // pitch; at exactly its own tempo it plays the file as it is.
         const double warpRatio = clip.sourceBpm > 0.0 && bpm > 0.0 ? bpm / clip.sourceBpm : 1.0;
-        const bool warped = std::abs(warpRatio - 1.0) > kWarpRatioEpsilon;
+        // A pitch-shifted clip goes through the same stretch, at ratio 1 when it also keeps its own tempo; pitch 0 and
+        // a ratio of 1 keep the plain read, bit for bit.
+        const double pitch = clip.pitchSemitones;
+        const bool warped = std::abs(warpRatio - 1.0) > kWarpRatioEpsilon || pitch != 0.0;
 
         const auto* handle = streamer.acquire(clip.clipId);
         const auto ramps = synth::clipEdgeRamps(
@@ -291,7 +294,7 @@ private:
 
             if (handle != nullptr && warped) {
                 streamer.readWarpedFrames(handle, sourcePosition + (double)done * warpRatio, warpRatio, left, right,
-                                          chunk);
+                                          chunk, pitch);
             } else if (handle != nullptr) {
                 streamer.readFrames(handle, sourceFrame + done, left, right, chunk);
             } else {

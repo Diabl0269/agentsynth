@@ -43,10 +43,10 @@ public:
     int seekFrames(double ratio) const noexcept;
 
     /** Audio thread. `numFrames` of `clipId` from source position `position` (playback frames) at `ratio` source
-     *  frames per output frame. Returns `numFrames`, or 0 when it wrote silence (not prepared, busy, or the ring
-     *  cannot serve the start yet). */
-    int render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, float* left,
-               float* right, int numFrames) noexcept;
+     *  frames per output frame, shifted `pitchSemitones` up (0 = as recorded). Returns `numFrames`, or 0 when it wrote
+     * silence (not prepared, busy, or the ring cannot serve the start yet). */
+    int render(const ClipWarpSource& source, std::int64_t clipId, double position, double ratio, double pitchSemitones,
+               float* left, float* right, int numFrames) noexcept;
 
 private:
     bool seekTo(const ClipWarpSource& source, double position, double ratio) noexcept;
@@ -62,6 +62,7 @@ private:
     std::int64_t clipId_ = 0;
     double expectedPosition_ = 0.0;
     std::int64_t nextInputFrame_ = 0;
+    double appliedPitch_ = 0.0; // what the stretch is set to; 0 is its default state
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ClipWarp)
 };

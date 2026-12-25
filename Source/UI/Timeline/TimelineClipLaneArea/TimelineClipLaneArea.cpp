@@ -9,6 +9,7 @@
 #include "TimelineClipLaneArea.h"
 #include "ClipFadeGainHandles.h"
 #include "ClipRenderDrop.h"
+#include "Timeline/ClipPitch.h"
 #include "Timeline/TakeComp.h"
 #include "Timeline/TrackFolders.h"
 #include "TimelineClipLaneInternal.h"
@@ -630,6 +631,16 @@ void TimelineClipLaneArea::paintClip(juce::Graphics& g, const synth::Clip& clip,
         nameArea.removeFromLeft(handles_->nameInset(rect, selected, clip)); // clear of the fade-in handle
         if (!markBounds.isEmpty())
             nameArea.setRight(markBounds.getX() - 2); // the name never runs under the link mark
+        if (!clip.assetRef.isEmpty() && clip.pitchSemitones != 0.0) {
+            // A shifted clip says so at its top right, so a pitch key or field never changes the sound unseen.
+            const auto tag = synth::clipPitchText(clip.pitchSemitones);
+            const int tagWidth = (int)std::ceil(juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), tag)) + 2;
+            nameArea.setRight(std::min(nameArea.getRight(), handles_->labelRight(rect, selected, clip) - 2));
+            if (nameArea.getWidth() > tagWidth + kMinWidthForName / 2) {
+                g.drawText(tag, nameArea.removeFromRight(tagWidth), juce::Justification::topRight, false);
+                nameArea.removeFromRight(4);
+            }
+        }
         g.drawText(synth::clipLabelOf(track, clip), nameArea, juce::Justification::topLeft, true);
     }
     if (!markBounds.isEmpty() && markBounds.intersects(g.getClipBounds()))

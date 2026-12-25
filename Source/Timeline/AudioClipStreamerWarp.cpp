@@ -35,7 +35,7 @@ struct AudioClipStreamer::RingWarpSource final : ClipWarpSource {
 
 // The slot's warp is found by a 32-entry pointer scan, like acquire(); a slot with none yet plays silence.
 int AudioClipStreamer::readWarpedFrames(const StreamHandle* handle, double sourcePosition, double ratio, float* left,
-                                        float* right, int numFrames) const noexcept {
+                                        float* right, int numFrames, double pitchSemitones) const noexcept {
     if (numFrames <= 0)
         return 0;
     if (handle == nullptr || left == nullptr || right == nullptr) {
@@ -55,8 +55,8 @@ int AudioClipStreamer::readWarpedFrames(const StreamHandle* handle, double sourc
         return 0;
     }
     const RingWarpSource source(*this, *handle);
-    return warp->render(source, handle->clipId.load(std::memory_order_acquire), sourcePosition, ratio, left, right,
-                        numFrames);
+    return warp->render(source, handle->clipId.load(std::memory_order_acquire), sourcePosition, ratio, pitchSemitones,
+                        left, right, numFrames);
 }
 
 // Prefetch thread. Made on the slot's first warped clip and kept, like the ring; prepared again when the engine rate
@@ -81,11 +81,13 @@ void AudioClipStreamer::prepareWarp(ClipStream& stream) {
 // What an offline render must have in the ring before a block of a warped clip: the block's input at the tempo ratio
 // plus what a seek takes (the stretch's latencies, about 0.07 s plus 0.1 s per unit of ratio at the default preset).
 // Capped well inside the prefetch reach, so priming can always finish.
-std::int64_t AudioClipStreamer::warpedFramesAhead(double sourceBpm, double bpm, double sampleRate,
+std::int64_t AudioClipStreamer::warpedFramesAhead(double sourceBpm, bool pitched, double bpm, double sampleRate,
                                                   int framesAhead) noexcept {
-    if (!(sourceBpm > 0.0) || !(bpm > 0.0) || !(sampleRate > 0.0))
+    const bool followsTempo = sourceBpm > 0.0 && bpm > 0.0;
+    if ((!followsTempo && !pitched) || !(sampleRate > 0.0))
         return framesAhead;
-    const double ratio = std::clamp(bpm / sourceBpm, 1.0 / ClipWarp::kMaxRatio, ClipWarp::kMaxRatio);
+    const double ratio =
+        followsTempo ? std::clamp(bpm / sourceBpm, 1.0 / ClipWarp::kMaxRatio, ClipWarp::kMaxRatio) : 1.0;
     const double frames = (double)framesAhead * std::max(1.0, ratio) + (0.07 + 0.1 * ratio) * sampleRate;
     return std::min((std::int64_t)std::ceil(frames), (std::int64_t)kPrefetchAheadFrames / 2);
 }
