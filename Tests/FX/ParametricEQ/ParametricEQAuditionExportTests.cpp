@@ -98,7 +98,9 @@ void start(ParametricEQModule& eq, Listening what) {
 
 /** The app: an engine that already plays live, so a solo or a preview is fully up when the export starts. */
 struct App {
-    AudioEngine engine{AudioEngine::HostMode::Hosted};
+    // On the heap: two of these in one test come close to the 1 MB stack of a Windows thread.
+    const std::unique_ptr<AudioEngine> engineOwner = std::make_unique<AudioEngine>(AudioEngine::HostMode::Hosted);
+    AudioEngine& engine = *engineOwner;
     std::unique_ptr<synth::OfflineTransportDriver> live;
     ParametricEQModule* eq = nullptr;
 

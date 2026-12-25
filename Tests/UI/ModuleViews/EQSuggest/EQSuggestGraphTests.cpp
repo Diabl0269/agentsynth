@@ -43,7 +43,9 @@ struct GraphRig {
     };
 
     juce::ScopedJuceInitialiser_GUI gui;
-    AudioEngine engine{AudioEngine::HostMode::Hosted};
+    // On the heap: two of these in one test come close to the 1 MB stack of a Windows thread.
+    const std::unique_ptr<AudioEngine> engineOwner = std::make_unique<AudioEngine>(AudioEngine::HostMode::Hosted);
+    AudioEngine& engine = *engineOwner;
     Source source;
     ParametricEQModule* eq = nullptr;
     std::unique_ptr<EQWindow> window;
