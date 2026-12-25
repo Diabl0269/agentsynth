@@ -355,7 +355,6 @@ TEST(AudioClipEditorSelection, ANarrowEditorKeepsTheStripInsideAsIcons) {
     EXPECT_TRUE(bed.strip().buttonFor("audioEditorSelectionKeep")->getTooltip().containsIgnoreCase("keep only this"));
 }
 
-// ---- Motion ----
 TEST(AudioClipEditorSelection, TheStripsButtonsAreWholeNeutralChipsLikeTheTimelinesTools) {
     SelectBed bed;
     select(bed.ed(), 2.0, 4.0);
@@ -372,6 +371,7 @@ TEST(AudioClipEditorSelection, TheStripsButtonsAreWholeNeutralChipsLikeTheTimeli
     }
 }
 
+// ---- Motion ----
 TEST(AudioClipEditorSelection, TheStripGrowsAndShrinksAndNeverTakesAClickWhileLeaving) {
     AnimateOffScreen animate;
     SelectBed bed;
