@@ -20,6 +20,11 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {settleMs: 600}
+  # a taller lane, so the stamped shape is plain to see
+  - mouseDown: {id: laneHeightHandle, y: 2}
+  - mouseMoveHeld: {id: laneHeightHandle, y: 182}
+  - mouseUp: {id: laneHeightHandle, y: 2}
+  - wait: {settleMs: 400}
   - key: {keys: ctrl+shift+1, target: timelineClipLaneArea, instant: "the grid size is a value"}   # wide cycles, easy to read
   - expect: {id: timelineSnapCombo, text: "1/1", within_ms: 1000}
   - click: {id: timelineToolDraw, x: 20, y: 24}
@@ -46,7 +51,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 600}
   - expect: {id: formulaPanel, exists: false, within_ms: 3000}
-  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 120, fromY: 8, toX: 420, toY: 44, steps: 12}
+  - drag: {from: automationLaneEditor, to: automationLaneEditor, fromX: 120, fromY: 12, toX: 420, toY: 190, steps: 12}
   - wait: {settleMs: 500}
   - screenshot: {id: screen, name: stamped}
   - mark: {check: 4, name: lane-takes-the-shape}

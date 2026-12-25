@@ -1,9 +1,11 @@
-# Feature: Save in the formula box asks for a name over the box, and the shape is then in the pen's saved shapes.
+# Feature: Save in the formula box asks for a name over the box, and the shape is then in the Sounds view's Shapes.
 #
-# What a user does: opens Formula... from the pen's shape list, types a formula, presses Save, types a name, presses
-# Return, and goes on in the box, which stayed open with the formula in it.
+# What a user does: opens Formula... from the pen's shape list, types a formula, presses Save and backs out with Escape
+# (the box stays), presses Save again, types a name at once, presses Return, closes the box, opens Places > Shapes and
+# searches for the name.
 settings:
   themeId: obsidian
+  librarySidebarView: sounds
 record: true
 motion: true
 steps:
@@ -22,6 +24,13 @@ steps:
   - wait: {settleMs: 400}
   - click: {id: formulaSave}
   - wait: {settleMs: 600}
+  - expect: {id: name, showing: true}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: name, exists: false, within_ms: 3000}
+  - expect: {id: formulaPanel, exists: true}
+  - click: {id: formulaSave}
+  - wait: {settleMs: 600}
   - mark: {check: 1, name: asks-for-a-name}
   - type: {text: "my wobble"}
   - wait: {settleMs: 300}
@@ -31,3 +40,13 @@ steps:
   - expect: {id: formulaPanel, exists: true}
   - expect: {id: formulaUse, enabled: true}
   - mark: {check: 2, name: box-stays-open}
+  - key: {keys: escape}
+  - wait: {settleMs: 600}
+  - expect: {id: formulaPanel, exists: false, within_ms: 3000}
+  - click: {id: soundBrowser, x: 54, y: 126}                       # Places > Shapes
+  - wait: {settleMs: 800}
+  - click: {id: "Search sounds"}
+  - type: {text: my wobble}
+  - expect: {id: soundBrowser, contains: {firstStopText: my wobble}, within_ms: 10000}
+  - wait: {settleMs: 500}
+  - mark: {check: 3, name: in-the-saved-shapes}
