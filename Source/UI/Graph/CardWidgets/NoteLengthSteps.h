@@ -5,6 +5,10 @@
 
 namespace synth::ui {
 
+// The S | T | D picker under a length knob (NoteLengthKnob), here so layout code can size for it.
+inline constexpr int kNoteFeelPickerGap = 6; // the panel gap a block keeps under a control
+inline constexpr int kNoteFeelPickerHeight = 18;
+
 /**
  * How a note-division choice list splits into lengths and feels: the straight entries first, then the triplets ("T"),
  * then the dotted ones ("D"). A feel's n-th entry is the n-th length, so changing the feel keeps the length. The LFO's

@@ -15,7 +15,7 @@
 #include "Modules/Sequencer/SequencerModuleBase.h"
 #include "Plugin/Hosting/HostedPluginModule.h"
 #include "UI/Graph/CardBody/MacroIndex.h"
-#include "UI/Graph/CardWidgets/NoteLengthKnob.h"
+#include "UI/Graph/CardWidgets/NoteLengthSteps.h"
 #include <set>
 
 namespace synth {
@@ -691,7 +691,7 @@ int cardBodyFeelRoom(const CardBodyPlan& plan, int group, int item) {
     if (group >= 0)
         for (int member : plan.swapGroups[(size_t)group].members)
             any = any || steps(member);
-    return any ? synth::ui::NoteLengthKnob::kPickerGap + synth::ui::NoteLengthKnob::kPickerHeight : 0;
+    return any ? synth::ui::kNoteFeelPickerGap + synth::ui::kNoteFeelPickerHeight : 0;
 }
 
 juce::StringArray cardBodySegmentLabels(const juce::RangedAudioParameter& param) {

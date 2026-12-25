@@ -18,8 +18,8 @@ namespace synth::ui {
  */
 class NoteLengthKnob : public CardKnobSlider {
 public:
-    static constexpr int kPickerGap = 6; // the panel gap a block keeps under a control
-    static constexpr int kPickerHeight = 18;
+    static constexpr int kPickerGap = kNoteFeelPickerGap;
+    static constexpr int kPickerHeight = kNoteFeelPickerHeight;
     static constexpr int kPickerWidth = 48;
 
     /** The feel picker. `owner` is the knob it stands under. */
