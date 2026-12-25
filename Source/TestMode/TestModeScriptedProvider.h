@@ -14,6 +14,7 @@ struct ScriptedAnswers {
     bool hosted = true;       // false stands in for a local model
     juce::String text = "I added a Distortion after the bass oscillator and set Drive to 40%.";
     juce::StringArray texts; // when set: request N answers texts[N] (the last one repeats) instead of `text`
+    int delayMs = 700;       // how long an answer takes: long enough to see the thinking row
     size_t requestsSeen = 0; // how many requests `texts` has answered
 };
 

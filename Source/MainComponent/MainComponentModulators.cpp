@@ -534,7 +534,7 @@ void MainComponent::showNodeOnCanvas(const juce::String& uuid) {
 }
 
 //==============================================================================
-// Sections -> amount lanes (docs/timeline/automation.md#migration-from-sections)
+// Sections -> amount lanes (docs/timeline/modulators.md#migration-from-sections)
 
 // A `level` lane the sections UI drew as an LFO's band rather than as a lane row: the LFO modulates another
 // lane on the same track, and nothing modulates the level lane itself.

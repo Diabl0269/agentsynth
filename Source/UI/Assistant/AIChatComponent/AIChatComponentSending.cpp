@@ -3,6 +3,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
 #include "AIChatComponentSelection.h"
@@ -126,6 +127,7 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // below reads. The quotes join it only in modelText.
     wordReplies_->beginRequest();
     planRetry_->beginRequest();
+    editWatch_->beginRequest();
     selection_->beginRequest();
     lastRequestText_ = text;
     cardReply_->setAnchor(replyTo);
@@ -138,9 +140,11 @@ void AIChatComponent::sendRequest(const juce::String& text, bool addBubble, std:
     // answers a question through the same project request, so there only the song routes step aside for it.
     const bool question = chatquestion::isQuestion(text);
     const bool localQuestion = question && !aiService.isCurrentProviderHosted();
+    // The whole project makes a message an edit unless it asks a question: pinned, it goes with every message.
     const bool editRequest =
-        !localQuestion && (shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
-                           selection_->carriesProject()); // the whole project goes with the message: a local model too
+        !localQuestion &&
+        (shouldUseStructuredOutput(text, AIStateMapper::moduleFactoryTypeNames()) ||
+         (!question && selection_->carriesProject())); // the whole project goes with the message: a local model too
     const bool projectPlan = aiService.hasTimelineContext() && (editRequest || aiService.isCurrentProviderHosted());
 
     // A song or a question asked while signed out is not sent: the chat asks to sign in and keeps the request.
@@ -218,8 +222,9 @@ void AIChatComponent::dispatchRequest(const juce::String& text, bool projectPlan
 
     aiService.setLocalSongRequest(projectPlan && shouldPlanSong(text, AIStateMapper::moduleFactoryTypeNames()));
     const auto modelText = planRetry_->modelText(wordReplies_->modelText(text), projectPlan);
-    const auto requestId = projectPlan
-                               ? aiService.sendProjectMessage(modelText, std::move(completion), planRetry_->isRetry())
+    const bool marked = planRetry_->isRetry() || editWatch_->isMarked(); // it repeats an answer that could not be used
+    editWatch_->dispatching(projectPlan, marked);
+    const auto requestId = projectPlan ? aiService.sendProjectMessage(modelText, std::move(completion), marked)
                            : !wantsPlan && chatquestion::isQuestion(text)
                                ? aiService.sendQuestion(modelText, std::move(completion))
                                : aiService.sendMessage(modelText, std::move(completion), editRequest);
@@ -252,7 +257,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
     activeTurn_ = kNoTurn;
 
     // A retried request's notice leaves as its outcome arrives, whatever that is.
-    const auto retried = takeRetriedNotice();
+    auto retried = takeRetriedNotice();
     std::optional<juce::String> retryReason; // set when the answer's plan was refused and the request may go out again
     std::optional<size_t> answerIndex;       // the answer this added, for an agent's job
     // A "successful" reply with nothing in it would draw an empty bubble: it is no answer. So is a Cancelled that gets
@@ -278,9 +283,11 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         // plan, no provider), which is exactly what keeps the later rating-sync check a no-op.
         messages.back().serverMessageId = aiResponse.messageId;
         const bool structured = !plan.isVoid();
+        editWatch_->keepPlace(messages.back());
         presentPlan(messages.back(), plan, /*live=*/true);
         messages.back().turnIndex = turn == kNoTurn ? -1 : (int)turn;
         const bool inWords = structured && plan.isVoid();
+        editWatch_->landed(messages.back(), plan);
         recordAnswer(turn, inWords ? messages.back().text : aiResponse.content, plan, messages.back());
         transcript.updateTurn(turn, [elapsed](ChatTurn& t) { t.durationMs = elapsed; });
         if (inWords)
@@ -290,7 +297,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         if (!plan.isVoid() && isSongShapedPlan(plan))
             transcript.updateTurn(turn, [](ChatTurn& t) { t.kind = ChatTurn::Kind::song; });
         retryReason = planRetry_->reasonToRetry(messages.back(), plan);
-        answerIndex = messages.size() - 1;
+        answerIndex = editWatch_->settle(retryReason.has_value(), retried);
 
         // Local-first — every session writes here regardless of plan, right after the assistant
         // turn lands and `messages` reflects the full exchange. Not in the service's own callback:
@@ -301,10 +308,7 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         recordFailure(turn, error.message);
         if (blank || dropped)
             notice->reason = dropped ? "The request was dropped" : "The answer came back empty";
-        notice->resendText = lastRequestText_;
-        notice->resendReplyId = cardReply_->anchorId();
-        notice->resendWords = wordReplies_->snapshot();
-        notice->resendSelection = selection_->snapshot();
+        editWatch_->keepRequest(*notice);
         pushNotice(std::move(notice), elapsed);
     } else {
         // Some provider messages already start with "Error: " (RemoteProvider's HTTP failures);
@@ -315,30 +319,21 @@ void AIChatComponent::handleResponse(const AIProvider::AIResponse& aiResponse, b
         messages.back().responseMs = elapsed;
     }
 
+    const int top = viewport.getViewPositionY();
+    const size_t shown = answerIndex.value_or(messages.size() - 1);
     updateChatDisplay();
+    editWatch_->follow(shown, top);
     if (aiResponse.success)
-        crossFadeTo(messages.size() - 1, retried);
+        crossFadeTo(shown, retried);
     inputField.grabKeyboardFocus();
     focusNewestRetry();
     agentAsks_->answered(answerIndex, error, retryReason.has_value());
     placing_->applyByItself(answerIndex, retryReason.has_value());
-    if (retryReason)
+    if (retryReason) {
         planRetry_->retry(turn, *retryReason);
+        editWatch_->follow(shown, top); // the wait's redraw went to the end
+    }
 }
-
-namespace {
-// Why a plan was refused, in the words a person reads under the bubble: the engine's message without its "Patch: "
-// label, and a cable or modulation naming a module the project does not hold said plainly.
-juce::String plainRejectionReason(const juce::String& message) {
-    if (message.contains("unknown source node id") || message.contains("unknown destination node id"))
-        return "it named a module that isn't in this project";
-    auto reason = message.startsWith("Patch: ") ? message.substring(7) : message;
-    reason = reason.trim();
-    while (reason.endsWithChar('.'))
-        reason = reason.dropLastCharacters(1);
-    return reason;
-}
-} // namespace
 
 // Called when a message carrying a plan is created (a live answer or a history replay), through
 // AIIntegrationService::previewProjectEdit. Never from updateChatDisplay(), which reruns on every redraw and would
@@ -349,14 +344,24 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
 
     const auto preview = placing_->preview(data, plan);
     data.planOk = preview.ok;
+    if (data.planEdits ==
+        nullptr) // another choice of place keeps what the request saw, and the card's own copy of this
+        data.planEdits = std::make_shared<PlanEdits>();
+    data.planEdits->merge = preview.merge;
+    data.planEdits->placement = preview.placement;
+    data.planEdits->rejection = {};
     if (!preview.ok) {
-        data.planPreviewLines = {"This plan was rejected and was not applied: " + preview.message};
-        const auto reason = plainRejectionReason(preview.message);
-        if (data.text.isEmpty())
-            data.text = "I couldn't produce changes that apply to this project" +
-                        (reason.isEmpty() ? juce::String() : ": " + reason) + ".";
+        // Shown in plain words; the engine's own message is kept for the retry and the export.
+        data.planEdits->rejection = preview.message;
+        data.planPreviewLines = {EditWatch::refusedLine(preview.message)};
+        data.text = data.text.isEmpty() ? juce::String(EditWatch::kRefusedText) : EditWatch::plainBubble(data.text);
         return false;
     }
+    EditWatch::fillCard(data, preview);
+    return preview.changesNothing;
+}
+
+void AIChatComponent::EditWatch::fillCard(MessageData& data, const ProjectEditResult& preview) {
     data.planPreviewLines = preview.previewLines;
     data.planRows = preview.changeRows;
     data.planPatchLines = preview.patchLineCount;
@@ -368,7 +373,7 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
     // sentence counts (PatchDiff.h): a merge as one line per change, a replace as what the new patch
     // holds, since a replace has no stable node identity to diff against.
     if (preview.patchBefore.isVoid())
-        return preview.changesNothing;
+        return;
     juce::StringArray lines;
     if (preview.merge) {
         for (const auto& group : groupChangesByKind(computeDiff(preview.patchBefore, preview.patchAfter)))
@@ -384,7 +389,6 @@ bool AIChatComponent::attachPlanPreview(MessageData& data, const juce::var& plan
                       (summary.connectionCount == 1 ? " connection" : " connections"));
     }
     data.planDetails = lines.joinIntoString("\n");
-    return preview.changesNothing;
 }
 
 } // namespace synth

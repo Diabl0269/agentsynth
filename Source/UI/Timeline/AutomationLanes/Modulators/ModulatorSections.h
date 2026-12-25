@@ -8,7 +8,7 @@
 namespace synth::ui {
 
 // The retired "sections" format, read only by the project-load migration to amount lanes
-// (docs/timeline/automation.md#migration-from-sections). A project saved before amount lanes kept the
+// (docs/timeline/modulators.md#migration-from-sections). A project saved before amount lanes kept the
 // blocks of the song where an LFO modulator was on as an ordinary lane on the LFO's own `level`
 // parameter: Hold points, 1 inside a block and 0 outside. Nothing writes that shape any more.
 

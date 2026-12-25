@@ -162,14 +162,16 @@ planplace::Placement AIIntegrationService::placementOf(const juce::var& plan, co
 }
 
 // Reads the request once per plan, so a preview and its apply place by the same words. Null without a request, or in a
-// build with no timeline to place anything on.
-std::shared_ptr<const planplace::Placement> AIIntegrationService::placeWith(projectedit::Plan& plan,
-                                                                            const planplace::Request* request) const {
+// build with no timeline to place anything on. `doc` and `graph` are the project the plan is read against; both outlive
+// the plan.
+std::shared_ptr<const planplace::Placement>
+AIIntegrationService::placeWith(projectedit::Plan& plan, const planplace::Request* request, const TimelineDoc& doc,
+                                const juce::AudioProcessorGraph& graph) const {
     if (request == nullptr || timelineDoc == nullptr)
         return nullptr;
     auto placed = std::make_shared<planplace::Placement>();
-    plan.place = [this, &plan, placed, request = *request](const juce::var& repaired) {
-        *placed = placementOf(repaired, request);
+    plan.place = [this, &plan, &doc, &graph, placed, request = *request](const juce::var& repaired) {
+        *placed = planplace::placePlan(repaired, projectedit::describeProject(doc, graph, timelineOpsHost), request);
         plan.copies = placed->copies;
         return placed->plan;
     };
