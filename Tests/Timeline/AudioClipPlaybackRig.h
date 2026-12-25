@@ -3,20 +3,13 @@
 // AudioClipPlaybackRig.h -- a hosted engine playing one audio clip from a temp bundle, and the sample checks over what
 // it renders; shared by the clip playback tests and the audio clip editor's. Not registered in Tests/CMakeLists.txt.
 
-#include "AI/AIProvider.h"
 #include "AI/AIStateMapper/AIStateMapper.h"
 #include "AudioEngine/AudioEngine.h"
-#include "MainComponent/MainComponent.h"
 #include "Modules/TimelineAudioSourceModule.h"
 #include "Timeline/AudioClipStreamer.h"
 #include "Timeline/TimelineDoc/TimelineDoc.h"
 #include "Timeline/TimelineSnapshot.h"
 #include "Transport/OfflineTransportDriver.h"
-#include "UI/Graph/CableColour.h"
-#include "UI/Graph/GraphEditor/GraphEditor.h"
-#include "UI/Graph/ModuleComponent/ModuleComponent.h"
-#include "UI/Library/ModuleLibraryComponent/ModuleLibraryComponent.h"
-#include "UserSettings.h"
 #include <cmath>
 #include <cstring>
 #include <gtest/gtest.h>
