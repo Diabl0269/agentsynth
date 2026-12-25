@@ -284,3 +284,37 @@ TEST(NoteLengthKnob, AFlipKeepsTheDialAndCrossFadesTheNumberAndPicker) {
     }
     synth::cardbody_test::setAnimateSwapOffScreen(false);
 }
+
+// Part-way through a flip the number and picker are neither the old picture nor the new one, in both directions.
+TEST(NoteLengthKnob, PartWayThroughAFlipTheNumberAndPickerAreBetweenTheTwoPictures) {
+    synth::cardbody_test::setAnimateSwapOffScreen(true);
+    const auto differ = [](const juce::Image& a, const juce::Image& b) {
+        for (int y = 0; y < a.getHeight(); ++y)
+            for (int x = 0; x < a.getWidth(); ++x)
+                if (a.getPixelAt(x, y) != b.getPixelAt(x, y))
+                    return true;
+        return false;
+    };
+    for (const auto& c : kCases) {
+        SCOPED_TRACE(c.type);
+        CardCanvas canvas;
+        auto built = build(canvas, c);
+        ASSERT_NE(built.knob, nullptr);
+        synth::cardbody_test::stepSwap(*built.card, 10000.0);
+        const auto area = (built.knob->valueBox()->getBounds() + built.knob->getPosition())
+                              .withBottom(built.knob->getPicker().getBottom());
+        const auto picture = [&] { return built.card->createComponentSnapshot(area, true, 1.0f); };
+        for (const bool on : {false, true}) {
+            SCOPED_TRACE(on ? "sync on" : "sync off");
+            const auto before = picture();
+            built.setSync(on);
+            synth::cardbody_test::stepSwap(*built.card, 50.0);
+            const auto partWay = picture();
+            synth::cardbody_test::stepSwap(*built.card, 10000.0);
+            const auto after = picture();
+            EXPECT_TRUE(differ(partWay, before)) << "the new picture is coming in";
+            EXPECT_TRUE(differ(partWay, after)) << "the old picture has not gone at once";
+        }
+    }
+    synth::cardbody_test::setAnimateSwapOffScreen(false);
+}

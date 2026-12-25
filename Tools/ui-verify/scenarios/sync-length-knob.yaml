@@ -32,7 +32,7 @@ steps:
   - wait: {settleMs: 800}
   - key: {keys: escape, instant: "setup: typing in the module search"}
   - expect: {id: "card:Delay", exists: true, within_ms: 3000}
-  - drag: {from: "card:Delay", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -50, toY: 100}
+  - drag: {from: "card:Delay", fromX: 100, fromY: 10, to: "card:Audio Output", toX: -900, toY: 100}
   - wait: {settleMs: 600}
   - screenshot: {id: screen, name: cards-added}
   # A new LFO is synced, so the flip starts by turning Sync off.
