@@ -348,7 +348,8 @@ TEST_F(PinsInTheApp, ShiftTabReachesTheChipsLeftAndRightWalkThemAndBackspaceTake
     press(juce::KeyPress(juce::KeyPress::backspaceKey));
     EXPECT_EQ(chips().pinTexts(), "Clip: Verse, bars 3");
     EXPECT_EQ(focused(), &row.chip(0)) << "the keys move to the next chip";
-    EXPECT_EQ(mc_->getTimelineDoc().getTracks()[0].clips.size(), 2u) << "no clip was deleted";
+    EXPECT_NE(mc_->getTimelineDoc().getClip(first), nullptr) << "no clip was deleted";
+    EXPECT_NE(mc_->getTimelineDoc().getClip(second), nullptr) << "no clip was deleted";
 
     // Up from the field steps back through the row's controls and reaches the chips too.
     panel.getInputFieldForTesting().grabKeyboardFocus();
