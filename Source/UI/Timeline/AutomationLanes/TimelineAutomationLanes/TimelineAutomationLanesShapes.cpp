@@ -12,6 +12,15 @@ void TimelineAutomationLanes::setDrawShape(DrawShape shape) {
             band->setDrawShape(shape);
 }
 
+void TimelineAutomationLanes::setNoiseSmooth(double smooth) {
+    noiseSmooth_ = juce::jlimit(0.0, 1.0, smooth);
+    for (auto& [id, editor] : editors_)
+        editor->setNoiseSmooth(noiseSmooth_);
+    for (auto& [id, entry] : modulators_)
+        for (auto& band : entry.bands)
+            band->setNoiseSmooth(noiseSmooth_);
+}
+
 // Every editor repaints, not just the range's: the band may have just left another lane.
 void TimelineAutomationLanes::laneRangeChanged() {
     repaintEditors();

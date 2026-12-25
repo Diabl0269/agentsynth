@@ -113,6 +113,7 @@ void DrumMachineComponent::glideBlocks(const CellIndex& previous, double previou
 
 // The empty cells under the blocks change with the step too: the old ones stay while the new ones fade in over them.
 void DrumMachineComponent::startGridFade(const CellIndex& previous, double previousStepBeats) {
+    focusStepIn_.reset(); // the step numbers in its keys now mean other cells
     fadingStepBeats_ = previousStepBeats;
     fadingHits_.clear();
     for (const auto& [key, hits] : previous)
@@ -160,7 +161,9 @@ juce::Path DrumMachineComponent::paintCellBlocks(juce::Graphics& g, const CellPa
     const bool edged = !cell.dense && colourContrast(behind.overlaidWith(colour), behind) < kMinBlockContrast;
     const auto edge = readableOn(colour, behind, kMinBlockContrast);
     // Under the changed outline the fill pulls in so its soft edge hides beneath the outline's stroke.
-    const float inset = drumcell::changeFillInset(changedAmount(cell.key));
+    // A focused hit stands further in still, clear of the ring.
+    const float inset = std::max(drumcell::changeFillInset(changedAmount(cell.key)),
+                                 drumcell::focusInset(cell.area, focusStepIn_.amount(cell.key)));
     const auto area = cell.area.reduced(inset);
     const float bottom = area.getBottom();
     juce::Path all;

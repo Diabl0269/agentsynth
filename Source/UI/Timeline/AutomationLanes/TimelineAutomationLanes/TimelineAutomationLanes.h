@@ -132,6 +132,8 @@ public:
 
     // ---- Lane access ----
     AutomationLaneEditor* editorFor(synth::LaneId lane) const;
+    /** The lane by its parameter and module ("Cutoff on Filter"); empty for an unknown lane. */
+    juce::String laneName(synth::LaneId lane) const;
     /** The lane editor that holds keyboard focus, or nullptr; the edit commands (Cmd+A/C/X/V) act on it. */
     AutomationLaneEditor* focusedEditor() const;
     /** The lane whose editor OR header holds keyboard focus, or an invalid id; the lane commands (Duplicate) act on it.
@@ -281,6 +283,9 @@ public:
 
     // ---- Draw shapes and the lane range (TimelineAutomationLanesShapes.cpp) ----
     void setDrawShape(DrawShape shape);
+    /** The Noise shape's Smooth (0 to 1), fanned out like the shape. */
+    void setNoiseSmooth(double smooth);
+    double getNoiseSmooth() const noexcept { return noiseSmooth_; }
     /** The one lane range across every lane. */
     LaneRangeSelection& getLaneRange() noexcept { return laneRange_; }
     /** True while a lane range with width sits on a lane or a modulator band that is on screen. */
@@ -608,6 +613,7 @@ private:
     synth::TransportService* transport_ = nullptr;
     EditTool editTool_ = EditTool::Select;
     DrawShape drawShape_ = DrawShape::Free;
+    double noiseSmooth_ = 0.0;
     LaneRangeSelection laneRange_;
     LanePointClipboard pointClipboard_; // Cmd+C/X/V across every lane editor
 

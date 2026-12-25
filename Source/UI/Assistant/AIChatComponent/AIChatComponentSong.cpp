@@ -1,3 +1,4 @@
+#include "AI/PlanRejectionReasons.h"
 #include "AI/SongSteps/SongDetailsText.h"
 #include "AIChatComponent.h"
 #include "AIChatComponentAgentAsk.h"
@@ -5,6 +6,7 @@
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentWordReply.h"
 #include "AIChatNotice.h"
+#include "ChatQuestion.h"
 #include "SongFollowUps.h"
 #include "SpinnerDot.h"
 #include "UI/Assistant/AIChatComponent/CardUndoState.h"
@@ -76,8 +78,10 @@ juce::String replanFailureText(const AIIntegrationService::SongPlanOutcome& outc
 // A new song is asked for in words that name one ("a song", "an instrumental") or a style ("dark drum and bass") with
 // nothing in them that edits what already exists. Edits keep the single project.generate request: "add a filter to
 // the lead" names a module, "make the bass darker" is an edit verb, and "add a bass line to the song" has an edit verb
-// and no creation verb.
+// and no creation verb. A question that names a song or a style ("what key is this song in?") asks for neither.
 bool AIChatComponent::shouldPlanSong(const juce::String& text, const juce::StringArray& moduleTypeNames) {
+    if (chatquestion::isQuestion(text))
+        return false;
     const bool songWord =
         containsAny(text, {"song", "songs", "tune", "instrumental", "composition", "soundtrack", "anthem", "jingle",
                            "banger", "lied", "cancion", "chanson", "canzone", "musique", "musica"}) ||
@@ -437,7 +441,8 @@ void AIChatComponent::handleSongFinished(size_t index, const std::shared_ptr<Son
     case Kind::rejected:
         messages[index].text = kSongNotBuiltLine;
         session->phase = SongSession::Phase::failed;
-        session->failureText = "The song was built but could not be applied to the project: " + outcome.message;
+        session->failureText =
+            planrejection::couldNot("The song was built but could not be applied to the project", outcome.message);
         session->model.markFailed(session->failureText, false);
         break;
     case Kind::failed:

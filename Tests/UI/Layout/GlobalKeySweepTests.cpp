@@ -152,7 +152,8 @@ protected:
             {"timelineShapeSine", synth::ui::DrawShape::Sine},
             {"timelineShapeTriangle", synth::ui::DrawShape::Triangle},
             {"timelineShapeSaw", synth::ui::DrawShape::Saw},
-            {"timelineShapeSquare", synth::ui::DrawShape::Square}};
+            {"timelineShapeSquare", synth::ui::DrawShape::Square},
+            {"timelineShapeNoise", synth::ui::DrawShape::Noise}};
         for (const auto& [id, shape] : shapes)
             p[id] = shapeProbe(shape);
         p["timelineSnapToggle"] = flipProbe(

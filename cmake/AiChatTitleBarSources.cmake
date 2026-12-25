@@ -18,6 +18,14 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/AIChatNotice.h
     Source/UI/Assistant/AIChatComponent/AIChatNotice.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentNotices.cpp
+    Source/UI/Assistant/AIChatComponent/ChatQuestion.h
+    Source/UI/Assistant/AIChatComponent/ChatQuestion.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentAnswer.cpp
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditWatch.h
+    Source/UI/Assistant/AIChatComponent/AIChatComponentEditWatch.cpp
+    Source/UI/Assistant/AIChatComponent/RecalculateNote.h
+    Source/UI/Assistant/AIChatComponent/RecalculateNote.cpp
+    Source/UI/Assistant/AIChatComponent/FreeRetryCount.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.h
     Source/UI/Assistant/AIChatComponent/FollowUpRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentFollowUps.cpp
@@ -57,6 +65,8 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChatChipFlow.h
     Source/UI/Assistant/AIChatComponent/ChatChipFlow.cpp
     Source/UI/Assistant/AIChatComponent/ChatChipRow.h
+    Source/UI/Assistant/AIChatComponent/ChatPins.h
+    Source/UI/Assistant/AIChatComponent/ChatPins.cpp
     Source/UI/Assistant/AIChatComponent/ChatChipRow.cpp
     Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.h
     Source/UI/Assistant/AIChatComponent/AIChatComponentWordReply.cpp
@@ -69,10 +79,14 @@ list(APPEND APPUI_SOURCES
     Source/UI/Assistant/AIChatComponent/ChatAtNames.cpp
     Source/UI/Assistant/AIChatComponent/AiCardDragSource.cpp
     Source/UI/Assistant/AskSynthyControl.h
+    Source/UI/Assistant/AskSynthyControl.cpp
+    Source/UI/Layout/OpenedFrom.h
     Source/UI/Assistant/AskSynthyMenu.h
     Source/UI/Assistant/AskSynthyMenu.cpp
     Source/MainComponent/MainComponentAISelection.h
     Source/MainComponent/MainComponentAISelection.cpp
+    Source/MainComponent/MainComponentTouchedControl.h
+    Source/MainComponent/MainComponentTouchedControl.cpp
     Source/MainComponent/MainComponentNameLinks.h
     Source/MainComponent/MainComponentNameLinks.cpp
     Source/AI/PartNames.h

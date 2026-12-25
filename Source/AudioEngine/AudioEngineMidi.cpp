@@ -168,7 +168,16 @@ std::vector<juce::String> AudioEngine::getOpenMidiInputIdentifiers() const {
     identifiers.reserve(midiInputs.size());
     for (const auto& input : midiInputs)
         identifiers.push_back(input->getIdentifier());
+    identifiers.insert(identifiers.end(), injectedMidiSources_.begin(), injectedMidiSources_.end());
     return identifiers;
+}
+
+void AudioEngine::addInjectedMidiSource(const juce::String& identifier) {
+    if (std::find(injectedMidiSources_.begin(), injectedMidiSources_.end(), identifier) != injectedMidiSources_.end())
+        return;
+    injectedMidiSources_.push_back(identifier);
+    if (onMidiDevicesChanged)
+        onMidiDevicesChanged();
 }
 
 void AudioEngine::handleIncomingMidiMessage(juce::MidiInput* source, const juce::MidiMessage& message) {

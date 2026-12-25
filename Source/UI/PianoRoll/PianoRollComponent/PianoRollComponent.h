@@ -156,6 +156,7 @@ public:
     // The focused note: the one the selection holds (Alt+Left/Right land on it); invalid otherwise; ringed in focus.
     synth::NoteId getFocusedNote() const noexcept;
     int getSelectedNoteCount() const noexcept { return selection_.size(); }
+    decltype(auto) getSelectedNoteIds() const { return selection_.getSelected(); }
     // What a screen reader says for the grid: the focused note ("C4, bar 2 beat 1, length 1/8,
     // velocity 100"), else the clip's name and note count. Empty while no clip is open.
     juce::String getAccessibilityValueText() const;
@@ -310,7 +311,7 @@ public:
     // "Drum machine" was picked on the view switch, shown while the open clip is on a Drum Kit track.
     std::function<void(synth::ClipId)> onDrumMachineRequested;
     void setDrumKitTrack(bool isDrumKit);
-    void setViewSwitchSlot(juce::Rectangle<int> slot); // the drum view's switch rect, so both views match
+    void setViewSwitchSlot(juce::Rectangle<int> slot, juce::Rectangle<int> backChip); // the drum view's, so both match
 
     // Fired by P with notes selected: the selection's [start, end] in absolute beats.
     std::function<void(double startBeat, double endBeat)> onLoopRangeRequested;
@@ -954,6 +955,7 @@ private:
 
     juce::Rectangle<int> backButtonBounds_;
     juce::Rectangle<int> viewSwitchSlot_; // empty until the panel hands it over
+    juce::Rectangle<int> drumBackChip_;   // the drum view's Clips chip, handed over with the slot
     bool drumKitTrack_ = false;
     juce::Rectangle<int> quantiseButtonBounds_;       // note STARTS to the grid; an action
     juce::Rectangle<int> quantiseLengthButtonBounds_; // note LENGTHS to the grid; Alt+Q's twin

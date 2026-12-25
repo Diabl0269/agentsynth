@@ -43,7 +43,7 @@ Two consequences worth stating explicitly:
 
 The timeline shows this layering directly: every CV routing into an automated parameter's jack is a
 **modulator row** under its automation lane, and the lane's "..." menu adds an LFO cabled into that
-jack in one step ([timeline/automation.md](../timeline/automation.md#modulators)).
+jack in one step ([timeline/modulators.md](../timeline/modulators.md#modulators)).
 
 ### Recording a knob
 
@@ -954,7 +954,7 @@ The surfaces that expose a routing's depth, and what each one does:
 
 - **The timeline's amount lane.** Under an automation lane, a modulator row's band sets the same
   attenuverter `amount` (a vertical drag or Up/Down while it has no lane) or draws how it changes over the
-  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/automation.md#amount-lane)).
+  song as an ordinary automation lane on that `amount` ([amount lane](../timeline/modulators.md#amount-lane)).
 - **Smart cables.** Every mono CV cable (an `AttenuverterChain` routing) renders a circular knob at
   the midpoint of its bezier curve. Drag up/down to sweep depth from -100% to +100%; double-click to
   delete the connection.

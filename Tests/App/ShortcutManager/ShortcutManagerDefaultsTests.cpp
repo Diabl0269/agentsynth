@@ -139,6 +139,7 @@ juce::StringArray panelActionIds() {
         "timelineShapeTriangle",
         "timelineShapeSaw",
         "timelineShapeSquare",
+        "timelineShapeNoise",
         "timelineShapeMenu",
         "timelineJumpToLocator1",
         "timelineJumpToLocator2",
@@ -169,7 +170,6 @@ juce::StringArray panelActionIds() {
         "timelineMakeSection",       // TimelineClipLaneArea::keyPressed, with a live range
         "timelineMoveLaneUp", // AutomationLaneEditor / AutomationLaneHeaderComponent, through TimelineAutomationLanes
         "timelineMoveLaneDown",
-        // TimelineTrackHeaderComponent::keyPressed
         "timelineMuteFocusedTrack",
         "timelineSoloFocusedTrack",
         "timelineArmFocusedTrack",

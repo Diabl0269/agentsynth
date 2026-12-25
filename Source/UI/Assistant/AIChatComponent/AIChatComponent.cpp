@@ -3,6 +3,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AIChatComponentCardReply.h"
 #include "AIChatComponentEditVersions.h"
+#include "AIChatComponentEditWatch.h"
 #include "AIChatComponentKnowledgeParts.h"
 #include "AIChatComponentPlacement.h"
 #include "AIChatComponentPlanRetry.h"
@@ -54,6 +55,7 @@ AIChatComponent::AIChatComponent(AIIntegrationService& service, juce::Applicatio
     selection_ = std::make_unique<SelectionChips>(*this);
     editVersions_ = std::make_unique<EditVersions>(*this);
     planRetry_ = std::make_unique<PlanRetry>(*this);
+    editWatch_ = std::make_unique<EditWatch>(*this);
     placing_ = std::make_unique<Placing>(*this);
     agentAsks_ = std::make_unique<AgentAsks>(*this);
     knowledge_ = makeKnowledgeParts(*this);
@@ -257,6 +259,7 @@ AIChatComponent::~AIChatComponent() {
     // the non-owning waitingStatusLabel pointer has to be dropped BEFORE the object behind it goes.
     dropWaitingRow();
     messageList.removeChildComponent(followUps_.get()); // owned by followUps_, not the list
+    editWatch_->detachNote();                           // and so is its note
     messageList.deleteAllChildren();
 
 #ifndef NDEBUG
@@ -332,6 +335,7 @@ void AIChatComponent::timerCallback() {
     const int elapsed = (int)(juce::Time::getMillisecondCounter() - requestStartMs);
     if (elapsed < requestTimeoutMs) {
         refreshWaitingStatusLabel();
+        editWatch_->tick();
         return;
     }
 
@@ -344,10 +348,7 @@ void AIChatComponent::timerCallback() {
     error.kind = AIProvider::AIErrorKind::Timeout;
     auto notice = noticeFor(error); // never null for a timeout, whatever the provider
     notice->reason = "No answer after " + juce::String(requestTimeoutMs / 1000) + " s";
-    notice->resendText = lastRequestText_;
-    notice->resendReplyId = cardReply_->anchorId();
-    notice->resendWords = wordReplies_->snapshot();
-    notice->resendSelection = selection_->snapshot();
+    editWatch_->keepRequest(*notice);
     pushNotice(std::move(notice), elapsed);
     updateChatDisplay();
     inputField.grabKeyboardFocus();
@@ -386,7 +387,7 @@ void AIChatComponent::attachPaneKeys() {
     for (juce::Component* child : std::initializer_list<juce::Component*>{
              &titleBar->newChatButton(), &titleBar->historyButton(), &titleBar->knowledgeButton(),
              &titleBar->exportButton(), upsellButton.get(), &knowledge_->songSwitch, &viewport, &modelPicker,
-             selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
+             selection_->chipRow.get(), selection_->addContext.get(), &inputField, emptyState.get(), &sendButton})
         child->toFront(false);
     // Up/Down step through the controls and Escape returns to the panel. The message box has its own listener so its
     // Escape keeps cancelling a request. A reply's Upgrade to Pro shows later; their keys bubble to
@@ -420,6 +421,10 @@ bool AIChatComponent::InputKeys::keyPressed(const juce::KeyPress& key, juce::Com
     }
     if (const int step = synth::ui::optionStepDirection(key, &owner.inputField); step != 0)
         return synth::ui::stepFocusWithin(owner, step, &owner.inputField);
+    // Shift+Tab goes to the chips while there are any; the app would otherwise take it to the next panel over.
+    if (key == juce::KeyPress(juce::KeyPress::tabKey, juce::ModifierKeys::shiftModifier, 0) &&
+        owner.selection_->chipRow->focusChip(0))
+        return true;
     if (key.getModifiers().isAnyModifierKeyDown())
         return false;
     // Once the text spans several lines, Up and Down move the caret between them instead.
@@ -513,6 +518,7 @@ void AIChatComponent::cancelRequest() {
     sendButton.setEnabled(!projectLoading_);
     inputField.setReadOnly(false);
     dropWaitingRow();
+    editWatch_->waitEnded();
     setWaiting(false);
 }
 
@@ -675,11 +681,10 @@ juce::String AIChatComponent::PlanRetry::modelText(const juce::String& text, boo
 
 std::optional<juce::String> AIChatComponent::PlanRetry::reasonToRetry(const MessageData& answer,
                                                                       const juce::var& plan) const {
-    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan))
+    if (!eligible_ || retrying_ || answer.planJson.isEmpty() || answer.planOk || isSongShapedPlan(plan) ||
+        answer.planEdits == nullptr || EditWatch::offers(answer)) // an offer to recalculate takes the retry's place
         return std::nullopt;
-    // attachPlanPreview already ran the preview: its first line carries the engine's reason after a fixed lead-in.
-    const auto line = answer.planPreviewLines.isEmpty() ? juce::String() : answer.planPreviewLines[0];
-    return line.fromFirstOccurrenceOf(": ", false, false);
+    return answer.planEdits->rejection;
 }
 
 void AIChatComponent::PlanRetry::retry(size_t turn, const juce::String& reason) {

@@ -131,8 +131,13 @@ from their places to the drag's, and pressing it eases them back home. Plain und
 While stretching, a small pill on the clip's top right shows the new length as a percentage of the original audio's
 length (`synth::stretchShareOfOriginal`): a clip first stretched to 150% and dragged on to 200% reads "200%", and "100%"
 once it is back at the original length.
-An **audio** clip under Trim or Carry contents keeps its audio and only changes span; its left edge moves the start and
-keeps the end, as it always has. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
+An **audio** clip under **Trim** keeps its sound where it is in the song. Dragging its left edge hides or uncovers its
+beginning (the end stays): `sourceStartSeconds` moves with the edge by the playback mapping
+(`sourcePositionForClipBeat`, so a clip that follows the song's tempo and a tempo change are both right), and the edge
+stops where the asset begins (source 0). The waveform stands still under the moving edge, in the drag preview, the glide
+and undo. A fade keeps its length, shortened only when the clip becomes shorter than it. A reversed clip is a new file
+read from 0, so it can be trimmed and uncovered again, but not extended past that file. Under **Carry contents** the
+audio travels with the left edge, so the clip only changes span. Under **Stretch** (the mode or Option) its audio is time-stretched to the new length at
 the same pitch, with the Signalsmith engine the Sounds view uses for loops: on the drop the lanes hand the new span to
 `onAudioClipStretchRequested`, and `MainComponentAudioImport::stretchAudioClip` renders the audio the clip plays now
 (`synth::audioStretchWindow`: from its source offset for its length at the current tempo) with

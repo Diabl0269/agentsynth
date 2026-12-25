@@ -802,6 +802,8 @@ static const std::vector<SwitchSpec>& switchSpecs() {
          "ai assistant chat auto apply edit plan automatically", false, nullptr},
         {synth::kShowFollowUpSuggestionsSettingKey, "Show follow-up suggestions", "ai assistant chat chips", true,
          nullptr}, // MainComponent's settings listener hides or shows the chat's row
+        {synth::kKeepAddedContextSettingKey, "Keep added context after sending", "ai assistant chat chips pin", true,
+         nullptr}, // read at each send
         // Flipping it re-lays the modules already on the canvas too, as the Preferences switch does.
         {"defaultDualIOForNewModules", "Split Left/Right jacks on new modules", "dual io stereo ports", false,
          [](MainComponent& m, bool on) {

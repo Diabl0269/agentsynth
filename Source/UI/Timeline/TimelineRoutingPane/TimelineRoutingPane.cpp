@@ -97,6 +97,9 @@ TimelineRoutingPane::TimelineRoutingPane()
     refresh();
 }
 
+juce::Button& TimelineRoutingPane::getShowOnCanvasLinkForTest() noexcept { return *showOnCanvas_; }
+juce::Button& TimelineRoutingPane::getShowInMixerLinkForTest() noexcept { return *showInMixer_; }
+
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
 juce::Button& TimelineRoutingPane::getShowOnCanvasLinkForTest() noexcept { return *showOnCanvas_; }

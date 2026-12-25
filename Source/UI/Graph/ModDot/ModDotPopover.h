@@ -10,10 +10,14 @@
 #include "ModDotCanvasPicker.h"
 #include "ModDotSourcesPage.h"
 #include <functional>
+#include <optional>
 #include <set>
 
 class GraphEditor;
 
+namespace synth::ui::asksynthy {
+struct ControlRef; // Forward declaration: see UI/Assistant/AskSynthyControl.h
+}
 namespace synth::ui {
 
 class ModDotController;
@@ -31,6 +35,9 @@ public:
 
     juce::AudioProcessorGraph::NodeID card() const noexcept { return card_; }
     int destChannel() const noexcept { return destChannel_; }
+    /** The panel is about its knob: that is the control anything in it touches, for the AI panel. */
+    asksynthy::ControlRef controlOwner() const;
+    std::optional<asksynthy::ControlRef> controlAt(const juce::Component& within) const;
     juce::Component* anchor() const noexcept { return anchor_.getComponent(); }
     /** Where focus goes when the panel closes, if not the anchor (the knob it was opened from by key or menu). */
     void setReturnFocus(juce::Component& target) { returnFocus_ = &target; }

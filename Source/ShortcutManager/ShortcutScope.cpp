@@ -57,8 +57,8 @@ const std::vector<Row>& rows() {
              "timelineToolGlue",        "timelineToolErase",     "timelineToolMute",
              "timelineToolDraw",        "timelineShapeFree",     "timelineShapeLine",
              "timelineShapeSine",       "timelineShapeTriangle", "timelineShapeSaw",
-             "timelineShapeSquare",     "timelineMakeSection",   "timelineJumpToLocator1",
-             "timelineJumpToLocator2"},
+             "timelineShapeSquare",     "timelineShapeNoise",    "timelineMakeSection",
+             "timelineJumpToLocator1",  "timelineJumpToLocator2"},
             global(KeyOwner::timeline));
         add({"pianoRollToggleScaleFilter", "pianoRollToggleVelocityLane", "pianoRollNextLane"},
             global(KeyOwner::pianoRoll));

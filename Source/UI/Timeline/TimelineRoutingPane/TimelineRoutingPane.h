@@ -28,6 +28,7 @@ class AppUndoManager;
 namespace synth::ui {
 
 class BluetoothMicNote;
+class TextLinkButton;
 class RestoredColourGlide;
 class TextLinkButton;
 

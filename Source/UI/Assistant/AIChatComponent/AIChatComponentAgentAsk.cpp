@@ -1,5 +1,7 @@
 #include "AIChatComponentAgentAsk.h"
 #include "AI/AccountUsage.h"
+#include "AI/PlanRejectionReasons.h"
+#include "AIChatComponentEditWatch.h"
 
 namespace synth {
 
@@ -149,8 +151,18 @@ void AIChatComponent::AgentAsks::answered(std::optional<size_t> answer, const AI
         finish(State::done, text);
         return;
     }
+    // Nobody is there to press Recalculate, so an answer the person's own edit got in the way of ends here.
+    const auto endedByEdit = [&] {
+        if (!EditWatch::offers(data))
+            return false;
+        finish(State::failed, data.planEdits->changed +
+                                  " changed while the AI was working, so nothing was applied. Send the request again.");
+        return true;
+    };
+    if (endedByEdit())
+        return;
     if (!data.planOk) {
-        finish(State::failed, data.text.isNotEmpty() ? data.text : data.planPreviewLines.joinIntoString(" "));
+        finish(State::failed, (data.text + " " + data.planPreviewLines.joinIntoString(" ")).trim());
         return;
     }
     auto lines = data.planPreviewLines.joinIntoString("; ").trim();
@@ -158,6 +170,8 @@ void AIChatComponent::AgentAsks::answered(std::optional<size_t> answer, const AI
         lines << '.';
     const bool spent = chat.aiService.isCurrentProviderHosted();
     if (!chat.applyEditPlan(*answer)) {
+        if (endedByEdit())
+            return;
         finish(State::failed, chat.messages.back().text);
         return;
     }
@@ -220,7 +234,8 @@ void AIChatComponent::AgentAsks::songFinished(const SongSession& session,
         finish(State::failed, "Cancelled in the AI chat.");
         return;
     case Kind::rejected:
-        finish(State::failed, "The song was built but could not be applied to the project: " + outcome.message);
+        finish(State::failed,
+               planrejection::couldNot("The song was built but could not be applied to the project", outcome.message));
         return;
     case Kind::failed:
         break;

@@ -1,0 +1,63 @@
+# Detect's view slides to the newest control when its row is out of sight; a narrow panel folds the type chooser into one
+# button; the chooser and the lit page button follow a theme change.
+record: true
+motion: true
+save_project: fro2958-detect-follow
+settings:
+  themeId: obsidian
+  themeMode: Dark
+steps:
+  - copyFixture: {name: MidiRemote, from: "${FIXTURES}/MidiRemoteDetect"}
+  - restart: {}
+  - openProject: {path: "${FIXTURES}/lane-edge.agsproj"}
+  - wait: {}
+  - resizeWindow: {id: toggleBottomPanel, width: 1600, height: 1000}
+  - wait: {settleMs: 600}
+  - click: {id: toggleBottomPanel}
+  - wait: {}
+  - click: {id: Controllers}
+  - wait: {settleMs: 600}
+  - click: {id: window, x: 56, y: 804}
+  - wait: {settleMs: 600}
+  - click: {id: detectButton}
+  - wait: {settleMs: 600}
+  - hover: {id: window, x: 700, y: 988}
+  - wait: {settleMs: 600}
+  - midiInject: {source: test-detect, bytes: [0xB0, 20, 30]}
+  - wait: {settleMs: 200}
+  - midiInject: {source: test-detect, bytes: [0xB0, 40, 127]}
+  - wait: {settleMs: 200}
+  - mark: {check: 1, name: before-follow}
+  - key: {keys: right, target: detectTypeSwitch}
+  - key: {keys: right, target: detectTypeSwitch}
+  - key: {keys: right, target: detectTypeSwitch}
+  - key: {keys: right, target: detectTypeSwitch}
+  - wait: {settleMs: 200}
+  - midiInject: {source: test-detect, bytes: [0x90, 60, 100]}
+  - midiInject: {source: test-detect, bytes: [0x80, 60, 0]}
+  - wait: {settleMs: 400}
+  - key: {keys: left, target: detectTypeSwitch}
+  - key: {keys: left, target: detectTypeSwitch}
+  - glide: {name: follow, frames: 12, do: {midiInject: {source: test-detect, bytes: [0xB0, 50, 50]}}}
+  - wait: {settleMs: 600}
+  - expect: {id: controllerSurfaceState, contains: {cells: "Fader 1:"}, within_ms: 2000}
+  - mark: {check: 1, name: view-follows}
+  - screenshot: {name: follow-obsidian}
+  - look: {theme: daylight, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: follow-daylight}
+  - mark: {check: 2, name: chooser-daylight}
+  - look: {theme: neon, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: follow-neon}
+  - look: {theme: warm, instant: "a theme switch repaints every colour at once"}
+  - wait: {settleMs: 600}
+  - screenshot: {name: follow-warm}
+  - resizeWindow: {id: toggleBottomPanel, width: 900, height: 800}
+  - wait: {settleMs: 800}
+  - hover: {id: window, x: 660, y: 788}
+  - wait: {settleMs: 600}
+  - expect: {id: detectTypeMenuButton, visible: true}
+  - expect: {id: detectHintLabel, visible: true}
+  - mark: {check: 3, name: narrow-folded}
+  - screenshot: {name: narrow}

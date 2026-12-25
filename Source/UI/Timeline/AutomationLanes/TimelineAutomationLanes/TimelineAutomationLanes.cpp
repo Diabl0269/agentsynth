@@ -285,6 +285,7 @@ void TimelineAutomationLanes::syncPools() {
             editor->setTransport(transport_);
             editor->setEditTool(editTool_);
             editor->setDrawShape(drawShape_);
+            editor->setNoiseSmooth(noiseSmooth_);
             editor->setLaneRange(&laneRange_);
             editor->setClipboard(&pointClipboard_);
             editor->setActiveLane(id);
@@ -386,6 +387,14 @@ juce::Colour TimelineAutomationLanes::unassignedColour() const {
 AutomationLaneEditor* TimelineAutomationLanes::editorFor(synth::LaneId lane) const {
     const auto it = editors_.find(lane);
     return it != editors_.end() ? it->second.get() : nullptr;
+}
+
+juce::String TimelineAutomationLanes::laneName(synth::LaneId id) const {
+    const auto* lane = doc_ != nullptr ? doc_->getLane(id) : nullptr;
+    if (lane == nullptr)
+        return {};
+    const auto labels = laneLabelsFor(*lane, host_);
+    return labels.module.isEmpty() ? labels.parameter : labels.parameter + " on " + labels.module;
 }
 
 AutomationLaneEditor* TimelineAutomationLanes::focusedEditor() const {

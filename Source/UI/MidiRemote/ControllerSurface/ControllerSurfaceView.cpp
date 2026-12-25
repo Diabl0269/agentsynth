@@ -93,6 +93,7 @@ void ControllerSurfaceComponent::applyZoom(float newZoomLevel, juce::Point<float
     if (juce::approximatelyEqual(clamped, oldZoom))
         return;
 
+    noteUserMovedView();
     // Solve for the content point currently under screenAnchor from the OLD transform, then pick
     // the new panOffset_ that puts that same content point back under screenAnchor at the NEW
     // zoom: screenAnchor == contentPoint * zoom + panOffset_ (same equation as
@@ -111,6 +112,7 @@ void ControllerSurfaceComponent::mouseWheelMove(const juce::MouseEvent& event, c
         // drag. No platform branch needed for the zoom modifier below: isCommandDown() already
         // resolves to Cmd on macOS and Ctrl everywhere else (TimelinePanelComponent::
         // mouseWheelMove's own comment).
+        noteUserMovedView();
         panOffset_ += juce::Point<float>(wheel.deltaX, wheel.deltaY) * kWheelPanPixelsPerUnit;
         updateTransform();
         return;
@@ -134,6 +136,7 @@ juce::Rectangle<float> ControllerSurfaceComponent::getVisibleContentRect() const
 // otherwise has no per-profile UI state at all today, so there is no existing read/write path to
 // extend, and adding one is a real schema/migration decision, not a "while we're here" addition.
 void ControllerSurfaceComponent::restoreOrResetView(const juce::String& newProfileId) {
+    followGlide_.stop();
     if (!profileId_.isEmpty())
         savedViewByProfileId_[profileId_] = {panOffset_, zoomLevel_};
 

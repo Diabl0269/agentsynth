@@ -101,20 +101,26 @@ bool isCounterKey(const juce::String& key) { return key.startsWith("next") && ke
 juce::var revertAt(const juce::var& before, const juce::var& after, const juce::var& current, const Walk& walk,
                    const juce::String& part, const juce::String& setting);
 
-// A cable naming a node that is gone would fail the restore, so those are dropped with the node.
+// A cable or a modulation naming a node that is gone would fail the restore, so those are dropped with the node.
 void dropDanglingCables(juce::DynamicObject& graph) {
-    auto* nodes = graph.getProperty("nodes").getArray();
-    auto* cables = graph.getProperty("connections").getArray();
-    if (nodes == nullptr || cables == nullptr)
+    const auto nodes = graph.getProperty("nodes");
+    if (nodes.getArray() == nullptr)
         return;
     std::set<int> ids;
-    for (const auto& node : *nodes)
+    for (const auto& node : *nodes.getArray())
         ids.insert((int)node.getProperty("id", -1));
-    juce::Array<juce::var> kept;
-    for (const auto& cable : *cables)
-        if (ids.count((int)cable.getProperty("src", -1)) > 0 && ids.count((int)cable.getProperty("dst", -1)) > 0)
-            kept.add(cable);
-    graph.setProperty("connections", juce::var(kept));
+    const auto keepWired = [&](const char* list, const char* from, const char* to) {
+        const auto wires = graph.getProperty(list);
+        if (wires.getArray() == nullptr)
+            return;
+        juce::Array<juce::var> kept;
+        for (const auto& wire : *wires.getArray())
+            if (ids.count((int)wire.getProperty(from, -1)) > 0 && ids.count((int)wire.getProperty(to, -1)) > 0)
+                kept.add(wire);
+        graph.setProperty(list, juce::var(kept));
+    };
+    keepWired("connections", "src", "dst");
+    keepWired("modulations", "source", "dest");
 }
 
 juce::var revertObject(const juce::var& before, const juce::var& after, const juce::var& current, const Walk& walk,

@@ -23,7 +23,7 @@ The class is split by concern across that directory:
 | `AIChatComponentWordReply.h/.cpp`, `WordReplyContext.h`, `WordReplyBox.h/.cpp`, `WordReplyViews.h/.cpp` | [Reply on words](#reply-on-words): the box, chips, marks, sent quotes and the block of quotes |
 | `ChatChipRow.h/.cpp`, `ChatChipFlow.h/.cpp`, `ChipRemoveKeys.h` | The chips above the request field (word replies and the selection), how they wrap, and the Backspace/Delete key they all share |
 | `AskSynthyMenu.h/.cpp`, `AskSynthyControl.h` | The shared "Ask Synthy about this" menu item and the lookups that name a focused control |
-| `AIChatComponentSelection.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the block and the sent line |
+| `AIChatComponentSelection.h/.cpp`, `ChatPins.h/.cpp`, `SelectionContext.h`, `SelectionSentLine.h/.cpp`, `Source/MainComponent/MainComponentAISelection.h/.cpp` | [Selection as context](#selection-as-context): reading the project's selection, its chips, the pins, the block and the sent line |
 | `AIChatComponentSelection.cpp`, `AddContextButton.h/.cpp` | [Context from anywhere](#context-from-anywhere): the + menu's seven items, its submenus and what each pick adds |
 | `ChatFieldDrop.h/.cpp`, `AiCardDragSource.h/.cpp`, `Source/UI/Layout/DragChipImage.h` | Drops on the request field (audio files, browser sounds, an earlier AI card) and the accent outline; the panel is the drop target and forwards to a `ChatFieldDrop` (its header stays out of `AIChatComponent.h`: header-reach guard), wired with the @ list in `AIChatComponentSelection.cpp` |
 | `ChatAtNames.h/.cpp` | The @ list above the request field |
@@ -60,7 +60,13 @@ There is one input and no mode selector. `sendButtonClicked()` routes by what th
   classifies as one (a module name, or an edit or arrangement word such as add, track, automate,
   modulate, notes) and, on a hosted provider, every message, since the hosted service has no
   free-text chat.
-- A local conversational question goes through `sendMessage(text, cb, false)` and gets text back.
+- **A question** (`chatquestion::isQuestion`, `ChatQuestion.h`: it opens like a question or "tell me about", "explain",
+  and no clause asks for a change, so "can you add reverb?" and "why is it muddy? fix it" are requests) never goes to a
+  song route, whatever song or style it names. The hosted service answers it through the same `project.generate`; a
+  local model gets it through `sendQuestion()`: the patch, the arrangement and the song key, and no schema, so the
+  answer is words. While a song plan waits to be built, a question neither changes nor replaces the plan; the plan's
+  facts and sections go to the model in a "[Song plan waiting to be built: ...]" block.
+- Any other local message that asks for no edit goes through `sendMessage(text, cb, false)` and gets text back.
 - With no timeline (tests, a host without one) the request is the patch request it always was:
   `sendMessage(text, cb, useStructuredOutput)`.
 
@@ -76,7 +82,12 @@ measured on gpt-oss-20b), well inside the 4-minute default.
 The answer is read once (`handleResponse()` -> `extractEditPlan()`): a fenced ```json block, or the
 whole response when the request was structured. A JSON object is a plan only when it carries a patch
 key (`nodes`, `connections`, `remove`, `modulations`, `removeModulations`) or `timelineOps`; anything
-else, including JSON that is not a plan, is shown as text. A plan is kept as `MessageData::planJson`
+else, including JSON that is not a plan, is shown as text. `presentPlan()` (`AIChatComponentAnswer.cpp`) then takes the
+optional `answer` string out: beside a real plan it is the text above the card. A plan whose preview changes nothing
+(`ProjectEditResult::changesNothing`, the saved patch before and after alike, no timeline op, no custom module) is a
+plain text turn for the chat, its history, its export and the retry: no card, the `answer` as its words, or "There is
+nothing to change in the project for this." with what the plan had left out. An empty `replace` empties the project, so
+it keeps its card. A reopened chat judges the envelope alone, since an applied plan also previews as no change. A plan is kept as `MessageData::planJson`
 and previewed ONCE by `attachPlanPreview()` through `previewProjectEdit()`, which caches the card's
 lines (`ProjectEditResult::previewLines`: the patch phase, then the timeline ops) and the per-change
 details. History restore reads saved turns the same way, so an old patch-only answer comes back as
@@ -96,15 +107,19 @@ the same card (the engine treats it as a plan with no ops).
   preset** outlined, **Apply** filled with the accent in the right corner. Apply calls
   `applyEditPlan()` -> `applyProjectEdit()` once: the whole plan as one undo step. A failure is
   reported as an assistant bubble, never swallowed, Apply stays enabled, and there is no retry loop
-  (the plan was checked against the live project when it arrived). A refused plan's card reads "This plan was rejected and
-  was not applied: <reason>" and has no Apply; the bubble above it says why in plain words ("I couldn't produce changes
-  that apply to this project: <reason>."; a cable or modulation naming a module the project does not hold reads "it named
-  a module that isn't in this project", any other reason is the engine's message without its "Patch: " label);
+  (the plan was checked against the live project when it arrived). A refused plan's bubble reads "I couldn't make changes
+  that fit this project." and its card "This plan was not applied: <reason>. Nothing changed.", with Apply and Save as
+  preset off. The reason is one of a fixed set of plain sentences (`planrejection::plainReason`,
+  `AI/PlanRejectionReasons.h`): it is chosen by the engine's message and never quotes it, so no module number, field name
+  or file position reaches the chat, and an unknown message reads "the changes did not fit this project". Every other
+  line that reports a failed Apply, Undo or song (`planrejection::couldNot`) goes the same way. The engine's own words
+  stay in `PlanEdits::rejection`: for the retry, the exported chat (the turn's `error`) and a project saved for review;
 - **A refused hosted plan is retried once** (`AIChatComponent::PlanRetry`): the refused answer stays in the chat, and the same
   request goes out again at once on the same turn (no new request bubble, no second count in the usage statistics, the same
   card, word and selection context), with the engine's own reason added after the text for the model. While it waits the
   chat shows its usual spinner and Cancel and the status line reads "Trying again with the reason...". A second refusal ends
-  the turn as before. The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
+  the turn as before. A plan refused because of the user's own edit is not retried: its card offers Recalculate instead
+  ([edit-while-thinking.md](edit-while-thinking.md)). The retry's `project.generate` body carries `refusedRetry: true` so the server does not count it as a use (free up to its daily allowance); the first request never does. Never retried: a local model, a song, an answer with no plan, a replayed chat, a failed request. The
   model's history holds both attempts; the saved chat and the export show one request and both answers;
 - **Save as preset** (left of Apply in the same row, on every plan that has an Apply; enabled only when the patch part validates as a patch of its own, otherwise disabled, the reason told by the button's tooltip alone and never as text on the card): asks for a name, writes
   the patch as a preset file and never applies it. See [plan-preset.md](plan-preset.md);
@@ -221,13 +236,13 @@ what its buttons do is `AIChatComponentNotices.cpp`). The words are plain, with 
 | Notice | When | Buttons |
 |---|---|---|
 | Sign in to create | a song request typed while signed out; on a plan card, its Build button reads this with "Uses N" beside it | Sign in |
-| Sign in to continue | the hosted service answers `Auth` | Sign in |
+| Sign in to continue | a question typed while signed out (held, not sent; no price and nothing about creating), or the hosted service answers `Auth` | Sign in |
 | This month's 30 uses | `Quota` on a Free account (theme `error`) | Upgrade to Pro; Send again, off until the account has uses again |
 | All 500 Pro uses | `Quota` on a Pro account (theme `error`) | Leave feedback (Settings, Feedback tab); Email us. "Extra usage, Coming soon" is text only |
 | That request did not go through | hosted `Network`, `Server`, `RateLimit` or capacity (theme `warning`) | Try again, which takes the keyboard |
 | No answer, try again | any provider: the [request timeout](#request-timeout) ran out, the provider reported `Timeout` or dropped the request itself (replaced mid request), or the reply was empty (theme `warning`) | Try again, which takes the keyboard |
 
-- Nothing is sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
+- Songs, builds and questions are not sent while signed out. A sign-in sends only what was asked for while signed out (a card whose Build was
   pressed, or the kept request), once, after the line "Signed in. Picking up where you left off."
 - A sign-in or sign-out removes the limit and failure notices and a plan card's error line; the two sign-in notices wait
   for the sign-in.
@@ -363,7 +378,7 @@ Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentWordReplyTests.cpp`; s
 ## Selection as context
 
 What is selected in the project shows as chips above the request field and goes with the next typed message, so what
-the assistant reads is visible. One chip per kind, flowing after the card quote and the word-reply chips over at most
+the assistant reads is visible; what the user adds by name stays [pinned](chat-pins.md). One selection chip per kind, flowing after the card quote and the word-reply chips over at most
 two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 
 | Kind | Read from | Chip |
@@ -372,17 +387,31 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 | Clips | `TimelinePanelComponent::getClipSelection`: name (its track's when it has none) and bar span | "Clip: Bass, bars 17-32" |
 | Bars | the Range tool's `getRangeSpan`, with its tracks in the tooltip | "Bars 9-16" |
 | Tracks | `selectedTracks()` (the mixer strips share it), only when no clip or range is selected: those already name their tracks | "Track: Bass" |
-| Notes | the open piano roll's selected notes | "4 notes in Bass" |
+| Notes | the open piano roll's selected notes | "4 notes in Bass"; one alone by its pitch, "C3 note in Bass" |
+| Automation points | the selected points of each lane whose curve shows | "3 points in Cutoff on Filter, bars 5-6" |
+| Sections | the section strip's selected blocks | "Section: Chorus, bars 9-16" |
+| Marker, Control | what was [touched last](#selection-as-context) | "Marker: Drop, bar 9", "Selected: Cutoff on Filter" |
+
+A selection chip is dashed and reads "Selected: <what>" ("Selected: bars 9-16", "Selected: marker Drop, bar 9"); the
+table's words are what the block, the sent line and a pinned chip say.
 
 - **Feed.** `MainComponentSetup` gives the panel a provider (`setSelectionProvider`, `readAISelection` in
   `MainComponentAISelection.cpp`; no `GraphEditor` member). The panel reads it on a 5 Hz timer only while it is visible
   (`SelectionChips::syncTimer` from `visibilityChanged`) and rebuilds nothing unless the snapshot changed; the same kinds
   with other names change the chips' words in place, so a chip never blinks empty and one holding the keys keeps them:
   the chip glides to its new width while the words cross-fade (`ChipWordsButton`, see Motion).
-- **Lifecycle.** The chips mirror the live selection. Send (Return or the button) takes what they show and hides each kind
-  at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
+- **Touched last.** `MainComponentTouchedControl` hears every press and focus change of the app's windows and keeps one
+  control or timeline marker: the last one pressed, or a control the keys reached. `asksynthy::controlAt` finds it: each
+  card, macro face, mixer strip and mod dot menu answers its own `controlAt`, and a popover or window goes on to what opened it
+  (`setOpenedFrom`, `UI/Layout/OpenedFrom.h`; a new one that shows a card's controls calls it). The chip follows: the
+  next control replaces it; pressing anything else leaves it; a click on the empty canvas, its card's deletion and a
+  project load (`startFreshUndoHistory`) clear it. It holds the node and parameter, so a rebuilt card keeps it, a rename
+  shows the new name, and a chip hidden by Send or x stays hidden until another control is touched (`Part::isStill`).
+  A control that is also pinned shows once, as the pinned chip.
+- **Lifecycle.** The selection chips mirror the live selection. Send (Return or the button) takes what they show and hides
+  each kind at its sent value; an x (or Backspace) hides that kind. A hidden kind comes back when its selection changes; an empty
   selection shows no chip. Esc never drops a selection chip (it closes the word box, then the card quote). A new or restored
-  chat shows everything again. The Ask About Selection key and the + menu's Selection item are one toggle
+  chat shows everything again and drops every pin. The Ask About Selection key and the + menu's Selection item are one toggle
   (`SelectionChips::toggle`, `toggleSelection`): when every selected part already has its chip they take them all off,
   and they stay off through the 5 Hz read until the selection changes; otherwise they put them back. A press that had to
   open the panel, or that comes before the read has shown a new selection, always adds. Only a typed send carries it: a follow-up suggestion, a starter or a word reply sent alone
@@ -401,27 +430,18 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 
   Every name is one line (`selectionctx::oneLine`), and the block is read line by line from its top, so no name can end
   it. No request field or server route is added. Try again keeps it (`ChatNotice::resendSelection`, like `resendWords`).
-- **In the chat.** The sent bubble shows a dim line under any quote line, a dashed square and the parts joined by a middle
-  dot ("Filter, Reverb · Bars 9-16", `SelectionSentLine`). `reconstructMessageContent` saves the block (inside the quotes
-  block) and `replayMessagesFrom` peels card, quotes, then selection, so a reopened chat shows the line, never the block.
-- **Keys.** Each chip and its x are Tab stops with the shared focus ring; the chip is named "Selection: <what>", the x
-  "Remove this from the message", and the tooltip names everything selected and the Ask About Selection key. Backspace or
-  Delete on any chip of the line (selection, word reply or the card quote's x) removes it and puts the keys on the next
-  chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes the cards it names). Opt+Cmd+A
+- **In the chat.** The sent bubble shows a dim line under any quote line, a dashed square and "With: " then the parts
+  joined by a middle dot ("With: Filter, Reverb · Bars 9-16", `SelectionSentLine`), with either value of the setting.
+  `reconstructMessageContent` saves the block (inside the quotes block) and `replayMessagesFrom` peels card, quotes,
+  then selection, so a reopened chat shows the line, never the block.
+- **Keys.** Each chip and its x are Tab stops with the shared focus ring, and Left and Right walk a row's chips; a chip is named "Selected: <what>" or
+  "Pinned: <what>", the x "Remove this from the message", and the tooltip names everything it holds. Backspace or
+  Delete on any chip of the line (pin, selection, word reply or the card quote's x) removes it and puts the keys on the
+  next chip, else the field (`ChipRemoveKeys`, consumed at the chip so the app never deletes what it names). Opt+Cmd+A
   (`aiAskAboutSelection`, [shortcuts](../control/shortcuts-ai-panel.md)) opens the panel, shows every kind again and
-  puts the caret in the field, or takes the chips off again (taking off leaves the keys where they are).
-- **Ask about one part.** "Ask Synthy about this" ends the right-click menu of a clip, a bar range, a track row, a
-  card, a knob or other control (on a card, in the mixer, on the transport bar and on a macro's face), a mixer strip
-  and a piano-roll note. One shared item (`UI/Assistant/AskSynthyMenu.h`; the app wires its one handler, so a build
-  with no panel shows no item) shows the Ask About Selection key. A part with a selection (clip, track, strip with
-  tracks, note, card) first joins the selection unless it is in one already (a multi-selection stays whole), then the
-  panel opens and the chips show it. A knob, the Master strip or a transport button has no selection, so its item adds a
-  pinned chip, "About: Cutoff on Filter" (`Kind::pinned`, block head `About: `). Pins join in one chip, sit after the
-  live parts, survive the 5 Hz read, and leave with an x or a Send (the sent line and the block carry them). Opt+Cmd+A
-  with the keys on a card knob or a mixer control pins that control the same way (`focusedControlLabel` reads the
-  focus before the panel takes it), and a second press takes that one chip off, also from the request field, where the
-  first press left the keys, until the selection changes. The menu item only ever adds. The piano roll's note menu
-  also opens from the keyboard (Shift+F10 on the focused note).
+  puts the caret in the field, or takes the selection chips off again (taking off leaves the keys where they are). It
+  never removes a pin, except the control pin it added itself.
+
 - **Add context (+).** The + at the left end of the request field (`AddContextButton`, id `aiAddContext`, "Add context", a
   Tab stop before the field) opens a menu of seven items: Selection, Point at something, Track or clip, Preset, Sound or
   sample, Earlier AI card and Whole project; see [Context from anywhere](#context-from-anywhere). Selection and Point show
@@ -429,18 +449,18 @@ two rows, more for [points](#point) (see [Chips](#reply-on-words)):
 - **Points.** A point is a numbered chip (`Kind::point`, block head `Point N: `, N 1 to 9) in the selection group, after
   the other chips; unlike the other kinds a message holds up to nine, kept in number order. The block, `chipText`,
   `fullText` and the sent line ("1 Filter, Reverb, cable") know it; `parse` reads it back so a reopened chat keeps the line.
-- **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide down 8 px (the fade alone under
-  Reduce Motion), like the word chips. A chip whose words change glides to the new width over 160 ms while
-  `ChipWordsButton` fades the old words out and the new ones in; what both begin with ("Selected: LFO 1") stays at full
-  strength, and the words are fitted once, for the width the chip is heading for. The card quote chip does the same when
-  the reply moves to another card. Reduce Motion fades the chip over in place (80 ms); Animations Off is instant.
+- **Motion.** Each group is a `ChatChipRow`: it fades in over 160 ms and its chips slide 8 px into place, up on the
+  selection and pin row, down on the card quote and word rows (the fade alone under Reduce Motion). A removed chip fades
+  out and the rest glide to close the gap. A selection chip that becomes a pin fills in place. A chip whose words change
+  glides to the new width over 160 ms while `ChipWordsButton` fades the old words out and the new ones in; what both
+  begin with stays at full strength. Reduce Motion fades the chip over in place (80 ms); Animations Off is instant.
 - **Test mode.** `aiSelectionChips` reports `chips`, `chipTexts`, `live`, `hidden`, `dismissed`, `polling`, `asks`,
-  `fieldHasKeys` and `lastRequest` (the exact model text); the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
+  `fieldHasKeys`, `lastRequest` (the exact model text), `added` and `pins`; the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPinTests.cpp`, `AIChatComponentPointChipTests.cpp`,
 `SelectionContextPointTests.cpp`, `AddContextButtonTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios
-`ai-selection-chips.yaml` (and `-light`, `-neon`).
+`ai-selection-chips.yaml` (and `-light`, `-neon`), `ai-touched-control.yaml`, `ai-touched-note.yaml`.
 
 ## Names in replies
 
@@ -503,7 +523,7 @@ travels as a `Point N:` line of the selection block, no request field, route or 
 - **What a box means** (`MainComponentPoint::resolveBox`). Every card, track and clip of `MainComponentNameLinks::parts()`
   whose `areaOf()` meets the box, plus "cable" (or "2 cables") when a cable runs between two cards in it, worded as the
   chip words it: "Filter, Reverb, cable", "Bass, bars 33-48". A click on a knob or a mixer control is that control alone
-  ("Cutoff on Filter", `asksynthy::cardControlLabel` / `mixerControlLabel`). Nothing there: the hint says "Nothing there to
+  ("Cutoff on Filter", `asksynthy::controlLabelAt`). Nothing there: the hint says "Nothing there to
   point at" for 1.5 s (no beep, no dialog). A tenth point is refused ("Up to nine per message"), replacing nothing.
   All nine chips stay on show, each with its x and Tab stop (see [Chips](#reply-on-words)).
 - **Outlines.** Each point draws a numbered outline: the dashed box around the union of its parts' current areas (it
@@ -544,7 +564,7 @@ result: a chip above the request field and a line in the block that goes with th
 |------|------|
 | Selection | the same toggle as the Ask About Selection key (shows its key); ticked while the selection goes with the message, greyed as "Selection (nothing selected)" when there is none |
 | Point at something | starts [Point](#point) (shows its key) |
-| Track or clip | submenu of the project's tracks, then clips (a separator between), at most 30 of each; a pick pins it ("About: Bass"); "No tracks or clips yet" when empty |
+| Track or clip | submenu of the project's tracks, then clips (a separator between), at most 30 of each; a pick pins it ("Track: Bass"); "No tracks or clips yet" when empty |
 | Preset | submenu of categories, each a submenu of its presets (a preset's category, "Other" when none); a pick adds a preset chip; "No presets" when empty |
 | Sound or sample | the favourite sounds (at most 12), a separator, then "Browse sounds..." (opens the sound browser; greyed where the app gives no browser); "No favourite sounds yet" when none |
 | Earlier AI card | the chat's cards, newest first, at most 12; a pick starts the [card quote](#reply-on-a-card); "No AI cards in this chat yet" when none |
@@ -553,7 +573,7 @@ result: a chip above the request field and a line in the block that goes with th
 An empty submenu shows one greyed line saying why, never a missing item. Where a source is not wired (no preset list), the
 submenu reads as empty.
 
-**New kinds** (`SelectionContext.h`, `Kind::preset`, `sample`, `project`; shown after the points, in that order, each in the
+**New kinds** (`SelectionContext.h`, `Kind::preset`, `sample`, `project`; pinned like any added thing, so shown after the points in the
 order added). Block lines, split at the first " -- " (so a name never holds one: `nameOnly` turns it into " - "):
 
 ```
@@ -563,7 +583,7 @@ Project: the whole project
 ```
 
 `parse` reads them back for a reopened chat's sent line. Chips read "Preset: Night Bass", "Sample: kick_09.wav", "Whole
-project". A message that carries the whole project routes as an edit request (`carriesProject`), not a question.
+project". A message that carries the whole project routes as an edit request (`carriesProject`) unless it is a question.
 
 **Chip lifecycle.** Added chips (`SelectionChips::addPart`) join the selection group after the points. The same kind and
 name is never added twice; at most 8 are held (`kMaxAdded`), the ninth is refused. An x or Backspace/Delete removes one
@@ -676,6 +696,9 @@ left.
 - **What ends a job early:** the person's Cancel (`handleUserCancel`, `cancelSongBuild`), a timeout (`timerCallback`),
   a new chat, a restored chat, a project opening (`startNewChat`, `restoreConversation`, `setProjectLoading`) or the document replaced at once by New or a preset (`documentReplacing`, from `MainComponent::guardUnsavedChanges`). After
   those, a late answer is shown as before but never applied for the agent.
+
+- **The person's own edit got in the way.** An answer whose card offers Recalculate is never applied for the agent: the
+  job ends as failed and says what was changed. The offer stays in the chat for the person.
 
 ## Response timing marker
 
@@ -891,32 +914,7 @@ the button and shrinks back into it on every close (Esc, a click outside, pickin
 
 ## Exporting a chat
 
-**Export chat** is the third icon in the title bar, after New chat and History. It opens a save dialog (default name
-`agent-synth-chat-<yyyy-mm-dd-hhmm>.json`) and writes the open conversation as a JSON file you can inspect or attach to
-a bug report. It is a Tab stop with the accent focus ring, named "Export chat", and disabled, with a tooltip saying to send
-a message first, while the conversation has no message.
-
-The chat keeps, per live turn, the raw data it already receives, in memory only (`ChatTranscript`, `Source/AI/ChatTranscript.h`):
-the song plan reply, every build stream event, the final envelope or the model's text, the apply result and its notes, and
-the project summary sent with an edit or patch request. A conversation restored from history has no such record, so its turns
-export with the request and the response (or the stored edit plan) only, and no `plan`, `steps` or `events`. New Chat and a
-restore start a fresh record.
-
-```json
-{ "format": "agentsynth-chat", "version": 1, "exportedAt": "<ISO 8601>", "app": { "version": "..." },
-  "provider": { "kind": "remote" | "ollama", "model": "..." },
-  "turns": [ { "at": "<ISO 8601>", "request": "...", "kind": "song" | "edit" | "patch" | "chat",
-               "plan": {}, "steps": [ { "id": "", "kind": "", "label": "" } ], "events": [ {} ],
-               "envelope": {}, "response": "...", "context": {},
-               "applied": { "ok": true, "error": "...", "notes": [ "..." ] } } ] }
-```
-
-`plan`, `steps` and `events` are only on song turns (`events` is every build stream event, in order); `envelope` is the final
-edit plan or patch as received, and `response` the raw answer text when there is no envelope; `context` is the project summary
-the request carried (edit and patch turns); `at` is left out for a restored turn. `applied.ok` is false for a plan that was
-not applied (with `error` saying why, "Not applied yet." until the card's Apply succeeds), a failed, cancelled or timed-out
-request, and a build that could not finish; a text answer counts as ok. The serializer is the pure
-`ChatTranscript::toJson`, unit-tested in `Tests/AI/ChatTranscriptTests.cpp`.
+See [chat-export.md](chat-export.md).
 
 ## Panel visibility persistence
 

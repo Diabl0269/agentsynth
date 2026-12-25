@@ -61,8 +61,10 @@ public:
     void addMenuItems(juce::PopupMenu& menu, synth::ClipId clicked);
     bool handleKey(const juce::KeyPress& key);
 
-    /** An audio clip's waveform at its drawn gain, the old shape fading out over it while one morphs. */
-    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect, juce::Colour onLane);
+    /** An audio clip's waveform at its drawn gain, the old shape fading out over it while one morphs. `rect` is where
+     *  the clip is drawn, `restingRect` where it rests: a trimmed left edge gliding between them uncovers the audio. */
+    void paintWaveform(juce::Graphics& g, const synth::Clip& clip, juce::Rectangle<int> rect,
+                       juce::Rectangle<int> restingRect, juce::Colour onLane);
     /** After a document change: starts the fade of every clip whose waveform changed. */
     void sync();
 
@@ -70,6 +72,7 @@ public:
     WaveformMorph& morph() noexcept { return morph_; }
 
 private:
+    synth::Clip drawnWindow(const synth::Clip& clip, juce::Rectangle<int> rect, juce::Rectangle<int> restingRect) const;
     std::vector<synth::ClipId> processable(const std::vector<synth::ClipId>& ids) const;
     bool run(bool reverse, const std::vector<synth::ClipId>& ids);
 

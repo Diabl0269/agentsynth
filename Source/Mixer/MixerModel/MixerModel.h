@@ -169,6 +169,11 @@ struct MixerSnapshot {
  * change notification (a handful of strips, never per-frame). */
 MixerSnapshot buildMixerSnapshot(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros);
 
+/** What the mixer calls the strip, bus or Master at `node` now, as its column's header shows it; empty for any other
+ *  node. One name without building every column. */
+juce::String mixerStripName(juce::AudioProcessorGraph& graph, const TimelineDoc& doc, const MacroSet& macros,
+                            juce::AudioProcessorGraph::NodeID node);
+
 // ---- Insert-list mutations (docs/mixer/mixer.md#inserts-in-a-free-form-graph) --------------
 //
 // Plain graph splices, NO UNDO of their own -- same contract as Source/Mixer/ChannelFlows's own

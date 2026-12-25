@@ -59,6 +59,17 @@ juce::Path drawShapeIconPath(DrawShape shape) {
             p,
             {{3.0f, 17.0f}, {3.0f, 7.0f}, {9.0f, 7.0f}, {9.0f, 17.0f}, {15.0f, 17.0f}, {15.0f, 7.0f}, {21.0f, 7.0f}});
         break;
+    case DrawShape::Noise:
+        polyline(p, {{3.0f, 13.0f},
+                     {5.25f, 6.5f},
+                     {7.5f, 16.0f},
+                     {9.75f, 9.5f},
+                     {12.0f, 18.5f},
+                     {14.25f, 5.0f},
+                     {16.5f, 14.5f},
+                     {18.75f, 8.5f},
+                     {21.0f, 12.0f}});
+        break;
     }
     return p;
 }
