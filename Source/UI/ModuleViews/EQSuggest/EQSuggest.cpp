@@ -161,8 +161,13 @@ void EQSuggest::eqCurveChanged() {
 
 void EQSuggest::noteBlocked() {
     const auto why = model_.blockedBy();
-    if (button_.setBlocked(why ? suggestNoteText(*why) : juce::String()))
-        run();
+    if (!button_.setBlocked(why ? suggestNoteText(*why) : juce::String()))
+        return;
+    if (!why) { // the reason it gave no longer holds
+        sayingMs_ = 0.0;
+        rest();
+    }
+    run();
 }
 
 void EQSuggest::showBar(bool shown) {

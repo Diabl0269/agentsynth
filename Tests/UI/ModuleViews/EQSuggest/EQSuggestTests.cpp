@@ -201,6 +201,9 @@ TEST(EQSuggestTrying, FillingEverySlotEndsItAndSaysWhy) {
     EXPECT_EQ(rig.state(), State::Idle);
     EXPECT_FALSE(rig.eq->isPreviewShowing());
     EXPECT_TRUE(rig.hint().contains("All 24 bands")) << rig.hint();
+    rig.eq->setBandEnabled(3, false);
+    rig.window->getCurve().timerCallback();
+    EXPECT_FALSE(rig.hint().contains("All 24 bands")) << "there is room again: " << rig.hint();
 }
 
 TEST(EQSuggestTrying, AnUndoDropsItAndSoDoesClosingTheWindow) {

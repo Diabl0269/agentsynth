@@ -20,5 +20,6 @@ steps:
   - key: {keys: right, target: eqWindowCurve}
   - key: {keys: backspace, target: eqWindowCurve}
   - expect: {id: eqSuggest, blocked: false, within_ms: 1500}
+  - hover: {id: eqWindowCurve, x: 40, y: 20}
   - wait: {settleMs: 400}
   - mark: {check: 2, name: one-band-removed}
