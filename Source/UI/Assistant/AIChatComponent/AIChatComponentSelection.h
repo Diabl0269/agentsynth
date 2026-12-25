@@ -64,7 +64,8 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
 
     /** Takes the shown parts for the message about to go; they hide until the selection changes. */
     void armChips();
-    /** Puts back what an earlier message carried (Try again, a sign-in that went through); null for none. */
+    /** Puts back what an earlier message carried (Try again, Recalculate, a sign-in that went through), each thing by
+     *  the name it has now and without the ones deleted since; null for none. */
     void arm(const std::shared_ptr<const selectionctx::Snapshot>& sent);
     /** The armed parts become the ones the request now going out carries. */
     void beginRequest();
@@ -136,8 +137,10 @@ struct AIChatComponent::SelectionChips : private juce::Timer {
     /** A drag from elsewhere in the app is at `screen` (none: it ended): lights the request field and returns true
      *  while it is over it. */
     bool dragOverField(std::optional<juce::Point<int>> screen);
-    /** New project: every pin goes. */
-    void clearPins();
+    /** Another project is open: every pin goes, and nothing of the old one is sent again. */
+    void projectReplaced();
+    /** What the request in flight carried was another project's. */
+    void forgetSent();
     /** The added chips as "Preset: Night Bass|Sample: kick_09.wav", for test mode. */
     juce::String addedTexts() const;
     /** True when the message about to go (or in flight) carries the whole project: it routes as an edit request. */
@@ -164,6 +167,7 @@ private:
     bool liveWasShown() const; // false: a selection made since the last read has no chip yet
     void relight(int index);
     void unpin(const selectionctx::Part& pin);
+    void clearPins();
     bool keepsPins() const;
     void sayFull();
     void installContextMenu();

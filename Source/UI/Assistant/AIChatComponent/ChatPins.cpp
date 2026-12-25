@@ -7,6 +7,20 @@ namespace synth {
 
 namespace sc = selectionctx;
 
+namespace {
+// `part` with `items` for its things: its words are theirs.
+sc::Part naming(sc::Part part, std::vector<sc::Part> items) {
+    if (items != part.items) {
+        juce::StringArray names;
+        for (const auto& item : items)
+            names.add(item.full);
+        part.full = names.joinIntoString(part.kind == sc::Kind::clips ? "; " : ", ");
+        part.items = std::move(items);
+    }
+    return part;
+}
+} // namespace
+
 std::optional<sc::Part> ChatPins::resolved(const sc::Part& part) const {
     // A preset, a sample and the whole project are not things of the open project: their words never change.
     if (hooks.resolve == nullptr || sc::isAdded(part.kind) || part.id.isEmpty())
@@ -50,6 +64,24 @@ std::vector<sc::Part> ChatPins::current() {
     return out;
 }
 
+sc::Snapshot ChatPins::asOfNow(const sc::Snapshot& sent) const {
+    sc::Snapshot out;
+    for (const auto& part : sent.parts) {
+        if (part.items.empty()) {
+            if (auto now = resolved(part))
+                out.parts.push_back(std::move(*now));
+            continue;
+        }
+        std::vector<sc::Part> items;
+        for (const auto& item : part.items)
+            if (auto now = resolved(item))
+                items.push_back(std::move(*now));
+        if (!items.empty())
+            out.parts.push_back(naming(part, std::move(items)));
+    }
+    return out;
+}
+
 std::vector<sc::Part> withoutKeys(const sc::Snapshot& live, const juce::StringArray& excluded) {
     std::vector<sc::Part> out;
     for (const auto& part : live.parts) {
@@ -58,19 +90,12 @@ std::vector<sc::Part> withoutKeys(const sc::Snapshot& live, const juce::StringAr
                 out.push_back(part);
             continue;
         }
-        sc::Part rest = part;
-        rest.items.clear();
-        juce::StringArray names;
+        std::vector<sc::Part> items;
         for (const auto& item : part.items)
-            if (!excluded.contains(sc::keyOf(item))) {
-                rest.items.push_back(item);
-                names.add(item.full);
-            }
-        if (rest.items.empty())
-            continue;
-        if (rest.items.size() != part.items.size())
-            rest.full = names.joinIntoString(part.kind == sc::Kind::clips ? "; " : ", ");
-        out.push_back(std::move(rest));
+            if (!excluded.contains(sc::keyOf(item)))
+                items.push_back(item);
+        if (!items.empty())
+            out.push_back(naming(part, std::move(items)));
     }
     return out;
 }

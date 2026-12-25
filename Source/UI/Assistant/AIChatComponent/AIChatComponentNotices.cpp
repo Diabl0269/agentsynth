@@ -195,6 +195,8 @@ void AIChatComponent::resendNotice(const std::shared_ptr<ChatNotice>& notice) {
         updateChatDisplay();
         return;
     }
+    if (editWatch_->tryAgain(*notice))
+        return;
     if (notice->kind == Kind::failed)
         notice->busy = true;
     else
@@ -317,6 +319,8 @@ void AIChatComponent::resumeAfterSignIn() {
     const auto notice = messages.back().notice;
     messages.pop_back();
     pushNotice(signedInLine());
+    if (editWatch_->tryAgain(*notice))
+        return;
     wordReplies_->arm(notice->resendWords);
     selection_->arm(notice->resendSelection);
     sendRequest(notice->resendText, false, notice->resendReplyId);

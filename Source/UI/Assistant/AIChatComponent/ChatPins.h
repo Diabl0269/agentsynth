@@ -38,6 +38,8 @@ struct ChatPins {
     void clear() { held_.clear(); }
     /** The pins that still name something, worded as of now, in the order added. A deleted thing's pin stays held. */
     std::vector<selectionctx::Part> current();
+    /** What a message was sent with, as the project words each thing now; the ones deleted since are left out. */
+    selectionctx::Snapshot asOfNow(const selectionctx::Snapshot& sent) const;
 
 private:
     std::optional<selectionctx::Part> resolved(const selectionctx::Part& part) const;

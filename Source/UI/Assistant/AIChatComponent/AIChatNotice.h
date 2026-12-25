@@ -26,6 +26,7 @@ struct ChatNotice {
     std::int64_t resendReplyId = 0; // the card that request was asked on top of (a message id), or 0
     std::shared_ptr<const wordreply::Sent> resendWords; // the replies to quoted words that request carried, or null
     std::shared_ptr<const selectionctx::Snapshot> resendSelection; // the selection that request carried, or null
+    std::int64_t recalculates = 0;     // the card (a message id) that request was to replace, or 0
     std::shared_ptr<SongSession> song; // the song card whose build this notice stands for, or null
     bool canSendAgain = false;         // quotaFree: the account has uses again
     bool busy = false;                 // its request is out again

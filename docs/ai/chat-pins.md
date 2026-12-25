@@ -12,8 +12,8 @@ message can carry. Remove one first."); a held pin whose target is deleted gives
 - **Kept by id, never by name** (`selectionctx::Part::id`: the clip's or track's id, the card's node uuid, a control's
   `ControlRef::id()`, a bar range's and a note pin's ids). The app words each pin as of now
   (`MainComponentAISelection.cpp`, `resolvePin`), so a rename shows on the chip. A deleted target hides its chip and
-  keeps the pin, so undo brings it back, and a message never names it. A mixer strip with no track keeps the words it
-  was asked with.
+  keeps the pin, so undo brings it back, and a message never names it. A mixer control
+  goes by what its column is called now.
 - **Order.** Numbered areas, then pins in the order added, then the dashed selection chips, so a pin never moves when
   the selection chip comes and goes. The sent "With:" line and the message's block follow the same order.
 - **Keys.** Shift+Tab from the request field goes to the first chip while there is one (Up steps back to the chips too);
@@ -23,7 +23,9 @@ message can carry. Remove one first."); a held pin whose target is deleted gives
 - **Lifetime.** A pin stays through sends until its x, Backspace, a new or restored chat, or another project. Settings >
   AI "Keep added context after sending" (on by default, `kKeepAddedContextSettingKey`, also in the command palette,
   read at each send) makes them leave with each message instead. Pins are saved with neither the project nor the history.
-- **Sent once.** A message snapshots the pins it went with; Try again and a resend use that snapshot. A pinned whole
+- **Sent once.** A message snapshots the pins it went with; Try again, Recalculate and a resend send those same
+  things, whatever is pinned by then, each as the project words it now and without the ones deleted since
+  (`ChatPins::asOfNow`). Points, automation and sections have no id and keep their words. A pinned whole
   project makes a message an edit request only when it is not a question.
 - **Ask about one part.** "Ask Synthy about this" ends the right-click menu of a clip, a bar range, a track row, a
   card, a knob or other control (on a card, in the mixer, on the transport bar and on a macro's face), a mixer strip
