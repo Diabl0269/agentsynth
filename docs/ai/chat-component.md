@@ -458,7 +458,7 @@ table's words are what the block, the sent line and a pinned chip say.
   `fieldHasKeys`, `lastRequest` (the exact model text), `added` and `pins`; the chips are `aiSelectionChip` / `aiSelectionChipRemove`, the
   sent line `aiSelectionSentLine`.
 
-Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPinTests.cpp`, `LastTouchedChipTests.cpp`, `AIChatComponentPointChipTests.cpp`,
+Tests: `Tests/UI/Assistant/AIChatComponent/AIChatComponentSelectionChipTests.cpp`, `AIChatComponentPinTests.cpp`, `AIChatComponentPointChipTests.cpp`,
 `SelectionContextPointTests.cpp`, `AddContextButtonTests.cpp`, `Tests/UI/Assistant/AskSynthy*Tests.cpp`; scenarios
 `ai-selection-chips.yaml` (and `-light`, `-neon`), `ai-touched-control.yaml`, `ai-touched-note.yaml`.
 

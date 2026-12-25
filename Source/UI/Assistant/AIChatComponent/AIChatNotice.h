@@ -2,11 +2,12 @@
 
 #include "GlyphTextButton.h"
 #include "SongCardBase.h"
-#include "SongSession.h"
 #include <functional>
 #include <memory>
 
 namespace synth {
+
+struct SongSession;
 
 namespace wordreply {
 struct Sent;
