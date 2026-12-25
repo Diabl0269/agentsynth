@@ -1,11 +1,17 @@
 #pragma once
 
 #include "Modules/FX/ParametricEQ/ParametricEQBandTypes.h"
-#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
+#include "Modules/FX/ParametricEQ/ParametricEQSuggestedBand.h"
 #include "Modules/ModuleBase.h"
 #include <array>
 #include <atomic>
 #include <juce_dsp/juce_dsp.h>
+#include <memory>
+#include <vector>
+
+namespace synth::eq {
+class EqPreview;
+}
 
 /** Parametric EQ with 24 fixed band slots, each with its own type and (for cuts) slope.
  *
@@ -114,11 +120,9 @@ public:
     // ---------- trying a suggestion (message thread; not saved, not undone) ----------
 
     /** Plays suggested bands after the EQ's own, their gains scaled by `amount`; false while another owner's play. */
-    bool setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bands, float amount) {
-        return preview.set(owner, bands, amount);
-    }
-    void clearPreview(const void* owner) { preview.clear(owner); }
-    bool isPreviewShowing() const noexcept { return preview.isShowing(); }
+    bool setPreview(const void* owner, const std::vector<synth::eq::EqSuggestedBand>& bands, float amount);
+    void clearPreview(const void* owner);
+    bool isPreviewShowing() const noexcept;
 
     /** The bands switched off but kept, {"keptOff": [band numbers]}; void when there are none. */
     juce::var getExtraState() const override;
@@ -214,7 +218,8 @@ private:
     static constexpr double kSoloFadeSeconds = 0.015;
     /** This block belongs to an export (audio thread only). */
     bool auditionsOff = false;
-    synth::eq::EqPreview preview;
+    /** Made with the module and never replaced; behind a pointer so this widely included header stays light. */
+    const std::unique_ptr<synth::eq::EqPreview> preview;
 
     double lastSampleRate = 44100.0;
 

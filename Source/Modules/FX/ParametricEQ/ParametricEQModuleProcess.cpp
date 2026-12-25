@@ -1,6 +1,7 @@
 // ParametricEQModule rendering: preparing the stages, reading the knobs and CV, rewriting coefficients once a block,
 // running each enabled band's stages, and the solo audition. docs/modules/fx-modules.md#parametric-eq-module.
 #include "Modules/FX/ParametricEQ/ParametricEQFilterDesign.h"
+#include "Modules/FX/ParametricEQ/ParametricEQPreview.h"
 #include "Modules/FX/ParametricEQModule.h"
 #include "Transport/TransportService.h"
 
@@ -45,7 +46,7 @@ void ParametricEQModule::prepareToPlay(double sampleRate, int samplesPerBlock) {
     soloMix.reset(lastSampleRate, kSoloFadeSeconds);
     soloMix.setCurrentAndTargetValue(0.0f);
     auditionsOff = false;
-    preview.prepare(lastSampleRate);
+    preview->prepare(lastSampleRate);
 
     // Every band's Freq / Gain / Q is smoothed: swapping a stage's coefficients wholesale puts a step in the output.
     // Snapped to the knobs here so a static render is bit-identical.
@@ -99,7 +100,7 @@ void ParametricEQModule::processModuleBlock(juce::AudioBuffer<float>& buffer, ju
     if (auditionsOff)
         dropAuditions();
     else
-        preview.advance(numSamples);
+        preview->advance(numSamples);
     updateCoefficients();
 
     if (appliedSolo >= 0)
@@ -144,7 +145,7 @@ void ParametricEQModule::moveSmoothers(int numSamples) noexcept {
 // already holds, so one added or loaded after the host went offline would miss it. Asked only while something is
 // being auditioned.
 bool ParametricEQModule::areAuditionsSuspended() const noexcept {
-    if (soloBand.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview.isActive())
+    if (soloBand.load(std::memory_order_relaxed) < 0 && appliedSolo < 0 && !preview->isActive())
         return false;
     const auto* transport = dynamic_cast<const synth::TransportService*>(getPlayHead());
     return transport != nullptr && transport->areAuditionsSuspended();
@@ -152,7 +153,7 @@ bool ParametricEQModule::areAuditionsSuspended() const noexcept {
 
 // At once, not faded: a fade would be printed into the first milliseconds of the file.
 void ParametricEQModule::dropAuditions() noexcept {
-    preview.silence();
+    preview->silence();
     appliedSolo = -1;
     soloFading = false;
     fadeToBand = -1;
@@ -349,7 +350,7 @@ void ParametricEQModule::filterRange(juce::AudioBuffer<float>& buffer, int numAu
                 filter.snapToZero();
             }
         }
-        preview.process(data, ch, numSamples);
+        preview->process(data, ch, numSamples);
     }
 }
 
