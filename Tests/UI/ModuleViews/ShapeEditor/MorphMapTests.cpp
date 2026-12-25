@@ -500,7 +500,7 @@ TEST(MorphMapKeyboard, DeleteFocusesTheCursorAndSelectsNoOtherDot) {
     if (!shown.canFocus())
         GTEST_SKIP() << "no keyboard focus in this environment";
     auto& map = shown.editor.getMap();
-    map.grabKeyboardFocus();
+    map.getDotStop(1)->grabKeyboardFocus();
 
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::backspaceKey));
     ASSERT_EQ(map.getNumDots(), 2);
@@ -509,7 +509,7 @@ TEST(MorphMapKeyboard, DeleteFocusesTheCursorAndSelectsNoOtherDot) {
     EXPECT_TRUE(map.isCursorSelected());
     EXPECT_EQ(map.getSelected(), -1);
 
-    map.grabKeyboardFocus();
+    map.getDotStop(1)->grabKeyboardFocus();
     map.getDotStop(1)->keyPressed(key(juce::KeyPress::deleteKey));
     ASSERT_EQ(map.getNumDots(), 1);
     EXPECT_TRUE(map.getCursorStop()->hasKeyboardFocus(false)) << "also after the dot at the end of the list";

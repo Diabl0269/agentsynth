@@ -96,6 +96,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     for (juce::Component* part : {static_cast<juce::Component*>(&map_), static_cast<juce::Component*>(&editButton_),
                                   static_cast<juce::Component*>(&pickButton_), static_cast<juce::Component*>(&toggle_)})
         host_.card->addChildComponent(part);
+    host_.card->addChildComponent(blendLineButton_); // after the map, whose corner it sits on
     setUpDepthToggle();
     squareAnchor_.setInterceptsMouseClicks(false, false);
     squareAnchor_.setAccessible(false);

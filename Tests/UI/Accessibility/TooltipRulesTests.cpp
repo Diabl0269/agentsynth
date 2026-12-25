@@ -152,7 +152,7 @@ protected:
         for (const auto& [type, id] : nodes_)
             if (auto* card = cardFor(editor_, id)) {
                 card->timerCallback(); // the LFO reads its shape on the gated tick
-                if (id == filterId_)
+                if (type == "Filter")
                     card->getMorphCard()->getMap().select(0); // Pick shape says why it is greyed on the blend
                 collectButtons(*card, "[" + type + " card]", byModule_[type]);
             }
