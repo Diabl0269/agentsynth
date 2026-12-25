@@ -47,12 +47,12 @@ TrackId buildFullyPopulatedTrack(TimelineDoc& doc) {
 // as deliberately left out), then name it here and in the comparisons of the test.
 void bindsEveryTrackField(const Track& track) {
     const auto& [id, kind, name, colour, muted, soloed, armed, folder, collapsed, heightScale, bindingUuid, midiInputId,
-                 midiInputName, midiInputChannel, audioInput, monitorMode, clips, takeSets, lanes, freeze, orphaned] =
-        track;
+                 midiInputName, midiInputChannel, audioInput, monitorMode, voiceSnapToKey, clips, takeSets, lanes,
+                 freeze, orphaned] = track;
     (void)id, (void)kind, (void)name, (void)colour, (void)muted, (void)soloed, (void)armed, (void)folder,
         (void)collapsed, (void)heightScale, (void)bindingUuid, (void)midiInputId, (void)midiInputName,
-        (void)midiInputChannel, (void)audioInput, (void)monitorMode, (void)clips, (void)takeSets, (void)lanes,
-        (void)freeze, (void)orphaned;
+        (void)midiInputChannel, (void)audioInput, (void)monitorMode, (void)voiceSnapToKey, (void)clips, (void)takeSets,
+        (void)lanes, (void)freeze, (void)orphaned;
 }
 
 } // namespace
@@ -91,6 +91,8 @@ TEST_F(TimelineDocTest, DuplicateTrackCopiesEveryField) {
     EXPECT_EQ(to.audioInput, from.audioInput);
     EXPECT_EQ(to.monitorMode, from.monitorMode);
     EXPECT_EQ(to.takeSets, from.takeSets);
+    // Only a MIDI track can set voiceSnapToKey, so TimelineDocVoiceInputTests.cpp checks that copy.
+    EXPECT_EQ(to.voiceSnapToKey, from.voiceSnapToKey);
 
     ASSERT_EQ(to.clips.size(), from.clips.size());
     for (size_t i = 0; i < from.clips.size(); ++i) {
