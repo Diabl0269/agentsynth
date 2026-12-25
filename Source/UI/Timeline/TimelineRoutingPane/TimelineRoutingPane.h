@@ -30,7 +30,6 @@ namespace synth::ui {
 class BluetoothMicNote;
 class TextLinkButton;
 class RestoredColourGlide;
-class TextLinkButton;
 
 class TimelineRoutingPane
     : public juce::Component

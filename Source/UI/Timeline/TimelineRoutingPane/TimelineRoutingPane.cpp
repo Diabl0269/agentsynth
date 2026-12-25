@@ -102,9 +102,6 @@ juce::Button& TimelineRoutingPane::getShowInMixerLinkForTest() noexcept { return
 
 TimelineRoutingPane::~TimelineRoutingPane() = default;
 
-juce::Button& TimelineRoutingPane::getShowOnCanvasLinkForTest() noexcept { return *showOnCanvas_; }
-juce::Button& TimelineRoutingPane::getShowInMixerLinkForTest() noexcept { return *showInMixer_; }
-
 juce::Label& TimelineRoutingPane::getBluetoothMicNoteForTest() noexcept { return *bluetoothMicNote_; }
 
 bool TimelineRoutingPane::keyPressed(const juce::KeyPress& key) {
