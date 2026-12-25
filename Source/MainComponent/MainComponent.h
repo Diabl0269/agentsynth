@@ -372,7 +372,7 @@ public:
     void nameProjectIfUnnamed(const juce::String& suggested); // only while "Default"/"Untitled"/empty
     juce::String insertTrackPresetFromFileForTest(const juce::File& file);
     synth::AIIntegrationService& getAiService() { return aiService; }
-    synth::TimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
+    MainComponentTimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
     synth::ui::ProjectLoadPipeline& getProjectLoadPipeline() { return *projectLoad_; } // never null after construction
 
 private:

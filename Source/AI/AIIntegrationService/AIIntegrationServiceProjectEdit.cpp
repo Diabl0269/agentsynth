@@ -227,8 +227,10 @@ ProjectEditResult AIIntegrationService::applyProjectEdit(const juce::var& root) 
     auto result = preview;
     if (pushed && liveBefore.has_value()) {
         result.liveBefore = std::make_shared<const planrevert::PlanSnapshot>(*liveBefore);
-        if (const auto liveAfter = capturePlanSnapshot(); liveAfter.has_value())
+        if (const auto liveAfter = capturePlanSnapshot(); liveAfter.has_value()) {
             result.liveAfter = std::make_shared<const planrevert::PlanSnapshot>(*liveAfter);
+            timelineOpsHost->noteAppliedGraph(result.liveAfter->graph);
+        }
     }
     result.message = pushed ? "Applied the edit plan as one undo step."
                             : "The project already matched this edit plan, so nothing changed.";
