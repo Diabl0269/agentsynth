@@ -3,6 +3,7 @@
 #include "UI/Layout/ContextMenuPlacement.h"
 #include "UI/Layout/KeyboardContextMenu.h"
 #include "UI/Layout/NoteLengthMenu/NoteLengthBox.h"
+#include "UI/Timeline/AutomationLanes/AutomationLaneHeader/LaneValueReadout.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneControlStrip.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneMarkerIcon.h"
 #include "UI/Timeline/AutomationLanes/LaneHeaderParts/LaneNameButton.h"
@@ -18,6 +19,8 @@ class SwapMotion;
 }
 
 namespace synth::ui {
+
+class SelectedValueEntry;
 
 struct TrackHeaderHost;
 class ModulatorRateLine;
@@ -96,6 +99,11 @@ public:
     void setAmount(std::optional<double> amount);
     /** The amount readout as drawn ("+72%"); empty for a direct cable. */
     juce::String getAmountText() const;
+    /** The selected amount points' value: while set, the amount's place is a button onto the value box. */
+    void setSelectedAmount(const std::optional<juce::String>& text);
+    LaneValueReadout& getSelectedReadout() noexcept { return selectedReadout_; }
+    /** The box the value slot opens over the selected points; the pool sets its `begin`. */
+    SelectedValueEntry& getValueEntry() noexcept { return *valueEntry_; }
 
     /** The row's height once nothing is growing it in or shrinking it away, px: the second line shows as much of itself
      *  as this height gives it, so a row on its way in or out keeps its look. Without a call it is getHeight(). */
@@ -171,6 +179,7 @@ public:
 
 private:
     void initLfoControls();
+    void wireSmoothEdits();
     void addTestModeState(juce::DynamicObject& into) const;
     void applyNames();
     void edit(const juce::String& uuid, const juce::String& paramId, float value, ParameterEditPhase phase);
@@ -206,7 +215,15 @@ private:
     std::optional<juce::Colour> trackColour_;
     std::unique_ptr<RestoredColourGlide> colourGlide_;
     std::optional<double> amount_;
+    LaneValueReadout selectedReadout_;
+    std::unique_ptr<SelectedValueEntry> valueEntry_;
+    void glideSlotTo(float extra);
+    float slotExtra_ = 0.0f;  // px the amount's place is widened by now
+    float slotTarget_ = 0.0f; // and where it is heading
+    juce::VBlankAnimatorUpdater slotUpdater_{this};
+    AnimationDriver slotDriver_;
     bool lfoControlsBuilt_ = false;
+    bool smoothDragging_ = false;
     bool forceSwapForTest_ = false;
     int swapsStarted_ = 0;                               // how many source swaps this row has started (test-mode state)
     std::unique_ptr<ModulatorRowStateProbe> stateProbe_; // the row's test-mode state (id "modulatorRowState")

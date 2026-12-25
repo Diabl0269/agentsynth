@@ -16,7 +16,8 @@ using namespace synth::ui;
 
 namespace {
 
-const std::array<DrawShape, 4> kPeriodic{DrawShape::Sine, DrawShape::Triangle, DrawShape::Saw, DrawShape::Square};
+const std::array<DrawShape, 5> kPeriodic{DrawShape::Sine, DrawShape::Triangle, DrawShape::Saw, DrawShape::Square,
+                                         DrawShape::Noise};
 
 juce::String expectedKind(DrawShape shape) {
     return isPeriodicShape(shape) ? "tool:" + juce::String(drawShapeName(shape)).toLowerCase() : juce::String("tool");
@@ -79,7 +80,7 @@ TEST(DrawShapeCursor, TheShapeWindowsCurveShowsTheSameCursorAsALaneForEveryPen) 
     CurveEditorComponent curve;
     curve.setSize(200, 100);
     EXPECT_EQ(laneCursorKind(curve.getMouseCursor()), "arrow");
-    for (const auto shape : kAllDrawShapes) {
+    for (const auto shape : kWindowDrawShapes) {
         curve.setDrawPen(shape);
         EXPECT_EQ(laneCursorKind(curve.getMouseCursor()), expectedKind(shape)) << drawShapeName(shape);
     }

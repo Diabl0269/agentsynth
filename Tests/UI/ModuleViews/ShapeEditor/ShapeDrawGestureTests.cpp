@@ -318,7 +318,7 @@ TEST(ShapeDrawGesture, APlainClickWithThePenOnChangesNothing) {
 }
 
 TEST(ShapeDrawGesture, PreviewAtTheLastDragEqualsTheCommit) {
-    for (const auto shape : kAllDrawShapes) {
+    for (const auto shape : kWindowDrawShapes) {
         if (shape == DrawShape::Free)
             continue; // its release writes fewer points than the drag shows: ShapeDrawFreePenTests
         for (const bool lfo : {false, true}) {

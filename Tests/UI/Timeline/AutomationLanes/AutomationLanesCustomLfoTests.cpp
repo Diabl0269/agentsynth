@@ -429,9 +429,10 @@ TEST_F(TimelinePanelIntegrationTest, RightClickOnAHandleInsideTheRangeKeepsItsMe
     for (const auto& text : capture.itemTexts())
         if (text.isNotEmpty())
             texts.add(text); // separators carry no text
-    ASSERT_EQ(texts.size(), 2) << texts.joinIntoString(" | ");
-    EXPECT_EQ(texts[0], "Delete point");
-    EXPECT_EQ(texts[1], "Create custom LFO");
+    ASSERT_EQ(texts.size(), 3) << texts.joinIntoString(" | ");
+    EXPECT_EQ(texts[0], juce::String::fromUTF8("Edit value\xe2\x80\xa6"));
+    EXPECT_EQ(texts[1], "Delete point");
+    EXPECT_EQ(texts[2], "Create custom LFO");
 }
 
 // A normal (Select tool) selection of points is enough: the stretch runs from the first to the last selected one.
