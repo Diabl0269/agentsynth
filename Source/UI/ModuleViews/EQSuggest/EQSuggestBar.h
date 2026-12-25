@@ -43,10 +43,13 @@ public:
 private:
     void applyColours();
     void amountChanged();
+    /** The words beside the slider, and whether there is anything to apply. */
+    void followAmount();
 
     std::unique_ptr<juce::Slider> amount_;
     std::unique_ptr<CardSegmentedSwitch> hear_;
     juce::TextButton dismiss_{"Dismiss"}, apply_{"Apply"};
+    juce::String amountText_;
     juce::Rectangle<int> labelArea_, valueArea_, iconArea_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQSuggestBar)

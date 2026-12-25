@@ -92,7 +92,12 @@ EQSuggestBar::~EQSuggestBar() = default;
 void EQSuggestBar::setValues(float amount, bool after) {
     amount_->setValue((double)amount * 100.0, juce::dontSendNotification);
     hear_->setSelectedIndex(after ? 1 : 0, juce::dontSendNotification);
-    apply_.setEnabled(amount > 0.0f);
+    followAmount();
+}
+
+void EQSuggestBar::followAmount() {
+    amountText_ = juce::String((int)amount_->getValue()) + " %";
+    apply_.setEnabled(amount_->getValue() > 0.0); // nothing to add, and no empty undo step
     repaint();
 }
 
@@ -107,8 +112,7 @@ bool EQSuggestBar::setCanHear(bool canHear) {
 
 void EQSuggestBar::amountChanged() {
     const float amount = (float)(amount_->getValue() / 100.0);
-    apply_.setEnabled(amount > 0.0f); // nothing to add, and no empty undo step
-    repaint();
+    followAmount();
     if (onAmount)
         onAmount(amount, amount_->isMouseButtonDown());
 }
@@ -149,7 +153,7 @@ void EQSuggestBar::paint(juce::Graphics& g) {
     g.drawText("Amount", labelArea_, juce::Justification::centredLeft, false);
     g.setColour(colors.textPrimary);
     g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)));
-    g.drawText(juce::String((int)amount_->getValue()) + " %", valueArea_, juce::Justification::centredRight, false);
+    g.drawText(amountText_, valueArea_, juce::Justification::centredRight, false);
     paintHeadphonesGlyph(g, iconArea_.toFloat().withSizeKeepingCentre(14.0f, 14.0f),
                          colors.textMuted.withMultipliedAlpha(hear_->isEnabled() ? 1.0f : 0.5f));
 }
