@@ -256,9 +256,8 @@ the playhead's local client all include it, and opening any editor closes the ot
     captions, and shrinks back when the part goes. Reduce Motion fades it; Animations Off lands it.
   - **The edits.** Delete (Delete or Backspace) removes the part and leaves its gap; Keep only this (Shift+Opt+K,
     `timelineClipKeepSelection`) removes everything else in the span; Split at edges cuts at both ends and makes the part the
-    current piece. Nothing moves, each is one undo step, a frozen track refuses them, and the strip goes afterwards. These
-    three
-    cut the pieces shown and nothing else (`audiospan::cutAtEdges`), so another clip lying over them on the track keeps its
+    current piece. Nothing moves, each is one undo step, and the strip goes afterwards (freezing the track closes the editor).
+    These three cut the pieces shown and nothing else (`audiospan::cutAtEdges`), so another clip lying over them on the track keeps its
     audio. New edges play the automatic 4 ms ramp of any cut into a file; a split alone changes nothing you hear. An edit with
     nothing to do is greyed: all three over a gap, Split when both ends are already edges, Keep only this when the part is
     everything. A right-click inside the part offers the same edits.

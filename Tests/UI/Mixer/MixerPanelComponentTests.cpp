@@ -27,6 +27,7 @@
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 #include "UI/Theme/BuiltInThemes.h"
 #include "UI/Theme/Theme.h"
+#include "UI/Timeline/AudioClipEditor/AudioClipEditorStrip.h"
 #include "UI/Timeline/ClipSizingButton.h"
 #include "UI/Timeline/TempoLane/TempoLane.h"
 #include "UI/Timeline/TimelinePanelComponent/TimelinePanelComponent.h"
@@ -773,6 +774,40 @@ TEST(MixerChipSweepTest, TheDockStripChipsHaveRingRoomInTheRowBelowTheResizeHand
     EXPECT_GT(measured, 40);
 }
 
+TEST(MixerChipSweepTest, TheAudioEditorsSelectionStripHasRingRoomAroundEveryButton) {
+    const AnimationsOff animationsOff;
+    int measured = 0;
+    forEveryThemeAndDepth(
+        [&](const synth::theme::Theme& theme, synth::theme::AppLookAndFeel& lf, const std::string& label) {
+            SCOPED_TRACE(label);
+            using synth::ui::AudioClipEditorStrip;
+            const auto action = [](const char* id, const char* text) {
+                return AudioClipEditorStrip::Action{
+                    id,   text, synth::theme::Icon::ToolSplit, [] { return juce::String("Cuts"); }, [] { return true; },
+                    [] {}};
+            };
+            juce::Component root;
+            root.setLookAndFeel(&lf);
+            root.setSize(600, 200);
+            AudioClipEditorStrip strip({action("first", "Delete"), action("last", "Split at edges")});
+            root.addAndMakeVisible(strip);
+            for (const int room : {600, 90}) { // captioned, then icons only
+                SCOPED_TRACE(room);
+                strip.showAt({0, 0, room, 100}, {0, 0, room, 200});
+                Window window(root);
+                for (const char* id : {"first", "last"}) {
+                    auto* button = strip.buttonFor(id);
+                    EXPECT_GE(button->getHeight(),
+                              (int)synth::ui::toolbarChipSpec(ToolbarButtonLayout::InlineStrip).chipHeight +
+                                  synth::ui::kChipRingPad);
+                    measured += expectLitChipWhole(root, *button, theme, window, false);
+                }
+            }
+            root.setLookAndFeel(nullptr);
+        });
+    EXPECT_GT(measured, 40);
+}
+
 // Every file that sets an inline layout is one swept above (or the mixer bar's test). A new one fails by name.
 TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
     const std::regex inlineLayout(R"(setLayout\(\s*(synth::ui::)?ToolbarButtonLayout::Inline)");
@@ -782,6 +817,7 @@ TEST(MixerChipSweepTest, EveryCallSiteThatSetsAnInlineLayoutIsSwept) {
         {"Source/UI/ModuleViews/ModCurve/ModCurveWindow.cpp", "the mod curve window's Snap"},
         {"Source/UI/ModuleViews/ShapeEditor/PitchGridRows.cpp", "the pitch grid's Snap"},
         {"Source/UI/Mixer/MixerPanelComponent/MixerPanelToolbar.cpp", "the mixer bar (MixerChipSweepTest)"},
+        {"Source/UI/Timeline/AudioClipEditor/AudioClipEditorStrip.cpp", "the audio clip editor's selection strip"},
         {"Source/UI/Timeline/ClipSizingButton.cpp", "the timeline's Sizing"},
         {"Source/UI/Timeline/TimelinePanelComponent/TimelinePanelLayout.cpp", "the timeline's Add Track and Snap"},
         {"Source/UI/Timeline/TempoLane/TempoLane.cpp", "the timeline's Tempo button, on the Add row"},

@@ -100,8 +100,10 @@ TEST(AudioClipEditorSelection, ADragPastTheClipSelectsUpToItsEndEvenOffTheGrid) 
     bed.doc.resizeClip(bed.audio, 7.3);
     bed.panel.closeAudioClipEditor();
     bed.panel.openAudioClipEditor(bed.audio);
-    select(bed.ed(), 6.0, 7.4);
+    select(bed.ed(), 6.0, 7.4); // the nearest grid line is 7, before the end
     EXPECT_DOUBLE_EQ(bed.to(), 7.3);
+    select(bed.ed(), 5.0, 7.05);
+    EXPECT_DOUBLE_EQ(bed.to(), 7.0) << "the grid line where it is the nearer one";
 }
 
 TEST(AudioClipEditorSelection, ShiftExtendsFromTheFarEndByMouseAndByKey) {
@@ -249,17 +251,6 @@ TEST(AudioClipEditorSelection, AClipLyingOverThePiecesIsNotCut) {
     EXPECT_EQ(bed.layout(), "0-2 5-8");
     EXPECT_DOUBLE_EQ(bed.doc.getClip(other)->startBeat, 3.0);
     EXPECT_DOUBLE_EQ(bed.doc.getClip(other)->lengthBeats, 8.0);
-}
-
-TEST(AudioClipEditorSelection, AFrozenTrackRefusesTheEdits) {
-    SelectBed bed;
-    synth::TrackFreeze freeze;
-    freeze.assetRef = "Audio/frozen.wav";
-    bed.doc.setTrackFreeze(bed.audioTrack, freeze);
-    ASSERT_TRUE(bed.doc.getTrackForClip(bed.audio)->freeze.active());
-    select(bed.ed(), 2.0, 4.0);
-    bed.ed().keyPressed(kDelete);
-    EXPECT_EQ(bed.layout(), "0-8");
 }
 
 TEST(AudioClipEditorSelection, PLoopsTheSelectedPartElseAllOfIt) {

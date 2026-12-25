@@ -1,5 +1,6 @@
-// AudioClipEditorComponent: where a selection's edge lands. With snap on, the grid line; with snap off, the nearest
-// zero crossing of the piece under it, so cutting there does not click.
+// AudioClipEditorComponent: where a selection's edge lands. With snap on, the grid line or the span's own end,
+// whichever is nearer the pointer; with snap off, the nearest zero crossing of the piece under it, so cutting there
+// does not click.
 
 #include "AudioClipEditorComponent.h"
 
@@ -7,6 +8,7 @@
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneArea.h"
 #include "UI/Timeline/TimelineClipLaneArea/TimelineClipLaneProcess.h"
 #include <algorithm>
+#include <cmath>
 
 namespace synth::ui {
 
@@ -36,7 +38,14 @@ double AudioClipEditorComponent::atZeroCrossing(double beat) const {
 
 double AudioClipEditorComponent::selectionBeatAtX(int x) const {
     const double beat = snappedBeatAtX(x);
-    return snapIsOff() ? atZeroCrossing(beat) : beat;
+    if (snapIsOff())
+        return atZeroCrossing(beat);
+    // The last grid line may lie before an end that is off the grid, which a drag must still be able to reach.
+    const double pointer = std::clamp(view_.xToBeat((double)(x - kGutter)), span_.start, span_.end);
+    for (const double end : {span_.start, span_.end})
+        if (std::abs(end - pointer) < std::abs(beat - pointer))
+            return end;
+    return beat;
 }
 
 } // namespace synth::ui
