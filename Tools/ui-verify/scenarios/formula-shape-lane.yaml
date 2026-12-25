@@ -20,9 +20,8 @@ steps:
   - wait: {}
   - click: {id: trackAutomationFoldArrow}
   - wait: {settleMs: 600}
-  - key: {keys: up, target: timelineSnapCombo, instant: "the grid size is a value"}   # one bar per cycle, wide enough to read
-  - key: {keys: up, target: timelineSnapCombo, instant: "the grid size is a value"}
-  - expect: {id: timelineSnapCombo, text: Bar}
+  - key: {keys: ctrl+shift+1, target: timelineClipLaneArea, instant: "the grid size is a value"}   # wide cycles, easy to read
+  - expect: {id: timelineSnapCombo, text: "1/1", within_ms: 1000}
   - click: {id: timelineToolDraw, x: 20, y: 24}
   - wait: {settleMs: 400}
   - expect: {id: timelineShapeRowFormula, exists: true}

@@ -18,8 +18,8 @@ steps:
   - key: {keys: cmd+a}
   - type: {text: "wavetable"}
   - wait: {}
-  - key: {keys: down}
-  - key: {keys: down}
+  - key: {keys: down, instant: "the highlighted row of a list"}
+  - key: {keys: down, instant: "the highlighted row of a list"}
   - key: {keys: return}
   - wait: {settleMs: 600}
   - click: {id: Hide Panel}
@@ -29,7 +29,7 @@ steps:
   - screenshot: {id: screen, name: table-menu}
   - mark: {check: 1, name: menu-ends-in-formula}
   - key: {keys: up}
-  - key: {keys: return}
+  - key: {keys: return, instant: "only the focus ring moves here; the box fades in as its own window"}
   - wait: {settleMs: 600}
   - expect: {id: formulaField, hasFocus: true, within_ms: 3000}
   - type: {text: "sin(pi*x*(1+4*w))"}
