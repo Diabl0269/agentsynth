@@ -53,6 +53,7 @@ namespace synth {
 class TransportService;
 class Metronome; // Forward declaration (Source/Transport/Metronome.h)
 namespace ui {
+class EditToolStrip;    // Forward declaration (Source/UI/Timeline/EditToolStrip.h)
 class ClipSizingButton; // Forward declaration (Source/UI/Timeline/ClipSizingButton.h)
 class PopoverSlot;      // Forward declaration (Source/UI/Layout/PopupHost.h)
 class DrumMachineComponent;
@@ -168,6 +169,7 @@ public:
     EditTool getActiveTool() const noexcept { return activeTool_; }
     /** The strip button for a tool. Never null once the panel is constructed. */
     juce::DrawableButton* getToolButton(EditTool tool) const noexcept;
+    EditToolStrip& getToolStrip() noexcept { return *toolStrip_; }
     /** Every button this panel owns that has a keyboard shortcut, with its action id: the hint overlay's targets. */
     std::vector<std::pair<juce::Component*, juce::String>> getShortcutHintTargets();
 
@@ -177,7 +179,7 @@ public:
     /** Picks Draw and `shape`, and stamps it over the lane range when there is one: a shape button or key. */
     void pickDrawShape(DrawShape shape);
     /** The Draw tool button: shows the current shape, opens the flyout (corner click, hold or shape-menu key). */
-    DrawPenButton& getDrawPenButton() noexcept { return *penButton_; }
+    DrawPenButton& getDrawPenButton() noexcept;
     /** Opens the pen's shape flyout (a toggle: a second call closes it). */
     void openShapeFlyout();
     TimelineAutomationLanes& getAutomationLanes() noexcept { return automationLanes_; }
@@ -616,6 +618,8 @@ private:
     bool handleDrawShapeKey(const juce::KeyPress& key);
     // Lays out the transport row (snap, follow, tool strip, transport bar).
     void layoutTransportRow();
+    bool barCaptionsFit() const;
+    void showBarCaptions(bool shown);
 
     // ---- Side pane (TimelinePanelSidePane.cpp) ----
     void initSidePane();
@@ -778,15 +782,10 @@ private:
 
     // ---- Edit-tool strip ----
     EditTool activeTool_ = EditTool::Select;
-    // Seven radio-group icon buttons, indexed by EditTool. unique_ptrs because juce::DrawableButton
-    // has no default constructor (it needs a name and a style up front).
-    std::array<std::unique_ptr<juce::DrawableButton>, kAllEditTools.size()> toolButtons_;
-    // Re-applies the strip icons and highlight from the LookAndFeel (constructor, lookAndFeelChanged, parent change).
-    void applyToolStripTheme();
+    std::unique_ptr<EditToolStrip> toolStrip_;
+    bool toolbarLabelsShown_ = true; // the preference; a narrow bar still drops its captions
     void announceTool(EditTool tool);
     void lookAndFeelChanged() override;
-    // Needed beside lookAndFeelChanged(): see TimelinePanelStrips.cpp.
-    void parentHierarchyChanged() override;
 
     // The Viewport's content: a plain container whose height is (track count * row height). Also
     // draws the track-reorder gap marker -- see its paint() definition in
@@ -982,7 +981,6 @@ private:
     synth::LaneId selectedAutomationLane_;
 
     DrawShape drawShape_ = DrawShape::Free;
-    DrawPenButton* penButton_ = nullptr;                        // the Draw entry of toolButtons_
     std::unique_ptr<PopoverSlot> shapeFlyoutSlot_;              // made on first use
     juce::Component::SafePointer<DrawShapeFlyout> shapeFlyout_; // the open flyout (or the test hook's)
     juce::Rectangle<int> transportBarBounds_;

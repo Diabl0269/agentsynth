@@ -9,6 +9,7 @@
 #include "UI/DrumMachine/DrumMachineHost.h"
 #include "UI/Layout/KeyRing.h"
 #include "UI/Timeline/AudioClipEditor/AudioClipEditorHost.h"
+#include "UI/Timeline/EditToolStrip.h"
 
 #include "ShortcutManager/ShortcutManager.h"
 #include "UI/Timeline/ClipSizingButton.h"
@@ -59,7 +60,7 @@ std::vector<std::pair<juce::Component*, juce::String>> TimelinePanelComponent::g
     std::vector<std::pair<juce::Component*, juce::String>> targets;
     for (auto tool : kAllEditTools)
         targets.emplace_back(getToolButton(tool), toolActionIdFor(tool));
-    targets.emplace_back(penButton_, "timelineShapeMenu");
+    targets.emplace_back(&toolStrip_->getPen(), "timelineShapeMenu");
     targets.emplace_back(&snapToggleButton_, "timelineSnapToggle");
     targets.emplace_back(&followPlayheadButton_, "timelineFollowPlayheadToggle");
     targets.emplace_back(&addTrackButton_, "openAddTrackMenu");

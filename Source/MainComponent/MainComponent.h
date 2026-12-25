@@ -372,7 +372,7 @@ public:
     void nameProjectIfUnnamed(const juce::String& suggested); // only while "Default"/"Untitled"/empty
     juce::String insertTrackPresetFromFileForTest(const juce::File& file);
     synth::AIIntegrationService& getAiService() { return aiService; }
-    synth::TimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
+    MainComponentTimelineOpsHost& getTimelineOpsHostForTest() { return timelineOpsHost_; }
     synth::ui::ProjectLoadPipeline& getProjectLoadPipeline() { return *projectLoad_; } // never null after construction
 
 private:
@@ -590,8 +590,8 @@ private:
     std::vector<std::vector<synth::ui::ModulatorInfo>>
     getModulatorsForLanes(const std::vector<std::pair<juce::String, juce::String>>& lanes) override;
     bool canModulate(const juce::String& nodeUuid, const juce::String& paramId) override;
-    std::optional<double> normaliseParameterValue(const juce::String& nodeUuid, const juce::String& paramId,
-                                                  double value) override;
+    std::optional<double> cvForParameterValue(const juce::String& nodeUuid, const juce::String& paramId, double base,
+                                              double value) override;
     bool createCustomLfoFromRange(synth::LaneId lane, double startBeat, double endBeat) override;
     juce::String addNewModulator(const juce::String& nodeUuid, const juce::String& paramId,
                                  const juce::String& typeName, int sourceChannel) override;

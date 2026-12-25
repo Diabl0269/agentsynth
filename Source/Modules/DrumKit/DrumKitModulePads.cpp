@@ -127,6 +127,19 @@ juce::AudioParameterFloat* DrumKitModule::padParameter(int index, PadParam which
     return p.level;
 }
 
+float DrumKitModule::cvForModulatedValue(const juce::RangedAudioParameter& param, float base, float value) const {
+    for (int l = 0; l < numLinks_; ++l) {
+        if (links_[(size_t)l].param != &param)
+            continue;
+        const auto range = padRangeFor(links_[(size_t)l].field);
+        const auto normalised = [&range](float v) {
+            return range.convertTo0to1(juce::jlimit(range.start, range.end, v));
+        };
+        return normalised(value) - normalised(base);
+    }
+    return ModuleBase::cvForModulatedValue(param, base, value);
+}
+
 // A group parameter set on the message thread writes its pads at once, so a restore that sets the group and then
 // the saved pad values ends with the pad values. Only a real change writes: a group restated at the value it
 // already had (an undo, a patch repeating it) leaves pads the user set apart alone. Off the message thread the

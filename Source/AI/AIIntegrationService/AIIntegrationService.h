@@ -20,6 +20,12 @@ class AppUndoManager; // Forward declaration — the service only holds a non-ow
 namespace synth::planrevert {
 struct PlanSnapshot;
 }
+namespace synth::planplace {
+enum class Choice;
+struct Placement;
+struct Project;
+struct Request;
+} // namespace synth::planplace
 
 namespace synth {
 
@@ -68,6 +74,8 @@ struct ProjectEditResult {
     // A real apply that pushed an undo step: the live project around it (NOT patchBefore/After, which are of the
     // scratch graph and number new nodes differently), what a card's Undo and Apply again work from.
     std::shared_ptr<const planrevert::PlanSnapshot> liveBefore, liveAfter;
+    // Where the plan's new parts go, when the caller asked (AI/PlanRevert/PlanPlacement.h); null otherwise.
+    std::shared_ptr<const planplace::Placement> placement;
 };
 
 /**
@@ -206,13 +214,19 @@ public:
 
     // -- Edit plans (AIIntegrationServiceProjectEdit.cpp) ---------------------------------------
 
-    /** Checks a plan on scratch copies, mutating nothing live. */
-    ProjectEditResult previewProjectEdit(const juce::var& root) const;
+    /** Checks a plan on scratch copies, mutating nothing live. With a `placement` request a new part that meets music
+     *  already in the project goes where the request says (docs/ai/timeline-ops.md#where-a-new-part-goes); `root` is
+     *  always the model's own plan. Without one the plan runs exactly as written. */
+    ProjectEditResult previewProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr) const;
 
     /** Previews, then applies the whole plan as ONE undo step through the host; all or nothing.
      *  With no host installed (a plugin build or a test without a timeline), a plan that carries no
      *  timeline ops still applies: its patch goes through applyPatch() in the mode the preview chose. */
-    ProjectEditResult applyProjectEdit(const juce::var& root);
+    ProjectEditResult applyProjectEdit(const juce::var& root, const planplace::Request* placement = nullptr);
+
+    /** The project's tracks as a placement reads them, and what `plan` would do with them, with no preview run. */
+    planplace::Project describeProjectForPlacement() const;
+    planplace::Placement placementOf(const juce::var& plan, const planplace::Request& request) const;
 
     /** What the live project holds that an edit plan can change; nullopt without a host (a plugin build). */
     std::optional<planrevert::PlanSnapshot> capturePlanSnapshot() const;
@@ -272,6 +286,7 @@ public:
     struct SongBuildCallbacks {
         std::function<void(const songsteps::StreamEvent&)> onEvent; // every event of the stream, in order
         std::function<void(const SongBuildOutcome&)> onFinished;    // exactly once
+        std::shared_ptr<const planplace::Request> placement;        // where the song goes next to music that is there
     };
 
     /** Spends the plan's price and builds it: streams the steps to `callbacks.onEvent`, and on the final `done`
@@ -450,6 +465,8 @@ private:
     /** The project's song key as the requests carry it ("D Dorian (D E F G A B C)"); empty when it has none. */
     juce::String songKeyContext() const;
 
+    std::shared_ptr<const planplace::Placement> placeWith(projectedit::Plan& plan,
+                                                          const planplace::Request* request) const;
     bool runPlanLive(const juce::var& root, projectedit::Plan& plan, TimelineDoc& doc,
                      const std::set<juce::uint32>& uidsBefore, projectedit::RunResult& run);
     bool writePlanSnapshot(const planrevert::PlanSnapshot& target, TimelineDoc& doc, bool& ok);

@@ -159,6 +159,9 @@ void ModuleComponent::openEqWindow() {
     content->onAppShortcut = synth::ui::makeAppShortcutRelay(this);
     content->setUndoManager(undoManager);
     content->setShortcutManager(owner.getCardKeyboard().getShortcutManager());
+    if (auto* source = owner.getCardKeyboard().getEqCompareSource())
+        if (const auto* node = owner.getAudioEngine().getGraph().getNodeForId(getNodeId()))
+            content->compareWith(*source, node->properties["uuid"].toString());
 
     if (auto& hook = synth::ui::test_hooks::eqWindowHookForTest()) {
         hook(std::move(content));

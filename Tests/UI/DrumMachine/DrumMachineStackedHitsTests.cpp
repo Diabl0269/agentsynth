@@ -78,6 +78,11 @@ struct StackedFixture {
         }
         return lane;
     }
+    // The lane sits in the scrolling window, so its own bounds are not the grid's: where it is in a render().
+    juce::Rectangle<int> loudnessArea() {
+        auto& lane = loudness();
+        return grid.getLocalArea(&lane, lane.getLocalBounds());
+    }
     juce::Point<float> centre(int step) { return centreOf(grid.cellBounds(row(), step)); }
     void press(int code, int mods = 0) { grid.keyPressed(juce::KeyPress(code, juce::ModifierKeys(mods), 0)); }
     juce::Image render() {
@@ -222,9 +227,10 @@ TEST(DrumMachineStackedHitsTest, EveryBlockReadsAgainstTheCellAndTheLaneInEveryT
         lf.applyTheme(theme);
         StackedFixture f(16, {{0.0, 110}, {0.125, 6}});
         f.grid.setLookAndFeel(&lf);
-        auto& lane = f.loudness();
+        f.loudness();
         f.grid.setSelectedPitch(kKick);
         f.grid.finishMotionsForTest();
+        const auto lane = f.loudnessArea();
         const auto image = f.render();
         const auto blocks = f.grid.drawnBlocksForTest(f.row(), 0);
         ASSERT_EQ(blocks.size(), 2u);
@@ -250,7 +256,7 @@ TEST(DrumMachineStackedHitsTest, EveryBlockReadsAgainstTheCellAndTheLaneInEveryT
         const auto laneEmpty = image.getPixelAt(quietX, lane.getY() + 4);
         EXPECT_GE(best(quietX, laneBottom, laneEmpty), 3.0f) << "the quiet bar part";
         EXPECT_GE(best(loudX, laneBottom, laneEmpty), 3.0f) << "the loud bar part";
-        EXPECT_EQ(image.getPixelAt(quietX, lane.getBounds().getCentreY()), laneEmpty);
+        EXPECT_EQ(image.getPixelAt(quietX, lane.getCentreY()), laneEmpty);
         EXPECT_EQ(image.getPixelAt(gapX, laneBottom - 2), laneEmpty) << "the bar is split where the blocks are";
     }
 }
@@ -510,7 +516,8 @@ TEST(DrumMachineStackedHitsTest, AnUndoneEditGlidesEveryBlockAndItsBarPartTogeth
             moved = moved || moving.getPixelAt(x, y) != rested.getPixelAt(x, y);
         EXPECT_TRUE(moved) << "block at " << x;
         bool barMoved = false;
-        for (int y = lane.getY(); y < lane.getBottom(); ++y)
+        const auto area = f.loudnessArea();
+        for (int y = area.getY(); y < area.getBottom(); ++y)
             barMoved = barMoved || moving.getPixelAt(x, y) != rested.getPixelAt(x, y);
         EXPECT_TRUE(barMoved) << "bar part at " << x;
     }
@@ -550,7 +557,7 @@ TEST(DrumMachineStackedHitsTest, AnUndoThatChangesTheNoteIdsGlidesTheBarsWithThe
 // so the slide shows between them, where the space of the finer grid closes to one pixel.
 TEST(DrumMachineStackedHitsTest, TheBarPartsSlideWithTheirBlocksOnAStepChange) {
     GlidingFixture f;
-    auto& lane = f.loudness();
+    const auto lane = f.loudnessArea();
     f.editSteps(16);
     const auto start = f.render();
     f.grid.stepBlockGlideForTest(1000.0);

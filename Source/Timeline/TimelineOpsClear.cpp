@@ -149,4 +149,17 @@ juce::String runClearRangeOp(juce::DynamicObject& op, TimelineDoc& doc, juce::St
     return {};
 }
 
+bool emptyCopiedTrack(TimelineDoc& doc, TrackId track) {
+    const auto* copy = doc.getTrack(track);
+    if (copy == nullptr)
+        return false;
+    std::vector<ClipId> clips;
+    for (const auto& clip : copy->clips)
+        clips.push_back(clip.id);
+    for (const auto id : clips)
+        doc.removeClip(id);
+    doc.setTrackMuted(track, false); // a muted source would leave the new part silent
+    return true;
+}
+
 } // namespace synth
