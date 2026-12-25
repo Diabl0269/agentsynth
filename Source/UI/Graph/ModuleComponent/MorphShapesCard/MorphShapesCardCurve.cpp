@@ -50,7 +50,6 @@ void MorphShapesCard::setUpShownCurve() {
         host_.rememberView([show](synth::CardViewState& state) { state.showBlendLine = show; });
         sync();
     };
-    host_.card->addChildComponent(blendLineButton_);
 }
 
 void MorphShapesCard::setUpCurveView() {

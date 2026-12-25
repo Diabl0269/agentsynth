@@ -74,6 +74,8 @@ const std::map<std::string, const char*>& followsOnFrames() {
          "the cursor it feeds is followed by ShapeMapController's pump"},
         {"Source/UI/ModuleViews/ShapeEditor/FilterShapesAdapter.cpp",
          "the blend it feeds is read on the same frames (the card's curve view, onFollowFrame)"},
+        {"Source/UI/ModuleViews/ShapeEditor/LfoShapesAdapter.cpp",
+         "the blend it feeds is read on the same frames (the card's curve, onFollowFrame)"},
         {"Source/UI/ModuleViews/WavetableDisplayComponent.h", "its own framePump"},
         {"Source/UI/Graph/ModuleComponent/ModuleComponentEnvelopeCard.cpp", "the card's markerPump"},
     };

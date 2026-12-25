@@ -40,7 +40,7 @@ public:
 private:
     bool acceptsShapeDrop(synth::shapes::ShapeKind kind) const override;
     void shapeDragOver(bool over, const juce::String& name) override;
-    void shapeDropped(const synth::shapes::LibraryShape& shape) override;
+    bool shapeDropped(const synth::shapes::LibraryShape& shape) override;
     void trackPointer(juce::Point<int> local);
 
     bool dropOver_ = false;

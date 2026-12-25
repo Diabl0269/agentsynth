@@ -122,6 +122,8 @@ const std::map<std::string, AxisRule>& modulatedDisplayAxes() {
          {Axis::Fixed, "the table's frame positions 0..1", nullptr}},
         {"Source/UI/ModuleViews/ShapeEditor/FilterShapesAdapter.cpp",
          {Axis::None, "feeds the morph cursor and the blended response", nullptr}},
+        {"Source/UI/ModuleViews/ShapeEditor/LfoShapesAdapter.cpp",
+         {Axis::None, "feeds the blended wave, whose axes are the cycle and 0..1", nullptr}},
         {"Source/UI/ModuleViews/ShapeEditor/ModuleShapesAdapter.cpp", {Axis::None, "feeds the morph cursor", nullptr}},
     };
     return axes;

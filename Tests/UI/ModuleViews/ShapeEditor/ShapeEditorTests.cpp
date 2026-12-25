@@ -130,6 +130,9 @@ TEST(ShapeEditor, DeleteLeavesAtLeastOneShapeAndDisablesItsButton) {
     ShapeListEditor editor(rig.adapter, 0);
 
     click(editor.getDeleteButton());
+    EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 2u);
+    EXPECT_FALSE(editor.getDeleteButton().isEnabled()) << "the blend is shown now: pick a shape first";
+    click(*static_cast<juce::Button*>(editor.getChip(0)));
     click(editor.getDeleteButton());
     EXPECT_EQ(rig.filter->getCustomShapes().shapes.size(), 1u);
     EXPECT_FALSE(editor.getDeleteButton().isEnabled());

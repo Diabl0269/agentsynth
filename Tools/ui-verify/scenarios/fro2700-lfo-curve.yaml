@@ -33,7 +33,10 @@ steps:
   - screenshot: {id: "card:LFO 1", name: blend-pressed}
   - mark: {check: 2, name: blend-pressed}
   - wait: {settleMs: 3200}
-  - glide: {name: blend-follows-ring, frames: 20, do: {drag: {from: "card:LFO 1 > morphCursor", to: "card:LFO 1 > morphDot0"}}}
+  - drag: {from: "card:LFO 1 > morphCursor", to: "card:LFO 1 > morphCursor", toX: -30}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:LFO 1", name: blend-on-the-way}
+  - drag: {from: "card:LFO 1 > morphCursor", to: "card:LFO 1 > morphDot0"}
   - wait: {settleMs: 500}
   # 3. The dashed line of what plays, on and off, behind an edited shape.
   - click: {id: "card:LFO 1 > morphDot1"}

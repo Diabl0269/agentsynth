@@ -68,9 +68,12 @@ TEST_F(ModuleComponentTest, CurveViewShowsTheBlendOfTheCursorEvenOnADot) {
         EXPECT_EQ(rig.custom().shownShape(), -1) << "the cursor is the selection, wherever it stands";
         EXPECT_TRUE(rig.curve().isReadOnly());
         EXPECT_TRUE(rig.curve().getTitle().isNotEmpty());
-        const auto drawn = waveFromCurveModel(rig.curve().getModel());
-        for (float x = 0.05f; x < 1.0f; x += 0.1f)
-            EXPECT_NEAR(drawn.evaluate(x), defaults.shapes[(size_t)i].curve.evaluate(x), 0.05f) << i << " at " << x;
+        const auto& drawn = rig.curve().getModel();
+        for (float x = 0.05f; x < 1.0f; x += 0.1f) {
+            const auto at = drawn.playheadForX((double)x);
+            EXPECT_NEAR(drawn.valueAt(at.segment, at.progress), defaults.shapes[(size_t)i].curve.evaluate(x), 0.05f)
+                << i << " at " << x;
+        }
     }
 }
 

@@ -98,6 +98,9 @@ public:
     // Re-lays the points so slot order no longer follows axis order (an editor whose points are numbered slots);
     // false when the editor has no such numbering.
     virtual bool renumberPoints() { return false; }
+    /** Whether removing the selected point selects the next one; false where it leaves none selected (the morph map,
+     *  whose cursor takes over). */
+    virtual bool deleteSelectsNext() const { return true; }
     // A floating value readout over a dot, for the editors that draw one: whether it shows now, and the pointer
     // moving onto a dot and off it.
     virtual bool floatingReadoutShowing() { return false; }

@@ -242,8 +242,15 @@ void checkCard(ModuleComponent& card, const juce::String& context, bool custom =
         return dynamic_cast<const FrequencyResponseComponent*>(&c) != nullptr ||
                dynamic_cast<const EQCurveComponent*>(&c) != nullptr;
     };
-    const auto onPicture = [&isPicture](const juce::Component& a, const juce::Component& b) {
-        return (dynamic_cast<const synth::ui::CardIconToggle*>(&a) != nullptr && isPicture(b)) ||
+    // Show Blend Line sits in the map's empty corner, under one slider and left of the other, by design.
+    const auto inMapCorner = [&card](const juce::Component& a, const juce::Component& b) {
+        auto* morph = card.getMorphCard();
+        return morph != nullptr && &a == &morph->getBlendLineButton() && &b == &morph->getMap() &&
+               b.getBounds().contains(a.getBounds());
+    };
+    const auto onPicture = [&](const juce::Component& a, const juce::Component& b) {
+        return inMapCorner(a, b) || inMapCorner(b, a) ||
+               (dynamic_cast<const synth::ui::CardIconToggle*>(&a) != nullptr && isPicture(b)) ||
                (dynamic_cast<const synth::ui::CardIconToggle*>(&b) != nullptr && isPicture(a));
     };
     for (size_t i = 0; i < visible.size(); ++i)

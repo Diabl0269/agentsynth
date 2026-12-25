@@ -50,6 +50,9 @@ steps:
   - glide: {name: to-blend, frames: 14, do: {click: {id: "card:Filter > morphCursor"}}}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Filter", name: blend}
-  - glide: {name: blend-follows-ring, frames: 20, do: {drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot0"}}}
+  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphCursor", toX: -30}
+  - wait: {settleMs: 500}
+  - screenshot: {id: "card:Filter", name: blend-on-the-way}
+  - drag: {from: "card:Filter > morphCursor", to: "card:Filter > morphDot0"}
   - wait: {settleMs: 500}
   - screenshot: {id: "card:Filter", name: blend-moved}

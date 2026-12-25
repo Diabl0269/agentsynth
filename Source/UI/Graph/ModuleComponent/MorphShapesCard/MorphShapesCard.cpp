@@ -96,6 +96,7 @@ MorphShapesCard::MorphShapesCard(Host host, ModuleBase& module, std::shared_ptr<
     for (juce::Component* part : {static_cast<juce::Component*>(&map_), static_cast<juce::Component*>(&editButton_),
                                   static_cast<juce::Component*>(&pickButton_), static_cast<juce::Component*>(&toggle_)})
         host_.card->addChildComponent(part);
+    host_.card->addChildComponent(blendLineButton_); // after the map, whose corner it sits on
     setUpDepthToggle();
     squareAnchor_.setInterceptsMouseClicks(false, false);
     squareAnchor_.setAccessible(false);
@@ -353,7 +354,7 @@ void MorphShapesCard::shapeDragOver(bool over, const juce::String& name) {
         host_.card->repaint();
 }
 
-void MorphShapesCard::shapeDropped(const synth::shapes::LibraryShape& shape) { applyPickedShape(shape); }
+bool MorphShapesCard::shapeDropped(const synth::shapes::LibraryShape& shape) { return applyPickedShape(shape); }
 
 // A drop on the map follows the shape window's map: over a dot it stamps that dot, over empty space it adds a dot there
 // (named for the shape, selected), each one undo step.
@@ -373,13 +374,14 @@ void MorphShapesCard::dropOnMap(const synth::shapes::LibraryShape& shape, int do
         host_.card->repaint();
 }
 
-void MorphShapesCard::applyPickedShape(const synth::shapes::LibraryShape& shape) {
+bool MorphShapesCard::applyPickedShape(const synth::shapes::LibraryShape& shape) {
     curve_->sync();
     if (curve_->isBlend()) {
         curve_->edit({}); // refuses, saying why on the curve
-        return;
+        return false;
     }
     replaceShapeCurve(shownShape(), shape);
+    return true;
 }
 
 void MorphShapesCard::replaceShapeCurve(int target, const synth::shapes::LibraryShape& shape) {
