@@ -1,5 +1,6 @@
 // Concern: where a plan's new part goes (docs/ai/timeline-ops.md#where-a-new-part-goes): the project as PlanPlacement
 // reads it, and the second tracks a "New track" choice makes before the plan runs.
+#include "AI/AIIntegrationService/AIIntegrationService.h"
 #include "AI/PlanRevert/PlanPlacement.h"
 #include "AIIntegrationServiceInternal.h"
 #include "Modules/MasterModule.h"
