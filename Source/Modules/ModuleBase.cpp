@@ -74,26 +74,6 @@ void ModuleBase::setStateInformation(const void* data, int sizeInBytes) {
     }
 }
 
-int ModuleBase::modulationChannelForParam(const juce::String& paramId) const {
-    if (paramId.isEmpty())
-        return -1;
-    juce::String displayName;
-    for (auto* param : getParameters()) {
-        if (auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(param);
-            ranged != nullptr && ranged->paramID == paramId) {
-            displayName = ranged->getName(64);
-            break;
-        }
-    }
-    for (const auto& target : getModulationTargets()) {
-        if (target.paramId == paramId)
-            return target.channelIndex;
-        if (target.paramId.isEmpty() && displayName.isNotEmpty() && target.name == displayName)
-            return target.channelIndex;
-    }
-    return -1;
-}
-
 std::vector<ModuleBase::JackTarget> ModuleBase::getJackTargets(int visibleJackIndex, bool isInput) const {
     std::vector<JackTarget> targets;
     const int numRaw = isInput ? getTotalNumInputChannels() : getTotalNumOutputChannels();
