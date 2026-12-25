@@ -1,6 +1,7 @@
 #include "AI/AccountService.h"
 #include "AI/Mcp/McpPatchTools.h"
 #include "AI/Mcp/McpServerController.h"
+#include "AI/ReviewChatFile.h"
 #include "AutomationLaunch.h"
 #include "Branding.h"
 #include "MainComponent/MainComponent.h"
@@ -89,6 +90,8 @@ public:
 #if AGENTSYNTH_AUTOMATION
         synth::AccountService::allowTestAccountForProcess(synth::isTestAccountLaunch(
             getCommandLineParameterArray(), juce::SystemStats::getEnvironmentVariable(synth::kTestAccountEnvVar, {})));
+        // A project may bring the chat a reviewer should try, also when a person opens it without --automation.
+        synth::reviewchat::allowForProcess(true);
         // A script-launched instance must not outlive its script. Watched from here, so a slow start is covered too.
         if (const auto parent = synth::automationParentPidFromArgs(getCommandLineParameterArray()))
             parentWatch_ = synth::testmode::watchParent(*parent);

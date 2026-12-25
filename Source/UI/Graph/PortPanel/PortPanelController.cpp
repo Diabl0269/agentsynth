@@ -11,7 +11,6 @@
 #include "UI/Graph/ModDot/ModDotController.h"
 #include "UI/Graph/ModDot/ModDotPanelFrame.h"
 #include "UI/Graph/ModDot/ModDotPanelLaunch.h"
-#include "UI/Macros/MacroCardComponent/MacroCardComponent.h"
 
 namespace synth::ui {
 
