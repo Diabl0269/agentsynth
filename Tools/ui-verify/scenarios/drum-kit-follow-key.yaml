@@ -18,6 +18,7 @@ steps:
   - openProject: {path: "${FIXTURES}/drum-kit-follow-key.agsproj"}
   - wait: {}
   - expect: {id: "card:Drum Kit > drumPads", pickedPad: 1, contains: {padNotes: ""}, within_ms: 3000}
+  - click: {id: Hide Minimap}
   - key: {keys: cmd+j}
   - wait: {settleMs: 600}
   - click: {id: timelineTransportSongKey}
@@ -31,6 +32,7 @@ steps:
   - click: {id: "card:Drum Kit > drumFollowSongKey"}
   - wait: {settleMs: 800}
   - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", padNotes: "1:G0,2:F2*,6:A#1,7:F3*,8:F3", within_ms: 3000}
   - screenshot: {id: "card:Drum Kit", name: follow-on-d-minor}
   # The key changes.
   - mark: {check: 2, name: change-to-e-minor}
@@ -41,18 +43,25 @@ steps:
   - click: {id: "E Natural Minor, E F# G A B C D"}
   - wait: {settleMs: 800}
   - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", padNotes: "1:G0,2:F#2,6:A1*,7:F#3,8:E3*", within_ms: 3000}
   - screenshot: {id: "card:Drum Kit", name: follow-e-minor}
   # Pad 8 opts out.
   - click: {id: "card:Drum Kit > drumPads", x: 231, y: 76, mods: [shift]}
   - wait: {settleMs: 600}
   - screenshot: {id: "card:Drum Kit", name: follow-pad8-picked}
+  - key: {keys: cmd+j}   # the pad controls sit under the dock
+  - wait: {settleMs: 800}
   - mark: {check: 3, name: untick-pad-8}
   - click: {id: "card:Drum Kit > drumPadFollowKey"}
   - wait: {settleMs: 800}
   - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", padNotes: "1:G0,2:F#2,6:A1*,7:F#3", within_ms: 3000}
   - screenshot: {id: "card:Drum Kit", name: follow-pad8-unticked}
   - key: {keys: cmd+z}
   - wait: {settleMs: 600}
+  - expect: {id: "card:Drum Kit > drumPads", padNotes: "1:G0,2:F#2,6:A1*,7:F#3,8:E3*", within_ms: 3000}
+  - key: {keys: cmd+j}
+  - wait: {settleMs: 800}
   # Switch off: every pad is back on its own note.
   - mark: {check: 4, name: switch-off}
   - click: {id: "card:Drum Kit > drumFollowSongKey"}
@@ -71,6 +80,7 @@ steps:
   - key: {keys: return}
   - wait: {settleMs: 800}
   - getState: {id: "card:Drum Kit > drumPads"}
+  - expect: {id: "card:Drum Kit > drumPads", padNotes: "1:F#0*,2:F#2,6:A#1,7:F#3,8:F3", within_ms: 3000}
   - screenshot: {id: "card:Drum Kit", name: follow-drums-f-sharp}
   # One still per theme: Obsidian first, then Neon, Warm and Daylight picked in Settings > Appearance.
   - mark: {check: 6, name: themes-obsidian}
