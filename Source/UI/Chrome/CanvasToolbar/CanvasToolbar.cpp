@@ -1,8 +1,10 @@
 #include "CanvasToolbar.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/DetachablePanelHost/DockBackSlot.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
@@ -24,6 +26,8 @@ CanvasToolbar::CanvasToolbar() {
     // buttons below give up focus of their own so the roving ring is the only indicator.
     setWantsKeyboardFocus(true);
     setTitle("Canvas toolbar");
+    synth::testmode::setStateProvider(
+        *this, [this](juce::DynamicObject& into) { into.setProperty("ringed", getFocusedButtonName()); });
     for (auto* b : {&add_, &autoArrange_, &minimap_, &matrix_}) {
         addAndMakeVisible(*b);
         b->setWantsKeyboardFocus(false);
@@ -202,9 +206,9 @@ bool CanvasToolbar::keyPressed(const juce::KeyPress& key) {
         return false;
 
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        setFocusedSlot(navigableSlotFrom(current, -1));
+        setFocusedSlot(ringStep(NumSlots, current, -1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        setFocusedSlot(navigableSlotFrom(current, 1));
+        setFocusedSlot(ringStep(NumSlots, current, 1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         setFocusedSlot(navigableSlotFrom(-1, 1));
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {
@@ -215,6 +219,8 @@ bool CanvasToolbar::keyPressed(const juce::KeyPress& key) {
         if (button.onClick)
             button.onClick();
         repaint();
+    } else if (key.isKeyCode(juce::KeyPress::downKey) || key.isKeyCode(juce::KeyPress::escapeKey)) {
+        return onLeave != nullptr && onLeave();
     } else {
         return false;
     }

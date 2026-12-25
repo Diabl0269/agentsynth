@@ -108,7 +108,8 @@ below for the Mixer region's own keyboard behaviour.
 - **Arrow keys inside the Toolbar and the dock's tab strip** — both are plain focus-region stops with a
   small roving selection inside, surface-local like the mixer's column navigation (their own `keyPressed`,
   no `ShortcutManager` actions): in the **Toolbar**, Left/Right move the ring across the visible, enabled
-  buttons (no wrap), Home/End jump to the ends, Space/Return press the ringed button; in the **Dock tabs**
+  buttons, going round at the ends, Home/End jump to the ends, Space/Return press the ringed button, Down and Escape go
+  to the view in the main area (from the canvas toolbar, to the canvas); in the **Dock tabs**
   region, Left/Right select the previous/next tab (which switches the panel), Home/End the first/last, and
   Return moves focus into the selected panel, and Down does too and then takes the panel's first Down step (on the Timeline that lands on `"Add Track"`) (the key rule is shared with the Settings tabs, `tabStripKeyTarget`).
   Cmd+J, when it opens the pane, and Cmd+1/2/3, for a docked tab, focus this region; Cmd+J closing the pane
@@ -132,7 +133,7 @@ below for the Mixer region's own keyboard behaviour.
 - **The Timeline's top bar** (side-pane toggle, the transport buttons, Follow,
   tempo, time signature, song Key, tool strip, Sizing, Snap) — focus stays on the Timeline root. Up on the root raises a ring on the first
   control (`synth::ui::KeyRing`); Left/Right/Home/End move it across the visible, enabled controls in on-screen order
-  (no wrap), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
+  (going round at the ends), Return or Space presses the ringed one (tempo and time signature start typing); a menu field (Snap, Follow, song Key) opens with Return only, and Space on it plays and stops, Down or
   Escape drops back to the root, and a chord or a tool digit still reaches the panel. The main Toolbar and the Canvas
   toolbar already have the same ring, and the Mixer's top bar has it too (entered with Up from a strip, or Cmd+Up
   from anywhere in the mixer; Down enters the strip's rows; [top bar keys](../mixer/top-bar-keys.md)). The Timeline's and the Mixer's rings are one

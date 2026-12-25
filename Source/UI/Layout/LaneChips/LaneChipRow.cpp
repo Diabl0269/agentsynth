@@ -1,9 +1,11 @@
 // LaneChipRow.cpp -- the chips' sizes and look (the card's toggle pill), the roving focus the row keeps for its one
 // Tab stop, and the accessibility tree (a group of toggle buttons).
 #include "LaneChipRow.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "UI/Graph/CardWidgets/CardTogglePill.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/FocusVisible.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Layout/TooltipHelpHandler.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
@@ -19,9 +21,38 @@ constexpr float kChipFontHeight = 12.0f;
 
 LaneChipRow::LaneChipRow() {
     setTitle("Lanes");
-    setTooltip("Lanes: Left and Right move, Return shows or hides one");
+    setTooltip("Lanes: Left and Right move round the lanes, Home and End jump to the ends, Return shows or hides one, "
+               "Down or Escape goes back to the grid");
     setDescription("Choose which lanes show under the grid");
     setWantsKeyboardFocus(true);
+    synth::testmode::setStateProvider(*this, [this](juce::DynamicObject& into) {
+        const auto* chip = chips_[getFocusedChip()];
+        into.setProperty("ringed", chip != nullptr ? chip->getTitle() : juce::String());
+    });
+}
+
+bool LaneChipRow::isReachable(int index) const {
+    const auto* chip = chips_[index];
+    return chip != nullptr && chip->isVisible() && chip->isEnabled();
+}
+
+int LaneChipRow::getFocusedChip() const {
+    if (isReachable(focused_))
+        return focused_;
+    for (int i = focused_ + 1; i < chips_.size(); ++i)
+        if (isReachable(i))
+            return i;
+    for (int i = focused_ - 1; i >= 0; --i)
+        if (isReachable(i))
+            return i;
+    return -1;
+}
+
+void LaneChipRow::moveTo(int index) {
+    if (index < 0 || index == focused_)
+        return;
+    focused_ = index;
+    repaint();
 }
 
 void LaneChipRow::setLanes(const juce::StringArray& labels) {
@@ -72,7 +103,7 @@ void LaneChipRow::resized() {
 void LaneChipRow::paintOverChildren(juce::Graphics& g) {
     if (!hasKeyboardFocus(false) || !focusMarksShown())
         return;
-    if (const auto* chip = chips_[focused_])
+    if (const auto* chip = chips_[getFocusedChip()])
         paintFocusRingAlways(g, chip->getBounds().toFloat(), *this, (float)chip->getHeight() * 0.5f);
 }
 
@@ -80,20 +111,33 @@ bool LaneChipRow::keyPressed(const juce::KeyPress& key) {
     if (key.getModifiers().isAnyModifierKeyDown() || chips_.isEmpty())
         return false;
     const int code = key.getKeyCode();
-    if (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) {
-        const int next = juce::jlimit(0, chips_.size() - 1, focused_ + (code == juce::KeyPress::rightKey ? 1 : -1));
-        if (next != focused_) {
-            focused_ = next;
-            repaint();
-        }
+    if (code == juce::KeyPress::downKey || code == juce::KeyPress::escapeKey) {
+        if (onLeave == nullptr)
+            return false;
+        onLeave();
         return true;
     }
-    if (code == juce::KeyPress::returnKey) { // Space stays the song's play key
-        chips_[focused_]->setToggleState(!chips_[focused_]->getToggleState(), juce::dontSendNotification);
-        toggled(focused_);
-        return true;
+    const int count = chips_.size();
+    const auto reachable = [this](int i) { return isReachable(i); };
+    const auto step = [&](int from, int direction) { moveTo(ringStep(count, from, direction, reachable)); };
+    if (code == juce::KeyPress::leftKey)
+        step(getFocusedChip(), -1);
+    else if (code == juce::KeyPress::rightKey)
+        step(getFocusedChip(), 1);
+    else if (code == juce::KeyPress::homeKey)
+        step(-1, 1);
+    else if (code == juce::KeyPress::endKey)
+        step(count, -1);
+    else if (code == juce::KeyPress::returnKey) { // Space stays the song's play key
+        const int index = getFocusedChip();
+        if (index < 0)
+            return true;
+        chips_[index]->setToggleState(!chips_[index]->getToggleState(), juce::dontSendNotification);
+        toggled(index);
+    } else {
+        return false;
     }
-    return false;
+    return true;
 }
 
 void LaneChipRow::focusGained(FocusChangeType) { repaint(); }

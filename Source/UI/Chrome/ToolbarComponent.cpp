@@ -1,7 +1,9 @@
 #include "ToolbarComponent.h"
+#include "TestMode/TestModeStateProvider.h"
 #include "UI/Layout/FocusRegion.h"
 #include "UI/Layout/FocusRing.h"
 #include "UI/Layout/ReadOnlyTextValue.h"
+#include "UI/Layout/RingStep.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 // ---------------------------------------------------------------------------
@@ -13,6 +15,8 @@ ToolbarComponent::ToolbarComponent() {
     // find anyway; opting in here is what makes a grab land on the toolbar itself instead of failing.
     setWantsKeyboardFocus(true);
     setTitle("Toolbar");
+    synth::testmode::setStateProvider(
+        *this, [this](juce::DynamicObject& into) { into.setProperty("ringed", getFocusedButtonName()); });
 }
 
 // The buttons give up keyboard focus of their own: the toolbar is the single Tab stop and its roving
@@ -253,9 +257,9 @@ bool ToolbarComponent::keyPressed(const juce::KeyPress& key) {
         return false;
 
     if (key.isKeyCode(juce::KeyPress::leftKey)) {
-        setFocusedSlot(navigableSlotFrom(current, -1));
+        setFocusedSlot(ringStep(NumSlots, current, -1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::rightKey)) {
-        setFocusedSlot(navigableSlotFrom(current, 1));
+        setFocusedSlot(ringStep(NumSlots, current, 1, [this](int slot) { return isNavigable(slot); }));
     } else if (key.isKeyCode(juce::KeyPress::homeKey)) {
         setFocusedSlot(navigableSlotFrom(-1, 1));
     } else if (key.isKeyCode(juce::KeyPress::endKey)) {
@@ -268,6 +272,8 @@ bool ToolbarComponent::keyPressed(const juce::KeyPress& key) {
         if (button->onClick)
             button->onClick();
         repaint();
+    } else if (key.isKeyCode(juce::KeyPress::downKey) || key.isKeyCode(juce::KeyPress::escapeKey)) {
+        return onLeave != nullptr && onLeave();
     } else {
         return false;
     }
