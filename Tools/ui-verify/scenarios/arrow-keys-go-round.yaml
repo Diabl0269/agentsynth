@@ -75,6 +75,7 @@ steps:
   - getState: {id: drumLaneChips}
   - key: {keys: down}
   - expect: {id: drumLaneChips, hasFocus: false}
+  - restart: {}                                             # a fresh window: the dock at its own size
   - copyFixture: {name: stretch-from-original.agsproj}
   - openProject: {path: "${SCRATCH}/stretch-from-original.agsproj"}
   - wait: {}
@@ -93,6 +94,8 @@ steps:
   - key: {keys: left}
   - getState: {id: audioClipEditorState}
   - wait: {settleMs: 200}
+  - hover: {id: statusBar}
+  - wait: {settleMs: 600}
   - mark: {check: 6, name: audio-strip-left-to-last}
   - key: {keys: right}
   - getState: {id: audioClipEditorState}
@@ -101,9 +104,14 @@ steps:
   - key: {keys: escape, target: timelineAudioClipEditor}
   - click: {id: toggleAiPanel}
   - wait: {settleMs: 600}
-  - key: {keys: right, target: aiKnowledgeButton}            # Export is greyed with no chat, so this is the last button
-  - expect: {id: aiNewChatButton, hasFocus: true}
-  - wait: {settleMs: 200}
+  - key: {keys: right, target: aiKnowledgeButton}            # Knowledge is the last stop: Export is greyed with no chat
+  - expect: {id: aiUsageWidget, hasFocus: true}
+  - key: {keys: left}                                        # back and round again, so the key reaches a focused stop
+  - expect: {id: aiKnowledgeButton, hasFocus: true}
+  - key: {keys: right}
+  - expect: {id: aiUsageWidget, hasFocus: true}
+  - hover: {id: statusBar}                                   # no tooltip over the proof
+  - wait: {settleMs: 600}
   - mark: {check: 7, name: ai-title-bar-right-to-first}
   - key: {keys: left}
   - expect: {id: aiKnowledgeButton, hasFocus: true}
