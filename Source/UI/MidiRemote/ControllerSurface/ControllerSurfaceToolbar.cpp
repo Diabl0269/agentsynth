@@ -1,19 +1,23 @@
-// ControllerSurfaceToolbar.cpp: see the header. The hint text is docs/control/
-// midi-remote-ui.md#detect-mode's, word for word.
+// ControllerSurfaceToolbar.cpp: see the header. Detect's hint row is DetectTypeRow.
 
 #include "UI/MidiRemote/ControllerSurface/ControllerSurfaceToolbar.h"
 
+#include "UI/MidiRemote/Detect/DetectTypeRow.h"
 #include "UI/Theme/AppLookAndFeel/AppLookAndFeel.h"
 
 namespace synth::ui {
 
-ControllerSurfaceToolbar::ControllerSurfaceToolbar() {
+ControllerSurfaceToolbar::ControllerSurfaceToolbar()
+    : typeRow_(std::make_unique<DetectTypeRow>())
+    , detectHintFade_({typeRow_.get()}) {
     detectButton_.setButtonText("Detect");
     detectButton_.setComponentID("detectButton");
     detectButton_.setClickingTogglesState(true);
     detectButton_.setTooltip("Touch your controller to add its controls to the surface");
     detectButton_.onClick = [this] {
         detectOn_ = detectButton_.getToggleState();
+        if (detectOn_)
+            typeRow_->setType({});
         resized();
         repaint();
         if (onDetectToggled)
@@ -48,13 +52,7 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar() {
     };
     addAndMakeVisible(moreButton_);
 
-    hintLabel_.setComponentID("detectHintLabel");
-    hintLabel_.setText("Touch each knob, fader and button once. Rename or retype them afterwards. "
-                       "Turn an encoder left then right to detect its encoding.",
-                       juce::dontSendNotification);
-    hintLabel_.setFont(juce::Font(juce::FontOptions(11.0f)));
-    hintLabel_.setMinimumHorizontalScale(0.8f);
-    addChildComponent(hintLabel_);
+    addChildComponent(*typeRow_);
 
     undoHintLabel_.setComponentID("undoHintLabel");
     undoHintLabel_.setFont(juce::Font(juce::FontOptions(11.0f)));
@@ -78,6 +76,14 @@ ControllerSurfaceToolbar::ControllerSurfaceToolbar() {
             onPortFixRequested();
     };
     addChildComponent(portFixButton_);
+
+    // Tab goes from Detect to its type chooser, then on along the button row.
+    detectButton_.setExplicitFocusOrder(1);
+    typeRow_->setExplicitFocusOrder(2);
+    assignButton_.setExplicitFocusOrder(3);
+    templatesButton_.setExplicitFocusOrder(4);
+    moreButton_.setExplicitFocusOrder(5);
+    portFixButton_.setExplicitFocusOrder(6);
 
     detectHintFade_.onFrame = [this] { relayoutForHintFade(); };
     portFade_.onFrame = [this] { relayoutForHintFade(); };
@@ -118,6 +124,10 @@ void ControllerSurfaceToolbar::setLearnShown(bool shown) {
 
 void ControllerSurfaceToolbar::setDetectOn(bool on) {
     detectOn_ = on;
+    if (on)
+        typeRow_->setType({});
+    else if (typeRow_->hasKeyboardFocus(true))
+        detectButton_.grabKeyboardFocus(); // the chooser is about to leave
     detectButton_.setToggleState(on, juce::dontSendNotification);
     detectHintFade_.setShown(on);
     resized();
@@ -147,8 +157,7 @@ void ControllerSurfaceToolbar::setUndoHint(const juce::String& text) {
 void ControllerSurfaceToolbar::setPortHint(const juce::String& text) {
     if (text == getPortHint())
         return;
-    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
-        portHintLabel_.setColour(juce::Label::textColourId, lf->getTheme().colors.warning);
+    applyWarningColour();
     // A cleared warning keeps its words while its row fades out and shrinks away.
     if (text.isNotEmpty())
         portHintLabel_.setText(text, juce::dontSendNotification);
@@ -159,6 +168,13 @@ void ControllerSurfaceToolbar::setPortHint(const juce::String& text) {
     resized();
     repaint();
 }
+
+void ControllerSurfaceToolbar::applyWarningColour() {
+    if (auto* lf = dynamic_cast<synth::theme::AppLookAndFeel*>(&getLookAndFeel()))
+        portHintLabel_.setColour(juce::Label::textColourId, lf->getTheme().colors.warning);
+}
+
+void ControllerSurfaceToolbar::lookAndFeelChanged() { applyWarningColour(); }
 
 void ControllerSurfaceToolbar::setPortFixAvailable(bool available) {
     portFixAvailable_ = available;
@@ -196,7 +212,7 @@ void ControllerSurfaceToolbar::resized() {
     portHintLabel_.setBounds(portFixButton_.isVisible() ? hintRow
                                                         : hintRow.withWidth(hintRow.getWidth() + kPortFixWidth + 6));
     bounds.removeFromTop(juce::roundToInt((float)kHintHeight * portFade_.progress()));
-    hintLabel_.setBounds(bounds.getX() + 8, bounds.getY(), bounds.getWidth() - 16, kHintHeight);
+    typeRow_->setBounds(bounds.getX(), bounds.getY(), bounds.getWidth(), kHintHeight);
 }
 
 void ControllerSurfaceToolbar::paint(juce::Graphics& g) {

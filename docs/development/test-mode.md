@@ -351,7 +351,8 @@ hands one raw message to `AudioEngine::handleIncomingMidiMessageFromSource`, the
 through, keyed by `source` as if the input with that identifier had sent it. A Mackie Control profile whose input
 identifier is `source` hears it through the MIDI Remote router exactly as from hardware, and its drain tick applies it
 within a frame: `{source: "fake-mcu", bytes: [0xE0, 0, 96]}` is a pitch bend on channel 1, the first strip's fader
-(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). The bytes must be exactly one message; sysex includes its
+(`Tools/ui-verify/scenarios/mcu-fader-moves-mixer.yaml`). From the first inject on, `source` also counts as
+an open input, so MIDI Remote's Detect hears it on a profile bound to it (`scenarios/detect-types-rows.yaml`). The bytes must be exactly one message; sysex includes its
 `F0` and `F7` (`Source/TestMode/TestModeMidiInject.cpp`).
 
 ### feedVisual
