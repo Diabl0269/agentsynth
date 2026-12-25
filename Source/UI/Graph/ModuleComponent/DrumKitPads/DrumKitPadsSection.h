@@ -7,6 +7,7 @@
 #include "UI/Graph/CardWidgets/CardStepper.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadControls.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadGrid.h"
+#include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadKeyRow.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/DrumPadSoundMenu.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetCable.h"
 #include "UI/Graph/ModuleComponent/DrumKitPads/PadTargetMark.h"
@@ -50,6 +51,13 @@ public:
     /** "2 hidden" while any pad within the count is off, "2 shown again" while Show all can hide them again, else
      *  empty. */
     juce::String hiddenCaption() const;
+
+    // ---- Following the song key (DrumKitPadsSectionKey.cpp); each edit is one undo step ----
+    void setPadFollowsKeyUndoably(int index, bool follows);
+    void setPadRootUndoably(int index, int note);
+    /** "Pluck 2 and Pluck 3 both sound E3" when the key lands two instrument pads together, else empty. */
+    juce::String sharedNoteText() const;
+    DrumPadKeyRow& keyRow() noexcept { return keyRow_; }
 
     // ---- A pad's sound (DrumKitPadsSectionSound.cpp); each edit is one undo step ----
     /** Opens pad `index`'s Sound menu (from the Sound row) or its pad menu (right-click, Shift+F10). */
@@ -108,6 +116,8 @@ private:
     bool editPadUndoably(const std::function<bool()>& change);
     void relinkInstruments();
     void wireSoundControls();
+    void wireFollowControls();
+    void refreshFollow();
     juce::AudioProcessorGraph::Node* nodeForUuid(const juce::String& uuid) const;
     void chooseFileFor(int index);
     juce::String dropHint() const;
@@ -119,6 +129,7 @@ private:
     DrumKitModule& kit_;
     juce::Label stepperLabel_{"Pads label", "Pads"};
     CountStepper stepper_{"Pads"};
+    DrumPadKeyRow keyRow_;
     DrumPadGrid grid_;
     PadsCaption caption_{"Pads caption", juce::String()};
     juce::ToggleButton showAll_{"Show all"};
@@ -131,6 +142,7 @@ private:
     bool shownRecordedKit_ = false;
     int shownGeneration_ = -1;
     juce::String hint_;
+    juce::String shownShared_;
     juce::uint32 hintUntil_ = 0;
     juce::String lastAnnouncement_;
     DrumPadSoundMenu soundMenu_;
